@@ -8,7 +8,6 @@ Adheres strictly to MASTER PROMPT Sections 10, 11, 15:
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -24,6 +23,7 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
 
 from autonomous.contracts import AgentPermission, ToolDefinition
 from governance_controls import authorize_action, validate_execution_policy
+from process_control import run_with_process_tree_timeout
 
 
 def _resolve_python() -> str:
@@ -98,7 +98,9 @@ class ToolRegistry:
         if tool_name == "api_client":
             method = str(kwargs.get("method", "GET")).upper()
             return "read" if method in {"GET", "HEAD", "OPTIONS"} else "write"
-        if tool_name in {"file_editor", "evidence_store", "catalog_tool"}:
+        if tool_name == "evidence_store":
+            return "read"
+        if tool_name in {"file_editor", "catalog_tool"}:
             return "write"
         if tool_name in {"pytest_runner", "playwright_runner", "security_scanner",
                          "performance_runner", "rag_evaluator", "database_inspector"}:
@@ -477,43 +479,31 @@ class ToolRegistry:
         json_report: Optional[str] = None,
     ) -> Dict[str, Any]:
         default_rep_path = _REPO_ROOT / "test-results" / "playwright-report.json"
-        rep_path = _REPO_ROOT / json_report if json_report else default_rep_path
+        rep_path = (_REPO_ROOT / json_report if json_report else default_rep_path).resolve()
+        if not rep_path.is_relative_to(_REPO_ROOT / "test-results") or rep_path.suffix != ".json":
+            raise ValueError("Playwright reports must be JSON files under test-results")
         rep_path.parent.mkdir(parents=True, exist_ok=True)
 
-        cmd_base = (
-            "npx playwright test"
-            if sys.platform == "win32"
-            else ["npx", "playwright", "test"]
-        )
+        cmd = ["node", str(_REPO_ROOT / "node_modules" / "playwright" / "cli.js"), "test"]
         if specs:
-            if isinstance(cmd_base, str):
-                cmd_base += " " + " ".join(specs)
-            else:
-                cmd_base.extend(specs)
+            cmd.extend(["--", *specs])
 
         env = os.environ.copy()
-        if "BASE_URL" in env:
-            del env["BASE_URL"]
-
-        p = subprocess.run(
-            cmd_base,
-            cwd=str(_REPO_ROOT),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            env=env,
-            shell=(sys.platform == "win32"),
-            timeout=self._runtime_timeout_seconds(),
-        )
-
-        # Copy to custom report path if requested
-        if json_report and default_rep_path.exists() and default_rep_path != rep_path:
-            shutil.copyfile(default_rep_path, rep_path)
+        env.pop("BASE_URL", None)
+        env["PLAYWRIGHT_JSON_OUTPUT_FILE"] = str(rep_path)
+        rep_path.unlink(missing_ok=True)
+        try:
+            p = run_with_process_tree_timeout(
+                cmd, cwd=str(_REPO_ROOT), env=env,
+                timeout=self._runtime_timeout_seconds(),
+            )
+        except subprocess.TimeoutExpired:
+            rep_path.unlink(missing_ok=True)
+            raise
 
         from evidence_engine import EvidenceEngine
         engine = EvidenceEngine()
-        records = engine.parse_playwright_json(default_rep_path if default_rep_path.exists() else rep_path)
+        records = engine.parse_playwright_json(rep_path)
 
         return {
             "exit_code": p.returncode,
@@ -697,6 +687,8 @@ class ToolRegistry:
             "total_tests": latest.total_tests,
             "passed_tests": latest.passed_tests,
             "failed_tests": latest.failed_tests,
+            "skipped_tests": latest.skipped_tests,
+            "execution_complete": latest.execution_complete,
             "pass_rate": latest.pass_rate,
             "timestamp": latest.timestamp,
             "commit_sha": latest.commit_sha,

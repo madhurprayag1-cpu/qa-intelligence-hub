@@ -74,7 +74,7 @@ async def test_reporting_agent_no_go_on_violations():
 
 
 def test_mcp_generate_release_report_tool():
-    """Verify MCP server executes generate_release_report tool successfully."""
+    """MCP telemetry and caller-supplied approval cannot certify a release."""
     args = {
         "policy_name": "PRODUCTION_STRICT",
         "total_tests": 50,
@@ -96,8 +96,16 @@ def test_mcp_generate_release_report_tool():
 
     assert res["status"] == "success"
     assert res["tool"] == "generate_release_report"
-    assert "report_markdown" in res["result"]
-    assert "GO — APPROVED FOR RELEASE" in res["result"]["report_markdown"]
+    assert res["result"]["advisory_only"] is True
+    assert res["result"]["release_authorized"] is False
+    report = res["result"]["report_markdown"]
+    assert "UNVERIFIED" in report
+    assert "| Passed tests | 50 |" in report
+    assert "| API contract failures | Not supplied |" in report
+    assert "Deployment to production authorized" not in report
+    assert "APPROVED FOR RELEASE" not in report
+    assert "defenses intact" not in report
+    assert "ci://runs/123/artifacts" not in report
 
 
 @pytest.mark.anyio

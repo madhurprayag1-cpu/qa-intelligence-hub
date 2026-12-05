@@ -629,6 +629,8 @@ class ReportingAgent(BaseAgent):
     async def execute(self, task: str, context: dict[str, Any] | None = None) -> AgentRun:
         run = self.plan(task)
         ctx = context or {}
+        if ctx.get("advisory_only") is True:
+            return self._advisory_report(run, ctx)
 
         total_tests = ctx.get("total_tests", 0)
         passed_tests = ctx.get("passed_tests", 0)
@@ -705,7 +707,7 @@ class ReportingAgent(BaseAgent):
                 report_md += "2. Invoke `SecurityTestingAgent` to scrub unmasked credentials / sanitize payloads.\n"
             if failed_tests > 0:
                 report_md += "3. Run targeted regression impact suite via `select_regression_tests()` to verify fixes.\n"
-        else:
+        elif is_go:
             report_md += "\n## ✅ Deployment Sign-Off\n"
             report_md += "All multi-signal quality gates passed with zero regressions. Deployment to production authorized.\n"
 
@@ -720,6 +722,45 @@ class ReportingAgent(BaseAgent):
 
         run.status = "COMPLETED"
         run.output = report_md
+        return run
+
+
+    @staticmethod
+    def _advisory_report(run: AgentRun, context: dict[str, Any]) -> AgentRun:
+        """Render caller telemetry without asserting test, security, or release approval."""
+        fields = (
+            ("Policy", "policy_name"),
+            ("Total tests", "total_tests"),
+            ("Passed tests", "passed_tests"),
+            ("Failed tests", "failed_tests"),
+            ("Skipped tests", "skipped_tests"),
+            ("Critical defects", "critical_defects"),
+            ("API contract failures", "contract_failures"),
+            ("Security vulnerabilities", "security_vulnerabilities"),
+            ("AI groundedness score", "rag_groundedness_score"),
+        )
+        lines = [
+            "# QA Intelligence Hub: Advisory Release Report",
+            "",
+            "**Release assessment: UNVERIFIED. Deployment is not authorized.**",
+            "",
+            "This report summarizes caller-supplied measurements. Use the revision-bound CI "
+            "checkpoint and required human review for release sign-off.",
+            "",
+            "| Reported signal | Value |",
+            "| :--- | :--- |",
+        ]
+        lines.extend(f"| {label} | {context.get(key, 'Not supplied')} |" for label, key in fields)
+        run.events.append(
+            AgentEvent(
+                timestamp=datetime.utcnow().isoformat(),
+                event_type="REPORT_GENERATED",
+                description="Generated advisory report; caller telemetry is not release evidence.",
+                metadata={"decision": "UNVERIFIED", "advisory_only": True},
+            )
+        )
+        run.status = "COMPLETED"
+        run.output = "\n".join(lines)
         return run
 
 

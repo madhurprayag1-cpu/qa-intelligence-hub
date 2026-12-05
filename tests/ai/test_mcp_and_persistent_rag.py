@@ -67,7 +67,41 @@ def test_mcp_call_evaluate_quality_gate():
     res = call_tool("evaluate_quality_gate", args)
     assert res["status"] == "success"
     assert res["result"]["passed"] is True
+    assert res["result"]["advisory_only"] is True
     assert res["result"]["pass_rate"] == 1.0
+
+
+@pytest.mark.parametrize("environment", ["preview", "development", "production"])
+def test_mcp_uses_supported_vercel_runtime_environments(monkeypatch, environment):
+    monkeypatch.delenv("QA_ENVIRONMENT", raising=False)
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    monkeypatch.setenv("VERCEL_ENV", environment)
+
+    result = call_tool("diagnose_defect_rca", {"log_text": "Synthetic timeout"})
+    assert result["status"] == "success"
+    with pytest.raises(PermissionError, match="unrecognized action"):
+        call_tool("unregistered_tool", {})
+
+
+def test_mcp_unknown_runtime_environment_fails_closed(monkeypatch):
+    monkeypatch.delenv("QA_ENVIRONMENT", raising=False)
+    monkeypatch.setenv("VERCEL_ENV", "unknown")
+
+    with pytest.raises(PermissionError, match="unknown environment"):
+        call_tool("diagnose_defect_rca", {"log_text": "Synthetic timeout"})
+
+
+@pytest.mark.parametrize(
+    "telemetry,error",
+    [
+        ({"total_tests": True}, "nonnegative integer"),
+        ({"rag_groundedness_score": float("nan")}, "number between 0 and 1"),
+        ({"policy_name": "Unverified policy"}, "Unknown quality gate policy"),
+    ],
+)
+def test_mcp_release_report_rejects_invalid_telemetry(telemetry, error):
+    with pytest.raises(ValueError, match=error):
+        call_tool("generate_release_report", telemetry)
 
 
 @pytest.fixture

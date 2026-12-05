@@ -20,6 +20,8 @@ Adheres strictly to MASTER PROMPT Sections 2, 3, 11, 12, 13, 14:
 - AgentRegistry managing tool authorization and execution dispatch
 """
 
+import os
+import re
 import time
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
@@ -609,32 +611,62 @@ class ReleaseAgent(BaseAutonomousAgent):
 
     def execute(self, task: TaskNode, context: Optional[Dict[str, Any]] = None) -> AgentResult:
         start = time.perf_counter()
+        from evidence_engine import get_current_git_sha
+
+        expected_sha = (
+            os.getenv("VERCEL_GIT_COMMIT_SHA") or os.getenv("GITHUB_SHA") or get_current_git_sha()
+        )
         ev_res = self.invoke_tool("evidence_store")
-        ev_data = ev_res.get("result") or {}
-        total_tests = ev_data.get("total_tests", 415)
-        passed_tests = ev_data.get("passed_tests", 415)
-        failed_tests = ev_data.get("failed_tests", 0)
+        ev_data = ev_res.get("result")
+        keys = ("total_tests", "passed_tests", "failed_tests", "skipped_tests")
+        if ev_res.get("status") != "SUCCESS" or not isinstance(ev_data, dict) or not all(
+            type(ev_data.get(key)) is int and ev_data[key] >= 0 for key in keys
+        ):
+            reason = "Valid test evidence is unavailable"
+        elif ev_data.get("execution_complete") is not True:
+            reason = "Full regression execution was not confirmed"
+        elif not re.fullmatch(r"[0-9a-fA-F]{40}", expected_sha) or ev_data.get("commit_sha") != expected_sha:
+            reason = "Test evidence does not match the release revision"
+        elif (
+            ev_data["total_tests"] == 0
+            or ev_data["total_tests"] != ev_data["passed_tests"]
+            or ev_data["failed_tests"] != 0
+            or ev_data["skipped_tests"] != 0
+        ):
+            reason = "Release requires all tests to pass with none skipped"
+        else:
+            reason = None
+        if reason:
+            return AgentResult(
+                agent_id=self.definition.agent_id,
+                task_id=task.task_id,
+                status="FAIL",
+                error_message=reason,
+                next_action="BLOCK",
+                duration_ms=(time.perf_counter() - start) * 1000.0,
+            )
 
         gate_res = self.invoke_tool(
             "quality_gate_evaluator",
-            total_tests=total_tests,
-            passed_tests=passed_tests,
-            failed_tests=failed_tests,
+            total_tests=ev_data["total_tests"],
+            passed_tests=ev_data["passed_tests"],
+            failed_tests=ev_data["failed_tests"],
             critical_defects=0,
             security_findings=0,
             policy_name="PRODUCTION_STRICT",
         )
         gate_data = gate_res.get("result") or {}
-        passed = gate_data.get("passed", False)
+        passed = gate_res.get("status") == "SUCCESS" and gate_data.get("passed") is True
 
         from autonomous.release_gate import ReleasePromotionManager
         mgr = ReleasePromotionManager()
-        smoke_res = mgr.execute_smoke_tests()
+        smoke_res = mgr.execute_smoke_tests() if passed else {"all_passed": False}
+        ready = passed and smoke_res.get("all_passed") is True
 
         return AgentResult(
             agent_id=self.definition.agent_id,
             task_id=task.task_id,
-            status="PASS" if (passed and smoke_res.get("all_passed", False)) else "FAIL",
+            status="PASS" if ready else "FAIL",
             findings=[
                 {
                     "quality_gate": gate_data,
@@ -646,8 +678,8 @@ class ReleaseAgent(BaseAutonomousAgent):
                 {"type": "quality_gate", "data": gate_data},
                 {"type": "smoke_results", "data": smoke_res},
             ],
-            recommendations=["Quality Gate & production smoke tests satisfied" if passed else "Release blocked"],
-            next_action="PROMOTION_GATE" if passed else "BLOCK",
+            recommendations=["Quality Gate & production smoke tests satisfied" if ready else "Release blocked"],
+            next_action="PROMOTION_GATE" if ready else "BLOCK",
             duration_ms=(time.perf_counter() - start) * 1000.0,
         )
 

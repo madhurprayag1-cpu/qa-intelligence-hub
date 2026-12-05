@@ -12,6 +12,8 @@ Adheres strictly to AGENTS.md Sections 1-13, 18-21 and docs/ROADMAP.md Task 7.2:
 - Verifies smart regression selector integration and cross-domain isolation with Airline and Healthcare.
 """
 
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -102,7 +104,8 @@ def test_account_factory_build_and_batch():
     """Verify AccountFactory generates deterministic, synthetic, and safe account entities."""
     acc = AccountFactory.build(index=0)
     assert acc.account_id.startswith("ACC-")
-    assert acc.iban.startswith("GB29QAHB")
+    assert acc.iban[4:8] == "QAHB"
+    _assert_synthetic_iban(acc.iban)
     assert len(acc.bic_swift) in [8, 11]
     assert "@qahub-bank.io" in acc.email
     assert acc.balance == 10000.0
@@ -121,12 +124,33 @@ def test_account_factory_build_and_batch():
     assert len({a.iban for a in repeated_batch}) == 5
 
 
-def test_account_factory_rejects_invalid_indices():
-    """Negative or non-integer indices must not create ambiguous account identifiers."""
+def _assert_synthetic_iban(iban):
+    assert re.fullmatch(r"GB[0-9]{2}QAH[BU][0-9]{14}", iban)
+    numeric = "".join(str(int(c, 36)) for c in iban[4:] + iban[:4])
+    assert int(numeric) % 97 == 1
+
+
+def test_account_factory_defaults_are_unique_and_separate_from_indexed_accounts():
+    default_ibans = [AccountFactory.build().iban for _ in range(25)]
+    indexed_ibans = {account.iban for account in AccountFactory.build_batch(25)}
+    assert len(set(default_ibans)) == 25
+    assert not (indexed_ibans & set(default_ibans))
+    for iban in [*default_ibans, *indexed_ibans]:
+        _assert_synthetic_iban(iban)
+
+
+@pytest.mark.parametrize("index", [-1, 1.5, True, None, "0"])
+def test_account_factory_rejects_invalid_indices(index):
+    """Invalid supplied indices must not silently trigger automatic allocation."""
     with pytest.raises(ValueError, match="non-negative integer"):
-        AccountFactory.build(index=-1)
-    with pytest.raises(ValueError, match="non-negative integer"):
-        AccountFactory.build(index=1.5)
+        AccountFactory.build(index=index)
+
+
+def test_account_factory_index_upper_bound_preserves_iban_format():
+    max_index = 5_294_117
+    _assert_synthetic_iban(AccountFactory.build(index=max_index).iban)
+    with pytest.raises(ValueError, match="must not exceed"):
+        AccountFactory.build(index=max_index + 1)
 
 
 def test_double_entry_ledger_invariant():

@@ -68,6 +68,7 @@ class EvidenceRunSummary:
     environment: str
     commit_sha: str
     records: List[TestEvidenceRecord] = field(default_factory=list)
+    execution_complete: bool = False
 
 
 def get_current_git_sha() -> str:
@@ -87,7 +88,6 @@ def get_current_git_sha() -> str:
 class EvidenceEngine:
     def __init__(self, evidence_dir: Optional[Path] = None):
         self.evidence_dir = evidence_dir or _EVIDENCE_DIR
-        self.evidence_dir.mkdir(parents=True, exist_ok=True)
 
     def parse_junit_xml(
         self, xml_path: Path, agent: str = "TestExecutionAgent"
@@ -273,7 +273,8 @@ class EvidenceEngine:
         return records
 
     def save_run_summary(
-        self, records: List[TestEvidenceRecord], run_id: Optional[str] = None
+        self, records: List[TestEvidenceRecord], run_id: Optional[str] = None,
+        *, execution_complete: bool = False,
     ) -> EvidenceRunSummary:
         """Saves a unified execution run summary to the evidence repository."""
         rid = run_id or f"RUN-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
@@ -295,9 +296,11 @@ class EvidenceEngine:
             timestamp=datetime.now(timezone.utc).isoformat(),
             environment="local_hermetic",
             commit_sha=get_current_git_sha(),
-            records=records
+            records=records,
+            execution_complete=execution_complete,
         )
 
+        self.evidence_dir.mkdir(parents=True, exist_ok=True)
         run_file = self.evidence_dir / f"{rid}.json"
         with open(run_file, "w", encoding="utf-8") as f:
             json.dump(asdict(summary), f, indent=2)

@@ -17,9 +17,9 @@ not considered end-to-end production verified until callers invoke them and evid
 | FAILURE_ANALYSIS.md | Deterministic first-pass failure categories | Parameterized tests | Implemented; AI analysis remains advisory |
 | COVERAGE_MATRIX.md | Unmapped active requirement detection | Gap test | Implemented |
 | EXECUTION_POLICY.md | Bounded retry/timeout/worker settings fail closed; ToolRegistry and MasterOrchestrator bound subprocesses; remediation regression subprocesses are time-limited and prohibited in production | Boundary tests, invalid-policy denial, production-write denial, orchestration timeout denial, remediation production/timeout denial | Runtime registry, direct test/security orchestration, and remediation regression paths integrated |
-| REPORTING.md | ReportingAgent calls the Definition-of-Done gate and requires explicit security, coverage, human-review, matching tested/release revisions, zero skipped tests, and retained evidence before GO | Positive and missing-evidence reporting tests | Runtime report sign-off is evidence-bound; CI checkpoint remains independently authoritative |
+| REPORTING.md | ReportingAgent calls the Definition-of-Done gate and requires explicit security, coverage, human-review, matching tested/release revisions, zero skipped tests, and retained evidence before GO | Positive and missing-evidence reporting tests | MCP/REST telemetry is advisory; the CI checkpoint is independently authoritative |
 | SECURITY_GUARDRAILS.md | Production write denial and synthetic data constraints | Permission/data tests | Helper implemented; security scanners remain required |
-| DEFINITION_OF_DONE.md | ReportingAgent invokes evaluate_definition_of_done; missing or mismatched evidence forces NO-GO | Positive/missing-evidence report tests plus helper unit tests | Integrated into report generation; final CI checkpoint still validates actual artifacts and SHA |
+| DEFINITION_OF_DONE.md | ReportingAgent invokes evaluate_definition_of_done; missing or mismatched evidence forces NO-GO | Positive/missing-evidence report tests plus helper unit tests | Reporting checks require evidence; the autonomous release consumer also rejects invalid or wrong-revision stored test results. Final CI checkpoint validates actual artifacts and SHA |
 
 ## Integration contract
 

@@ -69,7 +69,7 @@ MCP_TOOLS = [
     },
     {
         "name": "evaluate_quality_gate",
-        "description": "Evaluate multi-signal telemetry (test results, defects, RAG score) against a release quality gate policy.",
+        "description": "Simulate a quality gate using caller-supplied telemetry. The result is advisory, not verified release evidence.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -96,7 +96,7 @@ MCP_TOOLS = [
     },
     {
         "name": "generate_release_report",
-        "description": "Synthesize multi-signal quality gate telemetry into an executive markdown release sign-off report with GO/NO-GO deployment verdict.",
+        "description": "Summarize caller-supplied quality telemetry in advisory Markdown. This tool cannot certify a release.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -108,14 +108,6 @@ MCP_TOOLS = [
                 "contract_failures": {"type": "integer", "description": "Schema contract failure count"},
                 "security_vulnerabilities": {"type": "integer", "description": "Security audit findings count"},
                 "rag_groundedness_score": {"type": "number", "description": "RAG groundedness score (0.0 - 1.0)"},
-                "quality_gate_status": {"type": "string", "description": "Quality gate status (PASSED/BLOCKED)"},
-                "violations": {"type": "array", "items": {"type": "string"}, "description": "Gate policy violations"},
-                "security_passed": {"type": "boolean", "description": "Explicit result of the required security gate"},
-                "coverage_complete": {"type": "boolean", "description": "Traceability and coverage evidence is complete"},
-                "review_approved": {"type": "boolean", "description": "Required human review is approved"},
-                "tested_revision": {"type": "string", "description": "Exact revision that the tests exercised"},
-                "release_revision": {"type": "string", "description": "Exact revision proposed for release"},
-                "evidence_uri": {"type": "string", "description": "Reference to retained revision-bound release evidence"},
                 "skipped_tests": {"type": "integer", "description": "Number of skipped mandatory tests"},
             },
             "required": ["total_tests", "passed_tests"],
@@ -138,6 +130,35 @@ MCP_TOOLS = [
 ]
 
 
+_ENVIRONMENT_ALIASES = {"preview": "staging", "development": "local"}
+
+_RELEASE_REPORT_COUNTERS = (
+    "total_tests", "passed_tests", "failed_tests", "critical_defects",
+    "contract_failures", "security_vulnerabilities", "skipped_tests",
+)
+
+
+def _advisory_report_context(arguments: Dict[str, Any]) -> Dict[str, Any]:
+    """Accept measurements only; callers cannot provide approval or evidence."""
+    policy = arguments.get("policy_name", "PRODUCTION_STRICT")
+    if not isinstance(policy, str) or policy not in PRESET_POLICIES:
+        raise ValueError("Unknown quality gate policy")
+    context = {"policy_name": policy, "advisory_only": True}
+    for key in _RELEASE_REPORT_COUNTERS:
+        if key in arguments:
+            value = arguments[key]
+            if type(value) is not int or value < 0:
+                raise ValueError(f"{key} must be a nonnegative integer")
+            context[key] = value
+
+    if "rag_groundedness_score" in arguments:
+        score = arguments["rag_groundedness_score"]
+        if type(score) not in (int, float) or not 0 <= score <= 1:
+            raise ValueError("rag_groundedness_score must be a number between 0 and 1")
+        context["rag_groundedness_score"] = score
+    return context
+
+
 def list_tools() -> List[Dict[str, Any]]:
     """Returns all available MCP tool definitions."""
     return MCP_TOOLS
@@ -149,6 +170,8 @@ def authorize_mcp_tool(name: str, environment: str = "test"):
     MCP tools may analyze, test, report, or propose locator repairs; they cannot
     mutate production. Unknown tools fail closed before dispatch.
     """
+    environment = environment.strip().lower()
+    environment = _ENVIRONMENT_ALIASES.get(environment, environment)
     registered = {tool["name"] for tool in MCP_TOOLS}
     if name not in registered:
         return authorize_action("unknown", environment)
@@ -264,6 +287,7 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 "passed": gate_res.passed,
                 "status": gate_res.status,
                 "pass_rate": gate_res.pass_rate,
+                "advisory_only": True,
                 "violations": gate_res.violations,
             },
             "latency_ms": int((time.time() - start_time) * 1000),
@@ -291,8 +315,8 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         agent = ReportingAgent()
         run = asyncio.run(
             agent.execute(
-                task="Synthesize quality signals into executive release report",
-                context=arguments,
+                task="Summarize unverified release telemetry",
+                context=_advisory_report_context(arguments),
             )
         )
         return {
@@ -301,6 +325,8 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             "result": {
                 "run_id": run.run_id,
                 "report_markdown": run.output,
+                "advisory_only": True,
+                "release_authorized": False,
                 "events_count": len(run.events),
             },
             "latency_ms": int((time.time() - start_time) * 1000),

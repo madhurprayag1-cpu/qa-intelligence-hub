@@ -666,11 +666,15 @@ def resolve_production_incident(
 
 @router.post("/reporting/release-report")
 async def generate_release_report(req: GenerateReleaseReportRequest):
-    """Invokes specialist ReportingAgent to synthesize executive release sign-off notes."""
+    """Summarize caller telemetry without issuing production release approval."""
     agent = ReportingAgent()
-    context = req.model_dump()
+    context = req.model_dump(exclude_unset=True)
+    context["policy_name"] = (
+        req.policy_name if req.policy_name in PRESET_POLICIES else "Unrecognized policy"
+    )
+    context["advisory_only"] = True
     run = await agent.execute(
-        task="Synthesize release sign-off report from QA telemetry",
+        task="Summarize unverified release telemetry",
         context=context,
     )
     return {
