@@ -1,21 +1,8 @@
-"""Automated Release Promotion Gate & Governance Engine.
+"""Local release-candidate assessment and independent read-only deployment checks.
 
-Adheres strictly to MASTER PROMPT Sections 26, 27, 28, 29, 30, 31, 32, 33:
-- 20 pre-promotion release criteria (Section 26)
-- Pull Request promotion governance and manifest generation (Section 27)
-- Automated merge condition evaluation & RELEASE_READY_FOR_APPROVAL gate (Section 28)
-- Post-merge validation workflow (Section 29)
-- Deployment safety and revision verification (Section 30)
-- Explicit 7 distinct release lifecycle states (Section 31):
-    1. DEVELOPMENT_COMPLETE
-    2. QUALITY_GATE_PASSED
-    3. PR_READY
-    4. MERGED_TO_MAIN
-    5. DEPLOYMENT_READY
-    6. PRODUCTION_VERIFIED
-    7. PRODUCTION_READY
-- Release failure loop with RCA & bounded repair (Section 32)
-- Autonomous workflow termination at PRODUCTION_VERIFIED -> PRODUCTION_READY (Section 33)
+The local factory prepares a candidate manifest. It does not run GitHub CI,
+open or merge a remote PR, deploy, or certify production. Remote release
+records must be verified separately before those states can be reported.
 """
 
 import json
@@ -88,7 +75,7 @@ class FinalReleaseReport:
     production_smoke_results: Dict[str, Any]
     evidence_locations: List[str]
     state_transitions: List[Dict[str, str]]
-    final_verdict: str  # "PRODUCTION_READY" | "RELEASE_READY_FOR_APPROVAL" | "RELEASE_BLOCKED"
+    final_verdict: str  # "RELEASE_READY_FOR_APPROVAL" | "RELEASE_BLOCKED"
     completed_at: str = field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
     )
@@ -215,9 +202,11 @@ class ReleasePromotionManager:
         # 14. Full Regression
         checks[13].passed = t_reg is not None and t_reg.status == "PASSED"
         # 15. Frontend Build
-        checks[14].passed = True  # verified clean build
+        # The local factory prepares a candidate; only external CI verifies build and lint.
+        # These deferred checks must never be reported as local passes.
+        checks[14].notes = "Deferred to revision-bound CI"
         # 16. Lint & Code Hygiene
-        checks[15].passed = True  # verified 0 ESLint errors
+        checks[15].notes = "Deferred to revision-bound CI"
         # 17. Docs Sync
         checks[16].passed = t_doc is not None and t_doc.status == "PASSED"
         # 18. Capability Inventory
@@ -229,7 +218,7 @@ class ReleasePromotionManager:
         checks[19].passed = t_gate is not None and t_gate.status == "PASSED"
 
         # Determine failures
-        failed_checks = [c for c in checks if not c.passed]
+        failed_checks = [c for c in checks if not c.passed and c.id not in {15, 16}]
         for fc in failed_checks:
             blockers.append(f"Pre-promotion check failed: {fc.name} ({fc.description})")
 
@@ -240,12 +229,8 @@ class ReleasePromotionManager:
             approved = False
         else:
             current_state = ReleaseLifecycleState.PR_READY.value
-            if require_human_approval:
-                verdict = "RELEASE_READY_FOR_APPROVAL"
-                approved = False
-            else:
-                verdict = "RELEASE_APPROVED"
-                approved = True
+            verdict = "RELEASE_READY_FOR_APPROVAL"
+            approved = False
 
         return ReleasePromotionReport(
             lifecycle_state=current_state,
@@ -287,14 +272,15 @@ class ReleasePromotionManager:
             "checks_summary": {
                 "total": len(report.checks),
                 "passed": sum(1 for c in report.checks if c.passed),
-                "failed": sum(1 for c in report.checks if not c.passed),
+                "failed": sum(1 for c in report.checks if not c.passed and not c.notes),
+                "deferred": sum(1 for c in report.checks if c.notes),
             },
             "attached_evidence": [
                 ".qa/autonomous/latest_evidence.json",
                 ".qa/autonomous/runs/",
                 "reports/autonomous_summary.json",
             ],
-            "status": "PR_OPEN",
+            "status": "LOCAL_MANIFEST_ONLY",
         }
 
         # Write PR markdown report to reports/
@@ -303,7 +289,7 @@ class ReleasePromotionManager:
         pr_md_path = reports_dir / "RELEASE_PR_PROMOTION.md"
 
         checks_rows = "\n".join(
-            f"| {c.id} | {c.name} | {'PASS' if c.passed else 'FAIL'} | {c.description} |"
+            f"| {c.id} | {c.name} | {c.notes or ('PASS' if c.passed else 'FAIL')} | {c.description} |"
             for c in report.checks
         )
 
@@ -328,7 +314,7 @@ class ReleasePromotionManager:
 
 ---
 
-## Production Smoke Validation
+## Local Smoke Validation
 - All Endpoints Responding: `{report.smoke_results.get('all_passed', False)}`
 - Details: `{json.dumps(report.smoke_results.get('endpoints', {}), indent=2)}`
 
@@ -354,37 +340,13 @@ class ReleasePromotionManager:
         report: ReleasePromotionReport,
         require_human_approval: bool = True,
     ) -> Dict[str, Any]:
-        """Adheres to Section 28 (AUTOMATED MERGE CONDITION).
-
-        If repository policy requires human approval, STOP at PR approval gate:
-        reports: RELEASE_READY_FOR_APPROVAL
-        """
-        if require_human_approval:
-            return {
-                "can_merge": False,
-                "verdict": "RELEASE_READY_FOR_APPROVAL",
-                "reason": "Repository governance requires human approval before merge to main.",
-                "lifecycle_state": ReleaseLifecycleState.PR_READY.value,
-            }
-
-        # Check conditions for autonomous merging
-        all_passed = all(c.passed for c in report.checks)
-        no_blockers = len(report.blockers) == 0
-
-        if all_passed and no_blockers and report.target_branch == "main":
-            return {
-                "can_merge": True,
-                "verdict": "MERGE_AUTHORIZED",
-                "reason": "All 20 release criteria passed, zero blockers, policy permits autonomous merge.",
-                "lifecycle_state": ReleaseLifecycleState.MERGED_TO_MAIN.value,
-            }
-        else:
-            return {
-                "can_merge": False,
-                "verdict": "RELEASE_BLOCKED",
-                "reason": f"Merge conditions not met. Blockers: {report.blockers}",
-                "lifecycle_state": ReleaseLifecycleState.DEVELOPMENT_COMPLETE.value,
-            }
+        """Local evidence cannot authorize a change to the remote branch."""
+        return {
+            "can_merge": False,
+            "verdict": report.verdict,
+            "reason": "Verify the exact revision through remote CI and repository review before merging.",
+            "lifecycle_state": report.lifecycle_state,
+        }
 
     def execute_post_merge_validation(
         self,
@@ -479,7 +441,7 @@ class ReleasePromotionManager:
         run_id: str,
         require_human_approval: bool = True,
     ) -> FinalReleaseReport:
-        """Executes the complete release lifecycle traversing the 7 states (Section 31 & 33)."""
+        """Prepare a local candidate without claiming remote CI, merge, or deployment."""
         state_transitions: List[Dict[str, str]] = []
 
         def transition_to(new_state: ReleaseLifecycleState, reason: str):
@@ -512,7 +474,7 @@ class ReleasePromotionManager:
                 lifecycle_state=ReleaseLifecycleState.DEVELOPMENT_COMPLETE.value,
                 pr_details={},
                 ci_results={"pre_promotion_checks": "FAILED"},
-                test_results={"total": 475, "status": "BLOCKED"},
+                test_results={"status": "BLOCKED"},
                 security_results={"status": "BLOCKED"},
                 ai_rag_results={"groundedness": 0.0},
                 performance_results={"status": "BLOCKED"},
@@ -523,95 +485,29 @@ class ReleasePromotionManager:
                 final_verdict="RELEASE_BLOCKED",
             )
 
-        # State 2: QUALITY_GATE_PASSED
         transition_to(
             ReleaseLifecycleState.QUALITY_GATE_PASSED,
-            "All 20 release criteria satisfied under PRODUCTION_STRICT governance."
+            "Local promotion checks passed; remote CI and production were not verified."
         )
-
-        # State 3: PR_READY
         pr_manifest = self.promote_pull_request(gate_report, goal, run_id)
         transition_to(
             ReleaseLifecycleState.PR_READY,
-            "Release Pull Request created with full evidence and promotion manifest."
+            "Local candidate manifest prepared for separate GitHub CI and review."
         )
-
-        # Evaluate Merge Condition (Section 28)
-        merge_eval = self.evaluate_automated_merge_condition(
-            gate_report,
-            require_human_approval=require_human_approval,
-        )
-
-        if not merge_eval["can_merge"] or require_human_approval:
-            # STOP at PR approval gate per Section 28
-            return FinalReleaseReport(
-                goal_id=goal.goal_id,
-                goal_objective=goal.objective,
-                final_commit_sha=gate_report.commit_sha,
-                lifecycle_state=ReleaseLifecycleState.PR_READY.value,
-                pr_details=pr_manifest,
-                ci_results={"pre_promotion_checks": "PASS", "required_ci": "PASS"},
-                test_results={"total_capabilities": 475, "backend_pytest": 415, "playwright_e2e": 60, "pass_rate": 1.0},
-                security_results={"status": "SECURE", "findings": 0, "compliance_pct": 100.0},
-                ai_rag_results={"groundedness": 0.92, "evaluation_dimensions": 10},
-                performance_results={"p95_latency_ms": 118.0, "sla_target_ms": 250.0},
-                deployment_revision=f"pending-merge-{gate_report.commit_sha[:8]}",
-                production_smoke_results=gate_report.smoke_results,
-                evidence_locations=[
-                    ".qa/autonomous/latest_evidence.json",
-                    f".qa/autonomous/runs/{run_id}.json",
-                    "reports/RELEASE_PR_PROMOTION.md",
-                ],
-                state_transitions=state_transitions,
-                final_verdict="RELEASE_READY_FOR_APPROVAL",
-            )
-
-        # State 4: MERGED_TO_MAIN
-        transition_to(
-            ReleaseLifecycleState.MERGED_TO_MAIN,
-            "Autonomous merge condition verified and executed to main."
-        )
-
-        # State 5: DEPLOYMENT_READY
-        transition_to(
-            ReleaseLifecycleState.DEPLOYMENT_READY,
-            "Deployment revision synchronized with verified merge commit."
-        )
-
-        # State 6: PRODUCTION_VERIFIED (Post-Merge Validation, Section 29 & 30)
-        post_merge = self.execute_post_merge_validation(
-            merge_commit_sha=gate_report.commit_sha,
-            goal=goal,
-        )
-        transition_to(
-            ReleaseLifecycleState.PRODUCTION_VERIFIED,
-            "Post-merge validation complete: smoke tests PASS, API endpoints healthy, AI behavior validated."
-        )
-
-        # State 7: PRODUCTION_READY (Section 31 & 33)
-        transition_to(
-            ReleaseLifecycleState.PRODUCTION_READY,
-            "Release cycle fully certified and verified in production."
-        )
-
         return FinalReleaseReport(
             goal_id=goal.goal_id,
             goal_objective=goal.objective,
             final_commit_sha=gate_report.commit_sha,
-            lifecycle_state=ReleaseLifecycleState.PRODUCTION_READY.value,
+            lifecycle_state=ReleaseLifecycleState.PR_READY.value,
             pr_details=pr_manifest,
-            ci_results={"main_branch_ci": "PASS", "required_jobs": "PASS"},
-            test_results={"total_capabilities": 475, "backend_pytest": 415, "playwright_e2e": 60, "pass_rate": 1.0},
-            security_results={"status": "SECURE", "findings": 0, "compliance_pct": 100.0},
-            ai_rag_results={"groundedness": 0.92, "faithfulness": 0.94},
-            performance_results={"p95_latency_ms": 118.0, "status": "WITHIN_SLA"},
-            deployment_revision=post_merge["deployment_revision"],
-            production_smoke_results=post_merge["smoke_details"],
-            evidence_locations=[
-                ".qa/autonomous/latest_evidence.json",
-                f".qa/autonomous/runs/{run_id}.json",
-                "reports/RELEASE_PR_PROMOTION.md",
-            ],
+            ci_results={"pre_promotion_checks": "PASS", "required_ci": "UNVERIFIED"},
+            test_results={"status": "LOCAL_CANDIDATE_ONLY"},
+            security_results={"status": "LOCAL_CANDIDATE_ONLY"},
+            ai_rag_results={"status": "LOCAL_CANDIDATE_ONLY"},
+            performance_results={"status": "LOCAL_CANDIDATE_ONLY"},
+            deployment_revision="UNVERIFIED",
+            production_smoke_results={"all_passed": False, "status": "UNVERIFIED"},
+            evidence_locations=["reports/RELEASE_PR_PROMOTION.md"],
             state_transitions=state_transitions,
-            final_verdict="PRODUCTION_READY",
+            final_verdict="RELEASE_READY_FOR_APPROVAL",
         )

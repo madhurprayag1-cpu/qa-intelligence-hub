@@ -419,13 +419,10 @@ export function App() {
         failed_tests: testRunnerResult.failed_tests,
         critical_defects: gateCriticalDefects,
         contract_failures: gateContractFailures,
-        security_vulnerabilities: 0,
         rag_groundedness_score: gateRagScore,
-        quality_gate_status: testRunnerResult.quality_gate?.status || "PASSED",
-        violations: testRunnerResult.quality_gate?.violations || [],
       });
       setReleaseReport(res);
-      setSuccessMsg(`Executive release report generated (Run ID: ${res.run_id})`);
+      setSuccessMsg(`Advisory release report generated (Run ID: ${res.run_id})`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Release report generation failed");
     } finally {
@@ -3172,14 +3169,14 @@ export function App() {
                         </table>
                       </div>
 
-                      {/* AI Executive Release Sign-Off Button & Output */}
+                      {/* Advisory Release Report Button & Output */}
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
                         <div>
                           <h3 style={{ fontSize: "15px", fontWeight: 700, margin: "0 0 2px 0" }}>
                             🤖 Specialist Reporting Agent (AGENTS.md Section 6)
                           </h3>
                           <p style={{ margin: 0, fontSize: "12px", color: "var(--text-secondary)" }}>
-                            Generate executive sign-off report with GO/NO-GO verdict from latest test & gate telemetry.
+                            Summarize demo test telemetry. This report does not verify or authorize a release.
                           </p>
                         </div>
                         <button
@@ -3190,7 +3187,7 @@ export function App() {
                           disabled={reportLoading}
                           data-testid="generate-release-report-btn"
                         >
-                          {reportLoading ? "Synthesizing Report..." : "📑 Generate AI Release Sign-Off"}
+                          {reportLoading ? "Synthesizing Report..." : "📑 Generate Advisory Release Report"}
                         </button>
                       </div>
 
@@ -3198,13 +3195,13 @@ export function App() {
                         <div style={{ background: "#0b101b", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-md)", padding: "16px" }}>
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", borderBottom: "1px solid var(--border-subtle)", paddingBottom: "8px" }}>
                             <span style={{ fontSize: "12px", color: "var(--success)", fontWeight: 700 }}>
-                              ✓ Executive Release Report Generated — Agent ID: AGENT-REPORTING-001
+                              Advisory Release Report Generated
                             </span>
                             <span style={{ fontSize: "11px", color: "var(--text-muted)", fontFamily: "monospace" }}>
                               Run ID: {releaseReport.run_id}
                             </span>
                           </div>
-                          <pre style={{
+                          <pre data-testid="release-advisory-report" style={{
                             margin: 0,
                             whiteSpace: "pre-wrap",
                             wordBreak: "break-word",

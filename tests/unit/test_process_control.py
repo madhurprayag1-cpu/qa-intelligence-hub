@@ -79,6 +79,7 @@ def test_orchestrator_requires_each_requested_suite_to_pass(
     tmp_path, monkeypatch, run_e2e, pytest_code, ui_code, pytest_status, ui_status, verdict,
 ):
     monkeypatch.setattr(orchestrator, "_REPO_ROOT", tmp_path)
+    monkeypatch.setattr(orchestrator, "get_current_git_sha", lambda: "a" * 40)
     monkeypatch.setattr(orchestrator, "EvidenceEngine", lambda: orchestrator_evidence(
         pytest_status, ui_status, expected_complete=verdict == "PRODUCTION_READY",
     ))
@@ -94,8 +95,9 @@ def test_orchestrator_requires_each_requested_suite_to_pass(
 
 
 def orchestrator_evidence(pytest_status, ui_status, *, expected_complete):
-    def summarize(records, *, run_id, execution_complete):
+    def summarize(records, *, run_id, execution_complete, tested_revision):
         assert execution_complete is expected_complete
+        assert tested_revision == ("a" * 40 if expected_complete else None)
         statuses = [record.status for record in records]
         return SimpleNamespace(
             total_tests=len(records), passed_tests=statuses.count("PASS"),
@@ -104,8 +106,8 @@ def orchestrator_evidence(pytest_status, ui_status, *, expected_complete):
         )
 
     return SimpleNamespace(
-        parse_junit_xml=lambda path: [SimpleNamespace(status=pytest_status)],
-        parse_playwright_json=lambda path: [SimpleNamespace(status=ui_status)] if ui_status else [],
+        parse_junit_xml=lambda path: [SimpleNamespace(status=pytest_status, commit_sha="a" * 40)],
+        parse_playwright_json=lambda path: [SimpleNamespace(status=ui_status, commit_sha="a" * 40)] if ui_status else [],
         save_run_summary=summarize,
     )
 

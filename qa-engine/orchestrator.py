@@ -41,7 +41,7 @@ if sys.stdout and hasattr(sys.stdout, "reconfigure"):
         pass
 
 from catalog_manager import collect_all_capabilities, generate_and_save_catalogs
-from evidence_engine import EvidenceEngine, TestEvidenceRecord, EvidenceRunSummary
+from evidence_engine import EvidenceEngine, TestEvidenceRecord, EvidenceRunSummary, get_current_git_sha
 from quality_gate import (
     PRESET_POLICIES,
     QualityGateInput,
@@ -357,6 +357,7 @@ class MasterOrchestrator:
         )
 
         # 3. EXECUTE PYTEST
+        regression_revision = get_current_git_sha()
         junit_xml = _REPO_ROOT / "test-results" / "autonomous-pytest.xml"
         p3_start = time.perf_counter()
         ret_code, py_out = self.execution.run_pytest(junit_xml)
@@ -397,10 +398,15 @@ class MasterOrchestrator:
         p5_start = time.perf_counter()
         execution_complete = (
             run_e2e and required_runs_passed
-            and all(record.status == "PASS" for record in all_records)
+            and regression_revision == get_current_git_sha()
+            and all(
+                record.status == "PASS" and record.commit_sha == regression_revision
+                for record in all_records
+            )
         )
         run_summary = self.evidence_engine.save_run_summary(
             all_records, run_id=run_id, execution_complete=execution_complete,
+            tested_revision=regression_revision if execution_complete else None,
         )
         p5_elapsed = (time.perf_counter() - p5_start) * 1000
         phases.append(

@@ -275,3 +275,31 @@ def test_orchestrator_invalidates_stale_junit_before_timeout(monkeypatch, tmp_pa
     result = ExecutionAgent().run_pytest(report)
     assert result[0] == 124
     assert not report.exists()
+
+
+@pytest.mark.parametrize(("vercel_environment", "expected"), [
+    ("preview", "SUCCESS"),
+    ("development", "SUCCESS"),
+    ("unrecognized", "PERMISSION_DENIED"),
+])
+def test_autonomous_registry_handles_vercel_environment_names(monkeypatch, vercel_environment, expected):
+    from autonomous.contracts import AgentPermission
+    from autonomous.tools import ToolRegistry
+
+    monkeypatch.delenv("QA_ENVIRONMENT", raising=False)
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    monkeypatch.setenv("VERCEL_ENV", vercel_environment)
+    registry = ToolRegistry()
+    monkeypatch.setitem(registry._handlers, "repo_reader", lambda **_: {"read": True})
+    assert registry.invoke("repo_reader", AgentPermission.READ_ONLY, "test")["status"] == expected
+
+
+def test_autonomous_registry_production_signal_overrides_test_setting(monkeypatch):
+    from autonomous.contracts import AgentPermission
+    from autonomous.tools import ToolRegistry
+
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv("QA_ENVIRONMENT", "test")
+    registry = ToolRegistry()
+    monkeypatch.setitem(registry._handlers, "pytest_runner", lambda **_: pytest.fail("unsafe in production"))
+    assert registry.invoke("pytest_runner", AgentPermission.RELEASE, "test")["status"] == "PERMISSION_DENIED"

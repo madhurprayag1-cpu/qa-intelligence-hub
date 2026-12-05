@@ -80,12 +80,15 @@ class ToolRegistry:
 
     @staticmethod
     def _runtime_environment() -> str:
-        return (
-            os.getenv("QA_ENVIRONMENT")
-            or os.getenv("VERCEL_ENV")
-            or os.getenv("ENVIRONMENT")
-            or "test"
-        ).strip().lower()
+        signals = tuple(
+            (os.getenv(name) or "").strip().lower()
+            for name in ("QA_ENVIRONMENT", "VERCEL_ENV", "ENVIRONMENT")
+        )
+        # A test override must never downgrade a known production runtime.
+        if any(value in {"production", "prod"} for value in signals):
+            return "production"
+        selected = next((value for value in signals if value), "test")
+        return {"preview": "staging", "development": "local"}.get(selected, selected)
 
     def _runtime_timeout_seconds(self) -> int:
         policy, result = self._runtime_policy()
@@ -357,7 +360,7 @@ class ToolRegistry:
         self.register_tool(
             ToolDefinition(
                 name="evidence_store",
-                description="Read or persist structured execution evidence and telemetry summaries",
+                description="Read retained execution evidence and telemetry summaries",
                 required_permission=AgentPermission.READ_EXECUTE,
             ),
             self._tool_evidence_store,

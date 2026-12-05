@@ -24,6 +24,7 @@ Adheres strictly to MASTER PROMPT Section 13, AGENTS.md Sections 2, 5, 6, 22:
 
 import json
 import os
+import re
 import subprocess
 import time
 from dataclasses import asdict, dataclass, field
@@ -274,9 +275,16 @@ class EvidenceEngine:
 
     def save_run_summary(
         self, records: List[TestEvidenceRecord], run_id: Optional[str] = None,
-        *, execution_complete: bool = False,
+        *, execution_complete: bool = False, tested_revision: Optional[str] = None,
     ) -> EvidenceRunSummary:
-        """Saves a unified execution run summary to the evidence repository."""
+        """Save run evidence, retaining the validated SHA when supplied."""
+        current_revision = get_current_git_sha()
+        if tested_revision is not None and (
+            not re.fullmatch(r"[0-9a-fA-F]{40}", tested_revision)
+            or current_revision != tested_revision
+            or any(record.commit_sha != tested_revision for record in records)
+        ):
+            raise ValueError("Current checkout and evidence must match the tested revision")
         rid = run_id or f"RUN-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
         total = len(records)
         passed = sum(1 for r in records if r.status == "PASS")
@@ -295,7 +303,7 @@ class EvidenceEngine:
             total_duration_sec=round(duration_total, 3),
             timestamp=datetime.now(timezone.utc).isoformat(),
             environment="local_hermetic",
-            commit_sha=get_current_git_sha(),
+            commit_sha=tested_revision or current_revision,
             records=records,
             execution_complete=execution_complete,
         )

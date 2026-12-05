@@ -282,7 +282,7 @@ class GoalEngine:
             TaskNode(
                 task_id="TASK-16-REGRESSION-SUITE",
                 name="Full Hermetic Test Regression",
-                description="Execute the complete 415 Pytest backend test suite asserting 100% pass rate.",
+                description="Execute the complete Pytest and Playwright suites with no failed or skipped tests.",
                 agent_id="RegressionAgent",
                 prerequisites=["TASK-15-DEFECT-RCA"],
             )
@@ -293,7 +293,7 @@ class GoalEngine:
             TaskNode(
                 task_id="TASK-17-EVIDENCE-PERSISTENCE",
                 name="Structured Telemetry & Evidence Persistence",
-                description="Normalize JUnit XML and Playwright reports into latest_evidence.json.",
+                description="Publish verified, revision-bound reports from the current regression attempt.",
                 agent_id="EvidenceAgent",
                 prerequisites=["TASK-16-REGRESSION-SUITE"],
             )
@@ -362,22 +362,20 @@ class GoalEngine:
             req = mapping.get(criterion.id)
             if isinstance(req, str):
                 t = graph.get_task(req)
-                if t and t.status == "PASSED":
-                    criterion.satisfied = True
-                    criterion.verified_at = now_iso
-                    criterion.evidence_ref = t.task_id
+                criterion.satisfied = bool(t and t.status == "PASSED")
+                criterion.verified_at = now_iso if criterion.satisfied else None
+                criterion.evidence_ref = t.task_id if criterion.satisfied else None
             elif isinstance(req, list):
                 all_ok = all(graph.get_task(tid) and graph.get_task(tid).status == "PASSED" for tid in req)
-                if all_ok:
-                    criterion.satisfied = True
-                    criterion.verified_at = now_iso
-                    criterion.evidence_ref = ",".join(req)
+                criterion.satisfied = all_ok
+                criterion.verified_at = now_iso if all_ok else None
+                criterion.evidence_ref = ",".join(req) if all_ok else None
 
         if final_verdict:
             goal.final_verdict = final_verdict
             if final_verdict == "PRODUCTION_READY":
                 goal.status = "COMPLETED"
-            elif final_verdict == "CONDITIONAL":
+            elif final_verdict in {"CONDITIONAL", "RELEASE_READY_FOR_APPROVAL"}:
                 goal.status = "IN_PROGRESS"
             else:
                 goal.status = "FAILED"

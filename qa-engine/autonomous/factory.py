@@ -18,6 +18,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 from typing import Any, Dict, List, Optional, Tuple
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -27,7 +28,9 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
         sys.path.insert(0, _p)
 
 from autonomous.contracts import AgentResult
-from autonomous.agent_framework import AgentRegistry, agent_registry
+from autonomous.agent_framework import (
+    AgentRegistry, _FactoryEvidence, _FACTORY_EVIDENCE_TASKS, agent_registry,
+)
 from autonomous.goal_engine import GoalDefinition, GoalEngine
 from autonomous.state_store import StateStore
 from autonomous.task_graph import TaskGraph, TaskNode
@@ -53,7 +56,7 @@ class AutonomousExecutionReport:
     test_count: int
     security_status: str
     performance_status: str
-    rag_groundedness: float
+    rag_groundedness: Optional[float]
     quality_gate_status: str
     evidence_run_id: Optional[str] = None
     commit_sha: Optional[str] = None
@@ -64,6 +67,16 @@ class AutonomousExecutionReport:
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
+
+
+def _reset_run_evidence_tasks(graph: TaskGraph) -> None:
+    """Keep completed audits on resume, but require new release-run evidence."""
+    for task_id in _FACTORY_EVIDENCE_TASKS:
+        task = graph.get_task(task_id)
+        if task is not None:
+            task.status, task.result, task.failure_reason = "PENDING", None, None
+            task.retries = 0
+            task.evidence_paths.clear()
 
 
 class AutonomousExecutionEngine:
@@ -88,7 +101,8 @@ class AutonomousExecutionEngine:
     ) -> AutonomousExecutionReport:
         """Executes the closed loop until goal satisfaction or genuine blocker."""
         start_time = time.perf_counter()
-        run_id = f"RUN-FACTORY-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
+        run_id = f"RUN-FACTORY-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}-{uuid4().hex[:12]}"
+        current_evidence = _FactoryEvidence(run_id)
 
         # 1. Load or Initialize Goal & TaskGraph
         existing_state = self.state_store.load_latest_state() if resume else None
@@ -108,6 +122,7 @@ class AutonomousExecutionEngine:
         ):
             print(f">> Resuming {goal_id} from saved execution state...")
             graph = TaskGraph.from_dict(existing_state["task_graph"])
+            _reset_run_evidence_tasks(graph)
         else:
             print(f">> Initializing {goal_id} and constructing dependency TaskGraph...")
             graph = self.goal_engine.build_task_graph_for_goal(goal)
@@ -173,7 +188,10 @@ class AutonomousExecutionEngine:
             )
 
             # Execute Task via Agent Contract
-            result: AgentResult = agent.execute(next_task)
+            result: AgentResult = (
+                agent.execute(next_task, {"_factory_evidence": current_evidence})
+                if next_task.task_id in _FACTORY_EVIDENCE_TASKS else agent.execute(next_task)
+            )
             print(f"   Status: {result.status} (Duration: {result.duration_ms:.1f}ms)")
 
             if result.status == "PASS":
@@ -253,12 +271,12 @@ class AutonomousExecutionEngine:
             agents_used=agents_used,
             acceptance_criteria_met=sum(1 for c in goal.acceptance_criteria if c.satisfied),
             total_acceptance_criteria=len(goal.acceptance_criteria),
-            test_count=475,
-            security_status="SECURE",
-            performance_status="WITHIN_SLA",
-            rag_groundedness=0.92,
+            test_count=len(current_evidence.records),
+            security_status="UNVERIFIED",
+            performance_status="UNVERIFIED",
+            rag_groundedness=None,
             quality_gate_status="PASSED" if final_verdict in ["PRODUCTION_READY", "RELEASE_READY_FOR_APPROVAL"] else "BLOCKED",
-            evidence_run_id=run_id,
+            evidence_run_id=run_id if current_evidence.published else None,
             commit_sha=git_info["commit_sha"],
             branch=git_info["branch"],
             task_summaries=task_summaries,
@@ -275,7 +293,11 @@ class AutonomousExecutionEngine:
             task_graph_data=graph.to_dict(),
             completed_tasks=completed_tasks,
             failed_tasks=failed_tasks,
-            test_results={"total_capabilities": 475, "verdict": final_verdict, "lifecycle_state": lifecycle_state},
+            test_results={
+                "executed_tests": len(current_evidence.records),
+                "verdict": final_verdict,
+                "lifecycle_state": lifecycle_state,
+            },
             defects=[],
             quality_gate_status="PASSED" if final_verdict in ["PRODUCTION_READY", "RELEASE_READY_FOR_APPROVAL"] else "FAILED",
             next_action="AWAIT_NEXT_GOAL" if final_verdict == "PRODUCTION_READY" else "HUMAN_APPROVAL_GATE" if final_verdict == "RELEASE_READY_FOR_APPROVAL" else "INVESTIGATE_BLOCKERS",
