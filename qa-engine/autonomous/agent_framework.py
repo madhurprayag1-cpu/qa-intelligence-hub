@@ -597,6 +597,8 @@ class RegressionAgent(BaseAutonomousAgent):
             pw_records = engine.parse_playwright_json(playwright)
             if not _passing_records(pw_records, stats["expected"], revision):
                 return failed("Playwright report has incomplete test records")
+            if not junit.is_file():
+                return failed("The Pytest report was not retained after Playwright")
         except (OSError, ValueError, TypeError, AttributeError, ParseError):
             return failed("A regression artifact could not be read or validated")
 

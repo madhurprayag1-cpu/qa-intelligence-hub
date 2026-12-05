@@ -301,13 +301,11 @@ def execute_in_process_regression(
     import sys
     import tempfile
 
-    environment = (
-        os.getenv("QA_ENVIRONMENT")
-        or os.getenv("VERCEL_ENV")
-        or os.getenv("ENVIRONMENT")
-        or "test"
-    ).strip().lower()
-    if environment in {"production", "prod"}:
+    # No test override can downgrade a known production environment.
+    if any(
+        (os.getenv(name) or "").strip().lower() in {"production", "prod"}
+        for name in ("QA_ENVIRONMENT", "VERCEL_ENV", "ENVIRONMENT")
+    ):
         return False, 0, 1, 0, [
             "Production environment prohibits autonomous remediation regression execution"
         ]

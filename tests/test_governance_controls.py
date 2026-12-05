@@ -303,3 +303,16 @@ def test_autonomous_registry_production_signal_overrides_test_setting(monkeypatc
     registry = ToolRegistry()
     monkeypatch.setitem(registry._handlers, "pytest_runner", lambda **_: pytest.fail("unsafe in production"))
     assert registry.invoke("pytest_runner", AgentPermission.RELEASE, "test")["status"] == "PERMISSION_DENIED"
+
+
+@pytest.mark.parametrize("signal", ["VERCEL_ENV", "ENVIRONMENT"])
+def test_remediation_production_signal_cannot_be_masked(monkeypatch, signal):
+    import subprocess
+    from remediation import execute_in_process_regression
+
+    monkeypatch.setenv("QA_ENVIRONMENT", "test")
+    monkeypatch.setenv(signal, " PROD ")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("must not spawn a runner"))
+    result = execute_in_process_regression(["tests/test_governance_controls.py"])
+    assert result[:4] == (False, 0, 1, 0)
+    assert "prohibits" in result[4][0]

@@ -42,6 +42,8 @@ def execute_fixture(root, scenario, tool, **kwargs):
             encoding="utf-8",
         )
     elif scenario not in {"stale_only", "missing"}:
+        if scenario == "lost_pytest_artifact":
+            (artifact.parent / "pytest.xml").unlink()
         stats = {"expected": 1, "unexpected": 0, "skipped": 0, "flaky": 0}
         if scenario == "playwright_skip":
             stats["skipped"] = 1
@@ -71,6 +73,7 @@ def test_factory_publishes_and_consumes_only_the_current_full_regression(candida
     result = regression.execute(regression_task, context)
     assert result.status == "PASS"
     assert len(result.evidence) == 2
+    assert all((candidate / item["path"]).is_file() for item in result.evidence)
     assert publish.execute(publish_task, context).status == "PASS"
     summary = evidence_engine.EvidenceEngine().get_latest_evidence()
     assert summary.execution_complete is True
@@ -85,6 +88,7 @@ def test_factory_publishes_and_consumes_only_the_current_full_regression(candida
 
 @pytest.mark.parametrize("scenario", [
     "pytest_skip", "playwright_skip", "playwright_flaky", "playwright_timeout", "stats_without_records", "stale_only",
+    "lost_pytest_artifact",
 ])
 def test_factory_does_not_publish_partial_failed_or_stale_artifacts(candidate, monkeypatch, scenario):
     report_dir = candidate / "test-results"

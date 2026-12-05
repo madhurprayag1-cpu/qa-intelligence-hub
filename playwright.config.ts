@@ -9,6 +9,8 @@ const targetURL = process.env.BASE_URL || "http://localhost:5173";
 
 export default defineConfig({
   testDir: "./tests/ui",
+  // Playwright clears outputDir on startup. Keep retained JUnit and JSON reports outside it.
+  outputDir: "test-results/browser-artifacts",
   timeout: 30000,
   expect: {
     timeout: 6000,
