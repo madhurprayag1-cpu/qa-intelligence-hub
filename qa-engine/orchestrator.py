@@ -41,7 +41,7 @@ if sys.stdout and hasattr(sys.stdout, "reconfigure"):
         pass
 
 from catalog_manager import collect_all_capabilities, generate_and_save_catalogs
-from evidence_engine import EvidenceEngine, TestEvidenceRecord, EvidenceRunSummary
+from evidence_engine import EvidenceEngine, TestEvidenceRecord, EvidenceRunSummary, get_current_git_sha
 from quality_gate import (
     PRESET_POLICIES,
     QualityGateInput,
@@ -51,6 +51,8 @@ from quality_gate import (
 )
 from domain_registry import domain_registry
 from regression_selector import select_regression_tests
+from governance_controls import validate_execution_policy
+from process_control import run_with_process_tree_timeout
 
 
 @dataclass
@@ -130,29 +132,68 @@ def _get_python_executable() -> str:
             return str(candidate)
     return sys.executable
 
+def _get_orchestration_timeout_seconds() -> int:
+    """Validate runtime execution bounds before starting subprocess work."""
+    try:
+        policy = {
+            "retries": int(os.getenv("QA_MAX_RETRIES", "0")),
+            "timeout_seconds": int(os.getenv("QA_ORCHESTRATOR_TIMEOUT_SECONDS", "600")),
+            "workers": int(os.getenv("QA_MAX_WORKERS", "1")),
+            "allow_production_mutations": os.getenv(
+                "QA_ALLOW_PRODUCTION_MUTATIONS", "false"
+            ).strip().lower() in {"1", "true", "yes"},
+        }
+    except (TypeError, ValueError):
+        raise ValueError("Invalid runtime execution policy environment values")
+    result = validate_execution_policy(policy)
+    if not result.passed:
+        raise ValueError("; ".join(result.errors))
+    return policy["timeout_seconds"]
+
 
 class ExecutionAgent:
     """Executes hermetic test suites, generates reports, and captures raw output."""
     def run_pytest(self, junit_xml_path: Path) -> Tuple[int, str]:
         """Runs pytest with JUnit XML output."""
+        try:
+            timeout_seconds = _get_orchestration_timeout_seconds()
+        except ValueError as exc:
+            return 1, f"Execution policy rejected: {exc}"
         junit_xml_path.parent.mkdir(parents=True, exist_ok=True)
+        # Never reuse evidence from a prior run, including timeout/failure paths.
+        junit_xml_path.unlink(missing_ok=True)
         py_exe = _get_python_executable()
 
         cmd = [py_exe, "-m", "pytest", f"--junitxml={junit_xml_path}", "-q"]
-        p = subprocess.run(cmd, cwd=str(_REPO_ROOT), capture_output=True, text=True)
+        try:
+            p = subprocess.run(
+                cmd, cwd=str(_REPO_ROOT), capture_output=True, text=True,
+                timeout=timeout_seconds,
+            )
+        except subprocess.TimeoutExpired:
+            return 124, f"Pytest execution timed out after {timeout_seconds} seconds."
         return p.returncode, p.stdout + "\n" + p.stderr
 
     def run_playwright(self, json_report_path: Path) -> Tuple[int, str]:
         """Runs Playwright E2E suite with JSON reporter."""
+        try:
+            timeout_seconds = _get_orchestration_timeout_seconds()
+        except ValueError as exc:
+            return 1, f"Execution policy rejected: {exc}"
         json_report_path.parent.mkdir(parents=True, exist_ok=True)
-        cmd = f"npx playwright test --reporter=json={json_report_path}" if sys.platform == "win32" else ["npx", "playwright", "test", f"--reporter=json={json_report_path}"]
-        p = subprocess.run(
-            cmd,
-            cwd=str(_REPO_ROOT),
-            capture_output=True,
-            text=True,
-            shell=(sys.platform == "win32")
-        )
+        json_report_path.unlink(missing_ok=True)
+        cmd = ["node", str(_REPO_ROOT / "node_modules" / "playwright" / "cli.js"), "test"]
+        env = os.environ.copy()
+        env.pop("BASE_URL", None)
+        env["PLAYWRIGHT_JSON_OUTPUT_FILE"] = str(json_report_path.resolve())
+        try:
+            p = run_with_process_tree_timeout(
+                cmd, cwd=str(_REPO_ROOT), env=env, timeout=timeout_seconds,
+            )
+        except subprocess.TimeoutExpired:
+            json_report_path.unlink(missing_ok=True)
+            return 124, f"Playwright execution timed out after {timeout_seconds} seconds."
+
         return p.returncode, p.stdout + "\n" + p.stderr
 
 
@@ -163,13 +204,31 @@ class SecurityAuditAgent:
         json_output_path.parent.mkdir(parents=True, exist_ok=True)
         py_exe = _get_python_executable()
 
+        try:
+            timeout_seconds = _get_orchestration_timeout_seconds()
+        except ValueError as exc:
+            return {
+                "status": "FAILED", "elapsed_ms": (time.perf_counter() - start) * 1000,
+                "exit_code": 1, "compliance_rate": 0.0, "vulnerabilities": 1,
+                "output": f"Execution policy rejected: {exc}",
+            }
         cmd = [
             py_exe,
             str(_REPO_ROOT / "qa-engine" / "security_scanner.py"),
             "--mode", "gate",
             "--output-json", str(json_output_path)
         ]
-        p = subprocess.run(cmd, cwd=str(_REPO_ROOT), capture_output=True, text=True)
+        try:
+            p = subprocess.run(
+                cmd, cwd=str(_REPO_ROOT), capture_output=True, text=True,
+                timeout=timeout_seconds,
+            )
+        except subprocess.TimeoutExpired:
+            return {
+                "status": "FAILED", "elapsed_ms": (time.perf_counter() - start) * 1000,
+                "exit_code": 124, "compliance_rate": 0.0, "vulnerabilities": 1,
+                "output": f"Security scan timed out after {timeout_seconds} seconds.",
+            }
         elapsed = (time.perf_counter() - start) * 1000
         
         status = "PASSED" if p.returncode == 0 else "FAILED"
@@ -298,6 +357,7 @@ class MasterOrchestrator:
         )
 
         # 3. EXECUTE PYTEST
+        regression_revision = get_current_git_sha()
         junit_xml = _REPO_ROOT / "test-results" / "autonomous-pytest.xml"
         p3_start = time.perf_counter()
         ret_code, py_out = self.execution.run_pytest(junit_xml)
@@ -314,6 +374,7 @@ class MasterOrchestrator:
         )
 
         all_records = list(pytest_records)
+        required_runs_passed = ret_code == 0 and bool(pytest_records)
 
         # 4. EXECUTE PLAYWRIGHT (if requested)
         if run_e2e:
@@ -323,6 +384,7 @@ class MasterOrchestrator:
             p4_elapsed = (time.perf_counter() - p4_start) * 1000
             pw_records = self.evidence_engine.parse_playwright_json(pw_json)
             all_records.extend(pw_records)
+            required_runs_passed &= pw_code == 0 and bool(pw_records)
             phases.append(
                 LoopPhaseResult(
                     phase_name="EXECUTE_PLAYWRIGHT",
@@ -334,7 +396,18 @@ class MasterOrchestrator:
 
         # 5. COLLECT EVIDENCE
         p5_start = time.perf_counter()
-        run_summary = self.evidence_engine.save_run_summary(all_records, run_id=run_id)
+        execution_complete = (
+            run_e2e and required_runs_passed
+            and regression_revision == get_current_git_sha()
+            and all(
+                record.status == "PASS" and record.commit_sha == regression_revision
+                for record in all_records
+            )
+        )
+        run_summary = self.evidence_engine.save_run_summary(
+            all_records, run_id=run_id, execution_complete=execution_complete,
+            tested_revision=regression_revision if execution_complete else None,
+        )
         p5_elapsed = (time.perf_counter() - p5_start) * 1000
         phases.append(
             LoopPhaseResult(
@@ -399,7 +472,9 @@ class MasterOrchestrator:
         total_duration = time.perf_counter() - start_time
         
         # Determine overall release status
-        if gate_res.status == "PASSED" and sec_res["status"] == "PASSED" and run_summary.failed_tests == 0:
+        if not required_runs_passed or run_summary.skipped_tests:
+            overall_status = "NOT_READY"
+        elif execution_complete and gate_res.status == "PASSED" and sec_res["status"] == "PASSED":
             overall_status = "PRODUCTION_READY"
         elif run_summary.passed_tests > 0 and sec_res["status"] == "PASSED":
             overall_status = "CONDITIONAL"

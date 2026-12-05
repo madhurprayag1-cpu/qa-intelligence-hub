@@ -70,7 +70,7 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     await expect(page.locator('[data-testid="gate-evaluation-result"]')).toContainText("Gate Policy Violations:");
   });
 
-  test("Scenario 5: Interactive Regression Impact Simulator, Test Runner & AI Executive Sign-Off", async ({ page }) => {
+  test("Scenario 5: Interactive Regression Impact Simulator, Test Runner & Advisory Release Report", async ({ page }) => {
     // Navigate to Test Runner subtab
     await page.locator('[data-testid="qa-subtab-runner"]').click();
 
@@ -85,10 +85,15 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     await expect(page.locator(".stat-value", { hasText: "100% Pass Rate" }).or(page.locator(".stat-label", { hasText: "Suite Duration" }))).toBeVisible({ timeout: 5000 });
     await expect(page.locator("body")).toContainText("Quality Gate Status");
 
-    // 3. Generate AI Release Sign-Off Report
-    await page.locator('[data-testid="generate-release-report-btn"]').click();
-    await expect(page.locator("body")).toContainText("Executive Release Report Generated");
-    await expect(page.locator("body")).toContainText("GO — APPROVED FOR RELEASE");
+    // 3. Demo telemetry can produce an advisory report, never release approval.
+    await page.getByTestId("generate-release-report-btn").click();
+    await expect(page.getByText("Advisory Release Report Generated", { exact: true })).toBeVisible();
+    const report = page.getByTestId("release-advisory-report");
+    await expect(report).toContainText("Release assessment: UNVERIFIED");
+    await expect(report).toContainText("Deployment is not authorized");
+    await expect(report).toContainText("| Security vulnerabilities | Not supplied |");
+    await expect(report).toContainText("revision-bound CI checkpoint and required human review");
+    await expect(report).not.toContainText("APPROVED FOR RELEASE");
   });
 
   test("Scenario 6: Interactive Playwright Self-Healing Studio & Stress Benchmarks", async ({ page }) => {

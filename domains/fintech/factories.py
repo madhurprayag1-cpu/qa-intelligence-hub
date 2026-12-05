@@ -10,6 +10,8 @@ Adheres strictly to AGENTS.md Section 12 and docs/ROADMAP.md Task 7.2:
 import secrets
 import string
 from datetime import datetime
+from enum import Enum, auto
+from itertools import count
 from typing import Any, Dict, List, Optional
 
 from base_factories import IdentifierGenerator, PersonGenerator
@@ -26,8 +28,18 @@ from domains.fintech.models import (
 )
 
 
+class _AccountIndex(Enum):
+    AUTO = auto()
+
+
 class AccountFactory:
     """Synthetic Bank Account Factory."""
+
+    # Unindexed accounts use a separate synthetic bank identifier and a
+    # process-local sequence with a random starting offset.
+    _ACCOUNT_SPACE = 10**14
+    _unindexed_accounts = count(secrets.randbelow(_ACCOUNT_SPACE))
+    _MAX_INDEX = (99_999_999 - 10_000_000) // 17
 
     _SWIFT_BICS = [
         "CHASUS33XXX",  # Synthetic Chase BIC
@@ -44,18 +56,24 @@ class AccountFactory:
         balance: float = 10000.0,
         kyc_tier: KYCTier = KYCTier.TIER_2_VERIFIED,
         account_type: AccountType = AccountType.CHECKING,
-        index: int = 0,
+        index: int | _AccountIndex = _AccountIndex.AUTO,
     ) -> BankAccount:
-        # Validate before passing the index to any downstream indexed generator.
-        if type(index) is not int or index < 0:
-            raise ValueError("index must be a non-negative integer")
-        person = PersonGenerator.generate(index=index, email_domain="qahub-bank.io")
+        if index is _AccountIndex.AUTO:
+            person_index = next(cls._unindexed_accounts) % cls._ACCOUNT_SPACE
+            bban = f"QAHU{person_index:014d}"
+        else:
+            if type(index) is not int or index < 0:
+                raise ValueError("index must be a non-negative integer")
+            if index > cls._MAX_INDEX:
+                raise ValueError(f"index must not exceed {cls._MAX_INDEX}")
+            person_index = index
+            # Explicit indices remain stable across repeated batch builds.
+            bban = f"QAHB601613{10_000_000 + index * 17:08d}"
+        numeric = "".join(c if c.isdecimal() else str(ord(c) - 55) for c in bban + "GB00")
+        iban = f"GB{98 - int(numeric) % 97:02d}{bban}"
+        person = PersonGenerator.generate(index=person_index, email_domain="qahub-bank.io")
         holder = account_holder or person.full_name
-        # The index is the stable batch key: repeated builds for the same index
-        # produce the same IBAN, and distinct non-negative indices cannot collide.
-        acc_num = f"{10000000 + index * 17:08d}"
-        iban = f"GB29QAHB601613{acc_num}"
-        bic = cls._SWIFT_BICS[index % len(cls._SWIFT_BICS)]
+        bic = cls._SWIFT_BICS[person_index % len(cls._SWIFT_BICS)]
         acc_id = f"ACC-{IdentifierGenerator.generate_alphanumeric(8)}"
 
         return BankAccount(

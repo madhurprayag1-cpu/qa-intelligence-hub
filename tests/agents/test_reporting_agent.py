@@ -27,6 +27,13 @@ async def test_reporting_agent_go_decision():
         "rag_groundedness_score": 0.95,
         "quality_gate_status": "PASSED",
         "violations": [],
+        "security_passed": True,
+        "coverage_complete": True,
+        "review_approved": True,
+        "tested_revision": "release-sha-123",
+        "release_revision": "release-sha-123",
+        "evidence_uri": "ci://runs/123/artifacts",
+        "skipped_tests": 0,
     }
     run = await agent.execute("Generate release sign-off", context)
 
@@ -67,7 +74,7 @@ async def test_reporting_agent_no_go_on_violations():
 
 
 def test_mcp_generate_release_report_tool():
-    """Verify MCP server executes generate_release_report tool successfully."""
+    """MCP telemetry and caller-supplied approval cannot certify a release."""
     args = {
         "policy_name": "PRODUCTION_STRICT",
         "total_tests": 50,
@@ -77,10 +84,43 @@ def test_mcp_generate_release_report_tool():
         "security_vulnerabilities": 0,
         "rag_groundedness_score": 0.94,
         "quality_gate_status": "PASSED",
+        "security_passed": True,
+        "coverage_complete": True,
+        "review_approved": True,
+        "tested_revision": "release-sha-123",
+        "release_revision": "release-sha-123",
+        "evidence_uri": "ci://runs/123/artifacts",
+        "skipped_tests": 0,
     }
     res = call_tool("generate_release_report", args)
 
     assert res["status"] == "success"
     assert res["tool"] == "generate_release_report"
-    assert "report_markdown" in res["result"]
-    assert "GO — APPROVED FOR RELEASE" in res["result"]["report_markdown"]
+    assert res["result"]["advisory_only"] is True
+    assert res["result"]["release_authorized"] is False
+    report = res["result"]["report_markdown"]
+    assert "UNVERIFIED" in report
+    assert "| Passed tests | 50 |" in report
+    assert "| API contract failures | Not supplied |" in report
+    assert "Deployment to production authorized" not in report
+    assert "APPROVED FOR RELEASE" not in report
+    assert "defenses intact" not in report
+    assert "ci://runs/123/artifacts" not in report
+
+
+@pytest.mark.anyio
+async def test_reporting_agent_blocks_go_when_revision_bound_evidence_is_missing():
+    agent = ReportingAgent()
+    context = {
+        "total_tests": 10,
+        "passed_tests": 10,
+        "failed_tests": 0,
+        "critical_defects": 0,
+        "security_vulnerabilities": 0,
+        "quality_gate_status": "PASSED",
+    }
+    run = await agent.execute("Generate release sign-off", context)
+    assert "NO-GO — RELEASE BLOCKED" in run.output
+    assert "tested revision must match release revision" in run.output
+    assert "review_approved must be true" in run.output
+    assert "evidence reference is required" in run.output

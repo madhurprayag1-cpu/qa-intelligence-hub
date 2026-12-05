@@ -134,6 +134,10 @@ def test_generate_release_report_endpoint(client: TestClient):
     data = resp.json()
 
     assert len(data["events"]) >= 2
+    assert "UNVERIFIED" in data["report_markdown"]
+    assert "| Passed tests | 143 |" in data["report_markdown"]
+    assert "Deployment to production authorized" not in data["report_markdown"]
+    assert "defenses intact" not in data["report_markdown"]
 
 
 def test_self_heal_selector_endpoint(client: TestClient):

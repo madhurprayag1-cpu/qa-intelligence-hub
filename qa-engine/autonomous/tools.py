@@ -8,7 +8,6 @@ Adheres strictly to MASTER PROMPT Sections 10, 11, 15:
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -23,6 +22,8 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
         sys.path.insert(0, _p)
 
 from autonomous.contracts import AgentPermission, ToolDefinition
+from governance_controls import authorize_action, validate_execution_policy
+from process_control import run_with_process_tree_timeout
 
 
 def _resolve_python() -> str:
@@ -61,6 +62,56 @@ class ToolRegistry:
     def list_tools(self) -> List[ToolDefinition]:
         return list(self._tools.values())
 
+    def _runtime_policy(self) -> Tuple[Dict[str, Any], Any]:
+        """Load bounded execution policy from environment; invalid settings fail closed."""
+        try:
+            policy = {
+                "retries": int(os.getenv("QA_MAX_RETRIES", "0")),
+                "timeout_seconds": int(os.getenv("QA_TOOL_TIMEOUT_SECONDS", "60")),
+                "workers": int(os.getenv("QA_MAX_WORKERS", "1")),
+                "allow_production_mutations": os.getenv(
+                    "QA_ALLOW_PRODUCTION_MUTATIONS", "false"
+                ).strip().lower() in {"1", "true", "yes"},
+            }
+        except (TypeError, ValueError):
+            policy = {"retries": "invalid", "timeout_seconds": 0, "workers": 0,
+                      "allow_production_mutations": True}
+        return policy, validate_execution_policy(policy)
+
+    @staticmethod
+    def _runtime_environment() -> str:
+        signals = tuple(
+            (os.getenv(name) or "").strip().lower()
+            for name in ("QA_ENVIRONMENT", "VERCEL_ENV", "ENVIRONMENT")
+        )
+        # A test override must never downgrade a known production runtime.
+        if any(value in {"production", "prod"} for value in signals):
+            return "production"
+        selected = next((value for value in signals if value), "test")
+        return {"preview": "staging", "development": "local"}.get(selected, selected)
+
+    def _runtime_timeout_seconds(self) -> int:
+        policy, result = self._runtime_policy()
+        if not result.passed:
+            raise ValueError("Invalid execution policy: " + "; ".join(result.errors))
+        return policy["timeout_seconds"]
+
+    @staticmethod
+    def _runtime_action(tool_name: str, kwargs: Dict[str, Any]) -> str:
+        if tool_name == "api_client":
+            method = str(kwargs.get("method", "GET")).upper()
+            return "read" if method in {"GET", "HEAD", "OPTIONS"} else "write"
+        if tool_name == "evidence_store":
+            return "read"
+        if tool_name in {"file_editor", "catalog_tool"}:
+            return "write"
+        if tool_name in {"pytest_runner", "playwright_runner", "security_scanner",
+                         "performance_runner", "rag_evaluator", "database_inspector"}:
+            return "run_test"
+        if tool_name == "quality_gate_evaluator":
+            return "report"
+        return "analyze"
+
     def invoke(
         self,
         tool_name: str,
@@ -68,7 +119,7 @@ class ToolRegistry:
         caller_agent_id: str,
         **kwargs: Any,
     ) -> Dict[str, Any]:
-        """Invokes a tool with permission enforcement and telemetry recording."""
+        """Invoke only after role permissions and runtime governance both pass."""
         start = time.perf_counter()
         call_id = f"CALL-{int(time.time() * 1000)}"
 
@@ -93,6 +144,41 @@ class ToolRegistry:
                     f"Agent '{caller_agent_id}' with permission {caller_permission.value} "
                     f"cannot invoke '{tool_name}' requiring {definition.required_permission.value}"
                 ),
+                "duration_ms": 0.0,
+            }
+
+        policy, policy_result = self._runtime_policy()
+        if not policy_result.passed:
+            return {
+                "call_id": call_id, "tool_name": tool_name,
+                "status": "PERMISSION_DENIED",
+                "error": "Invalid execution policy: " + "; ".join(policy_result.errors),
+                "duration_ms": 0.0,
+            }
+
+        environment = self._runtime_environment()
+        # Test runners can execute arbitrary database-mutating tests. Never run
+        # them in production, even when their registry action is "run_test".
+        # Deny the whole runner family to avoid inherited production credentials.
+        if environment in {"production", "prod"} and tool_name in {
+            "pytest_runner", "playwright_runner", "security_scanner",
+            "performance_runner", "rag_evaluator", "database_inspector",
+        }:
+            return {
+                "call_id": call_id, "tool_name": tool_name,
+                "status": "PERMISSION_DENIED",
+                "error": "Test and inspection runners are prohibited in production",
+                "duration_ms": 0.0,
+            }
+
+        authorization = authorize_action(
+            self._runtime_action(tool_name, kwargs), environment
+        )
+        if not authorization.passed:
+            return {
+                "call_id": call_id, "tool_name": tool_name,
+                "status": "PERMISSION_DENIED",
+                "error": "; ".join(authorization.errors),
                 "duration_ms": 0.0,
             }
 
@@ -274,7 +360,7 @@ class ToolRegistry:
         self.register_tool(
             ToolDefinition(
                 name="evidence_store",
-                description="Read or persist structured execution evidence and telemetry summaries",
+                description="Read retained execution evidence and telemetry summaries",
                 required_permission=AgentPermission.READ_EXECUTE,
             ),
             self._tool_evidence_store,
@@ -320,13 +406,13 @@ class ToolRegistry:
 
     def _tool_git_status(self) -> Dict[str, Any]:
         sha_out = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=str(_REPO_ROOT), text=True
+            ["git", "rev-parse", "HEAD"], cwd=str(_REPO_ROOT), text=True, timeout=self._runtime_timeout_seconds()
         ).strip()
         branch_out = subprocess.check_output(
-            ["git", "branch", "--show-current"], cwd=str(_REPO_ROOT), text=True
+            ["git", "branch", "--show-current"], cwd=str(_REPO_ROOT), text=True, timeout=self._runtime_timeout_seconds()
         ).strip()
         porcelain_out = subprocess.check_output(
-            ["git", "status", "--porcelain"], cwd=str(_REPO_ROOT), text=True
+            ["git", "status", "--porcelain"], cwd=str(_REPO_ROOT), text=True, timeout=self._runtime_timeout_seconds()
         ).strip()
         return {
             "commit_sha": sha_out,
@@ -374,6 +460,7 @@ class ToolRegistry:
             text=True,
             encoding="utf-8",
             errors="replace",
+            timeout=self._runtime_timeout_seconds(),
         )
         from evidence_engine import EvidenceEngine
         engine = EvidenceEngine()
@@ -395,42 +482,31 @@ class ToolRegistry:
         json_report: Optional[str] = None,
     ) -> Dict[str, Any]:
         default_rep_path = _REPO_ROOT / "test-results" / "playwright-report.json"
-        rep_path = _REPO_ROOT / json_report if json_report else default_rep_path
+        rep_path = (_REPO_ROOT / json_report if json_report else default_rep_path).resolve()
+        if not rep_path.is_relative_to(_REPO_ROOT / "test-results") or rep_path.suffix != ".json":
+            raise ValueError("Playwright reports must be JSON files under test-results")
         rep_path.parent.mkdir(parents=True, exist_ok=True)
 
-        cmd_base = (
-            "npx playwright test"
-            if sys.platform == "win32"
-            else ["npx", "playwright", "test"]
-        )
+        cmd = ["node", str(_REPO_ROOT / "node_modules" / "playwright" / "cli.js"), "test"]
         if specs:
-            if isinstance(cmd_base, str):
-                cmd_base += " " + " ".join(specs)
-            else:
-                cmd_base.extend(specs)
+            cmd.extend(["--", *specs])
 
         env = os.environ.copy()
-        if "BASE_URL" in env:
-            del env["BASE_URL"]
-
-        p = subprocess.run(
-            cmd_base,
-            cwd=str(_REPO_ROOT),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            env=env,
-            shell=(sys.platform == "win32"),
-        )
-
-        # Copy to custom report path if requested
-        if json_report and default_rep_path.exists() and default_rep_path != rep_path:
-            shutil.copyfile(default_rep_path, rep_path)
+        env.pop("BASE_URL", None)
+        env["PLAYWRIGHT_JSON_OUTPUT_FILE"] = str(rep_path)
+        rep_path.unlink(missing_ok=True)
+        try:
+            p = run_with_process_tree_timeout(
+                cmd, cwd=str(_REPO_ROOT), env=env,
+                timeout=self._runtime_timeout_seconds(),
+            )
+        except subprocess.TimeoutExpired:
+            rep_path.unlink(missing_ok=True)
+            raise
 
         from evidence_engine import EvidenceEngine
         engine = EvidenceEngine()
-        records = engine.parse_playwright_json(default_rep_path if default_rep_path.exists() else rep_path)
+        records = engine.parse_playwright_json(rep_path)
 
         return {
             "exit_code": p.returncode,
@@ -459,6 +535,7 @@ class ToolRegistry:
             text=True,
             encoding="utf-8",
             errors="replace",
+            timeout=self._runtime_timeout_seconds(),
         )
         data = {}
         if out_json.exists():
@@ -510,6 +587,7 @@ class ToolRegistry:
             text=True,
             encoding="utf-8",
             errors="replace",
+            timeout=self._runtime_timeout_seconds(),
         )
         from rag_dataset import get_evaluation_dataset
         dataset = get_evaluation_dataset()
@@ -535,7 +613,7 @@ class ToolRegistry:
             "tests/database/test_database_invariants.py",
             "-q",
         ]
-        p = subprocess.run(cmd, cwd=str(_REPO_ROOT), capture_output=True, text=True)
+        p = subprocess.run(cmd, cwd=str(_REPO_ROOT), capture_output=True, text=True, timeout=self._runtime_timeout_seconds())
         return {
             "exit_code": p.returncode,
             "passed": p.returncode == 0,
@@ -612,6 +690,8 @@ class ToolRegistry:
             "total_tests": latest.total_tests,
             "passed_tests": latest.passed_tests,
             "failed_tests": latest.failed_tests,
+            "skipped_tests": latest.skipped_tests,
+            "execution_complete": latest.execution_complete,
             "pass_rate": latest.pass_rate,
             "timestamp": latest.timestamp,
             "commit_sha": latest.commit_sha,

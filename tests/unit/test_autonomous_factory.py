@@ -246,9 +246,11 @@ def test_release_promotion_gate_and_lifecycle(monkeypatch):
             run_id="RUN-TEST-002",
             require_human_approval=False,
         )
-        assert report_auto.final_verdict == "PRODUCTION_READY"
-        assert report_auto.lifecycle_state == ReleaseLifecycleState.PRODUCTION_READY.value
-        assert len(report_auto.state_transitions) == 7
-        assert report_auto.deployment_revision is not None
-        assert report_auto.test_results["total_capabilities"] == 475
+        assert report_auto.final_verdict == "RELEASE_READY_FOR_APPROVAL"
+        assert report_auto.lifecycle_state == ReleaseLifecycleState.PR_READY.value
+        assert report_auto.ci_results["required_ci"] == "UNVERIFIED"
+        assert report_auto.deployment_revision == "UNVERIFIED"
+        assert report_auto.production_smoke_results["all_passed"] is False
+        assert report_auto.pr_details["status"] == "LOCAL_MANIFEST_ONLY"
+        assert all(step["state"] != "PRODUCTION_READY" for step in report_auto.state_transitions)
 
