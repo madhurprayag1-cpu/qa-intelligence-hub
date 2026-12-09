@@ -12,13 +12,13 @@ A production-grade, AI-powered Quality Engineering platform demonstrating modern
 
 Designed as a production-grade Quality Engineering platform demonstrating Senior SDET & Quality Platform Architecture.
 
-> **Latest verified main CI baseline (2026-10-19)**: [GitHub Actions run #39219421663](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/39219421663) passed on source revision `b8405af4acbbaef6d46557a349af0782538b3382`. Backend: **447/447 Pytest passed**; Playwright: **82/82 E2E passed**; total **529 CI test items**, with zero failures/skips. The Test Explorer snapshot now contains 529 actual test-level records parsed from that run's JUnit XML and Playwright JSON artifacts; it is explicitly tied to the tested source revision, not the 492-capability catalog count. The new evidence-loader changes must pass the required CI checks before release promotion.
+> **Verified production release CI (2026-12-05)**: [GitHub Actions run #47537805885](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/47537805885) passed on `9a5d55e2b0f2713afe8f75a5f06472e6da3b1cab`: **568/568 Pytest + 82/82 Playwright = 650/650 tests**, with zero failures or skips. All five required CI jobs succeeded.
 >
-> **Production verification (2026-12-05)**: Vercel reported READY at the [PR #27 security release](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/pull/27), revision `5078ecab753034dd7c4fb58faae4a001750b5445`. Read-only health, serving-revision, catalog summary, and OpenAPI checks succeeded. The serving revision matched the deployed SHA.
+> **Production verification (2026-12-09)**: [PR #30](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/pull/30) is merged and live. Vercel reports READY; the live [health](https://qa-intelligence-hub-flax.vercel.app/health) and [serving revision](https://qa-intelligence-hub-flax.vercel.app/qa/release/serving-revision) endpoints confirm production health and the exact release SHA.
 >
-> **Release candidate status (2026-12-05)**: PR [#30](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/pull/30) is still a candidate, not a production release. Production remains on the verified SHA above. Promotion requires a green full backend/frontend/Playwright/security/checkpoint run with zero failed or skipped mandatory tests, revision-bound evidence, and resolved edge-firewall configuration. Vercel's firewall API currently returns `Seawall Config not found`; edge rate limiting is not claimed as active.
+> **Release gate**: Require all mandatory backend, frontend, Playwright, security, and checkpoint jobs to pass, with zero failed or skipped mandatory tests and evidence bound to the exact revision. A green check for an earlier commit is not evidence for a later one.
 >
-> **Evidence-count and freshness note**: The live capability catalog contains **492 capabilities** across 11 layers. The Test Explorer's stored execution snapshot (`RUN-CI-39219421663-B8405AF4`, **529/529 PASS**) is historical and tied to commit `b8405af4acbbaef6d46557a349af0782538b3382`. The API compares snapshot and serving SHAs and the UI now explicitly warns when the snapshot is historical/unknown. Current release execution evidence comes from revision-bound CI artifacts, not the stored 426-test snapshot or the simulated `/qa/test-runner/execute` endpoint.
+> **Evidence-count and freshness note**: The live capability catalog contains **492 capabilities** across 11 layers. The Test Explorer's stored execution snapshot (`RUN-CI-39219421663-B8405AF4`, **529/529 PASS**) is historical and tied to commit `b8405af4acbbaef6d46557a349af0782538b3382`. The API compares snapshot and serving SHAs and the UI now explicitly warns when the snapshot is historical/unknown. Current release execution evidence comes from revision-bound CI artifacts, not the stored 529-test snapshot or the simulated `/qa/test-runner/execute` endpoint.
 >
 > **AI provider mode**: `HERMETIC_OFFLINE_MOCK` is intentionally retained for deterministic CI and this release. Gemini, Claude, and OpenAI are not configured; live-provider integration is outside the current release scope.
 >
@@ -104,7 +104,7 @@ Designed as a production-grade Quality Engineering platform demonstrating Senior
 
 ## 🧪 Comprehensive 11-Layer Test Pyramid
 
-The platform organizes validation across 11 architecture layers. The latest verified main CI run (#39054140934, commit `4fc56aabed1bca367a8510768243e1411cbd7bdf`) executed **447 backend tests + 82 Playwright E2E tests = 529 CI test items**, all passing. The live capability catalog contains **492 capabilities**. The Test Explorer still serves a historical 426-test snapshot from 7 October 2026 and must not be described as the current CI run; the API and UI now label this evidence as historical when its SHA differs from the serving revision. These are separate evidence models:
+The platform organizes validation across 11 architecture layers. December 5 production release CI passed **650 tests** (568 Pytest + 82 Playwright). The public Test Explorer serves a separate historical **529-test** snapshot from October 19, labeled historical when its source SHA differs from the serving revision. The catalog contains **492 capabilities**, not an executed-test count. These are separate evidence models:
 
 ```
 tests/
@@ -186,15 +186,13 @@ The active production topology is a **unified Vercel deployment** serving the Re
 
 **https://qa-intelligence-hub-flax.vercel.app**
 
-Verified deployed application baseline before the separate security-hardening change set (2026-10-19):
-- **Application baseline SHA at the time of verification:** `dda73ded3c5d156d3481603f97aabd4b421979af` ([commit](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/commit/dda73ded3c5d156d3481603f97aabd4b421979af)). The exact live serving revision is exposed by [`/qa/release/serving-revision`](https://qa-intelligence-hub-flax.vercel.app/qa/release/serving-revision); a docs-only deployment may advance the serving SHA without changing the application code baseline described here.
-- **GitHub Actions run #39223713484:** PASS — backend, frontend, E2E, and checkpoint jobs passed for that application baseline.
-- **Current CI test totals:** 447 backend Pytest + 82 Playwright E2E = 529 passed test items.
-- **Capability catalog:** 492 capability entries across 11 layers; this catalog count is separate from executed tests.
-- **Test Explorer snapshot:** the 529 individual stored records are from run #39219421663 on source revision `b8405af4acbbaef6d46557a349af0782538b3382`. They remain correctly labelled historical relative to `dda73ded…`; do not claim they were executed against a later SHA.
-- **AI mode:** `HERMETIC_OFFLINE_MOCK`; live Gemini/Claude/OpenAI providers are not configured or claimed as tested.
-- **Read-only production smoke:** 11/11 route checks returned HTTP 200; the open-incidents query returned zero open incidents at the time checked.
-- **Security boundary:** production hardening is proposed in a separate PR and is not part of this pre-hardening deployed revision. Its release requires passing CI, preview review, merge, and read-only production smoke against the eventual serving SHA.
+Verified release baseline ([PR #30](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/pull/30), deployed December 5; live checks repeated December 9, 2026):
+- **Release SHA:** `9a5d55e2b0f2713afe8f75a5f06472e6da3b1cab`. Check the live [serving revision](https://qa-intelligence-hub-flax.vercel.app/qa/release/serving-revision) for the deployed SHA.
+- **Release CI:** [GitHub Actions run #47537805885](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/47537805885) passed frontend, backend, Playwright E2E, security, and checkpoint jobs. **568 Pytest + 82 Playwright = 650/650 passed**, zero failures or skips.
+- **Public Test Explorer:** 529/529 historical test records from run #39219421663, revision `b8405af4acbbaef6d46557a349af0782538b3382`. This is not evidence for the December release.
+- **Capability catalog:** 492 entries across 11 layers; this is not a test count.
+- **AI mode:** `HERMETIC_OFFLINE_MOCK`; live Gemini/Claude/OpenAI providers were not tested.
+- **Live checks:** The production health endpoint returned healthy, and the serving-revision endpoint returned the exact verified SHA.
 
 This baseline report is not external OWASP or PCI DSS certification. Mutating E2E tests remain restricted to isolated environments.
 
