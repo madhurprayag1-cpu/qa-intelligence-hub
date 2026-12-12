@@ -1,7 +1,6 @@
 version: 2
 updates:
-  # Root and backend requirements pin the same Python packages, so one entry
-  # updates both directories in the same PR and keeps them in sync.
+  # Root and backend requirements pin the same Python packages.
   - package-ecosystem: "pip"
     directories:
       - "/"
@@ -10,12 +9,15 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 5
     groups:
-      # psycopg and psycopg-binary must stay on the same version.
+      # psycopg and psycopg-binary must stay on the same version, so they are
+      # bumped together (one PR per directory; group-by would split the pair).
       psycopg:
         patterns:
           - "psycopg"
           - "psycopg-binary"
+      # One PR per dependency covering both directories, so pins cannot drift.
       python-minor-patch:
+        group-by: dependency-name
         patterns:
           - "*"
         update-types:
