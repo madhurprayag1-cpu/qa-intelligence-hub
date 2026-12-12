@@ -35,7 +35,7 @@ jobs:
           mutmut badge --output test-results/mutation-score.json
       - name: Upload mutation results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mutation-testing-evidence
           path: |
