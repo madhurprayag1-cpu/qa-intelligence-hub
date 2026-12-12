@@ -97,3 +97,8 @@ Desktop.ini
 *.bak
 *.cache
 MASTER_PROMPT.md
+# Coverage and mutation-testing outputs
+.coverage
+htmlcov/
+.mutmut-cache/
+mutants/

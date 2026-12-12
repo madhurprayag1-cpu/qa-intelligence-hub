@@ -1,0 +1,11 @@
+[tool.mutmut]
+source_paths = ["qa-engine"]
+only_mutate = [
+  "qa-engine/quality_gate.py",
+  "qa-engine/regression_selector.py"
+]
+pytest_add_cli_args_test_selection = [
+  "tests/unit/test_quality_gate.py",
+  "tests/unit/test_factories_and_regression.py"
+]
+mutants_dir = ".mutmut-cache"
