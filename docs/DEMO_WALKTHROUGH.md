@@ -13,11 +13,24 @@ The hosted URL is documented as the production deployment in this repository. Be
 ```bash
 git clone https://github.com/madhurprayag1-cpu/qa-intelligence-hub.git
 cd qa-intelligence-hub
+
+# Required local-only PostgreSQL credentials (Linux/macOS/Git Bash)
+export POSTGRES_USER=qahub_local
+export POSTGRES_PASSWORD=local_demo_only_change_me
+
 docker compose -f docker/compose.portfolio.yaml up --build -d
 docker compose -f docker/compose.portfolio.yaml ps
 ```
 
-The deployment runbook documents the local frontend at `http://localhost:3000`, API docs at `http://localhost:8000/docs`, and health at `http://localhost:8000/health`.
+**Windows PowerShell:** set the equivalent values before running Compose:
+
+```powershell
+$env:POSTGRES_USER = "qahub_local"
+$env:POSTGRES_PASSWORD = "local_demo_only_change_me"
+docker compose -f docker/compose.portfolio.yaml up --build -d
+```
+
+These are disposable local-demo credentials only; never reuse them in production. The deployment runbook documents the local frontend at `http://localhost:3000`, API docs at `http://localhost:8000/docs`, and health at `http://localhost:8000/health`.
 
 Stop the stack:
 
