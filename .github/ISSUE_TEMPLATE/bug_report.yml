@@ -1,0 +1,43 @@
+name: Bug report
+description: Report a reproducible defect.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Use synthetic data only. Never include credentials, private traces, or personal/customer data."
+  - type: input
+    id: area
+    attributes:
+      label: Affected area
+      placeholder: "UI, API, database, QA engine, AI/RAG, CI, security, or docs"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      description: Smallest deterministic reproduction.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: input
+    id: revision
+    attributes:
+      label: Commit SHA or release
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized logs and evidence
+      description: Remove secrets and personal data before attaching.

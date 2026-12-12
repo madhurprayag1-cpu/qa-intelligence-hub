@@ -8,6 +8,14 @@
 [![Docker Ready](https://img.shields.io/badge/docker-compose-2496ED.svg)](docker/compose.portfolio.yaml)
 [![Quality Gate: Strict](https://img.shields.io/badge/quality%20gate-PRODUCTION__STRICT-brightgreen.svg)](qa-engine/quality_gate.py)
 
+## Reviewer quick start
+
+- [Architecture](docs/ARCHITECTURE.md) · [Deployment/local setup](docs/DEPLOYMENT.md) · [Demo walkthrough](docs/DEMO_WALKTHROUGH.md)
+- [Interview demonstration](docs/INTERVIEW_DEMO.md) · [Architecture presentation](docs/ARCHITECTURE_PRESENTATION.md) · [Interview questions](docs/INTERVIEW_QUESTIONS.md)
+- [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Test quality metrics](docs/QUALITY_METRICS.md)
+
+**Deterministic demo:** `python qa-engine/portfolio_demo.py` (add `--json` for machine-readable output). See the walkthrough for setup and demo boundaries.
+
 A production-grade, AI-powered Quality Engineering platform demonstrating modern software testing architecture across UI, REST API, Database Invariants, AI/RAG Evaluation, Agentic QA, DAST Security, Performance Benchmarking, Defect Engineering, Multi-Signal Release Quality Gates, and CI/CD.
 
 Designed as a production-grade Quality Engineering platform demonstrating Senior SDET & Quality Platform Architecture.

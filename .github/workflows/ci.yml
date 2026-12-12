@@ -49,7 +49,11 @@ jobs:
           PYTHONPATH: backend:qa-engine:ai-engine
         run: |
           mkdir -p test-results
-          python -m pytest -v --junitxml=test-results/pytest-report.xml
+          python -m pytest -v --junitxml=test-results/pytest-report.xml \
+            --cov=backend/app --cov=qa-engine --cov=ai-engine \
+            --cov-report=term-missing \
+            --cov-report=xml:test-results/coverage.xml \
+            --cov-report=html:test-results/coverage-html
 
       - name: Run Automated DAST Security Scan
         if: ${{ !cancelled() }}
