@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+# CI Postgres credentials come from repository secrets. Dependabot runs do not
+# receive Actions secrets, so they fall back to a throwaway user and a per-run
+# password for the ephemeral service container (never a committed literal).
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -13,8 +16,8 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_DB: qa_intelligence
-          POSTGRES_USER: ${{ secrets.CI_POSTGRES_USER }}
-          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+          POSTGRES_USER: ${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}
+          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
         ports:
           - 5432:5432
         options: >-
@@ -36,7 +39,7 @@ jobs:
         run: python -m pytest tests/test_governance_controls.py -q
       - name: Run Alembic migrations and seed data
         env:
-          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER }}:${{ secrets.CI_POSTGRES_PASSWORD }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
         run: |
           cd backend
           alembic upgrade head
@@ -45,7 +48,7 @@ jobs:
           python -m app.db.seed_flights
       - name: Run Pytest test suite with JUnit XML
         env:
-          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER }}:${{ secrets.CI_POSTGRES_PASSWORD }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
           PYTHONPATH: backend:qa-engine:ai-engine
         run: |
           mkdir -p test-results
@@ -131,8 +134,8 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_DB: qa_intelligence
-          POSTGRES_USER: ${{ secrets.CI_POSTGRES_USER }}
-          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+          POSTGRES_USER: ${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}
+          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
         ports:
           - 5432:5432
         options: >-
@@ -151,7 +154,7 @@ jobs:
           node-version: 20
       - name: Install backend dependencies & run migrations
         env:
-          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER }}:${{ secrets.CI_POSTGRES_PASSWORD }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
         run: |
           pip install -r backend/requirements.txt
           cd backend
@@ -176,7 +179,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run Playwright E2E Suite
         env:
-          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER }}:${{ secrets.CI_POSTGRES_PASSWORD }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
         run: npm run test:e2e
 
       - name: Evaluate E2E Release Quality Gate
