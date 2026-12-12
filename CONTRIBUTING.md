@@ -21,6 +21,7 @@ npm run lint
 npm run build
 cd ..
 
+npm ci  # installs the root package.json Playwright dependency and test script
 npx playwright install --with-deps chromium
 npm run test:e2e
 
