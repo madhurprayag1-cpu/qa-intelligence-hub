@@ -83,7 +83,7 @@ jobs:
           cat test-results/quality-gate-summary.md >> $GITHUB_STEP_SUMMARY
 
       - name: Upload backend checkpoint evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: ci-evidence-backend
@@ -114,7 +114,7 @@ jobs:
           npm run build
 
       - name: Upload frontend build evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: ci-evidence-frontend
@@ -194,7 +194,7 @@ jobs:
           exit ${GATE_EXIT:-0}
 
       - name: Upload Playwright Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: ci-evidence-e2e
