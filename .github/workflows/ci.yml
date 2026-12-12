@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+# CI Postgres credentials come from repository secrets. Dependabot runs do not
+# receive Actions secrets, so they fall back to a throwaway user and a per-run
+# password for the ephemeral service container (never a committed literal).
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -13,8 +16,8 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_DB: qa_intelligence
-          POSTGRES_USER: ${{ secrets.CI_POSTGRES_USER }}
-          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+          POSTGRES_USER: ${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}
+          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
         ports:
           - 5432:5432
         options: >-
@@ -24,10 +27,10 @@ jobs:
           --health-retries 5
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validate QA governance policies
         run: python qa-engine/policy_lint.py
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Install dependencies
@@ -36,7 +39,7 @@ jobs:
         run: python -m pytest tests/test_governance_controls.py -q
       - name: Run Alembic migrations and seed data
         env:
-          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER }}:${{ secrets.CI_POSTGRES_PASSWORD }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
         run: |
           cd backend
           alembic upgrade head
@@ -45,7 +48,7 @@ jobs:
           python -m app.db.seed_flights
       - name: Run Pytest test suite with JUnit XML
         env:
-          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER }}:${{ secrets.CI_POSTGRES_PASSWORD }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
           PYTHONPATH: backend:qa-engine:ai-engine
         run: |
           mkdir -p test-results
@@ -83,7 +86,7 @@ jobs:
           cat test-results/quality-gate-summary.md >> $GITHUB_STEP_SUMMARY
 
       - name: Upload backend checkpoint evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: ci-evidence-backend
@@ -96,8 +99,8 @@ jobs:
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
       - name: Install dependencies
@@ -114,7 +117,7 @@ jobs:
           npm run build
 
       - name: Upload frontend build evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: ci-evidence-frontend
@@ -131,8 +134,8 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_DB: qa_intelligence
-          POSTGRES_USER: ${{ secrets.CI_POSTGRES_USER }}
-          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+          POSTGRES_USER: ${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}
+          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
         ports:
           - 5432:5432
         options: >-
@@ -142,16 +145,16 @@ jobs:
           --health-retries 5
 
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
       - name: Install backend dependencies & run migrations
         env:
-          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER }}:${{ secrets.CI_POSTGRES_PASSWORD }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
         run: |
           pip install -r backend/requirements.txt
           cd backend
@@ -176,7 +179,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run Playwright E2E Suite
         env:
-          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER }}:${{ secrets.CI_POSTGRES_PASSWORD }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
         run: npm run test:e2e
 
       - name: Evaluate E2E Release Quality Gate
@@ -194,7 +197,7 @@ jobs:
           exit ${GATE_EXIT:-0}
 
       - name: Upload Playwright Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: ci-evidence-e2e
@@ -207,10 +210,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Install static analysis and dependency audit tools
@@ -219,7 +222,7 @@ jobs:
         run: bandit -r backend/app api -ll -ii
       - name: Python dependency vulnerability audit
         run: pip-audit -r backend/requirements.txt
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
       - name: Install frontend dependencies
@@ -245,10 +248,10 @@ jobs:
     needs: [backend, frontend, e2e, security]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - uses: actions/download-artifact@v4
