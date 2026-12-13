@@ -89,6 +89,7 @@ An area is not silently exempt because it is absent from a particular change. Ma
 - Keep tests independent, environment-safe, and isolated from production data/services. Do not direct test, seed, migration, or teardown commands at a production database.
 - Record environment prerequisites and use project-supported commands. A missing local tool or unavailable external service is a blocker for that check, not a pass; use documented hermetic alternatives where available.
 - For flaky tests, investigate and classify the cause. Do not simply increase timeouts, remove assertions, or retry until green without evidence and an explicit, justified policy.
+- Flaky tests are detected and quarantined only as defined in `EXECUTION_POLICY.md` ("Quarantine"); the gate CLI takes `--quarantine .qa/quarantine.json` and names every flaky test in its report.
 
 ## 7. Security gate
 

@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from flaky_tests import playwright_results
+
 
 @dataclass
 class QualityGatePolicy:
@@ -24,6 +26,10 @@ class QualityGatePolicy:
     min_security_compliance_rate: float = 1.0
     max_flaky_tests: int = 0
     min_total_tests: int = 1
+    # Quarantined flakes (owner + issue + expiry, EXECUTION_POLICY.md) are
+    # excluded from max_flaky_tests only when this is True. Release policy
+    # keeps it False so quarantine can never make the release gate green.
+    honor_quarantine: bool = False
 
 
 # Predefined policy tiers
@@ -44,6 +50,7 @@ PRESET_POLICIES: Dict[str, QualityGatePolicy] = {
         min_security_compliance_rate=1.0,
         max_flaky_tests=0,
         min_total_tests=1,
+        honor_quarantine=False,
     ),
     "STAGING_STANDARD": QualityGatePolicy(
         name="STAGING_STANDARD",
@@ -61,6 +68,7 @@ PRESET_POLICIES: Dict[str, QualityGatePolicy] = {
         min_security_compliance_rate=1.0,
         max_flaky_tests=2,
         min_total_tests=1,
+        honor_quarantine=True,
     ),
     "DEV_PR_FAST": QualityGatePolicy(
         name="DEV_PR_FAST",
@@ -78,6 +86,7 @@ PRESET_POLICIES: Dict[str, QualityGatePolicy] = {
         min_security_compliance_rate=1.0,
         max_flaky_tests=3,
         min_total_tests=1,
+        honor_quarantine=True,
     ),
 }
 
@@ -101,7 +110,13 @@ class QualityGateInput:
     rag_citation_accuracy_score: Optional[float] = None
     rag_truthful_refusal_score: Optional[float] = None
     flaky_tests: int = 0
+    flaky_test_ids: List[str] = field(default_factory=list)
+    quarantined_test_ids: List[str] = field(default_factory=list)
+    quarantine_errors: List[str] = field(default_factory=list)
     metadata: Dict[str, Any] = field(default_factory=dict)
+
+    def quarantine_ids_in_effect(self, policy: "QualityGatePolicy") -> List[str]:
+        return list(self.quarantined_test_ids) if policy.honor_quarantine else []
 
 
 @dataclass
@@ -216,11 +231,17 @@ def evaluate_policy_gate(
                 f"Security compliance rate {inp.security_compliance_rate:.1%} is below required minimum {p.min_security_compliance_rate:.1%}"
             )
 
-    # 6. Flaky tests
-    if inp.flaky_tests > p.max_flaky_tests:
+    # 6. Flaky tests and quarantine (EXECUTION_POLICY.md "Quarantine")
+    quarantined_flaky = sorted(set(inp.flaky_test_ids) & set(inp.quarantine_ids_in_effect(p)))
+    counted_flaky = max(0, inp.flaky_tests - len(quarantined_flaky))
+    if counted_flaky > p.max_flaky_tests:
+        unowned = [t for t in inp.flaky_test_ids if t not in quarantined_flaky]
+        named = f": {', '.join(unowned[:5])}" if unowned else ""
         violations.append(
-            f"Found {inp.flaky_tests} flaky tests, threshold is {p.max_flaky_tests}"
+            f"Found {counted_flaky} flaky tests, threshold is {p.max_flaky_tests}{named}"
         )
+    for error in inp.quarantine_errors:
+        violations.append(f"Quarantine registry: {error}")
 
     # 7. AI / RAG Quality Signals (Multi-Signal Governance)
     if inp.rag_groundedness_score is not None:
@@ -276,6 +297,10 @@ def evaluate_policy_gate(
             "rag_citation_accuracy_score": inp.rag_citation_accuracy_score,
             "rag_truthful_refusal_score": inp.rag_truthful_refusal_score,
             "flaky_tests": inp.flaky_tests,
+            "flaky_test_ids": list(inp.flaky_test_ids),
+            "quarantined_flaky_test_ids": quarantined_flaky,
+            "quarantine_honored": p.honor_quarantine,
+            "quarantine_errors": list(inp.quarantine_errors),
         },
     )
 
@@ -327,12 +352,15 @@ def parse_playwright_json(json_content_or_path: str) -> QualityGateInput:
     skipped = stats.get("skipped", 0)
     total = expected + unexpected + flaky + skipped
 
+    flaky_ids = sorted(t for t, status in playwright_results(data).items() if status == "FLAKY")
+
     return QualityGateInput(
         total_tests=total,
         passed_tests=expected,
         failed_tests=unexpected,
         skipped_tests=skipped,
         flaky_tests=flaky,
+        flaky_test_ids=flaky_ids,
         metadata={"source": "playwright_json", "duration": stats.get("duration", 0)},
     )
 
