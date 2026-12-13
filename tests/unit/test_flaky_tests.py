@@ -347,3 +347,17 @@ def test_cli_gate_counts_pytest_flake_from_history(tmp_path):
 def test_cli_gate_flaky_history_requires_revision(tmp_path):
     with pytest.raises(SystemExit):
         run_cli(["--total", "1", "--passed", "1", "--flaky-history", str(tmp_path / "h.json")])
+
+
+def test_flake_rate_counts_every_failed_run_on_a_flipped_revision():
+    runs = [run_with({"t": ft.FAIL if i % 2 else ft.PASS}, attempt=i + 1) for i in range(20)]
+    history = ft.empty_history()
+    for run in runs:
+        history = ft.merge_run(history, run)
+    [stats] = ft.flaky_tests(history)
+    assert stats.flip_failures == 10 and stats.flake_rate == 0.5
+
+
+def test_cli_gate_missing_flaky_history_fails_closed(tmp_path):
+    assert run_cli(["--total", "1", "--passed", "1", "--failed", "0",
+                    "--flaky-history", str(tmp_path / "absent.json"), "--revision", SHA_A]) == 1

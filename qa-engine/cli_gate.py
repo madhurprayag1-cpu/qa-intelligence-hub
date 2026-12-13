@@ -404,6 +404,10 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
     if args.flaky_history:
         if not args.revision:
             parser.error("--flaky-history requires --revision")
+        if not Path(args.flaky_history).is_file():
+            # Fail closed: requested evidence that is missing is not "zero flakes".
+            print(f"Quality gate BLOCKED: flaky history not found: {args.flaky_history}", file=sys.stderr)
+            return 1
         history_ids = {s.test_id for s in flaky_on_revision(load_history(Path(args.flaky_history)), args.revision)}
         new_ids = sorted(history_ids - set(gate_input.flaky_test_ids))
         gate_input.flaky_test_ids = sorted(set(gate_input.flaky_test_ids) | history_ids)

@@ -169,6 +169,7 @@ class TestFlakeStats:
     failures: int = 0
     retry_flakes: int = 0
     flipped_revisions: List[str] = field(default_factory=list)
+    flip_failures: int = 0  # failed runs on revisions where the test also passed
 
     @property
     def is_flaky(self) -> bool:
@@ -176,8 +177,9 @@ class TestFlakeStats:
 
     @property
     def flake_rate(self) -> float:
-        """Share of observed runs that showed flaky behaviour."""
-        return round(min(self.runs, self.retry_flakes + len(self.flipped_revisions)) / self.runs, 3) if self.runs else 0.0
+        """Share of observed runs that were flaky: retry passes plus the failed
+        runs on revisions where the same test also passed."""
+        return round(min(self.runs, self.retry_flakes + self.flip_failures) / self.runs, 3) if self.runs else 0.0
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -186,6 +188,7 @@ class TestFlakeStats:
             "failures": self.failures,
             "retry_flakes": self.retry_flakes,
             "flipped_revisions": self.flipped_revisions,
+            "flip_failures": self.flip_failures,
             "flake_rate": self.flake_rate,
         }
 
@@ -193,6 +196,7 @@ class TestFlakeStats:
 def analyze(history: Dict[str, Any]) -> Dict[str, TestFlakeStats]:
     stats: Dict[str, TestFlakeStats] = {}
     outcomes: Dict[str, Dict[str, Set[str]]] = {}
+    fails_by_rev: Dict[str, Dict[str, int]] = {}
     for run in history["runs"]:
         for test_id, status in run["results"].items():
             if status == SKIPPED:
@@ -203,8 +207,13 @@ def analyze(history: Dict[str, Any]) -> Dict[str, TestFlakeStats]:
             s.retry_flakes += status == FLAKY
             outcomes.setdefault(test_id, {}).setdefault(run["revision"], set()).add(
                 FAIL if status == FAIL else PASS)
+            if status == FAIL:
+                rev_fails = fails_by_rev.setdefault(test_id, {})
+                rev_fails[run["revision"]] = rev_fails.get(run["revision"], 0) + 1
     for test_id, by_rev in outcomes.items():
-        stats[test_id].flipped_revisions = sorted(r for r, seen in by_rev.items() if seen == {PASS, FAIL})
+        flipped = sorted(r for r, seen in by_rev.items() if seen == {PASS, FAIL})
+        stats[test_id].flipped_revisions = flipped
+        stats[test_id].flip_failures = sum(fails_by_rev.get(test_id, {}).get(r, 0) for r in flipped)
     return stats
 
 
