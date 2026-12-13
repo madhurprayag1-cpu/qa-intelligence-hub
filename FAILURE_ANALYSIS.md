@@ -23,3 +23,11 @@ Classify as product defect, automation/test defect, test-data issue, environment
 - Regression validation and linked evidence
 
 Never invent evidence or expose secrets/PII. Mark uncertain conclusions explicitly.
+
+## Automated CI triage
+Every CI run's `checkpoint` job runs `qa-engine/failure_triage.py` on the run's JUnit XML and Playwright JSON. It:
+- groups failed tests by a normalized error signature (error type, message with ids/timestamps/long numbers removed, and the product-code frame that raised it; test-code frames are ignored so one product bug failing many tests forms one cluster);
+- suggests one of the classes above (product, automation, data, environment, timing, inconclusive) from ordered, documented rules, with the rule name and a confidence;
+- links evidence: Playwright trace/screenshot paths in the `ci-evidence-e2e` artifact, request IDs found in the error text, and the run URL.
+
+The output goes to the run summary and the `failure-triage` artifact (Markdown + JSON). It is a starting hypothesis, not a verdict: a rule match is a symptom, so confirm with the analysis method above before filing a defect. Triage is informational and never fails the build. No AI provider is called.
