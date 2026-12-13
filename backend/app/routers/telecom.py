@@ -151,9 +151,15 @@ def get_subscriber(
         pass
 
     if not sub and not db_sub:
-        sub = SubscriberFactory.build(index=0)
-        sub.msisdn = msisdn
-        _SUBSCRIBER_STORE[msisdn] = sub
+        # Lazy fallback insert shares the store lock with the mutating routes and
+        # re-checks under it, so it cannot overwrite a subscriber another request
+        # just created or repopulate a store that was just reset.
+        with _STORE_LOCK:
+            sub = _SUBSCRIBER_STORE.get(msisdn)
+            if sub is None:
+                sub = SubscriberFactory.build(index=0)
+                sub.msisdn = msisdn
+                _SUBSCRIBER_STORE[msisdn] = sub
 
     # IDOR Tenant Verification
     if db_sub and current_user.role not in {"admin", "staff"}:

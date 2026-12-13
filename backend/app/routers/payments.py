@@ -42,7 +42,9 @@ def create_payment(
             detail="Upstream payment gateway timeout",
         )
 
-    booking = db.get(Booking, payload.booking_id)
+    # Row lock on the booking: concurrent payment attempts for one booking queue
+    # here, so the duplicate-payment check below sees the first request's commit.
+    booking = db.get(Booking, payload.booking_id, with_for_update=True)
 
     if not booking:
         raise HTTPException(
