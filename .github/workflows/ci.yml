@@ -65,12 +65,14 @@ jobs:
 
       # Requirement traceability (qa-engine/traceability.py): fails when a
       # HIGH/CRITICAL requirement in requirements/registry.json has no linked
-      # test, a test tags an unknown requirement, or COVERAGE_MATRIX.md is stale.
+      # test, or its linked pytest tests did not run or failed, a test tags an
+      # unknown requirement, or COVERAGE_MATRIX.md is stale. The JSON report
+      # also feeds the release quality gate below.
       - name: Requirement traceability gate
         if: ${{ !cancelled() }}
         run: |
           python qa-engine/traceability.py \
-            --junit-xml test-results/pytest-report.xml \
+            --junit-xml test-results/pytest-report.xml --require-executed \
             --matrix COVERAGE_MATRIX.md --check --block-risk HIGH,CRITICAL \
             --output-markdown test-results/traceability.md \
             --output-json test-results/traceability.json || TRACE_EXIT=$?
@@ -102,6 +104,7 @@ jobs:
             --security-json test-results/security-dast-report.json \
             --rag-json test-results/rag-eval-report.json \
             --quarantine .qa/quarantine.json \
+            --traceability-json test-results/traceability.json \
             --output-markdown test-results/quality-gate-summary.md
           cat test-results/quality-gate-summary.md >> $GITHUB_STEP_SUMMARY
 
@@ -344,18 +347,21 @@ jobs:
           path: ${{ runner.temp }}/failure-triage/
           if-no-files-found: warn
           retention-days: 30
-      # Executed traceability across both layers (pytest + Playwright).
-      # Informational: the backend job enforces the traceability gate.
+      # Executed traceability across both layers (pytest + Playwright): a
+      # HIGH/CRITICAL requirement must have at least one linked test that ran
+      # and none that failed, so a requirement tested only in the UI is
+      # enforced here (the backend job sees pytest results only).
       - name: Requirement traceability across API and UI results
         if: ${{ always() }}
-        continue-on-error: true
         run: |
           python qa-engine/traceability.py \
             --junit-xml "$RUNNER_TEMP/ci-evidence/backend/pytest-report.xml" \
             --playwright-json "$RUNNER_TEMP/ci-evidence/e2e/playwright-report.json" \
+            --require-executed --block-risk HIGH,CRITICAL \
             --output-markdown "$RUNNER_TEMP/traceability/traceability.md" \
-            --output-json "$RUNNER_TEMP/traceability/traceability.json" || true
-          cat "$RUNNER_TEMP/traceability/traceability.md" >> "$GITHUB_STEP_SUMMARY"
+            --output-json "$RUNNER_TEMP/traceability/traceability.json" || TRACE_EXIT=$?
+          cat "$RUNNER_TEMP/traceability/traceability.md" >> "$GITHUB_STEP_SUMMARY" || true
+          exit ${TRACE_EXIT:-0}
       - name: Upload traceability report
         if: ${{ always() }}
         continue-on-error: true

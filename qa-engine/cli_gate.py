@@ -8,6 +8,7 @@ Adheres to AGENTS.md Section 23 & 24:
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 from typing import Optional
@@ -51,6 +52,13 @@ def _format_rag_row(
     passed = score >= min_threshold
     status = f"✅ {pass_label}" if passed else f"❌ {fail_label}"
     return f"| **{label}** | `{score:.2f}` | >= {min_threshold:.2f} | {status} |"
+
+
+def _format_traceability_row(gaps: Optional[list], threshold: int) -> str:
+    if gaps is None:
+        return f"| **Untested High-Risk Requirements** | `N/A` | <= {threshold} | ➖ Not evaluated |"
+    status = "✅ Traced" if len(gaps) <= threshold else "❌ Gap"
+    return f"| **Untested High-Risk Requirements** | `{len(gaps)}` | <= {threshold} | {status} |"
 
 
 def generate_pr_markdown_report(result: QualityGateResult) -> str:
@@ -117,6 +125,7 @@ def generate_pr_markdown_report(result: QualityGateResult) -> str:
 | **Critical OWASP Flaws** | `{crit_sec}` | 0 | {"✅ None" if crit_sec == 0 else "❌ Critical Flaw"} |
 | **PCI DSS Violations** | `{pci_sec}` | 0 | {"✅ Masked / Compliant" if pci_sec == 0 else "❌ Unmasked Card Data"} |
 | **Flaky Tests** | `{flaky_count}` ({len(quarantined_flaky)} quarantined) | <= {policy.max_flaky_tests} | {"✅ Stable" if flaky_count == 0 else "⚠️ Flaky"} |
+{_format_traceability_row(result.signals.get("untested_high_risk_requirements"), policy.max_untested_high_risk_requirements)}
 {rag_grounded_row}
 {rag_relevance_row}
 {rag_citation_row}
@@ -165,6 +174,13 @@ def generate_pr_markdown_report(result: QualityGateResult) -> str:
 
     footer = f"\n*Evaluated at `{result.evaluated_at}` by QA Intelligence Governance Engine.*"
     return f"{headline}\n{summary_table}\n{security_details_section}\n{flaky_section}\n{violations_section}\n{footer}\n"
+
+
+def parse_traceability_json(path: str) -> tuple[list[str], list[str]]:
+    """(['REQ-X (HIGH): NO TESTS', ...], [errors]) from a traceability.py JSON report."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    gaps = [f"{g['id']} ({g['risk']}): {g['status']}" for g in data.get("gaps", [])]
+    return gaps, [str(e) for e in data.get("errors", [])]
 
 
 def run_cli(args_list: Optional[list[str]] = None) -> int:
@@ -308,6 +324,13 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
         help="Revision whose runs in --flaky-history are checked for flaky tests",
     )
     parser.add_argument(
+        "--traceability-json",
+        type=str,
+        default=None,
+        help="Requirement traceability report (qa-engine/traceability.py --output-json). "
+        "Its high-risk gaps count against max_untested_high_risk_requirements.",
+    )
+    parser.add_argument(
         "--output-markdown",
         type=str,
         default=None,
@@ -417,6 +440,16 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
         check = load_quarantine(Path(args.quarantine))
         gate_input.quarantined_test_ids = sorted(check.active)
         gate_input.quarantine_errors = check.errors
+
+    if args.traceability_json:
+        if not Path(args.traceability_json).is_file():
+            # Fail closed: requested evidence that is missing is not "no gaps".
+            print(f"Quality gate BLOCKED: traceability report not found: {args.traceability_json}",
+                  file=sys.stderr)
+            return 1
+        gaps, errors = parse_traceability_json(args.traceability_json)
+        gate_input.untested_high_risk_requirements = gaps
+        gate_input.traceability_errors = errors
 
     # Evaluate
     policy = PRESET_POLICIES.get(args.policy, PRESET_POLICIES["PRODUCTION_STRICT"])

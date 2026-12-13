@@ -125,3 +125,57 @@ def test_matrix_write_then_check_detects_staleness(tmp_path):
 def test_repository_matrix_is_current_and_high_risk_requirements_are_linked():
     """The committed COVERAGE_MATRIX.md matches the tags in the repository."""
     assert tr.main(["--matrix", str(REPO / "COVERAGE_MATRIX.md"), "--check"]) == 0
+
+
+def _junit(tmp_path, cases):
+    junit = tmp_path / "j.xml"
+    junit.write_text("<testsuites><testsuite>" + "".join(cases) + "</testsuite></testsuites>", encoding="utf-8")
+    return junit
+
+
+def test_require_executed_blocks_high_risk_requirement_whose_tests_did_not_run(tmp_path):
+    reg = _repo(tmp_path, REQS, PY, SPEC)
+    junit = _junit(tmp_path, ['<testcase classname="tests.api.test_pay" name="test_pay[a]"><skipped/></testcase>',
+                              '<testcase classname="tests.api.test_pay.TestRefund" name="test_refund"><skipped/></testcase>'])
+    js = tmp_path / "out.json"
+    base = ["--registry", str(reg), "--root", str(tmp_path), "--junit-xml", str(junit), "--output-json", str(js)]
+    # Without --require-executed, linked-but-skipped is reported, not blocked.
+    assert tr.main(base) == 0
+    assert tr.main(base + ["--require-executed"]) == 1
+    report = json.loads(js.read_text())
+    assert report["gaps"] == [{"id": "REQ-PAY-001", "risk": "HIGH", "status": "NOT EXECUTED"}]
+    assert report["blocking"] == ["REQ-PAY-001 (HIGH) has linked tests but none ran in this run"]
+
+
+def test_require_executed_blocks_failing_high_risk_requirement(tmp_path):
+    reg = _repo(tmp_path, REQS, PY, SPEC)
+    junit = _junit(tmp_path, ['<testcase classname="tests.api.test_pay" name="test_pay[a]"><failure/></testcase>'])
+    assert tr.main(["--registry", str(reg), "--root", str(tmp_path), "--junit-xml", str(junit),
+                    "--require-executed"]) == 1
+
+
+def test_only_layers_with_results_are_judged(tmp_path):
+    reqs = REQS + [{"id": "REQ-UI-001", "title": "UI only", "risk": "HIGH"}]
+    spec = SPEC + 'test("ui only", { tag: "@REQ-UI-001" }, async () => {});\n'
+    reg = _repo(tmp_path, reqs, PY, spec)
+    junit = _junit(tmp_path, ['<testcase classname="tests.api.test_pay" name="test_pay[a]"/>',
+                              '<testcase classname="tests.api.test_pay.TestRefund" name="test_refund"/>'])
+    js = tmp_path / "out.json"
+    assert tr.main(["--registry", str(reg), "--root", str(tmp_path), "--junit-xml", str(junit),
+                    "--require-executed", "--output-json", str(js)]) == 0
+    rows = {r["id"]: r["status"] for r in json.loads(js.read_text())["requirements"]}
+    assert rows == {"REQ-PAY-001": "COVERED", "REQ-REF-001": "COVERED", "REQ-UI-001": "LINKED"}
+
+
+def test_missing_requested_report_fails_closed(tmp_path):
+    reg = _repo(tmp_path, REQS, PY, SPEC)
+    js = tmp_path / "out.json"
+    assert tr.main(["--registry", str(reg), "--root", str(tmp_path), "--junit-xml", str(tmp_path / "nope.xml"),
+                    "--require-executed", "--output-json", str(js)]) == 1
+    assert any("JUnit report not found" in e for e in json.loads(js.read_text())["errors"])
+
+
+def test_require_executed_needs_results(tmp_path):
+    reg = _repo(tmp_path, REQS, PY, SPEC)
+    with pytest.raises(SystemExit):
+        tr.main(["--registry", str(reg), "--root", str(tmp_path), "--require-executed"])

@@ -30,6 +30,10 @@ class QualityGatePolicy:
     # excluded from max_flaky_tests only when this is True. Release policy
     # keeps it False so quarantine can never make the release gate green.
     honor_quarantine: bool = False
+    # Requirement traceability (COVERAGE_MATRIX.md, qa-engine/traceability.py):
+    # high-risk requirements with no linked test, or whose linked tests did not
+    # run or failed. Only evaluated when a traceability report is supplied.
+    max_untested_high_risk_requirements: int = 0
 
 
 # Predefined policy tiers
@@ -51,6 +55,7 @@ PRESET_POLICIES: Dict[str, QualityGatePolicy] = {
         max_flaky_tests=0,
         min_total_tests=1,
         honor_quarantine=False,
+        max_untested_high_risk_requirements=0,
     ),
     "STAGING_STANDARD": QualityGatePolicy(
         name="STAGING_STANDARD",
@@ -69,6 +74,7 @@ PRESET_POLICIES: Dict[str, QualityGatePolicy] = {
         max_flaky_tests=2,
         min_total_tests=1,
         honor_quarantine=True,
+        max_untested_high_risk_requirements=0,
     ),
     "DEV_PR_FAST": QualityGatePolicy(
         name="DEV_PR_FAST",
@@ -87,6 +93,7 @@ PRESET_POLICIES: Dict[str, QualityGatePolicy] = {
         max_flaky_tests=3,
         min_total_tests=1,
         honor_quarantine=True,
+        max_untested_high_risk_requirements=0,
     ),
 }
 
@@ -113,6 +120,9 @@ class QualityGateInput:
     flaky_test_ids: List[str] = field(default_factory=list)
     quarantined_test_ids: List[str] = field(default_factory=list)
     quarantine_errors: List[str] = field(default_factory=list)
+    # None = no traceability report supplied (signal not evaluated).
+    untested_high_risk_requirements: Optional[List[str]] = None
+    traceability_errors: List[str] = field(default_factory=list)
     metadata: Dict[str, Any] = field(default_factory=dict)
 
     def quarantine_ids_in_effect(self, policy: "QualityGatePolicy") -> List[str]:
@@ -243,7 +253,18 @@ def evaluate_policy_gate(
     for error in inp.quarantine_errors:
         violations.append(f"Quarantine registry: {error}")
 
-    # 7. AI / RAG Quality Signals (Multi-Signal Governance)
+    # 7. Requirement traceability (high-risk requirements without executed tests)
+    if inp.untested_high_risk_requirements is not None:
+        gaps = inp.untested_high_risk_requirements
+        if len(gaps) > p.max_untested_high_risk_requirements:
+            violations.append(
+                f"Found {len(gaps)} high-risk requirements without executed passing tests, "
+                f"maximum allowed is {p.max_untested_high_risk_requirements}: {', '.join(gaps[:5])}"
+            )
+    for error in inp.traceability_errors:
+        violations.append(f"Requirement traceability: {error}")
+
+    # 8. AI / RAG Quality Signals (Multi-Signal Governance)
     if inp.rag_groundedness_score is not None:
         if inp.rag_groundedness_score < p.min_rag_groundedness:
             violations.append(
@@ -301,6 +322,11 @@ def evaluate_policy_gate(
             "quarantined_flaky_test_ids": quarantined_flaky,
             "quarantine_honored": p.honor_quarantine,
             "quarantine_errors": list(inp.quarantine_errors),
+            "untested_high_risk_requirements": (
+                None if inp.untested_high_risk_requirements is None
+                else list(inp.untested_high_risk_requirements)
+            ),
+            "traceability_errors": list(inp.traceability_errors),
         },
     )
 

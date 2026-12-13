@@ -1,7 +1,7 @@
 # Coverage Matrix
 
 ## How the matrix is built
-Requirements live in `requirements/registry.json` (ID, title, risk, source). Tests link to them with `@pytest.mark.requirement("REQ-...")` or a Playwright `{ tag: ["@REQ-..."] }` option. `qa-engine/traceability.py` scans those tags and regenerates the table below. CI fails when the table is stale, a test tags an unknown ID, or a HIGH/CRITICAL requirement has no linked test (`--block-risk`, configurable). Each CI run also publishes executed status (COVERED / FAILING / NOT EXECUTED / NO TESTS) in the run summary and the `requirement-traceability` artifact; the table below shows links only, not results.
+Requirements live in `requirements/registry.json` (ID, title, risk, source). Tests link to them with `@pytest.mark.requirement("REQ-...")` or a Playwright `{ tag: ["@REQ-..."] }` option. `qa-engine/traceability.py` scans those tags and regenerates the table below. CI fails when the table is stale, a test tags an unknown ID, or a HIGH/CRITICAL requirement (`--block-risk`, configurable) has no linked test, or its linked tests did not run or failed in that run (`--require-executed`). The release quality gate reads the same report (`cli_gate.py --traceability-json`). Each CI run also publishes executed status (COVERED / FAILING / NOT EXECUTED / NO TESTS) in the run summary and the `requirement-traceability` artifact; the table below shows links only, not results.
 
 The registry entries were derived from behaviour the SUT and its tests already implement; they are pending owner review, not new business requirements.
 

@@ -14,7 +14,15 @@ Playwright JSON. It then:
 - writes a per-run report with executed status (COVERED / FAILING /
   NOT EXECUTED / NO TESTS) for the CI summary;
 - gates: exit 1 when a requirement whose risk is in --block-risk has no linked
-  test, or a test references an unknown requirement ID.
+  test, or a test references an unknown requirement ID. With
+  --require-executed and results, such a requirement also blocks when none of
+  its linked tests ran (all skipped or absent) or one of them failed.
+
+Only layers whose results were given are judged: a requirement linked only to
+Playwright tests is not marked NOT EXECUTED by a pytest-only run.
+
+The JSON report's ``gaps`` and ``errors`` feed the release quality gate
+(``qa-engine/cli_gate.py --traceability-json``).
 
     python qa-engine/traceability.py --registry requirements/registry.json \\
         --junit-xml pytest-report.xml --playwright-json playwright-report.json \\
@@ -193,30 +201,56 @@ def _worst(a: Optional[str], b: str) -> str:
 # --------------------------------------------------------------------------- #
 # Report and gate
 # --------------------------------------------------------------------------- #
-def requirement_status(req: Requirement, results: Optional[Dict[str, str]]) -> str:
+def _layer(test_id: str) -> str:
+    return "playwright" if test_id.startswith(f"{UI_TEST_DIR}/") and ".spec." in test_id else "pytest"
+
+
+def requirement_status(req: Requirement, results: Optional[Dict[str, str]],
+                       layers: Optional[Sequence[str]] = None) -> str:
+    """NO TESTS | LINKED (no results for its layers) | NOT EXECUTED | FAILING | COVERED.
+
+    ``layers`` names the layers whose results were supplied; tests of other
+    layers are left out of the verdict. None means every layer.
+    """
     if not req.tests:
         return "NO TESTS"
     if results is None:
         return "LINKED"
-    ran = [results[t] for t in req.tests if t in results and results[t] != "skipped"]
+    judged = [t for t in req.tests if layers is None or _layer(t) in layers]
+    if not judged:
+        return "LINKED"
+    ran = [results[t] for t in judged if t in results and results[t] != "skipped"]
     if not ran:
         return "NOT EXECUTED"
     return "FAILING" if "failed" in ran else "COVERED"
 
 
+GAP_TEXT = {
+    "NO TESTS": "has no linked tests",
+    "NOT EXECUTED": "has linked tests but none ran in this run",
+    "FAILING": "has a failing linked test",
+}
+
+
 def build_report(reqs: Dict[str, Requirement], results: Optional[Dict[str, str]],
-                 block_risks: Sequence[str], errors: List[str]) -> Dict[str, Any]:
+                 block_risks: Sequence[str], errors: List[str],
+                 require_executed: bool = False,
+                 layers: Optional[Sequence[str]] = None) -> Dict[str, Any]:
     rows = []
     for r in reqs.values():
         rows.append({
             "id": r.id, "title": r.title, "risk": r.risk, "area": r.area,
             "tests": sorted(r.tests),
             "executed": {t: results[t] for t in sorted(r.tests) if results and t in results},
-            "status": requirement_status(r, results),
+            "status": requirement_status(r, results, layers),
         })
-    blocking = [f"{r['id']} ({r['risk']}) has no linked tests" for r in rows
-                if r["status"] == "NO TESTS" and r["risk"] in block_risks]
+    gap_states = {"NO TESTS"} | ({"NOT EXECUTED", "FAILING"} if require_executed else set())
+    gaps = [{"id": r["id"], "risk": r["risk"], "status": r["status"]} for r in rows
+            if r["status"] in gap_states and r["risk"] in block_risks]
+    blocking = [f"{g['id']} ({g['risk']}) {GAP_TEXT[g['status']]}" for g in gaps]
     return {"requirements": rows, "block_risks": list(block_risks),
+            "require_executed": require_executed, "layers": list(layers or []),
+            "gaps": gaps, "errors": list(errors),
             "blocking": blocking + errors, "passed": not (blocking or errors)}
 
 
@@ -241,7 +275,8 @@ def run_markdown(report: Dict[str, Any]) -> str:
     for r in report["requirements"]:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     lines.append("- " + ", ".join(f"{k}: {v}" for k, v in sorted(counts.items())))
-    lines.append(f"- Gate (no tests for risk {'/'.join(report['block_risks'])}): "
+    rule = "no linked test, or none ran / one failed" if report.get("require_executed") else "no linked test"
+    lines.append(f"- Gate ({rule}, for risk {'/'.join(report['block_risks'])}): "
                  + ("PASS" if report["passed"] else "FAIL"))
     lines += ["", "| Requirement | Risk | Status | Tests run / linked |", "|---|---|---|---|"]
     for r in report["requirements"]:
@@ -266,6 +301,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--playwright-json", type=Path)
     p.add_argument("--block-risk", default="HIGH,CRITICAL",
                    help="comma-separated risks that must have at least one linked test")
+    p.add_argument("--require-executed", action="store_true",
+                   help="with results, also block a --block-risk requirement whose linked tests "
+                        "did not run or failed")
     p.add_argument("--matrix", type=Path, help="COVERAGE_MATRIX.md to update or check")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="rewrite the generated matrix section")
@@ -286,13 +324,26 @@ def main(argv: Optional[List[str]] = None) -> int:
     errors = link(reqs, scan_tests(args.root))
 
     results: Optional[Dict[str, str]] = None
+    layers: List[str] = []
     if args.junit_xml or args.playwright_json:
         results = {}
-        if args.junit_xml and args.junit_xml.is_file():
-            results.update(junit_status(args.junit_xml))
-        if args.playwright_json and args.playwright_json.is_file():
-            results.update(playwright_status(json.loads(args.playwright_json.read_text(encoding="utf-8"))))
-    report = build_report(reqs, results, block, errors)
+        # A requested report that is missing fails closed: its layer is still
+        # judged, so linked tests count as not executed rather than skipped over.
+        if args.junit_xml:
+            layers.append("pytest")
+            if args.junit_xml.is_file():
+                results.update(junit_status(args.junit_xml))
+            else:
+                errors.append(f"JUnit report not found: {args.junit_xml}")
+        if args.playwright_json:
+            layers.append("playwright")
+            if args.playwright_json.is_file():
+                results.update(playwright_status(json.loads(args.playwright_json.read_text(encoding="utf-8"))))
+            else:
+                errors.append(f"Playwright report not found: {args.playwright_json}")
+    elif args.require_executed:
+        p.error("--require-executed needs --junit-xml and/or --playwright-json")
+    report = build_report(reqs, results, block, errors, args.require_executed, layers or None)
 
     if args.matrix:
         doc = args.matrix.read_text(encoding="utf-8")
