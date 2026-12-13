@@ -1,0 +1,4 @@
+{
+  "description": "Approved breaking API changes for qa-engine/openapi_diff.py. Each entry needs the finding id printed by the gate and a reason (which consumers were updated, or why none exist). Entries are reviewed in the pull request; remove them once the change is on main.",
+  "approved_breaking_changes": []
+}

@@ -65,9 +65,12 @@ CORE_FILE_MAP: Dict[str, Dict[str, List[str]]] = {
         "ui_specs": ["tests/ui/qa_platform_e2e.spec.ts"],
     },
     "contract": {
-        "patterns": ["openapi", "contract", "schemas"],
+        # Any router change can alter the OpenAPI contract and its baseline.
+        "patterns": ["openapi", "contract", "schemas", "routers/"],
         "tests": [
             "tests/contract/test_openapi_contract.py",
+            "tests/contract/test_openapi_baseline.py",
+            "tests/unit/test_openapi_diff.py",
         ],
         "tags": ["contract"],
         "ui_specs": [],
