@@ -96,7 +96,7 @@ def _revisions_base_to_head(config: Config) -> list:
 
 
 def _schema_snapshot(url: str) -> dict:
-    """Tables, columns, indexes, unique and foreign keys, comparable across runs."""
+    """Tables, columns (with server defaults), indexes, unique, check and foreign keys."""
     snapshot_engine = create_engine(url)
     try:
         inspector = inspect(snapshot_engine)
@@ -104,7 +104,8 @@ def _schema_snapshot(url: str) -> dict:
         for table in sorted(inspector.get_table_names()):
             snapshot[table] = {
                 "columns": sorted(
-                    (c["name"], str(c["type"]), c["nullable"]) for c in inspector.get_columns(table)
+                    (c["name"], str(c["type"]), c["nullable"], c.get("default"))
+                    for c in inspector.get_columns(table)
                 ),
                 "indexes": sorted(
                     (i["name"], tuple(i["column_names"]), bool(i["unique"]))
@@ -112,6 +113,9 @@ def _schema_snapshot(url: str) -> dict:
                 ),
                 "uniques": sorted(
                     (u["name"], tuple(u["column_names"])) for u in inspector.get_unique_constraints(table)
+                ),
+                "checks": sorted(
+                    (c["name"], c["sqltext"]) for c in inspector.get_check_constraints(table)
                 ),
                 "foreign_keys": sorted(
                     (tuple(f["constrained_columns"]), f["referred_table"], tuple(f["referred_columns"]))
