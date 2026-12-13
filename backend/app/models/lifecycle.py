@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any
-from sqlalchemy import DateTime, JSON, String, Text
+from sqlalchemy import DateTime, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.database import Base
 
@@ -9,6 +9,8 @@ class RequirementTraceModel(Base):
     """Durable requirement -> acceptance criteria -> test traceability record."""
 
     __tablename__ = "requirement_traces"
+    # Mirrors migration e1f2a3b4c5d6: named unique constraint plus unique index.
+    __table_args__ = (UniqueConstraint("requirement_id", name="uq_requirement_traces_requirement_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     requirement_id: Mapped[str] = mapped_column(String(80), unique=True, index=True)
@@ -28,6 +30,8 @@ class ProductionObservationModel(Base):
     """Durable production observation used as input to incident/RCA workflows."""
 
     __tablename__ = "production_observations"
+    # Mirrors migration e1f2a3b4c5d6: named unique constraint plus unique index.
+    __table_args__ = (UniqueConstraint("observation_id", name="uq_production_observations_observation_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     observation_id: Mapped[str] = mapped_column(String(80), unique=True, index=True)
@@ -44,6 +48,8 @@ class ProductionIncidentModel(Base):
     """Durable production incident and RCA record."""
 
     __tablename__ = "production_incidents"
+    # Mirrors migration e1f2a3b4c5d6: named unique constraint plus unique index.
+    __table_args__ = (UniqueConstraint("incident_id", name="uq_production_incidents_incident_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     incident_id: Mapped[str] = mapped_column(String(80), unique=True, index=True)
