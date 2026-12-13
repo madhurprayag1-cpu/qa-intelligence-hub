@@ -194,3 +194,22 @@ def test_bootstrap_failure_response_is_generic_and_non_cacheable():
     assert response.headers["Cache-Control"] == "no-store"
     assert "traceback" not in json.dumps(body).lower()
     assert "working directory" not in json.dumps(body).lower()
+
+
+def test_health_reports_read_only_public_demo(client, production_mode):
+    """The frontend uses this flag to show the read-only demo notice and disable write buttons."""
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["public_demo_read_only"] is True
+
+
+def test_health_reports_writable_outside_production(client, monkeypatch):
+    monkeypatch.setattr(settings, "environment", "development")
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+    assert client.get("/health").json()["public_demo_read_only"] is False
+
+
+def test_frontend_maps_blocked_detail_to_friendly_message():
+    """Keep the frontend's copy of the blocked-request message in sync with the backend."""
+    api_source = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "api.ts").read_text(encoding="utf-8")
+    assert 'PUBLIC_DEMO_BLOCKED_DETAIL = "This operation is disabled in the public production demo."' in api_source

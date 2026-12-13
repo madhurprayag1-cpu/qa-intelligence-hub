@@ -34,6 +34,17 @@ import type {
   DefectSummary,
 } from "./types";
 
+// Exact message returned by backend/app/core/production_safety.py when the public
+// demo blocks a state-changing request.
+export const PUBLIC_DEMO_BLOCKED_DETAIL = "This operation is disabled in the public production demo.";
+export const PUBLIC_DEMO_FRIENDLY_MESSAGE =
+  "Read-only public demo: this step saves data, so it is switched off here. The full flow runs end to end in CI — see QA Architecture & Quality Gates → Test Explorer.";
+
+export function friendlyApiError(detail: unknown): string | undefined {
+  if (detail === PUBLIC_DEMO_BLOCKED_DETAIL) return PUBLIC_DEMO_FRIENDLY_MESSAGE;
+  return typeof detail === "string" ? detail : undefined;
+}
+
 function resolveApiBase(): string {
   const configured = import.meta.env.VITE_API_BASE_URL?.trim();
   if (configured) return configured.replace(/\/$/, "");
@@ -66,7 +77,7 @@ export async function login(email: string, password: string): Promise<DemoUser> 
     body: JSON.stringify({ email, password }),
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail ?? "Login failed");
+  if (!response.ok) throw new Error(friendlyApiError(data.detail) ?? "Login failed");
   accessToken = data.access_token;
   if (typeof window !== "undefined") {
     window.localStorage.setItem("qa_auth_token", data.access_token);
@@ -80,7 +91,7 @@ export async function getDemoSession(): Promise<{ access_token: string; user: De
     headers: { "Content-Type": "application/json" },
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail ?? "Failed to acquire demo session");
+  if (!response.ok) throw new Error(friendlyApiError(data.detail) ?? "Failed to acquire demo session");
   accessToken = data.access_token;
   if (typeof window !== "undefined") {
     window.localStorage.setItem("qa_auth_token", data.access_token);
@@ -156,7 +167,7 @@ export async function searchFlights(
   const response = await fetch(url);
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "Flight search failed");
+    throw new Error(friendlyApiError(errorData.detail) ?? "Flight search failed");
   }
   return response.json();
 }
@@ -165,7 +176,7 @@ export async function fetchAncillariesCatalog(): Promise<AncillaryCatalog> {
   const response = await fetch(`${API_BASE}/bookings/ancillaries/catalog`);
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "Failed to fetch ancillary catalog");
+    throw new Error(friendlyApiError(errorData.detail) ?? "Failed to fetch ancillary catalog");
   }
   return response.json();
 }
@@ -185,7 +196,7 @@ export async function createBooking(payload: {
   });
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "Booking creation failed");
+    throw new Error(friendlyApiError(errorData.detail) ?? "Booking creation failed");
   }
   return res.json();
 }
@@ -194,7 +205,7 @@ export async function getBookingById(bookingId: number): Promise<Booking> {
   const res = await fetchWithAuthRetry(`${API_BASE}/bookings/${bookingId}`);
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "Booking not found");
+    throw new Error(friendlyApiError(errorData.detail) ?? "Booking not found");
   }
   return res.json();
 }
@@ -205,7 +216,7 @@ export async function getBookingByReference(reference: string): Promise<Booking>
   );
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "Booking reference not found");
+    throw new Error(friendlyApiError(errorData.detail) ?? "Booking reference not found");
   }
   return res.json();
 }
@@ -224,7 +235,7 @@ export async function cancelBooking(bookingId: number): Promise<{
   });
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "Booking cancellation failed");
+    throw new Error(friendlyApiError(errorData.detail) ?? "Booking cancellation failed");
   }
   return res.json();
 }
@@ -241,7 +252,7 @@ export async function processPayment(payload: {
   });
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "Payment processing failed");
+    throw new Error(friendlyApiError(errorData.detail) ?? "Payment processing failed");
   }
   return res.json();
 }
@@ -250,7 +261,7 @@ export async function getPayment(bookingId: number): Promise<PaymentResponse> {
   const res = await fetchWithAuthRetry(`${API_BASE}/payments/${bookingId}`);
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "Payment record not found");
+    throw new Error(friendlyApiError(errorData.detail) ?? "Payment record not found");
   }
   return res.json();
 }
@@ -278,7 +289,7 @@ export async function queryRAG(
   });
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "RAG query failed");
+    throw new Error(friendlyApiError(errorData.detail) ?? "RAG query failed");
   }
   return res.json();
 }
@@ -294,7 +305,7 @@ export async function runRCA(
   });
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "RCA analysis failed");
+    throw new Error(friendlyApiError(errorData.detail) ?? "RCA analysis failed");
   }
   return res.json();
 }
@@ -309,7 +320,7 @@ export async function evaluateQualityGate(
   });
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "Quality gate evaluation failed");
+    throw new Error(friendlyApiError(errorData.detail) ?? "Quality gate evaluation failed");
   }
   return res.json();
 }
@@ -353,7 +364,7 @@ export async function auditSecurityPayload(payload: {
   });
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "Security audit failed");
+    throw new Error(friendlyApiError(errorData.detail) ?? "Security audit failed");
   }
   return res.json();
 }
@@ -394,7 +405,7 @@ export async function calculateRegressionImpact(payload: {
   });
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "Regression impact calculation failed");
+    throw new Error(friendlyApiError(errorData.detail) ?? "Regression impact calculation failed");
   }
   return res.json();
 }
@@ -433,7 +444,7 @@ export async function executeTestRunner(payload: {
   });
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "Test runner execution failed");
+    throw new Error(friendlyApiError(errorData.detail) ?? "Test runner execution failed");
   }
   return res.json();
 }
@@ -455,7 +466,7 @@ export async function generateReleaseReport(payload: Record<string, unknown>): P
   });
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "Release report generation failed");
+    throw new Error(friendlyApiError(errorData.detail) ?? "Release report generation failed");
   }
   return res.json();
 }
@@ -488,7 +499,7 @@ export async function selfHealSelector(payload: {
   });
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "Self-healing selector failed");
+    throw new Error(friendlyApiError(errorData.detail) ?? "Self-healing selector failed");
   }
   return res.json();
 }
@@ -520,7 +531,7 @@ export async function runStressTest(payload: {
   });
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.detail ?? "Stress test benchmark failed");
+    throw new Error(friendlyApiError(errorData.detail) ?? "Stress test benchmark failed");
   }
   return res.json();
 }
@@ -688,7 +699,7 @@ export async function triggerOrchestratorRun(payload: {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to trigger orchestrator run");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to trigger orchestrator run");
   }
   return res.json();
 }
@@ -703,7 +714,7 @@ export async function fetchHealthcarePatients(): Promise<HealthcarePatient[]> {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to fetch healthcare patients");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to fetch healthcare patients");
   }
   return res.json();
 }
@@ -722,7 +733,7 @@ export async function fetchHealthcarePatient(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? `Failed to fetch patient ${patientId}`);
+    throw new Error(friendlyApiError(err.detail) ?? `Failed to fetch patient ${patientId}`);
   }
   return res.json();
 }
@@ -741,7 +752,7 @@ export async function createHealthcarePatient(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to create patient");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to create patient");
   }
   return res.json();
 }
@@ -763,7 +774,7 @@ export async function recordHealthcareObservation(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to record observation");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to record observation");
   }
   return res.json();
 }
@@ -778,7 +789,7 @@ export async function fetchHealthcareObservations(patientId?: string): Promise<H
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to fetch observations");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to fetch observations");
   }
   return res.json();
 }
@@ -797,7 +808,7 @@ export async function scheduleHealthcareAppointment(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to schedule appointment");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to schedule appointment");
   }
   return res.json();
 }
@@ -808,7 +819,7 @@ export async function fetchHealthcareAppointments(): Promise<HealthcareAppointme
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to fetch appointments");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to fetch appointments");
   }
   return res.json();
 }
@@ -827,7 +838,7 @@ export async function calculatePediatricDosage(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Dosage calculation failed");
+    throw new Error(friendlyApiError(err.detail) ?? "Dosage calculation failed");
   }
   return res.json();
 }
@@ -848,7 +859,7 @@ export async function fetchFintechAccounts(): Promise<BankAccount[]> {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to fetch fintech accounts");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to fetch fintech accounts");
   }
   return res.json();
 }
@@ -861,7 +872,7 @@ export async function createFintechAccount(account: BankAccount): Promise<BankAc
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to create fintech account");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to create fintech account");
   }
   return res.json();
 }
@@ -880,7 +891,7 @@ export async function fetchFintechAccount(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? `Failed to fetch account ${accountId}`);
+    throw new Error(friendlyApiError(err.detail) ?? `Failed to fetch account ${accountId}`);
   }
   return res.json();
 }
@@ -891,7 +902,7 @@ export async function fetchFintechTransactions(accountId: string): Promise<Ledge
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to fetch account transactions");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to fetch account transactions");
   }
   return res.json();
 }
@@ -914,7 +925,7 @@ export async function executeFintechTransfer(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Transfer execution failed");
+    throw new Error(friendlyApiError(err.detail) ?? "Transfer execution failed");
   }
   return res.json();
 }
@@ -929,7 +940,7 @@ export async function submitFintechSwiftTransfer(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "SWIFT transfer failed");
+    throw new Error(friendlyApiError(err.detail) ?? "SWIFT transfer failed");
   }
   return res.json();
 }
@@ -973,7 +984,7 @@ export async function evaluateFintechFraud(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Fraud evaluation failed");
+    throw new Error(friendlyApiError(err.detail) ?? "Fraud evaluation failed");
   }
   return res.json();
 }
@@ -996,7 +1007,7 @@ export async function fetchEcommerceProducts(category?: string, inStockOnly = fa
   const res = await fetch(url);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to fetch products");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to fetch products");
   }
   return res.json();
 }
@@ -1019,7 +1030,7 @@ export async function validateEcommerceCart(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Cart validation failed");
+    throw new Error(friendlyApiError(err.detail) ?? "Cart validation failed");
   }
   return res.json();
 }
@@ -1074,7 +1085,7 @@ export async function fetchEcommerceOrders(): Promise<EcommerceOrder[]> {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to fetch orders");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to fetch orders");
   }
   return res.json();
 }
@@ -1085,7 +1096,7 @@ export async function fetchEcommerceOrder(orderId: string): Promise<EcommerceOrd
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? `Failed to fetch order ${orderId}`);
+    throw new Error(friendlyApiError(err.detail) ?? `Failed to fetch order ${orderId}`);
   }
   return res.json();
 }
@@ -1105,7 +1116,7 @@ export async function updateEcommerceOrderStatus(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to update order status");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to update order status");
   }
   return res.json();
 }
@@ -1131,7 +1142,7 @@ export async function processEcommerceRefund(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Refund processing failed");
+    throw new Error(friendlyApiError(err.detail) ?? "Refund processing failed");
   }
   return res.json();
 }
@@ -1160,7 +1171,7 @@ export async function createTelecomSubscriber(subscriber: TelecomSubscriber): Pr
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to provision subscriber");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to provision subscriber");
   }
   return res.json();
 }
@@ -1174,7 +1185,7 @@ export async function fetchTelecomSubscriber(msisdn: string, simulateDefect?: st
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? `Failed to fetch subscriber ${msisdn}`);
+    throw new Error(friendlyApiError(err.detail) ?? `Failed to fetch subscriber ${msisdn}`);
   }
   return res.json();
 }
@@ -1185,7 +1196,7 @@ export async function fetchTelecomSubscriberCDRs(msisdn: string): Promise<CallDe
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to fetch subscriber CDRs");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to fetch subscriber CDRs");
   }
   return res.json();
 }
@@ -1205,7 +1216,7 @@ export async function updateTelecomSubscriberStatus(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "Failed to transition subscriber status");
+    throw new Error(friendlyApiError(err.detail) ?? "Failed to transition subscriber status");
   }
   return res.json();
 }
@@ -1230,7 +1241,7 @@ export async function executeTelecomSimSwap(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "SIM swap execution failed");
+    throw new Error(friendlyApiError(err.detail) ?? "SIM swap execution failed");
   }
   return res.json();
 }
@@ -1249,7 +1260,7 @@ export async function rateTelecomCDR(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail ?? "CDR rating failed");
+    throw new Error(friendlyApiError(err.detail) ?? "CDR rating failed");
   }
   return res.json();
 }

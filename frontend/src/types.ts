@@ -123,6 +123,8 @@ export type HealthStatus = {
   status: string;
   service: string;
   version: string;
+  environment?: string;
+  public_demo_read_only?: boolean;
 };
 
 export type DefectSummary = {
