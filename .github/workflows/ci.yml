@@ -32,10 +32,10 @@ jobs:
           --health-retries 5
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate QA governance policies
         run: python qa-engine/policy_lint.py
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - name: Install dependencies
@@ -109,7 +109,7 @@ jobs:
           cat test-results/quality-gate-summary.md >> $GITHUB_STEP_SUMMARY
 
       - name: Upload backend checkpoint evidence
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: ci-evidence-backend
@@ -141,10 +141,10 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - name: Install dependencies
@@ -183,7 +183,7 @@ jobs:
           xargs -a test-results/fast-lane/pytest-args.txt \
             python -m pytest -q --junitxml=test-results/fast-lane/pytest-fast-lane.xml
       - name: Upload fast-lane plan and results
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: regression-fast-lane
@@ -194,8 +194,8 @@ jobs:
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Install dependencies
@@ -223,7 +223,7 @@ jobs:
           npm run build
 
       - name: Upload frontend build evidence
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: ci-evidence-frontend
@@ -251,11 +251,11 @@ jobs:
           --health-retries 5
 
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Install backend dependencies & run migrations
@@ -274,7 +274,7 @@ jobs:
           cd frontend
           npm ci
       - name: Cache Playwright browser binaries
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -304,7 +304,7 @@ jobs:
           exit ${GATE_EXIT:-0}
 
       - name: Upload Playwright Artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: ci-evidence-e2e
@@ -317,10 +317,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - name: Install static analysis and dependency audit tools
@@ -329,7 +329,7 @@ jobs:
         run: bandit -r backend/app api -ll -ii
       - name: Python dependency vulnerability audit
         run: pip-audit -r backend/requirements.txt
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Install frontend dependencies
@@ -355,23 +355,23 @@ jobs:
     needs: [backend, frontend, e2e, security, regression-fast-lane]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           name: ci-evidence-backend
           path: ${{ runner.temp }}/ci-evidence/backend
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           name: ci-evidence-e2e
           path: ${{ runner.temp }}/ci-evidence/e2e
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           name: ci-evidence-frontend
@@ -409,7 +409,7 @@ jobs:
       - name: Upload traceability report
         if: ${{ always() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: requirement-traceability
           path: ${{ runner.temp }}/traceability/
@@ -417,7 +417,7 @@ jobs:
           retention-days: 30
       # Fast-lane accuracy: full-suite failures the fast lane did not select.
       # Informational; the full suite remains the gate.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ always() }}
         continue-on-error: true
         with:
@@ -450,7 +450,7 @@ jobs:
             --previous .qa/evidence/latest_evidence.json \
             --output-dir "$RUNNER_TEMP/test-explorer-snapshot"
       - name: Upload Test Explorer snapshot
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-explorer-snapshot
           path: ${{ runner.temp }}/test-explorer-snapshot/
@@ -464,7 +464,7 @@ jobs:
       # after the history is saved, so a re-run cannot turn a flip green.
       - name: Restore flaky-test history
         if: ${{ always() }}
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/flaky-history
           key: flaky-history-${{ github.run_id }}-${{ github.run_attempt }}
@@ -515,7 +515,7 @@ jobs:
       - name: Upload failure triage report
         if: ${{ always() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: failure-triage
           path: ${{ runner.temp }}/failure-triage/
@@ -523,7 +523,7 @@ jobs:
           retention-days: 30
       - name: Save flaky-test history
         if: ${{ always() }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/flaky-history
           key: flaky-history-${{ github.run_id }}-${{ github.run_attempt }}
@@ -537,7 +537,7 @@ jobs:
             --revision "$CI_REVISION" --max-flaky 0
       - name: Upload flaky-test report
         if: ${{ always() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: flaky-test-report
           path: ${{ runner.temp }}/flaky-history/

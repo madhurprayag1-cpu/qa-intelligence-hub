@@ -7,7 +7,6 @@ RUN pip install --no-cache-dir -r /app/requirements.txt
 COPY backend /app
 COPY qa-engine /app/qa-engine
 COPY ai-engine /app/ai-engine
-COPY test-data /app/test-data
 
 RUN ln -s /app/qa-engine /qa-engine && \
     ln -s /app/ai-engine /ai-engine && \

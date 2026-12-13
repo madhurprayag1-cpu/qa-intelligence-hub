@@ -1,0 +1,98 @@
+name: Supply chain
+
+# CI supply-chain checks (see docs/SUPPLY_CHAIN.md):
+# - workflow-lint: actionlint + every `uses:` pinned to a commit SHA (blocking)
+# - sbom-and-scan: SPDX SBOM per Docker image + Grype vulnerability scan
+#   (informational: findings are reported, the job does not fail on them yet)
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly, so new CVEs in unchanged images are still reported.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supply-chain-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  workflow-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check every action is pinned to a commit SHA
+        run: python3 qa-engine/action_pins.py .github/workflows
+      - name: Install pinned actionlint binary
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+        run: |
+          curl --fail --silent --show-error --location \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" \
+            --output /tmp/actionlint.tar.gz
+          echo "${ACTIONLINT_SHA256}  /tmp/actionlint.tar.gz" | sha256sum --check -
+          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
+      - name: Lint workflows
+        # Shellcheck integration is off for now: existing run: scripts predate
+        # it. Expressions, contexts, job graph and action inputs are checked.
+        run: /tmp/actionlint -color -shellcheck=
+
+  sbom-and-scan:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [backend, frontend]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build ${{ matrix.image }} image
+        run: docker build --file "docker/${{ matrix.image }}.Dockerfile" --tag "qa-hub-${{ matrix.image }}:ci" .
+      - name: Generate SBOM (SPDX JSON)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: qa-hub-${{ matrix.image }}:ci
+          format: spdx-json
+          output-file: sbom-${{ matrix.image }}.spdx.json
+          artifact-name: sbom-${{ matrix.image }}.spdx.json
+          upload-release-assets: false
+      - name: Scan image for vulnerabilities (informational)
+        id: scan
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: sbom-${{ matrix.image }}.spdx.json
+          fail-build: false
+          severity-cutoff: critical
+          output-format: json
+          output-file: grype-${{ matrix.image }}.json
+      - name: Summarise findings
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          report="grype-${IMAGE}.json"
+          {
+            echo "### Image scan: ${IMAGE} (informational)"
+            echo
+            echo "| Severity | Total | Fix available |"
+            echo "|---|---|---|"
+            for sev in Critical High Medium Low; do
+              total=$(jq --arg s "$sev" '[.matches[] | select(.vulnerability.severity == $s)] | length' "$report")
+              fixed=$(jq --arg s "$sev" '[.matches[] | select(.vulnerability.severity == $s and .vulnerability.fix.state == "fixed")] | length' "$report")
+              echo "| ${sev} | ${total} | ${fixed} |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload scan report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: grype-${{ matrix.image }}
+          path: grype-${{ matrix.image }}.json
+          if-no-files-found: warn
