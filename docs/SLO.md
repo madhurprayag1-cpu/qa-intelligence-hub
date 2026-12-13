@@ -1,0 +1,66 @@
+# Service Level Objectives (SLOs)
+
+Status: **targets defined, measurement partial.** This page states the targets
+and how each one is measured today. Where no automated measurement exists yet,
+it says so.
+
+## Health probes
+
+| Probe | Purpose | Touches dependencies | Healthy | Unhealthy |
+|---|---|---|---|---|
+| `GET /health` | Liveness: the process is up | No | 200 `{"status": "healthy"}` | No answer / 5xx |
+| `GET /health/ready` | Readiness: the API can serve database-backed requests | Yes, `SELECT 1` on the app's DB session | 200 `{"status": "ready"}` | 503 `{"status": "not_ready"}` |
+
+Rules:
+
+- **Liveness must stay cheap.** Restarting the process does not fix a database
+  outage, so `/health` never calls the database. An orchestrator that restarts
+  on liveness failure would otherwise restart-loop during a DB incident.
+- **Readiness decides traffic and deploy success.** Post-deploy smoke checks
+  and load balancers should use `/health/ready`.
+- **Probes set their own timeout.** The readiness query relies on the driver's
+  connect timeout; callers should use a client timeout (for example
+  `curl --max-time 10`) and treat a timeout as not ready.
+- **No sensitive detail in responses.** A failed check returns
+  `"error": "unavailable"`; only the exception type is logged server-side.
+- Responses carry `Cache-Control: no-store` so a cached "ready" cannot hide an outage.
+
+Readiness response shape:
+
+```json
+{
+  "status": "ready",
+  "service": "qa-intelligence-hub-api",
+  "version": "0.1.0",
+  "checks": {"database": {"status": "up", "latency_ms": 1.42, "error": null}}
+}
+```
+
+## Objectives
+
+Window: rolling 30 days. Error budget = 100% − target.
+
+| SLI | Definition | Target | Error budget (30 d) | Measured by today |
+|---|---|---|---|---|
+| Readiness availability | Share of `/health/ready` probes that return 200 | 99.5% | ~3.6 h not ready | Post-deploy smoke checks only (point-in-time). No continuous probe yet. |
+| API availability | Share of API requests that do not return 5xx | 99.5% | 0.5% of requests | Not measured continuously. Vercel runtime logs can be queried manually. |
+| API latency | p95 latency per endpoint | Limits in `.qa/perf-thresholds.json` (e.g. aggregate p95 ≤ 750 ms, `/search/flights` ≤ 500 ms) | 5% of requests may exceed | Nightly performance gate against a CI instance (`docs/NIGHTLY_CHECKS.md`), not production. |
+| Readiness check latency | `checks.database.latency_ms` | < 100 ms | — | Reported per call in the readiness body. |
+
+These are portfolio-demo targets for a free-tier deployment (serverless cold
+starts, shared Postgres), not contractual commitments.
+
+## Error budget policy
+
+- Budget remaining: ship normally.
+- Budget exhausted: prioritise reliability fixes over features until the
+  rolling window recovers.
+- Any readiness failure after a deploy blocks calling that deploy verified
+  (see `DEPLOYMENT.md`, section 5).
+
+## Gaps (not implemented)
+
+- No continuous synthetic probe or metrics/OTel pipeline, so availability
+  SLIs are not yet computed automatically.
+- No per-request latency histogram is exported; request IDs exist for tracing
+  individual requests only.

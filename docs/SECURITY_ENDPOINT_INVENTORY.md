@@ -11,6 +11,7 @@
 | Method | Path | Classification | Production policy / rationale |
 |---|---|---|---|
 | GET | `/health` | Public read-only | Health status only; no credentials or database contents |
+| GET | `/health/ready` | Public read-only | Readiness probe; runs `SELECT 1` only; returns up/down and latency, never driver errors or connection details |
 | POST | `/auth/login` | Privileged / disabled | Demo-password authentication disabled in production; not in public POST allowlist |
 | GET | `/auth/demo-users` | Public read-only / disabled | Returns 404 in production |
 | POST | `/auth/demo-session` | Public action | Issues a synthetic passenger token only; rate-limited; production write operations remain blocked |

@@ -1,0 +1,100 @@
+"""Liveness vs readiness probe contract (/health, /health/ready).
+
+Readiness must reflect the real database: a probe that returns "healthy"
+while the database is down hides outages from deploy checks.
+"""
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
+
+from app.db.database import get_db
+from app.main import app
+
+
+class _BrokenSession:
+    """Stands in for a Session whose database connection is lost."""
+
+    def execute(self, *args, **kwargs):
+        raise OperationalError(
+            "SELECT 1", {}, Exception("could not connect to server at db.internal:5432")
+        )
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def database_down():
+    previous = app.dependency_overrides.get(get_db)
+
+    def _broken_db():
+        yield _BrokenSession()
+
+    app.dependency_overrides[get_db] = _broken_db
+    yield
+    if previous is None:
+        app.dependency_overrides.pop(get_db, None)
+    else:
+        app.dependency_overrides[get_db] = previous
+
+
+def test_readiness_reports_database_up(client: TestClient):
+    response = client.get("/health/ready")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ready"
+    assert body["service"] == "qa-intelligence-hub-api"
+    assert body["checks"]["database"]["status"] == "up"
+    assert body["checks"]["database"]["latency_ms"] >= 0
+    assert body["checks"]["database"]["error"] is None
+    assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_readiness_returns_503_when_database_is_down(client: TestClient, database_down):
+    response = client.get("/health/ready")
+
+    assert response.status_code == 503
+    body = response.json()
+    assert body["status"] == "not_ready"
+    assert body["checks"]["database"]["status"] == "down"
+    assert body["checks"]["database"]["error"] == "unavailable"
+
+
+def test_readiness_failure_does_not_leak_connection_details(client: TestClient, database_down):
+    text = client.get("/health/ready").text
+
+    assert "db.internal" not in text
+    assert "5432" not in text
+    assert "OperationalError" not in text
+
+
+def test_readiness_failure_is_logged_without_details(client: TestClient, database_down, caplog):
+    with caplog.at_level("ERROR", logger="app.routers.health"):
+        client.get("/health/ready")
+
+    assert "Readiness database check failed: OperationalError" in caplog.text
+    assert "db.internal" not in caplog.text
+
+
+def test_liveness_stays_healthy_when_database_is_down(client: TestClient, database_down):
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "healthy"
+
+
+def test_readiness_is_public_in_production_mode(client: TestClient, monkeypatch):
+    monkeypatch.setenv("VERCEL_ENV", "production")
+
+    response = client.get("/health/ready")
+
+    assert response.status_code == 200
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+
+
+def test_readiness_is_declared_in_openapi(client: TestClient):
+    paths = client.get("/openapi.json").json()["paths"]
+
+    assert "/health/ready" in paths
+    assert "503" in paths["/health/ready"]["get"]["responses"]

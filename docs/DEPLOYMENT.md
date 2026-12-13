@@ -48,7 +48,8 @@ docker compose -f docker/compose.portfolio.yaml ps
 - **Frontend Dashboard**: `http://localhost:3000`
 - **Backend OpenAPI Docs**: `http://localhost:8000/docs`
 - **PostgreSQL Database**: `localhost:5432` (configure disposable local `POSTGRES_USER` and `POSTGRES_PASSWORD` environment variables before starting Compose)
-- **Health Check**: `http://localhost:8000/health`
+- **Health Check (liveness)**: `http://localhost:8000/health`
+- **Readiness (verifies database)**: `http://localhost:8000/health/ready` (see [SLO.md](SLO.md))
 
 ---
 
@@ -115,6 +116,7 @@ BASE_URL="https://qa-intelligence-hub-flax.vercel.app"
 
 curl --fail --silent --show-error "$BASE_URL/" >/dev/null
 curl --fail --silent --show-error "$BASE_URL/health" | jq .
+curl --fail --silent --show-error --max-time 10 "$BASE_URL/health/ready" | jq -e '.checks.database.status == "up"'
 curl --fail --silent --show-error "$BASE_URL/qa/release/serving-revision" | jq .
 curl --fail --silent --show-error "$BASE_URL/openapi.json" | jq -e '.openapi == "3.1.0"'
 curl --fail --silent --show-error "$BASE_URL/qa/catalog/summary" | jq .
