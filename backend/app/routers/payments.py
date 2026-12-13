@@ -25,7 +25,7 @@ router = APIRouter(prefix="/payments", tags=["payments"])
     response_model=PaymentResponse,
     status_code=201,
 )
-async def create_payment(
+def create_payment(
     payload: PaymentCreate,
     request: Request,
     current_user: User = Depends(get_current_user),
@@ -42,7 +42,9 @@ async def create_payment(
             detail="Upstream payment gateway timeout",
         )
 
-    booking = db.get(Booking, payload.booking_id)
+    # Row lock on the booking: concurrent payment attempts for one booking queue
+    # here, so the duplicate-payment check below sees the first request's commit.
+    booking = db.get(Booking, payload.booking_id, with_for_update=True)
 
     if not booking:
         raise HTTPException(
@@ -151,7 +153,7 @@ async def create_payment(
     "/{booking_id}",
     response_model=PaymentResponse,
 )
-async def get_payment(
+def get_payment(
     booking_id: int,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),

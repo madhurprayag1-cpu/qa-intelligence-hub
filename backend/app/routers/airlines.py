@@ -9,7 +9,7 @@ router = APIRouter(prefix="/airlines", tags=["airlines"])
 
 
 @router.get("")
-async def list_airlines(db: Session = Depends(get_db)):
+def list_airlines(db: Session = Depends(get_db)):
     result = db.execute(
         select(Airline).order_by(Airline.code)
     )

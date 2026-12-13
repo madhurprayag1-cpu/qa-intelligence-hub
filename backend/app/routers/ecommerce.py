@@ -7,6 +7,7 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 - Intentional defect simulation via header 'X-Simulate-Defect' (DEF-EC-001 through DEF-EC-006).
 """
 
+import threading
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
@@ -14,6 +15,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, 
 from sqlalchemy.orm import Session
 
 from app.core.auth import User, get_current_domain_user
+from app.core.concurrency import serialized
 from app.db.database import get_db
 from app.models.ecommerce import EcomOrderModel, EcomProductModel, EcomReturnModel
 from domains.ecommerce.defects import ECOMMERCE_DEFECT_REGISTRY, EcommerceDefectType
@@ -33,6 +35,9 @@ from domains.ecommerce.models import (
 )
 
 router = APIRouter(prefix="/ecommerce", tags=["ecommerce-domain"])
+
+# Serialises handlers that mutate this module's in-memory stores (see app.core.concurrency).
+_STORE_LOCK = threading.Lock()
 
 # Hermetic in-memory store for synthetic e-commerce SUT execution
 _PRODUCT_STORE: Dict[str, Product] = {}
@@ -64,7 +69,7 @@ reset_ecommerce_store()
 
 
 @router.get("/products", response_model=List[Product])
-async def list_products(
+def list_products(
     category: Optional[ProductCategory] = None,
     in_stock_only: bool = False,
     db: Session = Depends(get_db),
@@ -99,7 +104,8 @@ async def list_products(
 
 
 @router.post("/products", status_code=status.HTTP_201_CREATED, response_model=Product)
-async def create_product(
+@serialized(_STORE_LOCK)
+def create_product(
     product: Product,
     db: Session = Depends(get_db),
 ) -> Product:
@@ -181,7 +187,8 @@ async def validate_cart(
 
 
 @router.post("/checkout", status_code=status.HTTP_201_CREATED)
-async def process_checkout(
+@serialized(_STORE_LOCK)
+def process_checkout(
     checkout_req: CheckoutRequest,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -303,7 +310,7 @@ async def process_checkout(
 
 
 @router.get("/orders")
-async def list_orders(
+def list_orders(
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[Dict[str, Any]]:
@@ -337,7 +344,7 @@ async def list_orders(
 
 
 @router.get("/orders/{order_id}")
-async def get_order(
+def get_order(
     order_id: str,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -377,7 +384,8 @@ async def get_order(
 
 
 @router.put("/orders/{order_id}/status")
-async def update_order_status(
+@serialized(_STORE_LOCK)
+def update_order_status(
     order_id: str,
     payload: Dict[str, str],
     current_user: User = Depends(get_current_domain_user),
@@ -438,7 +446,8 @@ async def update_order_status(
 
 
 @router.post("/refunds", status_code=status.HTTP_201_CREATED)
-async def process_refund(
+@serialized(_STORE_LOCK)
+def process_refund(
     payload: Dict[str, Any],
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),

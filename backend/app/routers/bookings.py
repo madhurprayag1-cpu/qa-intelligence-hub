@@ -23,7 +23,7 @@ async def get_ancillaries_catalog():
 
 
 @router.post("", response_model=BookingResponse, status_code=201)
-async def create_booking(
+def create_booking(
     payload: BookingCreate,
     request: Request,
     current_user: User = Depends(get_current_user),
@@ -33,7 +33,9 @@ async def create_booking(
         raise HTTPException(status_code=503, detail="Booking is disabled until production authentication is configured")
     active_defect = get_active_defect(request)
 
-    flight = db.get(Flight, payload.flight_id)
+    # Row lock: concurrent bookings for one flight queue here, so the seat check
+    # and decrement below are atomic (sync routes now run in the threadpool).
+    flight = db.get(Flight, payload.flight_id, with_for_update=True)
     if not flight or not flight.active:
         raise HTTPException(status_code=404, detail="Flight not found")
 
@@ -85,7 +87,7 @@ async def create_booking(
 
 
 @router.get("/{booking_id}")
-async def get_booking_by_id(
+def get_booking_by_id(
     booking_id: int,
     request: Request,
     current_user: User = Depends(get_current_user),
@@ -125,7 +127,7 @@ async def get_booking_by_id(
 
 
 @router.get("/reference/{reference}", response_model=BookingResponse)
-async def get_booking_by_reference(
+def get_booking_by_reference(
     reference: str,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -141,13 +143,15 @@ async def get_booking_by_reference(
 
 
 @router.post("/{booking_id}/cancel", response_model=BookingCancelResponse)
-async def cancel_booking(
+def cancel_booking(
     booking_id: int,
     request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    booking = db.get(Booking, booking_id)
+    # Row lock: overlapping cancellations of one booking run one at a time, so
+    # the CANCELLED check and the seat restore below are atomic.
+    booking = db.get(Booking, booking_id, with_for_update=True)
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found")
 
@@ -162,7 +166,7 @@ async def cancel_booking(
     if booking.status == "CANCELLED":
         raise HTTPException(status_code=409, detail="Booking is already cancelled")
 
-    flight = db.get(Flight, booking.flight_id)
+    flight = db.get(Flight, booking.flight_id, with_for_update=True)
     seats_to_release = booking.seats
 
     # Restore seat inventory on flight

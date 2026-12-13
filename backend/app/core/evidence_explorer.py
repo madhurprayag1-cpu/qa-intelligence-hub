@@ -12,6 +12,7 @@ import json
 import os
 import re
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -25,6 +26,9 @@ _RUNS_CACHE: Optional[List[Dict[str, Any]]] = None
 _RUNS_MTIME: float = 0.0
 
 
+# Pure string function called O(tests x capabilities) times per /qa/tests
+# request; memoised so the Test Explorer stays responsive under parallel load.
+@lru_cache(maxsize=8192)
 def _normalize_key(s: str) -> str:
     """Normalizes pytest nodeid or file path for consistent matching."""
     s = s.replace("\\", "/").strip()

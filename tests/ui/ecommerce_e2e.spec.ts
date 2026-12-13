@@ -223,36 +223,35 @@ test.describe("E-Commerce Retail Workflow E2E Suite", () => {
     const ecPage = new EcommercePage(page);
     await ecPage.goto();
 
-    // Wait for existing orders or create one
+    // Independence (parallel workers): always create this test's own order
+    // instead of transitioning whichever order the shared list shows first,
+    // which another worker may already have moved to PAID or CANCELLED.
     await expect(ecPage.orderLifecycleSection).toBeVisible({ timeout: 10000 });
-
-    const orderSelect = ecPage.selectOrderId;
-    const options = await orderSelect.locator("option").allTextContents();
-    const hasOrders = options.some((o) => o.trim() !== "" && !o.toLowerCase().includes("select"));
-
-    if (!hasOrders) {
-      // Create an order first via checkout
-      await expect(ecPage.productList).toBeVisible({ timeout: 10000 });
-      const productCards = ecPage.page.locator('[data-testid^="product-card-"]');
-      await expect(productCards.first()).toBeVisible({ timeout: 10000 });
-      const firstCardTestId = await productCards.first().getAttribute("data-testid") ?? "";
-      const sku = firstCardTestId.replace("product-card-", "");
-      await ecPage.addToCart(sku).click();
-      const ts = Date.now();
-      await ecPage.checkout({
-        customerId: `CUST-LC-${ts}`,
-        email: `lifecycle.e2e${ts}@synthetic.qahub.io`,
-        street: "456 Status Ave",
-        city: "Stateville",
-        zip: "20001",
-        country: "US",
-      });
-      await expect(ecPage.orderConfirmationBox).toBeVisible({ timeout: 15000 });
-    }
+    await expect(ecPage.productList).toBeVisible({ timeout: 10000 });
+    const productCards = ecPage.page.locator('[data-testid^="product-card-"]');
+    await expect(productCards.first()).toBeVisible({ timeout: 10000 });
+    const firstCardTestId = (await productCards.first().getAttribute("data-testid")) ?? "";
+    const sku = firstCardTestId.replace("product-card-", "");
+    await ecPage.addToCart(sku).click();
+    const ts = Date.now();
+    await ecPage.checkout({
+      customerId: `CUST-LC-${ts}`,
+      email: `lifecycle.e2e${ts}@synthetic.qahub.io`,
+      street: "456 Status Ave",
+      city: "Stateville",
+      zip: "20001",
+      country: "US",
+    });
+    const orderId = ((await ecPage.checkoutOrderId.textContent()) ?? "").replace("ORDER:", "").trim();
+    expect(orderId).not.toBe("");
+    await expect(ecPage.selectOrderId.locator(`option[value="${orderId}"]`)).toBeAttached({ timeout: 10000 });
+    await ecPage.selectOrderId.selectOption(orderId);
 
     // Transition to PAID
     await ecPage.updateOrderStatus("PAID");
-    await expect(ecPage.successBanner).toContainText(/PAID|status|updated/i);
+    await expect(ecPage.successBanner).toContainText(`Order ${orderId} status updated`);
+    // The UI's "PAID" maps to the backend state PAYMENT_AUTHORIZED.
+    await expect(ecPage.successBanner).toContainText(/to PAYMENT_AUTHORIZED\./);
   });
 
   // -------------------------------------------------------------------
