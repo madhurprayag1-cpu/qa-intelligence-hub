@@ -32,9 +32,11 @@ from app.core.config import settings
 from app.db.database import engine
 
 # The fixture creates and force-drops a database on the configured server, so
-# it only runs against a local or CI service container, never a shared or
-# production cluster. Set MIGRATION_ROUNDTRIP_ALLOWED_HOSTS to add hosts.
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "postgres"}
+# it only runs against a loopback server (the CI service container is mapped to
+# localhost), never a shared or production cluster. Other hosts, such as a
+# docker-compose "postgres" alias, need explicit opt-in through
+# MIGRATION_ROUNDTRIP_ALLOWED_HOSTS.
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 ALLOWED_HOSTS = LOCAL_HOSTS | {
     h.strip() for h in os.environ.get("MIGRATION_ROUNDTRIP_ALLOWED_HOSTS", "").split(",") if h.strip()
 }
