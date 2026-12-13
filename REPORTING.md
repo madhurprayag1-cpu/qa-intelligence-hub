@@ -9,6 +9,9 @@ Attach sanitized stack traces, screenshots/traces, request/response excerpts, an
 ## CI/release summary
 Separate catalog size from discovered, executed, passed, failed, skipped, and historical counts. Report each job's actual result. Do not use a simulated run as CI evidence or infer production deployment from a successful build.
 
+## Test Explorer snapshot
+The `checkpoint` job in `.github/workflows/ci.yml` runs `qa-engine/ci_evidence_snapshot.py` after the revision-bound validation passes. It turns that run's JUnit XML and Playwright JSON into a Test Explorer snapshot (`latest_evidence.json` plus a gzip+base64 sidecar) and uploads it as the `test-explorer-snapshot` artifact, kept for 30 days. To publish it, copy the artifact's files into `.qa/evidence/` through a normal PR. The snapshot is bound to the tested revision, so the Test Explorer labels it historical once later commits are serving. Flaky Playwright passes are counted and labelled, not hidden.
+
 ## Notifications
 Notify on required gate failures, missing artifacts, stale revision mismatches, and release status changes. Include actionable links and ownership; avoid noisy duplicate alerts.
 

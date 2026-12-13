@@ -295,3 +295,24 @@ jobs:
             --revision "$CI_REVISION" \
             --job-results "backend=$CI_BACKEND_RESULT,frontend=$CI_FRONTEND_RESULT,e2e=$CI_E2E_RESULT,security=$CI_SECURITY_RESULT" \
             --ci-worktree-clean
+      # Package this run's JUnit + Playwright results as a ready-to-commit Test
+      # Explorer snapshot (.qa/evidence format), bound to this exact revision.
+      - name: Build Test Explorer snapshot
+        env:
+          CI_REVISION: ${{ github.sha }}
+          CI_RUN_ID: ${{ github.run_id }}
+          CI_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python qa-engine/ci_evidence_snapshot.py \
+            --junit-xml "$RUNNER_TEMP/ci-evidence/backend/pytest-report.xml" \
+            --playwright-json "$RUNNER_TEMP/ci-evidence/e2e/playwright-report.json" \
+            --revision "$CI_REVISION" --run-id "$CI_RUN_ID" --run-url "$CI_RUN_URL" \
+            --previous .qa/evidence/latest_evidence.json \
+            --output-dir "$RUNNER_TEMP/test-explorer-snapshot"
+      - name: Upload Test Explorer snapshot
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-explorer-snapshot
+          path: ${{ runner.temp }}/test-explorer-snapshot/
+          if-no-files-found: error
+          retention-days: 30
