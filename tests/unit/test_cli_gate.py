@@ -148,3 +148,14 @@ def test_traceability_not_evaluated_without_report():
                                   PRESET_POLICIES["PRODUCTION_STRICT"])
     assert result.passed and result.signals["untested_high_risk_requirements"] is None
     assert "Not evaluated" in generate_pr_markdown_report(result)
+
+
+def test_failed_traceability_report_is_never_approved(tmp_path):
+    import json
+    path = tmp_path / "t.json"
+    path.write_text(json.dumps({"passed": False, "gaps": [], "errors": [],
+                                "blocking": ["COVERAGE_MATRIX.md is stale"]}), encoding="utf-8")
+    out = tmp_path / "gate.md"
+    assert run_cli(["--total", "10", "--passed", "10", "--failed", "0",
+                    "--traceability-json", str(path), "--output-markdown", str(out)]) == 1
+    assert "COVERAGE_MATRIX.md is stale" in out.read_text(encoding="utf-8")

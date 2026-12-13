@@ -179,7 +179,7 @@ def playwright_status(report: Dict[str, Any]) -> Dict[str, str]:
 
     def visit(suite: Dict[str, Any]) -> None:
         for spec in suite.get("specs", []):
-            key = f"{UI_TEST_DIR}/{spec.get('file', '')}::{spec.get('title', '')}"
+            key = f"{_ui_path(spec.get('file', ''))}::{spec.get('title', '')}"
             for test in spec.get("tests", []):
                 out[key] = _worst(out.get(key), mapping.get(test.get("status", ""), "failed"))
         for child in suite.get("suites", []):
@@ -187,6 +187,14 @@ def playwright_status(report: Dict[str, Any]) -> Dict[str, str]:
     for suite in report.get("suites", []):
         visit(suite)
     return out
+
+
+def _ui_path(file_name: str) -> str:
+    """Repo-relative spec path. Playwright reports ``spec.file`` relative to its
+    rootDir (testDir here: ``booking.spec.ts``); a config whose rootDir is the
+    repository root reports ``tests/ui/booking.spec.ts``. Accept both."""
+    path = file_name.replace("\\", "/").removeprefix("./")
+    return path if path.startswith(f"{UI_TEST_DIR}/") else f"{UI_TEST_DIR}/{path}"
 
 
 def _worst(a: Optional[str], b: str) -> str:
@@ -351,7 +359,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.write:
             args.matrix.write_text(updated, encoding="utf-8")
         elif args.check and updated != doc:
-            report["blocking"].append(f"{args.matrix} is stale: run traceability.py --matrix {args.matrix} --write")
+            stale = f"{args.matrix} is stale: run traceability.py --matrix {args.matrix} --write"
+            report["errors"].append(stale)
+            report["blocking"].append(stale)
             report["passed"] = False
 
     md = run_markdown(report)

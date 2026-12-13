@@ -180,7 +180,12 @@ def parse_traceability_json(path: str) -> tuple[list[str], list[str]]:
     """(['REQ-X (HIGH): NO TESTS', ...], [errors]) from a traceability.py JSON report."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     gaps = [f"{g['id']} ({g['risk']}): {g['status']}" for g in data.get("gaps", [])]
-    return gaps, [str(e) for e in data.get("errors", [])]
+    errors = [str(e) for e in data.get("errors", [])]
+    if data.get("passed") is False and not (gaps or errors):
+        # Fail closed: a report that says it failed is never approved, even
+        # when the reason is not in gaps/errors.
+        errors = [str(b) for b in data.get("blocking", [])] or ["report marked as failed"]
+    return gaps, errors
 
 
 def run_cli(args_list: Optional[list[str]] = None) -> int:

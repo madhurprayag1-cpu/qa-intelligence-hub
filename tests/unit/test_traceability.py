@@ -186,3 +186,19 @@ def test_playwright_title_regex_handles_escapes_without_backtracking():
     assert list(tr.PW_TEST.finditer('test("' + "\\a" * 5000)) == []
     m = tr.PW_TEST.search('test("say \\"hi\\"", { tag: "@REQ-X-1" }, () => {})')
     assert m.group("title") == 'say \\"hi\\"' and "@REQ-X-1" in m.group("opts")
+
+
+@pytest.mark.parametrize("spec_file", ["pay.spec.ts", "tests/ui/pay.spec.ts", "./pay.spec.ts"])
+def test_playwright_spec_path_relative_to_testdir_or_repo_root(spec_file):
+    report = {"suites": [{"specs": [{"file": spec_file, "title": "t", "tests": [{"status": "expected"}]}]}]}
+    assert tr.playwright_status(report) == {"tests/ui/pay.spec.ts::t": "passed"}
+
+
+def test_stale_matrix_is_reported_as_error_for_the_quality_gate(tmp_path):
+    reg = _repo(tmp_path, REQS, PY, SPEC)
+    matrix = tmp_path / "COVERAGE_MATRIX.md"
+    matrix.write_text("# Coverage Matrix\n", encoding="utf-8")
+    js = tmp_path / "out.json"
+    assert tr.main(["--registry", str(reg), "--root", str(tmp_path), "--matrix", str(matrix), "--check",
+                    "--output-json", str(js)]) == 1
+    assert "is stale" in json.loads(js.read_text())["errors"][0]
