@@ -12,7 +12,7 @@ router = APIRouter(prefix="/flights", tags=["flights"])
 
 
 @router.get("/search")
-async def search_flights_alias(
+def search_flights_alias(
     request: Request,
     origin: str = Query(..., min_length=3, max_length=3),
     destination: str = Query(..., min_length=3, max_length=3),
@@ -20,11 +20,11 @@ async def search_flights_alias(
     db: Session = Depends(get_db),
 ):
     from app.routers.flight_search import search_flights
-    return await search_flights(request, origin, destination, travel_date, db)
+    return search_flights(request, origin, destination, travel_date, db)
 
 
 @router.get("")
-async def list_flights(db: Session = Depends(get_db)):
+def list_flights(db: Session = Depends(get_db)):
     origin = aliased(Airport)
     destination = aliased(Airport)
 

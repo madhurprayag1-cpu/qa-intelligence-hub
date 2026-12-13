@@ -236,7 +236,15 @@ export class TelecomPage extends BasePage {
         }
       });
     }
+    // Wait for this submission's response before reading the result: the result
+    // box from a previous rating is already visible, so visibility alone can
+    // return a stale amount (a race that only shows under parallel load).
+    const rated = this.page.waitForResponse(
+      (r) => r.url().includes("/cdr/rate") && r.request().method() === "POST",
+      { timeout: 15000 },
+    );
     await this.submitCdrBtn.click();
+    await rated;
     await expect(this.cdrResultBox).toBeVisible({ timeout: 15000 });
   }
 }

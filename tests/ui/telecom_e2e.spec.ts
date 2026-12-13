@@ -356,14 +356,20 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
       defect: "DEF-TC-003",
     });
     await expect(tcPage.cdrResultBox).toBeVisible({ timeout: 15000 });
-    const defectAmount = parseFloat(
-      ((await tcPage.cdrRatedAmount.textContent()) ?? "0").replace(/[^0-9.]/g, "")
-    );
+    const readAmount = async () =>
+      parseFloat(((await tcPage.cdrRatedAmount.textContent()) ?? "0").replace(/[^0-9.]/g, ""));
 
-    // The over-rated amount should differ from the normal amount
-    // It may be higher (over-charge) or trigger an error
-    const errorVisible = await tcPage.errorBanner.isVisible().catch(() => false);
-    const overRatingDetected = errorVisible || defectAmount !== normalAmount || defectAmount > normalAmount;
-    expect(overRatingDetected).toBeTruthy();
+    // The over-rated amount should differ from the normal amount (higher), or
+    // the platform should surface an error. Poll: the DOM updates a render
+    // after the response arrives, so a single read can still see the old value.
+    await expect
+      .poll(
+        async () => {
+          const errorVisible = await tcPage.errorBanner.isVisible().catch(() => false);
+          return errorVisible || (await readAmount()) > normalAmount;
+        },
+        { timeout: 6000, message: "DEF-TC-003 should over-rate the CDR or raise an error" },
+      )
+      .toBeTruthy();
   });
 });

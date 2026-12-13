@@ -23,7 +23,7 @@ async def get_ancillaries_catalog():
 
 
 @router.post("", response_model=BookingResponse, status_code=201)
-async def create_booking(
+def create_booking(
     payload: BookingCreate,
     request: Request,
     current_user: User = Depends(get_current_user),
@@ -85,7 +85,7 @@ async def create_booking(
 
 
 @router.get("/{booking_id}")
-async def get_booking_by_id(
+def get_booking_by_id(
     booking_id: int,
     request: Request,
     current_user: User = Depends(get_current_user),
@@ -125,7 +125,7 @@ async def get_booking_by_id(
 
 
 @router.get("/reference/{reference}", response_model=BookingResponse)
-async def get_booking_by_reference(
+def get_booking_by_reference(
     reference: str,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -141,7 +141,7 @@ async def get_booking_by_reference(
 
 
 @router.post("/{booking_id}/cancel", response_model=BookingCancelResponse)
-async def cancel_booking(
+def cancel_booking(
     booking_id: int,
     request: Request,
     current_user: User = Depends(get_current_user),

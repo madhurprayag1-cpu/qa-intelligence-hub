@@ -14,10 +14,24 @@ export default defineConfig({
   timeout: 30000,
   expect: {
     timeout: 6000,
+    // Visual regression tolerance: absorbs anti-aliasing noise only. A real
+    // layout, colour or copy change on a snapshotted component exceeds it.
+    toHaveScreenshot: {
+      maxDiffPixelRatio: 0.01,
+      animations: "disabled",
+      caret: "hide",
+    },
   },
-  fullyParallel: false,
+  // Every test creates its own synthetic data and runs in a fresh browser
+  // context, so tests are independent and can run in any order or worker.
+  fullyParallel: true,
   retries: process.env.CI ? 2 : 0,
-  workers: 1,
+  // CI never writes screenshots: a missing baseline fails the run. Baselines
+  // come from the "Visual baselines" workflow (Linux/Chromium).
+  updateSnapshots: process.env.CI ? "none" : "missing",
+  // CI: 4 workers on a 4-vCPU runner (verified with --repeat-each runs).
+  // Override with PW_WORKERS, e.g. PW_WORKERS=1 to debug serially.
+  workers: process.env.PW_WORKERS ? Number(process.env.PW_WORKERS) : process.env.CI ? 4 : "50%",
   reporter: [
     ["list"],
     ["html", { open: "never" }],

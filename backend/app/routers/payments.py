@@ -25,7 +25,7 @@ router = APIRouter(prefix="/payments", tags=["payments"])
     response_model=PaymentResponse,
     status_code=201,
 )
-async def create_payment(
+def create_payment(
     payload: PaymentCreate,
     request: Request,
     current_user: User = Depends(get_current_user),
@@ -151,7 +151,7 @@ async def create_payment(
     "/{booking_id}",
     response_model=PaymentResponse,
 )
-async def get_payment(
+def get_payment(
     booking_id: int,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),

@@ -1,0 +1,63 @@
+import { expect, test } from "@playwright/test";
+import { FlightBookingPage } from "../pages/FlightBookingPage";
+
+/**
+ * Visual regression snapshots of stable UI regions on the key user journeys.
+ *
+ * - Component-level snapshots, not full pages: data written by other tests
+ *   running in parallel (orders, accounts, patients) cannot change them.
+ * - Values that change by date or run (dates, prices, health status) are masked.
+ * - Baselines are Linux/Chromium images generated in CI by the
+ *   "Visual baselines" workflow; see TEST_STRATEGY.md for how to update them.
+ * - Tolerance is set once in playwright.config.ts (expect.toHaveScreenshot).
+ */
+test.use({ colorScheme: "light", viewport: { width: 1280, height: 900 } });
+
+test.describe("Visual regression: key user journeys @visual", () => {
+  test("VIS-J1: domain selector and navigation", async ({ page }) => {
+    const booking = new FlightBookingPage(page);
+    await booking.goto();
+    await expect(page.getByTestId("domain-selector")).toHaveScreenshot("domain-selector.png");
+  });
+
+  test("VIS-J2: airline flight search form", async ({ page }) => {
+    const booking = new FlightBookingPage(page);
+    await booking.goto();
+    const searchForm = page.locator("form", { has: booking.originSelect });
+    await expect(searchForm).toHaveScreenshot("flight-search-form.png", {
+      mask: [searchForm.locator('input[type="date"]')],
+    });
+  });
+
+  test("VIS-J3: airline checkout payment form", async ({ page }) => {
+    const booking = new FlightBookingPage(page);
+    await booking.goto();
+    await booking.searchFlights("ATH", "SKG");
+    await booking.selectFirstAvailableFlight();
+    await booking.enterPassengerDetails("Visual QA", `visual.${Date.now()}@synthetic.qahub.io`, 1);
+    await booking.methodCreditCard.click();
+    const paymentForm = page.getByTestId("payment-details-form");
+    await expect(page.getByTestId("card-payment-fields")).toBeVisible();
+    await expect(paymentForm).toHaveScreenshot("checkout-payment-form.png");
+  });
+
+  test("VIS-J4: QA platform architecture overview", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("tab-qa-platform").click();
+    const overview = page.locator(".card", {
+      has: page.getByRole("heading", { name: "Connected Quality Engineering Platform" }),
+    });
+    await expect(overview).toHaveScreenshot("qa-platform-overview.png");
+  });
+
+  test("VIS-J5: engineered defect catalog", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("tab-qa-platform").click();
+    await page.getByTestId("qa-subtab-defects").click();
+    const catalog = page.locator(".card", {
+      has: page.getByRole("heading", { name: /Engineered Defect Catalog/ }),
+    });
+    await expect(catalog.getByTestId("defect-card-SCHEMA_CONTRACT_VIOLATION")).toBeVisible();
+    await expect(catalog).toHaveScreenshot("defect-catalog.png");
+  });
+});

@@ -7,6 +7,7 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 - Realistic defect injection hooks for QA demonstration (DEF-FT-001 through DEF-FT-006).
 """
 
+import threading
 from datetime import datetime
 from decimal import Decimal
 import secrets
@@ -15,6 +16,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.auth import User, get_current_domain_user
+from app.core.concurrency import serialized
 from app.db.database import get_db
 from app.models.fintech import FinTechAccountModel, FinTechTransactionModel
 from domains.fintech.defects import FINTECH_DEFECT_REGISTRY, FinTechDefectType
@@ -36,6 +38,9 @@ from domains.fintech.models import (
 )
 
 router = APIRouter(prefix="/fintech", tags=["fintech-domain"])
+
+# Serialises handlers that mutate this module's in-memory stores (see app.core.concurrency).
+_STORE_LOCK = threading.Lock()
 
 # Hermetic in-memory store for synthetic FinTech SUT execution
 _ACCOUNT_STORE: Dict[str, BankAccount] = {}
@@ -81,7 +86,8 @@ reset_fintech_store()
 
 
 @router.post("/accounts", status_code=status.HTTP_201_CREATED, response_model=BankAccount)
-async def create_account(
+@serialized(_STORE_LOCK)
+def create_account(
     account: BankAccount,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -118,7 +124,7 @@ async def create_account(
 
 
 @router.get("/accounts", response_model=List[BankAccount])
-async def list_accounts(
+def list_accounts(
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[BankAccount]:
@@ -161,7 +167,7 @@ async def list_accounts(
 
 
 @router.get("/accounts/{account_id}", response_model=BankAccount)
-async def get_account(
+def get_account(
     account_id: str,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -226,7 +232,7 @@ async def get_account(
 
 
 @router.get("/transactions/{account_id}")
-async def list_transactions_for_account(
+def list_transactions_for_account(
     account_id: str,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -276,7 +282,8 @@ async def list_transactions_for_account(
 
 
 @router.post("/transfers", status_code=status.HTTP_201_CREATED)
-async def execute_transfer(
+@serialized(_STORE_LOCK)
+def execute_transfer(
     payload: Dict[str, Any],
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),

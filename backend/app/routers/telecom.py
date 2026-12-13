@@ -7,6 +7,7 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 - Realistic defect injection hooks for QA demonstration (DEF-TC-001 through DEF-TC-006).
 """
 
+import threading
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
@@ -15,6 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.auth import User, get_current_domain_user
+from app.core.concurrency import serialized
 from app.db.database import get_db
 from app.models.telecom import TelecomCDRModel, TelecomSubscriberModel
 from domains.telecom.defects import TELECOM_DEFECT_REGISTRY, TelecomDefectType
@@ -33,6 +35,9 @@ from domains.telecom.models import (
 )
 
 router = APIRouter(prefix="/telecom", tags=["telecom-domain"])
+
+# Serialises handlers that mutate this module's in-memory stores (see app.core.concurrency).
+_STORE_LOCK = threading.Lock()
 
 # Hermetic in-memory store for synthetic Telecom SUT execution
 _SUBSCRIBER_STORE: Dict[str, Subscriber] = {}
@@ -84,7 +89,8 @@ async def list_plans() -> List[DataPlan]:
 
 
 @router.post("/subscribers", status_code=status.HTTP_201_CREATED, response_model=Subscriber)
-async def create_subscriber(
+@serialized(_STORE_LOCK)
+def create_subscriber(
     subscriber: Subscriber,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -125,7 +131,7 @@ async def create_subscriber(
 
 
 @router.get("/subscribers/{msisdn}")
-async def get_subscriber(
+def get_subscriber(
     msisdn: str,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -181,7 +187,7 @@ async def get_subscriber(
 
 
 @router.get("/subscribers/{msisdn}/cdrs")
-async def list_subscriber_cdrs(
+def list_subscriber_cdrs(
     msisdn: str,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -225,7 +231,8 @@ async def list_subscriber_cdrs(
 
 
 @router.post("/subscribers/{msisdn}/status", response_model=Subscriber)
-async def update_subscriber_status(
+@serialized(_STORE_LOCK)
+def update_subscriber_status(
     msisdn: str,
     req: StatusTransitionRequest,
     current_user: User = Depends(get_current_domain_user),
@@ -273,7 +280,8 @@ async def update_subscriber_status(
 
 
 @router.post("/subscribers/{msisdn}/sim-swap")
-async def execute_sim_swap(
+@serialized(_STORE_LOCK)
+def execute_sim_swap(
     msisdn: str,
     req: SIMSwapRequest,
     current_user: User = Depends(get_current_domain_user),
@@ -329,7 +337,8 @@ async def execute_sim_swap(
 
 
 @router.post("/cdr/rate", response_model=RateCDRResponse)
-async def rate_cdr(
+@serialized(_STORE_LOCK)
+def rate_cdr(
     req: RateCDRRequest,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),

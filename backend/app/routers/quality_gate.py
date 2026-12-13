@@ -107,7 +107,7 @@ async def get_policies():
 
 
 @router.post("/evaluate", response_model=QualityGateResponse)
-async def evaluate_gate_endpoint(
+def evaluate_gate_endpoint(
     payload: EvaluateQualityGateRequest,
     db: Session = Depends(get_db),
 ):
@@ -210,7 +210,7 @@ async def evaluate_gate_endpoint(
 
 
 @router.get("/runs", response_model=List[QualityGateResponse])
-async def list_quality_gate_runs(
+def list_quality_gate_runs(
     limit: int = 20,
     policy: Optional[str] = None,
     db: Session = Depends(get_db),
@@ -244,7 +244,7 @@ async def list_quality_gate_runs(
 
 
 @router.get("/runs/{run_id}", response_model=QualityGateResponse)
-async def get_quality_gate_run(
+def get_quality_gate_run(
     run_id: str,
     db: Session = Depends(get_db),
 ):

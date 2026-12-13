@@ -8,12 +8,14 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 - Realistic defect injection hooks for QA demonstration (DEF-HC-001 through DEF-HC-006).
 """
 
+import threading
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.auth import User, get_current_domain_user
+from app.core.concurrency import serialized
 from app.db.database import get_db
 from app.models.healthcare import (
     HealthcareAppointmentModel,
@@ -32,6 +34,9 @@ from domains.healthcare.models import (
 )
 
 router = APIRouter(prefix="/healthcare", tags=["healthcare-domain"])
+
+# Serialises handlers that mutate this module's in-memory stores (see app.core.concurrency).
+_STORE_LOCK = threading.Lock()
 
 # Hermetic in-memory store for synthetic healthcare SUT execution
 _PATIENT_STORE: Dict[str, Dict[str, Any]] = {}
@@ -54,7 +59,8 @@ def reset_healthcare_store() -> None:
 
 
 @router.post("/patients", status_code=status.HTTP_201_CREATED)
-async def create_patient(
+@serialized(_STORE_LOCK)
+def create_patient(
     patient_data: Dict[str, Any],
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -163,7 +169,7 @@ async def create_patient(
 
 
 @router.get("/patients")
-async def list_patients(
+def list_patients(
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[Dict[str, Any]]:
@@ -200,7 +206,7 @@ async def list_patients(
 
 
 @router.get("/patients/{patient_id}")
-async def get_patient(
+def get_patient(
     patient_id: str,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -265,7 +271,8 @@ async def list_practitioners() -> List[Dict[str, Any]]:
 
 
 @router.post("/observations", status_code=status.HTTP_201_CREATED)
-async def record_observation(
+@serialized(_STORE_LOCK)
+def record_observation(
     observation_data: Dict[str, Any],
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -335,7 +342,7 @@ async def record_observation(
 
 
 @router.get("/observations")
-async def list_observations(
+def list_observations(
     patient_id: Optional[str] = Query(default=None, description="Filter by Patient reference (e.g. MRN-HC-100000)"),
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -385,7 +392,8 @@ async def list_observations(
 
 
 @router.post("/appointments", status_code=status.HTTP_201_CREATED)
-async def schedule_appointment(
+@serialized(_STORE_LOCK)
+def schedule_appointment(
     appointment_data: Dict[str, Any],
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -513,7 +521,7 @@ async def schedule_appointment(
 
 
 @router.get("/appointments")
-async def list_appointments(
+def list_appointments(
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[Dict[str, Any]]:
