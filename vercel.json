@@ -2,6 +2,7 @@
   "version": 2,
   "buildCommand": "cd backend && alembic upgrade head && cd ../frontend && npm install && npm run build",
   "outputDirectory": "frontend/dist",
+  "ignoreCommand": "[ \"$VERCEL_ENV\" != \"production\" ] && git diff --quiet HEAD^ HEAD -- api backend frontend domains qa-engine ai-engine requirements requirements.txt vercel.json",
   "functions": {
     "api/index.py": {
       "includeFiles": "{backend,domains,qa-engine,ai-engine}/**"
