@@ -287,7 +287,7 @@ export function EcommerceView() {
       <section className="domain-banner" data-testid="ecommerce-banner">
         <div className="domain-banner-header">
           <div className="domain-badge-group">
-            <span className="domain-pill" style={{ background: "rgba(245, 158, 11, 0.2)", color: "#fbbf24", border: "1px solid rgba(245, 158, 11, 0.4)" }}>
+            <span className="domain-pill" style={{ background: "rgba(245, 158, 11, 0.2)", color: "var(--warning-text)", border: "1px solid rgba(245, 158, 11, 0.4)" }}>
               🛒 E-COMMERCE RETAIL SUT
             </span>
             <span className="domain-standard-tag">Server-Authoritative Pricing • Atomic Inventory • Order Lifecycle • Idempotent RMA</span>
@@ -382,9 +382,9 @@ export function EcommerceView() {
                     <div className="product-price">${prod.price.toFixed(2)}</div>
                     <div className="product-stock text-sm">
                       {prod.stock_quantity > 0 ? (
-                        <span style={{ color: "#34d399" }}>● {prod.stock_quantity} in stock</span>
+                        <span style={{ color: "var(--success-text)" }}>● {prod.stock_quantity} in stock</span>
                       ) : (
-                        <span style={{ color: "#f87171" }}>● Out of stock</span>
+                        <span style={{ color: "var(--danger-strong-text)" }}>● Out of stock</span>
                       )}
                     </div>
                   </div>
@@ -522,7 +522,7 @@ export function EcommerceView() {
                   </div>
                   <div className="price-line">
                     <span>Discount:</span>
-                    <strong style={{ color: "#34d399" }}>-${cartTotals.discount_amount.toFixed(2)}</strong>
+                    <strong style={{ color: "var(--success-text)" }}>-${cartTotals.discount_amount.toFixed(2)}</strong>
                   </div>
                   <div className="price-line">
                     <span>Shipping:</span>

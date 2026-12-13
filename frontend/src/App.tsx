@@ -1958,7 +1958,6 @@ export function App() {
                 tabIndex={0}
                 onClick={() => setQaSubTab("tests")}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setQaSubTab("tests"); }}
-                aria-label="View Automated Test Execution Explorer"
                 data-testid="stat-card-automated-tests"
                 style={{ cursor: "pointer" }}
                 title="Click to open Automated Test Execution Explorer"
@@ -1973,7 +1972,6 @@ export function App() {
                 tabIndex={0}
                 onClick={() => setQaSubTab("runs")}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setQaSubTab("runs"); }}
-                aria-label="View Execution Run Explorer"
                 data-testid="stat-card-quality-gate"
                 style={{ cursor: "pointer" }}
                 title="Click to open Execution Run & Quality Gate Explorer"

@@ -317,7 +317,7 @@ export function FinTechView() {
       <section className="domain-banner" data-testid="fintech-banner">
         <div className="domain-banner-header">
           <div className="domain-badge-group">
-            <span className="domain-pill" style={{ background: "rgba(59, 130, 246, 0.2)", color: "#60a5fa", border: "1px solid rgba(59, 130, 246, 0.4)" }}>
+            <span className="domain-pill" style={{ background: "rgba(59, 130, 246, 0.2)", color: "var(--blue-text)", border: "1px solid rgba(59, 130, 246, 0.4)" }}>
               💳 FINTECH & DIGITAL BANKING SUT
             </span>
             <span className="domain-standard-tag">Double-Entry Ledger • ISO 20022 SWIFT • KYC/AML • Fraud 2FA</span>
@@ -662,7 +662,7 @@ export function FinTechView() {
                           <tr key={tx.transaction_id}>
                             <td><code>{tx.transaction_id}</code></td>
                             <td>{tx.source_account_id === selectedAccountId ? `To ${tx.destination_account_id}` : `From ${tx.source_account_id}`}</td>
-                            <td style={{ color: tx.source_account_id === selectedAccountId ? "#f87171" : "#34d399", fontWeight: 700 }}>
+                            <td style={{ color: tx.source_account_id === selectedAccountId ? "var(--danger-strong-text)" : "var(--success-text)", fontWeight: 700 }}>
                               {tx.source_account_id === selectedAccountId ? "-" : "+"}${tx.amount.toFixed(2)} {tx.currency}
                             </td>
                             <td><span className="status-badge badge-active">{tx.status}</span></td>
@@ -990,7 +990,7 @@ export function FinTechView() {
                 {fraudResult.detected_anomalies.length > 0 && (
                   <div className="mt-2">
                     <span className="meta-label">Detected Anomalies:</span>
-                    <ul className="text-sm mt-1" style={{ paddingLeft: "18px", color: "#fbbf24" }}>
+                    <ul className="text-sm mt-1" style={{ paddingLeft: "18px", color: "var(--warning-text)" }}>
                       {fraudResult.detected_anomalies.map((anom) => (
                         <li key={anom}>{anom}</li>
                       ))}
