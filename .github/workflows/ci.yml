@@ -102,7 +102,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
       - name: Install dependencies
         run: |
           cd frontend
@@ -162,7 +162,7 @@ jobs:
           python-version: "3.13"
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
       - name: Install backend dependencies & run migrations
         env:
           DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
@@ -235,7 +235,7 @@ jobs:
         run: pip-audit -r backend/requirements.txt
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
       - name: Frontend dependency vulnerability audit
