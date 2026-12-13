@@ -194,11 +194,9 @@ test.describe("FinTech Core Banking E2E Suite", () => {
       currency: "EUR",
     });
 
-    // Success banner or the form resets (the view doesn't show a dedicated result box for SWIFT)
-    const successVisible = await ftPage.successBanner.isVisible().catch(() => false);
-    const errorVisible = await ftPage.errorBanner.isVisible().catch(() => false);
-    // Either success (normal) or a validation error that includes message text
-    expect(successVisible || errorVisible).toBeTruthy();
+    // Either success (normal) or a validation error banner. Wait for one to
+    // appear: an instant isVisible() check raced the API response and flaked.
+    await expect(ftPage.successBanner.or(ftPage.errorBanner)).toBeVisible({ timeout: 12000 });
   });
 
   // -------------------------------------------------------------------
