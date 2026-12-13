@@ -926,7 +926,8 @@ export function App() {
             <span>{error}</span>
           </div>
         )}
-        {error === PUBLIC_DEMO_FRIENDLY_MESSAGE && !readOnlyDemo && (
+        {/* Shown wherever the read-only banner is not already visible (e.g. the QA tab). */}
+        {error === PUBLIC_DEMO_FRIENDLY_MESSAGE && !(readOnlyDemo && activeTab !== "qa-platform") && (
           <div className="alert alert-info fade-in" role="status" data-testid="readonly-demo-notice">
             <span>ℹ️</span>
             <span>{error}</span>
