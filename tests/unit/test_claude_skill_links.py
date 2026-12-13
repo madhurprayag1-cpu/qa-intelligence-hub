@@ -21,8 +21,15 @@ def test_repository_has_skills():
 @pytest.mark.parametrize("name", SKILLS)
 def test_skill_is_linked_for_claude_code(name):
     link = LINKS / name
-    assert link.is_symlink(), f".claude/skills/{name} must be a symlink to .agents/skills/{name}"
-    assert link.resolve() == (SOURCE / name).resolve()
+    if link.is_symlink():
+        assert link.resolve() == (SOURCE / name).resolve()
+    else:
+        # core.symlinks=false checkouts (e.g. Windows) store the link as a text
+        # file holding the relative target; accept that and read the real dir.
+        assert link.is_file(), f".claude/skills/{name} must link to .agents/skills/{name}"
+        target = link.read_text(encoding="utf-8").strip()
+        assert (link.parent / target).resolve() == (SOURCE / name).resolve()
+        link = SOURCE / name
     text = (link / "SKILL.md").read_text(encoding="utf-8")
     assert text.startswith("---\n") and f"\nname: {name}\n" in text and "\ndescription: " in text
 
