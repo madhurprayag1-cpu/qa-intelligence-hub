@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core.auth import User
@@ -28,6 +29,7 @@ def _create_booking(client: TestClient, owner_id: int = 801) -> dict:
     return response.json()
 
 
+@pytest.mark.requirement("REQ-AUTHZ-001")
 def test_passenger_cannot_read_or_cancel_booking_owned_by_another_identity(client: TestClient):
     booking = _create_booking(client)
     attacker = User(id=802, email="synthetic-attacker@example.test", name="Synthetic Attacker", role="passenger")
@@ -40,6 +42,7 @@ def test_passenger_cannot_read_or_cancel_booking_owned_by_another_identity(clien
     assert by_reference.status_code == 403
     assert cancellation.status_code == 403
 
+@pytest.mark.requirement("REQ-AUTHZ-001")
 def test_passenger_cannot_create_or_read_payment_for_another_users_booking(client: TestClient):
     owner = User(id=803, email="payment-owner@example.test", name="Payment Owner", role="passenger")
     booking = _create_booking(client, owner_id=owner.id)
@@ -62,6 +65,7 @@ def test_passenger_cannot_create_or_read_payment_for_another_users_booking(clien
     assert payment_read.status_code == 403
 
 
+@pytest.mark.requirement("REQ-AUTHZ-002")
 def test_booking_creation_requires_authentication(client: TestClient):
     flight = client.get("/flights").json()[0]
     response = client.post(
@@ -77,6 +81,7 @@ def test_booking_creation_requires_authentication(client: TestClient):
     assert response.status_code == 401
 
 
+@pytest.mark.requirement("REQ-AUTHZ-002")
 def test_payment_endpoints_require_authentication(client: TestClient):
     # 1. Unauthenticated payment submission -> 401
     pay_resp = client.post(
@@ -90,11 +95,13 @@ def test_payment_endpoints_require_authentication(client: TestClient):
     assert get_resp.status_code == 401
 
 
+@pytest.mark.requirement("REQ-AUTHZ-002")
 def test_booking_reference_lookup_requires_authentication(client: TestClient):
     response = client.get("/bookings/reference/QAH-TESTREF")
     assert response.status_code == 401
 
 
+@pytest.mark.requirement("REQ-SEC-001")
 def test_demo_users_endpoint_never_exposes_credentials(client: TestClient):
     response = client.get("/auth/demo-users")
     assert response.status_code == 200
@@ -150,6 +157,7 @@ def test_production_environment_safeguards(client: TestClient, monkeypatch):
     assert pay_resp.json()["detail"] == "This operation is disabled in the public production demo."
 
 
+@pytest.mark.requirement("REQ-SEC-001")
 def test_jwt_secret_production_validation(monkeypatch):
     import pytest
     from app.core.auth import _jwt_secret

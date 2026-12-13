@@ -1,7 +1,9 @@
+import pytest
 from fastapi.testclient import TestClient
 from tests.conftest import authenticated
 
 
+@pytest.mark.requirement("REQ-AUTH-001")
 def test_auth_login_success_and_jwt_issuance(client: TestClient):
     response = client.post(
         "/auth/login",
@@ -15,6 +17,7 @@ def test_auth_login_success_and_jwt_issuance(client: TestClient):
     assert data["user"]["role"] == "passenger"
 
 
+@pytest.mark.requirement("REQ-AUTH-001")
 def test_auth_login_invalid_password(client: TestClient):
     response = client.post(
         "/auth/login",
@@ -44,6 +47,7 @@ def test_auth_me_profile_retrieval(client: TestClient):
     assert profile["role"] == "qa_engineer"
 
 
+@pytest.mark.requirement("REQ-AUTH-001")
 def test_tampered_jwt_token_rejection(client: TestClient):
     login_resp = client.post(
         "/auth/login",
@@ -58,6 +62,7 @@ def test_tampered_jwt_token_rejection(client: TestClient):
     assert "tampered" in resp.json()["detail"].lower() or "signature" in resp.json()["detail"].lower()
 
 
+@pytest.mark.requirement("REQ-AUTHZ-001")
 def test_idor_passenger_cannot_inspect_other_passenger_booking(client: TestClient):
     # 1. Create a booking for victim passenger
     flights_resp = client.get("/flights")
@@ -94,6 +99,7 @@ def test_idor_passenger_cannot_inspect_other_passenger_booking(client: TestClien
     assert "IDOR protection prevented access" in idor_resp.json()["detail"]
 
 
+@pytest.mark.requirement("REQ-AUTHZ-001")
 def test_idor_passenger_cannot_cancel_other_passenger_booking(client: TestClient):
     flights_resp = client.get("/flights")
     available_flights = [f for f in flights_resp.json() if f.get("available_seats", 0) > 3]
@@ -163,6 +169,7 @@ def test_staff_role_can_inspect_booking_for_customer_support(client: TestClient)
     assert resp.json()["id"] == booking_id
 
 
+@pytest.mark.requirement("REQ-AUTHZ-003")
 def test_rbac_passenger_cannot_override_quality_gate(client: TestClient):
     # Login as passenger
     pax_login = client.post(
@@ -184,6 +191,7 @@ def test_rbac_passenger_cannot_override_quality_gate(client: TestClient):
     assert "Insufficient privileges" in override_resp.json()["detail"]
 
 
+@pytest.mark.requirement("REQ-AUTHZ-003")
 def test_rbac_release_manager_can_override_quality_gate(client: TestClient):
     # Login as release manager
     rel_login = client.post(

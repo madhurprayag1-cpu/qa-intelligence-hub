@@ -6,6 +6,7 @@ from app.models.payment import Payment
 from tests.conftest import authenticated
 
 
+@pytest.mark.requirement("REQ-CANCEL-001")
 def test_cancel_confirmed_unpaid_booking(client: TestClient, db_session: Session):
     """
     Verify cancellation of an unpaid booking:
@@ -51,6 +52,7 @@ def test_cancel_confirmed_unpaid_booking(client: TestClient, db_session: Session
     assert flight.available_seats == original_seats
 
 
+@pytest.mark.requirement("REQ-CANCEL-001")
 def test_cancel_paid_booking_triggers_refund(client: TestClient, db_session: Session):
     """
     Verify cancellation of a PAID booking:
@@ -103,6 +105,7 @@ def test_cancel_paid_booking_triggers_refund(client: TestClient, db_session: Ses
     assert payment.status == "REFUNDED"
 
 
+@pytest.mark.requirement("REQ-CANCEL-001")
 def test_cancel_already_cancelled_booking_fails(client: TestClient, db_session: Session):
     """Ensure duplicate cancellation request on already CANCELLED booking is rejected with 409 Conflict."""
     flight = db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 2).first()
@@ -132,6 +135,7 @@ def test_cancel_already_cancelled_booking_fails(client: TestClient, db_session: 
     assert "already cancelled" in c2.json()["detail"].lower()
 
 
+@pytest.mark.requirement("REQ-CANCEL-001")
 def test_cancel_nonexistent_booking_fails(client: TestClient):
     """Ensure cancelling non-existent booking ID yields 404 Not Found."""
     with authenticated(client):

@@ -1,5 +1,7 @@
+import pytest
 from tests.conftest import authenticated
 
+@pytest.mark.requirement("REQ-BOOK-001")
 def test_booking_validation_contract(client):
     with authenticated(client):
         response = client.post(
@@ -16,6 +18,7 @@ def test_booking_validation_contract(client):
     assert response.json()["detail"] == "Flight not found"
 
 
+@pytest.mark.requirement("REQ-BOOK-001")
 def test_create_and_retrieve_booking(client):
     # Find an active flight
     flights_resp = client.get("/flights")
@@ -64,6 +67,7 @@ def test_create_and_retrieve_booking(client):
     assert get_by_ref_resp.json()["id"] == booking["id"]
 
 
+@pytest.mark.requirement("REQ-BOOK-001")
 def test_booking_not_found(client):
     with authenticated(client):
         resp_id = client.get("/bookings/999999")
@@ -74,6 +78,7 @@ def test_booking_not_found(client):
     assert resp_ref.status_code == 404
 
 
+@pytest.mark.requirement("REQ-BOOK-001")
 def test_booking_insufficient_seats(client):
     flights_resp = client.get("/flights")
     assert flights_resp.status_code == 200

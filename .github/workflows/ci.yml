@@ -63,6 +63,20 @@ jobs:
             --cov-report=xml:test-results/coverage.xml \
             --cov-report=html:test-results/coverage-html
 
+      # Requirement traceability (qa-engine/traceability.py): fails when a
+      # HIGH/CRITICAL requirement in requirements/registry.json has no linked
+      # test, a test tags an unknown requirement, or COVERAGE_MATRIX.md is stale.
+      - name: Requirement traceability gate
+        if: ${{ !cancelled() }}
+        run: |
+          python qa-engine/traceability.py \
+            --junit-xml test-results/pytest-report.xml \
+            --matrix COVERAGE_MATRIX.md --check --block-risk HIGH,CRITICAL \
+            --output-markdown test-results/traceability.md \
+            --output-json test-results/traceability.json || TRACE_EXIT=$?
+          cat test-results/traceability.md >> "$GITHUB_STEP_SUMMARY"
+          exit ${TRACE_EXIT:-0}
+
       - name: Run Automated DAST Security Scan
         if: ${{ !cancelled() }}
         env:
@@ -328,6 +342,27 @@ jobs:
         with:
           name: failure-triage
           path: ${{ runner.temp }}/failure-triage/
+          if-no-files-found: warn
+          retention-days: 30
+      # Executed traceability across both layers (pytest + Playwright).
+      # Informational: the backend job enforces the traceability gate.
+      - name: Requirement traceability across API and UI results
+        if: ${{ always() }}
+        continue-on-error: true
+        run: |
+          python qa-engine/traceability.py \
+            --junit-xml "$RUNNER_TEMP/ci-evidence/backend/pytest-report.xml" \
+            --playwright-json "$RUNNER_TEMP/ci-evidence/e2e/playwright-report.json" \
+            --output-markdown "$RUNNER_TEMP/traceability/traceability.md" \
+            --output-json "$RUNNER_TEMP/traceability/traceability.json" || true
+          cat "$RUNNER_TEMP/traceability/traceability.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload traceability report
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: requirement-traceability
+          path: ${{ runner.temp }}/traceability/
           if-no-files-found: warn
           retention-days: 30
       # Package this run's JUnit + Playwright results as a ready-to-commit Test

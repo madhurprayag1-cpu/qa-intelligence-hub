@@ -9,6 +9,8 @@ Write observable, testable outcomes. Prefer Given/When/Then where useful. Includ
 ## Traceability
 Map `REQ-*` → test IDs/specs → execution result → defect/exception → evidence artifact and commit SHA. Do not mark a requirement covered solely because a test file exists; require an executed result.
 
+Implementation: `requirements/registry.json` holds the requirement records; tests carry `requirement` markers or Playwright `@REQ-*` tags; `qa-engine/traceability.py` generates COVERAGE_MATRIX.md and gates CI. A requirement is reported COVERED only when at least one linked test ran in that CI run and none failed.
+
 ## Change control
 Requirement changes must identify impacted tests, fixtures, API schemas, documentation, and release risks. Unclear requirements are explicitly marked blocked/assumption-required rather than invented by an agent.
 

@@ -1,7 +1,9 @@
+import pytest
 from fastapi.testclient import TestClient
 from tests.conftest import authenticated
 
 
+@pytest.mark.requirement("REQ-ANC-001")
 def test_get_ancillary_catalog(client: TestClient):
     response = client.get("/bookings/ancillaries/catalog")
     assert response.status_code == 200
@@ -21,6 +23,7 @@ def test_get_ancillary_catalog(client: TestClient):
     assert "STANDARD" in meal_ids and "GOURMET" in meal_ids
 
 
+@pytest.mark.requirement("REQ-ANC-001")
 def test_booking_with_custom_ancillaries_pricing(client: TestClient):
     flights_resp = client.get("/flights")
     assert flights_resp.status_code == 200
@@ -69,6 +72,7 @@ def test_booking_with_custom_ancillaries_pricing(client: TestClient):
     assert breakdown["total_ancillary"] == 200.00
 
 
+@pytest.mark.requirement("REQ-ANC-001")
 def test_booking_default_ancillaries_is_zero(client: TestClient):
     flights_resp = client.get("/flights")
     available_flights = [f for f in flights_resp.json() if f.get("available_seats", 0) > 3]
@@ -91,6 +95,7 @@ def test_booking_default_ancillaries_is_zero(client: TestClient):
     assert booking["total_amount"] == float(flight["base_price"])
 
 
+@pytest.mark.requirement("REQ-ANC-001")
 def test_invalid_ancillary_selection_rejected(client: TestClient):
     flights_resp = client.get("/flights")
     available_flights = [f for f in flights_resp.json() if f.get("available_seats", 0) > 3]
@@ -115,6 +120,7 @@ def test_invalid_ancillary_selection_rejected(client: TestClient):
     assert res.status_code == 422
 
 
+@pytest.mark.requirement("REQ-CANCEL-001", "REQ-ANC-001")
 def test_cancellation_refunds_full_amount_including_ancillaries(client: TestClient):
     flights_resp = client.get("/flights")
     available_flights = [f for f in flights_resp.json() if f.get("available_seats", 0) > 3]
