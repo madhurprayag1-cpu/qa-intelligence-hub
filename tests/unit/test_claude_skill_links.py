@@ -1,8 +1,9 @@
 """Every repository skill in .agents/skills must be loadable by Claude Code.
 
-Claude Code discovers project skills under .claude/skills/<name>/SKILL.md. The
-skills are owned in .agents/skills (vendor-neutral, see AGENTS.md section 7);
-.claude/skills holds relative symlinks to them so there is a single copy.
+Claude Code discovers project skills under .claude/skills/<name>/SKILL.md and
+some builds skip symlinked directories, so .claude/skills holds real copies.
+.agents/skills (vendor-neutral, AGENTS.md section 7) is canonical: edit there,
+then copy to .claude/skills. This test fails when a copy is missing or stale.
 """
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / ".agents" / "skills"
-LINKS = ROOT / ".claude" / "skills"
+COPIES = ROOT / ".claude" / "skills"
 SKILLS = sorted(p.name for p in SOURCE.iterdir() if (p / "SKILL.md").is_file())
 
 
@@ -19,20 +20,16 @@ def test_repository_has_skills():
 
 
 @pytest.mark.parametrize("name", SKILLS)
-def test_skill_is_linked_for_claude_code(name):
-    link = LINKS / name
-    if link.is_symlink():
-        assert link.resolve() == (SOURCE / name).resolve()
-    else:
-        # core.symlinks=false checkouts (e.g. Windows) store the link as a text
-        # file holding the relative target; accept that and read the real dir.
-        assert link.is_file(), f".claude/skills/{name} must link to .agents/skills/{name}"
-        target = link.read_text(encoding="utf-8").strip()
-        assert (link.parent / target).resolve() == (SOURCE / name).resolve()
-        link = SOURCE / name
-    text = (link / "SKILL.md").read_text(encoding="utf-8")
+def test_skill_copy_matches_canonical(name):
+    copy = COPIES / name / "SKILL.md"
+    assert copy.is_file() and not copy.parent.is_symlink(), f".claude/skills/{name}/SKILL.md must be a real file"
+    canonical = (SOURCE / name / "SKILL.md").read_bytes()
+    assert copy.read_bytes() == canonical, (
+        f".claude/skills/{name}/SKILL.md is stale; copy it from .agents/skills/{name}/SKILL.md"
+    )
+    text = canonical.decode("utf-8")
     assert text.startswith("---\n") and f"\nname: {name}\n" in text and "\ndescription: " in text
 
 
-def test_no_dangling_or_extra_links():
-    assert sorted(p.name for p in LINKS.iterdir()) == SKILLS
+def test_no_extra_copies():
+    assert sorted(p.name for p in COPIES.iterdir()) == SKILLS
