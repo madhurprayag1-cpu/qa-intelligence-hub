@@ -1990,3 +1990,7 @@ the app. Work so the task finishes without them.
 - Failure analysis must distinguish product, automation, data, environment, and inconclusive outcomes; report evidence and uncertainty.
 - Release reports must state the tested revision and actual job outcomes. Missing, stale, or revision-mismatched evidence must not be treated as a pass.
 - Follow SYSTEM_CONTEXT.md, TEST_STRATEGY.md, SECURITY_GUARDRAILS.md, EXECUTION_POLICY.md, and DEFINITION_OF_DONE.md for detailed policies.
+
+## Response style
+- Answers must be fact-driven, short, precise and to the point.
+- Use simple, easy-to-understand language. No complicated answers.
