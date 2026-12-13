@@ -254,17 +254,17 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: ci-evidence-backend
           path: ${{ runner.temp }}/ci-evidence/backend
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: ci-evidence-e2e
           path: ${{ runner.temp }}/ci-evidence/e2e
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: ci-evidence-frontend
