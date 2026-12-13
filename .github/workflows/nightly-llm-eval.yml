@@ -1,0 +1,71 @@
+name: Nightly Live LLM Evaluation
+
+# Opt-in. Calls a real model through the provider abstraction and enforces the
+# cost budget in .qa/live-llm-eval.json. Disabled by default:
+#   - the nightly schedule runs only when the repository variable
+#     LIVE_LLM_EVAL_ENABLED is "true";
+#   - without the provider's API key secret, the run writes a SKIPPED report
+#     and calls nothing.
+# Optional repository variables: LIVE_LLM_EVAL_PROVIDER (claude|gemini|openai),
+# LIVE_LLM_EVAL_MODEL, LIVE_LLM_EVAL_BUDGET_USD.
+on:
+  schedule:
+    - cron: "43 3 * * *" # 03:43 UTC daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-llm-eval
+  cancel-in-progress: false
+
+jobs:
+  live-llm-eval:
+    name: Live LLM RAG evaluation (budgeted)
+    # Secrets are only exposed to runs of the default branch, and the schedule
+    # only runs once the owner opts in.
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name == 'workflow_dispatch' || vars.LIVE_LLM_EVAL_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: .:backend:qa-engine:ai-engine
+      LIVE_LLM_EVAL_PROVIDER: ${{ vars.LIVE_LLM_EVAL_PROVIDER }}
+      LIVE_LLM_EVAL_MODEL: ${{ vars.LIVE_LLM_EVAL_MODEL }}
+      LIVE_LLM_EVAL_BUDGET_USD: ${{ vars.LIVE_LLM_EVAL_BUDGET_USD }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+      - name: Install dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Run budgeted live LLM evaluation
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          python ai-engine/run_live_llm_eval.py \
+            --output-json llm-eval-results/live-llm-eval-report.json \
+            --output-markdown llm-eval-results/live-llm-eval-summary.md
+      - name: Publish job summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f llm-eval-results/live-llm-eval-summary.md ]; then
+            cat llm-eval-results/live-llm-eval-summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## Live LLM evaluation: NO RESULTS (see job log)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload evaluation evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: live-llm-eval-evidence
+          path: llm-eval-results/
+          if-no-files-found: warn
+          retention-days: 30

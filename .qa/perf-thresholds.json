@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "description": "Nightly performance smoke thresholds checked by qa-engine/perf_gate.py against Locust CSV stats. Latencies are milliseconds. Tune per profile; there is no universal threshold (AGENTS.md section 24).",
+  "profiles": {
+    "nightly-smoke": {
+      "load": {
+        "users": 10,
+        "spawn_rate": 5,
+        "run_time": "60s"
+      },
+      "aggregate": {
+        "min_requests": 100,
+        "max_failure_ratio": 0.01,
+        "max_p95_ms": 750,
+        "max_p99_ms": 1500
+      },
+      "endpoints": {
+        "/search/flights": {"max_p95_ms": 500, "max_failure_ratio": 0.01, "min_requests": 20},
+        "/bookings/ancillaries/catalog": {"max_p95_ms": 300, "max_failure_ratio": 0.01, "min_requests": 10},
+        "/bookings [POST]": {"max_p95_ms": 800, "max_failure_ratio": 0.01, "min_requests": 5},
+        "/payments [POST]": {"max_p95_ms": 800, "max_failure_ratio": 0.01, "min_requests": 5},
+        "/quality-gate/evaluate [POST]": {"max_p95_ms": 800, "max_failure_ratio": 0.01, "min_requests": 2}
+      }
+    }
+  }
+}
