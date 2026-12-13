@@ -91,7 +91,17 @@ class ProviderCallError(RuntimeError):
 
 
 _KEY_LIKE = re.compile(r"(sk-[A-Za-z0-9_\-]{8,}|AIza[0-9A-Za-z_\-]{20,})")
+_URL = re.compile(r"https?://\S+")
 _MAX_ERROR_DETAIL_CHARS = 200
+
+
+def _safe_detail(text: str) -> str:
+    """Collapse whitespace, redact URLs and key-like strings, and bound length."""
+    detail = _URL.sub("[URL]", " ".join(str(text).split()))
+    detail = _KEY_LIKE.sub("[REDACTED]", detail)
+    if len(detail) > _MAX_ERROR_DETAIL_CHARS:
+        detail = detail[: _MAX_ERROR_DETAIL_CHARS - 3] + "..."
+    return detail
 
 
 def _http_error_detail(response: httpx.Response) -> str:
@@ -100,21 +110,18 @@ def _http_error_detail(response: httpx.Response) -> str:
     Anthropic, OpenAI and Gemini all answer with {"error": {...}}. Without this
     detail a 400 cannot be told apart (bad request vs. account problem such as
     billing). The request URL is never included, and key-like strings are
-    redacted in case a provider echoes one back.
+    redacted in case a provider echoes one back. Any other body shape gives "".
     """
     try:
-        error = response.json().get("error")
+        payload = response.json()
     except ValueError:
         return ""
+    error = payload.get("error") if isinstance(payload, dict) else None
     if not isinstance(error, dict):
         return ""
     kind = error.get("type") or error.get("status") or ""
     message = str(error.get("message") or "")
-    detail = ": ".join(part for part in (str(kind), message) if part)
-    detail = _KEY_LIKE.sub("[REDACTED]", " ".join(detail.split()))
-    if len(detail) > _MAX_ERROR_DETAIL_CHARS:
-        detail = detail[: _MAX_ERROR_DETAIL_CHARS - 3] + "..."
-    return detail
+    return _safe_detail(": ".join(part for part in (str(kind), message) if part))
 
 
 @dataclass
@@ -227,7 +234,13 @@ class BudgetedProvider(AIProvider):
         latency_ms = int((time.perf_counter() - started) * 1000)
         marker = _ERROR_TEXT.match(response.text or "")
         if marker:
-            raise ProviderCallError(f"Provider returned an error response: {marker.group(0)}")
+            # Providers that return an error marker instead of raising (Gemini)
+            # put the provider's error body after it; keep it, made safe.
+            rest = _safe_detail((response.text or "")[marker.end():].lstrip(": "))
+            suffix = f" {rest}" if rest else ""
+            raise ProviderCallError(
+                f"Provider returned an error response: {marker.group(0)}{suffix}"
+            )
         output_tokens = self.estimate_tokens(response.text or "")
         call_cost = self.cost(input_tokens, output_tokens)
         self.spent_usd += call_cost

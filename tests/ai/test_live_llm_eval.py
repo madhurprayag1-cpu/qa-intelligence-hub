@@ -194,6 +194,33 @@ async def test_http_error_with_non_json_body_keeps_status_only(tmp_path):
     assert "html" not in report["reason"]
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize("payload", [None, [1, 2], "plain string", {"error": "text"}])
+async def test_http_error_with_unexpected_json_shape_keeps_status_only(tmp_path, payload):
+    settings = _settings(tmp_path)
+    request = httpx.Request("POST", "https://example.test/v1")
+    error = httpx.HTTPStatusError(
+        "boom", request=request, response=httpx.Response(400, request=request, json=payload)
+    )
+    report = await live.run_live_eval(settings, RaisingStub(error))
+    assert report["status"] == "provider_error"
+    assert "HTTP 400" in report["reason"]
+
+
+@pytest.mark.anyio
+async def test_error_marker_keeps_redacted_provider_detail(tmp_path):
+    settings = _settings(tmp_path)
+    text = ('[Gemini API Error 400]: {"error": {"status": "FAILED_PRECONDITION", '
+            '"message": "billing not enabled for key AIzaSyA1234567890abcdefghij at '
+            'https://generativelanguage.googleapis.com/v1?key=SECRET"}}')
+    report = await live.run_live_eval(settings, FixedTextStub(text))
+    assert report["status"] == "provider_error"
+    assert "FAILED_PRECONDITION" in report["reason"]
+    assert "billing not enabled" in report["reason"]
+    dumped = json.dumps(report)
+    assert "AIzaSy" not in dumped and "SECRET" not in dumped
+
+
 def test_cli_returns_nonzero_when_live_run_fails(tmp_path, monkeypatch):
     monkeypatch.setitem(
         live.PROVIDER_CLASSES, "claude", lambda **_: FixedTextStub("Completely unrelated text.")
