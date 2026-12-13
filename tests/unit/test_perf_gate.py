@@ -130,3 +130,10 @@ def test_cli_exit_codes_and_reports(tmp_path, capsys):
 
     assert perf_gate.main(["--config", str(config), "load-args", "--profile", "p"]) == 0
     assert "run_time=5s" in capsys.readouterr().out
+
+
+def test_profile_without_thresholds_is_rejected(tmp_path):
+    with pytest.raises(PerfGateError, match="no thresholds"):
+        load_profile(_write_config(tmp_path, {"load": PROFILE["load"]}), "p")
+    csv_path = _write_csv(tmp_path, [_row("Aggregated", 20, 0, 10, 40, 60, method="")])
+    assert not evaluate(parse_stats_csv(csv_path), "p", {}).passed

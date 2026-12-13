@@ -109,7 +109,7 @@ async def test_budget_stops_the_run_before_overspending(tmp_path):
     settings = _settings(
         tmp_path,
         budget_usd=0.0001,
-        pricing_usd_per_million_tokens={"claude-haiku-5-5": {"input": 10.0, "output": 50.0}},
+        pricing_usd_per_million_tokens={"claude-haiku-4-5": {"input": 10.0, "output": 50.0}},
     )
     stub = GroundedStub()
     report = await live.run_live_eval(settings, stub)
@@ -160,3 +160,23 @@ def test_cli_returns_nonzero_when_live_run_fails(tmp_path, monkeypatch):
     assert code == 1
     assert json.loads(out.read_text())["status"] == "failed"
     assert "FAILED" in md.read_text()
+
+
+@pytest.mark.anyio
+async def test_unparseable_provider_response_is_a_provider_error(tmp_path):
+    # e.g. ClaudeProvider reading content[0]["text"] when the first block is not text.
+    report = await live.run_live_eval(_settings(tmp_path), RaisingStub(KeyError("text")))
+    assert report["status"] == "provider_error"
+    assert "Unexpected response shape" in report["reason"]
+
+
+@pytest.mark.anyio
+async def test_uncapped_long_response_stops_run_after_one_overshoot(tmp_path):
+    # Reservation assumes <= 10 output tokens, but the provider returns far more
+    # (as an uncapped Gemini/OpenAI response could). The run must stop at once.
+    settings = _settings(tmp_path, max_output_tokens=10, budget_usd=0.001)
+    stub = FixedTextStub("word " * 20000)
+    report = await live.run_live_eval(settings, stub)
+    assert report["status"] == "budget_exhausted"
+    assert report["usage"]["model_calls"] == 1
+    assert report["not_run_cases"]

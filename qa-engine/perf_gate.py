@@ -92,6 +92,8 @@ def load_profile(config_path: Path, profile: str) -> Dict[str, Any]:
     if profile not in profiles:
         raise PerfGateError(f"Profile '{profile}' not found; available: {sorted(profiles)}")
     selected = profiles[profile]
+    if not selected.get("aggregate") and not selected.get("endpoints"):
+        raise PerfGateError(f"Profile '{profile}' defines no thresholds; a gate with no criteria cannot pass")
     for target, rules in [("aggregate", selected.get("aggregate", {}))] + list(
         (selected.get("endpoints") or {}).items()
     ):
@@ -163,6 +165,8 @@ def evaluate(stats: Dict[str, EndpointStats], profile_name: str, profile: Dict[s
     checks = _check_target(AGGREGATE_ROW, profile.get("aggregate", {}), stats.get(AGGREGATE_ROW))
     for endpoint, rules in (profile.get("endpoints") or {}).items():
         checks.extend(_check_target(endpoint, rules, stats.get(endpoint)))
+    if not checks:
+        checks.append(Check("profile", "thresholds", 1, 0, False, "No thresholds evaluated"))
     return GateResult(
         profile=profile_name,
         passed=all(c.passed for c in checks),

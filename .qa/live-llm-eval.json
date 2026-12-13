@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "description": "Opt-in nightly live-LLM RAG evaluation (ai-engine/run_live_llm_eval.py). Prices are USD per 1M tokens, maintained by the repository owner: check the provider's price page before enabling a model. A model without a price entry is refused, so a run can never spend without a budget check.",
+  "description": "Opt-in nightly live-LLM RAG evaluation (ai-engine/run_live_llm_eval.py). Prices are USD per 1M tokens, maintained by the repository owner: check the provider's price page before enabling a model. A model without a price entry is refused, so a run can never spend without a budget check. Claude 5.x models (Haiku/Sonnet/Opus 5.5) are not listed: they reject the temperature that ClaudeProvider sends and can return thinking blocks it does not parse, so they need a provider update first.",
   "default_provider": "claude",
   "default_models": {
-    "claude": "claude-haiku-5-5",
+    "claude": "claude-haiku-4-5",
     "gemini": "gemini-2.5-flash",
     "openai": "gpt-4o-mini"
   },
@@ -13,8 +13,8 @@
     "openai": "OPENAI_API_KEY"
   },
   "pricing_usd_per_million_tokens": {
-    "claude-haiku-5-5": {"input": 0.10, "output": 0.50},
-    "claude-sonnet-5-5": {"input": 2.00, "output": 10.00},
+    "claude-haiku-4-5": {"input": 1.00, "output": 5.00},
+    "claude-sonnet-4-6": {"input": 3.00, "output": 15.00},
     "gemini-2.5-flash": {"input": 0.30, "output": 2.50},
     "gpt-4o-mini": {"input": 0.15, "output": 0.60}
   },

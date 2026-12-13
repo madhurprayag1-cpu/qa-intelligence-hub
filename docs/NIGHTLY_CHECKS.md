@@ -61,7 +61,10 @@ provider's price page before enabling a model.
 
 Budget: before each call the run reserves the worst case (estimated prompt
 tokens plus `max_output_tokens`). If that would exceed the budget the run stops
-with `budget_exhausted` and lists the cases it did not run. Token counts are
+with `budget_exhausted` and lists the cases it did not run. `ClaudeProvider`
+caps output at 1024 tokens, so for Claude the reservation is a hard bound. The
+Gemini and OpenAI providers send no output cap, so the run also stops as soon
+as recorded spend passes the budget: the overshoot is at most one response. Token counts are
 character-based estimates, so the reported cost is an estimate, not an invoice.
 
 Outcomes and exit codes:
@@ -80,7 +83,8 @@ To enable it (repository owner):
 1. Add the provider's key as a repository secret: `ANTHROPIC_API_KEY`,
    `GEMINI_API_KEY` or `OPENAI_API_KEY`.
 2. Optionally set repository variables `LIVE_LLM_EVAL_PROVIDER`
-   (`claude` by default), `LIVE_LLM_EVAL_MODEL` and `LIVE_LLM_EVAL_BUDGET_USD`.
+   (`claude` by default, model `claude-haiku-4-5`), `LIVE_LLM_EVAL_MODEL` and
+   `LIVE_LLM_EVAL_BUDGET_USD`.
 3. Run the workflow once manually, then set the repository variable
    `LIVE_LLM_EVAL_ENABLED` to `true` to turn on the nightly schedule.
 
@@ -90,3 +94,9 @@ Limits: the groundedness and relevance metrics are lexical, so a correct but
 heavily paraphrased answer can score lower than it deserves. The live
 thresholds are therefore lower than the hermetic ones and live in their own
 config.
+
+Claude 5.x models are not priced in the config yet: they reject the
+`temperature` that `ClaudeProvider` sends and can return thinking blocks before
+the text block, which the provider does not parse. Using them needs a provider
+change first (application code, so it needs owner review). An unexpected
+response shape is reported as `provider_error`, not a crash.

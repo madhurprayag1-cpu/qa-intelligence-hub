@@ -12,6 +12,9 @@ It is disabled by default: without the provider's API key it writes a
 Budget control: before each model call the run reserves the worst-case cost
 (estimated prompt tokens + ``max_output_tokens``). If that reservation would
 take spend over the budget, the run stops with status ``budget_exhausted``.
+ClaudeProvider caps output at 1024 tokens, so the reservation is a hard
+bound; Gemini/OpenAI providers send no output cap, so the run also stops as
+soon as recorded spend passes the budget (overshoot at most one response).
 Token counts are character-based estimates (the providers do not all report
 usage), so treat reported cost as an estimate, not an invoice.
 
@@ -184,6 +187,12 @@ class BudgetedProvider(AIProvider):
             raise ProviderCallError(f"HTTP {err.response.status_code} from {self.provider}") from None
         except httpx.HTTPError as err:
             raise ProviderCallError(f"{type(err).__name__} calling {self.provider}") from None
+        except (KeyError, IndexError, TypeError, ValueError) as err:
+            # The provider could not parse the model's response (for example a
+            # content block it does not expect). Report it instead of crashing.
+            raise ProviderCallError(
+                f"Unexpected response shape from {self.provider} ({type(err).__name__})"
+            ) from None
         latency_ms = int((time.perf_counter() - started) * 1000)
         marker = _ERROR_TEXT.match(response.text or "")
         if marker:
@@ -197,6 +206,13 @@ class BudgetedProvider(AIProvider):
             "output_tokens_est": output_tokens,
             "cost_usd_est": round(call_cost, 6),
         })
+        if self.spent_usd > self.settings.budget_usd:
+            # Only possible when a provider does not cap output at
+            # max_output_tokens; stop so the overshoot is at most one response.
+            raise BudgetExhausted(
+                f"Last response took spend to ${self.spent_usd:.6f}, over the "
+                f"${self.settings.budget_usd:.2f} budget"
+            )
         return response
 
 
