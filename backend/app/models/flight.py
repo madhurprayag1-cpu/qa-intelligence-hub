@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
@@ -8,6 +8,10 @@ from app.db.database import Base
 
 class Flight(Base):
     __tablename__ = "flights"
+    # Composite search index created by migration f2a3b4c5d6e7.
+    __table_args__ = (
+        Index("ix_flights_route_departure", "origin_id", "destination_id", "departure_time"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
 

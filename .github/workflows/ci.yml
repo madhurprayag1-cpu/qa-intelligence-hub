@@ -48,6 +48,8 @@ jobs:
         run: |
           cd backend
           alembic upgrade head
+          # Schema drift: fail when ORM models and migrations disagree.
+          alembic check
           python -m app.db.seed
           python -m app.db.seed_airports
           python -m app.db.seed_flights

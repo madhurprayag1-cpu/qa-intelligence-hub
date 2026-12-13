@@ -219,3 +219,10 @@ A deployment marked READY by Vercel without a matching live serving revision is 
 ### Automated database migration policy
 
 Vercel deployments run `alembic upgrade head` before building the application so new additive lifecycle tables are present in both preview and production. Migrations must remain forward-only and backward-safe; destructive or data-loss migrations require explicit human approval before deployment. The CI backend job already applies all migrations from an empty PostgreSQL database as a required gate.
+
+The same job also blocks on:
+
+- **Schema drift**: `alembic check` right after `alembic upgrade head` fails when the ORM models (`Base.metadata`) and the migrated schema disagree.
+- **Migration round trip** (`tests/database/test_migration_roundtrip.py`, PostgreSQL only, on a throwaway database): every revision must upgrade, downgrade one step and upgrade again; `head -> base -> head` must restore an identical schema and leave no tables at `base`; and `alembic check` must report no drift.
+
+A migration whose `downgrade()` fails or loses schema objects therefore cannot merge, which keeps rollback possible.

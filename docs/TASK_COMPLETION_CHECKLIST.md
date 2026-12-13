@@ -84,7 +84,7 @@ To maintain rapid development without unnecessary overhead, conditional checks a
 | **`C3`** | **AI / RAG Evaluation** | Changes to `ai-engine/**`, domain knowledge docs, or `tests/ai/**`. | `pytest tests/ai/test_production_rag.py tests/ai/test_rag_quality_gate.py` (groundedness $\ge 0.85$, relevance $\ge 0.80$). |
 | **`C4`** | **DAST Security Scan** | Changes to API endpoints, authentication, payments, or security logic. | `python qa-engine/security_scanner.py --mode gate` (status `SECURE`, 100% compliance). |
 | **`C5`** | **Performance Latency** | Changes to database query paths, flight search, or booking locks. | `pytest tests/performance/test_performance_benchmarks.py` (p95 latency $< 250\text{ms}$). |
-| **`C6`** | **Database & Migrations** | Changes to `backend/app/models/**` or Alembic migrations. | `pytest tests/database/test_database_invariants.py` (atomic allocation and rollback tests pass). |
+| **`C6`** | **Database & Migrations** | Changes to `backend/app/models/**` or Alembic migrations. | `pytest tests/database/test_database_invariants.py` (atomic allocation and rollback tests pass) and, on PostgreSQL, `pytest tests/database/test_migration_roundtrip.py` (stairway round trip and `alembic check` drift). |
 | **`C7`** | **Frontend Lint & Build** | Changes to `frontend/**` (TypeScript/React). | `npm run lint --prefix frontend && npm run build --prefix frontend` (0 errors). |
 | **`C8`** | **Backend Python Tests** | Changes to `backend/**`, `qa-engine/**`, `ai-engine/**`, or `domains/**`. | `pytest` (100% pass). |
 

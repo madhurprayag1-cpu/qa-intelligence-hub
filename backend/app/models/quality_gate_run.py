@@ -25,6 +25,6 @@ class QualityGateRunModel(Base):
     contract_failures: Mapped[int] = mapped_column(Integer, default=0)
     security_vulnerabilities: Mapped[int] = mapped_column(Integer, default=0)
     rag_groundedness_score: Mapped[float | None] = mapped_column(Float, nullable=True)
-    violations: Mapped[List[str]] = mapped_column(JSON, default=list)
-    signals: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    violations: Mapped[List[str] | None] = mapped_column(JSON, nullable=True, default=list)
+    signals: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
