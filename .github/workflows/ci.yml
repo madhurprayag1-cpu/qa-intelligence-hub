@@ -119,6 +119,78 @@ jobs:
 
 
 
+  # Regression fast lane (qa-engine/regression_lane.py): runs only the pytest
+  # files mapped to this change by regression_selector.py, in parallel with
+  # the full suite, for earlier feedback. The full suite in "backend" stays the
+  # merge gate. The checkpoint job measures the lane's miss rate against the
+  # full suite's failures on every run.
+  regression-fast-lane:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: qa_intelligence
+          POSTGRES_USER: ${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}
+          POSTGRES_PASSWORD: ${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Select affected tests
+        env:
+          PYTHONPATH: backend:qa-engine:ai-engine
+          # PR: diff against the base branch. Push: against the previous head.
+          # Dispatch or a first push has no base, so the lane runs the full suite.
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          mkdir -p test-results/fast-lane
+          python qa-engine/regression_lane.py select \
+            --base "${BASE_SHA:-}" --head "${{ github.sha }}" \
+            --output-json test-results/fast-lane/plan.json \
+            --output-args test-results/fast-lane/pytest-args.txt
+          cat test-results/fast-lane/plan.json
+      - name: Run Alembic migrations and seed data
+        env:
+          DATABASE_URL: postgresql+psycopg://${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
+        run: |
+          cd backend
+          alembic upgrade head
+          python -m app.db.seed
+          python -m app.db.seed_airports
+          python -m app.db.seed_flights
+      - name: Run affected tests
+        env:
+          DATABASE_URL: postgresql+psycopg://${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
+          PYTHONPATH: backend:qa-engine:ai-engine
+        run: |
+          if [ ! -s test-results/fast-lane/pytest-args.txt ]; then
+            echo "No affected pytest targets for this change." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          xargs -a test-results/fast-lane/pytest-args.txt \
+            python -m pytest -q --junitxml=test-results/fast-lane/pytest-fast-lane.xml
+      - name: Upload fast-lane plan and results
+        uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: regression-fast-lane
+          path: test-results/fast-lane/
+          if-no-files-found: warn
+          retention-days: 14
+
   frontend:
     runs-on: ubuntu-latest
     steps:
@@ -280,7 +352,7 @@ jobs:
 
   checkpoint:
     if: ${{ always() }}
-    needs: [backend, frontend, e2e, security]
+    needs: [backend, frontend, e2e, security, regression-fast-lane]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -343,6 +415,26 @@ jobs:
           path: ${{ runner.temp }}/traceability/
           if-no-files-found: warn
           retention-days: 30
+      # Fast-lane accuracy: full-suite failures the fast lane did not select.
+      # Informational; the full suite remains the gate.
+      - uses: actions/download-artifact@v8
+        if: ${{ always() }}
+        continue-on-error: true
+        with:
+          name: regression-fast-lane
+          path: ${{ runner.temp }}/fast-lane
+      - name: Measure regression fast-lane miss rate
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          PYTHONPATH: backend:qa-engine:ai-engine
+        run: |
+          python qa-engine/regression_lane.py miss-rate \
+            --plan "$RUNNER_TEMP/fast-lane/plan.json" \
+            --full-junit-xml "$RUNNER_TEMP/ci-evidence/backend/pytest-report.xml" \
+            --output-json "$RUNNER_TEMP/fast-lane/miss-rate.json" \
+            --output-markdown "$RUNNER_TEMP/fast-lane/miss-rate.md"
+          cat "$RUNNER_TEMP/fast-lane/miss-rate.md" >> "$GITHUB_STEP_SUMMARY"
       # Package this run's JUnit + Playwright results as a ready-to-commit Test
       # Explorer snapshot (.qa/evidence format), bound to this exact revision.
       - name: Build Test Explorer snapshot
