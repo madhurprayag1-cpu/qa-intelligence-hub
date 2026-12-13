@@ -1940,6 +1940,37 @@ automation, software engineering, testing strategy, and intelligent agents
 
 to build a reliable quality platform.
 
+## 41. Unattended Sessions
+
+The owner usually starts a Claude Code cloud session, gives the task, and closes
+the app. Work so the task finishes without them.
+
+- Do the whole task, not one step at a time. Don't stop to ask about choices
+  with a sensible default; state the choice in the final summary.
+- Wait for CI, deploys and Dependabot rebases with a background poll, not in
+  the foreground.
+- Squash-merge a PR only when every check has passed, it has no conflicts and
+  every review thread is resolved. Merge one PR at a time; ask Dependabot to
+  rebase PRs that conflict.
+- Merge unattended only low-risk changes: dependency patch/minor updates, docs,
+  and CI/config changes that keep or add validation. Risky changes need a
+  recorded human approval before merge, per DEFINITION_OF_DONE.md: application
+  behaviour, database migrations, security controls, auth, major framework
+  upgrades, and any change that removes, skips or weakens a test, required
+  check, quality-gate threshold or branch protection. Open the PR, report it
+  and leave it for the owner.
+- Check each automated review comment (e.g. Codex) against docs or code. If it
+  is valid, fix it, reply and resolve the thread; if not, reply with evidence.
+- Never merge a failing PR. Diagnose the root cause from logs, then fix it or
+  give a clear recommendation.
+- Use a feature branch and a PR for every change (section 30), filling in
+  `.github/PULL_REQUEST_TEMPLATE.md`.
+- Ask only for actions that need a human: ones that can't be undone, ones the
+  session is not allowed to do (e.g. deleting branches), and those listed in the
+  AI Governance Addendum. Do everything else first and put the question last.
+- End with a short report: verdict first; what was merged, failed or blocked;
+  any action left for the owner. Separate verified facts from inferences.
+
 ## Context7 Usage Policy
 
 - Use Context7 when implementing, debugging, or reviewing code that depends on current or version-specific third-party APIs or documentation. Prefer official docs for project dependencies such as Playwright, FastAPI, SQLAlchemy, Pydantic, pytest, Vercel, Neon, and GitHub Actions.
