@@ -4,9 +4,97 @@ import secrets
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
+from html.parser import HTMLParser
 from typing import Any
 
 from app.core.ai_provider import AIProvider, MockAIProvider, get_ai_provider
+
+
+# Upper bound for DOM snippets accepted by the self-healing agent. Larger input is
+# rejected so a single request cannot tie up the server (see CodeQL py/polynomial-redos).
+MAX_DOM_SNIPPET_CHARS = 100_000
+_MAX_DOM_DEPTH = 64
+_TEXT_TAGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6", "span", "div", "a"})
+_VOID_TAGS = frozenset({
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr",
+})
+
+
+@dataclass
+class _DomElement:
+    tag: str
+    attrs: dict[str, str]
+    text: str = ""
+    # Text directly after the opening tag, kept only when the next token is a closing
+    # tag (e.g. <span>Text</span>); None when a child element comes first.
+    leading_text: str | None = None
+    has_child: bool = False
+
+
+class _DomCollector(HTMLParser):
+    """Linear-time HTML tokenizer that records elements with their attributes and text.
+
+    Replaces backtracking regexes over untrusted DOM snippets. Character references are
+    kept as written (e.g. '&amp;') so healed selectors match the snippet's source text.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self.elements: list[_DomElement] = []
+        self._open: list[_DomElement] = []
+        self._pending: _DomElement | None = None
+        self._pending_text = ""
+
+    def _add_text(self, data: str) -> None:
+        for el in self._open:
+            el.text += data
+        if self._open and not self._open[-1].has_child:
+            self._pending = self._open[-1]
+            self._pending_text += data
+
+    def _new_element(self, tag: str, attrs: list[tuple[str, str | None]]) -> _DomElement:
+        self._pending, self._pending_text = None, ""
+        if self._open:
+            self._open[-1].has_child = True
+        el = _DomElement(tag=tag.lower(), attrs={k.lower(): (v or "") for k, v in attrs})
+        self.elements.append(el)
+        return el
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        el = self._new_element(tag, attrs)
+        # Text is copied into every open ancestor, so nesting depth is capped to keep
+        # the work linear in the snippet size even for adversarial input.
+        if el.tag not in _VOID_TAGS and len(self._open) < _MAX_DOM_DEPTH:
+            self._open.append(el)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._new_element(tag, attrs)
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._pending is not None and self._pending.leading_text is None:
+            self._pending.leading_text = self._pending_text
+        self._pending, self._pending_text = None, ""
+        tag = tag.lower()
+        for i in range(len(self._open) - 1, -1, -1):
+            if self._open[i].tag == tag:
+                del self._open[i:]
+                break
+
+    def handle_data(self, data: str) -> None:
+        self._add_text(data)
+
+    def handle_entityref(self, name: str) -> None:
+        self._add_text(f"&{name};")
+
+    def handle_charref(self, name: str) -> None:
+        self._add_text(f"&#{name};")
+
+
+def _parse_dom(dom_snippet: str) -> list[_DomElement]:
+    collector = _DomCollector()
+    collector.feed(dom_snippet)
+    collector.close()
+    return collector.elements
 
 
 @dataclass
@@ -821,32 +909,33 @@ class UIHealingAgent(BaseAgent):
         Determines the number of matching elements in the DOM snippet for a given Playwright selector.
         Supports getByTestId, getByRole('button'/'link'), getByPlaceholder, locator('#id'), and getByText.
         """
-        if not dom_snippet or not selector:
+        if not dom_snippet or not selector or len(dom_snippet) > MAX_DOM_SNIPPET_CHARS:
             return 0
+        elements = _parse_dom(dom_snippet)
 
         # 1. getByTestId('id')
         m_tid = re.search(r"getByTestId\(['\"]([^'\"]+)['\"]\)", selector)
         if m_tid:
-            tid = re.escape(m_tid.group(1))
-            return len(re.findall(rf'data-testid=["\']{tid}["\']', dom_snippet))
+            tid = m_tid.group(1)
+            return sum(1 for el in elements if el.attrs.get("data-testid") == tid)
 
         # 2. getByRole('button', { name: 'name' })
         m_btn = re.search(r"getByRole\(['\"]button['\"],\s*\{\s*name:\s*['\"]([^'\"]+)['\"]\s*\}\)", selector)
         if m_btn:
             name = m_btn.group(1).strip()
-            # Match <button>...</button> containing name or <input type="button|submit" value="name">
+            # <button>name</button>, <input type="button|submit" value="name">, or role="button"
             button_matches = 0
-            for btn in re.finditer(r'<button[^>]*>(.*?)</button>', dom_snippet, re.DOTALL | re.IGNORECASE):
-                clean_txt = re.sub(r"<[^>]+>", "", btn.group(1)).strip()
-                if name.lower() == clean_txt.lower() or name in clean_txt:
-                    button_matches += 1
-            for inp in re.finditer(r'<input[^>]*type=["\'](?:button|submit)["\'][^>]*value=["\']([^"\']+)["\']', dom_snippet, re.IGNORECASE):
-                if name.lower() == inp.group(1).strip().lower():
-                    button_matches += 1
-            for role_btn in re.finditer(r'<[^>]+role=["\']button["\'][^>]*>(.*?)</[^>]+>', dom_snippet, re.DOTALL | re.IGNORECASE):
-                clean_txt = re.sub(r"<[^>]+>", "", role_btn.group(1)).strip()
-                if name.lower() in clean_txt.lower():
-                    button_matches += 1
+            for el in elements:
+                if el.tag == "button":
+                    clean_txt = el.text.strip()
+                    if name.lower() == clean_txt.lower() or name in clean_txt:
+                        button_matches += 1
+                elif el.tag == "input" and el.attrs.get("type", "").lower() in {"button", "submit"}:
+                    if name.lower() == el.attrs.get("value", "").strip().lower():
+                        button_matches += 1
+                if el.tag != "button" and el.attrs.get("role", "").lower() == "button":
+                    if name.lower() in el.text.strip().lower():
+                        button_matches += 1
             return button_matches
 
         # 3. getByRole('link', { name: 'name' })
@@ -854,36 +943,39 @@ class UIHealingAgent(BaseAgent):
         if m_link:
             name = m_link.group(1).strip()
             link_matches = 0
-            for link in re.finditer(r'<a[^>]*>(.*?)</a>', dom_snippet, re.DOTALL | re.IGNORECASE):
-                clean_txt = re.sub(r"<[^>]+>", "", link.group(1)).strip()
-                if name.lower() == clean_txt.lower() or name in clean_txt:
-                    link_matches += 1
+            for el in elements:
+                if el.tag == "a":
+                    clean_txt = el.text.strip()
+                    if name.lower() == clean_txt.lower() or name in clean_txt:
+                        link_matches += 1
             return link_matches
 
         # 4. getByPlaceholder('ph')
         m_ph = re.search(r"getByPlaceholder\(['\"]([^'\"]+)['\"]\)", selector)
         if m_ph:
-            ph = re.escape(m_ph.group(1))
-            return len(re.findall(rf'placeholder=["\']{ph}["\']', dom_snippet, re.IGNORECASE))
+            ph = m_ph.group(1).lower()
+            return sum(1 for el in elements if el.attrs.get("placeholder", "").lower() == ph)
 
         # 5. locator('#id')
         m_id = re.search(r"locator\(['\"]#([^'\"]+)['\"]\)", selector)
         if m_id:
-            el_id = re.escape(m_id.group(1))
-            return len(re.findall(rf'\bid=["\']{el_id}["\']', dom_snippet))
+            el_id = m_id.group(1)
+            return sum(1 for el in elements if el.attrs.get("id") == el_id)
 
         # 6. getByText('txt')
         m_txt = re.search(r"getByText\(['\"]([^'\"]+)['\"]\)", selector)
         if m_txt:
-            txt = m_txt.group(1).strip()
-            text_matches = 0
-            for elem in re.finditer(r'<(?:h[1-6]|span|div|a|p|button)[^>]*>([^<]+)</', dom_snippet, re.IGNORECASE):
-                if txt.lower() in elem.group(1).strip().lower():
-                    text_matches += 1
-            return text_matches
+            txt = m_txt.group(1).strip().lower()
+            return sum(
+                1
+                for el in elements
+                if el.tag in _TEXT_TAGS | {"p", "button"}
+                and el.leading_text is not None
+                and txt in el.leading_text.strip().lower()
+            )
 
-        # Fallback regex match
-        return len(re.findall(re.escape(selector), dom_snippet))
+        # Fallback literal match
+        return dom_snippet.count(selector)
 
     def heal_selector(
         self,
@@ -900,22 +992,26 @@ class UIHealingAgent(BaseAgent):
         - If 0 matches found: HEALING_FAILED.
         """
         raw_candidates: list[dict[str, Any]] = []
+        # Oversized input is not parsed at all: it yields no candidates (HEALING_FAILED).
+        elements = _parse_dom(dom_snippet) if len(dom_snippet) <= MAX_DOM_SNIPPET_CHARS else []
 
         # 1. Search for data-testid
-        test_ids = re.findall(r'data-testid=["\']([^"\']+)["\']', dom_snippet)
-        for tid in test_ids:
-            raw_candidates.append({
-                "selector": f"page.getByTestId('{tid}')",
-                "type": "TEST_ID",
-                "confidence": 0.98,
-                "resilience": "HIGH",
-                "justification": f"Explicit automated test contract attribute 'data-testid=\"{tid}\"'. Completely decoupled from CSS/DOM refactorings.",
-            })
+        for el in elements:
+            tid = el.attrs.get("data-testid")
+            if tid:
+                raw_candidates.append({
+                    "selector": f"page.getByTestId('{tid}')",
+                    "type": "TEST_ID",
+                    "confidence": 0.98,
+                    "resilience": "HIGH",
+                    "justification": f"Explicit automated test contract attribute 'data-testid=\"{tid}\"'. Completely decoupled from CSS/DOM refactorings.",
+                })
 
         # 2. Search for Accessible Button Roles
-        buttons = re.findall(r'<button[^>]*>(.*?)</button>', dom_snippet, re.DOTALL | re.IGNORECASE)
-        for btn_text in buttons:
-            clean_btn = re.sub(r"<[^>]+>", "", btn_text).strip()
+        for el in elements:
+            if el.tag != "button":
+                continue
+            clean_btn = el.text.strip()
             if clean_btn:
                 raw_candidates.append({
                     "selector": f"page.getByRole('button', {{ name: '{clean_btn}' }})",
@@ -926,20 +1022,21 @@ class UIHealingAgent(BaseAgent):
                 })
 
         # 3. Search for Placeholder / Input Labels
-        placeholders = re.findall(r'<input[^>]*placeholder=["\']([^"\']+)["\']', dom_snippet, re.IGNORECASE)
-        for ph in placeholders:
-            raw_candidates.append({
-                "selector": f"page.getByPlaceholder('{ph}')",
-                "type": "PLACEHOLDER",
-                "confidence": 0.92,
-                "resilience": "HIGH",
-                "justification": f"User-facing placeholder '{ph}'. Highly stable across structural DOM updates.",
-            })
+        for el in elements:
+            ph = el.attrs.get("placeholder")
+            if el.tag == "input" and ph:
+                raw_candidates.append({
+                    "selector": f"page.getByPlaceholder('{ph}')",
+                    "type": "PLACEHOLDER",
+                    "confidence": 0.92,
+                    "resilience": "HIGH",
+                    "justification": f"User-facing placeholder '{ph}'. Highly stable across structural DOM updates.",
+                })
 
         # 4. Search for Explicit Element IDs
-        ids = re.findall(r'\bid=["\']([^"\']+)["\']', dom_snippet)
-        for el_id in ids:
-            if not el_id.startswith(("root", "app")):
+        for el in elements:
+            el_id = el.attrs.get("id")
+            if el_id and not el_id.startswith(("root", "app")):
                 raw_candidates.append({
                     "selector": f"page.locator('#{el_id}')",
                     "type": "ID",
@@ -948,10 +1045,13 @@ class UIHealingAgent(BaseAgent):
                     "justification": f"Unique element identifier id=\"{el_id}\".",
                 })
 
-        # 5. Search for Semantic Text
-        headings_and_spans = re.findall(r'<(?:h[1-6]|span|div|a)[^>]*class=["\']?[^"\'>]*["\']?[^>]*>([^<]{3,40})</', dom_snippet)
-        for text in headings_and_spans:
-            clean_t = text.strip()
+        # 5. Search for Semantic Text (styled headings/spans/divs/links with short direct text)
+        for el in elements:
+            if el.tag not in _TEXT_TAGS or "class" not in el.attrs or el.leading_text is None:
+                continue
+            if not 3 <= len(el.leading_text) <= 40:
+                continue
+            clean_t = el.leading_text.strip()
             if clean_t and not clean_t.startswith("{") and not clean_t.startswith("<"):
                 raw_candidates.append({
                     "selector": f"page.getByText('{clean_t}')",

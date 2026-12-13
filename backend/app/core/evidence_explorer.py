@@ -240,14 +240,32 @@ def _summarize_run_data(run_id: str, data: Dict[str, Any], mtime: float) -> Dict
     }
 
 
+_RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
+
+
+def _find_run_file(evidence_dir: Path, run_id: str) -> Optional[Path]:
+    """Return the evidence file named after ``run_id``, or None.
+
+    ``run_id`` comes from API callers, so it is never joined into a path: it must
+    look like a run ID and the file is picked from the evidence directory listing.
+    This blocks path traversal such as ``../../package``.
+    """
+    if not isinstance(run_id, str) or not _RUN_ID_PATTERN.fullmatch(run_id):
+        return None
+    for candidate in evidence_dir.glob("*.json"):
+        if candidate.stem == run_id and candidate.is_file():
+            return candidate
+    return None
+
+
 def get_run_detail(run_id: str) -> Optional[Dict[str, Any]]:
     evidence_dir = _REPO_ROOT / ".qa" / "evidence"
     candidate_paths = [
-        evidence_dir / f"{run_id}.json",
+        _find_run_file(evidence_dir, run_id),
         evidence_dir / "latest_evidence.json",
     ]
     for p in candidate_paths:
-        if p.exists():
+        if p is not None and p.exists():
             data = _load_evidence_file(p)
             if data and (data.get("run_id") == run_id or run_id in {"LATEST", "latest"}):
                 return _summarize_run_data(data.get("run_id", run_id), data, p.stat().st_mtime)
@@ -264,8 +282,8 @@ def get_run_detail(run_id: str) -> Optional[Dict[str, Any]]:
 def get_run_records(run_id: Optional[str] = None) -> Tuple[str, List[Dict[str, Any]]]:
     evidence_dir = _REPO_ROOT / ".qa" / "evidence"
     if run_id and run_id not in {"LATEST", "latest"}:
-        target = evidence_dir / f"{run_id}.json"
-        if target.exists():
+        target = _find_run_file(evidence_dir, run_id)
+        if target is not None:
             data = _load_evidence_file(target)
             if data:
                 return data.get("run_id", run_id), data.get("records", [])

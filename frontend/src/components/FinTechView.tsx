@@ -15,6 +15,14 @@ import type {
   LedgerTransaction,
 } from "../types";
 
+// Synthetic demo identifiers. Uses the Web Crypto API rather than Math.random so
+// generated IDs are unpredictable (CodeQL js/insecure-randomness); first digit is 1-9.
+function randomDigits(length: number): string {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b, i) => (i === 0 ? 1 + (b % 9) : b % 10)).join("");
+}
+
 export function FinTechView() {
   // State: Accounts & Active Selection
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
@@ -170,8 +178,8 @@ export function FinTechView() {
     setLoading(true);
 
     try {
-      const accId = `ACC-FT-${Math.floor(100 + Math.random() * 900)}`;
-      const randomIban = `US${Math.floor(100000000000000000 + Math.random() * 900000000000000000)}`;
+      const accId = `ACC-FT-${randomDigits(3)}`;
+      const randomIban = `US${randomDigits(18)}`;
       const newAcc: BankAccount = {
         account_id: accId,
         account_holder: newHolder,

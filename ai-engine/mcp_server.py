@@ -120,7 +120,7 @@ MCP_TOOLS = [
             "type": "object",
             "properties": {
                 "broken_selector": {"type": "string", "description": "The failed selector (e.g. xpath, fragile CSS class)"},
-                "dom_snippet": {"type": "string", "description": "HTML snippet surrounding the target element"},
+                "dom_snippet": {"type": "string", "maxLength": 100000, "description": "HTML snippet surrounding the target element"},
                 "failure_message": {"type": "string", "description": "Playwright error message or timeout trace"},
                 "target_action": {"type": "string", "description": "Action being performed (click, fill, check)"},
             },

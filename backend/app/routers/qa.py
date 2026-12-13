@@ -694,7 +694,7 @@ async def generate_release_report(req: GenerateReleaseReportRequest):
 
 class SelfHealSelectorRequest(BaseModel):
     broken_selector: str = Field(..., description="Broken or fragile Playwright locator")
-    dom_snippet: str = Field(..., description="Target HTML DOM snippet")
+    dom_snippet: str = Field(..., max_length=100_000, description="Target HTML DOM snippet (max 100,000 characters)")
     failure_message: str = Field(default="", description="Playwright error log")
     target_action: str = Field(default="click", description="Action to perform (click, fill)")
 

@@ -9,7 +9,7 @@ from rag import RAGPipeline
 async def test_gemini_provider_live_flow_mock_transport():
     """Verify GeminiProvider parses Google Generative Language API response format correctly."""
     def mock_handler(request: httpx.Request):
-        assert "generativelanguage.googleapis.com" in str(request.url)
+        assert request.url.host == "generativelanguage.googleapis.com"
         assert "key=fake-live-gemini-key" in str(request.url)
         return httpx.Response(
             200,
