@@ -187,7 +187,7 @@
     "current_milestone": "Final Production-Grade Lifecycle Scope",
     "current_milestone_status": "PASSED",
     "last_completed_milestone": "Phase 11 — Master Autonomous Execution & Master Capability Inventory",
-    "next_task": "No blocking release-signoff tasks remain. CI now builds a Test Explorer snapshot artifact (test-explorer-snapshot) from each run's JUnit/Playwright reports; future enhancement: publish it to .qa/evidence automatically through a PR.",
+    "next_task": "No blocking release-signoff tasks remain. CI builds a Test Explorer snapshot artifact from each run's JUnit/Playwright reports, and the weekly publish-test-evidence workflow proposes it as a PR.",
     "verification_status": "EXTERNALLY_VERIFIED",
     "deployment_status": "VERIFIED_PRODUCTION",
     "blockers": [],
