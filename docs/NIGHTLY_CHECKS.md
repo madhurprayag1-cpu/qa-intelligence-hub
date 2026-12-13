@@ -6,7 +6,7 @@ deployed environment.
 
 | Workflow | Schedule (UTC) | Default state | Evidence artifact |
 |---|---|---|---|
-| `.github/workflows/nightly-performance.yml` | 02:17 daily + manual | On | `nightly-performance-evidence` |
+| `.github/workflows/nightly-performance.yml` | 02:17 daily + manual + PRs that change the scenario, thresholds, gate or workflow | On | `nightly-performance-evidence` |
 | `.github/workflows/nightly-llm-eval.yml` | 03:43 daily + manual | Off (opt-in) | `live-llm-eval-evidence` |
 
 Both write a verdict to the job summary and upload JSON evidence that records
