@@ -143,7 +143,6 @@ export function TestExplorerView({ initialStatusFilter = "ALL", onSelectRun }: T
           tabIndex={0}
           onClick={() => setStatusFilter("ALL")}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("ALL"); }}
-          aria-label="Filter all automated tests"
           style={{ cursor: "pointer" }}
         >
           <span className="stat-label">Verified Test Executions</span>
@@ -156,7 +155,6 @@ export function TestExplorerView({ initialStatusFilter = "ALL", onSelectRun }: T
           tabIndex={0}
           onClick={() => setStatusFilter("PASSED")}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("PASSED"); }}
-          aria-label="Filter passed tests"
           style={{ cursor: "pointer" }}
         >
           <span className="stat-label">Passed Tests</span>
@@ -171,7 +169,6 @@ export function TestExplorerView({ initialStatusFilter = "ALL", onSelectRun }: T
           tabIndex={0}
           onClick={() => setStatusFilter("FAILED")}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("FAILED"); }}
-          aria-label="Filter failed tests"
           style={{ cursor: "pointer" }}
         >
           <span className="stat-label">Failed Tests</span>
@@ -186,7 +183,6 @@ export function TestExplorerView({ initialStatusFilter = "ALL", onSelectRun }: T
           tabIndex={0}
           onClick={() => setStatusFilter("SKIPPED")}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("SKIPPED"); }}
-          aria-label="Filter skipped tests"
           style={{ cursor: "pointer" }}
         >
           <span className="stat-label">Skipped / Blocked</span>

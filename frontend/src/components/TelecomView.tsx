@@ -291,7 +291,7 @@ export function TelecomView() {
       <section className="domain-banner" data-testid="telecom-banner">
         <div className="domain-banner-header">
           <div className="domain-badge-group">
-            <span className="domain-pill" style={{ background: "rgba(139, 92, 246, 0.2)", color: "#a78bfa", border: "1px solid rgba(139, 92, 246, 0.4)" }}>
+            <span className="domain-pill" style={{ background: "rgba(139, 92, 246, 0.2)", color: "var(--info-text)", border: "1px solid rgba(139, 92, 246, 0.4)" }}>
               📡 TELECOM & 5G BSS/OSS SUT
             </span>
             <span className="domain-standard-tag">5G Tariffing • SIM/eSIM Swap • Rating Engine • CPNI Privacy</span>

@@ -12,8 +12,16 @@
 
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --text-muted: #8494ab;
   --text-inverse: #020617;
+
+  /* Tinted text colours for badges/pills; tuned per theme for WCAG AA 4.5:1. */
+  --success-text: #34d399;
+  --warning-text: #fbbf24;
+  --info-text: #a78bfa;
+  --danger-text: #fda4af;
+  --danger-strong-text: #f87171;
+  --blue-text: #60a5fa;
 
   --primary: #0ea5e9;
   --primary-hover: #38bdf8;
@@ -31,7 +39,7 @@
   --warning-bg: rgba(245, 158, 11, 0.12);
   --warning-border: rgba(245, 158, 11, 0.4);
 
-  --info: #8b5cf6;
+  --info: #a78bfa;
   --info-bg: rgba(139, 92, 246, 0.12);
   --info-border: rgba(139, 92, 246, 0.4);
 
@@ -62,11 +70,18 @@
 
   --text-primary: #0f172a;
   --text-secondary: #334155;
-  --text-muted: #64748b;
+  --text-muted: #556274;
   --text-inverse: #ffffff;
 
-  --primary: #0284c7;
-  --primary-hover: #0369a1;
+  --success-text: #166534;
+  --warning-text: #92400e;
+  --info-text: #6d28d9;
+  --danger-text: #be123c;
+  --danger-strong-text: #b91c1c;
+  --blue-text: #1d4ed8;
+
+  --primary: #0369a1;
+  --primary-hover: #075985;
   --primary-glow: rgba(2, 132, 199, 0.18);
 
   --success: #15803d;
@@ -878,7 +893,7 @@ body {
 .alert-danger {
   background: var(--danger-bg);
   border: 1px solid var(--danger-border);
-  color: #fda4af;
+  color: var(--danger-text);
 }
 
 .alert-success {
@@ -975,7 +990,7 @@ body {
   padding: 2px 8px;
   border-radius: var(--radius-full);
   background: rgba(239, 68, 68, 0.15);
-  color: #f87171;
+  color: var(--danger-strong-text);
   border: 1px solid rgba(239, 68, 68, 0.3);
   align-self: flex-start;
 }
@@ -1024,13 +1039,13 @@ body {
 
 .severity-high {
   background: rgba(239, 68, 68, 0.2);
-  color: #f87171;
+  color: var(--danger-strong-text);
   border: 1px solid rgba(239, 68, 68, 0.4);
 }
 
 .severity-medium {
   background: rgba(245, 158, 11, 0.2);
-  color: #fbbf24;
+  color: var(--warning-text);
   border: 1px solid rgba(245, 158, 11, 0.4);
 }
 
@@ -1219,7 +1234,7 @@ body {
 .defect-label {
   font-size: 11px;
   font-weight: 700;
-  color: #f87171;
+  color: var(--danger-strong-text);
   display: block;
   margin-bottom: 6px;
   letter-spacing: 0.02em;
@@ -1459,7 +1474,7 @@ body {
 .plan-price {
   font-size: 18px;
   font-weight: 700;
-  color: #a78bfa;
+  color: var(--info-text);
 }
 
 .plan-features {
@@ -1544,7 +1559,7 @@ body {
 [data-theme="light"] .airline-badge {
   background: #f1f5f9;
   border-color: #cbd5e1;
-  color: #0284c7;
+  color: var(--primary);
 }
 
 [data-theme="light"] .challenge-box {
@@ -1612,7 +1627,7 @@ body {
 }
 
 [data-theme="light"] code {
-  color: #0284c7;
+  color: var(--primary);
 }
 
 [data-theme="light"] thead {
