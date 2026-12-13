@@ -11,9 +11,12 @@ every revision on a throwaway database:
   (``Base.metadata``) and the migrated schema.
 
 They need PostgreSQL (the production dialect), so they are skipped on the
-hermetic SQLite fixtures and run in the CI backend job.
+hermetic SQLite fixtures and run in the CI backend job. Because they create
+and drop a database, they also skip unless the server is local (CI service
+container) and the environment is not production.
 """
 
+import os
 import uuid
 from pathlib import Path
 
@@ -28,9 +31,27 @@ from sqlalchemy.engine import make_url
 from app.core.config import settings
 from app.db.database import engine
 
+# The fixture creates and force-drops a database on the configured server, so
+# it only runs against a local or CI service container, never a shared or
+# production cluster. Set MIGRATION_ROUNDTRIP_ALLOWED_HOSTS to add hosts.
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "postgres"}
+ALLOWED_HOSTS = LOCAL_HOSTS | {
+    h.strip() for h in os.environ.get("MIGRATION_ROUNDTRIP_ALLOWED_HOSTS", "").split(",") if h.strip()
+}
+
+
+def _scratch_database_allowed() -> bool:
+    url = make_url(settings.database_url)
+    return (
+        url.get_backend_name() == "postgresql"
+        and (url.host or "localhost") in ALLOWED_HOSTS
+        and settings.environment.lower() not in {"production", "prod"}
+    )
+
+
 pytestmark = pytest.mark.skipif(
-    engine.dialect.name != "postgresql",
-    reason="migration round trip runs against PostgreSQL only",
+    engine.dialect.name != "postgresql" or not _scratch_database_allowed(),
+    reason="migration round trip runs only on a local/CI PostgreSQL server, never production",
 )
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "backend" / "migrations"
@@ -43,6 +64,7 @@ def scratch_database(monkeypatch):
     Alembic's env.py reads ``settings.database_url`` on every command, so the
     URL is patched for the duration of the test only.
     """
+    assert _scratch_database_allowed(), "refusing to create a scratch database on a non-local server"
     base_url = make_url(settings.database_url)
     name = f"{base_url.database}_migrt_{uuid.uuid4().hex[:8]}"
     admin = create_engine(base_url, isolation_level="AUTOCOMMIT")
