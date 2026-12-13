@@ -181,11 +181,11 @@ def test_require_executed_needs_results(tmp_path):
         tr.main(["--registry", str(reg), "--root", str(tmp_path), "--require-executed"])
 
 
-def test_playwright_title_regex_handles_escapes_without_backtracking():
-    """CodeQL py/redos: a run of backslashes must not cause exponential backtracking."""
-    assert list(tr.PW_TEST.finditer('test("' + "\\a" * 5000)) == []
-    m = tr.PW_TEST.search('test("say \\"hi\\"", { tag: "@REQ-X-1" }, () => {})')
-    assert m.group("title") == 'say \\"hi\\"' and "@REQ-X-1" in m.group("opts")
+def test_playwright_scanner_is_linear_on_unterminated_escapes(tmp_path):
+    """CodeQL py/redos regression: no regex backtracking over long backslash runs."""
+    spec = tmp_path / "x.spec.ts"
+    spec.write_text('test("' + "\\a" * 20000, encoding="utf-8")
+    assert tr.scan_playwright(spec, "tests/ui/x.spec.ts") == {}
 
 
 @pytest.mark.parametrize("spec_file", ["pay.spec.ts", "tests/ui/pay.spec.ts", "./pay.spec.ts"])
@@ -202,3 +202,48 @@ def test_stale_matrix_is_reported_as_error_for_the_quality_gate(tmp_path):
     assert tr.main(["--registry", str(reg), "--root", str(tmp_path), "--matrix", str(matrix), "--check",
                     "--output-json", str(js)]) == 1
     assert "is stale" in json.loads(js.read_text())["errors"][0]
+
+
+GROUPED_SPEC = """import { test } from "@playwright/test";
+// test("commented out", { tag: "@REQ-BAD-001" }, async () => {});
+test.describe("Checkout", { tag: ["@REQ-PAY-001"] }, () => {
+  test("pays", async ({ page }) => { const s = "test('fake', { tag: '@REQ-BAD-002' })"; });
+  test.describe("Refunds", () => {
+    test("pays", { tag: "@REQ-REF-001" }, async () => {});
+  });
+});
+test.describe("Other", () => {
+  test("pays", async () => {});
+  test("say \\"hi\\"", { tag: ["@REQ-REF-001"] }, async () => {});
+});
+"""
+
+
+def test_playwright_group_tags_duplicates_escapes_and_literals(tmp_path):
+    _repo(tmp_path, REQS, "", GROUPED_SPEC)
+    assert tr.scan_tests(tmp_path) == {
+        "tests/ui/pay.spec.ts::Checkout > pays": ["REQ-PAY-001"],
+        "tests/ui/pay.spec.ts::Checkout > Refunds > pays": ["REQ-PAY-001", "REQ-REF-001"],
+        'tests/ui/pay.spec.ts::Other > say "hi"': ["REQ-REF-001"],
+    }
+
+
+def test_playwright_report_keys_match_source_keys(tmp_path):
+    reg = _repo(tmp_path, REQS, "", GROUPED_SPEC)
+    report = {"suites": [{"title": "pay.spec.ts", "file": "pay.spec.ts", "specs": [], "suites": [
+        {"title": "Checkout", "file": "pay.spec.ts", "specs": [
+            {"title": "pays", "file": "pay.spec.ts", "tests": [{"status": "expected"}]}],
+         "suites": [{"title": "Refunds", "file": "pay.spec.ts", "specs": [
+             {"title": "pays", "file": "pay.spec.ts", "tests": [{"status": "unexpected"}]}]}]},
+        {"title": "Other", "file": "pay.spec.ts", "specs": [
+            {"title": "pays", "file": "pay.spec.ts", "tests": [{"status": "expected"}]},
+            {"title": 'say "hi"', "file": "pay.spec.ts", "tests": [{"status": "expected"}]}]}]}]}
+    pw = tmp_path / "pw.json"
+    pw.write_text(json.dumps(report), encoding="utf-8")
+    js = tmp_path / "out.json"
+    assert tr.main(["--registry", str(reg), "--root", str(tmp_path), "--playwright-json", str(pw),
+                    "--require-executed", "--output-json", str(js)]) == 1
+    rows = {r["id"]: r for r in json.loads(js.read_text())["requirements"]}
+    # The failing nested duplicate-title test is not hidden by the passing one.
+    assert rows["REQ-PAY-001"]["status"] == "FAILING"
+    assert rows["REQ-REF-001"]["executed"]['tests/ui/pay.spec.ts::Other > say "hi"'] == "passed"

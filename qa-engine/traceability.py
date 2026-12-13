@@ -52,7 +52,8 @@ REQ_ID = re.compile(r"REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*")
 RISKS = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
 BEGIN = "<!-- BEGIN GENERATED: qa-engine/traceability.py -->"
 END = "<!-- END GENERATED: qa-engine/traceability.py -->"
-PW_TEST = re.compile(r"""\btest(?:\.only)?\(\s*(["'`])(?P<title>(?:\\.|(?!\1)[^\\])*)\1\s*,\s*(?P<opts>\{[^{}]*\})?""", re.S)
+PW_CALL = re.compile(r"\btest(?P<describe>\.describe)?(?:\.(?:only|skip|fixme|serial|parallel))*\s*\(")
+JS_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0"}
 
 
 class TraceabilityError(Exception):
@@ -115,13 +116,108 @@ def scan_python(path: Path, rel: str) -> Dict[str, List[str]]:
     return links
 
 
+def _mask_js(src: str) -> str:
+    """Same-length copy of ``src`` with comment text and string contents blanked,
+    so brackets and calls can be matched without being fooled by literals.
+    Quote characters are kept. Template ``${}`` expressions are treated as text."""
+    out = list(src)
+    i, n = 0, len(src)
+    while i < n:
+        c = src[i]
+        if src.startswith("//", i):
+            j = src.find("\n", i)
+            j = n if j < 0 else j
+            out[i:j] = " " * (j - i)
+            i = j
+        elif src.startswith("/*", i):
+            j = src.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            out[i:j] = " " * (j - i)
+            i = j
+        elif c in "'\"`":
+            j = i + 1
+            while j < n and src[j] != c:
+                j += 2 if src[j] == "\\" else 1
+            j = min(j, n - 1)
+            out[i + 1:j] = " " * (j - i - 1)
+            i = j + 1
+        else:
+            i += 1
+    return "".join(out)
+
+
+def _match_close(masked: str, open_at: int) -> int:
+    """Index of the bracket closing the one at ``open_at`` (-1 if unbalanced)."""
+    pairs = {"(": ")", "{": "}", "[": "]"}
+    stack = []
+    for i in range(open_at, len(masked)):
+        ch = masked[i]
+        if ch in pairs:
+            stack.append(pairs[ch])
+        elif ch in ")}]":
+            if not stack or stack.pop() != ch:
+                return -1
+            if not stack:
+                return i
+    return -1
+
+
+def _js_unescape(raw: str) -> str:
+    """Decode the escapes Playwright titles use, so source titles match the report."""
+    out, i = [], 0
+    while i < len(raw):
+        if raw[i] == "\\" and i + 1 < len(raw):
+            out.append(JS_ESCAPES.get(raw[i + 1], raw[i + 1]))
+            i += 2
+        else:
+            out.append(raw[i])
+            i += 1
+    return "".join(out)
+
+
 def scan_playwright(path: Path, rel: str) -> Dict[str, List[str]]:
-    """{'tests/ui/x.spec.ts::title': [REQ ids]} from @REQ-* tags in the test options."""
+    """{'tests/ui/x.spec.ts::Describe > title': [REQ ids]} from @REQ-* tags.
+
+    Tags on a ``test.describe`` group are inherited by its tests (as Playwright
+    does), and the id includes the describe titles, as in the JSON report, so
+    tests with the same title in different groups stay distinct.
+    """
+    src = path.read_text(encoding="utf-8")
+    masked = _mask_js(src)
+    groups = []  # (start, end, title, tags)
+    tests = []   # (pos, title, tags)
+    for m in PW_CALL.finditer(masked):
+        paren = m.end() - 1
+        close = _match_close(masked, paren)
+        q = paren + 1
+        while q < len(masked) and masked[q].isspace():
+            q += 1
+        if close < 0 or q >= len(masked) or masked[q] not in "'\"`":
+            continue  # e.g. test.describe.configure({...}) or test(fn)
+        q_end = masked.index(masked[q], q + 1)
+        title = _js_unescape(src[q + 1:q_end])
+        k = q_end + 1
+        while k < close and masked[k].isspace():
+            k += 1
+        tags: List[str] = []
+        if k < close and masked[k] == ",":
+            k += 1
+            while k < close and masked[k].isspace():
+                k += 1
+            if masked[k] == "{":
+                opts_end = _match_close(masked, k)
+                tags = REQ_ID.findall(src[k:opts_end + 1]) if opts_end > 0 else []
+        if m.group("describe"):
+            groups.append((paren, close, title, tags))
+        else:
+            tests.append((paren, title, tags))
     links: Dict[str, List[str]] = {}
-    for m in PW_TEST.finditer(path.read_text(encoding="utf-8")):
-        ids = REQ_ID.findall(m.group("opts") or "")
+    for pos, title, tags in tests:
+        parents = [g for g in groups if g[0] < pos < g[1]]
+        ids = [t for g in parents for t in g[3]] + tags
         if ids:
-            links[f"{rel}::{m.group('title')}"] = ids
+            path_titles = [g[2] for g in parents if g[2]] + [title]
+            links[f"{rel}::{' > '.join(path_titles)}"] = list(dict.fromkeys(ids))
     return links
 
 
@@ -173,19 +269,23 @@ def junit_status(xml_path: Path) -> Dict[str, str]:
 
 
 def playwright_status(report: Dict[str, Any]) -> Dict[str, str]:
-    """{'tests/ui/x.spec.ts::title': status}. Flaky (passed on retry) counts as passed."""
+    """{'tests/ui/x.spec.ts::Describe > title': status}. Flaky (passed on retry) counts as passed."""
     out: Dict[str, str] = {}
     mapping = {"expected": "passed", "flaky": "passed", "unexpected": "failed", "skipped": "skipped"}
 
-    def visit(suite: Dict[str, Any]) -> None:
+    def visit(suite: Dict[str, Any], file_name: str, titles: List[str]) -> None:
+        file_name = suite.get("file") or file_name
+        own = suite.get("title", "")
+        # File-level suites are titled with the file path; describe suites are not.
+        path = titles + ([own] if own and own != file_name else [])
         for spec in suite.get("specs", []):
-            key = f"{_ui_path(spec.get('file', ''))}::{spec.get('title', '')}"
+            key = f"{_ui_path(spec.get('file') or file_name)}::{' > '.join(path + [spec.get('title', '')])}"
             for test in spec.get("tests", []):
                 out[key] = _worst(out.get(key), mapping.get(test.get("status", ""), "failed"))
         for child in suite.get("suites", []):
-            visit(child)
+            visit(child, file_name, path)
     for suite in report.get("suites", []):
-        visit(suite)
+        visit(suite, "", [])
     return out
 
 
