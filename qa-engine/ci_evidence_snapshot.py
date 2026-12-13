@@ -194,6 +194,8 @@ def build_snapshot(pytest_records: List[Dict[str, Any]], playwright_records: Lis
                    revision: str, run_id: str, run_url: str) -> Dict[str, Any]:
     if not _SHA.fullmatch(revision):
         raise SnapshotError(f"revision must be a 40-character lowercase SHA, got {revision!r}")
+    if not str(run_id).isdigit():
+        raise SnapshotError(f"run id must be a numeric workflow run id, got {run_id!r}")
     if not pytest_records or not playwright_records:
         raise SnapshotError(
             f"both reports must contain tests (pytest={len(pytest_records)}, playwright={len(playwright_records)})")

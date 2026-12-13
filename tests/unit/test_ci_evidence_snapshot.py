@@ -126,6 +126,12 @@ def test_rejects_invalid_revision(revision):
         snap.build_snapshot([record], [dict(record, test_id="y")], revision=revision, run_id=RUN_ID, run_url=RUN_URL)
 
 
+def test_rejects_non_numeric_run_id():
+    record = {"test_id": "x", "status": "PASS", "duration": 0, "actual": "", "timestamp": None}
+    with pytest.raises(snap.SnapshotError):
+        snap.build_snapshot([record], [dict(record, test_id="y")], revision=SHA, run_id="b1", run_url=RUN_URL)
+
+
 def test_rejects_empty_or_duplicate_reports():
     record = {"test_id": "x", "status": "PASS", "duration": 0, "actual": "", "timestamp": None}
     with pytest.raises(snap.SnapshotError):
