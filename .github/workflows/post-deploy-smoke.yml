@@ -38,12 +38,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  smoke:
-    name: Smoke deployed app
+  target:
+    name: Resolve smoke target
     # Only finished, successful deployments; every other trigger always runs.
     if: github.event_name != 'deployment_status' || github.event.deployment_status.state == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 2
+    outputs:
+      url: ${{ steps.target.outputs.url }}
+      profile: ${{ steps.target.outputs.profile }}
+      environment: ${{ steps.target.outputs.environment }}
+      revision: ${{ steps.target.outputs.revision }}
+      run: ${{ steps.access.outputs.run }}
     env:
       # The stable production domain. Vercel Deployment Protection covers the
       # per-deployment URLs but not this domain, so production is checked here.
@@ -55,11 +61,6 @@ jobs:
       INPUT_URL: ${{ inputs.url }}
       INPUT_PROFILE: ${{ inputs.profile }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-
       - name: Resolve target
         id: target
         run: |
@@ -118,15 +119,28 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
+  smoke:
+    name: Smoke deployed app
+    needs: target
+    # A protected preview without the bypass secret shows as a skipped job,
+    # never as a green one.
+    if: needs.target.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
       - name: Run smoke checks
-        if: steps.access.outputs.run == 'true'
         env:
-          BASE_URL: ${{ steps.target.outputs.url }}
-          PROFILE: ${{ steps.target.outputs.profile }}
-          SMOKE_ENVIRONMENT: ${{ steps.target.outputs.environment }}
-          SMOKE_REVISION: ${{ steps.target.outputs.revision }}
+          BASE_URL: ${{ needs.target.outputs.url }}
+          PROFILE: ${{ needs.target.outputs.profile }}
+          SMOKE_ENVIRONMENT: ${{ needs.target.outputs.environment }}
+          SMOKE_REVISION: ${{ needs.target.outputs.revision }}
           # Only used for protected preview URLs; never printed.
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ steps.target.outputs.profile == 'preview' && secrets.VERCEL_AUTOMATION_BYPASS_SECRET || '' }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ needs.target.outputs.profile == 'preview' && secrets.VERCEL_AUTOMATION_BYPASS_SECRET || '' }}
         run: |
           mkdir -p smoke
           python qa-engine/deploy_smoke.py \
@@ -135,7 +149,7 @@ jobs:
             --output-markdown smoke/deploy-smoke.md
 
       - name: Publish summary
-        if: always() && steps.access.outputs.run == 'true'
+        if: always()
         run: |
           if [ -f smoke/deploy-smoke.md ]; then
             cat smoke/deploy-smoke.md >> "$GITHUB_STEP_SUMMARY"
@@ -144,7 +158,7 @@ jobs:
           fi
 
       - name: Upload evidence
-        if: always() && steps.access.outputs.run == 'true'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: post-deploy-smoke-evidence

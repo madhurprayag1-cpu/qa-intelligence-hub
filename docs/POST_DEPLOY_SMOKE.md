@@ -61,7 +61,8 @@ its domains, so preview URLs answer 401 to anonymous requests. To smoke-test
 previews, create a Protection Bypass for Automation secret in Vercel and store
 it as the repository secret `VERCEL_AUTOMATION_BYPASS_SECRET`. The job sends it
 as the `x-vercel-protection-bypass` header and never prints it. Without the
-secret, preview runs are reported as **SKIPPED**, never as a pass.
+secret, the `Smoke deployed app` job is skipped (shown as skipped, never
+as green) and the run summary says **SKIPPED**.
 
 ## Run locally
 
