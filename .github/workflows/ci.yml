@@ -326,7 +326,9 @@ jobs:
       # Flaky-test history (qa-engine/flaky_tests.py). Keeps the last 50 runs'
       # per-test results in the Actions cache so a test that passes and fails
       # on the same revision (for example after "Re-run failed jobs") is
-      # recorded. Report only: the blocking checks are the gates' --quarantine.
+      # caught. The report is informational; "Block flaky tests on this
+      # revision" enforces PRODUCTION_STRICT's max_flaky_tests=0 (no quarantine)
+      # after the history is saved, so a re-run cannot turn a flip green.
       - name: Restore flaky-test history
         if: ${{ always() }}
         uses: actions/cache/restore@v6
@@ -358,6 +360,14 @@ jobs:
         with:
           path: ${{ runner.temp }}/flaky-history
           key: flaky-history-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Block flaky tests on this revision
+        if: ${{ always() }}
+        env:
+          CI_REVISION: ${{ github.sha }}
+        run: |
+          python qa-engine/flaky_tests.py check \
+            --history "$RUNNER_TEMP/flaky-history/history.json" \
+            --revision "$CI_REVISION" --max-flaky 0
       - name: Upload flaky-test report
         if: ${{ always() }}
         uses: actions/upload-artifact@v7

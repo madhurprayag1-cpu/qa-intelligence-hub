@@ -23,6 +23,7 @@ Usage (see the ``checkpoint`` job in ``.github/workflows/ci.yml``)::
         --revision <SHA> --run-id <id> --attempt <n>
     python qa-engine/flaky_tests.py report --history H.json \\
         --quarantine .qa/quarantine.json --output-markdown flaky.md
+    python qa-engine/flaky_tests.py check --history H.json --revision <SHA>
     python qa-engine/flaky_tests.py validate --quarantine .qa/quarantine.json
 """
 from __future__ import annotations
@@ -58,9 +59,12 @@ def pytest_test_id(classname: str, name: str) -> str:
 
 
 def playwright_test_id(file_name: str, title_path: Iterable[str]) -> str:
-    """Stable id: file plus the describe/test titles. No line number, so
-    editing other code in the file does not break a quarantine entry."""
-    return f"playwright::{file_name.split('/')[-1]}::{' > '.join(t for t in title_path if t)}"
+    """Stable id: spec path (relative to Playwright's testDir, so specs with
+    the same file name in different folders stay distinct) plus the
+    describe/test titles. No line number, so editing other code in the file
+    does not break a quarantine entry."""
+    path = file_name.replace("\\", "/").removeprefix("./")
+    return f"playwright::{path}::{' > '.join(t for t in title_path if t)}"
 
 
 def junit_results(xml_path: Path) -> Dict[str, str]:
@@ -82,9 +86,9 @@ def playwright_results(report: Dict[str, Any]) -> Dict[str, str]:
 
     def visit(suite: Dict[str, Any], file_name: str, titles: List[str]) -> None:
         file_name = suite.get("file") or file_name
-        # Top-level suites are titled with the file name; don't repeat it.
+        # Top-level suites are titled with the file path; don't repeat it.
         own = suite.get("title", "")
-        path = titles + ([own] if own and own != file_name and not file_name.endswith(own) else [])
+        path = titles + ([own] if own and own != file_name else [])
         for spec in suite.get("specs", []):
             spec_file = spec.get("file") or file_name
             for test in spec.get("tests", []):
@@ -207,6 +211,13 @@ def analyze(history: Dict[str, Any]) -> Dict[str, TestFlakeStats]:
 def flaky_tests(history: Dict[str, Any]) -> List[TestFlakeStats]:
     found = [s for s in analyze(history).values() if s.is_flaky]
     return sorted(found, key=lambda s: (-s.flake_rate, s.test_id))
+
+
+def flaky_on_revision(history: Dict[str, Any], revision: str) -> List[TestFlakeStats]:
+    """Flaky tests seen on one revision: a retry pass in any of its runs, or
+    a pass and a fail across its runs (for example "Re-run failed jobs")."""
+    runs = [r for r in history["runs"] if r["revision"] == revision]
+    return flaky_tests({**history, "runs": runs})
 
 
 # --------------------------------------------------------------------------- #
@@ -353,6 +364,27 @@ def _cmd_report(args: argparse.Namespace) -> int:
     return 1 if report["quarantine_errors"] else 0
 
 
+def _cmd_check(args: argparse.Namespace) -> int:
+    """Blocking check for the release path: fail when this revision has more
+    flaky tests than allowed. Quarantine is not applied here, matching the
+    PRODUCTION_STRICT policy. A missing history fails closed."""
+    if not args.history.is_file():
+        print(f"flaky check FAILED: no history at {args.history}", file=sys.stderr)
+        return 1
+    history = load_history(args.history)
+    runs = sum(r["revision"] == args.revision for r in history["runs"])
+    if runs == 0:
+        print(f"flaky check FAILED: history has no run for revision {args.revision}", file=sys.stderr)
+        return 1
+    found = flaky_on_revision(history, args.revision)
+    for s in found:
+        print(f"- {s.test_id}: retry passes {s.retry_flakes}, pass/fail flip {'yes' if s.flipped_revisions else 'no'}")
+    verdict = "FAILED" if len(found) > args.max_flaky else "PASSED"
+    print(f"flaky check {verdict}: {len(found)} flaky test(s) across {runs} run(s) of {args.revision[:12]}, "
+          f"maximum {args.max_flaky}.")
+    return 1 if verdict == "FAILED" else 0
+
+
 def _cmd_validate(args: argparse.Namespace) -> int:
     check = load_quarantine(args.quarantine)
     for error in check.errors:
@@ -383,6 +415,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     rep.add_argument("--output-markdown", type=Path)
     rep.add_argument("--output-json", type=Path)
     rep.set_defaults(func=_cmd_report)
+
+    chk = sub.add_parser("check", help="fail if one revision has too many flaky tests")
+    chk.add_argument("--history", type=Path, required=True)
+    chk.add_argument("--revision", required=True)
+    chk.add_argument("--max-flaky", type=int, default=0)
+    chk.set_defaults(func=_cmd_check)
 
     val = sub.add_parser("validate", help="check the quarantine registry")
     val.add_argument("--quarantine", type=Path, required=True)

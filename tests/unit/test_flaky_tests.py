@@ -82,6 +82,19 @@ def test_playwright_results_map_statuses_and_build_stable_ids():
     assert all(":3" not in t and ":4" not in t for t in results)
 
 
+def test_same_file_name_in_different_folders_gets_different_ids():
+    report = {"suites": [
+        {"title": "checkout.spec.ts", "file": "checkout.spec.ts", "specs": [
+            {"title": "pays", "tests": [{"status": "expected"}]}], "suites": []},
+        {"title": "web/checkout.spec.ts", "file": "web/checkout.spec.ts", "specs": [
+            {"title": "pays", "tests": [{"status": "flaky"}]}], "suites": []},
+    ]}
+    assert ft.playwright_results(report) == {
+        "playwright::checkout.spec.ts::pays": ft.PASS,
+        "playwright::web/checkout.spec.ts::pays": ft.FLAKY,
+    }
+
+
 def test_junit_results_classify_pass_fail_skip(tmp_path):
     path = tmp_path / "junit.xml"
     path.write_text(JUNIT, encoding="utf-8")
@@ -221,6 +234,40 @@ def test_cli_record_without_reports_leaves_history_unchanged(tmp_path):
     assert ft.main(["record", "--history", str(history), "--junit-xml", str(tmp_path / "none.xml"),
                     "--revision", SHA_A, "--run-id", "1"]) == 1
     assert not history.exists()
+
+
+def write_history(tmp_path, *runs):
+    history = ft.empty_history()
+    for run in runs:
+        history = ft.merge_run(history, run)
+    path = tmp_path / "history.json"
+    path.write_text(json.dumps(history), encoding="utf-8")
+    return path
+
+
+def test_check_fails_when_a_rerun_of_the_same_revision_flips():
+    # Attempt 1 failed, "Re-run failed jobs" passed: CI is green, but the test is flaky.
+    history_runs = [run_with({"t": ft.FAIL}, attempt=1), run_with({"t": ft.PASS}, attempt=2)]
+    assert [s.test_id for s in ft.flaky_on_revision(
+        {"schema_version": 1, "window": 50, "runs": history_runs}, SHA_A)] == ["t"]
+
+
+def test_check_cli_blocks_flip_and_passes_stable_revision(tmp_path, capsys):
+    path = write_history(tmp_path,
+                         run_with({"t": ft.FAIL}, revision=SHA_A, attempt=1),
+                         run_with({"t": ft.PASS}, revision=SHA_A, attempt=2),
+                         run_with({"t": ft.PASS}, revision=SHA_B, run_id="2"))
+    assert ft.main(["check", "--history", str(path), "--revision", SHA_A]) == 1
+    assert "flaky check FAILED: 1 flaky" in capsys.readouterr().out
+    # The flip on SHA_A does not leak into the next revision's check.
+    assert ft.main(["check", "--history", str(path), "--revision", SHA_B]) == 0
+    assert ft.main(["check", "--history", str(path), "--revision", SHA_A, "--max-flaky", "1"]) == 0
+
+
+def test_check_cli_fails_closed_without_evidence(tmp_path):
+    assert ft.main(["check", "--history", str(tmp_path / "none.json"), "--revision", SHA_A]) == 1
+    path = write_history(tmp_path, run_with({"t": ft.PASS}, revision=SHA_B))
+    assert ft.main(["check", "--history", str(path), "--revision", SHA_A]) == 1
 
 
 # --------------------------------------------------------------------- gate --
