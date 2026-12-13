@@ -79,7 +79,8 @@ jobs:
           # Replace the previous snapshot only if CI generated it; curated
           # historical snapshots stay. Git history keeps every published one.
           OLD=$(jq -r '.records_file // empty' "$EVIDENCE_DIR/latest_evidence.json")
-          if [ -n "$OLD" ] && [ -f "$OLD" ] && \
+          # Only ever delete a snapshot sidecar inside the evidence directory.
+          if [[ "$OLD" =~ ^\.qa/evidence/RUN-[A-Za-z0-9-]+\.json\.gz\.b64$ ]] && [ -f "$OLD" ] && \
              jq -e '.source.evidence_method | startswith("Generated in CI")' "$EVIDENCE_DIR/latest_evidence.json" >/dev/null; then
             git rm --quiet "$OLD"
           fi

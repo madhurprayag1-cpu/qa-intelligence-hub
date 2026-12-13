@@ -5,7 +5,9 @@ on:
     branches: [main]
   pull_request:
   # Lets the publish-test-evidence workflow run CI on its PR branch: PRs opened
-  # with the Actions token don't trigger pull_request runs.
+  # with the Actions token don't trigger pull_request runs. A dispatch can run
+  # code from any branch, so dispatched runs never receive repository secrets
+  # (they use the throwaway per-run Postgres credentials below).
   workflow_dispatch:
 
 # CI Postgres credentials come from repository secrets. Dependabot runs do not
@@ -19,8 +21,8 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_DB: qa_intelligence
-          POSTGRES_USER: ${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}
-          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
+          POSTGRES_USER: ${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}
+          POSTGRES_PASSWORD: ${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
         ports:
           - 5432:5432
         options: >-
@@ -42,7 +44,7 @@ jobs:
         run: python -m pytest tests/test_governance_controls.py -q
       - name: Run Alembic migrations and seed data
         env:
-          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
         run: |
           cd backend
           alembic upgrade head
@@ -51,7 +53,7 @@ jobs:
           python -m app.db.seed_flights
       - name: Run Pytest test suite with JUnit XML
         env:
-          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
           PYTHONPATH: backend:qa-engine:ai-engine
         run: |
           mkdir -p test-results
@@ -148,8 +150,8 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_DB: qa_intelligence
-          POSTGRES_USER: ${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}
-          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
+          POSTGRES_USER: ${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}
+          POSTGRES_PASSWORD: ${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
         ports:
           - 5432:5432
         options: >-
@@ -168,7 +170,7 @@ jobs:
           node-version: 24
       - name: Install backend dependencies & run migrations
         env:
-          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
         run: |
           pip install -r backend/requirements.txt
           cd backend
@@ -193,7 +195,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run Playwright E2E Suite
         env:
-          DATABASE_URL: postgresql+psycopg://${{ secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
         run: npm run test:e2e
 
       - name: Evaluate E2E Release Quality Gate
