@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "description": "Opt-in nightly live-LLM RAG evaluation (ai-engine/run_live_llm_eval.py). Prices are USD per 1M tokens, maintained by the repository owner: check the provider's price page before enabling a model. A model without a price entry is refused, so a run can never spend without a budget check.",
+  "default_provider": "claude",
+  "default_models": {
+    "claude": "claude-haiku-5-5",
+    "gemini": "gemini-2.5-flash",
+    "openai": "gpt-4o-mini"
+  },
+  "api_key_env": {
+    "claude": "ANTHROPIC_API_KEY",
+    "gemini": "GEMINI_API_KEY",
+    "openai": "OPENAI_API_KEY"
+  },
+  "pricing_usd_per_million_tokens": {
+    "claude-haiku-5-5": {"input": 0.10, "output": 0.50},
+    "claude-sonnet-5-5": {"input": 2.00, "output": 10.00},
+    "gemini-2.5-flash": {"input": 0.30, "output": 2.50},
+    "gpt-4o-mini": {"input": 0.15, "output": 0.60}
+  },
+  "budget_usd": 0.25,
+  "max_cases": 50,
+  "max_output_tokens": 1024,
+  "chars_per_token_estimate": 3,
+  "thresholds": {
+    "min_case_pass_rate": 0.8,
+    "groundedness": 0.6,
+    "context_relevance": 0.5,
+    "citation_accuracy": 0.9,
+    "truthful_refusal": 0.9
+  }
+}

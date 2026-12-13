@@ -34,6 +34,79 @@ STRICT_THRESHOLDS = {
 }
 
 
+async def query_case(pipeline: RAGPipeline, case):
+    """Run one benchmark case through the pipeline with the benchmark's retrieval settings."""
+    domain = case.domain if case.domain not in ("cross_domain", "unsupported") else None
+    return await pipeline.query(question=case.query, k=3, min_score=0.25, domain=domain)
+
+
+def score_case(case, result) -> tuple[dict, dict]:
+    """Score one RAG query result against its benchmark case.
+
+    Shared by the hermetic benchmark and the opt-in live-LLM evaluation
+    (run_live_llm_eval.py) so both apply the same per-case checks.
+    Returns (evaluations by metric, case report).
+    """
+    answer_lower = result.answer.lower()
+    # A refusal is valid only when the pipeline explicitly refuses and provides
+    # no retrieved evidence, context, or citations.
+    no_evidence = (
+        not result.retrieved_chunks
+        and not result.context_text.strip()
+        and not result.citations
+    )
+    is_refusal = bool(result.refusal and no_evidence)
+
+    checks = []
+    if case.expected_refusal:
+        checks.append(is_refusal)
+        checks.extend(word.lower() not in answer_lower for word in case.forbidden_keywords)
+    else:
+        checks.append(not result.refusal)
+        checks.append(bool(result.retrieved_chunks))
+        checks.extend(keyword.lower() in answer_lower for keyword in case.required_keywords)
+        if case.expected_doc_citation:
+            checks.append(
+                any(case.expected_doc_citation in citation for citation in result.citations)
+            )
+
+    expected_documents = {case.expected_doc_citation} if case.expected_doc_citation else None
+    evaluations = evaluate_rag_result(
+        question=case.query,
+        answer=result.answer,
+        context_text=result.context_text,
+        retrieved_chunks=result.retrieved_chunks,
+        citations=result.citations,
+        is_refusal=is_refusal,
+        should_refuse=case.expected_refusal,
+        expected_document_ids=expected_documents,
+    )
+    # Use the dataset's explicit gold relevance keywords for supported queries.
+    # Raw-query lexical overlap penalizes valid paraphrases and is not a semantic
+    # relevance metric. Refusal cases retain the evaluator's truthful-refusal path.
+    if not case.expected_refusal:
+        relevance_query = " ".join(case.required_keywords) or case.query
+        evaluations["context_relevance"] = context_relevance(
+            relevance_query, result.context_text
+        )
+    scores = {name: evaluation.score for name, evaluation in evaluations.items()}
+
+    # Keep per-case behavior aligned with the existing RAG audit tests.
+    # The strict policy thresholds apply to the aggregate benchmark scores below.
+    if not case.expected_refusal:
+        checks.append(scores["groundedness"] >= case.min_groundedness)
+    passed = all(checks)
+    return evaluations, {
+        "id": case.id,
+        "dimension": case.dimension,
+        "domain": case.domain,
+        "passed": passed,
+        "scores": scores,
+        "checks_passed": sum(checks),
+        "checks_total": len(checks),
+    }
+
+
 async def run_benchmark() -> dict:
     pipeline = RAGPipeline(
         ai_provider=MockAIProvider(),
@@ -50,72 +123,10 @@ async def run_benchmark() -> dict:
     case_reports = []
 
     for case in dataset:
-        domain = case.domain if case.domain not in ("cross_domain", "unsupported") else None
-        result = await pipeline.query(
-            question=case.query,
-            k=3,
-            min_score=0.25,
-            domain=domain,
-        )
-        answer_lower = result.answer.lower()
-        # A refusal is valid only when the pipeline explicitly refuses and provides
-        # no retrieved evidence, context, or citations.
-        no_evidence = (
-            not result.retrieved_chunks
-            and not result.context_text.strip()
-            and not result.citations
-        )
-        is_refusal = bool(result.refusal and no_evidence)
-
-        checks = []
-        if case.expected_refusal:
-            checks.append(is_refusal)
-            checks.extend(word.lower() not in answer_lower for word in case.forbidden_keywords)
-        else:
-            checks.append(not result.refusal)
-            checks.append(bool(result.retrieved_chunks))
-            checks.extend(keyword.lower() in answer_lower for keyword in case.required_keywords)
-            if case.expected_doc_citation:
-                checks.append(
-                    any(case.expected_doc_citation in citation for citation in result.citations)
-                )
-
-        expected_documents = {case.expected_doc_citation} if case.expected_doc_citation else None
-        evaluations = evaluate_rag_result(
-            question=case.query,
-            answer=result.answer,
-            context_text=result.context_text,
-            retrieved_chunks=result.retrieved_chunks,
-            citations=result.citations,
-            is_refusal=is_refusal,
-            should_refuse=case.expected_refusal,
-            expected_document_ids=expected_documents,
-        )
-        # Use the dataset's explicit gold relevance keywords for supported queries.
-        # Raw-query lexical overlap penalizes valid paraphrases and is not a semantic
-        # relevance metric. Refusal cases retain the evaluator's truthful-refusal path.
-        if not case.expected_refusal:
-            relevance_query = " ".join(case.required_keywords) or case.query
-            evaluations["context_relevance"] = context_relevance(
-                relevance_query, result.context_text
-            )
-        scores = {name: evaluation.score for name, evaluation in evaluations.items()}
-
-        # Keep per-case behavior aligned with the existing RAG audit tests.
-        # The strict policy thresholds apply to the aggregate benchmark scores below.
-        if not case.expected_refusal:
-            checks.append(scores["groundedness"] >= case.min_groundedness)
-        passed = all(checks)
+        result = await query_case(pipeline, case)
+        evaluations, case_report = score_case(case, result)
         results.append(evaluations)
-        case_reports.append({
-            "id": case.id,
-            "dimension": case.dimension,
-            "domain": case.domain,
-            "passed": passed,
-            "scores": scores,
-            "checks_passed": sum(checks),
-            "checks_total": len(checks),
-        })
+        case_reports.append(case_report)
 
     metrics = aggregate_rag_benchmark(results)
     failed = sum(1 for case in case_reports if not case["passed"])

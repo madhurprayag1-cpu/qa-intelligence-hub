@@ -1,0 +1,112 @@
+name: Nightly Performance Smoke
+
+# Runs the Locust scenario (tests/performance/locustfile.py) against a local
+# SUT backed by an ephemeral Postgres service and checks the results against
+# .qa/perf-thresholds.json. It never targets a deployed environment.
+on:
+  schedule:
+    - cron: "17 2 * * *" # 02:17 UTC daily
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Threshold profile in .qa/perf-thresholds.json"
+        required: false
+        default: "nightly-smoke"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-performance
+  cancel-in-progress: false
+
+jobs:
+  perf-smoke:
+    name: Locust smoke vs thresholds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PROFILE: ${{ inputs.profile || 'nightly-smoke' }}
+      PYTHONPATH: .:backend:qa-engine:ai-engine
+      # Throwaway per-run credentials for the ephemeral service container.
+      DATABASE_URL: postgresql+psycopg://qa_perf:perf-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/qa_intelligence
+      SUT_URL: http://127.0.0.1:8000
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: qa_intelligence
+          POSTGRES_USER: qa_perf
+          POSTGRES_PASSWORD: perf-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install -r backend/requirements.txt
+          python -m pip install locust==2.48.0
+      - name: Validate threshold profile
+        id: load
+        run: python qa-engine/perf_gate.py load-args --profile "$PROFILE" >> "$GITHUB_OUTPUT"
+      - name: Migrate and seed synthetic data
+        working-directory: backend
+        run: |
+          alembic upgrade head
+          python -m app.db.seed
+          python -m app.db.seed_airports
+          python -m app.db.seed_flights
+      - name: Start SUT
+        run: |
+          mkdir -p perf-results
+          nohup uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 \
+            > perf-results/sut.log 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -sf "$SUT_URL/health" > /dev/null && exit 0
+            sleep 1
+          done
+          echo "::error::SUT did not become healthy in 60s"
+          cat perf-results/sut.log
+          exit 1
+      - name: Run Locust
+        run: |
+          locust -f tests/performance/locustfile.py --headless \
+            --host "$SUT_URL" \
+            --users "${{ steps.load.outputs.users }}" \
+            --spawn-rate "${{ steps.load.outputs.spawn_rate }}" \
+            --run-time "${{ steps.load.outputs.run_time }}" \
+            --csv perf-results/locust --html perf-results/locust-report.html \
+            --only-summary --exit-code-on-error 0
+      - name: Check performance thresholds
+        run: |
+          python qa-engine/perf_gate.py check \
+            --stats-csv perf-results/locust_stats.csv \
+            --profile "$PROFILE" \
+            --output-json perf-results/perf-gate-report.json \
+            --output-markdown perf-results/perf-summary.md
+      - name: Publish job summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f perf-results/perf-summary.md ]; then
+            cat perf-results/perf-summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## Nightly performance smoke: NO RESULTS (see job log)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload performance evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-performance-evidence
+          path: perf-results/
+          if-no-files-found: warn
+          retention-days: 30
