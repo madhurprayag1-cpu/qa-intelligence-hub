@@ -104,6 +104,8 @@ Designed as a production-grade Quality Engineering platform demonstrating Senior
 | **MCP Integration** | FastMCP server exposing 7 standardized tools with schema validation | [`ai-engine/mcp_server.py`](ai-engine/mcp_server.py) |
 | **Security Testing (DAST)** | Automated OWASP Top 10, IDOR, SQLi, XSS, PCI DSS PAN masking, Prompt Injection | [`tests/security/`](tests/security/) |
 | **High-Concurrency Load** | Async load engine + Locust NDC user journey scenario collecting p50/p90/p95/p99 & RPS | [`qa-engine/load_generator.py`](qa-engine/load_generator.py) |
+| **Nightly Performance Smoke** | Scheduled Locust run against a local SUT + Postgres, gated by per-endpoint p95/failure-ratio thresholds in `.qa/perf-thresholds.json` | [`docs/NIGHTLY_CHECKS.md`](docs/NIGHTLY_CHECKS.md) |
+| **Live LLM Evaluation (opt-in)** | Nightly RAG benchmark against a real model with a hard per-run cost budget; skips cleanly without an API key | [`docs/NIGHTLY_CHECKS.md`](docs/NIGHTLY_CHECKS.md) |
 | **Release Quality Gate** | Multi-signal evaluator with configurable policy tiers & PostgreSQL audit history | [`qa-engine/quality_gate.py`](qa-engine/quality_gate.py) |
 | **Portfolio Demo CLI** | Unified 7-module automated demonstration runner validating senior QE architecture across 5 domains | [`qa-engine/portfolio_demo.py`](qa-engine/portfolio_demo.py) |
 | **Executive Sign-Off** | AI-generated GO/NO-GO release governance report with risk analysis table | [`backend/app/routers/qa.py`](backend/app/routers/qa.py) |
