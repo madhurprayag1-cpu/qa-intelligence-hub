@@ -251,3 +251,38 @@ def test_flaky_report_json_is_read(tmp_path):
     path.write_text(json.dumps({"flaky_tests": [{"test_id": "a"}, {"test_id": "b"}]}), encoding="utf-8")
     assert ft.load_flaky_ids(path) == ["a", "b"]
     assert ft.load_flaky_ids(tmp_path / "none.json") == []
+
+
+def test_ci_pipeline_flaky_report_marks_triage_cluster(tmp_path):
+    """Contract between the two CI steps: flaky_tests.py report JSON -> failure_triage.py --flaky-json.
+
+    A test that fails then passes on the same revision is flaky in history; when it
+    fails again, triage must mark its cluster known-flaky.
+    """
+    import flaky_tests
+
+    def junit(status):
+        body = "" if status == "passed" else '<failure message="AssertionError: timed out">tb</failure>'
+        path = tmp_path / f"junit-{status}.xml"
+        path.write_text('<?xml version="1.0"?><testsuites><testsuite name="pytest">'
+                        f'<testcase classname="tests.api.test_seat" name="test_hold" time="0.1">{body}</testcase>'
+                        "</testsuite></testsuites>", encoding="utf-8")
+        return path
+
+    history = tmp_path / "history.json"
+    rev = "b" * 40
+    for attempt, status in ((1, "failed"), (2, "passed")):
+        assert flaky_tests.main(["record", "--history", str(history), "--junit-xml", str(junit(status)),
+                                 "--revision", rev, "--run-id", "7", "--attempt", str(attempt)]) == 0
+    quarantine = tmp_path / "quarantine.json"
+    quarantine.write_text(json.dumps({"quarantined_tests": []}), encoding="utf-8")
+    flaky_json = tmp_path / "flaky-report.json"
+    flaky_tests.main(["report", "--history", str(history), "--quarantine", str(quarantine),
+                      "--output-json", str(flaky_json)])
+
+    triage_json = tmp_path / "triage.json"
+    assert ft.main(["--junit-xml", str(junit("failed")), "--flaky-json", str(flaky_json),
+                    "--output-json", str(triage_json)]) == 0
+    clusters = json.loads(triage_json.read_text())["clusters"]
+    assert len(clusters) == 1
+    assert clusters[0]["known_flaky_tests"] == [flaky_tests.pytest_test_id("tests.api.test_seat", "test_hold")]
