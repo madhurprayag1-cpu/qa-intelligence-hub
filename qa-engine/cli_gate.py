@@ -143,7 +143,7 @@ def generate_pr_markdown_report(result: QualityGateResult) -> str:
     flaky_section = ""
     if flaky_ids:
         honored = result.signals.get("quarantine_honored", False)
-        flaky_section = "\n#### 🔁 Flaky Tests (passed only after retry):\n"
+        flaky_section = "\n#### 🔁 Flaky Tests (retry pass, or pass and fail on the same revision):\n"
         for test_id in flaky_ids[:20]:
             if test_id in quarantined_flaky:
                 note = "quarantined"

@@ -248,7 +248,8 @@ def validate_quarantine(data: Dict[str, Any], today: Optional[date] = None) -> Q
     for idx, entry in enumerate(data["entries"]):
         label = f"quarantine entry {idx + 1} ({entry.get('test_id', '?')})"
         entry_errors: List[str] = []
-        missing = [f for f in REQUIRED_FIELDS if not str(entry.get(f) or "").strip()]
+        missing = [f for f in REQUIRED_FIELDS
+                   if not isinstance(entry.get(f), str) or not entry[f].strip()]
         if missing:
             entry_errors.append(f"{label}: missing {', '.join(missing)}")
         if entry.get("priority") and entry["priority"] not in ALLOWED_PRIORITIES:

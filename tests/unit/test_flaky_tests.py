@@ -173,6 +173,8 @@ def test_valid_entry_is_active():
 @pytest.mark.parametrize("bad, message", [
     ({"owner": ""}, "missing owner"),
     ({"issue": None}, "missing issue"),
+    ({"owner": ["qa-team"]}, "missing owner"),
+    ({"reason": {"text": "x"}}, "missing reason"),
     ({"priority": "P1"}, "cannot be quarantined"),
     ({"priority": "P0"}, "cannot be quarantined"),
     ({"expires": "2026-12-12"}, "expired on 2026-12-12"),
