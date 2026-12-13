@@ -300,7 +300,7 @@ export function HealthcareView() {
       <section className="domain-banner" data-testid="healthcare-banner">
         <div className="domain-banner-header">
           <div className="domain-badge-group">
-            <span className="domain-pill" style={{ background: "rgba(16, 185, 129, 0.2)", color: "#34d399", border: "1px solid rgba(16, 185, 129, 0.4)" }}>
+            <span className="domain-pill" style={{ background: "rgba(16, 185, 129, 0.2)", color: "var(--success-text)", border: "1px solid rgba(16, 185, 129, 0.4)" }}>
               🏥 HEALTHCARE DOMAIN SUT
             </span>
             <span className="domain-standard-tag">HL7 FHIR R4 • HIPAA Safe Harbor • Clinical Precision</span>
