@@ -65,6 +65,30 @@ jobs:
             --cov-report=xml:test-results/coverage.xml \
             --cov-report=html:test-results/coverage-html
 
+      # API breaking-change gate (qa-engine/openapi_diff.py): compares this
+      # change's OpenAPI contract with .qa/openapi-baseline.json on the base
+      # revision and fails on changes that break existing consumers, unless
+      # approved with a reason in .qa/openapi-breaking-allowlist.json. A stale
+      # committed baseline fails tests/contract/test_openapi_baseline.py.
+      - name: API breaking-change gate
+        if: ${{ !cancelled() }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          mkdir -p test-results
+          python qa-engine/openapi_diff.py export --output test-results/openapi-head.json
+          if [ -z "${BASE_SHA:-}" ] || ! git fetch --quiet --depth=1 origin "$BASE_SHA" \
+            || ! git show "$BASE_SHA:.qa/openapi-baseline.json" > test-results/openapi-base.json 2>/dev/null; then
+            echo "No OpenAPI baseline on the base revision; breaking-change diff skipped." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python qa-engine/openapi_diff.py diff \
+            --base test-results/openapi-base.json --head test-results/openapi-head.json \
+            --output-json test-results/openapi-diff.json \
+            --output-markdown test-results/openapi-diff.md || DIFF_EXIT=$?
+          cat test-results/openapi-diff.md >> "$GITHUB_STEP_SUMMARY"
+          exit "${DIFF_EXIT:-0}"
+
       # Requirement traceability (qa-engine/traceability.py): fails when a
       # HIGH/CRITICAL requirement in requirements/registry.json has no linked
       # test, or its linked pytest tests did not run or failed, a test tags an
