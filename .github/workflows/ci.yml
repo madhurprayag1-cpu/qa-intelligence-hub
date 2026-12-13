@@ -87,6 +87,7 @@ jobs:
             --junit-xml test-results/pytest-report.xml \
             --security-json test-results/security-dast-report.json \
             --rag-json test-results/rag-eval-report.json \
+            --quarantine .qa/quarantine.json \
             --output-markdown test-results/quality-gate-summary.md
           cat test-results/quality-gate-summary.md >> $GITHUB_STEP_SUMMARY
 
@@ -206,6 +207,7 @@ jobs:
           python qa-engine/cli_gate.py \
             --policy PRODUCTION_STRICT \
             --playwright-json test-results/playwright-report.json \
+            --quarantine .qa/quarantine.json \
             --output-markdown test-results/e2e-quality-gate-summary.md || GATE_EXIT=$?
           if [ -f test-results/e2e-quality-gate-summary.md ]; then
             cat test-results/e2e-quality-gate-summary.md >> $GITHUB_STEP_SUMMARY
@@ -348,4 +350,61 @@ jobs:
           name: test-explorer-snapshot
           path: ${{ runner.temp }}/test-explorer-snapshot/
           if-no-files-found: error
+          retention-days: 30
+      # Flaky-test history (qa-engine/flaky_tests.py). Keeps the last 50 runs'
+      # per-test results in the Actions cache so a test that passes and fails
+      # on the same revision (for example after "Re-run failed jobs") is
+      # caught. The report is informational; "Block flaky tests on this
+      # revision" enforces PRODUCTION_STRICT's max_flaky_tests=0 (no quarantine)
+      # after the history is saved, so a re-run cannot turn a flip green.
+      - name: Restore flaky-test history
+        if: ${{ always() }}
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/flaky-history
+          key: flaky-history-${{ github.run_id }}-${{ github.run_attempt }}
+          # This run's earlier attempts first, so a re-run always sees its own
+          # failed attempt even if another run saved a newer generic snapshot.
+          restore-keys: |
+            flaky-history-${{ github.run_id }}-
+            flaky-history-
+      - name: Record run and report flaky tests
+        if: ${{ always() }}
+        env:
+          CI_REVISION: ${{ github.sha }}
+          CI_RUN_ID: ${{ github.run_id }}
+          CI_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          python qa-engine/flaky_tests.py record \
+            --history "$RUNNER_TEMP/flaky-history/history.json" \
+            --junit-xml "$RUNNER_TEMP/ci-evidence/backend/pytest-report.xml" \
+            --playwright-json "$RUNNER_TEMP/ci-evidence/e2e/playwright-report.json" \
+            --revision "$CI_REVISION" --run-id "$CI_RUN_ID" --attempt "$CI_RUN_ATTEMPT" || true
+          python qa-engine/flaky_tests.py report \
+            --history "$RUNNER_TEMP/flaky-history/history.json" \
+            --quarantine .qa/quarantine.json \
+            --output-markdown "$RUNNER_TEMP/flaky-history/flaky-report.md" \
+            --output-json "$RUNNER_TEMP/flaky-history/flaky-report.json" || true
+          cat "$RUNNER_TEMP/flaky-history/flaky-report.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Save flaky-test history
+        if: ${{ always() }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/flaky-history
+          key: flaky-history-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Block flaky tests on this revision
+        if: ${{ always() }}
+        env:
+          CI_REVISION: ${{ github.sha }}
+        run: |
+          python qa-engine/flaky_tests.py check \
+            --history "$RUNNER_TEMP/flaky-history/history.json" \
+            --revision "$CI_REVISION" --max-flaky 0
+      - name: Upload flaky-test report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: flaky-test-report
+          path: ${{ runner.temp }}/flaky-history/
+          if-no-files-found: warn
           retention-days: 30

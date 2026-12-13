@@ -19,6 +19,7 @@ if str(_REPO_ROOT) not in sys.path:
 if str(_REPO_ROOT / "qa-engine") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "qa-engine"))
 
+from flaky_tests import flaky_on_revision, load_history, load_quarantine
 from quality_gate import (
     PRESET_POLICIES,
     QualityGateInput,
@@ -101,6 +102,10 @@ def generate_pr_markdown_report(result: QualityGateResult) -> str:
     crit_sec = result.signals.get("critical_security_vulnerabilities", 0)
     pci_sec = result.signals.get("pci_dss_violations", 0)
 
+    flaky_count = result.signals.get("flaky_tests", 0)
+    flaky_ids = result.signals.get("flaky_test_ids", [])
+    quarantined_flaky = result.signals.get("quarantined_flaky_test_ids", [])
+
     summary_table = f"""
 | Metric | Result | Target / Threshold | Status |
 | :--- | :--- | :--- | :--- |
@@ -111,6 +116,7 @@ def generate_pr_markdown_report(result: QualityGateResult) -> str:
 | **Security Findings** | `{sec_vulns}` | 0 | {"✅ Secure" if sec_vulns == 0 else "❌ Finding"} |
 | **Critical OWASP Flaws** | `{crit_sec}` | 0 | {"✅ None" if crit_sec == 0 else "❌ Critical Flaw"} |
 | **PCI DSS Violations** | `{pci_sec}` | 0 | {"✅ Masked / Compliant" if pci_sec == 0 else "❌ Unmasked Card Data"} |
+| **Flaky Tests** | `{flaky_count}` ({len(quarantined_flaky)} quarantined) | <= {policy.max_flaky_tests} | {"✅ Stable" if flaky_count == 0 else "⚠️ Flaky"} |
 {rag_grounded_row}
 {rag_relevance_row}
 {rag_citation_row}
@@ -134,6 +140,21 @@ def generate_pr_markdown_report(result: QualityGateResult) -> str:
         if len(findings) > 10:
             security_details_section += f"\n*...and {len(findings) - 10} more findings.*"
 
+    flaky_section = ""
+    if flaky_ids:
+        honored = result.signals.get("quarantine_honored", False)
+        flaky_section = "\n#### 🔁 Flaky Tests (retry pass, or pass and fail on the same revision):\n"
+        for test_id in flaky_ids[:20]:
+            if test_id in quarantined_flaky:
+                note = "quarantined"
+            elif honored:
+                note = "**not quarantined**"
+            else:
+                note = "counted: this policy does not honor quarantine"
+            flaky_section += f"- `{test_id}` ({note})\n"
+        if len(flaky_ids) > 20:
+            flaky_section += f"\n*...and {len(flaky_ids) - 20} more flaky tests.*\n"
+
     violations_section = ""
     if result.violations:
         violations_section = "\n#### ⚠️ Policy Violations Detected:\n"
@@ -143,7 +164,7 @@ def generate_pr_markdown_report(result: QualityGateResult) -> str:
         violations_section = "\n> [!NOTE]\n> All quality gate invariants satisfied. Release candidate meets promotion standards.\n"
 
     footer = f"\n*Evaluated at `{result.evaluated_at}` by QA Intelligence Governance Engine.*"
-    return f"{headline}\n{summary_table}\n{security_details_section}\n{violations_section}\n{footer}\n"
+    return f"{headline}\n{summary_table}\n{security_details_section}\n{flaky_section}\n{violations_section}\n{footer}\n"
 
 
 def run_cli(args_list: Optional[list[str]] = None) -> int:
@@ -267,6 +288,26 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
         help="RAG truthful refusal score (0.0 to 1.0)",
     )
     parser.add_argument(
+        "--quarantine",
+        type=str,
+        default=None,
+        help="Path to the flaky-test quarantine registry (.qa/quarantine.json). "
+        "Invalid or expired entries block the gate; a missing file fails closed.",
+    )
+    parser.add_argument(
+        "--flaky-history",
+        type=str,
+        default=None,
+        help="Flaky-test history (qa-engine/flaky_tests.py record). With --revision, tests that "
+        "flipped or retry-passed on that revision count as flaky, including pytest tests.",
+    )
+    parser.add_argument(
+        "--revision",
+        type=str,
+        default=None,
+        help="Revision whose runs in --flaky-history are checked for flaky tests",
+    )
+    parser.add_argument(
         "--output-markdown",
         type=str,
         default=None,
@@ -359,6 +400,23 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
         gate_input.rag_citation_accuracy_score = args.rag_citations
     if args.rag_refusal is not None:
         gate_input.rag_truthful_refusal_score = args.rag_refusal
+
+    if args.flaky_history:
+        if not args.revision:
+            parser.error("--flaky-history requires --revision")
+        if not Path(args.flaky_history).is_file():
+            # Fail closed: requested evidence that is missing is not "zero flakes".
+            print(f"Quality gate BLOCKED: flaky history not found: {args.flaky_history}", file=sys.stderr)
+            return 1
+        history_ids = {s.test_id for s in flaky_on_revision(load_history(Path(args.flaky_history)), args.revision)}
+        new_ids = sorted(history_ids - set(gate_input.flaky_test_ids))
+        gate_input.flaky_test_ids = sorted(set(gate_input.flaky_test_ids) | history_ids)
+        gate_input.flaky_tests += len(new_ids)
+
+    if args.quarantine:
+        check = load_quarantine(Path(args.quarantine))
+        gate_input.quarantined_test_ids = sorted(check.active)
+        gate_input.quarantine_errors = check.errors
 
     # Evaluate
     policy = PRESET_POLICIES.get(args.policy, PRESET_POLICIES["PRODUCTION_STRICT"])
