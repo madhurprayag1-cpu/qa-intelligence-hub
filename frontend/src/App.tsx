@@ -27,6 +27,7 @@ import {
   processPayment,
   queryRAG,
   runRCA,
+  PUBLIC_DEMO_FRIENDLY_MESSAGE,
   searchFlights,
 } from "./api";
 import type {
@@ -113,6 +114,8 @@ export function App() {
 
   // Health
   const [health, setHealth] = useState<HealthStatus | null>(null);
+  // The public Vercel demo blocks state-changing requests (see production_safety.py).
+  const readOnlyDemo = health?.public_demo_read_only === true;
 
   // Flight search & booking state
   const [airports, setAirports] = useState<Airport[]>([]);
@@ -904,10 +907,28 @@ export function App() {
           </button>
         </nav>
 
+        {/* Read-only public demo notice */}
+        {readOnlyDemo && activeTab !== "qa-platform" && (
+          <div className="alert alert-info fade-in" role="status" data-testid="readonly-demo-banner">
+            <span>ℹ️</span>
+            <span>
+              Read-only public demo: searching and browsing work, but steps that save data (bookings, payments,
+              cancellations, new records) are switched off here. The full flows run end to end in CI — see QA
+              Architecture &amp; Quality Gates → Test Explorer.
+            </span>
+          </div>
+        )}
+
         {/* Global Error Banner */}
-        {error && (
+        {error && error !== PUBLIC_DEMO_FRIENDLY_MESSAGE && (
           <div className="alert alert-danger fade-in" role="alert" data-testid="error-banner">
             <span>⚠️</span>
+            <span>{error}</span>
+          </div>
+        )}
+        {error === PUBLIC_DEMO_FRIENDLY_MESSAGE && !readOnlyDemo && (
+          <div className="alert alert-info fade-in" role="status" data-testid="readonly-demo-notice">
+            <span>ℹ️</span>
             <span>{error}</span>
           </div>
         )}
@@ -1328,7 +1349,8 @@ export function App() {
                         <button
                           type="submit"
                           className="btn btn-success"
-                          disabled={loading}
+                          disabled={loading || readOnlyDemo}
+                          title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                           data-testid="create-booking-btn"
                         >
                           {loading ? <span className="spinner" /> : "Confirm Booking ➔"}
@@ -1574,7 +1596,8 @@ export function App() {
                     className="btn btn-primary"
                     style={{ minWidth: "200px" }}
                     onClick={handleProcessPayment}
-                    disabled={loading}
+                    disabled={loading || readOnlyDemo}
+                    title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                     data-testid="pay-btn"
                   >
                     {loading ? <span className="spinner" /> : "Authorize & Process Payment ➔"}
@@ -1889,7 +1912,8 @@ export function App() {
                         type="button"
                         className="btn btn-danger"
                         onClick={handleCancelBooking}
-                        disabled={loading}
+                        disabled={loading || readOnlyDemo}
+                        title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                         data-testid="cancel-booking-btn"
                       >
                         {loading ? <span className="spinner" /> : "❌ Cancel Booking & Request Refund"}
