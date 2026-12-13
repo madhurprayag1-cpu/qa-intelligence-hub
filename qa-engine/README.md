@@ -8,3 +8,8 @@ Responsibilities:
 - regression selection
 
 The first implementation is intentionally provider/model independent.
+
+CI failure triage (`failure_triage.py`): clusters a run's failed tests by
+normalized error signature, suggests a `FAILURE_ANALYSIS.md` category per
+cluster, links Playwright traces and request IDs, and writes the result to
+the CI run summary. Informational only: it never fails the build.
