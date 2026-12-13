@@ -4,12 +4,21 @@ name: Visual baselines
 # image CI compares against, so screenshots never depend on a developer's OS,
 # fonts or browser build.
 #
-# - pull_request: writes ONLY baselines that do not exist yet (new snapshots)
-#   and commits them to the PR branch. Existing baselines are never changed
-#   here, so a visual regression cannot be "accepted" automatically.
+# Two jobs keep write credentials away from PR-controlled code:
+#   generate - runs the PR's code (dependency installs, Playwright). Read-only
+#              token, no persisted checkout credentials. Uploads PNGs only.
+#   commit   - holds contents:write. Runs NO PR code: it downloads the PNG
+#              artifact, accepts only files under tests/ui/visual/*-snapshots/
+#              with a .png extension, commits and dispatches CI.
+#
+# - pull_request: writes ONLY baselines that do not exist yet. Existing
+#   baselines are never changed here, so a visual regression cannot be
+#   "accepted" automatically.
 # - workflow_dispatch with mode=all: deliberately re-baselines every snapshot
-#   on the chosen branch after an intended UI change. The commit is part of
-#   that branch's PR and is reviewed like any other diff.
+#   on the chosen branch after an intended UI change; the commit is reviewed
+#   in that branch's PR like any other diff.
+# - Fork PRs get a read-only token and are skipped: a maintainer generates
+#   their baselines by pushing the branch to this repository.
 on:
   pull_request:
     paths:
@@ -29,15 +38,14 @@ concurrency:
   group: visual-baselines-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
-permissions:
-  contents: write # commit baselines to the PR branch
-  actions: write  # dispatch CI on the new commit
+permissions: {}
 
 jobs:
-  baselines:
-    # Fork PRs get a read-only token and cannot receive the commit.
+  generate:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     services:
       postgres:
         image: postgres:16
@@ -54,12 +62,12 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: postgresql+psycopg://qa_ci:${{ format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
-      BRANCH: ${{ github.head_ref || github.ref_name }}
       MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'missing' }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.BRANCH }}
+          ref: ${{ github.head_ref || github.ref_name }}
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -82,11 +90,48 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Generate baselines (${{ env.MODE }})
         run: npx playwright test tests/ui/visual --update-snapshots="$MODE" --reporter=list
+      - name: Upload baselines
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-baselines
+          path: tests/ui/visual/*-snapshots/*.png
+          if-no-files-found: error
+          retention-days: 3
+
+  commit:
+    needs: generate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # commit baselines to the branch
+      actions: write  # dispatch CI on the new commit
+    env:
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+      MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'missing' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: visual-baselines
+          path: ${{ runner.temp }}/baselines
       - name: Commit new or updated baselines
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Copy only PNGs into tests/ui/visual/<dir>-snapshots/; nothing else
+          # from the artifact is ever trusted.
+          cd "$RUNNER_TEMP/baselines"
+          find . -type f | while read -r f; do
+            f="${f#./}"
+            if [[ ! "$f" =~ ^[A-Za-z0-9._-]+-snapshots/[A-Za-z0-9._-]+\.png$ ]]; then
+              echo "::error::Unexpected artifact file: $f"; exit 1
+            fi
+            mkdir -p "$GITHUB_WORKSPACE/tests/ui/visual/$(dirname "$f")"
+            cp "$f" "$GITHUB_WORKSPACE/tests/ui/visual/$f"
+          done
+          cd "$GITHUB_WORKSPACE"
           git add -- 'tests/ui/visual/*-snapshots/*.png'
           if git diff --cached --quiet; then
             echo "::notice::Baselines already up to date; nothing to commit."

@@ -77,7 +77,8 @@ class RateCDRResponse(BaseModel):
 
 
 @router.post("/reset", status_code=status.HTTP_200_OK)
-async def reset_store() -> Dict[str, str]:
+@serialized(_STORE_LOCK)
+def reset_store() -> Dict[str, str]:
     reset_telecom_store()
     return {"status": "RESET", "message": "Telecom in-memory stores cleared"}
 
