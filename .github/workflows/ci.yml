@@ -107,6 +107,17 @@ jobs:
         run: |
           cd frontend
           npm ci
+      - name: Check react and react-dom versions match
+        # React refuses to run with mismatched react/react-dom versions; the
+        # app then fails to render (see #66). Fail fast with a clear message.
+        run: |
+          cd frontend
+          node -e '
+            const r = require("react/package.json").version;
+            const d = require("react-dom/package.json").version;
+            if (r !== d) { console.error(`react ${r} != react-dom ${d}`); process.exit(1); }
+            console.log(`react and react-dom both ${r}`);
+          '
       - name: Lint frontend
         run: |
           cd frontend

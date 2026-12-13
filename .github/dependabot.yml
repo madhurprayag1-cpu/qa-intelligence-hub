@@ -34,6 +34,14 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 5
     groups:
+      # react and react-dom must be the same version or the app fails to
+      # render (seen in #66), so they and their types always update together.
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
       # Shared package-lock.json: separate PRs conflict after each merge.
       frontend-dev-minor-patch:
         dependency-type: "development"
