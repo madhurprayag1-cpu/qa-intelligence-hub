@@ -273,7 +273,7 @@
 * **Verified source revision for the evidence run:** `b8405af4acbbaef6d46557a349af0782538b3382`.
 * **Revision-bound CI:** [GitHub Actions run #39219421663](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/39219421663) passed the required `backend`, `frontend`, `e2e`, and `checkpoint` jobs.
 * **Executed tests:** 447/447 backend Pytest tests and 82/82 Playwright E2E tests passed (529 CI test items; 100% pass rate, 0 skipped).
-* **Test Explorer:** `RUN-CI-39219421663-B8405AF4` is generated from the actual JUnit XML and Playwright JSON artifacts, with 529 individual test records, durations, statuses, timestamps, evidence references, and the tested SHA. The manifest references a gzip+base64 sidecar to keep Git review practical. This snapshot records the run on `b8405af4acbbaef6d46557a349af0782538b3382`; it must not be misrepresented as execution against a later source revision.
+* **Test Explorer (superseded December 13, 2026 — see the release status at the end of this file):** `RUN-CI-39219421663-B8405AF4` was generated from the actual JUnit XML and Playwright JSON artifacts, with 529 individual test records, durations, statuses, timestamps, evidence references, and the tested SHA. The manifest references a gzip+base64 sidecar to keep Git review practical. This snapshot records the run on `b8405af4acbbaef6d46557a349af0782538b3382`; it must not be misrepresented as execution against a later source revision.
 * **Capability inventory:** 492 capabilities across 11 layers; this is not the number of executed tests.
 * **AI mode:** Retain `HERMETIC_OFFLINE_MOCK`. Gemini, Claude, and OpenAI are unconfigured; live-provider integration remains optional and is not claimed as tested.
 * **Security evidence:** Use the scoped DAST and deterministic RAG evidence from the CI artifact; do not claim external OWASP or PCI DSS certification.
@@ -808,3 +808,11 @@ Verified production baseline as of December 9, 2026. Historical milestone result
 - **Review scope:** GitHub and Vercel were checked from the cloud. No claim is made about uncommitted changes on the Windows laptop.
 - **Future work (not shipped):** The proposed evidence-backed SIT sign-off pilot would begin with one synthetic airline exchange trace. Broader monitoring, rollback, and traceability remain future enhancements, not PR #30 release blockers.
 - **Next release gate:** Require every mandatory check to pass with zero failed or skipped tests, tied to the exact revision to be promoted; recheck the live revision and smoke tests afterward.
+
+## Evidence Refresh — December 13, 2026
+
+- **Tested revision:** `5aa06396457bd553be2a326651527d949ef63e9a` on `main`, after the December 12–13 dependency and CI maintenance (PRs #56–#83).
+- **CI:** [GitHub Actions run #49060661254](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/49060661254) passed backend, frontend, e2e, security and checkpoint. **568 Pytest + 82 Playwright = 650/650 passed**, zero failures or skips.
+- **Test Explorer:** `RUN-CI-49060661254-5AA06396` replaces the October 19 529-record snapshot. Records were parsed from that run's job logs (pytest `-v` lines and the Playwright list reporter) because the JUnit/JSON artifacts could not be downloaded from the generating session; pytest per-test durations are derived from log timestamps and are approximate.
+- **Maintenance shipped since PR #30:** Vercel Python 3.13 pin (#56), Dependabot CI credentials (#57), dependency updates, Dependabot grouping (#59, #71), react/react-dom version-parity CI check (#71), CI on Node 24 to match Vercel (#74), unattended-session rules in `AGENTS.md` section 41 (#73).
+- **Not re-verified here:** live health/serving-revision endpoints and the Vercel firewall rule; the generating session could not reach the production host.

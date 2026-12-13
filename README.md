@@ -26,7 +26,7 @@ Designed as a production-grade Quality Engineering platform demonstrating Senior
 >
 > **Release gate**: Require all mandatory backend, frontend, Playwright, security, and checkpoint jobs to pass, with zero failed or skipped mandatory tests and evidence bound to the exact revision. A green check for an earlier commit is not evidence for a later one.
 >
-> **Evidence-count and freshness note**: The live capability catalog contains **492 capabilities** across 11 layers. The Test Explorer's stored execution snapshot (`RUN-CI-39219421663-B8405AF4`, **529/529 PASS**) is historical and tied to commit `b8405af4acbbaef6d46557a349af0782538b3382`. The API compares snapshot and serving SHAs and the UI now explicitly warns when the snapshot is historical/unknown. Current release execution evidence comes from revision-bound CI artifacts, not the stored 529-test snapshot or the simulated `/qa/test-runner/execute` endpoint.
+> **Evidence-count and freshness note**: The live capability catalog contains **492 capabilities** across 11 layers. The Test Explorer's stored execution snapshot (`RUN-CI-49060661254-5AA06396`, **650/650 PASS**, December 13, 2026) is tied to tested commit `5aa06396457bd553be2a326651527d949ef63e9a`. The commit that publishes a snapshot always differs from the tested commit, so the API compares snapshot and serving SHAs and the UI warns when the snapshot is historical/unknown. Release decisions use revision-bound CI results, not the stored snapshot or the simulated `/qa/test-runner/execute` endpoint.
 >
 > **AI provider mode**: `HERMETIC_OFFLINE_MOCK` is intentionally retained for deterministic CI and this release. Gemini, Claude, and OpenAI are not configured; live-provider integration is outside the current release scope.
 >
@@ -112,7 +112,7 @@ Designed as a production-grade Quality Engineering platform demonstrating Senior
 
 ## 🧪 Comprehensive 11-Layer Test Pyramid
 
-The platform organizes validation across 11 architecture layers. December 5 production release CI passed **650 tests** (568 Pytest + 82 Playwright). The public Test Explorer serves a separate historical **529-test** snapshot from October 19, labeled historical when its source SHA differs from the serving revision. The catalog contains **492 capabilities**, not an executed-test count. These are separate evidence models:
+The platform organizes validation across 11 architecture layers. December 5 production release CI passed **650 tests** (568 Pytest + 82 Playwright). The public Test Explorer serves the **650-test** snapshot from December 13 [CI run #49060661254](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/49060661254), labeled historical when its source SHA differs from the serving revision. The catalog contains **492 capabilities**, not an executed-test count. These are separate evidence models:
 
 ```
 tests/
@@ -197,7 +197,7 @@ The active production topology is a **unified Vercel deployment** serving the Re
 Verified release baseline ([PR #30](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/pull/30), deployed December 5; live checks repeated December 9, 2026):
 - **Release SHA:** `9a5d55e2b0f2713afe8f75a5f06472e6da3b1cab`. Check the live [serving revision](https://qa-intelligence-hub-flax.vercel.app/qa/release/serving-revision) for the deployed SHA.
 - **Release CI:** [GitHub Actions run #47537805885](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/47537805885) passed frontend, backend, Playwright E2E, security, and checkpoint jobs. **568 Pytest + 82 Playwright = 650/650 passed**, zero failures or skips.
-- **Public Test Explorer:** 529/529 historical test records from run #39219421663, revision `b8405af4acbbaef6d46557a349af0782538b3382`. This is not evidence for the December release.
+- **Public Test Explorer:** 650/650 test records (568 Pytest + 82 Playwright) from [CI run #49060661254](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/49060661254), tested revision `5aa06396457bd553be2a326651527d949ef63e9a` (December 13, 2026). Records were parsed from that run's job logs; pytest per-test durations are approximate.
 - **Capability catalog:** 492 entries across 11 layers; this is not a test count.
 - **AI mode:** `HERMETIC_OFFLINE_MOCK`; live Gemini/Claude/OpenAI providers were not tested.
 - **Live checks:** The production health endpoint returned healthy, and the serving-revision endpoint returned the exact verified SHA.
