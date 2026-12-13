@@ -185,12 +185,32 @@ def test_report_categories_for_fixture_run(reports):
     assert report["clusters"][0]["count"] == 2  # largest cluster first
 
 
-def test_known_flaky_test_is_downgraded_to_timing(reports):
+def test_test_flaky_on_this_revision_is_downgraded_to_timing(reports):
     tc4 = "playwright::booking.spec.ts::[chromium] > refunds > TC-4 total"
-    cluster = _cluster_for(_report(reports, flaky_ids=[tc4]), "TC-4")
+    failures, warnings = ft.collect(*reports)
+    report = ft.build_report(failures, flaky_ids=[tc4], flaky_now_ids=[tc4], warnings=warnings)
+    cluster = _cluster_for(report, "TC-4")
     assert cluster["category"] == "timing"
     assert cluster["confidence"] == "low"
+    assert cluster["flaky_this_revision"] == [tc4]
+
+
+def test_flaky_history_from_other_revisions_marks_but_does_not_downgrade(reports):
+    """Older flakes must not mask a real regression on a new revision."""
+    tc4 = "playwright::booking.spec.ts::[chromium] > refunds > TC-4 total"
+    cluster = _cluster_for(_report(reports, flaky_ids=[tc4]), "TC-4")
+    assert cluster["category"] == "product"
     assert cluster["known_flaky_tests"] == [tc4]
+    assert cluster["flaky_this_revision"] == []
+
+
+def test_flaky_on_revision_reads_flipped_revisions(tmp_path):
+    path = tmp_path / "flaky-report.json"
+    path.write_text(json.dumps({"flaky_tests": [
+        {"test_id": "a", "flipped_revisions": ["r1"]}, {"test_id": "b", "flipped_revisions": ["r2"]},
+        {"test_id": "c", "retry_flakes": 1}]}), encoding="utf-8")
+    assert ft.load_flaky_on_revision(path, "r1") == ["a"]
+    assert ft.load_flaky_on_revision(path, "") == []
 
 
 def test_cluster_ids_are_stable_between_runs(reports):
@@ -280,9 +300,13 @@ def test_ci_pipeline_flaky_report_marks_triage_cluster(tmp_path):
     flaky_tests.main(["report", "--history", str(history), "--quarantine", str(quarantine),
                       "--output-json", str(flaky_json)])
 
+    test_id = flaky_tests.pytest_test_id("tests.api.test_seat", "test_hold")
     triage_json = tmp_path / "triage.json"
-    assert ft.main(["--junit-xml", str(junit("failed")), "--flaky-json", str(flaky_json),
-                    "--output-json", str(triage_json)]) == 0
-    clusters = json.loads(triage_json.read_text())["clusters"]
-    assert len(clusters) == 1
-    assert clusters[0]["known_flaky_tests"] == [flaky_tests.pytest_test_id("tests.api.test_seat", "test_hold")]
+    for revision, downgraded in ((rev, True), ("c" * 40, False)):
+        assert ft.main(["--junit-xml", str(junit("failed")), "--flaky-json", str(flaky_json),
+                        "--revision", revision, "--output-json", str(triage_json)]) == 0
+        clusters = json.loads(triage_json.read_text())["clusters"]
+        assert len(clusters) == 1
+        assert clusters[0]["known_flaky_tests"] == [test_id]
+        assert (clusters[0]["flaky_this_revision"] == [test_id]) is downgraded
+        assert (clusters[0]["category"] == "timing") is downgraded

@@ -310,8 +310,13 @@ def request_ids(failure: Failure) -> List[str]:
     return sorted(set(_REQUEST_ID.findall(f"{failure.message}\n{failure.details}")))
 
 
-def cluster_failures(failures: List[Failure], flaky_ids: Iterable[str] = ()) -> List[Dict[str, Any]]:
-    flaky = set(flaky_ids)
+def cluster_failures(failures: List[Failure], flaky_ids: Iterable[str] = (),
+                     flaky_now_ids: Iterable[str] = ()) -> List[Dict[str, Any]]:
+    """``flaky_ids``: tests with any flaky history (marked only).
+    ``flaky_now_ids``: tests that flaked on this run's revision; only these
+    downgrade a cluster, so older history cannot mask a new regression."""
+    flaky = set(flaky_ids) | set(flaky_now_ids)
+    flaky_now = set(flaky_now_ids)
     groups: Dict[str, List[Failure]] = {}
     for failure in failures:
         groups.setdefault(signature(failure), []).append(failure)
@@ -324,10 +329,12 @@ def cluster_failures(failures: List[Failure], flaky_ids: Iterable[str] = ()) -> 
                    key=lambda v: sum((c.category, c.rule, c.confidence) == v for c in verdicts))
         category, rule, confidence = best
         known_flaky = sorted(f.test_id for f in members if f.test_id in flaky)
-        if known_flaky and category != "environment":
-            # A test with flaky history failing again is weak evidence of a
-            # timing problem, not proof of a new product defect.
-            category, rule, confidence = "timing", f"{rule}+known-flaky", "low"
+        flaky_this_revision = sorted(f.test_id for f in members if f.test_id in flaky_now)
+        if flaky_this_revision and category != "environment":
+            # The same test passed and failed on this revision: weak evidence of
+            # a timing problem, not proof of a new product defect. History from
+            # other revisions only marks the cluster; it never changes it.
+            category, rule, confidence = "timing", f"{rule}+flaky-this-revision", "low"
         evidence = [a for f in members for a in f.attachments if a["name"] == "trace"]
         evidence += [a for f in members for a in f.attachments if a["name"] != "trace"]
         clusters.append({
@@ -341,6 +348,7 @@ def cluster_failures(failures: List[Failure], flaky_ids: Iterable[str] = ()) -> 
             "origin_frame": origin_frame(members[0]),
             "tests": sorted(f.test_id for f in members),
             "known_flaky_tests": known_flaky,
+            "flaky_this_revision": flaky_this_revision,
             "retried": any(f.retries for f in members),
             "request_ids": sorted({r for f in members for r in request_ids(f)}),
             "evidence": evidence[:MAX_EVIDENCE_LINKS],
@@ -349,17 +357,29 @@ def cluster_failures(failures: List[Failure], flaky_ids: Iterable[str] = ()) -> 
     return sorted(clusters, key=lambda c: (-c["count"], CATEGORIES.index(c["category"]), c["id"]))
 
 
-def load_flaky_ids(path: Optional[Path]) -> List[str]:
-    """Flaky test ids from ``flaky_tests.py report --output-json`` if present."""
+def _flaky_entries(path: Optional[Path]) -> List[Dict[str, Any]]:
     if path is None or not path.is_file():
         return []
     data = json.loads(path.read_text(encoding="utf-8"))
-    return [t["test_id"] for t in data.get("flaky_tests", []) if isinstance(t, dict) and "test_id" in t]
+    return [t for t in data.get("flaky_tests", []) if isinstance(t, dict) and "test_id" in t]
+
+
+def load_flaky_ids(path: Optional[Path]) -> List[str]:
+    """Flaky test ids from ``flaky_tests.py report --output-json`` if present."""
+    return [t["test_id"] for t in _flaky_entries(path)]
+
+
+def load_flaky_on_revision(path: Optional[Path], revision: str) -> List[str]:
+    """Ids of tests that passed and failed on ``revision`` (``flipped_revisions``)."""
+    if not revision:
+        return []
+    return [t["test_id"] for t in _flaky_entries(path) if revision in (t.get("flipped_revisions") or [])]
 
 
 def build_report(failures: List[Failure], *, revision: str = "", run_url: str = "",
-                 flaky_ids: Iterable[str] = (), warnings: Optional[List[str]] = None) -> Dict[str, Any]:
-    clusters = cluster_failures(failures, flaky_ids)
+                 flaky_ids: Iterable[str] = (), flaky_now_ids: Iterable[str] = (),
+                 warnings: Optional[List[str]] = None) -> Dict[str, Any]:
+    clusters = cluster_failures(failures, flaky_ids, flaky_now_ids)
     by_category = {c: sum(x["count"] for x in clusters if x["category"] == c) for c in CATEGORIES}
     return {
         "revision": revision,
@@ -405,8 +425,12 @@ def report_markdown(report: Dict[str, Any]) -> str:
             lines.append(f"- … and {c['count'] - MAX_TESTS_LISTED} more (see triage JSON)")
         if c["origin_frame"]:
             lines.append(f"- Raised in: `{c['origin_frame']}`")
-        if c["known_flaky_tests"]:
-            lines.append(f"- Known flaky: {len(c['known_flaky_tests'])} test(s) in flaky-test history")
+        if c["flaky_this_revision"]:
+            lines.append(f"- Flaky on this revision: {len(c['flaky_this_revision'])} test(s) passed and failed "
+                         "on this commit; category lowered to timing")
+        elif c["known_flaky_tests"]:
+            lines.append(f"- Known flaky: {len(c['known_flaky_tests'])} test(s) in flaky-test history "
+                         "(other revisions; category unchanged)")
         if c["request_ids"]:
             lines.append("- Request IDs: " + ", ".join(f"`{r}`" for r in c["request_ids"]))
         for item in c["evidence"]:
@@ -454,11 +478,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     failures, warnings = collect(args.junit_xml, args.playwright_json)
     try:
         flaky_ids = load_flaky_ids(args.flaky_json)
+        flaky_now_ids = load_flaky_on_revision(args.flaky_json, args.revision)
     except (json.JSONDecodeError, OSError, AttributeError) as exc:
-        flaky_ids = []
+        flaky_ids, flaky_now_ids = [], []
         warnings.append(f"flaky report unreadable: {type(exc).__name__}: {exc}")
     report = build_report(failures, revision=args.revision, run_url=args.run_url,
-                          flaky_ids=flaky_ids, warnings=warnings)
+                          flaky_ids=flaky_ids, flaky_now_ids=flaky_now_ids, warnings=warnings)
     markdown = report_markdown(report)
     for path, content in ((args.output_markdown, markdown),
                           (args.output_json, json.dumps(report, indent=2) + "\n")):
