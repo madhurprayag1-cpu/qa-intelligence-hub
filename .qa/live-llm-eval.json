@@ -7,7 +7,7 @@
     "gemini": "gemini-2.5-flash",
     "openai": "gpt-4o-mini"
   },
-  "api_key_env": {
+  "provider_env_vars": {
     "claude": "ANTHROPIC_API_KEY",
     "gemini": "GEMINI_API_KEY",
     "openai": "OPENAI_API_KEY"

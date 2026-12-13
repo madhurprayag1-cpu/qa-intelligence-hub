@@ -91,7 +91,7 @@ class ProviderCallError(RuntimeError):
 class RunSettings:
     provider: str
     model: str
-    api_key_env: str
+    provider_env_var: str
     input_price: float
     output_price: float
     budget_usd: float
@@ -134,7 +134,7 @@ def load_settings(config_path: Path, env: Dict[str, str]) -> RunSettings:
     return RunSettings(
         provider=provider,
         model=model,
-        api_key_env=config["api_key_env"][provider],
+        provider_env_var=config["provider_env_vars"][provider],
         input_price=float(price["input"]),
         output_price=float(price["output"]),
         budget_usd=budget,
@@ -340,11 +340,11 @@ def main(argv: Optional[List[str]] = None, env: Optional[Dict[str, str]] = None)
         print(f"live-llm-eval: configuration error: {err}", file=sys.stderr)
         return 2
 
-    api_key = env.get(settings.api_key_env, "").strip()
+    api_key = env.get(settings.provider_env_var, "").strip()
     if not api_key:
         report = _base_report(
             settings, STATUS_SKIPPED,
-            f"Skipped: {settings.api_key_env} is not set, so no live model was called. "
+            f"Skipped: {settings.provider_env_var} is not set, so no live model was called. "
             "This is not a pass.",
         )
         _write(report, args.output_json, args.output_markdown)
