@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Lets the publish-test-evidence workflow run CI on its PR branch: PRs opened
+  # with the Actions token don't trigger pull_request runs.
+  workflow_dispatch:
 
 # CI Postgres credentials come from repository secrets. Dependabot runs do not
 # receive Actions secrets, so they fall back to a throwaway user and a per-run
