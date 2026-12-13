@@ -1,23 +1,23 @@
 {
-  "run_id": "RUN-CI-39219421663-B8405AF4",
-  "total_tests": 529,
-  "passed_tests": 529,
+  "run_id": "RUN-CI-49060661254-5AA06396",
+  "total_tests": 650,
+  "passed_tests": 650,
   "failed_tests": 0,
   "skipped_tests": 0,
-  "pass_rate": 100,
-  "total_duration_sec": 143.336,
-  "timestamp": "2026-10-19T08:02:18.277Z",
+  "pass_rate": 100.0,
+  "total_duration_sec": 168.018,
+  "timestamp": "2026-12-13T03:21:30.7202645Z",
   "environment": "github_actions_ci",
-  "commit_sha": "b8405af4acbbaef6d46557a349af0782538b3382",
+  "commit_sha": "5aa06396457bd553be2a326651527d949ef63e9a",
   "source": {
     "provider": "GitHub Actions",
-    "workflow_run_id": 39219421663,
-    "workflow_run_url": "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/39219421663",
-    "tested_revision": "b8405af4acbbaef6d46557a349af0782538b3382",
-    "backend_junit_cases": 447,
+    "workflow_run_id": 49060661254,
+    "workflow_run_url": "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/49060661254",
+    "tested_revision": "5aa06396457bd553be2a326651527d949ef63e9a",
+    "backend_pytest_cases": 568,
     "playwright_cases": 82,
-    "evidence_method": "Parsed actual JUnit XML and Playwright JSON artifacts; no synthetic test records."
+    "evidence_method": "Parsed the GitHub Actions job logs of this run (pytest -v result lines and the Playwright list reporter); no synthetic test records. Pytest per-test durations are derived from log timestamps and are approximate. JUnit/JSON artifacts were not downloadable from the generating session."
   },
-  "records_file": ".qa/evidence/RUN-CI-39219421663-B8405AF4.json.gz.b64",
+  "records_file": ".qa/evidence/RUN-CI-49060661254-5AA06396.json.gz.b64",
   "records_encoding": "gzip+base64"
 }
