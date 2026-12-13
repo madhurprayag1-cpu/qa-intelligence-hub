@@ -1,0 +1,363 @@
+"""Unit tests for qa-engine/deploy_smoke.py (post-deploy synthetic smoke)."""
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+import pytest
+
+import deploy_smoke
+from deploy_smoke import (
+    DEFAULT_CONFIG,
+    HttpResult,
+    SmokeConfigError,
+    build_report,
+    load_profile,
+    make_fetcher,
+    render_markdown,
+    run_checks,
+    validate_base_url,
+)
+
+BASE = "https://qa-hub-test.vercel.app"
+HTML = (b'<!doctype html><html><head><title>QA Intelligence Hub</title>'
+        b'<script type="module" crossorigin src="/assets/index-abc.js"></script>'
+        b'<link rel="stylesheet" crossorigin href="/assets/index-def.css"></head>'
+        b'<body><div id="root"></div></body></html>')
+HEALTH = {"status": "healthy", "service": "qa-intelligence-hub-api",
+          "environment": "production", "public_demo_read_only": True}
+SECURITY_HEADERS = {"x-request-id": "req_1", "x-content-type-options": "nosniff", "x-frame-options": "DENY"}
+
+
+def _json(payload, status=200, headers=None):
+    return HttpResult(status, {"content-type": "application/json", **(headers or {})},
+                      json.dumps(payload).encode(), 12.0)
+
+
+def _healthy_site():
+    return {
+        f"{BASE}/health": _json(HEALTH, headers=SECURITY_HEADERS),
+        f"{BASE}/": HttpResult(200, {"content-type": "text/html; charset=utf-8"}, HTML, 20.0),
+        f"{BASE}/smoke-check/deep-link": HttpResult(200, {"content-type": "text/html"}, HTML, 20.0),
+        f"{BASE}/assets/index-abc.js": HttpResult(200, {"content-type": "text/javascript"}, b"x", 5.0),
+        f"{BASE}/assets/index-def.css": HttpResult(200, {"content-type": "text/css"}, b"x", 5.0),
+        f"{BASE}/airports": _json([{"code": "AMS", "name": "Schiphol", "city": "Amsterdam",
+                                    "country": "Netherlands"}]),
+        f"{BASE}/openapi.json": _json({"paths": {"/health": {}, "/airports": {}, "/search/flights": {}}}),
+    }
+
+
+class FakeSite:
+    """Fetcher stub: a URL map, with optional per-URL response sequences."""
+
+    def __init__(self, responses):
+        self.responses = responses
+        self.calls = []
+
+    def __call__(self, url):
+        self.calls.append(url)
+        value = self.responses.get(url, HttpResult(404, {}, b"", 1.0))
+        return value.pop(0) if isinstance(value, list) else value
+
+
+def _production_checks():
+    return load_profile(DEFAULT_CONFIG, "production")["checks"]
+
+
+def _run(site, checks=None, attempts=3):
+    return run_checks(BASE, checks or _production_checks(), site, attempts=attempts,
+                      delay_s=0, sleep=lambda _s: None)
+
+
+def _failures(results):
+    return {r.name: r.failures for r in results if not r.passed}
+
+
+# --- config -----------------------------------------------------------------
+
+def test_repository_config_profiles_load():
+    for profile in ("production", "preview"):
+        loaded = load_profile(DEFAULT_CONFIG, profile)
+        assert loaded["checks"] and loaded["allowed_host_suffixes"]
+
+
+def test_production_profile_requires_read_only_demo():
+    health = next(c for c in _production_checks() if c["path"] == "/health")
+    assert health["json_equals"]["public_demo_read_only"] is True
+
+
+@pytest.mark.parametrize("config, message", [
+    ({"schema_version": 2, "profiles": {}}, "schema_version"),
+    ({"schema_version": 1, "allowed_host_suffixes": [".vercel.app"], "profiles": {}}, "unknown profile"),
+    ({"schema_version": 1, "allowed_host_suffixes": [".vercel.app"], "profiles": {"p": {"checks": []}}},
+     "no checks"),
+    ({"schema_version": 1, "allowed_host_suffixes": [".vercel.app"],
+      "profiles": {"p": {"checks": [{"name": "a", "path": "/", "typo": 1}]}}}, "unknown keys"),
+    ({"schema_version": 1, "allowed_host_suffixes": [".vercel.app"],
+      "profiles": {"p": {"checks": [{"name": "a", "path": "health"}]}}}, "path starting with /"),
+    ({"schema_version": 1, "profiles": {"p": {"checks": [{"name": "a", "path": "/"}]}}},
+     "allowed_host_suffixes"),
+])
+def test_invalid_config_is_rejected(tmp_path, config, message):
+    path = tmp_path / "smoke.json"
+    path.write_text(json.dumps(config), encoding="utf-8")
+    with pytest.raises(SmokeConfigError, match=message):
+        load_profile(path, "p")
+
+
+# --- URL safety (SSRF guard) -------------------------------------------------
+
+def test_valid_vercel_url_is_normalised():
+    assert validate_base_url("https://app-git-x.vercel.app/some/path", [".vercel.app"]) == \
+        "https://app-git-x.vercel.app"
+
+
+@pytest.mark.parametrize("url", [
+    "http://app.vercel.app",                      # not https
+    "https://evil.example.com",                   # host not allowed
+    "https://vercel.app.evil.com",                # suffix trick
+    "https://vercel.app",                         # bare suffix, not a deployment
+    "https://user:pw@app.vercel.app",             # credentials
+    "https://app.vercel.app/?next=http://x",      # query
+    "https://169.254.169.254",                    # metadata IP
+])
+def test_disallowed_urls_are_rejected(url):
+    with pytest.raises(SmokeConfigError):
+        validate_base_url(url, [".vercel.app"])
+
+
+# --- checks -------------------------------------------------------------------
+
+def test_healthy_deployment_passes_every_check():
+    results = _run(FakeSite(_healthy_site()))
+    assert _failures(results) == {}
+    assert all(r.attempts == 1 for r in results)
+
+
+def test_spa_assets_are_fetched():
+    site = FakeSite(_healthy_site())
+    _run(site)
+    assert f"{BASE}/assets/index-abc.js" in site.calls
+    assert f"{BASE}/assets/index-def.css" in site.calls
+
+
+def test_missing_asset_fails_spa_shell():
+    responses = _healthy_site()
+    responses[f"{BASE}/assets/index-abc.js"] = HttpResult(404, {}, b"", 1.0)
+    failures = _failures(_run(FakeSite(responses)))
+    assert failures == {"spa-shell": ["asset /assets/index-abc.js returned 404"]}
+
+
+def test_html_without_bundle_fails():
+    responses = _healthy_site()
+    responses[f"{BASE}/"] = HttpResult(200, {"content-type": "text/html"},
+                                       b'<title>QA Intelligence Hub</title><div id="root"></div>', 1.0)
+    assert "references no" in _failures(_run(FakeSite(responses)))["spa-shell"][0]
+
+
+def test_unhealthy_and_writable_production_fails():
+    responses = _healthy_site()
+    responses[f"{BASE}/health"] = _json({**HEALTH, "status": "degraded", "public_demo_read_only": False},
+                                        headers=SECURITY_HEADERS)
+    failures = _failures(_run(FakeSite(responses)))["api-health"]
+    assert "json 'status' expected 'healthy', got 'degraded'" in failures
+    assert "json 'public_demo_read_only' expected True, got False" in failures
+
+
+def test_missing_security_headers_fail():
+    responses = _healthy_site()
+    responses[f"{BASE}/health"] = _json(HEALTH, headers={"x-request-id": "r"})
+    failures = _failures(_run(FakeSite(responses)))["api-health"]
+    assert "header 'x-content-type-options' is None, expected 'nosniff'" in failures
+
+
+def test_empty_airport_list_fails_db_check():
+    responses = _healthy_site()
+    responses[f"{BASE}/airports"] = _json([])
+    assert _failures(_run(FakeSite(responses)))["db-backed-airports"] == [
+        "expected a JSON list with >= 1 items, got 0"]
+
+
+def test_airport_item_missing_keys_fails():
+    responses = _healthy_site()
+    responses[f"{BASE}/airports"] = _json([{"code": "AMS"}])
+    assert "missing keys" in _failures(_run(FakeSite(responses)))["db-backed-airports"][0]
+
+
+def test_openapi_missing_path_fails():
+    responses = _healthy_site()
+    responses[f"{BASE}/openapi.json"] = _json({"paths": {"/health": {}}})
+    assert _failures(_run(FakeSite(responses)))["openapi-contract"] == [
+        "OpenAPI paths missing ['/airports', '/search/flights']"]
+
+
+def test_html_served_instead_of_json_fails():
+    # A broken rewrite serves the SPA shell for an API path with status 200.
+    responses = _healthy_site()
+    responses[f"{BASE}/airports"] = HttpResult(200, {"content-type": "text/html"}, HTML, 1.0)
+    failures = _failures(_run(FakeSite(responses)))["db-backed-airports"]
+    assert any("content-type" in f for f in failures)
+    assert any("not valid JSON" in f for f in failures)
+
+
+def test_slow_response_fails_latency_budget():
+    responses = _healthy_site()
+    slow = _json(HEALTH, headers=SECURITY_HEADERS)
+    slow.latency_ms = 999_999.0
+    responses[f"{BASE}/health"] = slow
+    assert "latency" in _failures(_run(FakeSite(responses)))["api-health"][0]
+
+
+def test_cold_start_5xx_is_retried_then_passes():
+    responses = _healthy_site()
+    responses[f"{BASE}/health"] = [HttpResult(503, {}, b"", 1.0), _json(HEALTH, headers=SECURITY_HEADERS)]
+    results = _run(FakeSite(responses))
+    health = next(r for r in results if r.name == "api-health")
+    assert health.passed and health.attempts == 2
+
+
+def test_persistent_network_error_fails_after_all_attempts():
+    responses = _healthy_site()
+    responses[f"{BASE}/health"] = HttpResult(0, {}, b"", 1.0, error="URLError: timed out")
+    health = next(r for r in _run(FakeSite(responses), attempts=3) if r.name == "api-health")
+    assert not health.passed and health.attempts == 3
+    assert health.failures == ["request failed: URLError: timed out"]
+
+
+def test_4xx_is_not_retried():
+    responses = _healthy_site()
+    responses[f"{BASE}/health"] = HttpResult(401, {}, b"", 1.0)
+    health = next(r for r in _run(FakeSite(responses)) if r.name == "api-health")
+    assert health.attempts == 1 and health.failures == ["status 401, expected 200"]
+
+
+# --- report ---------------------------------------------------------------------
+
+def test_report_records_revision_and_verdict(monkeypatch):
+    monkeypatch.setenv("SMOKE_REVISION", "abc123")
+    monkeypatch.setenv("SMOKE_ENVIRONMENT", "Production")
+    responses = _healthy_site()
+    responses[f"{BASE}/airports"] = _json([])
+    report = build_report(BASE, "production", _run(FakeSite(responses)))
+    assert report["verdict"] == "FAIL"
+    assert report["revision"] == "abc123" and report["environment"] == "Production"
+    assert report["summary"] == {"total": 5, "passed": 4, "failed": 1}
+    markdown = render_markdown(report)
+    assert "Post-deploy smoke: FAIL" in markdown and "`abc123`" in markdown
+
+
+def test_report_without_checks_is_not_a_pass():
+    assert build_report(BASE, "p", [])["verdict"] == "FAIL"
+
+
+def test_missing_revision_is_reported_unknown(monkeypatch):
+    monkeypatch.delenv("SMOKE_REVISION", raising=False)
+    monkeypatch.delenv("GITHUB_SHA", raising=False)
+    assert build_report(BASE, "p", [])["revision"] == "unknown"
+
+
+# --- CLI ----------------------------------------------------------------------------
+
+def test_cli_rejects_disallowed_url_with_exit_2(capsys):
+    assert deploy_smoke.main(["--base-url", "https://evil.example.com", "--profile", "production"]) == 2
+    assert "not in allowed_host_suffixes" in capsys.readouterr().err
+
+
+def test_cli_rejects_unknown_profile_with_exit_2():
+    assert deploy_smoke.main(["--base-url", BASE, "--profile", "nope"]) == 2
+
+
+def test_cli_writes_evidence_and_exit_code(tmp_path, monkeypatch):
+    site = FakeSite(_healthy_site())
+    monkeypatch.setattr(deploy_smoke, "make_fetcher", lambda *_a, **_k: site)
+    out_json, out_md = tmp_path / "smoke.json", tmp_path / "smoke.md"
+    code = deploy_smoke.main(["--base-url", BASE, "--profile", "production", "--retry-delay", "0",
+                              "--output-json", str(out_json), "--output-markdown", str(out_md)])
+    assert code == 0
+    assert json.loads(out_json.read_text())["verdict"] == "PASS"
+    assert "PASS" in out_md.read_text()
+
+
+def test_bypass_secret_is_sent_but_never_reported(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_make_fetcher(timeout, secret):
+        seen["secret"] = secret
+        return FakeSite(_healthy_site())
+
+    monkeypatch.setenv(deploy_smoke.BYPASS_ENV, "s3cr3t-value")
+    monkeypatch.setattr(deploy_smoke, "make_fetcher", fake_make_fetcher)
+    out_json = tmp_path / "smoke.json"
+    deploy_smoke.main(["--base-url", BASE, "--profile", "production", "--retry-delay", "0",
+                       "--output-json", str(out_json)])
+    assert seen["secret"] == "s3cr3t-value"
+    assert "s3cr3t-value" not in out_json.read_text()
+
+
+# --- real HTTP fetcher (local server) -----------------------------------------------
+
+class _Handler(BaseHTTPRequestHandler):
+    def do_GET(self):  # noqa: N802
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "https://elsewhere.example.com/")
+            self.end_headers()
+            return
+        if self.path == "/echo-bypass":
+            body = (self.headers.get(deploy_smoke.BYPASS_HEADER) or "").encode()
+            self.send_response(200)
+        elif self.path == "/missing":
+            body = b'{"detail":"nope"}'
+            self.send_response(404)
+        else:
+            body = b'{"ok":true}'
+            self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("X-Request-ID", "req_local")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args):
+        pass
+
+
+@pytest.fixture
+def local_server():
+    server = HTTPServer(("127.0.0.1", 0), _Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+    server.server_close()
+
+
+def test_fetcher_reads_status_headers_and_body(local_server):
+    result = make_fetcher(5, None)(f"{local_server}/ok")
+    assert result.status == 200 and result.error is None
+    assert result.headers["x-request-id"] == "req_local"
+    assert json.loads(result.body) == {"ok": True}
+
+
+def test_fetcher_returns_error_statuses_without_raising(local_server):
+    result = make_fetcher(5, None)(f"{local_server}/missing")
+    assert result.status == 404 and result.body == b'{"detail":"nope"}'
+
+
+def test_fetcher_does_not_follow_redirects(local_server):
+    result = make_fetcher(5, None)(f"{local_server}/redirect")
+    assert result.status == 302
+    assert result.headers["location"] == "https://elsewhere.example.com/"
+
+
+def test_fetcher_sends_bypass_header(local_server):
+    assert make_fetcher(5, "tok")(f"{local_server}/echo-bypass").body == b"tok"
+
+
+def test_fetcher_reports_connection_errors(local_server):
+    port = int(local_server.rsplit(":", 1)[1])
+    result = make_fetcher(1, None)(f"http://127.0.0.1:{port + 1 if port < 65535 else port - 1}/x")
+    assert result.status == 0 and result.error
+
+
+def test_config_path_is_inside_repository():
+    assert DEFAULT_CONFIG == Path(deploy_smoke.__file__).resolve().parent.parent / ".qa" / "deploy-smoke.json"

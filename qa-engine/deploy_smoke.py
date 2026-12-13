@@ -1,0 +1,338 @@
+"""Post-deploy synthetic smoke checks against a deployed URL.
+
+Runs the read-only GET checks of one profile in ``.qa/deploy-smoke.json``
+against a deployment (for example the Vercel URL from a ``deployment_status``
+event) and writes JSON and Markdown evidence. It answers "is what we just
+deployed actually serving?", which green PR CI cannot: CI tests a local build,
+not the live deployment.
+
+Usage (see ``.github/workflows/post-deploy-smoke.yml``)::
+
+    python qa-engine/deploy_smoke.py --base-url https://app.vercel.app \\
+        --profile production --output-json smoke.json \\
+        --output-markdown smoke.md
+
+Exit codes: 0 every check passed, 1 a check failed, 2 bad input (config,
+profile or a URL that is not allowed).
+
+Safety:
+- Only GET requests, so it never changes deployed state.
+- The base URL must be https and its host must end with one of the config's
+  ``allowed_host_suffixes`` (blocks SSRF via a forged event URL).
+- Redirects are not followed; a 3xx is reported as the status.
+- ``VERCEL_AUTOMATION_BYPASS_SECRET``, when set, is sent as the
+  ``x-vercel-protection-bypass`` header for protected preview deployments.
+  It is never written to output.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+from urllib.parse import urljoin, urlsplit
+
+DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / ".qa" / "deploy-smoke.json"
+SUPPORTED_SCHEMA = 1
+BYPASS_ENV = "VERCEL_AUTOMATION_BYPASS_SECRET"
+BYPASS_HEADER = "x-vercel-protection-bypass"
+USER_AGENT = "qa-intelligence-hub-deploy-smoke/1"
+MAX_BODY_BYTES = 5_000_000
+MAX_ASSETS = 5
+# Built Vite entry points referenced by index.html, e.g. /assets/index-abc123.js
+ASSET_PATTERN = re.compile(r'(?:src|href)="(/assets/[A-Za-z0-9._-]+\.(?:js|css))"')
+KNOWN_CHECK_KEYS = {
+    "name", "path", "expect_status", "content_type", "json_equals",
+    "json_list_min_items", "json_item_keys", "json_has_paths", "body_contains",
+    "headers_present", "headers_equal", "check_assets", "max_latency_ms",
+}
+# Statuses worth retrying: a deployment that is still warming up or a
+# transient edge error. 4xx responses are deterministic and fail at once.
+RETRYABLE_STATUSES = {0, 502, 503, 504}
+
+
+class SmokeConfigError(ValueError):
+    """Input that cannot be evaluated (bad config, profile or URL)."""
+
+
+@dataclass
+class HttpResult:
+    status: int
+    headers: Dict[str, str]
+    body: bytes
+    latency_ms: float
+    error: Optional[str] = None
+
+
+@dataclass
+class CheckResult:
+    name: str
+    url_path: str
+    passed: bool
+    status: int
+    latency_ms: float
+    attempts: int
+    failures: List[str] = field(default_factory=list)
+
+
+Fetcher = Callable[[str], HttpResult]
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D401
+        return None
+
+
+def make_fetcher(timeout_s: float, bypass_secret: Optional[str]) -> Fetcher:
+    opener = urllib.request.build_opener(_NoRedirect())
+    headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
+    if bypass_secret:
+        headers[BYPASS_HEADER] = bypass_secret
+
+    def fetch(url: str) -> HttpResult:
+        request = urllib.request.Request(url, headers=headers, method="GET")
+        started = time.perf_counter()
+        try:
+            with opener.open(request, timeout=timeout_s) as response:
+                body = response.read(MAX_BODY_BYTES)
+                status = response.status
+                raw_headers = response.headers
+        except urllib.error.HTTPError as exc:  # non-2xx still has a response
+            body = exc.read(MAX_BODY_BYTES) if exc.fp else b""
+            status = exc.code
+            raw_headers = exc.headers
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            # Network failure: reported as status 0 so it can be retried and
+            # then fails the check; the reason is kept, never swallowed.
+            reason = getattr(exc, "reason", exc)
+            return HttpResult(0, {}, b"", _elapsed_ms(started), f"{type(exc).__name__}: {reason}")
+        lowered = {k.lower(): v for k, v in (raw_headers.items() if raw_headers else [])}
+        return HttpResult(status, lowered, body, _elapsed_ms(started))
+
+    return fetch
+
+
+def _elapsed_ms(started: float) -> float:
+    return round((time.perf_counter() - started) * 1000, 1)
+
+
+def load_profile(config_path: Path, profile: str) -> Dict[str, Any]:
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SmokeConfigError(f"cannot read config {config_path}: {exc}") from exc
+    if config.get("schema_version") != SUPPORTED_SCHEMA:
+        raise SmokeConfigError(f"unsupported schema_version {config.get('schema_version')!r}")
+    profiles = config.get("profiles") or {}
+    if profile not in profiles:
+        raise SmokeConfigError(f"unknown profile {profile!r}; known: {sorted(profiles)}")
+    checks = profiles[profile].get("checks") or []
+    if not checks:
+        raise SmokeConfigError(f"profile {profile!r} has no checks")
+    for check in checks:
+        unknown = set(check) - KNOWN_CHECK_KEYS
+        if unknown:
+            raise SmokeConfigError(f"check {check.get('name')!r} has unknown keys {sorted(unknown)}")
+        if not check.get("name") or not str(check.get("path", "")).startswith("/"):
+            raise SmokeConfigError(f"check {check!r} needs a name and a path starting with /")
+    suffixes = config.get("allowed_host_suffixes") or []
+    if not suffixes:
+        raise SmokeConfigError("config needs allowed_host_suffixes")
+    return {"checks": checks, "allowed_host_suffixes": suffixes}
+
+
+def validate_base_url(base_url: str, allowed_suffixes: List[str]) -> str:
+    parts = urlsplit(base_url.strip())
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https":
+        raise SmokeConfigError(f"base URL must use https, got {parts.scheme or 'none'!r}")
+    if parts.username or parts.password or parts.query or parts.fragment:
+        raise SmokeConfigError("base URL must not carry credentials, a query or a fragment")
+    if not any(host.endswith(suffix.lower()) and host != suffix.lstrip(".").lower()
+               for suffix in allowed_suffixes):
+        raise SmokeConfigError(f"host {host!r} is not in allowed_host_suffixes {allowed_suffixes}")
+    return f"https://{parts.netloc}"
+
+
+def _fetch_with_retry(fetch: Fetcher, url: str, attempts: int, delay_s: float,
+                      sleep: Callable[[float], None]) -> tuple[HttpResult, int]:
+    result = fetch(url)
+    used = 1
+    while result.status in RETRYABLE_STATUSES and used < attempts:
+        sleep(delay_s * used)
+        result = fetch(url)
+        used += 1
+    return result, used
+
+
+def _parse_json(body: bytes, failures: List[str]) -> Any:
+    try:
+        return json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        failures.append(f"body is not valid JSON ({exc.__class__.__name__})")
+        return None
+
+
+def _check_json(check: Dict[str, Any], body: bytes, failures: List[str]) -> None:
+    json_keys = ("json_equals", "json_list_min_items", "json_item_keys", "json_has_paths")
+    if not any(key in check for key in json_keys):
+        return
+    data = _parse_json(body, failures)
+    if data is None:
+        return
+    for key, expected in (check.get("json_equals") or {}).items():
+        actual = data.get(key) if isinstance(data, dict) else None
+        if actual != expected:
+            failures.append(f"json {key!r} expected {expected!r}, got {actual!r}")
+    if "json_list_min_items" in check:
+        size = len(data) if isinstance(data, list) else -1
+        if size < check["json_list_min_items"]:
+            failures.append(f"expected a JSON list with >= {check['json_list_min_items']} items, got "
+                            f"{'non-list' if size < 0 else size}")
+    if check.get("json_item_keys") and isinstance(data, list):
+        for index, item in enumerate(data):
+            missing = [k for k in check["json_item_keys"] if not isinstance(item, dict) or k not in item]
+            if missing:
+                failures.append(f"item {index} is missing keys {missing}")
+                break
+    if check.get("json_has_paths"):
+        paths = data.get("paths") if isinstance(data, dict) else None
+        missing = [p for p in check["json_has_paths"] if not isinstance(paths, dict) or p not in paths]
+        if missing:
+            failures.append(f"OpenAPI paths missing {missing}")
+
+
+def _check_response(check: Dict[str, Any], result: HttpResult) -> List[str]:
+    failures: List[str] = []
+    if result.error:
+        return [f"request failed: {result.error}"]
+    expected_status = check.get("expect_status", 200)
+    if result.status != expected_status:
+        failures.append(f"status {result.status}, expected {expected_status}")
+        return failures  # body checks on the wrong status only add noise
+    content_type = check.get("content_type")
+    if content_type and not result.headers.get("content-type", "").startswith(content_type):
+        failures.append(f"content-type {result.headers.get('content-type')!r}, expected {content_type!r}")
+    text = result.body.decode("utf-8", errors="replace")
+    for needle in check.get("body_contains") or []:
+        if needle not in text:
+            failures.append(f"body does not contain {needle!r}")
+    for header in check.get("headers_present") or []:
+        if not result.headers.get(header.lower()):
+            failures.append(f"header {header!r} missing")
+    for header, expected in (check.get("headers_equal") or {}).items():
+        actual = result.headers.get(header.lower())
+        if actual != expected:
+            failures.append(f"header {header!r} is {actual!r}, expected {expected!r}")
+    _check_json(check, result.body, failures)
+    max_latency = check.get("max_latency_ms")
+    if max_latency is not None and result.latency_ms > max_latency:
+        failures.append(f"latency {result.latency_ms} ms > {max_latency} ms")
+    return failures
+
+
+def _check_assets(base_url: str, html: bytes, fetch: Fetcher, attempts: int, delay_s: float,
+                  sleep: Callable[[float], None]) -> List[str]:
+    """Each built JS/CSS asset index.html references must be served (catches a broken build)."""
+    assets = list(dict.fromkeys(ASSET_PATTERN.findall(html.decode("utf-8", errors="replace"))))
+    if not assets:
+        return ["index.html references no /assets/*.js or *.css bundle"]
+    failures = []
+    for asset in assets[:MAX_ASSETS]:
+        result, _ = _fetch_with_retry(fetch, urljoin(base_url, asset), attempts, delay_s, sleep)
+        if result.error or result.status != 200 or not result.body:
+            failures.append(f"asset {asset} returned {result.error or result.status}")
+    return failures
+
+
+def run_checks(base_url: str, checks: List[Dict[str, Any]], fetch: Fetcher, attempts: int = 3,
+               delay_s: float = 5.0, sleep: Callable[[float], None] = time.sleep) -> List[CheckResult]:
+    results = []
+    for check in checks:
+        result, used = _fetch_with_retry(fetch, urljoin(base_url, check["path"]), attempts, delay_s, sleep)
+        failures = _check_response(check, result)
+        if not failures and check.get("check_assets"):
+            failures.extend(_check_assets(base_url, result.body, fetch, attempts, delay_s, sleep))
+        results.append(CheckResult(check["name"], check["path"], not failures, result.status,
+                                   result.latency_ms, used, failures))
+    return results
+
+
+def build_report(base_url: str, profile: str, results: List[CheckResult]) -> Dict[str, Any]:
+    passed = all(r.passed for r in results) and bool(results)
+    return {
+        "verdict": "PASS" if passed else "FAIL",
+        "base_url": base_url,
+        "profile": profile,
+        # Revision and run come from the CI environment; missing evidence is
+        # reported as "unknown", never assumed (AI Governance Addendum).
+        "revision": os.environ.get("SMOKE_REVISION") or os.environ.get("GITHUB_SHA") or "unknown",
+        "run_id": os.environ.get("GITHUB_RUN_ID", "local"),
+        "environment": os.environ.get("SMOKE_ENVIRONMENT", "unknown"),
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "summary": {"total": len(results), "passed": sum(r.passed for r in results),
+                    "failed": sum(not r.passed for r in results)},
+        "checks": [asdict(r) for r in results],
+    }
+
+
+def render_markdown(report: Dict[str, Any]) -> str:
+    icon = "✅" if report["verdict"] == "PASS" else "❌"
+    lines = [
+        f"## {icon} Post-deploy smoke: {report['verdict']}",
+        "",
+        f"- Target: `{report['base_url']}` (profile `{report['profile']}`, environment `{report['environment']}`)",
+        f"- Revision: `{report['revision']}` · run `{report['run_id']}`",
+        f"- Checks: {report['summary']['passed']}/{report['summary']['total']} passed",
+        "",
+        "| Check | Path | Status | Latency (ms) | Attempts | Result |",
+        "|---|---|---|---|---|---|",
+    ]
+    for check in report["checks"]:
+        outcome = "pass" if check["passed"] else "; ".join(check["failures"]).replace("|", "\\|")
+        lines.append(f"| {check['name']} | `{check['url_path']}` | {check['status']} | "
+                     f"{check['latency_ms']} | {check['attempts']} | {outcome} |")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--base-url", required=True)
+    parser.add_argument("--profile", required=True)
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--attempts", type=int, default=3, help="tries per request on network/5xx errors")
+    parser.add_argument("--retry-delay", type=float, default=5.0, help="seconds, grows linearly")
+    parser.add_argument("--timeout", type=float, default=20.0, help="seconds per request")
+    parser.add_argument("--output-json", type=Path)
+    parser.add_argument("--output-markdown", type=Path)
+    args = parser.parse_args(argv)
+
+    try:
+        profile = load_profile(args.config, args.profile)
+        base_url = validate_base_url(args.base_url, profile["allowed_host_suffixes"])
+    except SmokeConfigError as exc:
+        print(f"deploy-smoke: {exc}", file=sys.stderr)
+        return 2
+
+    fetch = make_fetcher(args.timeout, os.environ.get(BYPASS_ENV) or None)
+    results = run_checks(base_url, profile["checks"], fetch, max(1, args.attempts), args.retry_delay)
+    report = build_report(base_url, args.profile, results)
+    markdown = render_markdown(report)
+    if args.output_json:
+        args.output_json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if args.output_markdown:
+        args.output_markdown.write_text(markdown, encoding="utf-8")
+    print(markdown)
+    return 0 if report["verdict"] == "PASS" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
