@@ -319,34 +319,6 @@ jobs:
             --revision "$CI_REVISION" \
             --job-results "backend=$CI_BACKEND_RESULT,frontend=$CI_FRONTEND_RESULT,e2e=$CI_E2E_RESULT,security=$CI_SECURITY_RESULT" \
             --ci-worktree-clean
-      # Cluster this run's failed tests by normalized error signature and
-      # suggest a FAILURE_ANALYSIS.md category per cluster
-      # (qa-engine/failure_triage.py). Informational only: the script always
-      # exits 0 and the step is continue-on-error, so triage never fails or
-      # blocks the build.
-      - name: Triage CI failures
-        if: ${{ always() }}
-        continue-on-error: true
-        env:
-          CI_REVISION: ${{ github.sha }}
-          CI_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          python qa-engine/failure_triage.py \
-            --junit-xml "$RUNNER_TEMP/ci-evidence/backend/pytest-report.xml" \
-            --playwright-json "$RUNNER_TEMP/ci-evidence/e2e/playwright-report.json" \
-            --revision "$CI_REVISION" --run-url "$CI_RUN_URL" \
-            --output-markdown "$RUNNER_TEMP/failure-triage/failure-triage.md" \
-            --output-json "$RUNNER_TEMP/failure-triage/failure-triage.json"
-          cat "$RUNNER_TEMP/failure-triage/failure-triage.md" >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload failure triage report
-        if: ${{ always() }}
-        continue-on-error: true
-        uses: actions/upload-artifact@v7
-        with:
-          name: failure-triage
-          path: ${{ runner.temp }}/failure-triage/
-          if-no-files-found: warn
-          retention-days: 30
       # Executed traceability across both layers (pytest + Playwright): a
       # HIGH/CRITICAL requirement must have at least one linked test that ran
       # and none that failed, so a requirement tested only in the UI is
@@ -427,6 +399,36 @@ jobs:
             --output-markdown "$RUNNER_TEMP/flaky-history/flaky-report.md" \
             --output-json "$RUNNER_TEMP/flaky-history/flaky-report.json" || true
           cat "$RUNNER_TEMP/flaky-history/flaky-report.md" >> "$GITHUB_STEP_SUMMARY" || true
+      # Cluster this run's failed tests by normalized error signature and
+      # suggest a FAILURE_ANALYSIS.md category per cluster
+      # (qa-engine/failure_triage.py). Informational only: the script always
+      # exits 0 and the step is continue-on-error, so triage never fails or
+      # blocks the build. Runs after the flaky-test report so failures of
+      # tests with flaky history are marked "known flaky" (--flaky-json).
+      - name: Triage CI failures
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          CI_REVISION: ${{ github.sha }}
+          CI_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python qa-engine/failure_triage.py \
+            --junit-xml "$RUNNER_TEMP/ci-evidence/backend/pytest-report.xml" \
+            --playwright-json "$RUNNER_TEMP/ci-evidence/e2e/playwright-report.json" \
+            --flaky-json "$RUNNER_TEMP/flaky-history/flaky-report.json" \
+            --revision "$CI_REVISION" --run-url "$CI_RUN_URL" \
+            --output-markdown "$RUNNER_TEMP/failure-triage/failure-triage.md" \
+            --output-json "$RUNNER_TEMP/failure-triage/failure-triage.json"
+          cat "$RUNNER_TEMP/failure-triage/failure-triage.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload failure triage report
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: failure-triage
+          path: ${{ runner.temp }}/failure-triage/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Save flaky-test history
         if: ${{ always() }}
         uses: actions/cache/save@v6

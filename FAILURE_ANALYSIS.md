@@ -28,6 +28,7 @@ Never invent evidence or expose secrets/PII. Mark uncertain conclusions explicit
 Every CI run's `checkpoint` job runs `qa-engine/failure_triage.py` on the run's JUnit XML and Playwright JSON. It:
 - groups failed tests by a normalized error signature (error type, message with ids/timestamps/long numbers removed, and the product-code frame that raised it; test-code frames are ignored so one product bug failing many tests forms one cluster);
 - suggests one of the classes above (product, automation, data, environment, timing, inconclusive) from ordered, documented rules, with the rule name and a confidence;
-- links evidence: Playwright trace/screenshot paths in the `ci-evidence-e2e` artifact, request IDs found in the error text, and the run URL.
+- links evidence: Playwright trace/screenshot paths in the `ci-evidence-e2e` artifact, request IDs found in the error text, and the run URL;
+- marks clusters whose tests are in the flaky-test report (`flaky_tests.py report`, passed as `--flaky-json`) as "known flaky". Only a test that passed and failed on this same revision lowers its cluster to `timing` with low confidence (environment matches are kept); flaky history from other revisions marks the cluster but never changes its category, so an old flake cannot hide a new regression. Triage runs after the flaky report in the same job, so it sees history up to and including this run.
 
 The output goes to the run summary and the `failure-triage` artifact (Markdown + JSON). It is a starting hypothesis, not a verdict: a rule match is a symptom, so confirm with the analysis method above before filing a defect. Triage is informational and never fails the build. No AI provider is called.
