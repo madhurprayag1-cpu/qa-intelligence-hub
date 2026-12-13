@@ -29,7 +29,7 @@ def test_changed_test_file_is_always_selected():
 def test_shared_config_change_selects_full_suite(path):
     plan = rl.build_plan(["frontend/src/App.tsx", path], repo=REPO)
     assert plan["full_suite"] is True
-    assert plan["targets"] == [rl.FULL_SUITE]
+    assert plan["targets"] == ["backend/tests/", "tests/"]
 
 
 def test_nonexistent_selection_is_dropped_and_reported(tmp_path):
@@ -75,6 +75,15 @@ def test_directory_target_selects_files_below_it(junit):
     assert report["miss_rate"] == 0.0
 
 
+def test_full_suite_covers_both_pytest_roots(tmp_path):
+    """pytest.ini testpaths are backend/tests and tests; a backend test failure is not a miss."""
+    path = tmp_path / "b.xml"
+    path.write_text('<testsuites><testsuite><testcase classname="backend.tests.test_health" name="t">'
+                    '<failure message="x"/></testcase></testsuite></testsuites>')
+    report = rl.miss_report({"targets": rl.FULL_SUITE, "full_suite": True}, rl.junit_failures(path))
+    assert report["miss_rate"] == 0.0
+
+
 def test_no_failures_reports_not_applicable(tmp_path):
     path = tmp_path / "ok.xml"
     path.write_text('<testsuites><testsuite><testcase classname="tests.a.test_b" name="t"/></testsuite></testsuites>')
@@ -88,7 +97,7 @@ def test_select_without_base_falls_back_to_full_suite(tmp_path):
     assert rl.main(["select", "--base", rl.NULL_SHA, "--output-json", str(plan_json),
                     "--output-args", str(args_txt)]) == 0
     assert json.loads(plan_json.read_text())["full_suite"] is True
-    assert args_txt.read_text().split() == ["tests/"]
+    assert args_txt.read_text().split() == ["backend/tests/", "tests/"]
 
 
 def test_select_reads_a_real_git_diff(tmp_path):

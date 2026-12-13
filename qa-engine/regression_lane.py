@@ -39,7 +39,8 @@ if str(REPO_ROOT) not in sys.path:
 
 from regression_selector import select_regression_tests  # noqa: E402
 
-FULL_SUITE = "tests/"
+# Both pytest testpaths from pytest.ini.
+FULL_SUITE = ["backend/tests/", "tests/"]
 # Changes whose test impact cannot be mapped file-by-file.
 FULL_SUITE_TRIGGERS = (
     "conftest.py",
@@ -87,7 +88,7 @@ def build_plan(files: Sequence[str], repo: Path = Path(".")) -> Dict[str, Any]:
 
     triggers = [f for f in files if _is_full_suite_trigger(f)]
     if triggers:
-        return {"changed_files": list(files), "full_suite": True, "targets": [FULL_SUITE], "dropped": [],
+        return {"changed_files": list(files), "full_suite": True, "targets": list(FULL_SUITE), "dropped": [],
                 "reasons": [f"shared test/build config changed ({', '.join(triggers)}): full suite"]}
 
     plan = select_regression_tests(list(files))
@@ -172,7 +173,7 @@ def _cmd_select(args: argparse.Namespace) -> int:
         plan = build_plan(files)
     except (LaneError, subprocess.CalledProcessError) as exc:
         # No usable diff: the safe choice is the whole suite, never an empty lane.
-        plan = {"changed_files": [], "full_suite": True, "targets": [FULL_SUITE], "dropped": [],
+        plan = {"changed_files": [], "full_suite": True, "targets": list(FULL_SUITE), "dropped": [],
                 "reasons": [f"diff unavailable ({exc}): full suite"]}
     _write(args.output_json, json.dumps(plan, indent=2) + "\n")
     _write(args.output_args, "\n".join(plan["targets"]) + ("\n" if plan["targets"] else ""))
