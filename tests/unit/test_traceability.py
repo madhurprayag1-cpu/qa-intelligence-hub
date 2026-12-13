@@ -179,3 +179,10 @@ def test_require_executed_needs_results(tmp_path):
     reg = _repo(tmp_path, REQS, PY, SPEC)
     with pytest.raises(SystemExit):
         tr.main(["--registry", str(reg), "--root", str(tmp_path), "--require-executed"])
+
+
+def test_playwright_title_regex_handles_escapes_without_backtracking():
+    """CodeQL py/redos: a run of backslashes must not cause exponential backtracking."""
+    assert list(tr.PW_TEST.finditer('test("' + "\\a" * 5000)) == []
+    m = tr.PW_TEST.search('test("say \\"hi\\"", { tag: "@REQ-X-1" }, () => {})')
+    assert m.group("title") == 'say \\"hi\\"' and "@REQ-X-1" in m.group("opts")

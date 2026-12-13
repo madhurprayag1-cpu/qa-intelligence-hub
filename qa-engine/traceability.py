@@ -52,7 +52,7 @@ REQ_ID = re.compile(r"REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*")
 RISKS = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
 BEGIN = "<!-- BEGIN GENERATED: qa-engine/traceability.py -->"
 END = "<!-- END GENERATED: qa-engine/traceability.py -->"
-PW_TEST = re.compile(r"""\btest(?:\.only)?\(\s*(["'`])(?P<title>(?:\\.|(?!\1).)*)\1\s*,\s*(?P<opts>\{[^{}]*\})?""", re.S)
+PW_TEST = re.compile(r"""\btest(?:\.only)?\(\s*(["'`])(?P<title>(?:\\.|(?!\1)[^\\])*)\1\s*,\s*(?P<opts>\{[^{}]*\})?""", re.S)
 
 
 class TraceabilityError(Exception):
