@@ -150,6 +150,50 @@ async def test_http_errors_are_reported_without_request_details(tmp_path):
     assert "SECRET-KEY" not in json.dumps(report)
 
 
+@pytest.mark.anyio
+async def test_http_error_reports_provider_error_type_and_message(tmp_path):
+    settings = _settings(tmp_path)
+    request = httpx.Request("POST", "https://example.test/v1?key=SECRET-KEY")
+    body = {"type": "error", "error": {"type": "invalid_request_error",
+                                       "message": "Your credit balance is too low."}}
+    error = httpx.HTTPStatusError(
+        "boom", request=request, response=httpx.Response(400, request=request, json=body)
+    )
+    report = await live.run_live_eval(settings, RaisingStub(error))
+    assert report["status"] == "provider_error"
+    assert "HTTP 400" in report["reason"]
+    assert "invalid_request_error: Your credit balance is too low." in report["reason"]
+    assert "SECRET-KEY" not in json.dumps(report)
+
+
+@pytest.mark.anyio
+async def test_http_error_detail_redacts_keys_and_is_bounded(tmp_path):
+    settings = _settings(tmp_path)
+    request = httpx.Request("POST", "https://example.test/v1")
+    body = {"error": {"status": "INVALID_ARGUMENT",
+                      "message": "bad key sk-ant-api03-abcdefghijklmnop " + "x" * 500}}
+    error = httpx.HTTPStatusError(
+        "boom", request=request, response=httpx.Response(400, request=request, json=body)
+    )
+    report = await live.run_live_eval(settings, RaisingStub(error))
+    assert "INVALID_ARGUMENT" in report["reason"]
+    assert "sk-ant-api03" not in json.dumps(report)
+    assert "[REDACTED]" in report["reason"]
+    assert len(report["reason"]) < 400
+
+
+@pytest.mark.anyio
+async def test_http_error_with_non_json_body_keeps_status_only(tmp_path):
+    settings = _settings(tmp_path)
+    request = httpx.Request("POST", "https://example.test/v1")
+    error = httpx.HTTPStatusError(
+        "boom", request=request, response=httpx.Response(502, request=request, text="<html>bad gateway</html>")
+    )
+    report = await live.run_live_eval(settings, RaisingStub(error))
+    assert "HTTP 502" in report["reason"]
+    assert "html" not in report["reason"]
+
+
 def test_cli_returns_nonzero_when_live_run_fails(tmp_path, monkeypatch):
     monkeypatch.setitem(
         live.PROVIDER_CLASSES, "claude", lambda **_: FixedTextStub("Completely unrelated text.")

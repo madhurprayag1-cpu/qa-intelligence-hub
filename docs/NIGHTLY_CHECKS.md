@@ -75,7 +75,7 @@ Outcomes and exit codes:
 | `skipped` | 0 | No API key; nothing was called. Not a pass. |
 | `failed` | 1 | A threshold was missed |
 | `budget_exhausted` | 1 | Budget reached before all cases ran |
-| `provider_error` | 1 | A model call failed (HTTP status only; no URLs or keys are logged) |
+| `provider_error` | 1 | A model call failed. Reports the HTTP status plus the provider's error type and message (redacted, at most 200 characters); no URLs or keys are logged |
 | configuration error | 2 | Unknown provider, unpriced model, or invalid budget |
 
 To enable it (repository owner):
@@ -89,6 +89,12 @@ To enable it (repository owner):
    `LIVE_LLM_EVAL_ENABLED` to `true` to turn on the nightly schedule.
 
 Secrets are exposed only to runs of the default branch.
+
+Troubleshooting `provider_error`: the reason shows the provider's own error.
+A 401 means the key is wrong or revoked. A 400 on a well-formed request is
+usually an account problem shown in the message, such as an exhausted credit
+balance or a key from a workspace without access; fix it in the provider's
+console, not in the code.
 
 Limits: the groundedness and relevance metrics are lexical, so a correct but
 heavily paraphrased answer can score lower than it deserves. The live

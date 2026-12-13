@@ -90,6 +90,33 @@ class ProviderCallError(RuntimeError):
     """A model call failed. Messages never include request URLs or keys."""
 
 
+_KEY_LIKE = re.compile(r"(sk-[A-Za-z0-9_\-]{8,}|AIza[0-9A-Za-z_\-]{20,})")
+_MAX_ERROR_DETAIL_CHARS = 200
+
+
+def _http_error_detail(response: httpx.Response) -> str:
+    """Return the provider's error type and message, redacted and shortened.
+
+    Anthropic, OpenAI and Gemini all answer with {"error": {...}}. Without this
+    detail a 400 cannot be told apart (bad request vs. account problem such as
+    billing). The request URL is never included, and key-like strings are
+    redacted in case a provider echoes one back.
+    """
+    try:
+        error = response.json().get("error")
+    except ValueError:
+        return ""
+    if not isinstance(error, dict):
+        return ""
+    kind = error.get("type") or error.get("status") or ""
+    message = str(error.get("message") or "")
+    detail = ": ".join(part for part in (str(kind), message) if part)
+    detail = _KEY_LIKE.sub("[REDACTED]", " ".join(detail.split()))
+    if len(detail) > _MAX_ERROR_DETAIL_CHARS:
+        detail = detail[: _MAX_ERROR_DETAIL_CHARS - 3] + "..."
+    return detail
+
+
 @dataclass
 class RunSettings:
     provider: str
@@ -184,7 +211,11 @@ class BudgetedProvider(AIProvider):
         try:
             response = await self.inner.generate(prompt, system=system, temperature=temperature)
         except httpx.HTTPStatusError as err:
-            raise ProviderCallError(f"HTTP {err.response.status_code} from {self.provider}") from None
+            detail = _http_error_detail(err.response)
+            suffix = f" ({detail})" if detail else ""
+            raise ProviderCallError(
+                f"HTTP {err.response.status_code} from {self.provider}{suffix}"
+            ) from None
         except httpx.HTTPError as err:
             raise ProviderCallError(f"{type(err).__name__} calling {self.provider}") from None
         except (KeyError, IndexError, TypeError, ValueError) as err:
