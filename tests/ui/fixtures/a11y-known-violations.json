@@ -1,11 +1,4 @@
 {
-  "description": "Open accessibility defects that the axe-core journeys tolerate until they are fixed. Each entry is a real WCAG 2.1 AA failure, not an exemption. The list is a ratchet: a journey fails on any rule not listed here, and also fails if a listed rule stops firing, so a fixed defect must be removed and cannot regress unnoticed. Do not add entries to make a failing journey pass; fix the UI or record a new defect ID with owner approval.",
-  "violations": [
-    { "journey": "airline-flight-search", "rule": "color-contrast", "defect": "A11Y-001", "note": "Muted label and step-indicator text below 4.5:1 contrast (e.g. .domain-selector-label)." },
-    { "journey": "airline-checkout-payment", "rule": "color-contrast", "defect": "A11Y-001", "note": "Payment method descriptions (.method-desc) and muted labels below 4.5:1." },
-    { "journey": "fintech-accounts", "rule": "color-contrast", "defect": "A11Y-001", "note": "Domain pills, standard tags and muted text below 4.5:1." },
-    { "journey": "healthcare-patients", "rule": "color-contrast", "defect": "A11Y-001", "note": "Domain pills, standard tags and muted text below 4.5:1." },
-    { "journey": "qa-platform-dashboard", "rule": "color-contrast", "defect": "A11Y-001", "note": "Stat card detail text (.stat-detail) below 4.5:1." },
-    { "journey": "qa-platform-dashboard", "rule": "label-content-name-mismatch", "defect": "A11Y-002", "note": "Clickable stat cards have an aria-label that does not contain their visible text (WCAG 2.5.3)." }
-  ]
+  "description": "Open accessibility defects that the axe-core journeys tolerate until they are fixed (currently none). Each entry is a real WCAG 2.1 AA failure, not an exemption. The list is a ratchet: a journey fails on any rule not listed here, and also fails if a listed rule stops firing, so a fixed defect must be removed and cannot regress unnoticed. Do not add entries to make a failing journey pass; fix the UI or record a new defect ID with owner approval.",
+  "violations": []
 }
