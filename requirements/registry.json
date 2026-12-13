@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "note": "Requirements derived from the implemented SUT behaviour and its existing tests/docs (not new business rules). Owner review pending for each entry. Risk drives the traceability gate: see qa-engine/traceability.py --block-risk.",
+  "requirements": [
+    {"id": "REQ-AUTH-001", "title": "Login issues a signed JWT; wrong passwords and tampered tokens are rejected", "risk": "HIGH", "area": "security", "source": "docs/SECURITY_ENDPOINT_INVENTORY.md; tests/security/test_auth_rbac_idor.py"},
+    {"id": "REQ-AUTHZ-001", "title": "A passenger cannot read, cancel or pay for another passenger's booking (IDOR)", "risk": "HIGH", "area": "security", "source": "tests/security/test_auth_rbac_idor.py; tests/security/test_booking_owner_isolation.py"},
+    {"id": "REQ-AUTHZ-002", "title": "Booking and payment endpoints require authentication", "risk": "HIGH", "area": "security", "source": "tests/security/test_booking_owner_isolation.py"},
+    {"id": "REQ-AUTHZ-003", "title": "Only a release manager can override the quality gate", "risk": "HIGH", "area": "quality-gate", "source": "tests/security/test_auth_rbac_idor.py"},
+    {"id": "REQ-SEC-001", "title": "Public endpoints never expose credentials; production refuses an insecure JWT secret", "risk": "HIGH", "area": "security", "source": "SECURITY_GUARDRAILS.md; tests/security/test_booking_owner_isolation.py"},
+    {"id": "REQ-SEARCH-001", "title": "Flight search returns flights for the requested route and calendar day and validates input", "risk": "MEDIUM", "area": "search", "source": "tests/api/test_flight_search.py"},
+    {"id": "REQ-BOOK-001", "title": "Booking creation reserves seats atomically, rejects insufficient inventory and is retrievable", "risk": "HIGH", "area": "booking", "source": "tests/api/test_bookings.py; tests/database/test_database_invariants.py"},
+    {"id": "REQ-PAY-001", "title": "Payments support cash, direct and 3DS methods; failed, timed-out or cancelled 3DS does not confirm payment; duplicates are rejected", "risk": "HIGH", "area": "payment", "source": "tests/api/test_payments.py; tests/ui/booking_3ds_e2e.spec.ts"},
+    {"id": "REQ-CANCEL-001", "title": "Cancelling a paid booking refunds the full amount including ancillaries; cancelling twice is rejected", "risk": "HIGH", "area": "cancellation", "source": "tests/api/test_cancellation.py; tests/api/test_ancillaries.py"},
+    {"id": "REQ-ANC-001", "title": "Selected ancillaries are priced into the booking total; invalid selections are rejected", "risk": "MEDIUM", "area": "ancillaries", "source": "tests/api/test_ancillaries.py"},
+    {"id": "REQ-DATA-001", "title": "The database enforces foreign keys, unique booking references and transactional rollback", "risk": "HIGH", "area": "database", "source": "tests/database/test_database_invariants.py"},
+    {"id": "REQ-RAG-001", "title": "RAG answers are scored for groundedness, relevance and citations; the gate blocks when any signal is below threshold", "risk": "MEDIUM", "area": "ai-rag", "source": "tests/ai/test_rag_quality_gate.py"}
+  ]
+}

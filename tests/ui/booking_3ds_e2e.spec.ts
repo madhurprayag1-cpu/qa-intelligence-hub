@@ -82,7 +82,7 @@ test.describe("Flight Booking & 3DS Payment E2E Suite", () => {
     activeBookingPage = null;
   });
 
-  test("Scenario 1: Complete E2E Journey with 3DS SUCCESS authorization", async ({ page }) => {
+  test("Scenario 1: Complete E2E Journey with 3DS SUCCESS authorization", { tag: ["@REQ-PAY-001"] }, async ({ page }) => {
     const bookingPage = new FlightBookingPage(page);
     activeBookingPage = bookingPage;
     await bookingPage.goto();
@@ -105,7 +105,7 @@ test.describe("Flight Booking & 3DS Payment E2E Suite", () => {
     await expect(bookingPage.receiptBookingStatus).toHaveText("PAID");
   });
 
-  test("Scenario 2: 3DS FAILED authentication challenge simulation", async ({ page }) => {
+  test("Scenario 2: 3DS FAILED authentication challenge simulation", { tag: ["@REQ-PAY-001"] }, async ({ page }) => {
     const bookingPage = new FlightBookingPage(page);
     activeBookingPage = bookingPage;
     await bookingPage.goto();
@@ -129,7 +129,7 @@ test.describe("Flight Booking & 3DS Payment E2E Suite", () => {
     await expect(bookingPage.receiptCard).toContainText("3DS_AUTH_FAILED");
   });
 
-  test("Scenario 3: Direct frictionless Credit Card payment", async ({ page }) => {
+  test("Scenario 3: Direct frictionless Credit Card payment", { tag: ["@REQ-PAY-001"] }, async ({ page }) => {
     const bookingPage = new FlightBookingPage(page);
     activeBookingPage = bookingPage;
     await bookingPage.goto();
@@ -152,7 +152,7 @@ test.describe("Flight Booking & 3DS Payment E2E Suite", () => {
     await expect(bookingPage.receiptBookingStatus).toHaveText("PAID");
   });
 
-  test("Scenario 4: Track booking by reference code in Booking Tracker", async ({ page }) => {
+  test("Scenario 4: Track booking by reference code in Booking Tracker", { tag: ["@REQ-BOOK-001"] }, async ({ page }) => {
     const bookingPage = new FlightBookingPage(page);
     activeBookingPage = bookingPage;
     const trackerPage = new BookingTrackerPage(page);
@@ -183,7 +183,7 @@ test.describe("Flight Booking & 3DS Payment E2E Suite", () => {
     await expect(trackerPage.lookupResult).toContainText("Payment Transaction Audit");
   });
 
-  test("Scenario 5: Cancel booking and verify refund and status transition in tracker", async ({ page }) => {
+  test("Scenario 5: Cancel booking and verify refund and status transition in tracker", { tag: ["@REQ-CANCEL-001"] }, async ({ page }) => {
     const bookingPage = new FlightBookingPage(page);
     activeBookingPage = bookingPage;
     const trackerPage = new BookingTrackerPage(page);
@@ -218,7 +218,7 @@ test.describe("Flight Booking & 3DS Payment E2E Suite", () => {
     await expect(trackerPage.lookupResult).toContainText("REFUNDED");
   });
 
-  test("Scenario 6: End-to-end booking with customized ancillary package and tracker verification", async ({ page }) => {
+  test("Scenario 6: End-to-end booking with customized ancillary package and tracker verification", { tag: ["@REQ-ANC-001"] }, async ({ page }) => {
     const bookingPage = new FlightBookingPage(page);
     activeBookingPage = bookingPage;
     const trackerPage = new BookingTrackerPage(page);

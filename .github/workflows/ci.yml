@@ -63,6 +63,22 @@ jobs:
             --cov-report=xml:test-results/coverage.xml \
             --cov-report=html:test-results/coverage-html
 
+      # Requirement traceability (qa-engine/traceability.py): fails when a
+      # HIGH/CRITICAL requirement in requirements/registry.json has no linked
+      # test, or its linked pytest tests did not run or failed, a test tags an
+      # unknown requirement, or COVERAGE_MATRIX.md is stale. The JSON report
+      # also feeds the release quality gate below.
+      - name: Requirement traceability gate
+        if: ${{ !cancelled() }}
+        run: |
+          python qa-engine/traceability.py \
+            --junit-xml test-results/pytest-report.xml --require-executed \
+            --matrix COVERAGE_MATRIX.md --check --block-risk HIGH,CRITICAL \
+            --output-markdown test-results/traceability.md \
+            --output-json test-results/traceability.json || TRACE_EXIT=$?
+          cat test-results/traceability.md >> "$GITHUB_STEP_SUMMARY"
+          exit ${TRACE_EXIT:-0}
+
       - name: Run Automated DAST Security Scan
         if: ${{ !cancelled() }}
         env:
@@ -88,6 +104,7 @@ jobs:
             --security-json test-results/security-dast-report.json \
             --rag-json test-results/rag-eval-report.json \
             --quarantine .qa/quarantine.json \
+            --traceability-json test-results/traceability.json \
             --output-markdown test-results/quality-gate-summary.md
           cat test-results/quality-gate-summary.md >> $GITHUB_STEP_SUMMARY
 
@@ -374,6 +391,30 @@ jobs:
             --revision "$CI_REVISION" \
             --job-results "backend=$CI_BACKEND_RESULT,frontend=$CI_FRONTEND_RESULT,e2e=$CI_E2E_RESULT,security=$CI_SECURITY_RESULT" \
             --ci-worktree-clean
+      # Executed traceability across both layers (pytest + Playwright): a
+      # HIGH/CRITICAL requirement must have at least one linked test that ran
+      # and none that failed, so a requirement tested only in the UI is
+      # enforced here (the backend job sees pytest results only).
+      - name: Requirement traceability across API and UI results
+        if: ${{ always() }}
+        run: |
+          python qa-engine/traceability.py \
+            --junit-xml "$RUNNER_TEMP/ci-evidence/backend/pytest-report.xml" \
+            --playwright-json "$RUNNER_TEMP/ci-evidence/e2e/playwright-report.json" \
+            --require-executed --block-risk HIGH,CRITICAL \
+            --output-markdown "$RUNNER_TEMP/traceability/traceability.md" \
+            --output-json "$RUNNER_TEMP/traceability/traceability.json" || TRACE_EXIT=$?
+          cat "$RUNNER_TEMP/traceability/traceability.md" >> "$GITHUB_STEP_SUMMARY" || true
+          exit ${TRACE_EXIT:-0}
+      - name: Upload traceability report
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: requirement-traceability
+          path: ${{ runner.temp }}/traceability/
+          if-no-files-found: warn
+          retention-days: 30
       # Fast-lane accuracy: full-suite failures the fast lane did not select.
       # Informational; the full suite remains the gate.
       - uses: actions/download-artifact@v8

@@ -152,6 +152,7 @@ def test_schema_table_registration(db_engine):
 # 2. Foreign Key Integrity Constraints
 # ---------------------------------------------------------------------------
 
+@pytest.mark.requirement("REQ-DATA-001")
 def test_foreign_key_flight_rejects_nonexistent_airport(db_session):
     """Inserting a Flight with invalid airport foreign key must raise IntegrityError."""
     invalid_flight = Flight(
@@ -173,6 +174,7 @@ def test_foreign_key_flight_rejects_nonexistent_airport(db_session):
     db_session.rollback()
 
 
+@pytest.mark.requirement("REQ-DATA-001")
 def test_foreign_key_booking_rejects_nonexistent_flight(db_session):
     """Inserting a Booking referencing a non-existent flight must raise IntegrityError."""
     invalid_booking = Booking(
@@ -192,6 +194,7 @@ def test_foreign_key_booking_rejects_nonexistent_flight(db_session):
     db_session.rollback()
 
 
+@pytest.mark.requirement("REQ-DATA-001")
 def test_foreign_key_payment_rejects_nonexistent_booking(db_session):
     """Inserting a Payment referencing a non-existent booking must raise IntegrityError."""
     invalid_payment = Payment(
@@ -212,6 +215,7 @@ def test_foreign_key_payment_rejects_nonexistent_booking(db_session):
 # 3. Uniqueness Constraints
 # ---------------------------------------------------------------------------
 
+@pytest.mark.requirement("REQ-DATA-001")
 def test_booking_reference_uniqueness_constraint(db_session, seed_flight_graph):
     """Booking reference must be globally unique; duplicate must raise IntegrityError."""
     b1 = Booking(
@@ -245,6 +249,7 @@ def test_booking_reference_uniqueness_constraint(db_session, seed_flight_graph):
 # 4. Transactional Rollback Isolation
 # ---------------------------------------------------------------------------
 
+@pytest.mark.requirement("REQ-DATA-001")
 def test_transactional_rollback_preserves_atomic_state(db_session, seed_flight_graph):
     """A multi-step operation that fails halfway must rollback cleanly without orphaned state."""
     flight_id = seed_flight_graph.id
@@ -289,6 +294,7 @@ def test_transactional_rollback_preserves_atomic_state(db_session, seed_flight_g
 # 5. Atomic Seat Inventory Mutation & Business Rules
 # ---------------------------------------------------------------------------
 
+@pytest.mark.requirement("REQ-BOOK-001")
 def test_atomic_seat_inventory_deduction_and_restoration(db_session, seed_flight_graph):
     """Verifies atomic seat reservation and cancellation inventory restoration."""
     flight = seed_flight_graph

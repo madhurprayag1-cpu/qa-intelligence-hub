@@ -1,3 +1,7 @@
+import pytest
+
+
+@pytest.mark.requirement("REQ-SEARCH-001")
 def test_flight_search_contract(client):
     response = client.get("/search/flights?origin=ATH&destination=SKG")
     assert response.status_code == 200
@@ -23,12 +27,14 @@ def test_flight_search_contract(client):
     assert first_flight["destination"] == "SKG"
 
 
+@pytest.mark.requirement("REQ-SEARCH-001")
 def test_flight_search_no_results(client):
     response = client.get("/search/flights?origin=BOM&destination=SKG")
     assert response.status_code == 200
     assert response.json() == []
 
 
+@pytest.mark.requirement("REQ-SEARCH-001")
 def test_flight_search_validation_errors(client):
     # Missing required query params
     resp_missing = client.get("/search/flights")
@@ -48,6 +54,7 @@ def test_list_all_flights(client):
 
 
 
+@pytest.mark.requirement("REQ-SEARCH-001")
 def test_flight_search_is_scoped_to_requested_calendar_day(client):
     response = client.get("/search/flights?origin=ATH&destination=SKG&travel_date=2026-10-15")
     assert response.status_code == 200

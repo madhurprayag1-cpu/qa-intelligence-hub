@@ -24,6 +24,7 @@ def _create_booking(client) -> dict:
     return resp.json()
 
 
+@pytest.mark.requirement("REQ-PAY-001")
 def test_payment_cash_success(client):
     booking = _create_booking(client)
 
@@ -66,6 +67,7 @@ def test_payment_cash_success(client):
         "WALLET",
     ],
 )
+@pytest.mark.requirement("REQ-PAY-001")
 def test_payment_direct_methods_success(client, method):
     booking = _create_booking(client)
 
@@ -92,6 +94,7 @@ def test_payment_direct_methods_success(client, method):
     assert booking_resp.json()["status"] == "PAID"
 
 
+@pytest.mark.requirement("REQ-PAY-001")
 def test_payment_3ds_success(client):
     booking = _create_booking(client)
 
@@ -119,6 +122,7 @@ def test_payment_3ds_success(client):
     assert booking_resp.json()["status"] == "PAID"
 
 
+@pytest.mark.requirement("REQ-PAY-001")
 def test_payment_3ds_failed(client):
     booking = _create_booking(client)
 
@@ -148,6 +152,7 @@ def test_payment_3ds_failed(client):
     assert booking_resp.json()["status"] == "CONFIRMED"
 
 
+@pytest.mark.requirement("REQ-PAY-001")
 def test_payment_3ds_timeout(client):
     booking = _create_booking(client)
 
@@ -176,6 +181,7 @@ def test_payment_3ds_timeout(client):
     assert booking_resp.json()["status"] == "CONFIRMED"
 
 
+@pytest.mark.requirement("REQ-PAY-001")
 def test_payment_3ds_cancelled(client):
     booking = _create_booking(client)
 
@@ -204,6 +210,7 @@ def test_payment_3ds_cancelled(client):
     assert booking_resp.json()["status"] == "CONFIRMED"
 
 
+@pytest.mark.requirement("REQ-PAY-001")
 def test_payment_duplicate_conflict(client):
     booking = _create_booking(client)
 
@@ -244,6 +251,7 @@ def test_payment_booking_not_found(client):
     assert response.json()["detail"] == "Booking not found"
 
 
+@pytest.mark.requirement("REQ-PAY-001")
 def test_payment_invalid_method(client):
     booking = _create_booking(client)
 

@@ -104,3 +104,58 @@ def test_run_cli_with_junit_xml(tmp_path):
 
     exit_code = run_cli(args)
     assert exit_code == 0
+
+
+def _trace_report(tmp_path, gaps, errors=()):
+    import json
+    path = tmp_path / "traceability.json"
+    path.write_text(json.dumps({"gaps": gaps, "errors": list(errors)}), encoding="utf-8")
+    return str(path)
+
+
+@pytest.mark.parametrize("policy", sorted(PRESET_POLICIES))
+def test_every_policy_blocks_untested_high_risk_requirements(tmp_path, policy):
+    """No preset may release with a high-risk requirement that has no executed test."""
+    report = _trace_report(tmp_path, [{"id": "REQ-PAY-001", "risk": "HIGH", "status": "NO TESTS"}])
+    out = tmp_path / "gate.md"
+    code = run_cli(["--policy", policy, "--total", "10", "--passed", "10", "--failed", "0",
+                    "--traceability-json", report, "--output-markdown", str(out)])
+    assert code == 1
+    text = out.read_text(encoding="utf-8")
+    assert "REQ-PAY-001 (HIGH): NO TESTS" in text
+    assert "Untested High-Risk Requirements" in text and "❌ Gap" in text
+
+
+def test_traceability_report_without_gaps_passes(tmp_path):
+    out = tmp_path / "gate.md"
+    assert run_cli(["--total", "10", "--passed", "10", "--failed", "0",
+                    "--traceability-json", _trace_report(tmp_path, []), "--output-markdown", str(out)]) == 0
+    assert "✅ Traced" in out.read_text(encoding="utf-8")
+
+
+def test_traceability_errors_block(tmp_path):
+    report = _trace_report(tmp_path, [], ["tests/a.py::test_b references unknown requirement REQ-X-1"])
+    assert run_cli(["--total", "10", "--passed", "10", "--failed", "0", "--traceability-json", report]) == 1
+
+
+def test_missing_traceability_report_fails_closed(tmp_path):
+    assert run_cli(["--total", "10", "--passed", "10", "--failed", "0",
+                    "--traceability-json", str(tmp_path / "missing.json")]) == 1
+
+
+def test_traceability_not_evaluated_without_report():
+    result = evaluate_policy_gate(QualityGateInput(total_tests=1, passed_tests=1),
+                                  PRESET_POLICIES["PRODUCTION_STRICT"])
+    assert result.passed and result.signals["untested_high_risk_requirements"] is None
+    assert "Not evaluated" in generate_pr_markdown_report(result)
+
+
+def test_failed_traceability_report_is_never_approved(tmp_path):
+    import json
+    path = tmp_path / "t.json"
+    path.write_text(json.dumps({"passed": False, "gaps": [], "errors": [],
+                                "blocking": ["COVERAGE_MATRIX.md is stale"]}), encoding="utf-8")
+    out = tmp_path / "gate.md"
+    assert run_cli(["--total", "10", "--passed", "10", "--failed", "0",
+                    "--traceability-json", str(path), "--output-markdown", str(out)]) == 1
+    assert "COVERAGE_MATRIX.md is stale" in out.read_text(encoding="utf-8")

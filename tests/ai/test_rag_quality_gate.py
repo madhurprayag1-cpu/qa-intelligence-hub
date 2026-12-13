@@ -42,6 +42,7 @@ client = TestClient(app)
 
 
 # --- 1. RAG Evaluation Metrics Unit Tests ---
+@pytest.mark.requirement("REQ-RAG-001")
 def test_groundedness_evaluation():
     """Verify groundedness detects supported claims vs unsupported hallucinations."""
     context = (
@@ -64,6 +65,7 @@ def test_groundedness_evaluation():
     assert "Hallucination" in eval_hallucinated.reason
 
 
+@pytest.mark.requirement("REQ-RAG-001")
 def test_context_relevance_evaluation():
     """Verify context relevance checks question term representation in retrieved text."""
     query = "What is the refund policy for cancelled flights?"
@@ -85,6 +87,7 @@ def test_context_relevance_evaluation():
     assert "Low relevance" in eval_irrel.reason
 
 
+@pytest.mark.requirement("REQ-RAG-001")
 def test_citation_accuracy_evaluation():
     """Verify citation accuracy verifies references against retrieved evidence."""
     mock_chunks = [
@@ -222,6 +225,7 @@ def test_quality_gate_passes_when_all_rag_signals_exceed_thresholds():
     assert res.signals["rag_truthful_refusal_score"] == 1.00
 
 
+@pytest.mark.requirement("REQ-RAG-001")
 def test_quality_gate_blocks_on_each_rag_signal_violation():
     """Verify each RAG signal independently fails the quality gate when below threshold."""
     policy = PRESET_POLICIES["PRODUCTION_STRICT"]

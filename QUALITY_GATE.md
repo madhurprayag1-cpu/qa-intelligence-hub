@@ -90,6 +90,7 @@ An area is not silently exempt because it is absent from a particular change. Ma
 - Record environment prerequisites and use project-supported commands. A missing local tool or unavailable external service is a blocker for that check, not a pass; use documented hermetic alternatives where available.
 - For flaky tests, investigate and classify the cause. Do not simply increase timeouts, remove assertions, or retry until green without evidence and an explicit, justified policy.
 - Flaky tests are detected and quarantined only as defined in `EXECUTION_POLICY.md` ("Quarantine"); the gate CLI takes `--quarantine .qa/quarantine.json` and names every flaky test in its report.
+- Requirement traceability: the gate CLI takes `--traceability-json` (from `qa-engine/traceability.py --output-json`) and blocks when a HIGH/CRITICAL requirement in `requirements/registry.json` has no linked test, or (with `--require-executed`) none of its linked tests ran or one failed. Every preset sets `max_untested_high_risk_requirements = 0`; without a report the signal is shown as not evaluated. See `COVERAGE_MATRIX.md`.
 
 ## 7. Security gate
 
