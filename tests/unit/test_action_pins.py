@@ -34,6 +34,8 @@ def test_pinned_or_irrelevant_lines_pass(line):
         (f"      - uses: actions/checkout@{SHA} # latest", "version comment"),
         ("      - uses: actions/checkout", "missing @"),
         ("      - uses: docker://alpine:3.20", "sha256 digest"),
+        ('      - "uses": actions/checkout@v7', "full 40-character commit SHA"),
+        ("      - 'uses': actions/checkout@v7", "full 40-character commit SHA"),
     ],
 )
 def test_unpinned_lines_fail_with_reason(line, reason):
