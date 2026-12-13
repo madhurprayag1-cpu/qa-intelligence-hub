@@ -10,10 +10,10 @@ deployed app itself with read-only GET requests.
 | Trigger | Target | Profile |
 |---|---|---|
 | `deployment_status` = `success`, environment `Production` | production domain (`vars.SMOKE_PRODUCTION_URL`, default `https://qa-intelligence-hub-flax.vercel.app`) | `production` |
-| `deployment_status` = `success`, any other environment | the deployment's `environment_url` | `preview` |
+| `deployment_status` for a Preview deployment | skipped (job shows as skipped) | - |
 | Every 6 hours (`23 */6 * * *` UTC) | production domain | `production` |
 | PRs that change the workflow, `.qa/deploy-smoke.json` or `qa-engine/deploy_smoke.py` | production domain | `production` |
-| Manual (`workflow_dispatch`) | `url` input, or the production domain | `profile` input |
+| Manual (`workflow_dispatch`) | `url` input, or the production domain | `profile` input (`preview` only works for an unprotected URL) |
 
 It never triggers a deployment and is not a required PR check.
 
@@ -31,7 +31,8 @@ Checks live in `.qa/deploy-smoke.json`, one profile per environment. The
 | `openapi-contract` | `/openapi.json` | Routes missing from the deployed API |
 
 Each check can also set `max_latency_ms`. Budgets include Vercel cold starts.
-The `preview` profile is a smaller set without production-only assertions.
+The `preview` profile is a smaller set without production-only assertions,
+for manual runs against an unprotected preview URL.
 
 Retries: network errors and 502/503/504 are retried (3 attempts, linear
 back-off) to absorb cold starts. Other statuses fail at once.
@@ -52,23 +53,23 @@ Exit codes of `qa-engine/deploy_smoke.py`: 0 pass, 1 a check failed,
 - The base URL must be `https` and its host must fully match one of
   `allowed_host_patterns`: this project's production domain, per-deployment
   URLs and branch aliases (team scope `qa-intelligence-hub`), not any
-  `*.vercel.app`. A forged event URL cannot point the job, or the bypass
-  secret, at another host.
-- Preview runs require the deployment to be created by `vercel[bot]`.
+  `*.vercel.app`. A forged URL cannot point the job at another host.
+- The production target is a fixed domain, never a URL from the event payload.
 - Asset checks require a JS/CSS content type, so a missing bundle that falls
-  through to the SPA `index.html` rewrite fails.
+  through to the SPA `index.html` rewrite fails. A body shorter than its
+  `Content-Length` fails, so a truncated bundle is not reported healthy.
 - Redirects are not followed.
 - Event values reach the shell only through environment variables.
 
-## Protected preview deployments
+## Why previews are not smoke-tested
 
 The Vercel project has Deployment Protection on every deployment URL except
-its domains, so preview URLs answer 401 to anonymous requests. To smoke-test
-previews, create a Protection Bypass for Automation secret in Vercel and store
-it as the repository secret `VERCEL_AUTOMATION_BYPASS_SECRET`. The job sends it
-as the `x-vercel-protection-bypass` header and never prints it. Without the
-secret, the `Smoke deployed app` job is skipped (shown as skipped, never
-as green) and the run summary says **SKIPPED**.
+its domains, so preview URLs answer 401 to anonymous requests. Vercel's
+Protection Bypass for Automation token is project-wide, and a preview runs
+unmerged PR code that could capture it from the request header and then
+open every protected deployment. So the workflow never sends a bypass token,
+and preview deployment events skip the job. Previews are covered by PR CI
+(backend, frontend, e2e).
 
 ## Run locally
 

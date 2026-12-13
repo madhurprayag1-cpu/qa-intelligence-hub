@@ -7,6 +7,7 @@ name: Post-Deploy Smoke
 # Every check is a read-only GET. This workflow never triggers a deployment.
 on:
   # Vercel's GitHub integration posts a deployment status when a deploy ends.
+  # Only successful Production deployments are checked (see the job's `if`).
   deployment_status:
   # Synthetic monitoring of production between deploys.
   schedule:
@@ -20,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       url:
-        description: "Base URL to check (https, host must match allowed_host_patterns). Empty = production URL."
+        description: "Base URL to check (https, host must match allowed_host_patterns). Empty = production URL. Preview URLs are protected and answer 401."
         required: false
         default: ""
       profile:
@@ -38,61 +39,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  target:
-    name: Resolve smoke target
-    # Only finished, successful deployments; every other trigger always runs.
-    if: github.event_name != 'deployment_status' || github.event.deployment_status.state == 'success'
+  smoke:
+    name: Smoke deployed app
+    # Preview deployments are skipped: they sit behind Vercel Deployment
+    # Protection, and the bypass token is project-wide, so it must never be
+    # sent to a preview that runs unmerged PR code. PR CI covers previews.
+    if: >-
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state == 'success' &&
+       github.event.deployment.environment == 'Production')
     runs-on: ubuntu-latest
-    timeout-minutes: 2
-    outputs:
-      url: ${{ steps.target.outputs.url }}
-      profile: ${{ steps.target.outputs.profile }}
-      environment: ${{ steps.target.outputs.environment }}
-      revision: ${{ steps.target.outputs.revision }}
-      run: ${{ steps.access.outputs.run }}
+    timeout-minutes: 10
     env:
-      # The stable production domain. Vercel Deployment Protection covers the
-      # per-deployment URLs but not this domain, so production is checked here.
+      # The stable production domain. It is not covered by Deployment
+      # Protection, and it is a fixed value, never a URL from the event payload.
       PRODUCTION_URL: ${{ vars.SMOKE_PRODUCTION_URL || 'https://qa-intelligence-hub-flax.vercel.app' }}
       EVENT_NAME: ${{ github.event_name }}
-      DEPLOY_ENVIRONMENT: ${{ github.event.deployment.environment }}
-      DEPLOY_URL: ${{ github.event.deployment_status.environment_url }}
       DEPLOY_SHA: ${{ github.event.deployment.sha }}
-      DEPLOY_CREATOR: ${{ github.event.deployment.creator.login }}
       INPUT_URL: ${{ inputs.url }}
       INPUT_PROFILE: ${{ inputs.profile }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
       - name: Resolve target
         id: target
         run: |
           set -euo pipefail
-          revision="${DEPLOY_SHA:-$GITHUB_SHA}"
           if [ "$EVENT_NAME" = "deployment_status" ]; then
-            environment="$DEPLOY_ENVIRONMENT"
-            case "$environment" in
-              Production*|production*)
-                profile=production; url="$PRODUCTION_URL" ;;
-              *)
-                profile=preview; url="$DEPLOY_URL"
-                # Only Vercel's own deployments may receive the bypass secret.
-                if [ "$DEPLOY_CREATOR" != "vercel[bot]" ]; then
-                  echo "::error::Preview deployment created by '$DEPLOY_CREATOR', not vercel[bot]; refusing to smoke-test it."
-                  exit 1
-                fi ;;
-            esac
+            # Production deployment: Vercel assigns the production domain
+            # before it reports success, so the domain serves this revision.
+            environment="production"; profile=production; url="$PRODUCTION_URL"
+            revision="$DEPLOY_SHA"
           elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            environment="manual"
-            profile="${INPUT_PROFILE:-production}"
+            environment="manual"; profile="${INPUT_PROFILE:-production}"
             url="${INPUT_URL:-$PRODUCTION_URL}"
-            # A manual run has no deployment SHA; the deployed revision is unknown.
+            # A manual or scheduled run has no deployment SHA.
             revision="unknown"
           else
             environment="production"; profile=production; url="$PRODUCTION_URL"
             revision="unknown"
-          fi
-          if [ -z "$url" ]; then
-            echo "::error::No deployment URL in the event payload; cannot smoke-test."
-            exit 1
           fi
           {
             echo "url=$url"
@@ -102,51 +90,12 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Target: $url (profile $profile, environment $environment, revision $revision)"
 
-      - name: Check preview access
-        id: access
-        env:
-          HAS_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET != '' }}
-          PROFILE: ${{ steps.target.outputs.profile }}
-        run: |
-          # Preview URLs sit behind Vercel Deployment Protection. Without the
-          # automation bypass secret they answer 401, which would be a false
-          # failure, so the run is reported as skipped (never as a pass).
-          if [ "$PROFILE" = "preview" ] && [ "$HAS_BYPASS" != "true" ]; then
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            {
-              echo "## ⏭️ Post-deploy smoke: SKIPPED"
-              echo ""
-              echo "Preview deployments are protected and the repository secret"
-              echo "\`VERCEL_AUTOMATION_BYPASS_SECRET\` is not set. No result is recorded"
-              echo "for this deployment. See docs/POST_DEPLOY_SMOKE.md."
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::notice::Preview smoke skipped: VERCEL_AUTOMATION_BYPASS_SECRET not configured."
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  smoke:
-    name: Smoke deployed app
-    needs: target
-    # A protected preview without the bypass secret shows as a skipped job,
-    # never as a green one.
-    if: needs.target.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-
       - name: Run smoke checks
         env:
-          BASE_URL: ${{ needs.target.outputs.url }}
-          PROFILE: ${{ needs.target.outputs.profile }}
-          SMOKE_ENVIRONMENT: ${{ needs.target.outputs.environment }}
-          SMOKE_REVISION: ${{ needs.target.outputs.revision }}
-          # Only used for protected preview URLs; never printed.
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ needs.target.outputs.profile == 'preview' && secrets.VERCEL_AUTOMATION_BYPASS_SECRET || '' }}
+          BASE_URL: ${{ steps.target.outputs.url }}
+          PROFILE: ${{ steps.target.outputs.profile }}
+          SMOKE_ENVIRONMENT: ${{ steps.target.outputs.environment }}
+          SMOKE_REVISION: ${{ steps.target.outputs.revision }}
         run: |
           mkdir -p smoke
           python qa-engine/deploy_smoke.py \

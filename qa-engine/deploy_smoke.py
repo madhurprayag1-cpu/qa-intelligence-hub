@@ -19,16 +19,17 @@ Safety:
 - Only GET requests, so it never changes deployed state.
 - The base URL must be https and its host must fully match one of the
   config's ``allowed_host_patterns``: this project's own Vercel hosts, not
-  any ``*.vercel.app`` (blocks SSRF, and stops a forged deployment status
-  from sending the bypass secret to someone else's deployment).
+  any ``*.vercel.app`` (blocks SSRF via a forged URL).
 - Redirects are not followed; a 3xx is reported as the status.
-- ``VERCEL_AUTOMATION_BYPASS_SECRET``, when set, is sent as the
-  ``x-vercel-protection-bypass`` header for protected preview deployments.
-  It is never written to output.
+- No credentials or protection-bypass tokens are sent: a project-wide
+  bypass token must never reach a preview that runs unmerged code.
+- A body shorter than its ``Content-Length`` fails the request, so a
+  truncated bundle is not reported healthy.
 """
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import re
@@ -44,8 +45,6 @@ from urllib.parse import urljoin, urlsplit
 
 DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / ".qa" / "deploy-smoke.json"
 SUPPORTED_SCHEMA = 1
-BYPASS_ENV = "VERCEL_AUTOMATION_BYPASS_SECRET"
-BYPASS_HEADER = "x-vercel-protection-bypass"
 USER_AGENT = "qa-intelligence-hub-deploy-smoke/1"
 MAX_BODY_BYTES = 5_000_000
 MAX_ASSETS = 5
@@ -97,11 +96,10 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def make_fetcher(timeout_s: float, bypass_secret: Optional[str]) -> Fetcher:
+def make_fetcher(timeout_s: float) -> Fetcher:
     opener = urllib.request.build_opener(_NoRedirect())
-    headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
-    if bypass_secret:
-        headers[BYPASS_HEADER] = bypass_secret
+    # identity encoding keeps Content-Length comparable with the bytes read.
+    headers = {"User-Agent": USER_AGENT, "Accept": "*/*", "Accept-Encoding": "identity"}
 
     def fetch(url: str) -> HttpResult:
         request = urllib.request.Request(url, headers=headers, method="GET")
@@ -115,15 +113,27 @@ def make_fetcher(timeout_s: float, bypass_secret: Optional[str]) -> Fetcher:
             body = exc.read(MAX_BODY_BYTES) if exc.fp else b""
             status = exc.code
             raw_headers = exc.headers
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
             # Network failure: reported as status 0 so it can be retried and
             # then fails the check; the reason is kept, never swallowed.
             reason = getattr(exc, "reason", exc)
             return HttpResult(0, {}, b"", _elapsed_ms(started), f"{type(exc).__name__}: {reason}")
         lowered = {k.lower(): v for k, v in (raw_headers.items() if raw_headers else [])}
-        return HttpResult(status, lowered, body, _elapsed_ms(started))
+        return HttpResult(status, lowered, body, _elapsed_ms(started), _incomplete_body(lowered, body))
 
     return fetch
+
+
+def _incomplete_body(headers: Dict[str, str], body: bytes) -> Optional[str]:
+    """Error text when fewer bytes arrived than Content-Length announced."""
+    declared = headers.get("content-length", "")
+    if not declared.isdigit() or headers.get("content-encoding", "identity") != "identity":
+        return None
+    if int(declared) > MAX_BODY_BYTES:
+        return f"body of {declared} bytes exceeds the {MAX_BODY_BYTES}-byte limit"
+    if len(body) < int(declared):
+        return f"incomplete body: received {len(body)} of {declared} bytes"
+    return None
 
 
 def _elapsed_ms(started: float) -> float:
@@ -344,7 +354,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"deploy-smoke: {exc}", file=sys.stderr)
         return 2
 
-    fetch = make_fetcher(args.timeout, os.environ.get(BYPASS_ENV) or None)
+    fetch = make_fetcher(args.timeout)
     results = run_checks(base_url, profile["checks"], fetch, max(1, args.attempts), args.retry_delay)
     report = build_report(base_url, args.profile, results)
     markdown = render_markdown(report)

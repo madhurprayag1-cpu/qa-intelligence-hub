@@ -315,20 +315,32 @@ def test_cli_writes_evidence_and_exit_code(tmp_path, monkeypatch):
     assert "PASS" in out_md.read_text()
 
 
-def test_bypass_secret_is_sent_but_never_reported(tmp_path, monkeypatch):
-    seen = {}
+def test_no_bypass_token_is_ever_sent(local_server):
+    # A project-wide protection-bypass token must never reach preview code.
+    assert not hasattr(deploy_smoke, "BYPASS_ENV")
+    headers = json.loads(make_fetcher(5)(f"{local_server}/echo-headers").body)
+    assert not any("bypass" in name.lower() for name in headers)
+    assert headers.get("Accept-Encoding") == "identity"
 
-    def fake_make_fetcher(timeout, secret):
-        seen["secret"] = secret
-        return FakeSite(_healthy_site())
 
-    monkeypatch.setenv(deploy_smoke.BYPASS_ENV, "s3cr3t-value")
-    monkeypatch.setattr(deploy_smoke, "make_fetcher", fake_make_fetcher)
-    out_json = tmp_path / "smoke.json"
-    deploy_smoke.main(["--base-url", BASE, "--profile", "production", "--retry-delay", "0",
-                       "--output-json", str(out_json)])
-    assert seen["secret"] == "s3cr3t-value"
-    assert "s3cr3t-value" not in out_json.read_text()
+@pytest.mark.parametrize("headers, body, expected", [
+    ({"content-length": "10"}, b"0123456789", None),
+    ({}, b"x", None),
+    ({"content-length": "10", "content-encoding": "br"}, b"x", None),
+    ({"content-length": "10"}, b"01234", "incomplete body: received 5 of 10 bytes"),
+    ({"content-length": str(deploy_smoke.MAX_BODY_BYTES + 1)}, b"x", "exceeds"),
+])
+def test_incomplete_body_detection(headers, body, expected):
+    result = deploy_smoke._incomplete_body(headers, body)
+    assert (result is None) if expected is None else (expected in result)
+
+
+def test_truncated_asset_fails_spa_shell():
+    responses = _healthy_site()
+    responses[f"{BASE}/assets/index-abc.js"] = HttpResult(
+        200, {"content-type": "text/javascript"}, b"x", 1.0, error="incomplete body: received 1 of 9 bytes")
+    assert _failures(_run(FakeSite(responses)))["spa-shell"] == [
+        "asset /assets/index-abc.js returned incomplete body: received 1 of 9 bytes"]
 
 
 # --- real HTTP fetcher (local server) -----------------------------------------------
@@ -340,8 +352,17 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("Location", "https://elsewhere.example.com/")
             self.end_headers()
             return
-        if self.path == "/echo-bypass":
-            body = (self.headers.get(deploy_smoke.BYPASS_HEADER) or "").encode()
+        if self.path == "/truncated":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript")
+            self.send_header("Content-Length", "100")
+            self.end_headers()
+            self.wfile.write(b"partial")
+            self.wfile.flush()
+            self.close_connection = True
+            return
+        if self.path == "/echo-headers":
+            body = json.dumps(dict(self.headers.items())).encode()
             self.send_response(200)
         elif self.path == "/missing":
             body = b'{"detail":"nope"}'
@@ -369,30 +390,31 @@ def local_server():
 
 
 def test_fetcher_reads_status_headers_and_body(local_server):
-    result = make_fetcher(5, None)(f"{local_server}/ok")
+    result = make_fetcher(5)(f"{local_server}/ok")
     assert result.status == 200 and result.error is None
     assert result.headers["x-request-id"] == "req_local"
     assert json.loads(result.body) == {"ok": True}
 
 
 def test_fetcher_returns_error_statuses_without_raising(local_server):
-    result = make_fetcher(5, None)(f"{local_server}/missing")
+    result = make_fetcher(5)(f"{local_server}/missing")
     assert result.status == 404 and result.body == b'{"detail":"nope"}'
 
 
 def test_fetcher_does_not_follow_redirects(local_server):
-    result = make_fetcher(5, None)(f"{local_server}/redirect")
+    result = make_fetcher(5)(f"{local_server}/redirect")
     assert result.status == 302
     assert result.headers["location"] == "https://elsewhere.example.com/"
 
 
-def test_fetcher_sends_bypass_header(local_server):
-    assert make_fetcher(5, "tok")(f"{local_server}/echo-bypass").body == b"tok"
+def test_fetcher_flags_truncated_response(local_server):
+    result = make_fetcher(5)(f"{local_server}/truncated")
+    assert result.error and ("incomplete" in result.error.lower() or "IncompleteRead" in result.error)
 
 
 def test_fetcher_reports_connection_errors(local_server):
     port = int(local_server.rsplit(":", 1)[1])
-    result = make_fetcher(1, None)(f"http://127.0.0.1:{port + 1 if port < 65535 else port - 1}/x")
+    result = make_fetcher(1)(f"http://127.0.0.1:{port + 1 if port < 65535 else port - 1}/x")
     assert result.status == 0 and result.error
 
 
