@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       url:
-        description: "Base URL to check (https, host must match allowed_host_suffixes). Empty = production URL."
+        description: "Base URL to check (https, host must match allowed_host_patterns). Empty = production URL."
         required: false
         default: ""
       profile:
@@ -58,6 +58,7 @@ jobs:
       DEPLOY_ENVIRONMENT: ${{ github.event.deployment.environment }}
       DEPLOY_URL: ${{ github.event.deployment_status.environment_url }}
       DEPLOY_SHA: ${{ github.event.deployment.sha }}
+      DEPLOY_CREATOR: ${{ github.event.deployment.creator.login }}
       INPUT_URL: ${{ inputs.url }}
       INPUT_PROFILE: ${{ inputs.profile }}
     steps:
@@ -72,7 +73,12 @@ jobs:
               Production*|production*)
                 profile=production; url="$PRODUCTION_URL" ;;
               *)
-                profile=preview; url="$DEPLOY_URL" ;;
+                profile=preview; url="$DEPLOY_URL"
+                # Only Vercel's own deployments may receive the bypass secret.
+                if [ "$DEPLOY_CREATOR" != "vercel[bot]" ]; then
+                  echo "::error::Preview deployment created by '$DEPLOY_CREATOR', not vercel[bot]; refusing to smoke-test it."
+                  exit 1
+                fi ;;
             esac
           elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             environment="manual"

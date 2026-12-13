@@ -19,7 +19,7 @@ from deploy_smoke import (
     validate_base_url,
 )
 
-BASE = "https://qa-hub-test.vercel.app"
+BASE = "https://qa-intelligence-abc123xyz-qa-intelligence-hub.vercel.app"
 HTML = (b'<!doctype html><html><head><title>QA Intelligence Hub</title>'
         b'<script type="module" crossorigin src="/assets/index-abc.js"></script>'
         b'<link rel="stylesheet" crossorigin href="/assets/index-def.css"></head>'
@@ -78,7 +78,7 @@ def _failures(results):
 def test_repository_config_profiles_load():
     for profile in ("production", "preview"):
         loaded = load_profile(DEFAULT_CONFIG, profile)
-        assert loaded["checks"] and loaded["allowed_host_suffixes"]
+        assert loaded["checks"] and loaded["allowed_host_patterns"]
 
 
 def test_production_profile_requires_read_only_demo():
@@ -88,15 +88,17 @@ def test_production_profile_requires_read_only_demo():
 
 @pytest.mark.parametrize("config, message", [
     ({"schema_version": 2, "profiles": {}}, "schema_version"),
-    ({"schema_version": 1, "allowed_host_suffixes": [".vercel.app"], "profiles": {}}, "unknown profile"),
-    ({"schema_version": 1, "allowed_host_suffixes": [".vercel.app"], "profiles": {"p": {"checks": []}}},
+    ({"schema_version": 1, "allowed_host_patterns": ["x\\.vercel\\.app"], "profiles": {}}, "unknown profile"),
+    ({"schema_version": 1, "allowed_host_patterns": ["x\\.vercel\\.app"], "profiles": {"p": {"checks": []}}},
      "no checks"),
-    ({"schema_version": 1, "allowed_host_suffixes": [".vercel.app"],
+    ({"schema_version": 1, "allowed_host_patterns": ["x\\.vercel\\.app"],
       "profiles": {"p": {"checks": [{"name": "a", "path": "/", "typo": 1}]}}}, "unknown keys"),
-    ({"schema_version": 1, "allowed_host_suffixes": [".vercel.app"],
+    ({"schema_version": 1, "allowed_host_patterns": ["x\\.vercel\\.app"],
       "profiles": {"p": {"checks": [{"name": "a", "path": "health"}]}}}, "path starting with /"),
     ({"schema_version": 1, "profiles": {"p": {"checks": [{"name": "a", "path": "/"}]}}},
-     "allowed_host_suffixes"),
+     "allowed_host_patterns"),
+    ({"schema_version": 1, "allowed_host_patterns": ["("],
+      "profiles": {"p": {"checks": [{"name": "a", "path": "/"}]}}}, "invalid allowed_host_patterns"),
 ])
 def test_invalid_config_is_rejected(tmp_path, config, message):
     path = tmp_path / "smoke.json"
@@ -107,23 +109,33 @@ def test_invalid_config_is_rejected(tmp_path, config, message):
 
 # --- URL safety (SSRF guard) -------------------------------------------------
 
-def test_valid_vercel_url_is_normalised():
-    assert validate_base_url("https://app-git-x.vercel.app/some/path", [".vercel.app"]) == \
-        "https://app-git-x.vercel.app"
+PATTERNS = load_profile(DEFAULT_CONFIG, "production")["allowed_host_patterns"]
 
 
 @pytest.mark.parametrize("url", [
-    "http://app.vercel.app",                      # not https
-    "https://evil.example.com",                   # host not allowed
-    "https://vercel.app.evil.com",                # suffix trick
-    "https://vercel.app",                         # bare suffix, not a deployment
-    "https://user:pw@app.vercel.app",             # credentials
-    "https://app.vercel.app/?next=http://x",      # query
-    "https://169.254.169.254",                    # metadata IP
+    "https://qa-intelligence-hub-flax.vercel.app",
+    "https://qa-intelligence-1x2uefdcq-qa-intelligence-hub.vercel.app",
+    "https://qa-intelligence-hub-git-claude-proje-0cfae5-qa-intelligence-hub.vercel.app",
+])
+def test_project_hosts_are_allowed(url):
+    assert validate_base_url(url + "/some/path", PATTERNS) == url
+
+
+@pytest.mark.parametrize("url", [
+    "http://qa-intelligence-hub-flax.vercel.app",                 # not https
+    "https://evil.example.com",                                   # foreign host
+    "https://attacker.vercel.app",                                # other *.vercel.app deployment
+    "https://qa-intelligence-1x2uefdcq-other-team.vercel.app",    # other team scope
+    "https://qa-intelligence-hub-flax.vercel.app.evil.com",       # suffix trick
+    "https://xqa-intelligence-hub-flax.vercel.app",               # prefix trick (full match)
+    "https://qa-intelligence-hub-flax.vercel.app:8443",           # port
+    "https://user:pw@qa-intelligence-hub-flax.vercel.app",        # credentials
+    "https://qa-intelligence-hub-flax.vercel.app/?next=http://x", # query
+    "https://169.254.169.254",                                    # metadata IP
 ])
 def test_disallowed_urls_are_rejected(url):
     with pytest.raises(SmokeConfigError):
-        validate_base_url(url, [".vercel.app"])
+        validate_base_url(url, PATTERNS)
 
 
 # --- checks -------------------------------------------------------------------
@@ -153,6 +165,31 @@ def test_html_without_bundle_fails():
     responses[f"{BASE}/"] = HttpResult(200, {"content-type": "text/html"},
                                        b'<title>QA Intelligence Hub</title><div id="root"></div>', 1.0)
     assert "references no" in _failures(_run(FakeSite(responses)))["spa-shell"][0]
+
+
+def test_asset_served_as_spa_fallback_html_fails():
+    # A missing bundle can fall through to the /(.*) -> /index.html rewrite.
+    responses = _healthy_site()
+    responses[f"{BASE}/assets/index-abc.js"] = HttpResult(200, {"content-type": "text/html; charset=utf-8"},
+                                                          HTML, 1.0)
+    failures = _failures(_run(FakeSite(responses)))["spa-shell"]
+    assert len(failures) == 1 and "served as 'text/html; charset=utf-8'" in failures[0]
+
+
+def test_css_asset_with_wrong_content_type_fails():
+    responses = _healthy_site()
+    responses[f"{BASE}/assets/index-def.css"] = HttpResult(200, {}, b"x", 1.0)
+    assert "no content-type" in _failures(_run(FakeSite(responses)))["spa-shell"][0]
+
+
+@pytest.mark.parametrize("path, check", [
+    ("/health", "api-health"), ("/airports", "db-backed-airports"), ("/openapi.json", "openapi-contract"),
+])
+def test_json_null_body_fails_asserted_checks(path, check):
+    responses = _healthy_site()
+    headers = SECURITY_HEADERS if path == "/health" else {}
+    responses[f"{BASE}{path}"] = HttpResult(200, {"content-type": "application/json", **headers}, b"null", 1.0)
+    assert "JSON body is null" in _failures(_run(FakeSite(responses)))[check]
 
 
 def test_unhealthy_and_writable_production_fails():
@@ -260,7 +297,7 @@ def test_missing_revision_is_reported_unknown(monkeypatch):
 
 def test_cli_rejects_disallowed_url_with_exit_2(capsys):
     assert deploy_smoke.main(["--base-url", "https://evil.example.com", "--profile", "production"]) == 2
-    assert "not in allowed_host_suffixes" in capsys.readouterr().err
+    assert "does not match allowed_host_patterns" in capsys.readouterr().err
 
 
 def test_cli_rejects_unknown_profile_with_exit_2():

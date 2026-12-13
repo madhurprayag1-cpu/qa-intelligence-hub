@@ -17,8 +17,10 @@ profile or a URL that is not allowed).
 
 Safety:
 - Only GET requests, so it never changes deployed state.
-- The base URL must be https and its host must end with one of the config's
-  ``allowed_host_suffixes`` (blocks SSRF via a forged event URL).
+- The base URL must be https and its host must fully match one of the
+  config's ``allowed_host_patterns``: this project's own Vercel hosts, not
+  any ``*.vercel.app`` (blocks SSRF, and stops a forged deployment status
+  from sending the bypass secret to someone else's deployment).
 - Redirects are not followed; a 3xx is reported as the status.
 - ``VERCEL_AUTOMATION_BYPASS_SECRET``, when set, is sent as the
   ``x-vercel-protection-bypass`` header for protected preview deployments.
@@ -47,6 +49,10 @@ BYPASS_HEADER = "x-vercel-protection-bypass"
 USER_AGENT = "qa-intelligence-hub-deploy-smoke/1"
 MAX_BODY_BYTES = 5_000_000
 MAX_ASSETS = 5
+ASSET_CONTENT_TYPES = {
+    "js": ("application/javascript", "text/javascript"),
+    "css": ("text/css",),
+}
 # Built Vite entry points referenced by index.html, e.g. /assets/index-abc123.js
 ASSET_PATTERN = re.compile(r'(?:src|href)="(/assets/[A-Za-z0-9._-]+\.(?:js|css))"')
 KNOWN_CHECK_KEYS = {
@@ -143,22 +149,26 @@ def load_profile(config_path: Path, profile: str) -> Dict[str, Any]:
             raise SmokeConfigError(f"check {check.get('name')!r} has unknown keys {sorted(unknown)}")
         if not check.get("name") or not str(check.get("path", "")).startswith("/"):
             raise SmokeConfigError(f"check {check!r} needs a name and a path starting with /")
-    suffixes = config.get("allowed_host_suffixes") or []
-    if not suffixes:
-        raise SmokeConfigError("config needs allowed_host_suffixes")
-    return {"checks": checks, "allowed_host_suffixes": suffixes}
+    patterns = config.get("allowed_host_patterns") or []
+    if not patterns:
+        raise SmokeConfigError("config needs allowed_host_patterns")
+    for pattern in patterns:
+        try:
+            re.compile(pattern)
+        except re.error as exc:
+            raise SmokeConfigError(f"invalid allowed_host_patterns entry {pattern!r}: {exc}") from exc
+    return {"checks": checks, "allowed_host_patterns": patterns}
 
 
-def validate_base_url(base_url: str, allowed_suffixes: List[str]) -> str:
+def validate_base_url(base_url: str, allowed_patterns: List[str]) -> str:
     parts = urlsplit(base_url.strip())
     host = (parts.hostname or "").lower()
     if parts.scheme != "https":
         raise SmokeConfigError(f"base URL must use https, got {parts.scheme or 'none'!r}")
     if parts.username or parts.password or parts.query or parts.fragment:
         raise SmokeConfigError("base URL must not carry credentials, a query or a fragment")
-    if not any(host.endswith(suffix.lower()) and host != suffix.lstrip(".").lower()
-               for suffix in allowed_suffixes):
-        raise SmokeConfigError(f"host {host!r} is not in allowed_host_suffixes {allowed_suffixes}")
+    if parts.port is not None or not any(re.fullmatch(p, host) for p in allowed_patterns):
+        raise SmokeConfigError(f"host {host!r} does not match allowed_host_patterns")
     return f"https://{parts.netloc}"
 
 
@@ -175,10 +185,14 @@ def _fetch_with_retry(fetch: Fetcher, url: str, attempts: int, delay_s: float,
 
 def _parse_json(body: bytes, failures: List[str]) -> Any:
     try:
-        return json.loads(body.decode("utf-8"))
+        data = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         failures.append(f"body is not valid JSON ({exc.__class__.__name__})")
         return None
+    if data is None:
+        # A literal `null` must not skip the configured assertions.
+        failures.append("JSON body is null")
+    return data
 
 
 def _check_json(check: Dict[str, Any], body: bytes, failures: List[str]) -> None:
@@ -250,6 +264,14 @@ def _check_assets(base_url: str, html: bytes, fetch: Fetcher, attempts: int, del
         result, _ = _fetch_with_retry(fetch, urljoin(base_url, asset), attempts, delay_s, sleep)
         if result.error or result.status != 200 or not result.body:
             failures.append(f"asset {asset} returned {result.error or result.status}")
+            continue
+        # A missing bundle can fall through to the SPA rewrite and come back
+        # as 200 text/html, so the content type must match the asset kind.
+        content_type = result.headers.get("content-type", "")
+        expected = ASSET_CONTENT_TYPES[asset.rsplit(".", 1)[-1]]
+        if not any(content_type.startswith(t) for t in expected):
+            failures.append(f"asset {asset} served as {content_type or 'no content-type'!r}, "
+                            f"expected one of {list(expected)}")
     return failures
 
 
@@ -317,7 +339,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     try:
         profile = load_profile(args.config, args.profile)
-        base_url = validate_base_url(args.base_url, profile["allowed_host_suffixes"])
+        base_url = validate_base_url(args.base_url, profile["allowed_host_patterns"])
     except SmokeConfigError as exc:
         print(f"deploy-smoke: {exc}", file=sys.stderr)
         return 2

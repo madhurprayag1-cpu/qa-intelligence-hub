@@ -1,7 +1,11 @@
 {
   "schema_version": 1,
-  "description": "Post-deploy synthetic smoke checks run by qa-engine/deploy_smoke.py against a deployed URL. Read-only: every check is a GET, so it is safe against production. Latencies are milliseconds and include Vercel cold starts; tune per profile (AGENTS.md section 24).",
-  "allowed_host_suffixes": [".vercel.app"],
+  "description": "Post-deploy synthetic smoke checks run by qa-engine/deploy_smoke.py against a deployed URL. Read-only: every check is a GET, so it is safe against production. Latencies are milliseconds and include Vercel cold starts; tune per profile (AGENTS.md section 24). allowed_host_patterns are full-match regexes for this project's own Vercel hosts: production domain, per-deployment URLs and branch aliases under the qa-intelligence-hub team scope.",
+  "allowed_host_patterns": [
+    "qa-intelligence-hub-flax\\.vercel\\.app",
+    "qa-intelligence-[a-z0-9]{9}-qa-intelligence-hub\\.vercel\\.app",
+    "qa-intelligence-hub-git-[a-z0-9-]+-qa-intelligence-hub\\.vercel\\.app"
+  ],
   "profiles": {
     "production": {
       "checks": [

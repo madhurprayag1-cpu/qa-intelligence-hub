@@ -49,8 +49,14 @@ Exit codes of `qa-engine/deploy_smoke.py`: 0 pass, 1 a check failed,
 ## Safety
 
 - GET only, so it is safe against production.
-- The base URL must be `https` with a host ending in `allowed_host_suffixes`
-  (`.vercel.app`), so a forged event URL cannot point the job elsewhere.
+- The base URL must be `https` and its host must fully match one of
+  `allowed_host_patterns`: this project's production domain, per-deployment
+  URLs and branch aliases (team scope `qa-intelligence-hub`), not any
+  `*.vercel.app`. A forged event URL cannot point the job, or the bypass
+  secret, at another host.
+- Preview runs require the deployment to be created by `vercel[bot]`.
+- Asset checks require a JS/CSS content type, so a missing bundle that falls
+  through to the SPA `index.html` rewrite fails.
 - Redirects are not followed.
 - Event values reach the shell only through environment variables.
 
