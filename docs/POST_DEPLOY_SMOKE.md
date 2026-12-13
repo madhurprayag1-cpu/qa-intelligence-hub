@@ -1,0 +1,86 @@
+# Post-deploy smoke checks
+
+PR CI tests a local build. It cannot tell whether the app Vercel actually
+serves is healthy (bad rewrite, missing bundle, unreachable database, stale or
+broken production). `.github/workflows/post-deploy-smoke.yml` checks the
+deployed app itself with read-only GET requests.
+
+## When it runs
+
+| Trigger | Target | Profile |
+|---|---|---|
+| `deployment_status` = `success`, environment `Production` | production domain (`vars.SMOKE_PRODUCTION_URL`, default `https://qa-intelligence-hub-flax.vercel.app`) | `production` |
+| `deployment_status` for a Preview deployment | skipped (job shows as skipped) | - |
+| Every 6 hours (`23 */6 * * *` UTC) | production domain | `production` |
+| PRs that change the workflow, `.qa/deploy-smoke.json` or `qa-engine/deploy_smoke.py` | production domain | `production` |
+| Manual (`workflow_dispatch`) | `url` input, or the production domain | `profile` input (`preview` only works for an unprotected URL) |
+
+It never triggers a deployment and is not a required PR check.
+
+## What it checks
+
+Checks live in `.qa/deploy-smoke.json`, one profile per environment. The
+`production` profile:
+
+| Check | Path | Catches |
+|---|---|---|
+| `api-health` | `/health` | API down; wrong environment; production not read-only (`public_demo_read_only` must be `true`); missing `x-request-id`, `nosniff`, `X-Frame-Options: DENY` |
+| `spa-shell` | `/` | Broken frontend build: page must render the root element, and every `/assets/*.js`/`*.css` bundle it references must return 200 |
+| `spa-deep-link` | `/smoke-check/deep-link` | Broken SPA rewrite (deep links 404) |
+| `db-backed-airports` | `/airports` | Database unreachable or unseeded; API rewrite serving HTML instead of JSON |
+| `openapi-contract` | `/openapi.json` | Routes missing from the deployed API |
+
+Each check can also set `max_latency_ms`. Budgets include Vercel cold starts.
+The `preview` profile is a smaller set without production-only assertions,
+for manual runs against an unprotected preview URL.
+
+Retries: network errors and 502/503/504 are retried (3 attempts, linear
+back-off) to absorb cold starts. Other statuses fail at once.
+
+## Evidence
+
+The job summary shows a verdict table. The `post-deploy-smoke-evidence`
+artifact holds `deploy-smoke.json` with the target, profile, environment,
+revision (`deployment.sha`; `unknown` for scheduled and manual runs, because
+`/health` does not report the deployed commit) and per-check results.
+
+Exit codes of `qa-engine/deploy_smoke.py`: 0 pass, 1 a check failed,
+2 bad input (config, profile, or a URL that is not allowed).
+
+## Safety
+
+- GET only, so it is safe against production.
+- The base URL must be `https` and its host must fully match one of
+  `allowed_host_patterns`: this project's production domain, per-deployment
+  URLs and branch aliases (team scope `qa-intelligence-hub`), not any
+  `*.vercel.app`. A forged URL cannot point the job at another host.
+- The production target is a fixed domain, never a URL from the event payload.
+- Asset checks require a JS/CSS content type, so a missing bundle that falls
+  through to the SPA `index.html` rewrite fails. A body shorter than its
+  `Content-Length` fails, so a truncated bundle is not reported healthy.
+- Redirects are not followed.
+- Event values reach the shell only through environment variables.
+
+## Why previews are not smoke-tested
+
+The Vercel project has Deployment Protection on every deployment URL except
+its domains, so preview URLs answer 401 to anonymous requests. Vercel's
+Protection Bypass for Automation token is project-wide, and a preview runs
+unmerged PR code that could capture it from the request header and then
+open every protected deployment. So the workflow never sends a bypass token,
+and preview deployment events skip the job. Previews are covered by PR CI
+(backend, frontend, e2e).
+
+## Run locally
+
+```bash
+python qa-engine/deploy_smoke.py --base-url https://qa-intelligence-hub-flax.vercel.app \
+  --profile production --output-json smoke.json --output-markdown smoke.md
+python -m pytest tests/unit/test_deploy_smoke.py -q
+```
+
+## Known limits
+
+- The production check cannot prove which commit the domain serves: `/health`
+  has no commit field. Adding one is part of the readiness-probe work.
+- Read-only by design: it does not exercise booking or payment journeys.

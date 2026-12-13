@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "description": "Post-deploy synthetic smoke checks run by qa-engine/deploy_smoke.py against a deployed URL. Read-only: every check is a GET, so it is safe against production. Latencies are milliseconds and include Vercel cold starts; tune per profile (AGENTS.md section 24). allowed_host_patterns are full-match regexes for this project's own Vercel hosts: production domain, per-deployment URLs and branch aliases under the qa-intelligence-hub team scope.",
+  "allowed_host_patterns": [
+    "qa-intelligence-hub-flax\\.vercel\\.app",
+    "qa-intelligence-[a-z0-9]{9}-qa-intelligence-hub\\.vercel\\.app",
+    "qa-intelligence-hub-git-[a-z0-9-]+-qa-intelligence-hub\\.vercel\\.app"
+  ],
+  "profiles": {
+    "production": {
+      "checks": [
+        {
+          "name": "api-health",
+          "path": "/health",
+          "expect_status": 200,
+          "content_type": "application/json",
+          "json_equals": {
+            "status": "healthy",
+            "service": "qa-intelligence-hub-api",
+            "environment": "production",
+            "public_demo_read_only": true
+          },
+          "headers_present": ["x-request-id"],
+          "headers_equal": {"x-content-type-options": "nosniff", "x-frame-options": "DENY"},
+          "max_latency_ms": 5000
+        },
+        {
+          "name": "spa-shell",
+          "path": "/",
+          "expect_status": 200,
+          "content_type": "text/html",
+          "body_contains": ["<div id=\"root\"></div>", "<title>QA Intelligence Hub"],
+          "check_assets": true,
+          "max_latency_ms": 5000
+        },
+        {
+          "name": "spa-deep-link",
+          "path": "/smoke-check/deep-link",
+          "expect_status": 200,
+          "content_type": "text/html",
+          "body_contains": ["<div id=\"root\"></div>"],
+          "max_latency_ms": 5000
+        },
+        {
+          "name": "db-backed-airports",
+          "path": "/airports",
+          "expect_status": 200,
+          "content_type": "application/json",
+          "json_list_min_items": 1,
+          "json_item_keys": ["code", "name", "city", "country"],
+          "max_latency_ms": 8000
+        },
+        {
+          "name": "openapi-contract",
+          "path": "/openapi.json",
+          "expect_status": 200,
+          "content_type": "application/json",
+          "json_has_paths": ["/health", "/airports", "/search/flights"],
+          "max_latency_ms": 8000
+        }
+      ]
+    },
+    "preview": {
+      "checks": [
+        {
+          "name": "api-health",
+          "path": "/health",
+          "expect_status": 200,
+          "content_type": "application/json",
+          "json_equals": {"status": "healthy", "service": "qa-intelligence-hub-api"},
+          "headers_present": ["x-request-id"],
+          "headers_equal": {"x-content-type-options": "nosniff"},
+          "max_latency_ms": 8000
+        },
+        {
+          "name": "spa-shell",
+          "path": "/",
+          "expect_status": 200,
+          "content_type": "text/html",
+          "body_contains": ["<div id=\"root\"></div>"],
+          "check_assets": true,
+          "max_latency_ms": 8000
+        },
+        {
+          "name": "db-backed-airports",
+          "path": "/airports",
+          "expect_status": 200,
+          "content_type": "application/json",
+          "json_list_min_items": 1,
+          "json_item_keys": ["code"],
+          "max_latency_ms": 10000
+        }
+      ]
+    }
+  }
+}

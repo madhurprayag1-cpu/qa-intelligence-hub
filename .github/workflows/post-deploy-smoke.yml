@@ -1,0 +1,122 @@
+name: Post-Deploy Smoke
+
+# Synthetic smoke checks against the DEPLOYED app (qa-engine/deploy_smoke.py,
+# checks in .qa/deploy-smoke.json). PR CI tests a local build; this checks that
+# what Vercel actually serves is healthy: API health, SPA shell and bundles,
+# SPA deep links, a database-backed endpoint and the OpenAPI contract.
+# Every check is a read-only GET. This workflow never triggers a deployment.
+on:
+  # Vercel's GitHub integration posts a deployment status when a deploy ends.
+  # Only successful Production deployments are checked (see the job's `if`).
+  deployment_status:
+  # Synthetic monitoring of production between deploys.
+  schedule:
+    - cron: "23 */6 * * *" # every 6 hours at :23 UTC
+  # Validate changes to the smoke checks against live production.
+  pull_request:
+    paths:
+      - ".github/workflows/post-deploy-smoke.yml"
+      - ".qa/deploy-smoke.json"
+      - "qa-engine/deploy_smoke.py"
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Base URL to check (https, host must match allowed_host_patterns). Empty = production URL. Preview URLs are protected and answer 401."
+        required: false
+        default: ""
+      profile:
+        description: "Profile in .qa/deploy-smoke.json"
+        required: false
+        default: "production"
+        type: choice
+        options: [production, preview]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: post-deploy-smoke-${{ github.event.deployment.id || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Smoke deployed app
+    # Preview deployments are skipped: they sit behind Vercel Deployment
+    # Protection, and the bypass token is project-wide, so it must never be
+    # sent to a preview that runs unmerged PR code. PR CI covers previews.
+    if: >-
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state == 'success' &&
+       github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # The stable production domain. It is not covered by Deployment
+      # Protection, and it is a fixed value, never a URL from the event payload.
+      PRODUCTION_URL: ${{ vars.SMOKE_PRODUCTION_URL || 'https://qa-intelligence-hub-flax.vercel.app' }}
+      EVENT_NAME: ${{ github.event_name }}
+      DEPLOY_SHA: ${{ github.event.deployment.sha }}
+      INPUT_URL: ${{ inputs.url }}
+      INPUT_PROFILE: ${{ inputs.profile }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Resolve target
+        id: target
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "deployment_status" ]; then
+            # Production deployment: Vercel assigns the production domain
+            # before it reports success, so the domain serves this revision.
+            environment="production"; profile=production; url="$PRODUCTION_URL"
+            revision="$DEPLOY_SHA"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            environment="manual"; profile="${INPUT_PROFILE:-production}"
+            url="${INPUT_URL:-$PRODUCTION_URL}"
+            # A manual or scheduled run has no deployment SHA.
+            revision="unknown"
+          else
+            environment="production"; profile=production; url="$PRODUCTION_URL"
+            revision="unknown"
+          fi
+          {
+            echo "url=$url"
+            echo "profile=$profile"
+            echo "environment=$environment"
+            echo "revision=$revision"
+          } >> "$GITHUB_OUTPUT"
+          echo "Target: $url (profile $profile, environment $environment, revision $revision)"
+
+      - name: Run smoke checks
+        env:
+          BASE_URL: ${{ steps.target.outputs.url }}
+          PROFILE: ${{ steps.target.outputs.profile }}
+          SMOKE_ENVIRONMENT: ${{ steps.target.outputs.environment }}
+          SMOKE_REVISION: ${{ steps.target.outputs.revision }}
+        run: |
+          mkdir -p smoke
+          python qa-engine/deploy_smoke.py \
+            --base-url "$BASE_URL" --profile "$PROFILE" \
+            --output-json smoke/deploy-smoke.json \
+            --output-markdown smoke/deploy-smoke.md
+
+      - name: Publish summary
+        if: always()
+        run: |
+          if [ -f smoke/deploy-smoke.md ]; then
+            cat smoke/deploy-smoke.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## ❌ Post-deploy smoke: no report produced (see job log)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: post-deploy-smoke-evidence
+          path: smoke/
+          if-no-files-found: warn
+          retention-days: 14
