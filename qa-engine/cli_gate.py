@@ -19,7 +19,7 @@ if str(_REPO_ROOT) not in sys.path:
 if str(_REPO_ROOT / "qa-engine") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "qa-engine"))
 
-from flaky_tests import load_quarantine
+from flaky_tests import flaky_on_revision, load_history, load_quarantine
 from quality_gate import (
     PRESET_POLICIES,
     QualityGateInput,
@@ -295,6 +295,19 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
         "Invalid or expired entries block the gate; a missing file fails closed.",
     )
     parser.add_argument(
+        "--flaky-history",
+        type=str,
+        default=None,
+        help="Flaky-test history (qa-engine/flaky_tests.py record). With --revision, tests that "
+        "flipped or retry-passed on that revision count as flaky, including pytest tests.",
+    )
+    parser.add_argument(
+        "--revision",
+        type=str,
+        default=None,
+        help="Revision whose runs in --flaky-history are checked for flaky tests",
+    )
+    parser.add_argument(
         "--output-markdown",
         type=str,
         default=None,
@@ -387,6 +400,14 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
         gate_input.rag_citation_accuracy_score = args.rag_citations
     if args.rag_refusal is not None:
         gate_input.rag_truthful_refusal_score = args.rag_refusal
+
+    if args.flaky_history:
+        if not args.revision:
+            parser.error("--flaky-history requires --revision")
+        history_ids = {s.test_id for s in flaky_on_revision(load_history(Path(args.flaky_history)), args.revision)}
+        new_ids = sorted(history_ids - set(gate_input.flaky_test_ids))
+        gate_input.flaky_test_ids = sorted(set(gate_input.flaky_test_ids) | history_ids)
+        gate_input.flaky_tests += len(new_ids)
 
     if args.quarantine:
         check = load_quarantine(Path(args.quarantine))

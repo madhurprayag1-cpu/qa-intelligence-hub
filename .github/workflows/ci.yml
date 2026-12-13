@@ -335,7 +335,11 @@ jobs:
         with:
           path: ${{ runner.temp }}/flaky-history
           key: flaky-history-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: flaky-history-
+          # This run's earlier attempts first, so a re-run always sees its own
+          # failed attempt even if another run saved a newer generic snapshot.
+          restore-keys: |
+            flaky-history-${{ github.run_id }}-
+            flaky-history-
       - name: Record run and report flaky tests
         if: ${{ always() }}
         env:

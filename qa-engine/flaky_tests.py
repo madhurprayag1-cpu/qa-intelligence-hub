@@ -266,6 +266,8 @@ def validate_quarantine(data: Dict[str, Any], today: Optional[date] = None) -> Q
                 entry_errors.append(f"{label}: expires before it was added")
             elif (expires - added).days > MAX_QUARANTINE_DAYS:
                 entry_errors.append(f"{label}: quarantine longer than {MAX_QUARANTINE_DAYS} days")
+        if added and added > today:
+            entry_errors.append(f"{label}: added date {added.isoformat()} is in the future")
         if expires and expires < today:
             entry_errors.append(f"{label}: expired on {expires.isoformat()}; fix the test or renew with a reason")
         errors.extend(entry_errors)

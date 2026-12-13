@@ -179,6 +179,7 @@ def test_valid_entry_is_active():
     ({"expires": "2027-06-01"}, "longer than 90 days"),
     ({"expires": "2026-11-01"}, "expires before it was added"),
     ({"added": "13/12/2026"}, "not an ISO date"),
+    ({"added": "2027-01-10", "expires": "2027-03-01"}, "is in the future"),
 ])
 def test_invalid_entries_are_rejected_and_not_active(bad, message):
     check = ft.validate_quarantine(registry(entry(**bad)), TODAY)
@@ -324,3 +325,23 @@ def test_cli_gate_missing_quarantine_file_fails_closed(tmp_path):
     code = run_cli(["--total", "1", "--passed", "1", "--failed", "0",
                     "--quarantine", str(tmp_path / "absent.json")])
     assert code == 1
+
+
+def test_cli_gate_counts_pytest_flake_from_history(tmp_path):
+    junit = tmp_path / "junit.xml"
+    junit.write_text("""<testsuite tests="1" failures="0" errors="0" skipped="0">
+      <testcase classname="tests.api.test_payments" name="test_pay"/></testsuite>""", encoding="utf-8")
+    test_id = "pytest::tests.api.test_payments::test_pay"
+    history = write_history(tmp_path, run_with({test_id: ft.FAIL}, attempt=1), run_with({test_id: ft.PASS}, attempt=2))
+    quarantine = tmp_path / "q.json"
+    quarantine.write_text(json.dumps(registry(entry(test_id=test_id))), encoding="utf-8")
+    common = ["--junit-xml", str(junit), "--flaky-history", str(history), "--revision", SHA_A]
+    # STRICT: the re-run flip counts even though the report alone is green.
+    assert run_cli(["--policy", "PRODUCTION_STRICT", *common]) == 1
+    # DEV: the same flake is quarantined, so it does not count.
+    assert run_cli(["--policy", "DEV_PR_FAST", "--quarantine", str(quarantine), *common]) == 0
+
+
+def test_cli_gate_flaky_history_requires_revision(tmp_path):
+    with pytest.raises(SystemExit):
+        run_cli(["--total", "1", "--passed", "1", "--flaky-history", str(tmp_path / "h.json")])
