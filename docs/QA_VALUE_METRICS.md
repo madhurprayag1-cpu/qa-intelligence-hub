@@ -24,10 +24,10 @@ The window is 30 days (`WINDOW_DAYS` in the workflow).
 | Flaky test rate | flaky tests / distinct tests in the flaky history | same |
 | Tests in quarantine | entries in `.qa/quarantine.json` | repository |
 | Main branch CI pass rate | successful / (successful + failed) CI runs on main; cancelled runs excluded | Actions API |
-| Failed tests triaged, failure clusters | sums over the 10 newest `failure-triage` artifacts | CI artifacts |
+| Failed tests triaged, failure clusters | sums over up to 50 `failure-triage` artifacts in the window | CI artifacts |
 | Triage items saved | 1 - clusters / failed tests; N/A when there were no failures | same |
 | Fast lane: minutes saved per PR run | median of (backend full-suite job - fast-lane job) duration over the 20 newest PR CI runs where both succeeded | Actions jobs API |
-| Fast lane miss rate | full-suite failures outside the fast-lane selection / all full-suite failures (`regression_lane.miss_report`), over up to 10 runs; N/A when the full suite had no failures | `regression-fast-lane` + `ci-evidence-backend` artifacts |
+| Fast lane miss rate | full-suite failures outside the fast-lane selection / all full-suite failures (`regression_lane.miss_report`), over up to 30 runs; N/A when the full suite had no failures | `regression-fast-lane` + `ci-evidence-backend` artifacts |
 | Requirements tracked / covered / high-risk gaps | from the traceability report; covered = status `COVERED` | `requirement-traceability` artifact (newest main CI run) |
 | API fuzz cases, new and known findings | Schemathesis summary | `api-fuzz` artifact (newest main run) |
 | Mutation score | `mutation_score` if the result has one, else killed / (killed + survived) | `mutation-testing-evidence` artifact; N/A until a mutation run exists |
