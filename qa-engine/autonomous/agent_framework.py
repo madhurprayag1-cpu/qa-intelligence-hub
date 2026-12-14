@@ -59,6 +59,14 @@ class _FactoryEvidence:
     published: bool = False
 
 
+def _display_path(path: Path) -> str:
+    """Repository-relative path when possible (evidence may live outside the repo in tests)."""
+    try:
+        return path.resolve().relative_to(_REPO_ROOT.resolve()).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
 def _factory_evidence(context: Optional[Dict[str, Any]]) -> _FactoryEvidence | None:
     evidence = (context or {}).get("_factory_evidence")
     return evidence if isinstance(evidence, _FactoryEvidence) else None
@@ -645,7 +653,8 @@ class EvidenceAgent(BaseAutonomousAgent):
             )
 
         try:
-            summary = EvidenceEngine().save_run_summary(
+            engine = EvidenceEngine()
+            summary = engine.save_run_summary(
                 list(handoff.records), run_id=handoff.run_id, execution_complete=True,
                 tested_revision=handoff.revision,
             )
@@ -669,7 +678,7 @@ class EvidenceAgent(BaseAutonomousAgent):
                 "passed_tests": summary.passed_tests, "pass_rate": summary.pass_rate,
             }],
             evidence=[{
-                "type": "evidence_summary", "path": f".qa/evidence/{summary.run_id}.json",
+                "type": "evidence_summary", "path": _display_path(engine.evidence_dir / f"{summary.run_id}.json"),
             }],
             duration_ms=(time.perf_counter() - start) * 1000.0,
         )

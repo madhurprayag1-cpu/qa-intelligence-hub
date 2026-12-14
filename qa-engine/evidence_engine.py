@@ -18,8 +18,12 @@ Adheres strictly to MASTER PROMPT Section 13, AGENTS.md Sections 2, 5, 6, 22:
     - failure_reason
     - defect_id
     - commit_sha
-- Exports run telemetry to .qa/evidence/
+- Exports local run telemetry to .qa/local-evidence/ (untracked, git-ignored)
 - Integrates seamlessly with Test Explorer and Release Quality Gate
+
+Single evidence pipeline: only CI writes the committed .qa/evidence/ folder
+(qa-engine/ci_evidence_snapshot.py via .github/workflows/publish-test-evidence.yml).
+Local orchestrator and factory runs never overwrite it.
 """
 
 import json
@@ -34,7 +38,10 @@ from typing import Any, Dict, List, Optional
 import xml.etree.ElementTree as ET
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-_EVIDENCE_DIR = _REPO_ROOT / ".qa" / "evidence"
+# Committed CI evidence. Written only by CI (ci_evidence_snapshot.py), never by local runs.
+COMMITTED_EVIDENCE_DIR = _REPO_ROOT / ".qa" / "evidence"
+# Local orchestrator/factory runs write here; the folder is git-ignored.
+_EVIDENCE_DIR = _REPO_ROOT / ".qa" / "local-evidence"
 
 
 @dataclass
@@ -308,6 +315,11 @@ class EvidenceEngine:
             execution_complete=execution_complete,
         )
 
+        if self.evidence_dir.resolve() == COMMITTED_EVIDENCE_DIR.resolve():
+            raise ValueError(
+                f"{COMMITTED_EVIDENCE_DIR.relative_to(_REPO_ROOT).as_posix()} is written only by CI "
+                "(qa-engine/ci_evidence_snapshot.py); local runs write to .qa/local-evidence"
+            )
         self.evidence_dir.mkdir(parents=True, exist_ok=True)
         run_file = self.evidence_dir / f"{rid}.json"
         with open(run_file, "w", encoding="utf-8") as f:

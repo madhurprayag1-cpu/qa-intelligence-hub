@@ -1,6 +1,6 @@
 {
   "domain": "telecom",
-  "total_count": 26,
+  "total_count": 34,
   "capabilities": [
     {
       "id": "CAP-TC-TEST_TELECOM_SUBSCRIBER_PERS",
@@ -17,6 +17,134 @@
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_multidomain_persistence.py::test_telecom_subscriber_persistence_sim_swap_and_cdr_history",
       "current_status": "VERIFIED"
+    },
+    {
+      "id": "CAP-TC-TEST_RESET_RETURNS_DOCUMENTE",
+      "domain": "telecom",
+      "feature": "Reset Returns Documented Body",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Reset Returns Documented Body in TELECOM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Reset Returns Documented Body without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_route_coverage_telecom.py::test_reset_returns_documented_body",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-TC-TEST_RESET_CLEARS_PROVISIONE",
+      "domain": "telecom",
+      "feature": "Reset Clears Provisioned Subscribers",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Reset Clears Provisioned Subscribers in TELECOM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Reset Clears Provisioned Subscribers without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_route_coverage_telecom.py::test_reset_clears_provisioned_subscribers",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-TC-TEST_RESET_IS_IDEMPOTENT",
+      "domain": "telecom",
+      "feature": "Reset Is Idempotent",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Reset Is Idempotent in TELECOM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Reset Is Idempotent without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_route_coverage_telecom.py::test_reset_is_idempotent",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-TC-TEST_RESET_REJECTS_GET",
+      "domain": "telecom",
+      "feature": "Reset Rejects Get",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "NEGATIVE",
+      "description": "Verification of Reset Rejects Get in TELECOM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Reset Rejects Get without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_route_coverage_telecom.py::test_reset_rejects_get",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-TC-TEST_RESET_IS_DENIED_IN_PROD",
+      "domain": "telecom",
+      "feature": "Reset Is Denied In Production And Keeps The Store",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Reset Is Denied In Production And Keeps The Store in TELECOM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Reset Is Denied In Production And Keeps The Store without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_route_coverage_telecom.py::test_reset_is_denied_in_production_and_keeps_the_store",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-TC-TEST_STATUS_CHANGE_FOR_UNKNO",
+      "domain": "telecom",
+      "feature": "Status Change For Unknown Subscriber Is 404",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Status Change For Unknown Subscriber Is 404 in TELECOM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Status Change For Unknown Subscriber Is 404 without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_route_coverage_telecom.py::test_status_change_for_unknown_subscriber_is_404",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-TC-TEST_STATUS_CHANGE_WITH_UNKN",
+      "domain": "telecom",
+      "feature": "Status Change With Unknown Target State Is 422",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Status Change With Unknown Target State Is 422 in TELECOM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Status Change With Unknown Target State Is 422 without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_route_coverage_telecom.py::test_status_change_with_unknown_target_state_is_422",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-TC-TEST_SIM_SWAP_FOR_UNKNOWN_SU",
+      "domain": "telecom",
+      "feature": "Sim Swap For Unknown Subscriber Is 404",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Sim Swap For Unknown Subscriber Is 404 in TELECOM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Sim Swap For Unknown Subscriber Is 404 without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_route_coverage_telecom.py::test_sim_swap_for_unknown_subscriber_is_404",
+      "current_status": "UNVERIFIED"
     },
     {
       "id": "CAP-TC-TEST_SIM_CARD_AND_MSISDN_VAL",
@@ -239,7 +367,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/telecom_e2e.spec.ts:27:7 - TC-01: Domain selector switches to Telecom view",
+      "source_test": "tests/ui/telecom_e2e.spec.ts:27:3 - TC-01: Domain selector switches to Telecom view",
       "current_status": "VERIFIED"
     },
     {
@@ -255,7 +383,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/telecom_e2e.spec.ts:51:7 - TC-02: 5G tariff plan catalog loads from backend",
+      "source_test": "tests/ui/telecom_e2e.spec.ts:51:3 - TC-02: 5G tariff plan catalog loads from backend",
       "current_status": "VERIFIED"
     },
     {
@@ -271,7 +399,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/telecom_e2e.spec.ts:69:7 - TC-03: Selecting a tariff plan updates the active plan indicator",
+      "source_test": "tests/ui/telecom_e2e.spec.ts:69:3 - TC-03: Selecting a tariff plan updates the active plan indicator",
       "current_status": "VERIFIED"
     },
     {
@@ -287,7 +415,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/telecom_e2e.spec.ts:92:7 - TC-04: Subscriber provisioning creates an active subscriber",
+      "source_test": "tests/ui/telecom_e2e.spec.ts:92:3 - TC-04: Subscriber provisioning creates an active subscriber",
       "current_status": "VERIFIED"
     },
     {
@@ -303,7 +431,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/telecom_e2e.spec.ts:120:7 - TC-05: Provisioned subscriber shows balance in subscriber card",
+      "source_test": "tests/ui/telecom_e2e.spec.ts:120:3 - TC-05: Provisioned subscriber shows balance in subscriber card",
       "current_status": "VERIFIED"
     },
     {
@@ -319,7 +447,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/telecom_e2e.spec.ts:142:7 - TC-06: Subscription lifecycle FSM transitions ACTIVE to SUSPENDED",
+      "source_test": "tests/ui/telecom_e2e.spec.ts:142:3 - TC-06: Subscription lifecycle FSM transitions ACTIVE to SUSPENDED",
       "current_status": "VERIFIED"
     },
     {
@@ -335,7 +463,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/telecom_e2e.spec.ts:169:7 - TC-07: SIM swap successfully swaps ICCID and returns swap result",
+      "source_test": "tests/ui/telecom_e2e.spec.ts:167:3 - TC-07: SIM swap successfully swaps ICCID and returns swap result",
       "current_status": "VERIFIED"
     },
     {
@@ -351,7 +479,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/telecom_e2e.spec.ts:204:7 - TC-08: DATA CDR rating produces a rated fee and updates balance",
+      "source_test": "tests/ui/telecom_e2e.spec.ts:202:3 - TC-08: DATA CDR rating produces a rated fee and updates balance",
       "current_status": "VERIFIED"
     },
     {
@@ -367,7 +495,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/telecom_e2e.spec.ts:238:7 - TC-09: VOICE CDR rating produces rated fee with duration-based billing",
+      "source_test": "tests/ui/telecom_e2e.spec.ts:236:3 - TC-09: VOICE CDR rating produces rated fee with duration-based billing",
       "current_status": "VERIFIED"
     },
     {
@@ -383,7 +511,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/telecom_e2e.spec.ts:267:7 - TC-10: DEF-TC-001 CPNI unauthorized data leak exposes subscriber details",
+      "source_test": "tests/ui/telecom_e2e.spec.ts:265:3 - TC-10: DEF-TC-001 CPNI unauthorized data leak exposes subscriber details",
       "current_status": "VERIFIED"
     },
     {
@@ -399,7 +527,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/telecom_e2e.spec.ts:293:7 - TC-11: DEF-TC-002 twin-SIM concurrency flaw produces duplicate activation warning",
+      "source_test": "tests/ui/telecom_e2e.spec.ts:291:3 - TC-11: DEF-TC-002 twin-SIM concurrency flaw produces duplicate activation warning",
       "current_status": "VERIFIED"
     },
     {
@@ -415,7 +543,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/telecom_e2e.spec.ts:327:7 - TC-12: DEF-TC-003 CDR over-rating defect inflates billed amount",
+      "source_test": "tests/ui/telecom_e2e.spec.ts:325:3 - TC-12: DEF-TC-003 CDR over-rating defect inflates billed amount",
       "current_status": "VERIFIED"
     }
   ]

@@ -19,18 +19,44 @@ Adheres strictly to MASTER PROMPT Section 3, AGENTS.md Sections 1-4, 5, 11-15:
     - production_safe
     - evidence_requirement
     - source_test
-    - current_status
+    - current_status (computed from committed CI evidence, see below)
+
+current_status is never hard-coded. It comes from the committed CI snapshot in
+.qa/evidence (the only evidence pipeline):
+    VERIFIED   - the latest CI snapshot has a passing record for this test
+    FAILED     - the latest CI snapshot has a failing record for this test
+    SKIPPED    - the latest CI snapshot recorded this test as skipped
+    UNVERIFIED - the latest CI snapshot has no record for this test
+
+Usage::
+
+    python qa-engine/catalog_manager.py          # regenerate tests/catalog/*.json
+    python qa-engine/catalog_manager.py --check  # exit 1 if the committed catalog is out of date
+
+--check fails when the test inventory (pytest + Playwright collection) differs from
+the committed catalog, or when an entry claims a status the committed evidence does
+not support. An entry still marked UNVERIFIED after CI has since recorded it is
+allowed (it understates, never overstates), so evidence-only refresh PRs pass.
 """
 
+import argparse
 import json
 import re
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
+_DOMAINS = ("airline", "healthcare", "fintech", "ecommerce", "telecom", "platform")
+UNVERIFIED = "UNVERIFIED"
+_EVIDENCE_STATUS = {"PASS": "VERIFIED", "FAIL": "FAILED", "SKIPPED": "SKIPPED"}
+_STATUS_KEYS = ("by_status", "status_source")
+
+
+class CollectionError(RuntimeError):
+    """Raised when the test inventory cannot be collected completely."""
 
 
 @dataclass
@@ -147,7 +173,7 @@ def classify_pytest_test(nodeid: str) -> CapabilityItem:
         production_safe=production_safe,
         evidence_requirement=evidence_requirement,
         source_test=nodeid,
-        current_status="VERIFIED"
+        current_status=UNVERIFIED
     )
 
 
@@ -208,12 +234,16 @@ def classify_playwright_test(raw_line: str) -> Optional[CapabilityItem]:
         production_safe=True,
         evidence_requirement="Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
         source_test=f"tests/ui/{spec_part} - {scenario_part}",
-        current_status="VERIFIED"
+        current_status=UNVERIFIED
     )
 
 
-def collect_all_capabilities() -> List[CapabilityItem]:
-    """Collects all pytest and playwright tests and transforms them into CapabilityItems."""
+def collect_all_capabilities(strict: bool = False) -> List[CapabilityItem]:
+    """Collects all pytest and playwright tests and transforms them into CapabilityItems.
+
+    strict=True (used by --check) raises CollectionError instead of silently
+    returning a partial inventory when pytest or Playwright collection fails.
+    """
     import pytest
 
     class Collector:
@@ -224,7 +254,9 @@ def collect_all_capabilities() -> List[CapabilityItem]:
                 self.collected.append(item.nodeid)
 
     col = Collector()
-    pytest.main(["--collect-only", "-q"], plugins=[col])
+    exit_code = pytest.main(["--collect-only", "-p", "no:cacheprovider", "-p", "no:terminal"], plugins=[col])
+    if strict and (exit_code != 0 or not col.collected):
+        raise CollectionError(f"pytest collection failed (exit code {int(exit_code)})")
 
     items: List[CapabilityItem] = []
     seen_ids = set()
@@ -262,9 +294,167 @@ def collect_all_capabilities() -> List[CapabilityItem]:
                     seen_ids.add(pw_item.id)
                     items.append(pw_item)
     except Exception as e:
+        if strict:
+            raise CollectionError(f"Playwright collection failed: {e}") from e
         print(f"Warning: Failed to collect Playwright tests: {e}", file=sys.stderr)
 
+    if strict and not any(i.layer == "UI_E2E" for i in items):
+        raise CollectionError("Playwright collection returned no tests (run `npm ci` first)")
     return items
+
+
+def _pytest_key(module: str, name: str) -> str:
+    """Key shared by pytest node IDs and JUnit records: module.Class.test[params]."""
+    head, bracket, params = name.partition("[")
+    return f"{module}.{head.replace('::', '.')}{bracket}{params}"
+
+
+def capability_evidence_key(source_test: str) -> Tuple[str, ...]:
+    """Evidence lookup key for a catalog source_test."""
+    ui = re.match(r"^tests/ui/(?:.*/)?([^/:]+):(\d+):\d+ - (.*)$", source_test)
+    if ui:
+        return ("playwright", ui.group(1), ui.group(2), ui.group(3))
+    path, _, name = source_test.replace("\\", "/").partition("::")
+    module = path.removesuffix(".py").replace("/", ".")
+    return ("pytest", _pytest_key(module, name))
+
+
+def evidence_record_key(test_id: str) -> Optional[Tuple[str, ...]]:
+    """Evidence lookup key for a CI snapshot record (see ci_evidence_snapshot.py)."""
+    if test_id.startswith("pytest::"):
+        classname, _, name = test_id[len("pytest::"):].partition("::")
+        return ("pytest", _pytest_key(classname, name))
+    pw = re.match(r"^playwright::([^:]+):(\d+)::(.*)$", test_id)
+    if pw:
+        return ("playwright", pw.group(1), pw.group(2), pw.group(3))
+    return None
+
+
+def load_committed_evidence(repo_root: Path = _REPO_ROOT) -> Tuple[Dict[str, Any], Dict[Tuple[str, ...], str]]:
+    """Return (run metadata, {evidence key: record status}) from the committed CI snapshot."""
+    from ci_evidence_snapshot import load_previous_labels
+
+    manifest_path = repo_root / ".qa" / "evidence" / "latest_evidence.json"
+    if not manifest_path.is_file():
+        return {}, {}
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    records = load_previous_labels(manifest_path, repo_root)
+    index: Dict[Tuple[str, ...], str] = {}
+    for test_id, record in records.items():
+        key = evidence_record_key(test_id)
+        if key is not None:
+            index[key] = str(record.get("status", "")).upper()
+    meta = {"evidence_run_id": manifest.get("run_id"), "commit_sha": manifest.get("commit_sha")}
+    return meta, index
+
+
+def evidence_status(source_test: str, index: Dict[Tuple[str, ...], str]) -> str:
+    """VERIFIED / FAILED / SKIPPED from the committed CI evidence, else UNVERIFIED."""
+    key = capability_evidence_key(source_test)
+    raw = index.get(key)
+    if raw is None and key[0] == "playwright":
+        # Line numbers move when a spec is edited, and with nested describe blocks
+        # the catalog keeps the inner suite name where CI keeps the test title.
+        # Accept file + title, then file + line, only when exactly one CI record matches.
+        for same in ((lambda k: k[1] == key[1] and k[3] == key[3]), (lambda k: k[:3] == key[:3])):
+            matches = [v for k, v in index.items() if k[0] == "playwright" and same(k)]
+            if len(matches) == 1:
+                raw = matches[0]
+                break
+    return _EVIDENCE_STATUS.get(raw or "", UNVERIFIED)
+
+
+def apply_evidence_status(items: List[CapabilityItem], index: Dict[Tuple[str, ...], str]) -> None:
+    for item in items:
+        item.current_status = evidence_status(item.source_test, index)
+
+
+def build_catalogs(capabilities: List[CapabilityItem], evidence_meta: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """Return {file name: JSON document} for the per-domain files and master_catalog.json."""
+    by_domain: Dict[str, List[CapabilityItem]] = {d: [] for d in _DOMAINS}
+    for item in capabilities:
+        by_domain[item.domain if item.domain in by_domain else "platform"].append(item)
+
+    summary: Dict[str, Any] = {
+        "total_capabilities": len(capabilities),
+        "by_domain": {d: len(items) for d, items in by_domain.items()},
+        "by_layer": {},
+        "by_priority": {},
+        "by_status": {},
+        "status_source": {
+            **evidence_meta,
+            "rule": "current_status is computed from the committed CI snapshot in .qa/evidence; "
+                    "UNVERIFIED means that snapshot has no record of the test.",
+        },
+    }
+    for item in capabilities:
+        summary["by_layer"][item.layer] = summary["by_layer"].get(item.layer, 0) + 1
+        summary["by_priority"][item.priority] = summary["by_priority"].get(item.priority, 0) + 1
+        summary["by_status"][item.current_status] = summary["by_status"].get(item.current_status, 0) + 1
+
+    docs: Dict[str, Dict[str, Any]] = {
+        f"{name}.json": {"domain": name, "total_count": len(items), "capabilities": [asdict(i) for i in items]}
+        for name, items in by_domain.items()
+    }
+    docs["master_catalog.json"] = {
+        "version": "1.0.0",
+        "summary": summary,
+        "capabilities": [asdict(i) for i in capabilities],
+    }
+    return docs
+
+
+def _without_status(doc: Dict[str, Any]) -> Dict[str, Any]:
+    stripped = {k: v for k, v in doc.items() if k not in ("capabilities", "summary")}
+    if "summary" in doc:
+        stripped["summary"] = {k: v for k, v in doc["summary"].items() if k not in _STATUS_KEYS}
+    stripped["capabilities"] = [
+        {k: v for k, v in cap.items() if k != "current_status"} for cap in doc.get("capabilities", [])
+    ]
+    return stripped
+
+
+def check_catalogs(expected: Dict[str, Dict[str, Any]], catalog_dir: Path,
+                   index: Dict[Tuple[str, ...], str]) -> Tuple[List[str], List[str]]:
+    """Compare the committed catalog with a fresh build. Returns (problems, notes)."""
+    problems: List[str] = []
+    notes: List[str] = []
+    for name, doc in expected.items():
+        path = catalog_dir / name
+        if not path.is_file():
+            problems.append(f"{name}: missing")
+            continue
+        try:
+            committed = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            problems.append(f"{name}: not valid JSON ({exc})")
+            continue
+        if _without_status(committed) != _without_status(doc):
+            old_ids = [c.get("id") for c in committed.get("capabilities", [])]
+            new_ids = [c.get("id") for c in doc["capabilities"]]
+            added = sorted(set(new_ids) - set(old_ids))
+            removed = sorted(set(old_ids) - set(new_ids))
+            detail = f"{len(old_ids)} committed vs {len(new_ids)} collected"
+            if added:
+                detail += f"; not in catalog: {', '.join(added[:5])}{' ...' if len(added) > 5 else ''}"
+            if removed:
+                detail += f"; no longer collected: {', '.join(removed[:5])}{' ...' if len(removed) > 5 else ''}"
+            if not added and not removed:
+                detail += "; entries or summary differ"
+            problems.append(f"{name}: test inventory out of date ({detail})")
+        understated = 0
+        for cap in committed.get("capabilities", []):
+            claimed = cap.get("current_status")
+            actual = evidence_status(str(cap.get("source_test", "")), index)
+            if claimed == actual:
+                continue
+            if claimed == UNVERIFIED:
+                understated += 1
+            else:
+                problems.append(f"{name}: {cap.get('id')} claims {claimed} but committed CI evidence says {actual}")
+        if understated and name == "master_catalog.json":
+            notes.append(f"{understated} entries are UNVERIFIED but now have CI evidence; regenerate to refresh them")
+    return problems, notes
 
 
 def generate_and_save_catalogs(output_dir: Optional[Path] = None) -> Dict[str, Any]:
@@ -273,58 +463,56 @@ def generate_and_save_catalogs(output_dir: Optional[Path] = None) -> Dict[str, A
     out.mkdir(parents=True, exist_ok=True)
 
     capabilities = collect_all_capabilities()
-    by_domain: Dict[str, List[CapabilityItem]] = {
-        "airline": [],
-        "healthcare": [],
-        "fintech": [],
-        "ecommerce": [],
-        "telecom": [],
-        "platform": []
-    }
+    meta, index = load_committed_evidence()
+    apply_evidence_status(capabilities, index)
+    docs = build_catalogs(capabilities, meta)
+    for name, doc in docs.items():
+        with open(out / name, "w", encoding="utf-8") as f:
+            json.dump(doc, f, indent=2)
 
-    for item in capabilities:
-        d = item.domain if item.domain in by_domain else "platform"
-        by_domain[d].append(item)
-
-    summary = {
-        "total_capabilities": len(capabilities),
-        "by_domain": {d: len(items) for d, items in by_domain.items()},
-        "by_layer": {},
-        "by_priority": {}
-    }
-
-    for item in capabilities:
-        summary["by_layer"][item.layer] = summary["by_layer"].get(item.layer, 0) + 1
-        summary["by_priority"][item.priority] = summary["by_priority"].get(item.priority, 0) + 1
-
-    # Save per-domain files
-    for domain_name, domain_items in by_domain.items():
-        domain_file = out / f"{domain_name}.json"
-        data = {
-            "domain": domain_name,
-            "total_count": len(domain_items),
-            "capabilities": [asdict(i) for i in domain_items]
-        }
-        with open(domain_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-
-    # Save master catalog
-    master_file = out / "master_catalog.json"
-    master_data = {
-        "version": "1.0.0",
-        "summary": summary,
-        "capabilities": [asdict(i) for i in capabilities]
-    }
-    with open(master_file, "w", encoding="utf-8") as f:
-        json.dump(master_data, f, indent=2)
-
+    summary = docs["master_catalog.json"]["summary"]
     print(f"Master Capability Inventory generated successfully at {out}")
-    print(f"Total verified automated capabilities: {len(capabilities)}")
+    print(f"Total automated capabilities: {summary['total_capabilities']} (status: {summary['by_status']})")
     for d, count in summary["by_domain"].items():
         print(f"  - {d}: {count}")
 
-    return master_data
+    return docs["master_catalog.json"]
+
+
+def run_check(catalog_dir: Optional[Path] = None) -> int:
+    """Exit code 0 when the committed catalog matches the tests and the evidence, else 1."""
+    out = catalog_dir or (_REPO_ROOT / "tests" / "catalog")
+    try:
+        capabilities = collect_all_capabilities(strict=True)
+    except CollectionError as exc:
+        print(f"Catalog check FAILED: {exc}", file=sys.stderr)
+        return 1
+    meta, index = load_committed_evidence()
+    apply_evidence_status(capabilities, index)
+    problems, notes = check_catalogs(build_catalogs(capabilities, meta), out, index)
+    for note in notes:
+        print(f"Note: {note}")
+    if problems:
+        print("Catalog check FAILED: tests/catalog is out of date.", file=sys.stderr)
+        for problem in problems:
+            print(f"  - {problem}", file=sys.stderr)
+        print("Fix: run `python qa-engine/catalog_manager.py` (after `npm ci`) and commit tests/catalog.",
+              file=sys.stderr)
+        return 1
+    print(f"Catalog check passed: {len(capabilities)} capabilities match the collected tests and CI evidence.")
+    return 0
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Generate or check the master capability catalog.")
+    parser.add_argument("--check", action="store_true",
+                        help="do not write; exit 1 if tests/catalog is out of date")
+    args = parser.parse_args(argv)
+    if args.check:
+        return run_check()
+    generate_and_save_catalogs()
+    return 0
 
 
 if __name__ == "__main__":
-    generate_and_save_catalogs()
+    sys.exit(main())

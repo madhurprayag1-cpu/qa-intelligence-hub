@@ -1,6 +1,6 @@
 {
   "domain": "ecommerce",
-  "total_count": 27,
+  "total_count": 28,
   "capabilities": [
     {
       "id": "CAP-EC-TEST_ECOMMERCE_CHECKOUT_PERS",
@@ -17,6 +17,22 @@
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_multidomain_persistence.py::test_ecommerce_checkout_persistence_and_order_lifecycle",
       "current_status": "VERIFIED"
+    },
+    {
+      "id": "CAP-EC-TEST_ECOMMERCE_REFUND_FOR_UN",
+      "domain": "ecommerce",
+      "feature": "Ecommerce Refund For Unknown Order Returns 404 Without Side Effects",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Ecommerce Refund For Unknown Order Returns 404 Without Side Effects in ECOMMERCE domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Ecommerce Refund For Unknown Order Returns 404 Without Side Effects without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_multidomain_persistence.py::test_ecommerce_refund_for_unknown_order_returns_404_without_side_effects",
+      "current_status": "UNVERIFIED"
     },
     {
       "id": "CAP-EC-TEST_PRODUCT_VALIDATION_AND_",
@@ -271,7 +287,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/ecommerce_e2e.spec.ts:26:7 - EC-01: Domain selector switches to E-Commerce view",
+      "source_test": "tests/ui/ecommerce_e2e.spec.ts:26:3 - EC-01: Domain selector switches to E-Commerce view",
       "current_status": "VERIFIED"
     },
     {
@@ -287,7 +303,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/ecommerce_e2e.spec.ts:50:7 - EC-02: Product catalog renders products from the backend",
+      "source_test": "tests/ui/ecommerce_e2e.spec.ts:50:3 - EC-02: Product catalog renders products from the backend",
       "current_status": "VERIFIED"
     },
     {
@@ -303,7 +319,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/ecommerce_e2e.spec.ts:68:7 - EC-03: Category filter narrows product catalog",
+      "source_test": "tests/ui/ecommerce_e2e.spec.ts:68:3 - EC-03: Category filter narrows product catalog",
       "current_status": "VERIFIED"
     },
     {
@@ -319,7 +335,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/ecommerce_e2e.spec.ts:100:7 - EC-04: Adding a product to cart renders cart row",
+      "source_test": "tests/ui/ecommerce_e2e.spec.ts:100:3 - EC-04: Adding a product to cart renders cart row",
       "current_status": "VERIFIED"
     },
     {
@@ -335,7 +351,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/ecommerce_e2e.spec.ts:127:7 - EC-05: Cart quantity plus button increments the count",
+      "source_test": "tests/ui/ecommerce_e2e.spec.ts:127:3 - EC-05: Cart quantity plus button increments the count",
       "current_status": "VERIFIED"
     },
     {
@@ -351,7 +367,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/ecommerce_e2e.spec.ts:158:7 - EC-06: Validate cart produces server-authoritative totals",
+      "source_test": "tests/ui/ecommerce_e2e.spec.ts:158:3 - EC-06: Validate cart produces server-authoritative totals",
       "current_status": "VERIFIED"
     },
     {
@@ -367,7 +383,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/ecommerce_e2e.spec.ts:186:7 - EC-07: Complete checkout flow produces an order ID",
+      "source_test": "tests/ui/ecommerce_e2e.spec.ts:186:3 - EC-07: Complete checkout flow produces an order ID",
       "current_status": "VERIFIED"
     },
     {
@@ -383,7 +399,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/ecommerce_e2e.spec.ts:222:7 - EC-08: Order status can be transitioned to PAID",
+      "source_test": "tests/ui/ecommerce_e2e.spec.ts:222:3 - EC-08: Order status can be transitioned to PAID",
       "current_status": "VERIFIED"
     },
     {
@@ -399,7 +415,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/ecommerce_e2e.spec.ts:261:7 - EC-09: RMA refund submission produces a refund result",
+      "source_test": "tests/ui/ecommerce_e2e.spec.ts:260:3 - EC-09: RMA refund submission produces a refund result",
       "current_status": "VERIFIED"
     },
     {
@@ -415,7 +431,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/ecommerce_e2e.spec.ts:289:7 - EC-10: DEF-EC-002 overselling race defect is detected in checkout",
+      "source_test": "tests/ui/ecommerce_e2e.spec.ts:288:3 - EC-10: DEF-EC-002 overselling race defect is detected in checkout",
       "current_status": "VERIFIED"
     },
     {
@@ -431,7 +447,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/ecommerce_e2e.spec.ts:320:7 - EC-11: Checkout with empty cart is rejected with error",
+      "source_test": "tests/ui/ecommerce_e2e.spec.ts:319:3 - EC-11: Checkout with empty cart is rejected with error",
       "current_status": "VERIFIED"
     }
   ]

@@ -1,6 +1,6 @@
 {
   "domain": "healthcare",
-  "total_count": 33,
+  "total_count": 37,
   "capabilities": [
     {
       "id": "CAP-HC-TEST_HEALTHCARE_PATIENT_CREA",
@@ -33,6 +33,70 @@
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_multidomain_persistence.py::test_healthcare_lookup_endpoints_and_observation_persistence",
       "current_status": "VERIFIED"
+    },
+    {
+      "id": "CAP-HC-TEST_LIST_RETURNS_FHIR_APPOI",
+      "domain": "healthcare",
+      "feature": "List Returns Fhir Appointments Scoped To The Owner",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of List Returns Fhir Appointments Scoped To The Owner in HEALTHCARE domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying List Returns Fhir Appointments Scoped To The Owner without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_route_coverage_healthcare.py::test_list_returns_fhir_appointments_scoped_to_the_owner",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-HC-TEST_ADMIN_SEES_EVERY_OWNERS",
+      "domain": "healthcare",
+      "feature": "Admin Sees Every Owners Appointments",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Admin Sees Every Owners Appointments in HEALTHCARE domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Admin Sees Every Owners Appointments without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_route_coverage_healthcare.py::test_admin_sees_every_owners_appointments",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-HC-TEST_LIST_IS_HIDDEN_IN_PRODU",
+      "domain": "healthcare",
+      "feature": "List Is Hidden In Production",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of List Is Hidden In Production in HEALTHCARE domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying List Is Hidden In Production without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_route_coverage_healthcare.py::test_list_is_hidden_in_production",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-HC-TEST_KNOWN_GAP_USER_WITHOUT_",
+      "domain": "healthcare",
+      "feature": "Known Gap User Without Patients Sees Other Users Appointments",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Known Gap User Without Patients Sees Other Users Appointments in HEALTHCARE domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Known Gap User Without Patients Sees Other Users Appointments without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_route_coverage_healthcare.py::test_known_gap_user_without_patients_sees_other_users_appointments",
+      "current_status": "UNVERIFIED"
     },
     {
       "id": "CAP-HC-TEST_HEALTHCARE_DOMAIN_PACK_",
@@ -383,7 +447,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/healthcare_e2e.spec.ts:25:7 - HC-01: Domain selector switches to Healthcare view",
+      "source_test": "tests/ui/healthcare_e2e.spec.ts:25:3 - HC-01: Domain selector switches to Healthcare view",
       "current_status": "VERIFIED"
     },
     {
@@ -399,7 +463,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/healthcare_e2e.spec.ts:48:7 - HC-02: Patient intake enrolls patient and applies HIPAA SSN/phone masking",
+      "source_test": "tests/ui/healthcare_e2e.spec.ts:48:3 - HC-02: Patient intake enrolls patient and applies HIPAA SSN/phone masking",
       "current_status": "VERIFIED"
     },
     {
@@ -415,7 +479,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/healthcare_e2e.spec.ts:85:7 - HC-03: Record LOINC heart-rate observation and see it in the table",
+      "source_test": "tests/ui/healthcare_e2e.spec.ts:85:3 - HC-03: Record LOINC heart-rate observation and see it in the table",
       "current_status": "VERIFIED"
     },
     {
@@ -431,7 +495,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/healthcare_e2e.spec.ts:115:7 - HC-04: Record blood-glucose LOINC observation",
+      "source_test": "tests/ui/healthcare_e2e.spec.ts:115:3 - HC-04: Record blood-glucose LOINC observation",
       "current_status": "VERIFIED"
     },
     {
@@ -447,7 +511,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/healthcare_e2e.spec.ts:137:7 - HC-05: Schedule practitioner appointment \u2013 happy path",
+      "source_test": "tests/ui/healthcare_e2e.spec.ts:137:3 - HC-05: Schedule practitioner appointment \u2013 happy path",
       "current_status": "VERIFIED"
     },
     {
@@ -463,7 +527,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/healthcare_e2e.spec.ts:167:7 - HC-06: DEF-HC-004 double-booking defect triggers error banner",
+      "source_test": "tests/ui/healthcare_e2e.spec.ts:167:3 - HC-06: DEF-HC-004 double-booking defect triggers error banner",
       "current_status": "VERIFIED"
     },
     {
@@ -479,7 +543,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/healthcare_e2e.spec.ts:197:7 - HC-07: Pediatric dosage calculator produces structured result",
+      "source_test": "tests/ui/healthcare_e2e.spec.ts:197:3 - HC-07: Pediatric dosage calculator produces structured result",
       "current_status": "VERIFIED"
     },
     {
@@ -495,7 +559,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/healthcare_e2e.spec.ts:219:7 - HC-08: DEF-HC-003 dosage overflow defect is detected and reported",
+      "source_test": "tests/ui/healthcare_e2e.spec.ts:219:3 - HC-08: DEF-HC-003 dosage overflow defect is detected and reported",
       "current_status": "VERIFIED"
     },
     {
@@ -511,7 +575,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/healthcare_e2e.spec.ts:245:7 - HC-09: DEF-HC-001 HIPAA PII leak defect exposes raw SSN in response",
+      "source_test": "tests/ui/healthcare_e2e.spec.ts:245:3 - HC-09: DEF-HC-001 HIPAA PII leak defect exposes raw SSN in response",
       "current_status": "VERIFIED"
     },
     {
@@ -527,7 +591,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/healthcare_e2e.spec.ts:271:7 - HC-10: Submitting observation without active patient shows error",
+      "source_test": "tests/ui/healthcare_e2e.spec.ts:271:3 - HC-10: Submitting observation without active patient shows error",
       "current_status": "VERIFIED"
     }
   ]
