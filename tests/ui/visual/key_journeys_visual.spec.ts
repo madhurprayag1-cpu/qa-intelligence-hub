@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { FlightBookingPage } from "../pages/FlightBookingPage";
+import { QaValueDashboardPage } from "../pages/QaValueDashboardPage";
 
 /**
  * Visual regression snapshots of stable UI regions on the key user journeys.
@@ -59,5 +60,14 @@ test.describe("Visual regression: key user journeys @visual", () => {
     });
     await expect(catalog.getByTestId("defect-card-SCHEMA_CONTRACT_VIOLATION")).toBeVisible();
     await expect(catalog).toHaveScreenshot("defect-catalog.png");
+  });
+
+  test("VIS-J6: QA Value dashboard", async ({ page }) => {
+    // Stubbed with the synthetic fixture, so the snapshot never follows live CI data.
+    const qaValue = new QaValueDashboardPage(page);
+    await qaValue.stubMetrics();
+    await qaValue.goto();
+    await expect(qaValue.section("delivery")).toBeVisible();
+    await expect(qaValue.dashboard).toHaveScreenshot("qa-value-dashboard.png");
   });
 });

@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-01-15T09:30:00Z",
+  "repository": "example/synthetic-fixture",
+  "window_days": 30,
+  "source": {
+    "ci_run_id": "1000001",
+    "ci_run_url": "https://github.com/example/synthetic-fixture/actions/runs/1000001",
+    "revision": "0123456789abcdef0123456789abcdef01234567"
+  },
+  "sections": [
+    {
+      "id": "reliability",
+      "title": "Test reliability",
+      "description": "Synthetic test data: how stable the automated suites are.",
+      "metrics": [
+        {"id": "flaky_tests", "label": "Flaky tests detected", "value": 3, "unit": "count", "display": "3", "status": "ok", "source": "Synthetic fixture", "detail": "Synthetic test data: tests that passed only on retry."},
+        {"id": "pass_rate", "label": "Pass rate", "value": 97.5, "unit": "percent", "display": "97.5%", "status": "ok", "source": "Synthetic fixture", "detail": "Synthetic test data: share of test results that passed."}
+      ]
+    },
+    {
+      "id": "triage",
+      "title": "Failure triage",
+      "description": "Synthetic test data: how fast failures are classified.",
+      "metrics": [
+        {"id": "mean_time_to_triage", "label": "Mean time to triage", "value": 4.2, "unit": "hours", "display": "4.2 h", "status": "ok", "source": "Synthetic fixture", "detail": "Synthetic test data: time from failure to classification."}
+      ]
+    },
+    {
+      "id": "speed",
+      "title": "Feedback speed",
+      "description": "Synthetic test data: how quickly CI gives a verdict.",
+      "metrics": [
+        {"id": "ci_median_duration", "label": "Median CI duration", "value": 12, "unit": "minutes", "display": "12 min", "status": "ok", "source": "Synthetic fixture", "detail": "Synthetic test data: median wall-clock time of a CI run."}
+      ]
+    },
+    {
+      "id": "coverage",
+      "title": "Coverage",
+      "description": "Synthetic test data: how much of the system is exercised.",
+      "metrics": [
+        {"id": "line_coverage", "label": "Line coverage", "value": 81.3, "unit": "percent", "display": "81.3%", "status": "ok", "source": "Synthetic fixture", "detail": "Synthetic test data: lines executed by the unit suite."}
+      ]
+    },
+    {
+      "id": "robustness",
+      "title": "Robustness",
+      "description": "Synthetic test data: how well defects are caught before release.",
+      "metrics": [
+        {"id": "mutation_score", "label": "Mutation score", "value": null, "unit": "percent", "display": "N/A", "status": "na", "source": "Synthetic fixture", "detail": "Synthetic test data: no mutation run in the window."}
+      ]
+    },
+    {
+      "id": "delivery",
+      "title": "Delivery",
+      "description": "Synthetic test data: how often changes reach main.",
+      "metrics": [
+        {"id": "merges_per_week", "label": "Merges per week", "value": 6.5, "unit": "per_week", "display": "6.5", "status": "ok", "source": "Synthetic fixture", "detail": "Synthetic test data: merged pull requests per week."}
+      ]
+    }
+  ]
+}

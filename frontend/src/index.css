@@ -879,6 +879,34 @@ body {
   color: var(--text-muted);
 }
 
+/* QA Value dashboard: metric cards rendered as a semantic list */
+.qa-value-section + .qa-value-section {
+  margin-top: 8px;
+}
+
+.qa-value-section-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.qa-value-list {
+  list-style: none;
+  padding: 0;
+  margin-top: 12px;
+}
+
+/* Theme-tuned link colour (--blue-text meets AA in both themes). */
+.qa-value-provenance a {
+  color: var(--blue-text);
+  text-decoration: underline;
+}
+
+/* Not-available metrics stay readable (--text-muted meets AA in both themes). */
+.qa-value-metric-na .stat-value {
+  color: var(--text-muted);
+}
+
 /* Alert Boxes */
 .alert {
   padding: 14px 18px;

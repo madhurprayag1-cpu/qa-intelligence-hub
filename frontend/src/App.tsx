@@ -67,6 +67,7 @@ import { EcommerceView } from "./components/EcommerceView";
 import { TelecomView } from "./components/TelecomView";
 import { TestExplorerView } from "./components/TestExplorerView";
 import { RunExplorerView } from "./components/RunExplorerView";
+import { QaValueDashboardView } from "./components/QaValueDashboardView";
 
 export type SUTDomain = "airline" | "healthcare" | "fintech" | "ecommerce" | "telecom";
 export type Theme = "dark" | "light";
@@ -155,7 +156,7 @@ export function App() {
 
   // QA Platform subtab & capabilities
   const [qaSubTab, setQaSubTab] = useState<
-    "overview" | "tests" | "runs" | "defects" | "ai" | "gate" | "runner" | "self-heal" | "catalog"
+    "overview" | "tests" | "runs" | "defects" | "ai" | "gate" | "runner" | "self-heal" | "catalog" | "value"
   >("overview");
   const [selectedExplorerRunId, setSelectedExplorerRunId] = useState<string | undefined>(undefined);
   const [defectsList, setDefectsList] = useState<DefectSummary[]>([]);
@@ -2080,6 +2081,14 @@ export function App() {
               >
                 📚 Capability Catalog & Evidence ({catalogSummary?.total_capabilities || 492})
               </button>
+              <button
+                type="button"
+                className={`subnav-btn ${qaSubTab === "value" ? "active" : ""}`}
+                onClick={() => setQaSubTab("value")}
+                data-testid="qa-subtab-value"
+              >
+                📈 QA Value
+              </button>
             </div>
 
             {/* SUBTAB: TEST EXECUTION EXPLORER (OBJECTIVE 2) */}
@@ -2098,6 +2107,9 @@ export function App() {
                 initialRunId={selectedExplorerRunId}
               />
             )}
+
+            {/* SUBTAB: QA VALUE METRICS (CI-generated qa-value-metrics.json) */}
+            {qaSubTab === "value" && <QaValueDashboardView />}
 
             {/* SUBTAB 1: ARCHITECTURE OVERVIEW */}
             {qaSubTab === "overview" && (

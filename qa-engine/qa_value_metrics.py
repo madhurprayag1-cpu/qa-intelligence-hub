@@ -1,0 +1,484 @@
+"""QA value metrics: turn the evidence CI already produces into business numbers.
+
+Two steps, so the arithmetic is testable without network access:
+
+    # 1. Fetch: GitHub PR/deploy/run history + the latest CI evidence artifacts
+    python qa-engine/qa_value_metrics.py fetch --repo owner/name --window-days 30 \\
+        --out "$RUNNER_TEMP/qa-value"
+
+    # 2. Build: compute the metrics JSON the "QA Value" dashboard renders
+    python qa-engine/qa_value_metrics.py build --input "$RUNNER_TEMP/qa-value" \\
+        --quarantine .qa/quarantine.json --output-json qa-value-metrics.json \\
+        --output-markdown qa-value-metrics.md
+
+Every number comes from a named source (a CI artifact or the GitHub API). A
+metric without data is reported as "N/A" with the reason; nothing is estimated
+or filled in. Definitions are in docs/QA_VALUE_METRICS.md.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+import subprocess  # nosec B404 - fixed gh argv, no shell
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from regression_lane import junit_failures, miss_report  # noqa: E402
+
+SCHEMA_VERSION = 1
+DEFAULT_WINDOW_DAYS = 30
+HISTORY_FILE = "github-history.json"
+ARTIFACTS_DIR = "artifacts"
+MAX_TRIAGE_RUNS = 50
+MAX_LANE_RUNS = 30
+MAX_TIMED_RUNS = 20
+FAST_LANE_JOB = "regression-fast-lane"
+FULL_SUITE_JOB = "backend"
+# Artifact name -> how many of the newest unexpired copies to fetch.
+LATEST_ONLY = {
+    "flaky-test-report": 1,
+    "requirement-traceability": 1,
+    "api-fuzz": 1,
+    "mutation-testing-evidence": 1,
+    "failure-triage": MAX_TRIAGE_RUNS,
+}
+
+Json = Dict[str, Any]
+
+
+# --------------------------------------------------------------------------- #
+# Small helpers
+# --------------------------------------------------------------------------- #
+def parse_ts(value: Optional[str]) -> Optional[datetime]:
+    if not value:
+        return None
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def in_window(value: Optional[str], since: datetime) -> bool:
+    ts = parse_ts(value)
+    return ts is not None and ts >= since
+
+
+def _num(value: float) -> str:
+    return f"{value:.1f}".rstrip("0").rstrip(".") if isinstance(value, float) else str(value)
+
+
+def metric(mid: str, label: str, value: Optional[float], unit: str, source: str, detail: str,
+           display: Optional[str] = None) -> Json:
+    """One dashboard metric. value None means no data: shown as N/A with detail as the reason."""
+    if value is None:
+        return {"id": mid, "label": label, "value": None, "unit": unit, "display": "N/A",
+                "status": "na", "source": source, "detail": detail}
+    suffix = {"percent": "%", "hours": " h", "minutes": " min", "ratio": "x", "per_week": "/week"}
+    shown = display or f"{_num(value)}{suffix.get(unit, '')}"
+    return {"id": mid, "label": label, "value": value, "unit": unit, "display": shown,
+            "status": "ok", "source": source, "detail": detail}
+
+
+def section(sid: str, title: str, description: str, metrics: List[Json]) -> Json:
+    return {"id": sid, "title": title, "description": description, "metrics": metrics}
+
+
+def _read_json(path: Path) -> Optional[Json]:
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        print(f"warning: ignoring unreadable {path}: {exc}", file=sys.stderr)
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _artifact_runs(root: Path, name: str) -> List[Path]:
+    """Run directories of one artifact, newest run first (run ids grow over time)."""
+    base = root / ARTIFACTS_DIR / name
+    if not base.is_dir():
+        return []
+    runs = [p for p in base.iterdir() if p.is_dir() and p.name.isdigit()]
+    return sorted(runs, key=lambda p: int(p.name), reverse=True)
+
+
+def _find(run_dir: Path, file_name: str) -> Optional[Path]:
+    hits = sorted(run_dir.rglob(file_name))
+    return hits[0] if hits else None
+
+
+def _run_label(run_dir: Path, name: str) -> str:
+    return f"{name} artifact, workflow run {run_dir.name}"
+
+
+# --------------------------------------------------------------------------- #
+# Sections (pure: parsed inputs in, metrics out)
+# --------------------------------------------------------------------------- #
+def reliability_section(root: Path, history: Json, quarantine: Optional[Json]) -> Json:
+    runs = _artifact_runs(root, "flaky-test-report")
+    report = _read_json(_find(runs[0], "flaky-report.json")) if runs and _find(runs[0], "flaky-report.json") else None
+    hist = _read_json(_find(runs[0], "history.json")) if runs and _find(runs[0], "history.json") else None
+    src = _run_label(runs[0], "flaky-test-report") if runs else "flaky-test-report artifact"
+    none = "No flaky-test report artifact found in the window."
+    flaky = len(report["flaky_tests"]) if report else None
+    observed = len({t for r in (hist or {}).get("runs", []) for t in r.get("results", {})}) if hist else 0
+    rate = round(100 * flaky / observed, 2) if report and observed else None
+    q_entries = (quarantine or {}).get("entries")
+    main_runs = [r for r in history.get("ci_runs", []) if r.get("event") == "push"
+                 and r.get("conclusion") in ("success", "failure")]
+    passed = sum(r["conclusion"] == "success" for r in main_runs)
+    return section("reliability", "Test reliability",
+                   "Flaky tests waste engineer time and hide real bugs.", [
+        metric("flaky_tests", "Flaky tests detected", flaky, "count", src,
+               f"Tests that both passed and failed on the same revision over the last "
+               f"{report['runs_analyzed']} CI run(s)." if report else none),
+        metric("flaky_rate", "Flaky test rate", rate, "percent", src,
+               f"{flaky} of {observed} tests seen in the flaky-test history." if rate is not None
+               else "Needs the flaky-test history with at least one recorded run."),
+        metric("quarantined_tests", "Tests in quarantine", len(q_entries) if isinstance(q_entries, list) else None,
+               "count", ".qa/quarantine.json", "Active quarantine entries in the repository."
+               if isinstance(q_entries, list) else "Quarantine file missing or invalid."),
+        metric("main_pass_rate", "Main branch CI pass rate",
+               round(100 * passed / len(main_runs), 1) if main_runs else None, "percent",
+               "GitHub Actions API (CI runs on main)",
+               f"{passed} of {len(main_runs)} completed CI runs on main passed."
+               if main_runs else "No completed CI runs on main in the window."),
+    ])
+
+
+def triage_section(root: Path) -> Json:
+    reports = [(d, _read_json(p)) for d in _artifact_runs(root, "failure-triage")[:MAX_TRIAGE_RUNS]
+               if (p := _find(d, "failure-triage.json"))]
+    reports = [(d, r) for d, r in reports if r]
+    failed = sum(int(r.get("failed_tests", 0)) for _, r in reports)
+    clusters = sum(len(r.get("clusters", [])) for _, r in reports)
+    src = f"failure-triage artifacts from {len(reports)} CI run(s)"
+    if not reports:
+        na = "No failure-triage artifact found in the window."
+        return section("triage", "Failure triage", "Grouping failures by root signature cuts triage work.", [
+            metric("failed_tests_triaged", "Failed tests triaged", None, "count", src, na),
+            metric("failure_clusters", "Failure clusters", None, "count", src, na),
+            metric("triage_reduction", "Triage items saved", None, "percent", src, na)])
+    reduction = round(100 * (1 - clusters / failed), 1) if failed else None
+    return section("triage", "Failure triage", "Grouping failures by root signature cuts triage work.", [
+        metric("failed_tests_triaged", "Failed tests triaged", failed, "count", src,
+               "Failed tests across the newest CI runs that uploaded a triage report."),
+        metric("failure_clusters", "Failure clusters", clusters, "count", src,
+               "Distinct failure signatures an engineer has to look at."),
+        metric("triage_reduction", "Triage items saved", reduction, "percent", src,
+               f"{failed} failures collapsed into {clusters} clusters (1 - clusters / failures)."
+               if failed else "No failed tests in these runs, so there was nothing to cluster."),
+    ])
+
+
+def _job_minutes(job: Json) -> Optional[float]:
+    start, end = parse_ts(job.get("started_at")), parse_ts(job.get("completed_at"))
+    if not start or not end or job.get("conclusion") != "success":
+        return None
+    return (end - start).total_seconds() / 60
+
+
+def speed_section(root: Path, history: Json) -> Json:
+    saved: List[float] = []
+    for run in history.get("timed_runs", []):
+        jobs = {j.get("name"): _job_minutes(j) for j in run.get("jobs", [])}
+        full, fast = jobs.get(FULL_SUITE_JOB), jobs.get(FAST_LANE_JOB)
+        if full is not None and fast is not None:
+            saved.append(full - fast)
+    lane_src = "GitHub Actions API (job timings of pull-request CI runs)"
+    misses = []
+    for d in _artifact_runs(root, "regression-fast-lane")[:MAX_LANE_RUNS]:
+        plan_path = _find(d, "plan.json")
+        junit = _find(root / ARTIFACTS_DIR / "ci-evidence-backend" / d.name, "pytest-report.xml") \
+            if (root / ARTIFACTS_DIR / "ci-evidence-backend" / d.name).is_dir() else None
+        plan = _read_json(plan_path) if plan_path else None
+        if plan and junit:
+            misses.append(miss_report(plan, junit_failures(junit)))
+    failures = sum(m["full_suite_failures"] for m in misses)
+    missed = sum(m["missed_failures"] for m in misses)
+    miss_src = f"regression-fast-lane + ci-evidence-backend artifacts from {len(misses)} CI run(s)"
+    return section("speed", "Feedback speed", "Running only affected tests gives earlier feedback.", [
+        metric("fast_lane_minutes_saved", "Fast lane: minutes saved per PR run",
+               round(statistics.median(saved), 1) if saved else None, "minutes", lane_src,
+               f"Median of (full backend suite - fast lane) job time over {len(saved)} PR run(s)."
+               if saved else "No PR CI run in the window with both jobs successful."),
+        metric("fast_lane_miss_rate", "Fast lane miss rate",
+               round(100 * missed / failures, 1) if failures else None, "percent", miss_src,
+               f"{missed} of {failures} full-suite failures were outside the fast-lane selection."
+               if failures else ("The full suite had no failures in these runs, so misses cannot be measured."
+                                 if misses else "No fast-lane plan with matching JUnit results found.")),
+    ])
+
+
+def coverage_section(root: Path) -> Json:
+    runs = _artifact_runs(root, "requirement-traceability")
+    path = _find(runs[0], "traceability.json") if runs else None
+    report = _read_json(path) if path else None
+    src = _run_label(runs[0], "requirement-traceability") if runs else "requirement-traceability artifact"
+    if not report:
+        na = "No requirement-traceability artifact found in the window."
+        return section("coverage", "Requirement coverage", "Proves every requirement is tested.", [
+            metric("requirements_total", "Requirements tracked", None, "count", src, na),
+            metric("requirements_covered", "Requirements covered by passing tests", None, "percent", src, na),
+            metric("high_risk_gaps", "High-risk requirements without passing tests", None, "count", src, na)])
+    reqs = report.get("requirements", [])
+    covered = sum(r.get("status") == "COVERED" for r in reqs)
+    return section("coverage", "Requirement coverage", "Proves every requirement is tested.", [
+        metric("requirements_total", "Requirements tracked", len(reqs), "count", src,
+               "Requirements in requirements/registry.json."),
+        metric("requirements_covered", "Requirements covered by passing tests",
+               round(100 * covered / len(reqs), 1) if reqs else None, "percent", src,
+               f"{covered} of {len(reqs)} requirements have executed, passing tests." if reqs
+               else "The registry has no requirements."),
+        metric("high_risk_gaps", "High-risk requirements without passing tests", len(report.get("gaps", [])),
+               "count", src, "Blocking risk levels: " + ", ".join(report.get("block_risks", [])) + "."),
+    ])
+
+
+def _mutation_score(stats: Json) -> Optional[float]:
+    if isinstance(stats.get("mutation_score"), (int, float)):
+        return float(stats["mutation_score"])
+    killed, survived = stats.get("killed"), stats.get("survived")
+    if isinstance(killed, int) and isinstance(survived, int) and killed + survived:
+        return round(100 * killed / (killed + survived), 1)
+    return None
+
+
+def robustness_section(root: Path) -> Json:
+    fuzz_runs = _artifact_runs(root, "api-fuzz")
+    fuzz_path = _find(fuzz_runs[0], "summary.json") if fuzz_runs else None
+    fuzz = _read_json(fuzz_path) if fuzz_path else None
+    fsrc = _run_label(fuzz_runs[0], "api-fuzz") if fuzz_runs else "api-fuzz artifact"
+    fna = "No API fuzz summary found in the window."
+    cases = (fuzz or {}).get("test_cases", {})
+    case_total = cases.get("generated") if isinstance(cases, dict) else None
+    ops = (fuzz or {}).get("operations", {})
+    ops_tested = ops.get("tested") if isinstance(ops, dict) else None
+    mut_runs = _artifact_runs(root, "mutation-testing-evidence")
+    mut_path = None
+    for name in ("mutation-score.json", "mutmut-cicd-stats.json"):
+        mut_path = mut_path or (_find(mut_runs[0], name) if mut_runs else None)
+    mut = _read_json(mut_path) if mut_path else None
+    score = _mutation_score(mut) if mut else None
+    msrc = _run_label(mut_runs[0], "mutation-testing-evidence") if mut_runs else "mutation-testing-evidence artifact"
+    return section("robustness", "Test effectiveness", "Shows the tests catch real bugs, not just run.", [
+        metric("fuzz_cases", "API fuzz cases generated", case_total if isinstance(case_total, int) else None,
+               "count", fsrc, "Schemathesis requests generated from the OpenAPI schema." if fuzz else fna),
+        metric("fuzz_operations", "API operations fuzzed", ops_tested if isinstance(ops_tested, int) else None,
+               "count", fsrc, f"Of {ops.get('total', '?')} operations in the OpenAPI schema." if fuzz else fna),
+        metric("fuzz_new_findings", "New API fuzz findings", len(fuzz["new_findings"]) if fuzz else None,
+               "count", fsrc, "Crashes or schema violations not yet triaged." if fuzz else fna),
+        metric("fuzz_known_findings", "Known API fuzz findings", len(fuzz["known_findings"]) if fuzz else None,
+               "count", fsrc, "Findings with a documented root cause in .qa/api-fuzz-known-issues.json."
+               if fuzz else fna),
+        metric("mutation_score", "Mutation score", score, "percent", msrc,
+               "Killed mutants / (killed + survived)." if score is not None
+               else "No mutation-testing result found in the window."),
+    ])
+
+
+def delivery_section(history: Json, window_days: int) -> Json:
+    deploys = [d for d in history.get("deployments", []) if d.get("environment") == "Production"]
+    prs = history.get("merged_prs", [])
+    lead = [(parse_ts(p["merged_at"]) - parse_ts(p["created_at"])).total_seconds() / 3600
+            for p in prs if p.get("merged_at") and p.get("created_at")]
+    smoke = [r for r in history.get("smoke_runs", []) if r.get("event") == "deployment_status"
+             and r.get("conclusion") in ("success", "failure")]
+    smoke_failed = sum(r["conclusion"] == "failure" for r in smoke)
+    weeks = window_days / 7
+    return section("delivery", "Delivery (DORA)", "How fast and how safely changes reach production.", [
+        metric("deploy_frequency", "Production deploys per week",
+               round(len(deploys) / weeks, 1) if deploys else None, "per_week",
+               "GitHub Deployments API (environment Production)",
+               f"{len(deploys)} production deployments in {window_days} days." if deploys
+               else "No production deployments recorded in the window."),
+        metric("lead_time", "Lead time for changes (median)",
+               round(statistics.median(lead), 1) if lead else None, "hours", "GitHub Pulls API",
+               f"Median PR open-to-merge time over {len(lead)} merged PR(s)." if lead
+               else "No merged PRs in the window."),
+        metric("change_failure_rate", "Change failure rate",
+               round(100 * smoke_failed / len(smoke), 1) if smoke else None, "percent",
+               "post-deploy-smoke runs triggered by production deployments",
+               f"{smoke_failed} of {len(smoke)} production deployments failed the post-deploy smoke test."
+               if smoke else "No post-deploy smoke run on a production deployment in the window."),
+        metric("escaped_defects", "Escaped defects", None, "count", "none",
+               "Not tracked yet: no defect tracker tags bugs found in production."),
+    ])
+
+
+def build(root: Path, quarantine: Optional[Json], now: Optional[datetime] = None) -> Json:
+    history = _read_json(root / HISTORY_FILE) or {}
+    window = int(history.get("window_days", DEFAULT_WINDOW_DAYS))
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "generated_at": (now or datetime.now(timezone.utc)).replace(microsecond=0).isoformat(),
+        "repository": history.get("repository"),
+        "window_days": window,
+        "source": history.get("source", {"ci_run_id": None, "ci_run_url": None, "revision": None}),
+        "sections": [
+            reliability_section(root, history, quarantine),
+            triage_section(root),
+            speed_section(root, history),
+            coverage_section(root),
+            robustness_section(root),
+            delivery_section(history, window),
+        ],
+    }
+
+
+def render_markdown(report: Json) -> str:
+    lines = ["## QA value metrics", "",
+             f"Window: last {report['window_days']} days. Generated {report['generated_at']}.", "",
+             "| Area | Metric | Value | Source |", "|---|---|---|---|"]
+    for sec in report["sections"]:
+        for m in sec["metrics"]:
+            lines.append(f"| {sec['title']} | {m['label']} | {m['display']} | {m['source']} |")
+    return "\n".join(lines) + "\n"
+
+
+# --------------------------------------------------------------------------- #
+# Fetch (GitHub API via the gh CLI)
+# --------------------------------------------------------------------------- #
+Runner = Callable[[Sequence[str]], str]
+
+
+def gh(args: Sequence[str]) -> str:
+    return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout  # nosec B603 B607
+
+
+def gh_pages(run: Runner, path: str, key: Optional[str], since: datetime, ts_field: str,
+             max_pages: int = 10) -> List[Json]:
+    """Newest-first list endpoint, paged with page=N until items fall out of the window."""
+    items: List[Json] = []
+    for page in range(1, max_pages + 1):
+        sep = "&" if "?" in path else "?"
+        data = json.loads(run(["api", f"{path}{sep}per_page=100&page={page}"]))
+        batch = data[key] if key else data
+        items += [i for i in batch if in_window(i.get(ts_field), since)]
+        if len(batch) < 100 or not in_window(batch[-1].get(ts_field), since):
+            break
+    return items
+
+
+def fetch_history(run: Runner, repo: str, window_days: int, now: datetime) -> Json:
+    since = now - timedelta(days=window_days)
+    base = f"repos/{repo}"
+    prs = gh_pages(run, f"{base}/pulls?state=closed&base=main&sort=updated&direction=desc",
+                   None, since, "updated_at")
+    runs = gh_pages(run, f"{base}/actions/workflows/ci.yml/runs?status=completed", "workflow_runs",
+                    since, "created_at")
+    smoke = gh_pages(run, f"{base}/actions/workflows/post-deploy-smoke.yml/runs?status=completed",
+                     "workflow_runs", since, "created_at")
+    deploys = gh_pages(run, f"{base}/deployments", None, since, "created_at")
+    timed = []
+    for r in [r for r in runs if r.get("event") == "pull_request"][:MAX_TIMED_RUNS]:
+        jobs = json.loads(run(["api", f"{base}/actions/runs/{r['id']}/jobs?per_page=100"]))["jobs"]
+        timed.append({"id": r["id"], "jobs": [{k: j.get(k) for k in
+                                               ("name", "started_at", "completed_at", "conclusion")}
+                                              for j in jobs]})
+    keep = ("id", "event", "conclusion", "created_at", "head_branch", "head_sha")
+    return {
+        "repository": repo,
+        "window_days": window_days,
+        "fetched_at": now.replace(microsecond=0).isoformat(),
+        "merged_prs": [{"number": p["number"], "created_at": p["created_at"], "merged_at": p["merged_at"]}
+                       for p in prs if in_window(p.get("merged_at"), since)],
+        "ci_runs": [{k: r.get(k) for k in keep} for r in runs if r.get("head_branch") == "main"
+                    or r.get("event") == "pull_request"],
+        "smoke_runs": [{k: r.get(k) for k in keep} for r in smoke],
+        "deployments": [{"environment": d.get("environment"), "sha": d.get("sha"),
+                         "created_at": d.get("created_at")} for d in deploys],
+        "timed_runs": timed,
+    }
+
+
+def select_artifacts(artifacts: List[Json], since: datetime, main_runs: Iterable[int]) -> Dict[str, List[int]]:
+    """Run ids to download per artifact name. Main-only for the 'latest state' reports."""
+    main = set(main_runs)
+    chosen: Dict[str, List[int]] = {}
+    lane_runs: List[int] = []
+    for art in artifacts:  # newest first
+        if art.get("expired") or not in_window(art.get("created_at"), since):
+            continue
+        name, run_id = art["name"], art["workflow_run"]["id"]
+        limit = LATEST_ONLY.get(name)
+        main_only = name in ("flaky-test-report", "requirement-traceability", "api-fuzz")
+        if limit and len(chosen.get(name, [])) < limit and (not main_only or run_id in main):
+            chosen.setdefault(name, []).append(run_id)
+        if name == "regression-fast-lane" and len(lane_runs) < MAX_LANE_RUNS:
+            lane_runs.append(run_id)
+    backend_runs = {a["workflow_run"]["id"] for a in artifacts
+                    if a["name"] == "ci-evidence-backend" and not a.get("expired")}
+    pairs = [r for r in lane_runs if r in backend_runs]
+    if pairs:
+        chosen["regression-fast-lane"] = pairs
+        chosen["ci-evidence-backend"] = pairs
+    return chosen
+
+
+def fetch(run: Runner, repo: str, window_days: int, out: Path, now: Optional[datetime] = None) -> Json:
+    now = now or datetime.now(timezone.utc)
+    since = now - timedelta(days=window_days)
+    history = fetch_history(run, repo, window_days, now)
+    artifacts = gh_pages(run, f"repos/{repo}/actions/artifacts", "artifacts", since, "created_at")
+    api_fuzz_main = gh_pages(run, f"repos/{repo}/actions/workflows/api-fuzz.yml/runs?branch=main&status=completed",
+                             "workflow_runs", since, "created_at")
+    main_ids = [r["id"] for r in history["ci_runs"] if r.get("head_branch") == "main" and r.get("event") == "push"]
+    main_ids += [r["id"] for r in api_fuzz_main if r.get("event") in ("push", "schedule", "workflow_dispatch")]
+    chosen = select_artifacts(artifacts, since, main_ids)
+    for name, run_ids in chosen.items():
+        for run_id in run_ids:
+            try:
+                run(["run", "download", str(run_id), "--repo", repo, "--name", name,
+                     "--dir", str(out / ARTIFACTS_DIR / name / str(run_id))])
+            except subprocess.CalledProcessError as exc:  # expired or deleted: report, keep going
+                print(f"warning: could not download {name} from run {run_id}: {exc.stderr or exc}",
+                      file=sys.stderr)
+    newest_main = next((r for r in history["ci_runs"] if r.get("event") == "push"
+                        and r.get("head_branch") == "main" and r.get("conclusion") == "success"), None)
+    history["source"] = {
+        "ci_run_id": str(newest_main["id"]) if newest_main else None,
+        "ci_run_url": f"https://github.com/{repo}/actions/runs/{newest_main['id']}" if newest_main else None,
+        "revision": newest_main.get("head_sha") if newest_main else None,
+    }
+    history["downloaded_artifacts"] = chosen
+    out.mkdir(parents=True, exist_ok=True)
+    (out / HISTORY_FILE).write_text(json.dumps(history, indent=2) + "\n", encoding="utf-8")
+    return history
+
+
+# --------------------------------------------------------------------------- #
+# CLI
+# --------------------------------------------------------------------------- #
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    f = sub.add_parser("fetch", help="download GitHub history and CI evidence artifacts")
+    f.add_argument("--repo", required=True)
+    f.add_argument("--window-days", type=int, default=DEFAULT_WINDOW_DAYS)
+    f.add_argument("--out", type=Path, required=True)
+    b = sub.add_parser("build", help="compute the metrics JSON from fetched inputs")
+    b.add_argument("--input", type=Path, required=True)
+    b.add_argument("--quarantine", type=Path, default=REPO_ROOT / ".qa" / "quarantine.json")
+    b.add_argument("--output-json", type=Path, required=True)
+    b.add_argument("--output-markdown", type=Path)
+    args = parser.parse_args(argv)
+    if args.cmd == "fetch":
+        fetch(gh, args.repo, args.window_days, args.out)
+        return 0
+    report = build(args.input, _read_json(args.quarantine))
+    args.output_json.parent.mkdir(parents=True, exist_ok=True)
+    args.output_json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if args.output_markdown:
+        args.output_markdown.write_text(render_markdown(report), encoding="utf-8")
+    print(render_markdown(report))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
