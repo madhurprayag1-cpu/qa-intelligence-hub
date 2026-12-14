@@ -18,6 +18,7 @@ python -m pytest
 cd frontend
 npm ci
 npm run lint
+npm test        # Vitest unit tests, no backend needed
 npm run build
 cd ..
 
