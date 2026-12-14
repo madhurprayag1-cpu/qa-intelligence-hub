@@ -1930,22 +1930,22 @@ export function App() {
 
         {/* DOMAIN VIEW: HEALTHCARE */}
         {activeTab !== "qa-platform" && activeDomain === "healthcare" && (
-          <HealthcareView />
+          <HealthcareView readOnlyDemo={readOnlyDemo} />
         )}
 
         {/* DOMAIN VIEW: FINTECH */}
         {activeTab !== "qa-platform" && activeDomain === "fintech" && (
-          <FinTechView />
+          <FinTechView readOnlyDemo={readOnlyDemo} />
         )}
 
         {/* DOMAIN VIEW: E-COMMERCE */}
         {activeTab !== "qa-platform" && activeDomain === "ecommerce" && (
-          <EcommerceView />
+          <EcommerceView readOnlyDemo={readOnlyDemo} />
         )}
 
         {/* DOMAIN VIEW: TELECOM */}
         {activeTab !== "qa-platform" && activeDomain === "telecom" && (
-          <TelecomView />
+          <TelecomView readOnlyDemo={readOnlyDemo} />
         )}
 
         {/* TAB 3: QA ARCHITECTURE & QUALITY GATES */}
@@ -3660,7 +3660,7 @@ export function App() {
                           </div>
                           <div style={{ fontSize: "11px" }}>
                             <span style={{ color: pInfo.configured ? "var(--success)" : "var(--text-muted)" }}>
-                              {pInfo.configured ? `✓ Configured (${pInfo.key_preview})` : "○ Offline / Unconfigured"}
+                              {pInfo.configured ? "✓ Configured" : "○ Offline / Unconfigured"}
                             </span>
                           </div>
                         </div>
