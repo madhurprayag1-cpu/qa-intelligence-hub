@@ -37,7 +37,7 @@ async def test_load_generator_statistical_metrics():
 @pytest.mark.anyio
 async def test_flight_search_stress_simulation(client: TestClient):
     """
-    Validates server throughput and sub-100ms p95 latency under concurrent flight search queries.
+    Validates server throughput and p95 latency under 200 ms (after warm-up) under concurrent flight search queries.
     """
     async def run_search():
         loop = asyncio.get_running_loop()
@@ -49,6 +49,14 @@ async def test_flight_search_stress_simulation(client: TestClient):
             ),
         )
         return resp
+
+    # Warm up before measuring. The first requests pay one-off costs (DB pool
+    # connections, ORM mapper setup, route compilation) that are not request
+    # latency; on a shared CI runner they pushed p95 past the budget on an
+    # otherwise identical run (CI run 49378156595: 226.99 ms, then a pass).
+    for _ in range(5):
+        warm = await run_search()
+        assert warm.status_code == 200
 
     res = await execute_load_test(
         request_fn=run_search,
