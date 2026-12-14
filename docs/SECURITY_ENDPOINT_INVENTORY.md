@@ -78,6 +78,7 @@
 | POST | `/healthcare/patients` | Privileged / disabled | Writes clinical-style records; denied |
 | GET | `/healthcare/patients` | Sensitive read / disabled | Returns 404 in production |
 | GET | `/healthcare/patients/{patient_id}` | Sensitive read / disabled | Returns 404 in production |
+| DELETE | `/healthcare/patients/{patient_id}/personal-data` | Privileged / disabled | Erases one patient's personal data (owner or admin only); denied |
 | GET | `/healthcare/practitioners` | Public read-only | Synthetic public catalog only |
 | POST | `/healthcare/observations` | Privileged / disabled | Writes clinical-style observations; denied |
 | GET | `/healthcare/observations` | Sensitive read / disabled | Returns 404 in production |

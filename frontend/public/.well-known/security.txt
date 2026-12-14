@@ -1,0 +1,7 @@
+# Security contact for QA Intelligence Hub (RFC 9116).
+# Report vulnerabilities privately; see the policy for scope and handling.
+Contact: https://github.com/madhurprayag1-cpu/qa-intelligence-hub/security/advisories/new
+Expires: 2027-12-14T00:00:00Z
+Policy: https://github.com/madhurprayag1-cpu/qa-intelligence-hub/blob/main/SECURITY.md
+Preferred-Languages: en
+Canonical: https://qa-intelligence-hub-flax.vercel.app/.well-known/security.txt

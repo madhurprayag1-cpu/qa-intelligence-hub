@@ -1,6 +1,6 @@
 import pytest
 import httpx
-from app.core.ai_provider import GeminiProvider, AIResponse
+from app.core.ai_provider import GeminiProvider, AIResponse, ProviderUnavailableError
 from agents import DefectRCAAgent, RequirementAgent
 from rag import RAGPipeline
 
@@ -10,7 +10,9 @@ async def test_gemini_provider_live_flow_mock_transport():
     """Verify GeminiProvider parses Google Generative Language API response format correctly."""
     def mock_handler(request: httpx.Request):
         assert request.url.host == "generativelanguage.googleapis.com"
-        assert "key=fake-live-gemini-key" in str(request.url)
+        # The key travels in a header, never in the URL (roadmap P2-4).
+        assert "key=" not in str(request.url)
+        assert request.headers["x-goog-api-key"] == "fake-live-gemini-key"
         return httpx.Response(
             200,
             json={
@@ -49,26 +51,30 @@ async def test_gemini_provider_live_flow_mock_transport():
 
 @pytest.mark.anyio
 async def test_gemini_provider_handles_quota_gracefully():
-    """Verify GeminiProvider catches HTTP 429 quota errors gracefully without crashing."""
+    """A persistent HTTP 429 is retried, then raised as a typed error, never returned as an answer."""
+    calls = []
+
     def mock_handler(request: httpx.Request):
+        calls.append(request)
         return httpx.Response(429, text='{"error": {"message": "Resource has been exhausted (e.g. check quota)."}}')
 
-    transport = httpx.MockTransport(mock_handler)
-    provider = GeminiProvider(api_key="exhausted-key", model="gemini-1.5-flash")
+    async def no_sleep(_seconds):
+        return None
 
-    original_client = httpx.AsyncClient
-    try:
-        def custom_client(**kwargs):
-            kwargs["transport"] = transport
-            return original_client(**kwargs)
+    provider = GeminiProvider(
+        api_key="exhausted-key",
+        model="gemini-1.5-flash",
+        transport=httpx.MockTransport(mock_handler),
+        sleep=no_sleep,
+    )
 
-        httpx.AsyncClient = custom_client
-
-        res = await provider.generate("Generate test cases")
-        assert "[Gemini API Error 429]" in res.text
-        assert res.provider == "gemini"
-    finally:
-        httpx.AsyncClient = original_client
+    with pytest.raises(ProviderUnavailableError) as err:
+        await provider.generate("Generate test cases")
+    assert err.value.reason == "rate_limited"
+    assert err.value.status_code == 429
+    assert err.value.provider == "gemini"
+    assert len(calls) == 3
+    assert "exhausted-key" not in str(err.value)
 
 
 @pytest.mark.anyio
