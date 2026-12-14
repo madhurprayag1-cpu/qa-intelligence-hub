@@ -82,17 +82,25 @@ jobs:
           IMAGE: ${{ matrix.image }}
         run: |
           report="grype-${IMAGE}.json"
-          # One annotation per Critical/High so findings show on the PR.
-          # Fixable Critical = error (gate), the rest = warning (tracked).
-          jq -r '.matches[]
-            | select(.vulnerability.severity == "Critical" or .vulnerability.severity == "High")
+          # Annotations show on the PR. GitHub keeps only 10 warnings per
+          # step, so annotate what needs action: every Critical (error if a
+          # fix exists, else warning) and fixable Highs; then one notice with
+          # the full counts.
+          jq -r '[.matches[]
+            | select(.vulnerability.severity == "Critical"
+                     or (.vulnerability.severity == "High" and .vulnerability.fix.state == "fixed"))]
+            | sort_by(.vulnerability.severity != "Critical")[]
             | [(if .vulnerability.severity == "Critical" and .vulnerability.fix.state == "fixed" then "error" else "warning" end),
                .vulnerability.severity, .vulnerability.id, .artifact.name, .artifact.version,
                .vulnerability.fix.state, (.vulnerability.fix.versions | join(","))]
-            | @tsv' "$report" | sort -u |
+            | @tsv' "$report" | awk '!seen[$0]++' |
           while IFS=$'\t' read -r level sev id pkg ver state fix; do
             echo "::${level} title=${IMAGE} ${sev} ${id}::${pkg} ${ver} (fix ${state}${fix:+: ${fix}})"
           done
+          counts=$(jq -r '[.matches[] | .vulnerability as $v
+            | "\($v.severity)\(if $v.fix.state == "fixed" then " fixable" else "" end)"]
+            | group_by(.) | map("\(.[0])=\(length)") | join(", ")' "$report")
+          echo "::notice title=${IMAGE} image scan counts::${counts:-no matches}"
           {
             echo "### Image scan: ${IMAGE}"
             echo

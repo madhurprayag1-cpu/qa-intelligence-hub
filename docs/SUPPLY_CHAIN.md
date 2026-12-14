@@ -34,3 +34,5 @@ incident). A commit SHA cannot move.
 applied, and uninstalls `pip` after installing requirements (build-time only).
 `pytest` stays in the image: the remediation API runs regression pytest
 subprocesses at runtime.
+`docker/frontend.Dockerfile` runs `apk upgrade` in the nginx stage for the
+same reason (first gated run found a fixable Critical in zlib).
