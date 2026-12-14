@@ -193,11 +193,12 @@ def test_fintech_account_persistence_and_owner_isolation(client, db_session: Ses
     assert get_resp.status_code == 200
     assert get_resp.json()["balance"] == 5000.0
 
-    # Bob (id=201) cannot inspect Alice's account (IDOR prevention)
+    # Bob (id=201) cannot inspect Alice's account (IDOR prevention): it is
+    # hidden exactly like a missing one, so IDs cannot be probed.
     with authenticated(client, "qa@qahub.io"):
         idor_resp = client.get(f"/fintech/accounts/{acc_id}")
-    assert idor_resp.status_code == 403
-    assert "IDOR protection prevented access" in idor_resp.json()["detail"]
+    assert idor_resp.status_code == 404
+    assert idor_resp.json()["detail"] == f"Bank account '{acc_id}' not found."
 
     # Customer accounts list lookup
     with authenticated(client, "passenger@qahub.io"):
@@ -245,7 +246,7 @@ def test_fintech_transfer_persistence_and_transaction_history(client, db_session
     # Bob attempting to view Alice's transactions is blocked
     with authenticated(client, "qa@qahub.io"):
         hist_idor = client.get(f"/fintech/transactions/{src_id}")
-    assert hist_idor.status_code == 403
+    assert hist_idor.status_code == 404
 
 
 # ==============================================================================
