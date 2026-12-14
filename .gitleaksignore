@@ -1,0 +1,5 @@
+# Fake, random test values (never real keys) committed in 3b45e4f for the P1-7 regression test.
+# The test now generates its keys at runtime; these fingerprints only cover that old commit.
+3b45e4f118667cef53f8f65619b72fd10aeb230c:tests/api/test_qa_platform.py:generic-api-key:199
+3b45e4f118667cef53f8f65619b72fd10aeb230c:tests/api/test_qa_platform.py:generic-api-key:200
+3b45e4f118667cef53f8f65619b72fd10aeb230c:tests/api/test_qa_platform.py:generic-api-key:201
