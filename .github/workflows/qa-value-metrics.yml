@@ -8,7 +8,9 @@ name: QA value metrics
 # - After every CI run on main, nightly, on demand and on PRs touching this
 #   pipeline: build the metrics JSON, upload it and print it to the job summary.
 # - Nightly and on demand: propose the refreshed snapshot
-#   (frontend/public/qa-value-metrics.json) as a PR. It never merges anything.
+#   (frontend/public/qa-value-metrics.json) as a PR and turn on auto-merge
+#   (squash). GitHub merges it only after every required check passes; if the
+#   PR touches any other file, auto-merge is not enabled.
 on:
   workflow_run:
     workflows: [CI]
@@ -117,12 +119,26 @@ jobs:
 
           $(cat "$RUNNER_TEMP/qa-value-out/qa-value-metrics.md")
 
-          Only \`$SNAPSHOT\` changes. Merge after the required checks pass, like any other PR."
+          Only \`$SNAPSHOT\` changes. Auto-merge (squash) is on: GitHub merges it once every required check passes."
           if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')" ]; then
             gh pr create --base main --head "$BRANCH" --title "$TITLE" --body "$BODY"
           else
             gh pr edit "$BRANCH" --title "$TITLE" --body "$BODY"
           fi
           # Pushes made with the Actions token start no workflows except
-          # workflow_dispatch. Dispatch CI so the PR gets its required checks.
+          # workflow_dispatch. Dispatch every workflow that owns a required
+          # check (CI: backend/frontend/e2e/checkpoint; Supply chain:
+          # sbom-and-scan) so the PR can satisfy branch protection.
           gh workflow run ci.yml --ref "$BRANCH"
+          gh workflow run supply-chain.yml --ref "$BRANCH"
+          # Auto-merge only a PR that changes the snapshot alone. Required
+          # checks and review-thread rules still gate the actual merge.
+          CHANGED="$(gh pr diff "$BRANCH" --name-only)"
+          if [ "$CHANGED" != "$SNAPSHOT" ]; then
+            echo "::error::Snapshot PR changes more than $SNAPSHOT; auto-merge not enabled:"
+            echo "$CHANGED"
+            exit 1
+          fi
+          if ! gh pr merge "$BRANCH" --auto --squash; then
+            echo "::warning::Could not enable auto-merge. Turn on Settings > General > Allow auto-merge, or merge the PR by hand."
+          fi
