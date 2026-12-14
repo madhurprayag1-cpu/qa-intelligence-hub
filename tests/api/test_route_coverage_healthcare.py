@@ -5,8 +5,9 @@ Business rules pinned here:
 - a non-clinical user sees only appointments of patients they own;
 - an admin sees every user's appointments;
 - the list is a sensitive read and answers 404 in production;
-- a user who owns no patients must see no one else's appointments
-  (currently a bug, see xfail).
+- a user who owns no patients should see no one else's appointments, but
+  currently sees them all (known gap, pinned by
+  test_known_gap_user_without_patients_sees_other_users_appointments).
 """
 import secrets
 
@@ -84,18 +85,21 @@ def test_list_is_hidden_in_production(client, monkeypatch):
     assert response.status_code == 404
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "BUG (fail-open list, roadmap P1-1 family): list_appointments falls back to the "
-        "unscoped in-memory _APPOINTMENT_STORE when the scoped DB query returns no rows, "
-        "so a user who owns no patients receives every other user's appointments."
-    ),
-)
-def test_user_without_patients_sees_no_one_elses_appointments(client, two_owners_appointments):
+def test_known_gap_user_without_patients_sees_other_users_appointments(
+    client, two_owners_appointments
+):
+    """KNOWN GAP (fail-open list, roadmap P1-1 family): list_appointments falls
+    back to the unscoped in-memory _APPOINTMENT_STORE when the scoped DB query
+    returns no rows, so a user who owns no patients receives every other user's
+    appointments. The correct behaviour is an empty list."""
     own_id, other_id = two_owners_appointments
 
     response = client.get("/healthcare/appointments", headers=auth_headers_for_user(NO_PATIENTS_USER))
 
     assert response.status_code == 200
-    assert not ({own_id, other_id} & _ids(response))
+    assert {own_id, other_id} <= _ids(response), (
+        "Known gap changed: a user who owns no patients no longer receives other users' "
+        "appointments. When this fails the bug is fixed: flip this test to assert the "
+        "correct behaviour (none of the other users' appointments are returned) and drop "
+        "'known_gap' from its name."
+    )
