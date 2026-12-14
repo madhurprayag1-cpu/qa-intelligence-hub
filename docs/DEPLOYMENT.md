@@ -220,7 +220,7 @@ A deployment marked READY by Vercel without a matching live serving revision is 
 
 ### Automated database migration policy
 
-Vercel deployments run `alembic upgrade head` before building the application so new additive lifecycle tables are present in both preview and production. Migrations must remain forward-only and backward-safe; destructive or data-loss migrations require explicit human approval before deployment. The CI backend job already applies all migrations from an empty PostgreSQL database as a required gate.
+Vercel **production** builds run `alembic upgrade head` (through `backend/vercel_migrate.py`) before building the application, so new additive lifecycle tables are present in production. Preview builds skip migrations and log why: the gate runs them only when `VERCEL_ENV` is `production` (case and surrounding spaces ignored), and skips when it is unset or anything else, so a preview build can never migrate a database it shares with production. Give Preview its own `DATABASE_URL` (a test database) in Vercel. Builds do not migrate that database, so apply migrations to it yourself with `alembic upgrade head` run from `backend/` with its `DATABASE_URL` set. Migrations must remain forward-only and backward-safe; destructive or data-loss migrations require explicit human approval before deployment. The CI backend job already applies all migrations from an empty PostgreSQL database as a required gate.
 
 The same job also blocks on:
 
