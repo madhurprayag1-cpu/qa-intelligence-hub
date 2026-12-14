@@ -1,9 +1,13 @@
+import asyncio
 import logging
 import math
+import random
 import re
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 
@@ -124,14 +128,195 @@ class MockAIProvider(AIProvider):
         )
 
 
-class GeminiProvider(AIProvider):
+# --- Reliability policy for real provider calls (roadmap P2-4) ---------------
+# Settings has no field for these yet, so they are module constants; every
+# provider also takes them as constructor arguments (tests use that).
+CONNECT_TIMEOUT_S = 3.0
+READ_TIMEOUT_S = 20.0
+# Hard deadline for one generate() call, retries and backoff included. It equals
+# the old single-request timeout, so a call never takes longer than before.
+CALL_DEADLINE_S = 30.0
+# Retries after the first attempt, only for timeouts, transport errors, 429, 5xx.
+MAX_RETRIES = 2
+BACKOFF_BASE_S = 0.5
+MAX_BACKOFF_S = 4.0
+
+RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504})
+
+
+class ProviderUnavailableError(httpx.HTTPError):
+    """A real AI provider could not produce an answer.
+
+    Raised instead of returning error text as if it were the model's answer.
+    The message names only the provider, a reason code, the HTTP status and the
+    attempt count: never the prompt, the response body, the URL or the key.
+
+    It subclasses httpx.HTTPError so existing callers that already handle
+    httpx errors (ai-engine/run_live_llm_eval.py) keep working unchanged.
+
+    reason is one of: "timeout", "transport_error", "rate_limited",
+    "upstream_error" (5xx), "rejected" (other 4xx, not retried),
+    "malformed_response".
+    """
+
+    def __init__(
+        self,
+        provider: str,
+        reason: str,
+        *,
+        status_code: int | None = None,
+        attempts: int = 1,
+    ):
+        self.provider = provider
+        self.reason = reason
+        self.status_code = status_code
+        self.attempts = attempts
+        status = f", HTTP {status_code}" if status_code is not None else ""
+        super().__init__(
+            f"{provider} provider unavailable ({reason}{status}, {attempts} attempt(s))"
+        )
+
+    @property
+    def retryable(self) -> bool:
+        return self.reason in {"timeout", "transport_error", "rate_limited", "upstream_error"}
+
+
+def _retry_after_seconds(response: httpx.Response) -> float | None:
+    value = response.headers.get("retry-after", "").strip()
+    try:
+        seconds = float(value)
+    except ValueError:
+        return None
+    return seconds if seconds >= 0 else None
+
+
+class _HTTPProvider(AIProvider):
+    """Shared timeout / retry / deadline logic for the real HTTP providers."""
+
+    provider_name = "http"
+
+    def __init__(
+        self,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        connect_timeout_s: float = CONNECT_TIMEOUT_S,
+        read_timeout_s: float = READ_TIMEOUT_S,
+        deadline_s: float = CALL_DEADLINE_S,
+        max_retries: int = MAX_RETRIES,
+        backoff_base_s: float = BACKOFF_BASE_S,
+        sleep: Callable[[float], Awaitable[Any]] | None = None,
+    ):
+        self._transport = transport
+        self.connect_timeout_s = connect_timeout_s
+        self.read_timeout_s = read_timeout_s
+        self.deadline_s = deadline_s
+        self.max_retries = max(0, max_retries)
+        self.backoff_base_s = max(0.0, backoff_base_s)
+        self._sleep = sleep or asyncio.sleep
+
+    def _backoff(self, attempt: int, response: httpx.Response | None) -> float:
+        delay = self.backoff_base_s * (2 ** (attempt - 1))
+        if delay:
+            delay *= 1 + random.uniform(0, 0.25)  # jitter so clients do not retry in step
+        if response is not None:
+            retry_after = _retry_after_seconds(response)
+            if retry_after is not None:
+                delay = max(delay, retry_after)
+        return min(delay, MAX_BACKOFF_S)
+
+    async def _post_json(
+        self,
+        url: str,
+        *,
+        headers: dict[str, str],
+        payload: dict[str, Any],
+        parse: Callable[[Any], str],
+    ) -> str:
+        """POST with a per-request timeout, bounded retries and an overall deadline.
+
+        Returns the parsed answer text or raises ProviderUnavailableError.
+        """
+        started = time.monotonic()
+        timeout = httpx.Timeout(self.read_timeout_s, connect=self.connect_timeout_s)
+        client_kwargs: dict[str, Any] = {"timeout": timeout}
+        if self._transport is not None:
+            client_kwargs["transport"] = self._transport
+
+        attempt = 0
+        async with httpx.AsyncClient(**client_kwargs) as client:
+            while True:
+                attempt += 1
+                response: httpx.Response | None = None
+                remaining = self.deadline_s - (time.monotonic() - started)
+                if remaining <= 0:
+                    raise ProviderUnavailableError(
+                        self.provider_name, "timeout", attempts=attempt - 1
+                    )
+                try:
+                    response = await asyncio.wait_for(
+                        client.post(url, headers=headers, json=payload), timeout=remaining
+                    )
+                except (asyncio.TimeoutError, httpx.TimeoutException):
+                    error = ProviderUnavailableError(self.provider_name, "timeout", attempts=attempt)
+                except httpx.HTTPError:
+                    error = ProviderUnavailableError(
+                        self.provider_name, "transport_error", attempts=attempt
+                    )
+                else:
+                    status = response.status_code
+                    if status < 400:
+                        try:
+                            text = parse(response.json())
+                            if not isinstance(text, str):
+                                raise TypeError("answer text is not a string")
+                        except (ValueError, KeyError, IndexError, TypeError):
+                            # Not retried: the same request would get the same shape.
+                            raise ProviderUnavailableError(
+                                self.provider_name,
+                                "malformed_response",
+                                status_code=status,
+                                attempts=attempt,
+                            ) from None
+                        return text
+                    if status == 429:
+                        reason = "rate_limited"
+                    elif status in RETRYABLE_STATUS:
+                        reason = "upstream_error"
+                    else:
+                        reason = "rejected"
+                    error = ProviderUnavailableError(
+                        self.provider_name, reason, status_code=status, attempts=attempt
+                    )
+
+                # Never log the prompt, the response body, the URL or the key.
+                logger.warning(
+                    "AI provider %s attempt %d failed: %s (status=%s)",
+                    self.provider_name,
+                    attempt,
+                    error.reason,
+                    error.status_code,
+                )
+                if not error.retryable or attempt > self.max_retries:
+                    raise error from None
+                delay = self._backoff(attempt, response)
+                if time.monotonic() - started + delay >= self.deadline_s:
+                    raise error from None
+                if delay:
+                    await self._sleep(delay)
+
+
+class GeminiProvider(_HTTPProvider):
     """Google Gemini AI Provider implementation."""
+
+    provider_name = "gemini"
 
     def __init__(
         self,
         api_key: str | None = None,
         model: str | None = None,
+        **http_options: Any,
     ):
+        super().__init__(**http_options)
         # None means "use Settings"; an explicit "" means "no key" (offline mock).
         self.api_key = settings.gemini_api_key if api_key is None else api_key
         self.model = model or settings.gemini_model
@@ -150,63 +335,45 @@ class GeminiProvider(AIProvider):
             )
 
         start = time.perf_counter()
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.api_key}"
-        )
-        payload = {
+        # The key travels in a header, not the URL, so it never lands in an
+        # exception message, a proxy log or an access log.
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        headers = {"x-goog-api-key": self.api_key, "content-type": "application/json"}
+        payload: dict[str, Any] = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": temperature},
         }
         if system:
             payload["systemInstruction"] = {"parts": [{"text": system}]}
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            try:
-                resp = await client.post(url, json=payload)
-                resp.raise_for_status()
-                data = resp.json()
-                text = data["candidates"][0]["content"]["parts"][0]["text"]
-                latency_ms = int((time.perf_counter() - start) * 1000)
-
-                return AIResponse(
-                    text=text,
-                    model=self.model,
-                    provider="gemini",
-                    input_tokens=len(prompt.split()),
-                    output_tokens=len(text.split()),
-                    latency_ms=latency_ms,
-                )
-            except httpx.HTTPStatusError as e:
-                latency_ms = int((time.perf_counter() - start) * 1000)
-                error_body = e.response.text
-                return AIResponse(
-                    text=f"[Gemini API Error {e.response.status_code}]: {error_body[:200]}",
-                    model=self.model,
-                    provider="gemini",
-                    input_tokens=len(prompt.split()),
-                    output_tokens=10,
-                    latency_ms=latency_ms,
-                )
-            except Exception as e:
-                latency_ms = int((time.perf_counter() - start) * 1000)
-                return AIResponse(
-                    text=f"[Gemini Error]: {str(e)}",
-                    model=self.model,
-                    provider="gemini",
-                    input_tokens=len(prompt.split()),
-                    output_tokens=10,
-                    latency_ms=latency_ms,
-                )
+        text = await self._post_json(
+            url,
+            headers=headers,
+            payload=payload,
+            parse=lambda data: data["candidates"][0]["content"]["parts"][0]["text"],
+        )
+        return AIResponse(
+            text=text,
+            model=self.model,
+            provider="gemini",
+            input_tokens=len(prompt.split()),
+            output_tokens=len(text.split()),
+            latency_ms=int((time.perf_counter() - start) * 1000),
+        )
 
 
-class ClaudeProvider(AIProvider):
+class ClaudeProvider(_HTTPProvider):
     """Anthropic Claude AI Provider implementation."""
+
+    provider_name = "claude"
 
     def __init__(
         self,
         api_key: str | None = None,
         model: str = "claude-3-5-sonnet-20241022",
+        **http_options: Any,
     ):
+        super().__init__(**http_options)
         self.api_key = settings.anthropic_api_key if api_key is None else api_key
         self.model = model
 
@@ -229,7 +396,7 @@ class ClaudeProvider(AIProvider):
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
         }
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model,
             "max_tokens": 1024,
             "temperature": temperature,
@@ -238,29 +405,32 @@ class ClaudeProvider(AIProvider):
         if system:
             payload["system"] = system
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post("https://api.anthropic.com/v1/messages", headers=headers, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
-            text = data["content"][0]["text"]
-            latency_ms = int((time.perf_counter() - start) * 1000)
+        text = await self._post_json(
+            "https://api.anthropic.com/v1/messages",
+            headers=headers,
+            payload=payload,
+            parse=lambda data: data["content"][0]["text"],
+        )
+        return AIResponse(
+            text=text,
+            model=self.model,
+            provider="claude",
+            latency_ms=int((time.perf_counter() - start) * 1000),
+        )
 
-            return AIResponse(
-                text=text,
-                model=self.model,
-                provider="claude",
-                latency_ms=latency_ms,
-            )
 
-
-class OpenAIProvider(AIProvider):
+class OpenAIProvider(_HTTPProvider):
     """OpenAI AI Provider implementation."""
+
+    provider_name = "openai"
 
     def __init__(
         self,
         api_key: str | None = None,
         model: str = "gpt-4o-mini",
+        **http_options: Any,
     ):
+        super().__init__(**http_options)
         self.api_key = settings.openai_api_key if api_key is None else api_key
         self.model = model
 
@@ -293,19 +463,18 @@ class OpenAIProvider(AIProvider):
             "temperature": temperature,
         }
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post("https://api.openai.com/v1/chat/completions", headers=headers, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
-            text = data["choices"][0]["message"]["content"]
-            latency_ms = int((time.perf_counter() - start) * 1000)
-
-            return AIResponse(
-                text=text,
-                model=self.model,
-                provider="openai",
-                latency_ms=latency_ms,
-            )
+        text = await self._post_json(
+            "https://api.openai.com/v1/chat/completions",
+            headers=headers,
+            payload=payload,
+            parse=lambda data: data["choices"][0]["message"]["content"],
+        )
+        return AIResponse(
+            text=text,
+            model=self.model,
+            provider="openai",
+            latency_ms=int((time.perf_counter() - start) * 1000),
+        )
 
 
 def get_ai_provider(name: str | None = None) -> AIProvider:
