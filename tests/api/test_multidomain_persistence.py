@@ -310,11 +310,11 @@ def test_ecommerce_checkout_persistence_and_order_lifecycle(client, db_session: 
     assert get_order_resp.status_code == 200
     assert get_order_resp.json()["order_id"] == order_id
 
-    # 5. Bob (id=201) cannot inspect Alice's order (IDOR)
+    # 5. Bob (id=201) cannot inspect Alice's order (IDOR): 404, so order IDs cannot be probed
     with authenticated(client, "qa@qahub.io"):
         idor_resp = client.get(f"/ecommerce/orders/{order_id}")
-    assert idor_resp.status_code == 403
-    assert "IDOR protection prevented access" in idor_resp.json()["detail"]
+    assert idor_resp.status_code == 404
+    assert idor_resp.json()["detail"] == f"Order {order_id} not found."
 
     # 6. Alice lists her orders
     with authenticated(client, "passenger@qahub.io"):

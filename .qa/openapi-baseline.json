@@ -1411,6 +1411,23 @@
         "title": "OrchestratorRunRequest",
         "type": "object"
       },
+      "OrderStatusUpdate": {
+        "description": "Body of PUT /ecommerce/orders/{order_id}/status.",
+        "properties": {
+          "status": {
+            "description": "Target OrderStatus value (PAID is an alias of PAYMENT_AUTHORIZED).",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "OrderStatusUpdate",
+        "type": "object"
+      },
       "OverrideQualityGateRequest": {
         "properties": {
           "approver_notes": {
@@ -2299,6 +2316,57 @@
           "checks"
         ],
         "title": "ReadinessResponse",
+        "type": "object"
+      },
+      "RefundCreate": {
+        "description": "Body of POST /ecommerce/refunds.",
+        "properties": {
+          "amount": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 99999999.99,
+            "title": "Amount",
+            "type": "number"
+          },
+          "order_id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Order Id",
+            "type": "string"
+          },
+          "quantity": {
+            "default": 1,
+            "maximum": 1000000.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "Customer Return",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "return_id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Return Id",
+            "type": "string"
+          },
+          "sku": {
+            "default": "SKU-AUTO-RETURN",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Sku",
+            "type": "string"
+          }
+        },
+        "required": [
+          "return_id",
+          "order_id",
+          "amount"
+        ],
+        "title": "RefundCreate",
         "type": "object"
       },
       "RegressionImpactRequest": {
@@ -3861,7 +3929,7 @@
     },
     "/ecommerce/checkout": {
       "post": {
-        "description": "Executes checkout: inventory deduction, price reconciliation, and order creation.\nPersists order to PostgreSQL with tenant isolation.\nSupports defects:\n- DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check, driving inventory negative.\n- DEF-EC-002 (PROMO_STACKING_EXPLOIT): Allows double promo application resulting in negative/free total.\n- DEF-EC-003 (PRICE_TAMPERING_INJECTION): Accepts client-asserted total blindly without verification.",
+        "description": "Executes checkout: inventory deduction, price reconciliation, and order creation.\nPersists order to PostgreSQL with tenant isolation; stock is decremented with a guarded\nUPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 503 if the database fails.\nSupports defects:\n- DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check, driving inventory negative.\n- DEF-EC-002 (PROMO_STACKING_EXPLOIT): Allows double promo application resulting in negative/free total.\n- DEF-EC-003 (PRICE_TAMPERING_INJECTION): Accepts client-asserted total blindly without verification.",
         "operationId": "process_checkout_ecommerce_checkout_post",
         "parameters": [
           {
@@ -3987,9 +4055,32 @@
     },
     "/ecommerce/orders": {
       "get": {
-        "description": "Lists orders belonging to the authenticated customer.",
+        "description": "Lists orders belonging to the authenticated customer (admin/staff see all), newest first.\n\nPaginated with limit (default 50, max 200) and offset. No orders gives []; a database failure gives 503.",
         "operationId": "list_orders_ecommerce_orders_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "X-User-Role",
@@ -4063,7 +4154,7 @@
     },
     "/ecommerce/orders/{order_id}": {
       "get": {
-        "description": "Retrieves order details by ID with IDOR tenant verification.",
+        "description": "Retrieves order details by ID. Orders of other customers answer 404 (admin/staff excepted).",
         "operationId": "get_order_ecommerce_orders__order_id__get",
         "parameters": [
           {
@@ -4145,7 +4236,7 @@
     },
     "/ecommerce/orders/{order_id}/status": {
       "put": {
-        "description": "Transitions order state per strict state machine.\nSupports defect DEF-EC-004 (ORDER_STATE_DESYNC): allows illegal status jumps.",
+        "description": "Transitions order state per strict state machine. Only the order's owner or admin/staff (404 otherwise).\nSupports defect DEF-EC-004 (ORDER_STATE_DESYNC): allows illegal status jumps.",
         "operationId": "update_order_status_ecommerce_orders__order_id__status_put",
         "parameters": [
           {
@@ -4210,11 +4301,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "title": "Payload",
-                "type": "object"
+                "$ref": "#/components/schemas/OrderStatusUpdate"
               }
             }
           },
@@ -4257,7 +4344,7 @@
     },
     "/ecommerce/products": {
       "get": {
-        "description": "Retrieves product catalog with optional category and stock filtering.",
+        "description": "Retrieves product catalog with optional category and stock filtering.\n\nStock is read from the database when the product has a row there. Paginated with limit (default 50, max 200) and offset.",
         "operationId": "list_products_ecommerce_products_get",
         "parameters": [
           {
@@ -4284,6 +4371,29 @@
               "default": false,
               "title": "In Stock Only",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],
@@ -4361,7 +4471,7 @@
     },
     "/ecommerce/refunds": {
       "post": {
-        "description": "Processes product returns and disburses refunds.\nPersists return record to PostgreSQL with tenant isolation.\nSupports defect DEF-EC-006 (REFUND_DOUBLE_CREDIT): allows duplicate payouts on identical return_id.",
+        "description": "Processes product returns and disburses refunds for an order the caller owns (admin/staff excepted; 404 otherwise).\nPersists return record to PostgreSQL with tenant isolation.\nSupports defect DEF-EC-006 (REFUND_DOUBLE_CREDIT): allows duplicate payouts on identical return_id.",
         "operationId": "process_refund_ecommerce_refunds_post",
         "parameters": [
           {
@@ -4417,9 +4527,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
+                "$ref": "#/components/schemas/RefundCreate"
               }
             }
           },
