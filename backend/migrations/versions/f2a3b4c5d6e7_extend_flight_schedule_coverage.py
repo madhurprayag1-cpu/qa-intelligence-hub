@@ -22,6 +22,23 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+def _shift_years(value: date, years: int) -> date:
+    try:
+        return value.replace(year=value.year + years)
+    except ValueError:
+        # Handles Feb 29 when moving to a non-leap year (same rule as f3b4c5d6e7f8).
+        return value.replace(year=value.year + years, day=28)
+
+
+def _schedule_window(today: date) -> tuple[date, date]:
+    """Two years back to three years ahead of ``today``.
+
+    Identical to ``today.replace(year=...)`` on every day except 29 February,
+    where replace() raised ValueError; that day now maps to 28 February.
+    """
+    return _shift_years(today, -2), _shift_years(today, 3)
+
+
 def upgrade() -> None:
     bind = op.get_bind()
     metadata = sa.MetaData()
@@ -31,9 +48,7 @@ def upgrade() -> None:
 
     # Keep two years of historical schedule data and three years of future
     # schedule data relative to the deployment/migration date.
-    today = date.today()
-    start_date = today.replace(year=today.year - 2)
-    end_date = today.replace(year=today.year + 3)
+    start_date, end_date = _schedule_window(date.today())
 
     # CI applies Alembic before the normal seed runner, while production
     # databases may already contain these reference rows. Make the migration

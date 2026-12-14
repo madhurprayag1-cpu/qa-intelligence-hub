@@ -1,3 +1,11 @@
+# Runtime dependencies of the API: the one source of truth.
+# Read by Render (render.yaml), docker/backend.Dockerfile and CI. Every line is
+# pinned with ==, transitive dependencies included, so installs are repeatable.
+# The root requirements.txt (read by Vercel's Python runtime) must list exactly
+# the same lines: tests/unit/test_ci_hygiene.py fails CI when the two drift.
+# pytest stays here: /ai remediation runs regression pytest subprocesses
+# (qa-engine/remediation.py) and qa-engine/catalog_manager.py imports it.
+# Test-only tools go in requirements-dev.txt.
 alembic==1.20.1
 annotated-doc==0.0.7
 annotated-types==0.8.0
@@ -5,7 +13,8 @@ anyio==4.16.0
 certifi==2026.11.20
 click==8.5.1
 colorama==0.4.6
-email-validator>=2.0.0
+dnspython==2.9.2
+email-validator==2.4.0
 fastapi==0.167.0
 h11==0.16.0
 httpcore==1.0.9
@@ -14,6 +23,7 @@ idna==3.21
 iniconfig==2.3.1
 Mako==1.4.3
 MarkupSafe==3.0.4
+opentelemetry-api==1.46.1
 packaging==26.4
 pluggy==1.7.0
 psycopg==3.3.10
@@ -30,4 +40,3 @@ typing-inspection==0.4.4
 typing_extensions==4.16.0
 tzdata==2026.4
 uvicorn==0.56.0
-pytest-cov==7.1.0

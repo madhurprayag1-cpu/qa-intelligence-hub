@@ -21,6 +21,106 @@
         "/payments [POST]": {"max_p95_ms": 800, "max_failure_ratio": 0.01, "min_requests": 5},
         "/quality-gate/evaluate [POST]": {"max_p95_ms": 800, "max_failure_ratio": 0.01, "min_requests": 2}
       }
+    },
+    "stress": {
+      "kind": "stress",
+      "description": "Run by tests/performance/stress_soak.py (load-stress-soak.yml). Ramps read-only GET load step by step until a step breaks max_p95_ms or max_failure_ratio; the knee is the last step that held. Fails when the knee is below min_knee_users. Starting values; tune per target.",
+      "requests": [
+        {
+          "name": "/search/flights",
+          "path": "/search/flights?origin=LHR&destination=JFK&travel_date={travel_date}",
+          "weight": 5
+        },
+        {
+          "name": "/bookings/ancillaries/catalog",
+          "path": "/bookings/ancillaries/catalog",
+          "weight": 3
+        },
+        {
+          "name": "/airports",
+          "path": "/airports",
+          "weight": 1
+        },
+        {
+          "name": "/health/ready",
+          "path": "/health/ready",
+          "weight": 1
+        }
+      ],
+      "request_timeout_s": 15,
+      "ramp": {
+        "start_users": 5,
+        "step_users": 5,
+        "max_users": 60,
+        "step_duration_s": 30,
+        "think_time_s": 0.1
+      },
+      "thresholds": {
+        "max_p95_ms": 1500,
+        "max_failure_ratio": 0.05,
+        "min_requests_per_step": 20,
+        "min_knee_users": 10
+      }
+    },
+    "soak": {
+      "kind": "soak",
+      "description": "Run by tests/performance/stress_soak.py (load-stress-soak.yml). Steady read-only GET load for steady.duration_s, split into window_s windows. Checks overall p95 and failure ratio, every window's failure ratio, and p95 drift (mean p95 of the last quarter of windows over the first quarter).",
+      "requests": [
+        {
+          "name": "/search/flights",
+          "path": "/search/flights?origin=LHR&destination=JFK&travel_date={travel_date}",
+          "weight": 5
+        },
+        {
+          "name": "/bookings/ancillaries/catalog",
+          "path": "/bookings/ancillaries/catalog",
+          "weight": 3
+        },
+        {
+          "name": "/airports",
+          "path": "/airports",
+          "weight": 1
+        },
+        {
+          "name": "/health/ready",
+          "path": "/health/ready",
+          "weight": 1
+        }
+      ],
+      "request_timeout_s": 15,
+      "steady": {
+        "users": 5,
+        "duration_s": 1800,
+        "window_s": 60,
+        "warmup_windows": 1,
+        "think_time_s": 0.5
+      },
+      "thresholds": {
+        "max_p95_ms": 1000,
+        "max_failure_ratio": 0.01,
+        "max_window_failure_ratio": 0.05,
+        "max_p95_drift_ratio": 1.5,
+        "min_requests": 100,
+        "min_windows": 3
+      }
+    },
+    "cold-start": {
+      "kind": "cold-start",
+      "description": "Run by tests/performance/stress_soak.py (load-stress-soak.yml). Waits probe.idle_s, then times the first GET of each path (the first is the function cold start; /health/ready also wakes the database), then warm_samples warm rounds. Latencies include serverless and Neon resume time.",
+      "request_timeout_s": 30,
+      "probe": {
+        "idle_s": 600,
+        "paths": [
+          "/health",
+          "/health/ready",
+          "/airports"
+        ],
+        "warm_samples": 5
+      },
+      "thresholds": {
+        "max_first_request_ms": 10000,
+        "max_cold_request_ms": 15000
+      }
     }
   }
 }
