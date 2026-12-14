@@ -53,10 +53,19 @@ export default defineConfig({
           timeout: 30000,
         },
         {
-          command: "npm run dev --prefix frontend -- --port 5173",
+          // PW_FRONTEND=preview runs E2E against the production build (vite build
+          // + vite preview), the bundle Vercel serves, instead of the dev server
+          // with its on-the-fly transforms. preview serves index.html for unknown
+          // paths, like the catch-all rewrite in vercel.json. Default stays the dev
+          // server until CI has run the suite (incl. visual baselines) on preview.
+          command:
+            process.env.PW_FRONTEND === "preview"
+              ? "npm run build --prefix frontend && npm run preview --prefix frontend -- --port 5173 --strictPort"
+              : "npm run dev --prefix frontend -- --port 5173",
           url: "http://localhost:5173",
           reuseExistingServer: true,
-          timeout: 30000,
+          // preview first type-checks and builds the bundle.
+          timeout: process.env.PW_FRONTEND === "preview" ? 180000 : 30000,
         },
       ],
   projects: [
