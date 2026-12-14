@@ -11,6 +11,12 @@ from app.core.ai_provider import (
     MockEmbeddingProvider,
     get_ai_provider,
 )
+from llm_guardrails import (
+    DEFAULT_RAG_SYSTEM_PROMPT,
+    INJECTION_BLOCKED_ANSWER,
+    detect_prompt_injection,
+    redact_sensitive,
+)
 
 
 @dataclass
@@ -37,6 +43,10 @@ class RAGQueryResult:
     confidence: str = "HIGH"
     domain: str | None = None
     refusal: bool = False
+    # Guardrail outcome (OWASP LLM01): injection patterns found in the question,
+    # and chunk IDs dropped from the context because they carried injected instructions.
+    question_flags: list[str] = field(default_factory=list)
+    blocked_chunk_ids: list[str] = field(default_factory=list)
 
 
 class Chunker:
@@ -229,7 +239,9 @@ class RAGPipeline:
         if domain is not None:
             meta["domain"] = domain.lower()
         meta["ingested_at"] = datetime.utcnow().isoformat()
-        chunks = self.chunker.chunk(document_id, text, meta)
+        # OWASP LLM02: never index secrets or card numbers; redact before chunking
+        # so a secret split across a chunk boundary is still caught.
+        chunks = self.chunker.chunk(document_id, redact_sensitive(text), meta)
 
         texts = [c.text for c in chunks]
         vectors = self.embedder.embed(texts)
@@ -321,9 +333,24 @@ class RAGPipeline:
         start_time = time.perf_counter()
 
         threshold = min_score if min_score > 0.0 else self.DEFAULT_MIN_SCORE
-        scored_chunks = self.retrieve(question, k=k, min_score=threshold, domain=domain)
-        # Filter for positive similarity relevance meeting threshold
-        relevant_scored_chunks = [sc for sc in scored_chunks if sc[1] >= threshold]
+
+        # OWASP LLM01 (direct): refuse questions that try to override instructions.
+        question_flags = detect_prompt_injection(question)
+        blocked_chunk_ids: list[str] = []
+        if question_flags:
+            relevant_scored_chunks = []
+        else:
+            scored_chunks = self.retrieve(question, k=k, min_score=threshold, domain=domain)
+            # Filter for positive similarity relevance meeting threshold
+            relevant_scored_chunks = [sc for sc in scored_chunks if sc[1] >= threshold]
+            # OWASP LLM01 (indirect): retrieved text is untrusted; drop chunks that
+            # carry injected instructions instead of passing them to the model.
+            blocked_chunk_ids = [
+                sc[0].chunk_id for sc in relevant_scored_chunks if detect_prompt_injection(sc[0].text)
+            ]
+            relevant_scored_chunks = [
+                sc for sc in relevant_scored_chunks if sc[0].chunk_id not in blocked_chunk_ids
+            ]
 
         # Non-fabrication check: if no evidence found, refuse gracefully without hallucinating
         if not relevant_scored_chunks:
@@ -335,10 +362,14 @@ class RAGPipeline:
                 else getattr(self.ai, "provider", "mock")
             )
             refusal_msg = (
-                f"No relevant domain knowledge was found in the indexed sources to answer this question"
+                INJECTION_BLOCKED_ANSWER
+                if question_flags
+                else f"No relevant domain knowledge was found in the indexed sources to answer this question"
                 + (f" for domain '{domain}'." if domain else ".")
             )
             return RAGQueryResult(
+                question_flags=question_flags,
+                blocked_chunk_ids=blocked_chunk_ids,
                 question=question,
                 answer=refusal_msg,
                 context_text="",
@@ -394,12 +425,18 @@ class RAGPipeline:
             f"Answer the question using the context above:"
         )
 
-        response = await self.ai.generate(prompt=prompt, system=system_prompt)
+        response = await self.ai.generate(
+            prompt=prompt, system=system_prompt or DEFAULT_RAG_SYSTEM_PROMPT
+        )
         latency_ms = int((time.perf_counter() - start_time) * 1000)
 
         return RAGQueryResult(
+            question_flags=question_flags,
+            blocked_chunk_ids=blocked_chunk_ids,
             question=question,
-            answer=response.text,
+            # OWASP LLM02: output filter, defence in depth for secrets the model
+            # produced or that reached the index before redaction existed.
+            answer=redact_sensitive(response.text),
             context_text=context_text,
             retrieved_chunks=retrieved_chunks,
             citations=citations,

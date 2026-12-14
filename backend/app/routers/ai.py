@@ -1,4 +1,5 @@
 import json
+import logging
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -33,6 +34,14 @@ import domains.healthcare.domain_pack  # noqa: F401
 import domains.fintech.domain_pack  # noqa: F401
 
 router = APIRouter(prefix="/ai", tags=["ai-engine"])
+logger = logging.getLogger("qahub.ai")
+
+# OWASP LLM10 (unbounded consumption): cap every free-text input that reaches the
+# chunker, embedder or model. Values are sized well above real use.
+MAX_QUESTION_CHARS = 2_000
+MAX_DOCUMENT_CHARS = 100_000
+MAX_LOG_CHARS = 20_000
+MAX_ID_CHARS = 200
 
 # In-memory shared RAG pipeline bootstrapped dynamically from registered domain packs
 _rag_pipeline = RAGPipeline()
@@ -45,10 +54,10 @@ class GroundednessRequest(BaseModel):
 
 
 class RAGQueryRequest(BaseModel):
-    question: str | None = None
-    query: str | None = None
+    question: str | None = Field(default=None, max_length=MAX_QUESTION_CHARS)
+    query: str | None = Field(default=None, max_length=MAX_QUESTION_CHARS)
     k: int = Field(default=3, ge=1, le=10)
-    domain: Optional[str] = None
+    domain: Optional[str] = Field(default=None, max_length=MAX_ID_CHARS)
     min_score: float = Field(default=0.0, ge=0.0, le=1.0)
 
     @property
@@ -63,19 +72,19 @@ class RAGQueryRequest(BaseModel):
 
 
 class IngestKnowledgeRequest(BaseModel):
-    document_id: str = Field(min_length=2, description="Unique synthetic document ID")
-    text: str = Field(min_length=5, description="Synthetic document knowledge body")
+    document_id: str = Field(min_length=2, max_length=MAX_ID_CHARS, description="Unique synthetic document ID")
+    text: str = Field(min_length=5, max_length=MAX_DOCUMENT_CHARS, description="Synthetic document knowledge body")
     domain: Optional[str] = Field(default=None, description="Target domain, defaults to active domain")
     metadata: Optional[Dict[str, Any]] = Field(default=None, description="Optional document metadata")
 
 
 class RCARequest(BaseModel):
-    error_message: str | None = None
-    logs: str | None = None
-    component: str | None = None
+    error_message: str | None = Field(default=None, max_length=MAX_LOG_CHARS)
+    logs: str | None = Field(default=None, max_length=MAX_LOG_CHARS)
+    component: str | None = Field(default=None, max_length=MAX_ID_CHARS)
     status_code: int | None = None
-    endpoint: str | None = None
-    failure_code: str | None = None
+    endpoint: str | None = Field(default=None, max_length=MAX_ID_CHARS)
+    failure_code: str | None = Field(default=None, max_length=MAX_ID_CHARS)
 
     @property
     def effective_message(self) -> str:
@@ -208,6 +217,10 @@ async def execute_rag_query(payload: RAGQueryRequest):
             "provider": query_result.provider,
             "latency_ms": query_result.latency_ms,
             "refusal": query_result.refusal,
+            "guardrails": {
+                "question_flags": query_result.question_flags,
+                "blocked_chunk_ids": query_result.blocked_chunk_ids,
+            },
             "evaluation": {
                 "answer_relevance": ans_relevance.score if not query_result.refusal else 1.0,
                 "groundedness": grounded.score if not query_result.refusal else 1.0,
@@ -221,8 +234,10 @@ async def execute_rag_query(payload: RAGQueryRequest):
         raise HTTPException(status_code=400, detail=str(exc))
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        # OWASP LLM02: log the cause server-side, never echo internals to callers.
+        logger.exception("RAG query failed")
+        raise HTTPException(status_code=500, detail="RAG query failed. See server logs.")
 
 
 @router.post("/rca")
@@ -271,9 +286,9 @@ async def diagnose_failure(payload: RCARequest):
 
 
 class RemediateDefectRequest(BaseModel):
-    defect_id: str = "DEF-001"
+    defect_id: str = Field(default="DEF-001", max_length=MAX_ID_CHARS)
     run_regression: bool = True
-    policy_name: str = "PRODUCTION_STRICT"
+    policy_name: str = Field(default="PRODUCTION_STRICT", max_length=MAX_ID_CHARS)
     context: Optional[Dict[str, Any]] = None
 
 
