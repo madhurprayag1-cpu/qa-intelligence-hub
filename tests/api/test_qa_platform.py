@@ -7,6 +7,8 @@ Adheres to AGENTS.md Sections 2, 5, 6, 11, 24:
 - Verifies /qa/reporting/release-report for AI-generated executive sign-offs
 """
 
+import secrets
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -195,10 +197,10 @@ def test_get_ai_providers_status_endpoint(client: TestClient):
 
 def test_ai_providers_status_never_exposes_key_material(client: TestClient, monkeypatch):
     """The public status endpoint reports configured=True but leaks no part of any API key."""
+    # Random per run so no key-like literal is committed (gitleaks would flag it).
     fake_keys = {
-        "GEMINI_API_KEY": "Zq9XgemKv2Wj7RtY4Hp8",
-        "ANTHROPIC_API_KEY": "Qz7KantYx3Vb9MwJ2Lf6",
-        "OPENAI_API_KEY": "Xj4QoaiPz8Nk2Gv5Rc9W",
+        name: f"{name[:3].lower()}{secrets.token_hex(10)}"
+        for name in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY")
     }
     for name, value in fake_keys.items():
         monkeypatch.setenv(name, value)
