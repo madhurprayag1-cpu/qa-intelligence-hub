@@ -61,6 +61,15 @@ def _format_traceability_row(gaps: Optional[list], threshold: int) -> str:
     return f"| **Untested High-Risk Requirements** | `{len(gaps)}` | <= {threshold} | {status} |"
 
 
+def _format_mutation_row(score: Optional[float], threshold: float, problems: int) -> str:
+    if score is None and not problems:
+        return f"| **Mutation Score** | `N/A` | >= {threshold:.1%} | ➖ Not evaluated |"
+    shown = "N/A" if score is None else f"{score:.1%}"
+    passed = score is not None and score >= threshold and not problems
+    status = "✅ Tests catch bugs" if passed else "❌ Weak tests"
+    return f"| **Mutation Score** | `{shown}` | >= {threshold:.1%} | {status} |"
+
+
 def generate_pr_markdown_report(result: QualityGateResult) -> str:
     """Formats an executive GitHub Flavored Markdown comment for Pull Requests."""
     verdict_badge = "🟢 **APPROVED**" if result.passed else "🔴 **BLOCKED**"
@@ -126,6 +135,7 @@ def generate_pr_markdown_report(result: QualityGateResult) -> str:
 | **PCI DSS Violations** | `{pci_sec}` | 0 | {"✅ Masked / Compliant" if pci_sec == 0 else "❌ Unmasked Card Data"} |
 | **Flaky Tests** | `{flaky_count}` ({len(quarantined_flaky)} quarantined) | <= {policy.max_flaky_tests} | {"✅ Stable" if flaky_count == 0 else "⚠️ Flaky"} |
 {_format_traceability_row(result.signals.get("untested_high_risk_requirements"), policy.max_untested_high_risk_requirements)}
+{_format_mutation_row(result.signals.get("mutation_score"), policy.min_mutation_score, len(result.signals.get("mutation_regressions", [])) + len(result.signals.get("mutation_errors", [])))}
 {rag_grounded_row}
 {rag_relevance_row}
 {rag_citation_row}
@@ -186,6 +196,19 @@ def parse_traceability_json(path: str) -> tuple[list[str], list[str]]:
         # when the reason is not in gaps/errors.
         errors = [str(b) for b in data.get("blocking", [])] or ["report marked as failed"]
     return gaps, errors
+
+
+def parse_mutation_json(path: str) -> tuple[Optional[float], list[str], list[str]]:
+    """(overall score, module regressions, errors) from a mutation_gate.py report."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    score = data.get("score")
+    regressions = [str(r) for r in data.get("regressions", [])]
+    errors = [str(e) for e in data.get("errors", [])]
+    if data.get("passed") is False and not (regressions or errors):
+        errors = ["report marked as failed"]  # fail closed, as for traceability
+    if data.get("modules") and score is None and not errors:
+        errors = ["report has mutated modules but no score"]
+    return (None if score is None else float(score)), regressions, errors
 
 
 def run_cli(args_list: Optional[list[str]] = None) -> int:
@@ -336,6 +359,13 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
         "Its high-risk gaps count against max_untested_high_risk_requirements.",
     )
     parser.add_argument(
+        "--mutation-json",
+        type=str,
+        default=None,
+        help="Mutation testing report (qa-engine/mutation_gate.py report --output-json). "
+        "Its overall score is checked against min_mutation_score; modules below their floor block.",
+    )
+    parser.add_argument(
         "--output-markdown",
         type=str,
         default=None,
@@ -455,6 +485,16 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
         gaps, errors = parse_traceability_json(args.traceability_json)
         gate_input.untested_high_risk_requirements = gaps
         gate_input.traceability_errors = errors
+
+    if args.mutation_json:
+        if not Path(args.mutation_json).is_file():
+            # Fail closed: requested evidence that is missing is not a pass.
+            print(f"Quality gate BLOCKED: mutation report not found: {args.mutation_json}", file=sys.stderr)
+            return 1
+        score, regressions, errors = parse_mutation_json(args.mutation_json)
+        gate_input.mutation_score = score
+        gate_input.mutation_regressions = regressions
+        gate_input.mutation_errors = errors
 
     # Evaluate
     policy = PRESET_POLICIES.get(args.policy, PRESET_POLICIES["PRODUCTION_STRICT"])

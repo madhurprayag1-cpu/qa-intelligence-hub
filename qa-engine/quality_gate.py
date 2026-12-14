@@ -34,6 +34,11 @@ class QualityGatePolicy:
     # high-risk requirements with no linked test, or whose linked tests did not
     # run or failed. Only evaluated when a traceability report is supplied.
     max_untested_high_risk_requirements: int = 0
+    # Mutation testing (qa-engine/mutation_gate.py): overall score of the
+    # mutated modules. Per-module floors in .qa/mutation-policy.json are
+    # enforced separately as regressions. Only evaluated when a mutation
+    # report is supplied.
+    min_mutation_score: float = 0.0
 
 
 # Predefined policy tiers
@@ -56,6 +61,7 @@ PRESET_POLICIES: Dict[str, QualityGatePolicy] = {
         min_total_tests=1,
         honor_quarantine=False,
         max_untested_high_risk_requirements=0,
+        min_mutation_score=0.70,
     ),
     "STAGING_STANDARD": QualityGatePolicy(
         name="STAGING_STANDARD",
@@ -75,6 +81,7 @@ PRESET_POLICIES: Dict[str, QualityGatePolicy] = {
         min_total_tests=1,
         honor_quarantine=True,
         max_untested_high_risk_requirements=0,
+        min_mutation_score=0.65,
     ),
     "DEV_PR_FAST": QualityGatePolicy(
         name="DEV_PR_FAST",
@@ -94,6 +101,7 @@ PRESET_POLICIES: Dict[str, QualityGatePolicy] = {
         min_total_tests=1,
         honor_quarantine=True,
         max_untested_high_risk_requirements=0,
+        min_mutation_score=0.60,
     ),
 }
 
@@ -123,6 +131,10 @@ class QualityGateInput:
     # None = no traceability report supplied (signal not evaluated).
     untested_high_risk_requirements: Optional[List[str]] = None
     traceability_errors: List[str] = field(default_factory=list)
+    # None = no mutation report supplied (signal not evaluated).
+    mutation_score: Optional[float] = None
+    mutation_regressions: List[str] = field(default_factory=list)
+    mutation_errors: List[str] = field(default_factory=list)
     metadata: Dict[str, Any] = field(default_factory=dict)
 
     def quarantine_ids_in_effect(self, policy: "QualityGatePolicy") -> List[str]:
@@ -264,7 +276,17 @@ def evaluate_policy_gate(
     for error in inp.traceability_errors:
         violations.append(f"Requirement traceability: {error}")
 
-    # 8. AI / RAG Quality Signals (Multi-Signal Governance)
+    # 8. Mutation testing: do the tests catch injected bugs, not just run the code?
+    if inp.mutation_score is not None and inp.mutation_score < p.min_mutation_score:
+        violations.append(
+            f"Mutation score {inp.mutation_score:.1%} is below required {p.min_mutation_score:.1%}"
+        )
+    for regression in inp.mutation_regressions:
+        violations.append(f"Mutation testing: {regression}")
+    for error in inp.mutation_errors:
+        violations.append(f"Mutation testing: {error}")
+
+    # 9. AI / RAG Quality Signals (Multi-Signal Governance)
     if inp.rag_groundedness_score is not None:
         if inp.rag_groundedness_score < p.min_rag_groundedness:
             violations.append(
@@ -327,6 +349,9 @@ def evaluate_policy_gate(
                 else list(inp.untested_high_risk_requirements)
             ),
             "traceability_errors": list(inp.traceability_errors),
+            "mutation_score": inp.mutation_score,
+            "mutation_regressions": list(inp.mutation_regressions),
+            "mutation_errors": list(inp.mutation_errors),
         },
     )
 

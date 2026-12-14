@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "tool": "mutmut==3.10.0",
+  "description": "Mutation testing scope and per-module score floors. Floors are a ratchet: raise them with `python qa-engine/mutation_gate.py ratchet` after tests improve; never lower one without a documented reason in the PR.",
+  "source_roots": {
+    "qa-engine": "src",
+    "backend/app": "src/app"
+  },
+  "pythonpath": [
+    ".",
+    "ai-engine"
+  ],
+  "disable_mutation_types": [
+    "string.lower",
+    "string.upper",
+    "string.wrap",
+    "string.method.swap"
+  ],
+  "ratchet_tolerance": 0.02,
+  "tests": [
+    "tests/unit/test_quality_gate.py",
+    "tests/unit/test_cli_gate.py",
+    "tests/unit/test_mutation_gate.py",
+    "tests/unit/test_factories_and_regression.py",
+    "tests/unit/test_flaky_tests.py",
+    "tests/unit/test_traceability.py",
+    "tests/regression/test_regression_selector.py",
+    "tests/ai/test_rag_quality_gate.py",
+    "tests/api/test_bookings.py",
+    "tests/api/test_payments.py",
+    "tests/api/test_cancellation.py",
+    "tests/api/test_ancillaries.py",
+    "tests/api/test_api_fuzz_regressions.py",
+    "tests/api/test_quality_gate_api.py",
+    "tests/security/test_auth_rbac_idor.py",
+    "tests/security/test_booking_owner_isolation.py",
+    "tests/security/test_production_safety.py",
+    "tests/security/test_security_quality_gate.py",
+    "tests/unit/test_gate_mutation_kills.py",
+    "tests/security/test_auth_mutation_kills.py",
+    "tests/api/test_ancillary_mutation_kills.py"
+  ],
+  "modules": {
+    "qa-engine/quality_gate.py": {
+      "min_score": 0.97
+    },
+    "qa-engine/cli_gate.py": {
+      "min_score": 0.6
+    },
+    "qa-engine/flaky_tests.py": {
+      "min_score": 0.63
+    },
+    "qa-engine/traceability.py": {
+      "min_score": 0.72
+    },
+    "qa-engine/regression_selector.py": {
+      "min_score": 0.66
+    },
+    "qa-engine/mutation_gate.py": {
+      "min_score": 0.77
+    },
+    "backend/app/core/auth.py": {
+      "min_score": 0.96
+    },
+    "backend/app/core/ancillaries.py": {
+      "min_score": 0.96
+    },
+    "backend/app/core/production_safety.py": {
+      "min_score": 0.85
+    },
+    "backend/app/core/errors.py": {
+      "min_score": 0.77
+    }
+  }
+}

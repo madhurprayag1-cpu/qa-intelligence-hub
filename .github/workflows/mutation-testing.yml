@@ -1,19 +1,48 @@
 name: Mutation Testing
 
+# Proves the tests catch injected bugs in the critical modules listed in
+# .qa/mutation-policy.json, not just that they execute the code.
+# - Pull requests: only the critical modules the PR changes (diff scope).
+#   A change to the gate, its policy or a selected test runs every module.
+# - Nightly and manual runs: every critical module (full scope).
+# The score feeds the release quality gate (cli_gate.py --mutation-json).
+
 on:
+  pull_request:
+    paths:
+      - "qa-engine/**"
+      - "backend/app/core/**"
+      - "tests/unit/**"
+      - "tests/api/**"
+      - "tests/security/**"
+      - "tests/regression/**"
+      - "tests/ai/test_rag_quality_gate.py"
+      - ".qa/mutation-policy.json"
+      - ".github/workflows/mutation-testing.yml"
+  schedule:
+    - cron: "30 2 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: mutation-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   mutation:
-    name: Focused Python mutation analysis
+    name: Mutation score gate
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
+    env:
+      # PRs use the PR policy; nightly/manual runs use the release policy.
+      GATE_POLICY: ${{ github.event_name == 'pull_request' && 'DEV_PR_FAST' || 'PRODUCTION_STRICT' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -25,21 +54,63 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r backend/requirements.txt
           python -m pip install mutmut==3.10.0
-      - name: Run focused mutation analysis
+      - name: Select scope
         env:
-          PYTHONPATH: qa-engine:backend:ai-engine
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          MUTATION_WORK="$RUNNER_TEMP/mutation-work"
+          echo "MUTATION_WORK=$MUTATION_WORK" >> "$GITHUB_ENV"
           mkdir -p test-results
-          mutmut run
-          mutmut export-cicd-stats > test-results/mutmut-cicd-stats.json
-          mutmut badge --output test-results/mutation-score.json
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --name-only "$BASE_SHA"...HEAD > test-results/changed-files.txt
+            python qa-engine/mutation_gate.py stage --work "$MUTATION_WORK" \
+              --changed-files test-results/changed-files.txt
+          else
+            python qa-engine/mutation_gate.py stage --work "$MUTATION_WORK"
+          fi
+          cp "$MUTATION_WORK/mutation-scope.json" test-results/
+      - name: Run mutmut
+        run: |
+          if [ ! -f "$MUTATION_WORK/setup.cfg" ]; then
+            echo "No critical module changed; nothing to mutate."
+            exit 0
+          fi
+          cd "$MUTATION_WORK"
+          mutmut run --max-children "$(nproc)"
+      - name: Score against module floors
+        id: score
+        continue-on-error: true
+        run: |
+          python qa-engine/mutation_gate.py report --work "$MUTATION_WORK" \
+            --output-json test-results/mutation-report.json \
+            --output-markdown test-results/mutation-summary.md
+      - name: Run the selected tests for gate evidence
+        run: |
+          mapfile -t TESTS < <(python -c "import json; print('\n'.join(json.load(open('.qa/mutation-policy.json'))['tests']))")
+          python -m pytest -q -p no:cacheprovider "${TESTS[@]}" --junitxml=test-results/mutation-tests.xml
+      - name: Release quality gate with mutation score
+        run: |
+          python qa-engine/cli_gate.py --policy "$GATE_POLICY" \
+            --junit-xml test-results/mutation-tests.xml \
+            --mutation-json test-results/mutation-report.json \
+            --output-markdown test-results/mutation-gate.md
+      - name: Job summary
+        if: always()
+        run: |
+          for f in test-results/mutation-summary.md test-results/mutation-gate.md; do
+            if [ -f "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+      - name: List surviving mutants
+        if: always()
+        run: |
+          if [ -f "$MUTATION_WORK/setup.cfg" ]; then
+            (cd "$MUTATION_WORK" && mutmut results) > test-results/surviving-mutants.txt 2>&1 || true
+          fi
       - name: Upload mutation results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutation-testing-evidence
-          path: |
-            test-results/
-            .mutmut-cache/
+          path: test-results/
           if-no-files-found: warn
           retention-days: 14

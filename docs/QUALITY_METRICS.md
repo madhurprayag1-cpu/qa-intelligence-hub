@@ -24,22 +24,44 @@ PYTHONPATH=backend:qa-engine:ai-engine python -m pytest \
 
 No arbitrary coverage threshold is enforced yet. The first complete run should establish a measured baseline before an incremental threshold is selected. Coverage does not replace the full regression or strict quality/security gates.
 
-## Focused mutation analysis
+## Mutation testing gate
 
-The manually triggered workflow runs Mutmut 3.10.0 against `qa-engine/quality_gate.py` and `qa-engine/regression_selector.py`, using their focused unit tests. It runs on Linux because Mutmut uses process forking.
+Mutation testing changes the code (for example `>=` to `>`, `and` to `or`, `True` to `False`) and reruns the tests. A mutant the tests do not notice ("survived") is a bug the suite would miss. Coverage cannot show this: a line can be executed without any assertion that depends on it.
+
+**Tool:** Mutmut 3.10.0 (Linux only; it forks worker processes).
+
+**Scope:** the critical decision modules listed in `.qa/mutation-policy.json`: the release gate (`quality_gate.py`, `cli_gate.py`), flaky detection, requirement traceability, regression selection, the mutation gate itself, and the backend auth, ancillary pricing, production-safety and error-handling modules. FastAPI route handlers (`backend/app/routers/*`) are not listed: Mutmut does not mutate decorated functions, so they would report zero mutants. String-literal mutations are disabled because they mostly change log and report wording, which would add noise rather than signal.
+
+**When it runs** (`.github/workflows/mutation-testing.yml`):
+
+| Trigger | Scope | Gate policy |
+| :--- | :--- | :--- |
+| Pull request touching `qa-engine/`, `backend/app/core/` or the selected tests | Only the critical modules the PR changes. A change to the gate, its policy or a selected test runs every module. | `DEV_PR_FAST` |
+| Nightly (02:30 UTC) and manual | Every critical module | `PRODUCTION_STRICT` |
+
+**How the score gates a release:**
+
+1. `qa-engine/mutation_gate.py report` scores each module: `(killed + timeout) / (all mutants - skipped)`, the same formula as `mutmut badge`. A mutant with no covering test counts against the score.
+2. Each module has a floor (`min_score`) in `.qa/mutation-policy.json`. A module below its floor, a module with missing or unfinished results, or a module that produced no mutants fails the report. Missing evidence is never a pass.
+3. `cli_gate.py --mutation-json <report>` adds the report to the release quality gate: module regressions block every policy, and the overall score must reach the preset `min_mutation_score` (`PRODUCTION_STRICT` 0.70, `STAGING_STANDARD` 0.65, `DEV_PR_FAST` 0.60).
+
+**Baseline (2026-12-14, full scope, 5.5 min on 4 CPUs):** 53.7% overall before this change, 77.3% after adding targeted tests. Per module: `quality_gate.py` 67% to 99.5%, `auth.py` 51% to 98%, `ancillaries.py` 53% to 98%, `cli_gate.py` 46% to 63% (remaining survivors are report wording/layout and argparse help text), `production_safety.py` 87%, `errors.py` 79%, `mutation_gate.py` 79%, `traceability.py` 75%, `regression_selector.py` 69%, `flaky_tests.py` 66%. Module floors were set from these scores minus 2 points.
+
+**Ratchet:** floors only go up. After tests improve, run `python qa-engine/mutation_gate.py ratchet --report mutation-report.json`; it sets each floor to the measured score minus `ratchet_tolerance` (2 points, for run-to-run timeout noise), rounded down, and never lowers one. The report lists modules whose floor can be raised. Lowering a floor needs a documented reason in the PR and owner approval (it weakens a gate).
+
+**Why a staging step:** Mutmut 3 names a mutant after its file path (`qa-engine/quality_gate.py` becomes `qa-engine.quality_gate`), but the tests import `quality_gate` and `app.core.auth`. The names never match, so Mutmut stops before testing anything. `mutation_gate.py stage` copies the repository into a work directory and moves `qa-engine/` to `src/` and `backend/app/` to `src/app/`, where Mutmut's names equal the import names. The previous manual workflow lacked this step and could not have produced a score.
 
 Run locally on Linux/WSL:
 
 ```bash
-python -m pip install -r backend/requirements.txt
-python -m pip install mutmut==3.10.0
-PYTHONPATH=qa-engine:backend:ai-engine mutmut run
-mutmut browse
-mutmut export-cicd-stats
-mutmut badge --output mutation-score.json
+python -m pip install -r backend/requirements.txt mutmut==3.10.0
+python qa-engine/mutation_gate.py stage --work /tmp/mutation-work      # add --changed-files f.txt to scope it
+(cd /tmp/mutation-work && mutmut run && mutmut results)                # mutmut show <name> prints one mutant
+python qa-engine/mutation_gate.py report --work /tmp/mutation-work --output-json mutation-report.json
+python qa-engine/cli_gate.py --policy PRODUCTION_STRICT --total 1 --passed 1 --failed 0 --mutation-json mutation-report.json
 ```
 
-The workflow uploads Mutmut CI stats and the mutation-score JSON as a 14-day artifact. The first workflow run is a baseline, not a pre-existing score. Review surviving mutants before setting a score threshold; equivalent or unreachable mutants should be documented rather than blindly counted as test gaps.
+Equivalent mutants (a change that cannot alter behaviour) cannot be killed. They stay counted as survivors, which is why floors sit below 100% and are set from the measured baseline instead of a universal number.
 
 - **Pass rate** says whether executed tests passed.
 - **Coverage** says which lines and branches were exercised.
