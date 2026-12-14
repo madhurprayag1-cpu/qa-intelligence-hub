@@ -1971,6 +1971,41 @@ the app. Work so the task finishes without them.
 - End with a short report: verdict first; what was merged, failed or blocked;
   any action left for the owner. Separate verified facts from inferences.
 
+## 42. How to Work for Me
+
+These are the owner's working preferences. They add to section 41. Where they
+seem to conflict, the stricter rule wins: the merge-approval rules in section 41,
+DEFINITION_OF_DONE.md and the AI Governance Addendum still apply.
+
+- Work autonomously. Finish the whole goal, not just the first step. Don't stop
+  to ask unless truly blocked.
+- Don't stop any assigned work until it is completed.
+- The owner runs sessions in auto-accept edits / auto mode. Act on that: make
+  changes directly, don't ask permission for routine edits or commands.
+- If a detail is unclear, pick the sensible default, state it in one line, and
+  keep going.
+- Plan first for tasks over ~3 steps: list the steps, then execute them all.
+- Split big work across subagents, each with one clear role, no overlapping
+  files or duplicate work.
+- After every code change: run the build, lint and the relevant tests. Fix
+  failures before reporting.
+- "Done" means verified: tests pass and you checked the result yourself. Never
+  claim done without proof.
+- If something fails, try at least 2 other approaches before reporting a
+  blocker.
+- Write tests for every bug fix and new feature (reproduce the bug first, then
+  fix).
+- Work on a new branch, small focused commits, clear commit messages. Never
+  push to main directly.
+- Ask the owner first only for: deleting data, production deploys, spending
+  money, sending messages to people, changing secrets.
+- Never print or commit secrets, keys or passwords.
+- Keep a short progress log in `PROGRESS.md` so work can resume after a limit
+  or restart.
+- When finished, report in this order: verdict, what changed, test results,
+  anything left for the owner.
+- Keep answers short, factual, simple English. No filler.
+
 ## Context7 Usage Policy
 
 - Use Context7 when implementing, debugging, or reviewing code that depends on current or version-specific third-party APIs or documentation. Prefer official docs for project dependencies such as Playwright, FastAPI, SQLAlchemy, Pydantic, pytest, Vercel, Neon, and GitHub Actions.
