@@ -3,7 +3,7 @@
 Adheres to AGENTS.md Sections 2, 5, 6, 11, 24:
 - Verifies /qa/layers endpoint for test pyramid metadata
 - Verifies /qa/regression/impact for git diff impact calculation
-- Verifies /qa/test-runner/execute with telemetry and Quality Gate persistence
+- Verifies /qa/test-runner/execute is a labelled simulation that is never persisted
 - Verifies /qa/reporting/release-report for AI-generated executive sign-offs
 """
 
@@ -93,11 +93,13 @@ def test_test_runner_execute_specific_layer(client: TestClient):
     assert data["duration_ms"] > 0
     assert len(data["results"]) == 10
 
-    # Quality Gate should have evaluated and passed
+    # The gate is evaluated on the simulated counts but never saved to history.
+    assert data["mode"] == "simulated"
+    assert data["persisted"] is False
     assert data["quality_gate"] is not None
     assert data["quality_gate"]["passed"] is True
     assert data["quality_gate"]["status"] == "PASSED"
-    assert data["quality_gate"]["run_id"].startswith("QG-RUN-")
+    assert data["quality_gate"]["run_id"] is None
 
 
 def test_test_runner_execute_all_layers(client: TestClient):
