@@ -59,6 +59,12 @@ async def health_check():
 def _check_database(db: Session) -> DependencyCheck:
     started = time.perf_counter()
     try:
+        if db.get_bind().dialect.name == "postgresql":
+            # Transaction-scoped: reset when get_db closes the session.
+            db.execute(
+                text("SELECT set_config('statement_timeout', :timeout, true)"),
+                {"timeout": f"{settings.health_db_statement_timeout_ms}ms"},
+            )
         db.execute(text("SELECT 1")).scalar_one()
     except SQLAlchemyError as exc:
         # Log the exception type only and return a fixed message: driver
