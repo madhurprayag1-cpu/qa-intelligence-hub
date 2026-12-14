@@ -1,0 +1,255 @@
+import type React from "react";
+import { useEffect, useState } from "react";
+import { createBooking, fetchAirports, getBookingById, processPayment, searchFlights } from "../api";
+import type { Airport, Booking, Flight, PaymentMethod, PaymentResponse, ThreeDSStatus } from "../types";
+import { formatLocalDateOffset } from "./dates";
+
+const DEFAULT_ORIGIN = "ATH";
+const DEFAULT_DESTINATION = "SKG";
+
+/**
+ * State of the airline booking flow (search, passenger details, payment, receipt)
+ * with its own loading, error and success messages. The shell holds one
+ * instance so the flow survives switching tabs or domains, as before the split.
+ */
+export function useAirlineBooking() {
+  // Flight search & booking state
+  const [airports, setAirports] = useState<Airport[]>([]);
+  const [origin, setOrigin] = useState(DEFAULT_ORIGIN);
+  const [destination, setDestination] = useState(DEFAULT_DESTINATION);
+  const [travelDate, setTravelDate] = useState(formatLocalDateOffset(1));
+  const [flights, setFlights] = useState<Flight[]>([]);
+  const [selectedFlight, setSelectedFlight] = useState<Flight | null>(null);
+
+  // Passenger form
+  const [passengerName, setPassengerName] = useState("Senior SDET");
+  const [passengerEmail, setPassengerEmail] = useState("sdet@qahub.io");
+  const [seats, setSeats] = useState(1);
+  const [baggageTier, setBaggageTier] = useState<number>(0);
+  const [seatPreference, setSeatPreference] = useState<string>("STANDARD");
+  const [mealPreference, setMealPreference] = useState<string>("STANDARD");
+
+  // Booking & payment flow
+  const [currentBooking, setCurrentBooking] = useState<Booking | null>(null);
+  const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>("CREDIT_CARD_3DS");
+  const [threeDsResult, setThreeDsResult] = useState<ThreeDSStatus>("SUCCESS");
+  const [cardholderName, setCardholderName] = useState("");
+  const [cardNumber, setCardNumber] = useState("");
+  const [cardExpiry, setCardExpiry] = useState("");
+  const [cardCvc, setCardCvc] = useState("");
+  const [upiId, setUpiId] = useState("");
+  const [walletProvider, setWalletProvider] = useState("Demo Wallet");
+  const [walletAccount, setWalletAccount] = useState("");
+  const [easyPayPhone, setEasyPayPhone] = useState("");
+  const [cashConfirmed, setCashConfirmed] = useState(false);
+  const [paymentResult, setPaymentResult] = useState<PaymentResponse | null>(null);
+
+  // This section's own UI state
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Initial load: airports for the route selectors and the first flight cards.
+  useEffect(() => {
+    fetchAirports()
+      .then((data) => {
+        setAirports(data);
+        if (data.length > 1) {
+          // Keep the valid default/current selection. Unconditionally resetting
+          // these values when the async airport request resolves can overwrite
+          // a route selected by the user while the request was in flight.
+          const airportCodes = new Set(data.map((airport) => airport.code));
+          setOrigin((current) => (airportCodes.has(current) ? current : data[0].code));
+          setDestination((current) =>
+            airportCodes.has(current)
+              ? current
+              : data.find((airport) => airport.code !== DEFAULT_ORIGIN)?.code ?? data[1].code
+          );
+        }
+      })
+      .catch((err) => setError(err.message));
+
+    // Initial flight cards use the same date-scoped search path as the
+    // user-facing workflow. This avoids loading a multi-year schedule just
+    // to render the initial booking view and makes E2E startup deterministic.
+    searchFlights(DEFAULT_ORIGIN, DEFAULT_DESTINATION, formatLocalDateOffset(1))
+      .then(setFlights)
+      .catch(() => {});
+  }, []);
+
+  const handleSearch = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const results = await searchFlights(origin, destination, travelDate);
+      setFlights(results);
+      if (results.length === 0) {
+        setError(`No active flights found between ${origin} and ${destination} on ${travelDate}`);
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to search flights";
+      setError(message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleQuickRoute = (orig: string, dest: string) => {
+    setOrigin(orig);
+    setDestination(dest);
+    setError(null);
+    setLoading(true);
+    searchFlights(orig, dest, travelDate)
+      .then((res) => setFlights(res))
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : "Search failed";
+        setError(message);
+      })
+      .finally(() => setLoading(false));
+  };
+
+  const selectFlight = (flight: Flight) => {
+    setSelectedFlight(flight);
+    setError(null);
+  };
+
+  const handleCreateBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedFlight) return;
+    setError(null);
+    setLoading(true);
+    try {
+      const booking = await createBooking({
+        flight_id: selectedFlight.flight_id,
+        passenger_name: passengerName,
+        passenger_email: passengerEmail,
+        seats: Number(seats),
+        payment_method: selectedMethod,
+        ancillaries: {
+          baggage_tier: Number(baggageTier),
+          seat_preference: seatPreference,
+          meal_preference: mealPreference,
+        },
+      });
+      setCurrentBooking(booking);
+      setSuccessMsg(`Booking ${booking.reference} confirmed! Proceed with payment.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Booking creation failed";
+      setError(message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleProcessPayment = async () => {
+    if (!currentBooking) return;
+    const cardMethod = ["CREDIT_CARD", "CREDIT_CARD_3DS", "DEBIT_CARD"].includes(selectedMethod);
+    if (cardMethod && (!cardholderName.trim() || cardNumber.replace(/\s/g, "").length < 13 || !/^\d{2}\/\d{2}$/.test(cardExpiry) || !/^\d{3,4}$/.test(cardCvc))) {
+      setError("Enter a cardholder name, a 13–19 digit card number, valid MM/YY expiry and 3–4 digit CVC.");
+      return;
+    }
+    if (selectedMethod === "UPI" && !/^[^@\s]+@[^@\s]+$/.test(upiId)) {
+      setError("Enter a valid demo UPI ID, for example demo@qahub.");
+      return;
+    }
+    if (selectedMethod === "WALLET" && !walletAccount.trim()) {
+      setError("Enter your demo wallet account identifier.");
+      return;
+    }
+    if (selectedMethod === "EASY_PAY" && easyPayPhone.replace(/\D/g, "").length < 8) {
+      setError("Enter a valid demo phone/account number for Easy Pay.");
+      return;
+    }
+    if (selectedMethod === "CASH" && !cashConfirmed) {
+      setError("Confirm that cash will be paid at the ticketing desk.");
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await processPayment({
+        booking_id: currentBooking.id,
+        method: selectedMethod,
+        three_ds_result: selectedMethod === "CREDIT_CARD_3DS" ? threeDsResult : "NOT_REQUIRED",
+      });
+      setPaymentResult(res);
+      // Refresh booking status
+      const updatedBooking = await getBookingById(currentBooking.id);
+      setCurrentBooking(updatedBooking);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Payment processing failed";
+      setError(message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resetFlow = () => {
+    setSelectedFlight(null);
+    setCurrentBooking(null);
+    setPaymentResult(null);
+    setError(null);
+    setSuccessMsg(null);
+  };
+
+  return {
+    airports,
+    origin,
+    setOrigin,
+    destination,
+    setDestination,
+    travelDate,
+    setTravelDate,
+    flights,
+    selectedFlight,
+    setSelectedFlight,
+    selectFlight,
+    passengerName,
+    setPassengerName,
+    passengerEmail,
+    setPassengerEmail,
+    seats,
+    setSeats,
+    baggageTier,
+    setBaggageTier,
+    seatPreference,
+    setSeatPreference,
+    mealPreference,
+    setMealPreference,
+    currentBooking,
+    selectedMethod,
+    setSelectedMethod,
+    threeDsResult,
+    setThreeDsResult,
+    cardholderName,
+    setCardholderName,
+    cardNumber,
+    setCardNumber,
+    cardExpiry,
+    setCardExpiry,
+    cardCvc,
+    setCardCvc,
+    upiId,
+    setUpiId,
+    walletProvider,
+    setWalletProvider,
+    walletAccount,
+    setWalletAccount,
+    easyPayPhone,
+    setEasyPayPhone,
+    cashConfirmed,
+    setCashConfirmed,
+    paymentResult,
+    loading,
+    error,
+    successMsg,
+    handleSearch,
+    handleQuickRoute,
+    handleCreateBooking,
+    handleProcessPayment,
+    resetFlow,
+  };
+}
+
+export type AirlineBookingState = ReturnType<typeof useAirlineBooking>;

@@ -317,7 +317,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
       <section className="domain-banner" data-testid="telecom-banner">
         <div className="domain-banner-header">
           <div className="domain-badge-group">
-            <span className="domain-pill" style={{ background: "rgba(139, 92, 246, 0.2)", color: "var(--info-text)", border: "1px solid rgba(139, 92, 246, 0.4)" }}>
+            <span className="domain-pill" style={{ background: "var(--info-bg)", color: "var(--info-text)", border: "1px solid var(--info-border)" }}>
               📡 TELECOM & 5G BSS/OSS SUT
             </span>
             <span className="domain-standard-tag">5G Tariffing • SIM/eSIM Swap • Rating Engine • CPNI Privacy</span>
@@ -495,13 +495,13 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                 <div className="patient-meta-grid mt-2">
                   <div>
                     <span className="meta-label">SIM IMSI:</span>
-                    <strong data-testid="subscriber-imsi" style={{ color: "#38bdf8" }}>
+                    <strong data-testid="subscriber-imsi" style={{ color: "var(--primary-hover)" }}>
                       {activeSubscriber.sim?.imsi || "N/A"}
                     </strong>
                   </div>
                   <div>
                     <span className="meta-label">Available Balance:</span>
-                    <strong data-testid="subscriber-balance" style={{ color: "#10b981", fontSize: "16px" }}>
+                    <strong data-testid="subscriber-balance" style={{ color: "var(--success-text)", fontSize: "16px" }}>
                       ${activeSubscriber.balance.toFixed(2)}
                     </strong>
                   </div>
@@ -566,7 +566,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                     DEF-TC-005: Illegal State Transition
                   </option>
                   <option value="INVALID_STATE_TRANSITION">
-                    INVALID_STATE_TRANSITION (DEF-TC-005)
+                    INVALID_STATE_TRANSITION (DEF-TC-005: Illegal State Transition; enum name, the API injects nothing)
                   </option>
                 </select>
               </div>
@@ -609,10 +609,10 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                   DEF-TC-006: CDR PII Unmasked Log (Expose full IMSI/PUK in trace)
                 </option>
                 <option value="DEF-TC-001">
-                  DEF-TC-001: CPNI Data Leak (Unmasked IMSI & PUK in trace)
+                  DEF-TC-001: SIM Swap Race Condition (SIM swap defect, no effect on this check)
                 </option>
                 <option value="CDR_PII_UNMASKED_LOG">
-                  CDR_PII_UNMASKED_LOG (DEF-TC-006)
+                  CDR_PII_UNMASKED_LOG (DEF-TC-006: CDR PII Unmasked Log; enum name, the API injects nothing)
                 </option>
               </select>
             </div>
@@ -682,10 +682,10 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                     DEF-TC-001: SIM Swap Race Condition (Leaves both SIMs active simultaneously)
                   </option>
                   <option value="DEF-TC-002">
-                    DEF-TC-002: Twin-SIM Concurrency Flaw (Duplicate Activation Warning)
+                    DEF-TC-002: Fractional MB Overage Miscalculation (CDR rating defect, no effect on SIM swap)
                   </option>
                   <option value="SIM_SWAP_RACE">
-                    SIM_SWAP_RACE (DEF-TC-001)
+                    SIM_SWAP_RACE (DEF-TC-001: SIM Swap Race Condition; enum name, the API injects nothing)
                   </option>
                 </select>
               </div>
@@ -812,19 +812,19 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                     DEF-TC-002: Fractional MB Overage Miscalculation (Rounds up to full GB)
                   </option>
                   <option value="CDR_OVERAGE_MISCALCULATION">
-                    CDR_OVERAGE_MISCALCULATION (DEF-TC-002)
+                    CDR_OVERAGE_MISCALCULATION (DEF-TC-002: Fractional MB Overage Miscalculation; enum name, the API injects nothing)
                   </option>
                   <option value="DEF-TC-003">
                     DEF-TC-003: Unauthorized Roaming Usage Leak (Bypass check)
                   </option>
                   <option value="UNAUTHORIZED_ROAMING_LEAK">
-                    UNAUTHORIZED_ROAMING_LEAK (DEF-TC-003)
+                    UNAUTHORIZED_ROAMING_LEAK (DEF-TC-003: Unauthorized Roaming Usage Leak; enum name, the API injects nothing)
                   </option>
                   <option value="DEF-TC-004">
                     DEF-TC-004: Double Billing Duplicate CDR Race (Bypass deduplication)
                   </option>
                   <option value="DOUBLE_BILLING_CDR_RACE">
-                    DOUBLE_BILLING_CDR_RACE (DEF-TC-004)
+                    DOUBLE_BILLING_CDR_RACE (DEF-TC-004: Double Billing Duplicate CDR Race; enum name, the API injects nothing)
                   </option>
                 </select>
               </div>
@@ -854,13 +854,13 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                 <div className="patient-meta-grid mt-2">
                   <div>
                     <span className="meta-label">Rated Charge:</span>
-                    <strong data-testid="cdr-rated-amount" style={{ fontSize: "16px", color: "#38bdf8" }}>
+                    <strong data-testid="cdr-rated-amount" style={{ fontSize: "16px", color: "var(--primary-hover)" }}>
                       ${lastRatedCDR.rated_amount.toFixed(2)}
                     </strong>
                   </div>
                   <div>
                     <span className="meta-label">Remaining Balance:</span>
-                    <strong data-testid="cdr-remaining-balance" style={{ fontSize: "16px", color: "#10b981" }}>
+                    <strong data-testid="cdr-remaining-balance" style={{ fontSize: "16px", color: "var(--success-text)" }}>
                       ${lastRatedCDR.balance_remaining.toFixed(2)}
                     </strong>
                   </div>

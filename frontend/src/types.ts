@@ -320,14 +320,14 @@ export type HealthcarePatient = {
   name?: Array<{ family: string; given: string[] }>;
   gender: string;
   birthDate?: string;
-  dob?: string;
-  phone?: string;
+  dob?: string | null;
+  phone?: string | null;
   phone_masked?: string;
   email?: string;
   telecom?: Array<{ system: string; value: string }>;
   ssn_masked?: string;
   ssn_raw?: string;
-  owner_user_id?: number;
+  owner_user_id?: number | null;
 };
 
 export type HealthcarePractitioner = {
@@ -352,7 +352,7 @@ export type HealthcareObservation = {
   effectiveDateTime?: string;
   valueQuantity?: {
     value: number;
-    unit: string;
+    unit: string | null;
   };
 };
 

@@ -19,11 +19,17 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <script>
       (function() {
+        var theme = 'dark';
+        var saved = null;
         try {
-          var saved = localStorage.getItem('qa_hub_theme');
-          var theme = saved === 'light' ? 'light' : 'dark';
-          document.documentElement.setAttribute('data-theme', theme);
+          saved = localStorage.getItem('qa_hub_theme');
         } catch (e) {}
+        if (saved === 'light' || saved === 'dark') {
+          theme = saved;
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+          theme = 'light';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
       })();
     </script>
   </head>
