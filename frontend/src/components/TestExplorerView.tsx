@@ -615,8 +615,8 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                   <h4 style={{ fontSize: "14px", marginBottom: "8px", color: "var(--text-primary)" }}>Source Test Specification</h4>
                   <div
                     style={{
-                      background: "var(--bg-code, #0f172a)",
-                      color: "#e2e8f0",
+                      background: "var(--bg-input)",
+                      color: "var(--text-primary)",
                       padding: "12px",
                       borderRadius: "6px",
                       fontFamily: "monospace",
@@ -654,8 +654,8 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                 {/* AppSec Masking Notice */}
                 <div
                   style={{
-                    background: "rgba(99, 102, 241, 0.08)",
-                    border: "1px solid rgba(99, 102, 241, 0.2)",
+                    background: "var(--info-bg)",
+                    border: "1px solid var(--info-border)",
                     borderRadius: "6px",
                     padding: "10px 14px",
                     marginBottom: "20px",
@@ -684,7 +684,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                         style={{
                           background: "var(--bg-surface)",
                           borderRadius: "6px",
-                          border: `1px solid ${assertion.status === "PASS" ? "rgba(34, 197, 94, 0.3)" : "rgba(239, 68, 68, 0.3)"}`,
+                          border: `1px solid ${assertion.status === "PASS" ? "var(--success-border)" : "var(--danger-border)"}`,
                           padding: "12px 14px",
                         }}
                         data-testid={`assertion-item-${idx}`}
@@ -705,8 +705,8 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                             <div style={{ color: "var(--text-secondary)", marginBottom: "3px" }}>Expected:</div>
                             <pre
                               style={{
-                                background: "var(--bg-code, #0f172a)",
-                                color: "#86efac",
+                                background: "var(--bg-input)",
+                                color: "var(--success-text)",
                                 padding: "8px",
                                 borderRadius: "4px",
                                 margin: 0,
@@ -721,8 +721,8 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                             <div style={{ color: "var(--text-secondary)", marginBottom: "3px" }}>Actual:</div>
                             <pre
                               style={{
-                                background: "var(--bg-code, #0f172a)",
-                                color: assertion.status === "PASS" ? "#86efac" : "#fca5a5",
+                                background: "var(--bg-input)",
+                                color: assertion.status === "PASS" ? "var(--success-text)" : "var(--danger-text)",
                                 padding: "8px",
                                 borderRadius: "4px",
                                 margin: 0,

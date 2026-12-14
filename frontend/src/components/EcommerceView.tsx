@@ -53,7 +53,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
 
   // State: Returns & RMA Refunds
   const [rmaId, setRmaId] = useState("RMA-EC-1001");
-  const [rmaOrderId, setRmaOrderId] = useState("ORD-EC-1001");
+  const [rmaOrderId, setRmaOrderId] = useState("");
   const [rmaSku, setRmaSku] = useState("SKU-HEADPHONES-01");
   const [rmaAmount, setRmaAmount] = useState("79.99");
   const [rmaReason, setRmaReason] = useState("Defective audio jack");
@@ -294,7 +294,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
       <section className="domain-banner" data-testid="ecommerce-banner">
         <div className="domain-banner-header">
           <div className="domain-badge-group">
-            <span className="domain-pill" style={{ background: "rgba(245, 158, 11, 0.2)", color: "var(--warning-text)", border: "1px solid rgba(245, 158, 11, 0.4)" }}>
+            <span className="domain-pill" style={{ background: "var(--warning-bg)", color: "var(--warning-text)", border: "1px solid var(--warning-border)" }}>
               🛒 E-COMMERCE RETAIL SUT
             </span>
             <span className="domain-standard-tag">Server-Authoritative Pricing • Atomic Inventory • Order Lifecycle • Idempotent RMA</span>
@@ -558,7 +558,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                   <hr className="divider mt-1" />
                   <div className="price-line total-line mt-1">
                     <span>Total Authoritative Amount:</span>
-                    <strong data-testid="cart-total-amount" style={{ fontSize: "18px", color: "#38bdf8" }}>
+                    <strong data-testid="cart-total-amount" style={{ fontSize: "18px", color: "var(--primary-hover)" }}>
                       ${cartTotals.total_amount.toFixed(2)}
                     </strong>
                   </div>
@@ -712,13 +712,13 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                 <div className="patient-meta-grid mt-2">
                   <div>
                     <span className="meta-label">Authoritative Total:</span>
-                    <strong data-testid="checkout-total-amount" style={{ color: "#38bdf8" }}>
+                    <strong data-testid="checkout-total-amount" style={{ color: "var(--primary-hover)" }}>
                       ${lastOrder.total_amount.toFixed(2)}
                     </strong>
                   </div>
                   <div>
                     <span className="meta-label">Payment Authorization:</span>
-                    <span style={{ color: "#10b981" }}>SUCCESS (CAPTURED)</span>
+                    <span style={{ color: "var(--success-text)" }}>SUCCESS (CAPTURED)</span>
                   </div>
                 </div>
               </div>
@@ -843,6 +843,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                     type="text"
                     value={rmaOrderId}
                     onChange={(e) => setRmaOrderId(e.target.value)}
+                    placeholder="e.g. ORD-EC-1001"
                     required
                     data-testid="input-rma-order-id"
                   />

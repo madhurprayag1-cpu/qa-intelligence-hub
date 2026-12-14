@@ -28,6 +28,18 @@ function randomDigits(length: number): string {
   return Array.from(bytes, (b, i) => (i === 0 ? 1 + (b % 9) : b % 10)).join("");
 }
 
+// Plain-language meanings for the banking jargon this view shows.
+const FINTECH_GLOSSARY: ReadonlyArray<readonly [string, string]> = [
+  ["KYC", "Know Your Customer: checking who a customer really is before they can use an account."],
+  ["AML", "Anti-Money Laundering: screening that stops criminal money moving through the bank."],
+  ["OFAC sanctions", "A US government list of people and companies that banks must not do business with."],
+  ["Double-entry ledger", "Every transfer writes a debit on one account and an equal credit on another, so the books always balance."],
+  ["SWIFT", "The network banks use to send payment messages to each other across borders."],
+  ["ISO 20022 / pain.001", "A standard format for payment messages; pain.001 is the message a customer sends to start a credit transfer."],
+  ["IBAN", "International Bank Account Number: the standard way to write a bank account number for cross-border payments."],
+  ["2FA", "Two-factor authentication: a second check, such as a one-time code, before a risky payment goes through."],
+];
+
 function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
   // State: Accounts & Active Selection
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
@@ -325,7 +337,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
       <section className="domain-banner" data-testid="fintech-banner">
         <div className="domain-banner-header">
           <div className="domain-badge-group">
-            <span className="domain-pill" style={{ background: "rgba(59, 130, 246, 0.2)", color: "var(--blue-text)", border: "1px solid rgba(59, 130, 246, 0.4)" }}>
+            <span className="domain-pill" style={{ background: "var(--primary-glow)", color: "var(--blue-text)", border: "1px solid var(--border-highlight)" }}>
               💳 FINTECH & DIGITAL BANKING SUT
             </span>
             <span className="domain-standard-tag">Double-Entry Ledger • ISO 20022 SWIFT • KYC/AML • Fraud 2FA</span>
@@ -343,6 +355,17 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
           Execute realistic FinTech workflows: Customer KYC verification & AML screening, multi-currency bank account management,
           atomic double-entry fund transfers, ISO 20022 pain.001 SWIFT initiation, and real-time fraud risk evaluation.
         </p>
+        <details data-testid="fintech-glossary" style={{ marginTop: "8px", fontSize: "13px", color: "var(--text-secondary)" }}>
+          <summary style={{ cursor: "pointer", color: "var(--text-primary)" }}>What do these banking terms mean?</summary>
+          <dl style={{ marginTop: "6px", display: "grid", gridTemplateColumns: "max-content 1fr", gap: "4px 12px" }}>
+            {FINTECH_GLOSSARY.map(([term, meaning]) => (
+              <React.Fragment key={term}>
+                <dt style={{ fontWeight: 600, color: "var(--text-primary)" }}>{term}</dt>
+                <dd style={{ margin: 0 }}>{meaning}</dd>
+              </React.Fragment>
+            ))}
+          </dl>
+        </details>
       </section>
 
       {/* Global Alerts */}
@@ -463,7 +486,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                 <div className="patient-meta-grid mt-2">
                   <div>
                     <span className="meta-label">Daily Transfer Limit:</span>
-                    <strong data-testid="kyc-daily-limit" style={{ color: "#38bdf8" }}>
+                    <strong data-testid="kyc-daily-limit" style={{ color: "var(--primary-hover)" }}>
                       {formatMoney(kycResult.daily_transfer_limit, "USD")} / day
                     </strong>
                   </div>
@@ -471,7 +494,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                     <span className="meta-label">OFAC Sanctions:</span>
                     <strong
                       data-testid="kyc-sanctions-badge"
-                      style={{ color: kycResult.pep_sanctions_cleared ? "#10b981" : "#f43f5e" }}
+                      style={{ color: kycResult.pep_sanctions_cleared ? "var(--success-text)" : "var(--danger-strong-text)" }}
                     >
                       {kycResult.pep_sanctions_cleared ? "CLEARED" : "WATCHLIST MATCH"}
                     </strong>
@@ -590,7 +613,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                 <div className="patient-meta-grid mt-2">
                   <div>
                     <span className="meta-label">Amount:</span>
-                    <strong style={{ color: "#38bdf8" }}>
+                    <strong style={{ color: "var(--primary-hover)" }}>
                       {formatMoney(lastTransferResult.amount, lastTransferResult.currency)}
                     </strong>
                   </div>
@@ -600,7 +623,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                   </div>
                   <div>
                     <span className="meta-label">Dest New Balance:</span>
-                    <strong style={{ color: "#10b981" }}>{formatMoney(lastTransferResult.dest_new_balance, lastTransferResult.currency)}</strong>
+                    <strong style={{ color: "var(--success-text)" }}>{formatMoney(lastTransferResult.dest_new_balance, lastTransferResult.currency)}</strong>
                   </div>
                 </div>
               </div>

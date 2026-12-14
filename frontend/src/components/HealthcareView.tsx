@@ -367,7 +367,7 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
       <section className="domain-banner" data-testid="healthcare-banner">
         <div className="domain-banner-header">
           <div className="domain-badge-group">
-            <span className="domain-pill" style={{ background: "rgba(16, 185, 129, 0.2)", color: "var(--success-text)", border: "1px solid rgba(16, 185, 129, 0.4)" }}>
+            <span className="domain-pill" style={{ background: "var(--success-bg)", color: "var(--success-text)", border: "1px solid var(--success-border)" }}>
               🏥 HEALTHCARE DOMAIN SUT
             </span>
             <span className="domain-standard-tag">HL7 FHIR R4 • HIPAA Safe Harbor • Clinical Precision</span>
@@ -612,7 +612,7 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
                   </div>
                   <div>
                     <span className="meta-label">Masked SSN:</span>
-                    <strong data-testid="patient-ssn-masked" style={{ color: activePatient.ssn_masked?.includes("***") ? "#38bdf8" : "#f43f5e" }}>
+                    <strong data-testid="patient-ssn-masked" style={{ color: activePatient.ssn_masked?.includes("***") ? "var(--primary-hover)" : "var(--danger-strong-text)" }}>
                       {activePatient.ssn_masked || "N/A"}
                     </strong>
                   </div>
@@ -996,13 +996,13 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
                 <div className="patient-meta-grid mt-2">
                   <div>
                     <span className="meta-label">Single Dose:</span>
-                    <strong data-testid="dosage-single-dose" style={{ fontSize: "16px", color: "#38bdf8" }}>
+                    <strong data-testid="dosage-single-dose" style={{ fontSize: "16px", color: "var(--primary-hover)" }}>
                       {dosageResult.single_dose_mg} mg
                     </strong>
                   </div>
                   <div>
                     <span className="meta-label">Daily Total:</span>
-                    <strong data-testid="dosage-daily-total" style={{ fontSize: "16px", color: "#10b981" }}>
+                    <strong data-testid="dosage-daily-total" style={{ fontSize: "16px", color: "var(--success-text)" }}>
                       {dosageResult.daily_total_mg} mg/day
                     </strong>
                   </div>
