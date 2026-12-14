@@ -153,6 +153,7 @@ POLICY: dict[str, Rule] = {
     "POST /healthcare/patients": authenticated(PRIVILEGED),
     "GET /healthcare/patients": authenticated(SENSITIVE_READ),
     "GET /healthcare/patients/{patient_id}": owner(SENSITIVE_READ),
+    "DELETE /healthcare/patients/{patient_id}/personal-data": owner(PRIVILEGED),
     "GET /healthcare/practitioners": public(PUBLIC_READ),
     "POST /healthcare/observations": owner(PRIVILEGED),
     "GET /healthcare/observations": owner(SENSITIVE_READ),
@@ -281,22 +282,10 @@ _P1_6_ANONYMOUS_BECOMES_DEMO_USER = (
     "PUT /ecommerce/orders/{order_id}/status",
 )
 
-# P1-2: a caller who does not own the record can act on it. Bookings and
-# payments only stop the passenger role; the domain write handlers never
-# compare the record's owner with the caller.
-_P1_2_NON_OWNER_ALLOWED = {
-    "GET /bookings/{booking_id}": ("release_manager",),
-    "GET /bookings/reference/{reference}": ("release_manager",),
-    "GET /payments/{booking_id}": ("release_manager",),
-    "POST /bookings/{booking_id}/cancel": ("qa_engineer", "release_manager"),
-    "POST /payments": ("qa_engineer", "release_manager"),
-    "POST /fintech/transfers": ("qa_engineer", "release_manager", OTHER_PASSENGER),
-    "POST /healthcare/observations": ("qa_engineer", "release_manager", OTHER_PASSENGER),
-    "POST /healthcare/appointments": ("qa_engineer", "release_manager", OTHER_PASSENGER),
-    "POST /telecom/subscribers/{msisdn}/status": ("qa_engineer", "release_manager", OTHER_PASSENGER),
-    "POST /telecom/subscribers/{msisdn}/sim-swap": ("qa_engineer", "release_manager", OTHER_PASSENGER),
-    "POST /telecom/cdr/rate": ("qa_engineer", "release_manager", OTHER_PASSENGER),
-}
+# P1-2: a caller who does not own the record can act on it. Every domain write
+# route now calls assert_owner_or_role, so no P1-2 gap is left. Add an entry
+# here only with a roadmap item and review.
+_P1_2_NON_OWNER_ALLOWED: dict[str, tuple[str, ...]] = {}
 
 # (mode, "METHOD /path", identity) -> roadmap gap ID. Delete an entry when
 # its fix lands (its known-gap case fails until you do).
@@ -316,7 +305,7 @@ KNOWN_GAPS: dict[tuple[str, str, str], str] = {
 # Pinned size of KNOWN_GAPS per roadmap item, so gaps cannot grow silently.
 # Lower a number when you delete fixed entries; never raise it to add a gap
 # without a roadmap item and review.
-EXPECTED_KNOWN_GAP_COUNTS: dict[str, int] = {"P1-6": 45, "P1-2": 25}
+EXPECTED_KNOWN_GAP_COUNTS: dict[str, int] = {"P1-6": 45}
 
 
 def known_gap_id(mode: str, key: str, identity: str) -> str:
