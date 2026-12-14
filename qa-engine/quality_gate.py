@@ -356,26 +356,35 @@ def evaluate_policy_gate(
     )
 
 
+def _existing_file(content_or_path: str) -> Optional[Path]:
+    """Return the path if the argument names an existing file, else None (inline content).
+
+    Inline JSON/XML is recognised by its first character, so long content is
+    never handed to the OS as a file name (Path.exists() raises OSError
+    "File name too long" past the 255-byte name limit).
+    """
+    if content_or_path.lstrip()[:1] in ("<", "{", "["):
+        return None
+    try:
+        path = Path(content_or_path)
+        return path if path.is_file() else None
+    except (OSError, ValueError):  # too long for a path, or an embedded NUL byte
+        return None
+
+
 def parse_junit_xml(xml_content_or_path: str) -> QualityGateInput:
     """Parse Pytest JUnit XML format into QualityGateInput."""
-    if Path(xml_content_or_path).exists():
-        tree = ET.parse(xml_content_or_path)
-        root = tree.getroot()
-    else:
-        root = ET.fromstring(xml_content_or_path)
+    path = _existing_file(xml_content_or_path)
+    root = ET.parse(path).getroot() if path else ET.fromstring(xml_content_or_path)
 
-    # Handlers for both <testsuite> and <testsuites>
-    total = int(root.attrib.get("tests", 0))
-    failures = int(root.attrib.get("failures", 0))
-    errors = int(root.attrib.get("errors", 0))
-    skipped = int(root.attrib.get("skipped", 0))
-
-    if root.tag == "testsuites":
-        for ts in root.findall("testsuite"):
-            total += int(ts.attrib.get("tests", 0))
-            failures += int(ts.attrib.get("failures", 0))
-            errors += int(ts.attrib.get("errors", 0))
-            skipped += int(ts.attrib.get("skipped", 0))
+    # <testsuites> may repeat its children's totals on the root, so when it has
+    # <testsuite> children only they are counted; otherwise the root's own totals.
+    suites = root.findall("testsuite") if root.tag == "testsuites" else []
+    counted = suites or [root]
+    total = sum(int(ts.attrib.get("tests", 0)) for ts in counted)
+    failures = sum(int(ts.attrib.get("failures", 0)) for ts in counted)
+    errors = sum(int(ts.attrib.get("errors", 0)) for ts in counted)
+    skipped = sum(int(ts.attrib.get("skipped", 0)) for ts in counted)
 
     total_failures = failures + errors
     passed = max(0, total - total_failures - skipped)
@@ -391,8 +400,9 @@ def parse_junit_xml(xml_content_or_path: str) -> QualityGateInput:
 
 def parse_playwright_json(json_content_or_path: str) -> QualityGateInput:
     """Parse Playwright JSON report into QualityGateInput."""
-    if Path(json_content_or_path).exists():
-        data = json.loads(Path(json_content_or_path).read_text(encoding="utf-8"))
+    path = _existing_file(json_content_or_path)
+    if path:
+        data = json.loads(path.read_text(encoding="utf-8"))
     else:
         data = json.loads(json_content_or_path)
 
@@ -421,8 +431,9 @@ def parse_rag_eval_json(json_content_or_path: str) -> QualityGateInput:
     Parse RAG evaluation benchmark JSON report into QualityGateInput.
     Supports top-level scores, nested metrics dicts, and test counts.
     """
-    if Path(json_content_or_path).exists():
-        data = json.loads(Path(json_content_or_path).read_text(encoding="utf-8"))
+    path = _existing_file(json_content_or_path)
+    if path:
+        data = json.loads(path.read_text(encoding="utf-8"))
     else:
         data = json.loads(json_content_or_path)
 
@@ -469,8 +480,9 @@ def parse_security_scan_json(json_content_or_path: str) -> QualityGateInput:
     Parse Security DAST scan JSON report into QualityGateInput.
     Supports SecurityTestingAgent reports and SecurityScanner audit summaries.
     """
-    if Path(json_content_or_path).exists():
-        data = json.loads(Path(json_content_or_path).read_text(encoding="utf-8"))
+    path = _existing_file(json_content_or_path)
+    if path:
+        data = json.loads(path.read_text(encoding="utf-8"))
     else:
         data = json.loads(json_content_or_path)
 

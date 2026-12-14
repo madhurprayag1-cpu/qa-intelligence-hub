@@ -201,6 +201,7 @@ def speed_section(root: Path, history: Json) -> Json:
             misses.append(miss_report(plan, junit_failures(junit)))
     failures = sum(m["full_suite_failures"] for m in misses)
     missed = sum(m["missed_failures"] for m in misses)
+    cascades = sum(m.get("cascade_failures", 0) for m in misses)
     miss_src = f"regression-fast-lane + ci-evidence-backend artifacts from {len(misses)} CI run(s)"
     return section("speed", "Feedback speed", "Running only affected tests gives earlier feedback.", [
         metric("fast_lane_minutes_saved", "Fast lane: minutes saved per PR run",
@@ -209,7 +210,8 @@ def speed_section(root: Path, history: Json) -> Json:
                if saved else "No PR CI run in the window with both jobs successful."),
         metric("fast_lane_miss_rate", "Fast lane miss rate",
                round(100 * missed / failures, 1) if failures else None, "percent", miss_src,
-               f"{missed} of {failures} full-suite failures were outside the fast-lane selection."
+               f"{missed} of {failures} full-suite failures were outside the fast-lane selection"
+               + (f" ({cascades} more were cascades of a failure the lane caught)." if cascades else ".")
                if failures else ("The full suite had no failures in these runs, so misses cannot be measured."
                                  if misses else "No fast-lane plan with matching JUnit results found.")),
     ])

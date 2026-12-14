@@ -118,3 +118,55 @@ def test_playwright_json_parser():
     assert parsed.failed_tests == 0
     assert parsed.flaky_tests == 1
 
+
+
+# --- Regression: parser bugs found by mutation testing (PR 125) ---
+
+def test_parse_junit_inline_content_longer_than_a_file_name_is_parsed():
+    """Inline XML past the 255-byte file-name limit must not be treated as a path."""
+    from quality_gate import parse_junit_xml
+
+    # No "/" in the first 255 bytes, so the OS sees one over-long file name.
+    xml = f'<testsuite name="{"s" * 300}" tests="20" failures="0" errors="0" skipped="0"/>'
+    parsed = parse_junit_xml(xml)
+    assert (parsed.total_tests, parsed.passed_tests) == (20, 20)
+
+
+def test_parse_json_reports_accept_inline_content_longer_than_a_file_name():
+    import json
+
+    from quality_gate import parse_playwright_json, parse_rag_eval_json, parse_security_scan_json
+
+    padding = {"note": "x" * 400}
+    pw = parse_playwright_json(json.dumps({"stats": {"expected": 3, "unexpected": 1}, **padding}))
+    assert (pw.total_tests, pw.failed_tests) == (4, 1)
+    for parser in (parse_rag_eval_json, parse_security_scan_json):
+        assert parser(json.dumps(padding)) is not None
+
+
+def test_parse_junit_testsuites_root_totals_are_not_double_counted():
+    """A <testsuites> root that repeats its children's totals counts each test once."""
+    from quality_gate import parse_junit_xml
+
+    xml = ('<testsuites tests="5" failures="1" errors="1" skipped="1">'
+           '<testsuite tests="3" failures="1" errors="0" skipped="1"/>'
+           '<testsuite tests="2" failures="0" errors="1" skipped="0"/>'
+           '</testsuites>')
+    parsed = parse_junit_xml(xml)
+    assert (parsed.total_tests, parsed.failed_tests, parsed.skipped_tests, parsed.passed_tests) == (5, 2, 1, 2)
+
+
+def test_parse_junit_testsuites_root_without_children_uses_root_totals():
+    from quality_gate import parse_junit_xml
+
+    parsed = parse_junit_xml('<testsuites tests="4" failures="1" errors="0" skipped="0"/>')
+    assert (parsed.total_tests, parsed.failed_tests, parsed.passed_tests) == (4, 1, 3)
+
+
+def test_parse_junit_reads_a_report_file(tmp_path):
+    from quality_gate import parse_junit_xml
+
+    report = tmp_path / "report.xml"
+    report.write_text('<testsuite tests="2" failures="1" errors="0" skipped="0"/>', encoding="utf-8")
+    parsed = parse_junit_xml(str(report))
+    assert (parsed.total_tests, parsed.failed_tests) == (2, 1)
