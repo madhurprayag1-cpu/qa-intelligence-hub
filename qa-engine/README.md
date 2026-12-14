@@ -7,6 +7,7 @@ Responsibilities:
 - quality gates
 - regression selection
 - flaky test detection and quarantine (`flaky_tests.py`, see `EXECUTION_POLICY.md`)
+- schema-based API fuzzing (`api_fuzz.py`, Schemathesis; see `API_TESTING.md`)
 
 The first implementation is intentionally provider/model independent.
 

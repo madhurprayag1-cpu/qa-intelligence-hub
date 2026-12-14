@@ -1,0 +1,137 @@
+name: API Fuzz
+
+# Schema-based API fuzz testing (qa-engine/api_fuzz.py, config in
+# .qa/api-fuzz.json). Schemathesis generates requests from the FastAPI OpenAPI
+# document and sends them to a throwaway API instance on this runner, backed by
+# an ephemeral PostgreSQL container. A finding is a 5xx response or a response
+# that breaks the documented schema; findings already understood are listed
+# with their root cause in .qa/api-fuzz-known-issues.json.
+#
+# Informational for now: a new finding is reported in the job summary and as a
+# warning, but the job only fails when the repository variable
+# API_FUZZ_ENFORCE is "true". It is not a required check.
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "domains/**"
+      - "ai-engine/**"
+      - "qa-engine/api_fuzz.py"
+      - ".qa/api-fuzz.json"
+      - ".qa/api-fuzz-known-issues.json"
+      - ".github/workflows/api-fuzz.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "domains/**"
+      - "ai-engine/**"
+      - "qa-engine/api_fuzz.py"
+      - ".qa/api-fuzz.json"
+      - ".qa/api-fuzz-known-issues.json"
+      - ".github/workflows/api-fuzz.yml"
+  # Nightly random exploration (a fresh seed each night) on top of the
+  # deterministic cases that pull requests replay.
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Random seed for exploration. Empty = deterministic cases (same as pull requests)."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        # Throwaway per-run credentials for an ephemeral container: no secrets.
+        env:
+          POSTGRES_DB: qa_fuzz
+          POSTGRES_USER: qa_fuzz
+          POSTGRES_PASSWORD: ${{ format('fuzz-{0}-{1}', github.run_id, github.run_attempt) }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql+psycopg://qa_fuzz:${{ format('fuzz-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_fuzz
+      JWT_SECRET: ${{ format('api-fuzz-jwt-{0}-{1}-ephemeral-signing-key', github.run_id, github.run_attempt) }}
+      PYTHONPATH: .:backend:qa-engine:ai-engine
+      API_URL: http://127.0.0.1:8000
+      REPORT_DIR: test-results/api-fuzz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt -r backend/requirements-fuzz.txt
+      - name: Run Alembic migrations and seed data
+        working-directory: backend
+        run: |
+          alembic upgrade head
+          python -m app.db.seed
+          python -m app.db.seed_airports
+          python -m app.db.seed_flights
+      - name: Start the API
+        run: |
+          mkdir -p "$REPORT_DIR"
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 \
+            > "$REPORT_DIR/api-server.log" 2>&1 &
+          for _ in $(seq 1 30); do
+            curl -fsS "$API_URL/health" > /dev/null && exit 0
+            sleep 1
+          done
+          echo "API did not become healthy" >&2
+          cat "$REPORT_DIR/api-server.log" >&2
+          exit 1
+      - name: Fuzz the API from its OpenAPI schema
+        env:
+          # Scheduled runs explore with a new seed; PRs replay deterministic cases.
+          SEED: ${{ github.event_name == 'schedule' && github.run_id || inputs.seed || '' }}
+        run: |
+          python qa-engine/api_fuzz.py run --base-url "$API_URL" --report-dir "$REPORT_DIR" \
+            ${SEED:+--seed "$SEED"} || FUZZ_EXIT=$?
+          # 1 = findings (judged by the report step); anything else is a broken run.
+          if [ "${FUZZ_EXIT:-0}" -gt 1 ]; then
+            echo "Schemathesis run failed with exit ${FUZZ_EXIT}" >&2
+            exit "$FUZZ_EXIT"
+          fi
+      - name: Compare findings with the known-issue list
+        if: ${{ !cancelled() }}
+        env:
+          ENFORCE: ${{ vars.API_FUZZ_ENFORCE == 'true' }}
+        run: |
+          python qa-engine/api_fuzz.py report \
+            --run-report "$REPORT_DIR/schemathesis.json" \
+            --output-json "$REPORT_DIR/summary.json" \
+            --output-markdown "$REPORT_DIR/summary.md" || REPORT_EXIT=$?
+          cat "$REPORT_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${REPORT_EXIT:-0}" -ne 0 ]; then
+            if [ "$ENFORCE" = "true" ] || [ "${REPORT_EXIT}" -ne 1 ]; then
+              exit "$REPORT_EXIT"
+            fi
+            echo "::warning title=API fuzz::New API fuzz findings (informational; set API_FUZZ_ENFORCE=true to block). See the job summary."
+          fi
+      - name: Upload API fuzz evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: api-fuzz
+          path: test-results/api-fuzz/
+          if-no-files-found: warn
+          retention-days: 14

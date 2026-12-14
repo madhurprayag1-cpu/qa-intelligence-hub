@@ -1,0 +1,105 @@
+{
+  "description": "Known findings of qa-engine/api_fuzz.py, each with the root cause. A listed finding is reported but does not fail the gate; anything not listed is new. Remove an entry when its fix merges (the report lists entries that no longer reproduce).",
+  "known_issues": [
+    {
+      "code": "ST101",
+      "operation": "GET /bookings/{booking_id}",
+      "reason": "Path id above PostgreSQL INTEGER max (2147483647) reaches the query: psycopg NumericValueOutOfRange -> 500."
+    },
+    {
+      "code": "ST101",
+      "operation": "GET /ecommerce/defects",
+      "reason": "Handler reads d.id, but EcommerceDefectDefinition has no id field: every call returns 500."
+    },
+    {
+      "code": "ST101",
+      "operation": "GET /payments/{booking_id}",
+      "reason": "Path id above PostgreSQL INTEGER max reaches the query -> 500."
+    },
+    {
+      "code": "ST101",
+      "operation": "GET /qa/production/incidents",
+      "reason": "A NUL byte in the status filter reaches PostgreSQL, which rejects NUL in text (psycopg DataError) -> 500. Same class affects any string that is stored or queried."
+    },
+    {
+      "code": "ST101",
+      "operation": "POST /bookings",
+      "reason": "flight_id above PostgreSQL INTEGER max reaches the query -> 500."
+    },
+    {
+      "code": "ST101",
+      "operation": "POST /bookings/{booking_id}/cancel",
+      "reason": "Path id above PostgreSQL INTEGER max reaches the row-lock query -> 500."
+    },
+    {
+      "code": "ST101",
+      "operation": "POST /payments",
+      "reason": "booking_id above PostgreSQL INTEGER max reaches the query -> 500."
+    },
+    {
+      "code": "ST101",
+      "operation": "POST /qa/production/observations",
+      "reason": "source/signal/status have no max_length; values longer than the VARCHAR columns fail the INSERT -> 500."
+    },
+    {
+      "code": "ST101",
+      "operation": "POST /qa/requirements/analyze",
+      "reason": "requirement_id/domain have no max_length; values longer than the VARCHAR columns fail the INSERT -> 500."
+    },
+    {
+      "code": "ST101",
+      "operation": "POST /qa/self-heal/selector",
+      "reason": "_DomCollector stores state in self._pending, which shadows a private attribute HTMLParser uses since Python 3.13.x; feed() then crashes -> 500."
+    },
+    {
+      "code": "ST101",
+      "operation": "POST /telecom/subscribers/{msisdn}/sim-swap",
+      "reason": "new_iccid/new_imsi are not validated on the request; SIMCard() raises ValidationError after the old SIM was already deactivated -> 500 and a subscriber with no active SIM."
+    },
+    {
+      "code": "ST108",
+      "operation": "POST /ai/rag/query",
+      "reason": "Handler raises HTTPException(422) with a string detail, but OpenAPI documents 422 as HTTPValidationError (detail is an array). Contract mismatch for clients that parse 422 bodies."
+    },
+    {
+      "code": "ST108",
+      "operation": "POST /fintech/exchange/calculate",
+      "reason": "Huge amount overflows to infinity, serialised as null where the schema says number."
+    },
+    {
+      "code": "ST108",
+      "operation": "POST /fintech/transfers",
+      "reason": "Handler raises HTTPException(422) with a string detail, but OpenAPI documents 422 as HTTPValidationError (detail is an array). Contract mismatch for clients that parse 422 bodies."
+    },
+    {
+      "code": "ST108",
+      "operation": "POST /fintech/transfers/swift",
+      "reason": "Handler raises HTTPException(422) with a string detail, but OpenAPI documents 422 as HTTPValidationError (detail is an array). Contract mismatch for clients that parse 422 bodies."
+    },
+    {
+      "code": "ST108",
+      "operation": "POST /healthcare/appointments",
+      "reason": "Handler raises HTTPException(422) with a string detail, but OpenAPI documents 422 as HTTPValidationError (detail is an array). Contract mismatch for clients that parse 422 bodies."
+    },
+    {
+      "code": "ST108",
+      "operation": "POST /healthcare/dosage/calculate",
+      "reason": "Huge recommended_mg_per_kg overflows to infinity, serialised as null where the schema says number."
+    },
+    {
+      "code": "ST108",
+      "operation": "POST /healthcare/observations",
+      "reason": "Handler raises HTTPException(422) with a string detail, but OpenAPI documents 422 as HTTPValidationError (detail is an array). Contract mismatch for clients that parse 422 bodies."
+    },
+    {
+      "code": "ST108",
+      "operation": "POST /healthcare/patients",
+      "reason": "Handler raises HTTPException(422) with a string detail, but OpenAPI documents 422 as HTTPValidationError (detail is an array). Contract mismatch for clients that parse 422 bodies."
+    },
+    {
+      "code": "ST108",
+      "operation": "POST /telecom/subscribers/{msisdn}/status",
+      "reason": "Handler raises HTTPException(422) with a string detail, but OpenAPI documents 422 as HTTPValidationError (detail is an array). Contract mismatch for clients that parse 422 bodies."
+    }
+  ]
+}

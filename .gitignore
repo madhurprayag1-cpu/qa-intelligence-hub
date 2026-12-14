@@ -102,3 +102,6 @@ MASTER_PROMPT.md
 htmlcov/
 .mutmut-cache/
 mutants/
+
+# Schemathesis local state (qa-engine/api_fuzz.py)
+.schemathesis/
