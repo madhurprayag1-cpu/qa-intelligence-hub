@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER to a local disposable database user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a local disposable database password}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
