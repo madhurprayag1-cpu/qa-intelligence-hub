@@ -2840,6 +2840,76 @@
         "title": "TokenResponse",
         "type": "object"
       },
+      "TransferRequest": {
+        "description": "Body of POST /fintech/transfers.\n\nFields are optional at the schema level so that a missing field gets the\nsame 422 message as a non-positive amount. ``amount`` is a Decimal with at\nmost 2 decimal places and 12 whole digits (the ledger's NUMERIC(14, 2)), so\na malformed, NaN, infinite or oversized amount answers 422.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Positive amount in the source account's currency.",
+            "title": "Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "maxLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "destination_account_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Account Id"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "source_account_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Account Id"
+          }
+        },
+        "title": "TransferRequest",
+        "type": "object"
+      },
       "User": {
         "properties": {
           "email": {
@@ -4344,9 +4414,32 @@
     },
     "/fintech/accounts": {
       "get": {
-        "description": "Lists accounts owned by the authenticated customer.",
+        "description": "Lists the caller's accounts, newest first (admin and staff see all). No accounts gives [].",
         "operationId": "list_accounts_fintech_accounts_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "X-User-Role",
@@ -4417,7 +4510,7 @@
         ]
       },
       "post": {
-        "description": "Creates a new synthetic bank account and persists to PostgreSQL with tenant isolation.",
+        "description": "Creates a bank account owned by the caller. An existing account ID or IBAN answers 409.",
         "operationId": "create_account_fintech_accounts_post",
         "parameters": [
           {
@@ -4498,7 +4591,7 @@
     },
     "/fintech/accounts/{account_id}": {
       "get": {
-        "description": "Retrieves account details and available balance.\nSupports defect simulation:\n- IDOR_ACCOUNT_STATEMENT_ACCESS: Bypasses account authorization checks.",
+        "description": "Retrieves account details and available balance. Another customer's account answers 404.\nSupports defect simulation:\n- IDOR_ACCOUNT_STATEMENT_ACCESS: Bypasses account authorization checks.",
         "operationId": "get_account_fintech_accounts__account_id__get",
         "parameters": [
           {
@@ -4783,7 +4876,7 @@
     },
     "/fintech/transactions/{account_id}": {
       "get": {
-        "description": "Retrieves transaction history for an account statement with IDOR verification.",
+        "description": "Transaction history of one account, newest first. Another customer's or a missing account answers 404.",
         "operationId": "list_transactions_for_account_fintech_transactions__account_id__get",
         "parameters": [
           {
@@ -4793,6 +4886,29 @@
             "schema": {
               "title": "Account Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           },
           {
@@ -4868,7 +4984,7 @@
     },
     "/fintech/transfers": {
       "post": {
-        "description": "Executes an atomic double-entry fund transfer between two accounts.\nPersists ledger mutations to PostgreSQL.\nSupports defect simulation:\n- DOUBLE_DEBIT_RACE: Bypasses balance locking, debiting double the amount and driving balance negative.\n- KYC_TIER_LIMIT_BYPASS: Permits transfer amounts exceeding customer KYC daily limit.",
+        "description": "Executes an atomic double-entry fund transfer between two accounts.\nThe caller must own the source account (admin and staff may move any);\nthe database is the only ledger and both accounts are locked while it changes.\nSupports defect simulation:\n- DOUBLE_DEBIT_RACE: Reports a double debit that drives the balance negative.\n  Simulated only: nothing is written, because the ledger's CHECK (balance >= 0) refuses it.\n- KYC_TIER_LIMIT_BYPASS: Permits transfer amounts exceeding customer KYC daily limit.",
         "operationId": "execute_transfer_fintech_transfers_post",
         "parameters": [
           {
@@ -4924,9 +5040,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
+                "$ref": "#/components/schemas/TransferRequest"
               }
             }
           },
