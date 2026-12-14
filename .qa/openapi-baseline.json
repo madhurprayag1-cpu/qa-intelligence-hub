@@ -1040,11 +1040,13 @@
       "GroundednessRequest": {
         "properties": {
           "answer": {
+            "maxLength": 20000,
             "minLength": 1,
             "title": "Answer",
             "type": "string"
           },
           "context": {
+            "maxLength": 100000,
             "minLength": 1,
             "title": "Context",
             "type": "string"
@@ -1160,6 +1162,7 @@
           "domain": {
             "anyOf": [
               {
+                "maxLength": 200,
                 "type": "string"
               },
               {
@@ -1173,6 +1176,7 @@
             "anyOf": [
               {
                 "additionalProperties": true,
+                "maxProperties": 50,
                 "type": "object"
               },
               {
@@ -2290,6 +2294,7 @@
             "anyOf": [
               {
                 "additionalProperties": true,
+                "maxProperties": 50,
                 "type": "object"
               },
               {
@@ -2452,11 +2457,13 @@
         "properties": {
           "endpoint": {
             "default": "/api",
+            "maxLength": 200,
             "title": "Endpoint",
             "type": "string"
           },
           "method": {
             "default": "POST",
+            "maxLength": 16,
             "title": "Method",
             "type": "string"
           },
@@ -2465,12 +2472,14 @@
           },
           "role": {
             "default": "passenger",
+            "maxLength": 200,
             "title": "Role",
             "type": "string"
           },
           "target_email": {
             "anyOf": [
               {
+                "maxLength": 320,
                 "type": "string"
               },
               {
@@ -2482,6 +2491,7 @@
           "user_email": {
             "anyOf": [
               {
+                "maxLength": 320,
                 "type": "string"
               },
               {
@@ -2498,6 +2508,7 @@
         "properties": {
           "mode": {
             "default": "gate",
+            "maxLength": 16,
             "title": "Mode",
             "type": "string"
           },
@@ -2508,6 +2519,7 @@
                   "additionalProperties": true,
                   "type": "object"
                 },
+                "maxItems": 50,
                 "type": "array"
               },
               {
