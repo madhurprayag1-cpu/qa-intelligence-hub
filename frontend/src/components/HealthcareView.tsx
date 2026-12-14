@@ -17,7 +17,7 @@ import type {
   PediatricDosageResponse,
 } from "../types";
 
-export function HealthcareView() {
+export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
   // State: Patient Intake
   const [patients, setPatients] = useState<HealthcarePatient[]>([]);
   const [activePatient, setActivePatient] = useState<HealthcarePatient | null>(null);
@@ -495,7 +495,8 @@ export function HealthcareView() {
               <button
                 type="submit"
                 className="btn btn-primary btn-block"
-                disabled={loading}
+                disabled={loading || readOnlyDemo}
+                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                 data-testid="submit-patient-btn"
               >
                 {loading ? "Processing Intake..." : "🩺 Enrol Patient & Apply HIPAA Masking"}
@@ -627,7 +628,8 @@ export function HealthcareView() {
               <button
                 type="submit"
                 className="btn btn-secondary btn-block"
-                disabled={loading || !activePatient}
+                disabled={loading || !activePatient || readOnlyDemo}
+                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                 data-testid="submit-observation-btn"
               >
                 {loading ? "Recording..." : `📊 Log Observation for ${activePatient ? activePatient.id : "Patient"}`}
@@ -748,7 +750,8 @@ export function HealthcareView() {
               <button
                 type="submit"
                 className="btn btn-primary btn-block"
-                disabled={loading || !activePatient}
+                disabled={loading || !activePatient || readOnlyDemo}
+                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                 data-testid="submit-appointment-btn"
               >
                 {loading ? "Scheduling..." : "📅 Confirm Appointment"}

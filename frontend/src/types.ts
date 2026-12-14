@@ -302,7 +302,6 @@ export type AIProviderStatusData = {
     string,
     {
       configured: boolean;
-      key_preview: string | null;
       role: string;
     }
   >;
