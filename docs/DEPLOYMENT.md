@@ -2,6 +2,8 @@
 
 This guide documents the deployment architectures, configuration requirements, and operational procedures for the **QA Intelligence Hub** across local Docker environments and public cloud targets in accordance with [AGENTS.md Section 32, 33, and 34](../AGENTS.md).
 
+For production incidents, severity levels and Vercel rollback steps, see [INCIDENT_RUNBOOK.md](INCIDENT_RUNBOOK.md).
+
 ---
 
 ## 1. Architecture & Deployment Topologies
