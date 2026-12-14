@@ -33,12 +33,13 @@ DEFECT_REGISTRY: dict[str, DefectDefinition] = {
         affected_endpoint="POST /bookings",
         description=(
             "Simulates a race condition or validation bypass where the system permits a booking "
-            "even when requested seats exceed remaining capacity, driving available seats negative."
+            "even when requested seats exceed remaining capacity (overbooking). The stored seat count "
+            "stops at 0 because the database rejects negative counts."
         ),
         how_to_reproduce="Include HTTP header 'X-Simulate-Defect: OVERBOOKING_RACE' in POST /bookings request.",
         expected_qa_detection=(
-            "QA test validates that 'available_seats' invariant (available_seats >= 0) is violated "
-            "and that booking completes with status 201 instead of expected 409 Conflict."
+            "QA test detects that a booking for more seats than remain completes with status 201 "
+            "instead of the expected 409 Conflict, and the flight holds more booked seats than its capacity."
         ),
         headers={"X-Simulate-Defect": DefectType.OVERBOOKING_RACE.value},
     ),
