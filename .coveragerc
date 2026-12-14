@@ -7,6 +7,11 @@ source =
     ai-engine
 
 [report]
+# Coverage floor (roadmap P2-14). Applies wherever coverage is reported from
+# this file, including CI's `pytest --cov=...` run. Baseline measured
+# 2026-12-14 on the full suite against PostgreSQL: 82.97% (statements +
+# branches), rounded down. Raise it as tests are added; never lower it.
+fail_under = 82
 show_missing = True
 skip_covered = False
 exclude_lines =
