@@ -20,6 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from tests.conftest import auth_headers
 from evaluation import (
     aggregate_rag_benchmark,
     citation_accuracy,
@@ -38,7 +39,8 @@ from quality_gate import (
 from cli_gate import generate_pr_markdown_report, run_cli
 
 
-client = TestClient(app)
+# The routes under test need a QA staff token off Vercel (roadmap P1-6).
+client = TestClient(app, headers=auth_headers("qa@qahub.io"))
 
 
 # --- 1. RAG Evaluation Metrics Unit Tests ---

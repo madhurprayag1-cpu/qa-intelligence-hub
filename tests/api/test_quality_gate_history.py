@@ -14,6 +14,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db.database import Base, get_db
 from app.main import app
+from tests.conftest import auth_headers
 from app.models.quality_gate_run import QualityGateRunModel
 
 
@@ -36,7 +37,8 @@ def test_client_with_db():
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app) as client:
+    # POST /quality-gate/evaluate needs a QA or release staff token (roadmap P1-6).
+    with TestClient(app, headers=auth_headers("qa@qahub.io")) as client:
         yield client
     app.dependency_overrides.pop(get_db, None)
 

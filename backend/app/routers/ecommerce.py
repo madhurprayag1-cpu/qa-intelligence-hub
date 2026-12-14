@@ -20,7 +20,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.auth import User, get_current_domain_user
+from app.core.auth import User, get_current_domain_user, require_roles
 from app.core.concurrency import serialized
 from app.core.ownership import assert_owner_or_role, is_privileged
 from app.db.database import get_db
@@ -185,7 +185,13 @@ def list_products(
     return results[offset : offset + limit]
 
 
-@router.post("/products", status_code=status.HTTP_201_CREATED, response_model=Product)
+@router.post(
+    "/products",
+    status_code=status.HTTP_201_CREATED,
+    response_model=Product,
+    # Catalog management (roadmap P1-6): no merchant role exists, so admin only.
+    dependencies=[Depends(require_roles([]))],
+)
 @serialized(_STORE_LOCK)
 def create_product(
     product: Product,

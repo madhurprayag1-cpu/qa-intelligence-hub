@@ -150,7 +150,9 @@ SHORT_IBAN_TRANSFER = {
     ],
 )
 def test_handler_validation_errors_match_the_documented_422_shape(client, path, body, message):
-    with authenticated(client):
+    # SWIFT transfers are QA-staff only (roadmap P1-6); the rest act as the passenger.
+    email = "qa@qahub.io" if path == "/fintech/transfers/swift" else "passenger@qahub.io"
+    with authenticated(client, email):
         resp = client.post(path, json=body)
     assert_validation_error(resp)
     assert message in resp.json()["detail"][0]["msg"]

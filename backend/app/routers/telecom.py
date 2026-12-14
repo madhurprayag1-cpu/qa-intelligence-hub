@@ -19,7 +19,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.auth import User, get_current_domain_user
+from app.core.auth import User, get_current_domain_user, require_roles
 from app.core.concurrency import serialized
 from app.core.errors import unprocessable
 from app.core.ownership import assert_owner_or_role, is_privileged
@@ -167,7 +167,12 @@ def _active_subscriber(msisdn: str) -> Subscriber:
     return sub
 
 
-@router.post("/reset", status_code=status.HTTP_200_OK)
+@router.post(
+    "/reset",
+    status_code=status.HTTP_200_OK,
+    # Wipes shared synthetic state (roadmap P1-6): QA staff only. Admin always passes.
+    dependencies=[Depends(require_roles(["qa_engineer"]))],
+)
 @serialized(_STORE_LOCK)
 def reset_store() -> Dict[str, str]:
     reset_telecom_store()

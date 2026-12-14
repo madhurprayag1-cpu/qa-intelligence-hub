@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from tests.conftest import auth_headers
 from app.core.ai_provider import MockAIProvider, MockEmbeddingProvider
 from domain_registry import DomainCapability, UnsupportedDomainError, domain_registry
 from factories import get_domain_factories
@@ -36,7 +37,8 @@ def reset_domain_state(monkeypatch):
 
 @pytest.fixture
 def client():
-    return TestClient(app)
+    # Domain switch/reset are QA-staff only off Vercel (roadmap P1-6).
+    return TestClient(app, headers=auth_headers("qa@qahub.io"))
 
 
 # ---------------------------------------------------------------------------
