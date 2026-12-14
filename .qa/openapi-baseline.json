@@ -2212,6 +2212,10 @@
             "title": "Checks",
             "type": "object"
           },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
           "service": {
             "title": "Service",
             "type": "string"
@@ -2233,6 +2237,7 @@
           "status",
           "service",
           "version",
+          "revision",
           "checks"
         ],
         "title": "ReadinessResponse",

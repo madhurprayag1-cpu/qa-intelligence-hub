@@ -12,6 +12,12 @@ Usage (see ``.github/workflows/post-deploy-smoke.yml``)::
         --profile production --output-json smoke.json \\
         --output-markdown smoke.md
 
+Deployed revision: ``--expected-revision`` (env ``SMOKE_EXPECTED_REVISION``)
+makes the run fail with a ``deployed-revision`` result unless the ``revision``
+field of ``GET /health`` matches it. ``--warn-revision`` (env
+``SMOKE_WARN_REVISION``) only warns and sets ``revision_drift`` in the report.
+The served value is always reported as ``served_revision``.
+
 Exit codes: 0 every check passed, 1 a check failed, 2 bad input (config,
 profile or a URL that is not allowed).
 
@@ -62,6 +68,11 @@ KNOWN_CHECK_KEYS = {
 # Statuses worth retrying: a deployment that is still warming up or a
 # transient edge error. 4xx responses are deterministic and fail at once.
 RETRYABLE_STATUSES = {0, 502, 503, 504}
+REVISION_PATH = "/health"
+REVISION_CHECK_NAME = "deployed-revision"
+UNKNOWN_REVISION = "unknown"
+MIN_REVISION_PREFIX = 7
+_REVISION_PATTERN = re.compile(r"[0-9a-f]{7,40}")
 
 
 class SmokeConfigError(ValueError):
@@ -286,10 +297,14 @@ def _check_assets(base_url: str, html: bytes, fetch: Fetcher, attempts: int, del
 
 
 def run_checks(base_url: str, checks: List[Dict[str, Any]], fetch: Fetcher, attempts: int = 3,
-               delay_s: float = 5.0, sleep: Callable[[float], None] = time.sleep) -> List[CheckResult]:
+               delay_s: float = 5.0, sleep: Callable[[float], None] = time.sleep,
+               responses: Optional[Dict[str, HttpResult]] = None) -> List[CheckResult]:
+    """Run each check; ``responses`` (if given) collects the last response per path."""
     results = []
     for check in checks:
         result, used = _fetch_with_retry(fetch, urljoin(base_url, check["path"]), attempts, delay_s, sleep)
+        if responses is not None:
+            responses[check["path"]] = result
         failures = _check_response(check, result)
         if not failures and check.get("check_assets"):
             failures.extend(_check_assets(base_url, result.body, fetch, attempts, delay_s, sleep))
@@ -298,8 +313,64 @@ def run_checks(base_url: str, checks: List[Dict[str, Any]], fetch: Fetcher, atte
     return results
 
 
-def build_report(base_url: str, profile: str, results: List[CheckResult]) -> Dict[str, Any]:
+def served_revision(result: Optional[HttpResult]) -> str:
+    """The ``revision`` field of a /health response, or ``"unknown"``.
+
+    Only a commit-SHA-shaped value is reported, so arbitrary response text
+    never reaches the evidence.
+    """
+    if result is None or result.error or result.status != 200:
+        return UNKNOWN_REVISION
+    try:
+        data = json.loads(result.body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return UNKNOWN_REVISION
+    value = data.get("revision") if isinstance(data, dict) else None
+    value = value.strip().lower() if isinstance(value, str) else ""
+    return value if _REVISION_PATTERN.fullmatch(value) else UNKNOWN_REVISION
+
+
+def _normalize_expected(value: Optional[str]) -> str:
+    value = (value or "").strip().lower()
+    return "" if value == UNKNOWN_REVISION else value
+
+
+def revisions_match(served: str, expected: str) -> bool:
+    """Case-insensitive; a short SHA (>= 7 chars) may be a prefix of the full one."""
+    served, expected = served.strip().lower(), expected.strip().lower()
+    if served == UNKNOWN_REVISION or not served or not expected:
+        return False
+    if served == expected:
+        return True
+    if min(len(served), len(expected)) < MIN_REVISION_PREFIX:
+        return False
+    return served.startswith(expected) or expected.startswith(served)
+
+
+def fetch_served_revision(base_url: str, responses: Dict[str, HttpResult], fetch: Fetcher,
+                          attempts: int = 3, delay_s: float = 5.0,
+                          sleep: Callable[[float], None] = time.sleep) -> str:
+    """Reuse the /health response from the checks; fetch it once only if no check did."""
+    result = responses.get(REVISION_PATH)
+    if result is None:
+        result, _ = _fetch_with_retry(fetch, urljoin(base_url, REVISION_PATH), attempts, delay_s, sleep)
+    return served_revision(result)
+
+
+def revision_check(served: str, expected: Optional[str]) -> Optional[CheckResult]:
+    """A failing ``deployed-revision`` result on mismatch; None when it matches or nothing is expected."""
+    expected = _normalize_expected(expected)
+    if not expected or revisions_match(served, expected):
+        return None
+    message = f"production serves {served}, expected {expected}"
+    return CheckResult(REVISION_CHECK_NAME, REVISION_PATH, False, 0, 0.0, 0, [message])
+
+
+def build_report(base_url: str, profile: str, results: List[CheckResult],
+                 served: str = UNKNOWN_REVISION, expected_revision: Optional[str] = None,
+                 warn_revision: Optional[str] = None) -> Dict[str, Any]:
     passed = all(r.passed for r in results) and bool(results)
+    warn = _normalize_expected(warn_revision)
     return {
         "verdict": "PASS" if passed else "FAIL",
         "base_url": base_url,
@@ -307,6 +378,12 @@ def build_report(base_url: str, profile: str, results: List[CheckResult]) -> Dic
         # Revision and run come from the CI environment; missing evidence is
         # reported as "unknown", never assumed (AI Governance Addendum).
         "revision": os.environ.get("SMOKE_REVISION") or os.environ.get("GITHUB_SHA") or "unknown",
+        # The commit the deployment itself reports on GET /health.
+        "served_revision": served,
+        "expected_revision": _normalize_expected(expected_revision) or None,
+        "warn_revision": warn or None,
+        # Informational only: never changes the verdict.
+        "revision_drift": bool(warn) and not revisions_match(served, warn),
         "run_id": os.environ.get("GITHUB_RUN_ID", "local"),
         "environment": os.environ.get("SMOKE_ENVIRONMENT", "unknown"),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -323,11 +400,16 @@ def render_markdown(report: Dict[str, Any]) -> str:
         "",
         f"- Target: `{report['base_url']}` (profile `{report['profile']}`, environment `{report['environment']}`)",
         f"- Revision: `{report['revision']}` · run `{report['run_id']}`",
+        f"- Served revision: `{report['served_revision']}`"
+        + (f" (expected `{report['expected_revision']}`)" if report.get("expected_revision") else ""),
         f"- Checks: {report['summary']['passed']}/{report['summary']['total']} passed",
         "",
         "| Check | Path | Status | Latency (ms) | Attempts | Result |",
         "|---|---|---|---|---|---|",
     ]
+    if report.get("revision_drift"):
+        lines[-3:-3] = [f"- ⚠️ WARNING: production serves `{report['served_revision']}`, "
+                        f"latest is `{report['warn_revision']}` (revision drift; does not fail the run)"]
     for check in report["checks"]:
         outcome = "pass" if check["passed"] else "; ".join(check["failures"]).replace("|", "\\|")
         lines.append(f"| {check['name']} | `{check['url_path']}` | {check['status']} | "
@@ -343,6 +425,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--attempts", type=int, default=3, help="tries per request on network/5xx errors")
     parser.add_argument("--retry-delay", type=float, default=5.0, help="seconds, grows linearly")
     parser.add_argument("--timeout", type=float, default=20.0, help="seconds per request")
+    parser.add_argument("--expected-revision", default=os.environ.get("SMOKE_EXPECTED_REVISION", ""),
+                        help="fail unless /health reports this commit SHA (empty: no assertion)")
+    parser.add_argument("--warn-revision", default=os.environ.get("SMOKE_WARN_REVISION", ""),
+                        help="warn (never fail) when /health does not report this commit SHA")
     parser.add_argument("--output-json", type=Path)
     parser.add_argument("--output-markdown", type=Path)
     args = parser.parse_args(argv)
@@ -355,8 +441,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     fetch = make_fetcher(args.timeout)
-    results = run_checks(base_url, profile["checks"], fetch, max(1, args.attempts), args.retry_delay)
-    report = build_report(base_url, args.profile, results)
+    attempts = max(1, args.attempts)
+    responses: Dict[str, HttpResult] = {}
+    results = run_checks(base_url, profile["checks"], fetch, attempts, args.retry_delay,
+                         responses=responses)
+    served = fetch_served_revision(base_url, responses, fetch, attempts, args.retry_delay)
+    mismatch = revision_check(served, args.expected_revision)
+    if mismatch:
+        results.append(mismatch)
+    report = build_report(base_url, args.profile, results, served,
+                          args.expected_revision, args.warn_revision)
     markdown = render_markdown(report)
     if args.output_json:
         args.output_json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

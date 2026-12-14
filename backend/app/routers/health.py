@@ -7,6 +7,9 @@
   the same session factory the API uses and returns 503 when the database
   cannot answer. Use it for deploy smoke checks and load-balancer routing.
 
+Both report ``revision``: the deployed git commit SHA (``APP_REVISION``, else
+``VERCEL_GIT_COMMIT_SHA``), or ``"unknown"`` when unset or not a valid SHA.
+
 See docs/SLO.md for the targets these probes support.
 """
 import logging
@@ -19,7 +22,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
+from app.core.config import resolve_revision, settings
 from app.core.production_safety import is_production_runtime
 from app.db.database import get_db
 
@@ -40,6 +43,7 @@ class ReadinessResponse(BaseModel):
     status: Literal["ready", "not_ready"]
     service: str
     version: str
+    revision: str
     checks: dict[str, DependencyCheck]
 
 
@@ -53,7 +57,14 @@ async def health_check():
         "environment": settings.environment,
         # True on the public Vercel demo, where state-changing requests are blocked.
         "public_demo_read_only": is_production_runtime(),
+        # Deployed git commit SHA, or "unknown"; lets smoke checks prove which commit is live.
+        "revision": deployed_revision(),
     }
+
+
+def deployed_revision() -> str:
+    """Validated deployed commit SHA (see config.resolve_revision)."""
+    return resolve_revision(settings.app_revision, settings.vercel_git_commit_sha)
 
 
 def _check_database(db: Session) -> DependencyCheck:
@@ -102,5 +113,6 @@ def readiness_check(response: Response, db: Session = Depends(get_db)) -> Readin
         status="ready" if ready else "not_ready",
         service=SERVICE_NAME,
         version=settings.app_version,
+        revision=deployed_revision(),
         checks=checks,
     )
