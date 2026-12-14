@@ -5,9 +5,13 @@ import {
   fetchTelecomPlans,
   fetchTelecomSubscriber,
   fetchTelecomSubscriberCDRs,
+  isAbortError,
   rateTelecomCDR,
   updateTelecomSubscriberStatus,
 } from "../api";
+import { useLatestRequest } from "../hooks/useLatestRequest";
+import { LoadError, LoadingSkeleton } from "./DataState";
+import { ErrorBoundary } from "./ErrorBoundary";
 import type {
   CallDetailRecord,
   RateCDRResponse,
@@ -15,7 +19,7 @@ import type {
   TelecomSubscriber,
 } from "../types";
 
-export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
+function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
   // State: Plans & Selection
   const [plans, setPlans] = useState<TelecomPlan[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string>("PLAN-5G-UNLIMITED");
@@ -60,42 +64,54 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  // List loads: failures are shown with a retry, never turned into empty lists.
+  const [plansLoading, setPlansLoading] = useState(true);
+  const [plansError, setPlansError] = useState<string | null>(null);
+  const [cdrsLoading, setCdrsLoading] = useState(false);
+  const [cdrsError, setCdrsError] = useState<string | null>(null);
+  const latestPlans = useLatestRequest();
+  const latestCdrs = useLatestRequest();
+  const latestSubscriber = useLatestRequest();
+
   const loadPlans = async () => {
+    setPlansLoading(true);
+    setPlansError(null);
     try {
-      const p = await fetchTelecomPlans();
+      const p = await latestPlans((signal) => fetchTelecomPlans({ signal }));
       setPlans(p);
       if (p.length > 0) {
-        setSelectedPlanId(p[0].plan_id);
+        setSelectedPlanId((prev) => (prev && p.some((plan) => plan.plan_id === prev) ? prev : p[0].plan_id));
       }
-    } catch {
-      // Hermetic fallback
+      setPlansLoading(false);
+    } catch (err: unknown) {
+      if (isAbortError(err)) return;
+      setPlansError(err instanceof Error ? err.message : "Failed to load telecom plans");
+      setPlansLoading(false);
     }
   };
 
   const loadSubscriberCDRs = async (targetMsisdn: string) => {
+    setCdrsLoading(true);
+    setCdrsError(null);
     try {
-      const cdrs = await fetchTelecomSubscriberCDRs(targetMsisdn);
+      const cdrs = await latestCdrs((signal) => fetchTelecomSubscriberCDRs(targetMsisdn, { signal }));
       setCdrList(cdrs);
-    } catch {
+      setCdrsLoading(false);
+    } catch (err: unknown) {
+      if (isAbortError(err)) return;
       setCdrList([]);
+      setCdrsError(err instanceof Error ? err.message : "Failed to fetch subscriber CDRs");
+      setCdrsLoading(false);
     }
   };
 
   useEffect(() => {
-    let isMounted = true;
-    fetchTelecomPlans()
-      .then((p) => {
-        if (!isMounted) return;
-        setPlans(p);
-        if (p.length > 0) {
-          setSelectedPlanId(p[0].plan_id);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      isMounted = false;
-    };
+    // Deferred one tick so the loader's state updates run outside the effect body.
+    const timer = setTimeout(() => {
+      loadPlans();
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 1. Provision Subscriber Line
@@ -231,8 +247,18 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
       }
 
       // Refresh subscriber
-      const updated = await fetchTelecomSubscriber(swapMsisdn).catch(() => null);
-      if (updated) setActiveSubscriber(updated);
+      try {
+        const updated = await latestSubscriber((signal) => fetchTelecomSubscriber(swapMsisdn, undefined, { signal }));
+        setActiveSubscriber(updated);
+      } catch (refreshErr: unknown) {
+        if (!isAbortError(refreshErr)) {
+          setError(
+            `SIM swap done, but the subscriber could not be reloaded: ${
+              refreshErr instanceof Error ? refreshErr.message : "unknown error"
+            }`
+          );
+        }
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "SIM swap failed");
     } finally {
@@ -339,6 +365,12 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               </div>
             </div>
 
+            {plansLoading && plans.length === 0 && (
+              <LoadingSkeleton rows={3} label="Loading plans…" testId="plans-loading" />
+            )}
+            {plansError && (
+              <LoadError title="Plans unavailable" message={plansError} onRetry={loadPlans} testId="plans-load-error" />
+            )}
             <div className="plan-cards-grid mt-2" data-testid="plans-list">
               {plans.map((p) => (
                 <div
@@ -837,6 +869,15 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
             )}
 
             {/* Usage History Table */}
+            {cdrsLoading && <LoadingSkeleton rows={2} label="Loading usage history…" testId="cdrs-loading" />}
+            {cdrsError && activeSubscriber && (
+              <LoadError
+                title="Usage history unavailable"
+                message={cdrsError}
+                onRetry={() => loadSubscriberCDRs(activeSubscriber.msisdn)}
+                testId="cdrs-load-error"
+              />
+            )}
             {cdrList.length > 0 && (
               <div className="mt-4" data-testid="cdr-history-table-wrapper">
                 <h4>Subscriber CDR Usage History ({cdrList.length})</h4>
@@ -874,5 +915,14 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
         </div>
       </div>
     </div>
+  );
+}
+
+/** Telecom view inside its own error boundary, so a render crash stays in this tab. */
+export function TelecomView(props: { readOnlyDemo?: boolean }) {
+  return (
+    <ErrorBoundary name="Telecom">
+      <TelecomViewInner {...props} />
+    </ErrorBoundary>
   );
 }

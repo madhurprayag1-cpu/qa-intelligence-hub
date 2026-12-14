@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
 
+// With nothing saved, the theme follows the OS colour scheme. These tests start
+// from the dark theme, so they emulate a dark OS setting.
+test.use({ colorScheme: "dark" });
+
 test.describe("UI/UX Modernization: Demo Auth Removal & Light/Dark Theme Governance", () => {
   test.beforeEach(async ({ page }) => {
     // Clear localStorage before each test to ensure deterministic clean initial state
@@ -158,5 +162,23 @@ test.describe("UI/UX Modernization: Demo Auth Removal & Light/Dark Theme Governa
     // 4. Activate via Space key
     await page.keyboard.press("Space");
     await expect(htmlElement).toHaveAttribute("data-theme", "dark");
+  });
+});
+
+test.describe("Theme follows the OS colour scheme when nothing is saved", () => {
+  test.use({ colorScheme: "light" });
+
+  test("TEST G — A light OS setting starts the light theme without saving a choice", async ({ page }) => {
+    await page.goto("/");
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator('[data-testid="theme-toggle-btn"]')).toHaveAttribute("aria-label", "Switch to dark mode");
+    expect(await page.evaluate(() => localStorage.getItem("qa_hub_theme"))).toBeNull();
+
+    // The OS changing to dark switches the page live.
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   });
 });

@@ -5,9 +5,14 @@ import {
   executeFintechTransfer,
   fetchFintechAccounts,
   fetchFintechTransactions,
+  isAbortError,
   submitFintechSwiftTransfer,
   verifyFintechKYC,
 } from "../api";
+import { useLatestRequest } from "../hooks/useLatestRequest";
+import { formatMoney } from "../utils/money";
+import { LoadError, LoadingSkeleton } from "./DataState";
+import { ErrorBoundary } from "./ErrorBoundary";
 import type {
   BankAccount,
   FraudEvaluationResponse,
@@ -23,13 +28,17 @@ function randomDigits(length: number): string {
   return Array.from(bytes, (b, i) => (i === 0 ? 1 + (b % 9) : b % 10)).join("");
 }
 
-export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
+function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
   // State: Accounts & Active Selection
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [accountsLoadError, setAccountsLoadError] = useState<string | null>(null);
   const [accountsLoaded, setAccountsLoaded] = useState(false);
   const [selectedAccountId, setSelectedAccountId] = useState<string>("");
   const [transactions, setTransactions] = useState<LedgerTransaction[]>([]);
+  const [transactionsLoading, setTransactionsLoading] = useState(false);
+  const [transactionsError, setTransactionsError] = useState<string | null>(null);
+  const latestAccounts = useLatestRequest();
+  const latestTransactions = useLatestRequest();
 
   // State: Account Creation
   const [newHolder, setNewHolder] = useState("Alex Vance");
@@ -76,11 +85,18 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const loadTransactions = async (accId: string) => {
+    setTransactionsLoading(true);
+    setTransactionsError(null);
     try {
-      const txns = await fetchFintechTransactions(accId);
+      const txns = await latestTransactions((signal) => fetchFintechTransactions(accId, { signal }));
       setTransactions(txns);
-    } catch {
+      setTransactionsLoading(false);
+    } catch (err: unknown) {
+      // A newer selection superseded this request; its own result will land.
+      if (isAbortError(err)) return;
       setTransactions([]);
+      setTransactionsError(err instanceof Error ? err.message : "Failed to fetch account transactions");
+      setTransactionsLoading(false);
     }
   };
 
@@ -88,9 +104,11 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
     // Show only what the API returns. If the load fails, say so instead of
     // inventing accounts in the browser.
     let accs: BankAccount[];
+    setAccountsLoaded(false);
     try {
-      accs = await fetchFintechAccounts();
+      accs = await latestAccounts((signal) => fetchFintechAccounts({ signal }));
     } catch (err: unknown) {
+      if (isAbortError(err)) return;
       setAccounts([]);
       setAccountsLoadError(err instanceof Error ? err.message : "Failed to fetch fintech accounts");
       setAccountsLoaded(true);
@@ -141,7 +159,7 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
       });
       setKycResult(res);
       setSuccessMsg(
-        `KYC Verification Result: ${res.status} (Assigned Tier: ${res.assigned_tier}, Daily Limit: $${res.daily_transfer_limit.toLocaleString()}).`
+        `KYC Verification Result: ${res.status} (Assigned Tier: ${res.assigned_tier}, Daily Limit: ${formatMoney(res.daily_transfer_limit, "USD")}).`
       );
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "KYC verification failed");
@@ -174,10 +192,20 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
       };
 
       const res = await createFintechAccount(newAcc);
-      const updated = await fetchFintechAccounts().catch(() => [...accounts, res]);
-      setAccounts(updated);
+      // Keep the created account visible even if the follow-up refresh fails.
+      setAccounts((prev) => [...prev.filter((a) => a.account_id !== res.account_id), res]);
       setSelectedAccountId(res.account_id);
-      setSuccessMsg(`Bank Account ${res.account_id} created with initial balance $${res.balance.toFixed(2)}.`);
+      setSuccessMsg(
+        `Bank Account ${res.account_id} created with initial balance ${formatMoney(res.balance, res.currency)}.`
+      );
+      try {
+        const updated = await latestAccounts((signal) => fetchFintechAccounts({ signal }));
+        setAccounts(updated);
+      } catch (refreshErr: unknown) {
+        if (!isAbortError(refreshErr)) {
+          setAccountsLoadError(refreshErr instanceof Error ? refreshErr.message : "Failed to refresh accounts");
+        }
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Account creation failed");
     } finally {
@@ -212,7 +240,7 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
 
       setLastTransferResult(res);
       setSuccessMsg(
-        `Transfer ${res.transaction_id} SETTLED: $${amt.toFixed(2)} transferred from ${transferSource} to ${transferDest}.`
+        `Transfer ${res.transaction_id} SETTLED: ${formatMoney(amt, res.currency)} transferred from ${transferSource} to ${transferDest}.`
       );
 
       // Refresh accounts & ledger
@@ -436,7 +464,7 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                   <div>
                     <span className="meta-label">Daily Transfer Limit:</span>
                     <strong data-testid="kyc-daily-limit" style={{ color: "#38bdf8" }}>
-                      ${kycResult.daily_transfer_limit.toLocaleString()} / day
+                      {formatMoney(kycResult.daily_transfer_limit, "USD")} / day
                     </strong>
                   </div>
                   <div>
@@ -475,7 +503,7 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                   >
                     {accounts.map((a) => (
                       <option key={a.account_id} value={a.account_id}>
-                        {a.account_id} ({a.account_holder} • ${a.balance.toFixed(2)})
+                        {a.account_id} ({a.account_holder} • {formatMoney(a.balance, a.currency)})
                       </option>
                     ))}
                   </select>
@@ -490,7 +518,7 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                   >
                     {accounts.map((a) => (
                       <option key={a.account_id} value={a.account_id}>
-                        {a.account_id} ({a.account_holder} • ${a.balance.toFixed(2)})
+                        {a.account_id} ({a.account_holder} • {formatMoney(a.balance, a.currency)})
                       </option>
                     ))}
                   </select>
@@ -498,7 +526,7 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               </div>
 
               <div className="form-group">
-                <label htmlFor="ft-transfer-amount">Transfer Amount ($)</label>
+                <label htmlFor="ft-transfer-amount">Transfer Amount ({accounts.find((a) => a.account_id === transferSource)?.currency ?? "source account currency"})</label>
                 <input
                   id="ft-transfer-amount"
                   type="number"
@@ -563,16 +591,16 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                   <div>
                     <span className="meta-label">Amount:</span>
                     <strong style={{ color: "#38bdf8" }}>
-                      ${lastTransferResult.amount.toFixed(2)} {lastTransferResult.currency}
+                      {formatMoney(lastTransferResult.amount, lastTransferResult.currency)}
                     </strong>
                   </div>
                   <div>
                     <span className="meta-label">Source New Balance:</span>
-                    <strong>${lastTransferResult.source_new_balance?.toFixed(2)}</strong>
+                    <strong>{formatMoney(lastTransferResult.source_new_balance, lastTransferResult.currency)}</strong>
                   </div>
                   <div>
                     <span className="meta-label">Dest New Balance:</span>
-                    <strong style={{ color: "#10b981" }}>${lastTransferResult.dest_new_balance?.toFixed(2)}</strong>
+                    <strong style={{ color: "#10b981" }}>{formatMoney(lastTransferResult.dest_new_balance, lastTransferResult.currency)}</strong>
                   </div>
                 </div>
               </div>
@@ -592,10 +620,18 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               </div>
             </div>
 
+            {!accountsLoaded && (
+              <LoadingSkeleton rows={3} label="Loading accounts…" testId="accounts-loading" />
+            )}
             {accountsLoadError && (
-              <p className="text-secondary text-sm mt-1" role="status" data-testid="accounts-unavailable">
-                Accounts unavailable: {accountsLoadError}. Use Refresh Accounts to try again.
-              </p>
+              <div data-testid="accounts-unavailable">
+                <LoadError
+                  title="Accounts unavailable"
+                  message={accountsLoadError}
+                  onRetry={loadAccounts}
+                  testId="accounts-load-error"
+                />
+              </div>
             )}
             {accountsLoaded && !accountsLoadError && accounts.length === 0 && (
               <p className="text-secondary text-sm mt-1" data-testid="accounts-empty">
@@ -623,7 +659,7 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                   </div>
                   <div className="account-balance-line">
                     <span className="account-balance" data-testid="account-balance">
-                      ${acc.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {acc.currency}
+                      {formatMoney(acc.balance, acc.currency)}
                     </span>
                     <span className="status-pill status-pill-online">{acc.kyc_tier}</span>
                   </div>
@@ -635,7 +671,16 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
             {selectedAccountId && (
               <div className="mt-3" data-testid="account-transactions-wrapper">
                 <h4>Statement History for {selectedAccountId} ({transactions.length})</h4>
-                {transactions.length === 0 ? (
+                {transactionsLoading ? (
+                  <LoadingSkeleton rows={2} label="Loading transactions…" testId="transactions-loading" />
+                ) : transactionsError ? (
+                  <LoadError
+                    title="Transactions unavailable"
+                    message={transactionsError}
+                    onRetry={() => loadTransactions(selectedAccountId)}
+                    testId="transactions-load-error"
+                  />
+                ) : transactions.length === 0 ? (
                   <p className="text-secondary text-sm mt-1">No transaction records found for this account.</p>
                 ) : (
                   <div className="table-responsive mt-2">
@@ -654,7 +699,7 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                             <td><code>{tx.transaction_id}</code></td>
                             <td>{tx.source_account_id === selectedAccountId ? `To ${tx.destination_account_id}` : `From ${tx.source_account_id}`}</td>
                             <td style={{ color: tx.source_account_id === selectedAccountId ? "var(--danger-strong-text)" : "var(--success-text)", fontWeight: 700 }}>
-                              {tx.source_account_id === selectedAccountId ? "-" : "+"}${tx.amount.toFixed(2)} {tx.currency}
+                              {tx.source_account_id === selectedAccountId ? "-" : "+"}{formatMoney(tx.amount, tx.currency)}
                             </td>
                             <td><span className="status-badge badge-active">{tx.status}</span></td>
                           </tr>
@@ -996,5 +1041,14 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
         </div>
       </div>
     </div>
+  );
+}
+
+/** FinTech view inside its own error boundary, so a render crash stays in this tab. */
+export function FinTechView(props: { readOnlyDemo?: boolean }) {
+  return (
+    <ErrorBoundary name="FinTech">
+      <FinTechViewInner {...props} />
+    </ErrorBoundary>
   );
 }

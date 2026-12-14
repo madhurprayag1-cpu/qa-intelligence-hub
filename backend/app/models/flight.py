@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
@@ -8,9 +8,15 @@ from app.db.database import Base
 
 class Flight(Base):
     __tablename__ = "flights"
-    # Composite search index created by migration f2a3b4c5d6e7.
+    # Composite search index created by migration f2a3b4c5d6e7. The unique
+    # flight instance key and the CHECKs come from migration c8d9e0f1a2b3.
+    # available_seats has no ">= 0" CHECK on purpose: the OVERBOOKING_RACE demo
+    # defect writes a negative seat count (see the migration docstring).
     __table_args__ = (
         Index("ix_flights_route_departure", "origin_id", "destination_id", "departure_time"),
+        UniqueConstraint("flight_number", "departure_time", name="uq_flights_flight_number_departure_time"),
+        CheckConstraint("total_seats >= 0", name="ck_flights_total_seats_non_negative"),
+        CheckConstraint("base_price >= 0", name="ck_flights_base_price_non_negative"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
