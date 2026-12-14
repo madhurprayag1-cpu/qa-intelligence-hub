@@ -1,0 +1,100 @@
+name: QA alert
+
+# Reusable alert job (docs/ALERTING.md). Callers run it as their last job on
+# scheduled and main-branch runs only, never on pull requests. It calls
+# qa-engine/qa_alert.py, which opens/updates one `qa-alert` issue per source on
+# failure, closes it on the next success, and posts to Slack when the
+# SLACK_WEBHOOK_URL secret is set (skipped when it is not).
+#
+# The caller job must grant `contents: read` and `issues: write`, and pass the
+# secret explicitly:
+#
+#   alert:
+#     needs: <job>
+#     if: always() && needs.<job>.result != 'skipped' && (github.event_name == 'schedule' || ...)
+#     permissions:
+#       contents: read
+#       issues: write
+#     uses: ./.github/workflows/slack-alert.yml
+#     with:
+#       source: <slug>
+#       title: <title>
+#       result: ${{ needs.<job>.result }}
+#     secrets:
+#       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+on:
+  workflow_call:
+    inputs:
+      source:
+        description: "Alert source slug (^[a-z0-9][a-z0-9-]{0,63}$); one open issue per source."
+        required: true
+        type: string
+      title:
+        description: "Issue title (prefixed with [qa-alert])."
+        required: true
+        type: string
+      result:
+        description: "Result of the checked job(s): success, failure, cancelled or skipped."
+        required: true
+        type: string
+      evidence-artifact:
+        description: "Optional artifact of this run to download for the summary."
+        required: false
+        type: string
+        default: ""
+      summary-file:
+        description: "Optional Markdown file inside the artifact, added to the issue."
+        required: false
+        type: string
+        default: ""
+      revision:
+        description: "Tested commit SHA. Empty = github.sha."
+        required: false
+        type: string
+        default: ""
+    secrets:
+      SLACK_WEBHOOK_URL:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  alert:
+    name: Alert on failure or recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Least privilege: this job runs no product code and only writes issues.
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: qa-engine/qa_alert.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        if: inputs.evidence-artifact != ''
+        continue-on-error: true
+        with:
+          name: ${{ inputs.evidence-artifact }}
+          path: alert-evidence/
+      - name: Open, update or close the qa-alert issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SOURCE: ${{ inputs.source }}
+          TITLE: ${{ inputs.title }}
+          RESULT: ${{ inputs.result }}
+          SUMMARY_FILE: ${{ inputs.summary-file }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REVISION: ${{ inputs.revision || github.sha }}
+        run: |
+          summary=()
+          if [ -n "$SUMMARY_FILE" ] && [ -f "alert-evidence/$SUMMARY_FILE" ]; then
+            summary=(--summary-file "alert-evidence/$SUMMARY_FILE")
+          fi
+          python3 qa-engine/qa_alert.py --source "$SOURCE" --status "$RESULT" \
+            --title "$TITLE" \
+            --run-url "$RUN_URL" --revision "$REVISION" "${summary[@]}"
