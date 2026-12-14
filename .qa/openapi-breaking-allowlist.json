@@ -48,6 +48,22 @@
     {
       "id": "request-constraint-tightened::POST /ai/rca/remediate::requestBody application/json.policy_name",
       "reason": "OWASP LLM10 (unbounded consumption): cap free-text AI inputs. Limits are far above real use (UI and tests send < 1 KB); oversized input now gets 422 instead of unbounded chunking/model cost. See docs/security/OWASP_LLM_TOP10.md."
+    },
+    {
+      "id": "request-property-became-required::POST /ecommerce/refunds::requestBody application/json.amount",
+      "reason": "Typed request bodies replace raw dicts on E-commerce refund and order-status routes. The handler already rejected requests without these fields; the schema now says so and FastAPI returns 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-property-became-required::POST /ecommerce/refunds::requestBody application/json.order_id",
+      "reason": "Typed request bodies replace raw dicts on E-commerce refund and order-status routes. The handler already rejected requests without these fields; the schema now says so and FastAPI returns 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-property-became-required::POST /ecommerce/refunds::requestBody application/json.return_id",
+      "reason": "Typed request bodies replace raw dicts on E-commerce refund and order-status routes. The handler already rejected requests without these fields; the schema now says so and FastAPI returns 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-property-became-required::PUT /ecommerce/orders/{order_id}/status::requestBody application/json.status",
+      "reason": "Typed request bodies replace raw dicts on E-commerce refund and order-status routes. The handler already rejected requests without these fields; the schema now says so and FastAPI returns 422. Approved by the owner (Madhur) on 2026-12-14."
     }
   ]
 }

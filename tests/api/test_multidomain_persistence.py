@@ -76,11 +76,12 @@ def test_healthcare_patient_creation_persistence_and_owner_isolation(client, db_
     assert get_resp.status_code == 200
     assert get_resp.json()["id"] == "MRN-HC-888001"
 
-    # 4. Bob (id=201, qa_engineer role) attempting cross-tenant access is blocked by IDOR protection
+    # 4. Bob (id=201, qa_engineer role) attempting cross-tenant access is blocked by IDOR
+    # protection; the record is hidden (404, as for an unknown MRN) so IDs cannot be probed.
     with authenticated(client, "qa@qahub.io"):
         idor_resp = client.get("/healthcare/patients/MRN-HC-888001")
-    assert idor_resp.status_code == 403
-    assert "IDOR protection prevented access" in idor_resp.json()["detail"]
+    assert idor_resp.status_code == 404
+    assert idor_resp.json()["detail"] == "Patient with MRN 'MRN-HC-888001' not found."
 
     # 5. Admin (id=401) can access for oversight
     with authenticated(client, "admin@qahub.io"):
@@ -192,11 +193,12 @@ def test_fintech_account_persistence_and_owner_isolation(client, db_session: Ses
     assert get_resp.status_code == 200
     assert get_resp.json()["balance"] == 5000.0
 
-    # Bob (id=201) cannot inspect Alice's account (IDOR prevention)
+    # Bob (id=201) cannot inspect Alice's account (IDOR prevention): it is
+    # hidden exactly like a missing one, so IDs cannot be probed.
     with authenticated(client, "qa@qahub.io"):
         idor_resp = client.get(f"/fintech/accounts/{acc_id}")
-    assert idor_resp.status_code == 403
-    assert "IDOR protection prevented access" in idor_resp.json()["detail"]
+    assert idor_resp.status_code == 404
+    assert idor_resp.json()["detail"] == f"Bank account '{acc_id}' not found."
 
     # Customer accounts list lookup
     with authenticated(client, "passenger@qahub.io"):
@@ -244,7 +246,7 @@ def test_fintech_transfer_persistence_and_transaction_history(client, db_session
     # Bob attempting to view Alice's transactions is blocked
     with authenticated(client, "qa@qahub.io"):
         hist_idor = client.get(f"/fintech/transactions/{src_id}")
-    assert hist_idor.status_code == 403
+    assert hist_idor.status_code == 404
 
 
 # ==============================================================================
@@ -308,11 +310,11 @@ def test_ecommerce_checkout_persistence_and_order_lifecycle(client, db_session: 
     assert get_order_resp.status_code == 200
     assert get_order_resp.json()["order_id"] == order_id
 
-    # 5. Bob (id=201) cannot inspect Alice's order (IDOR)
+    # 5. Bob (id=201) cannot inspect Alice's order (IDOR): 404, so order IDs cannot be probed
     with authenticated(client, "qa@qahub.io"):
         idor_resp = client.get(f"/ecommerce/orders/{order_id}")
-    assert idor_resp.status_code == 403
-    assert "IDOR protection prevented access" in idor_resp.json()["detail"]
+    assert idor_resp.status_code == 404
+    assert idor_resp.json()["detail"] == f"Order {order_id} not found."
 
     # 6. Alice lists her orders
     with authenticated(client, "passenger@qahub.io"):
@@ -395,11 +397,11 @@ def test_telecom_subscriber_persistence_sim_swap_and_cdr_history(client, db_sess
     assert "sim" in get_resp.json()
     assert "********" in get_resp.json()["sim"]["imsi"]
 
-    # 3. Bob (id=201) cannot inspect Alice's subscriber line (IDOR)
+    # 3. Bob (id=201) cannot inspect Alice's subscriber line (IDOR): 404 hides it
     with authenticated(client, "qa@qahub.io"):
         idor_resp = client.get(f"/telecom/subscribers/{msisdn}")
-    assert idor_resp.status_code == 403
-    assert "IDOR protection prevented access" in idor_resp.json()["detail"]
+    assert idor_resp.status_code == 404
+    assert idor_resp.json()["detail"] == f"Subscriber {msisdn} not found"
 
     # 4. SIM Swap updates DB IMSI
     with authenticated(client, "passenger@qahub.io"):
@@ -446,7 +448,7 @@ def test_telecom_subscriber_persistence_sim_swap_and_cdr_history(client, db_sess
     # Bob attempting to view Alice's CDRs is blocked
     with authenticated(client, "qa@qahub.io"):
         cdrs_idor = client.get(f"/telecom/subscribers/{msisdn}/cdrs")
-    assert cdrs_idor.status_code == 403
+    assert cdrs_idor.status_code == 404
 
 
 # ==============================================================================
