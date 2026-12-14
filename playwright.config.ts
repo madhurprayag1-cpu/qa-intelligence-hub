@@ -25,7 +25,10 @@ export default defineConfig({
   // Every test creates its own synthetic data and runs in a fresh browser
   // context, so tests are independent and can run in any order or worker.
   fullyParallel: true,
-  retries: process.env.CI ? 2 : 0,
+  // One retry in CI: enough to record a trace ("on-first-retry") and to tell a
+  // flaky test from a broken one. CI runs with --fail-on-flaky-tests, so a test
+  // that passes only on the retry still fails the build (gap review S14).
+  retries: process.env.CI ? 1 : 0,
   // CI never writes screenshots: a missing baseline fails the run. Baselines
   // come from the "Visual baselines" workflow (Linux/Chromium).
   updateSnapshots: process.env.CI ? "none" : "missing",
