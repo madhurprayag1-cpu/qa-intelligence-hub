@@ -298,7 +298,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
                 style={{
                   padding: "12px",
                   borderRadius: "6px",
-                  background: selectedRunId === r.run_id ? "var(--primary-glow)" : "var(--bg-surface)",
+                  background: selectedRunId === r.run_id ? "color-mix(in srgb, var(--primary) 12%, var(--bg-surface))" : "var(--bg-surface)",
                   border: `1px solid ${selectedRunId === r.run_id ? "var(--primary)" : "var(--border-subtle)"}`,
                   cursor: "pointer",
                 }}
@@ -425,7 +425,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
                         style={{
                           padding: "12px",
                           borderRadius: "6px",
-                          background: selectedDomain === dom ? "var(--primary-glow)" : "var(--bg-surface)",
+                          background: selectedDomain === dom ? "color-mix(in srgb, var(--primary) 12%, var(--bg-surface))" : "var(--bg-surface)",
                           border: `1px solid ${selectedDomain === dom ? "var(--primary)" : "var(--border-subtle)"}`,
                           cursor: "pointer",
                           textAlign: "center",

@@ -14,7 +14,9 @@ const vercelJson = readFileSync(fromHere("../../vercel.json"), "utf8");
 // bytes must be allowed by hash in the CSP script-src in the root vercel.json.
 
 function inlineScripts(): string[] {
-  return [...indexHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  // Parse the HTML rather than match tags with a regex: inline scripts are those without src.
+  const doc = new DOMParser().parseFromString(indexHtml, "text/html");
+  return [...doc.querySelectorAll("script:not([src])")].map((el) => el.textContent ?? "");
 }
 
 function cspScriptSrc(): string[] {
