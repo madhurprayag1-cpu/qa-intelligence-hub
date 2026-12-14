@@ -76,11 +76,12 @@ def test_healthcare_patient_creation_persistence_and_owner_isolation(client, db_
     assert get_resp.status_code == 200
     assert get_resp.json()["id"] == "MRN-HC-888001"
 
-    # 4. Bob (id=201, qa_engineer role) attempting cross-tenant access is blocked by IDOR protection
+    # 4. Bob (id=201, qa_engineer role) attempting cross-tenant access is blocked by IDOR
+    # protection; the record is hidden (404, as for an unknown MRN) so IDs cannot be probed.
     with authenticated(client, "qa@qahub.io"):
         idor_resp = client.get("/healthcare/patients/MRN-HC-888001")
-    assert idor_resp.status_code == 403
-    assert "IDOR protection prevented access" in idor_resp.json()["detail"]
+    assert idor_resp.status_code == 404
+    assert idor_resp.json()["detail"] == "Patient with MRN 'MRN-HC-888001' not found."
 
     # 5. Admin (id=401) can access for oversight
     with authenticated(client, "admin@qahub.io"):
