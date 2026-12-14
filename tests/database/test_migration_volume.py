@@ -124,8 +124,8 @@ def _volume_recipes(rows: int) -> list:
             {
                 "booking_id": "b.id",
                 "amount": "(100 + g % 400)::numeric(10, 2)",
-                "method": "'card'",
-                "status": "'CAPTURED'",
+                "method": "'CREDIT_CARD'",
+                "status": "'PAID'",
                 "created_at": "now()",
                 "currency": "'USD'",
                 "three_ds_required": "false",
