@@ -122,3 +122,21 @@ jobs:
           # Events caused by this workflow's token don't start other workflows,
           # except workflow_dispatch. Dispatch CI so the PR gets its required checks.
           gh workflow run ci.yml --ref "$BRANCH"
+
+  alert:
+    name: Alert on failure or recovery
+    needs: publish
+    # Scheduled runs only.
+    if: >-
+      always() && needs.publish.result != 'skipped' &&
+      github.event_name == 'schedule'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/slack-alert.yml
+    with:
+      source: publish-test-evidence
+      title: Weekly Test Explorer evidence publish failing
+      result: ${{ needs.publish.result }}
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

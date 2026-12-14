@@ -143,32 +143,17 @@ jobs:
       github.event_name != 'pull_request' &&
       (github.event_name != 'workflow_dispatch' ||
        (github.ref == 'refs/heads/main' && inputs.url == ''))
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
     # Least privilege: only this job, which runs no product code, can write issues.
     permissions:
       contents: read
       issues: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: qa-engine/qa_alert.py
-          sparse-checkout-cone-mode: false
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        continue-on-error: true
-        with:
-          name: post-deploy-smoke-evidence
-          path: smoke/
-      - name: Open, update or close the qa-alert issue
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          RESULT: ${{ needs.smoke.result }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          REVISION: ${{ github.event.deployment.sha || github.sha }}
-        run: |
-          summary=()
-          if [ -f smoke/deploy-smoke.md ]; then summary=(--summary-file smoke/deploy-smoke.md); fi
-          python3 qa-engine/qa_alert.py --source post-deploy-smoke --status "$RESULT" \
-            --title "Production smoke checks failing" \
-            --run-url "$RUN_URL" --revision "$REVISION" "${summary[@]}"
+    uses: ./.github/workflows/slack-alert.yml
+    with:
+      source: post-deploy-smoke
+      title: Production smoke checks failing
+      result: ${{ needs.smoke.result }}
+      evidence-artifact: post-deploy-smoke-evidence
+      summary-file: deploy-smoke.md
+      revision: ${{ github.event.deployment.sha || github.sha }}
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
