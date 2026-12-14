@@ -1,8 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import type { Airport, HealthStatus } from "./types";
+import type { Airport, Flight, HealthStatus } from "./types";
 import { jsonResponse, stubFetch } from "./test/fetchMock";
 
 const AIRPORTS: Airport[] = [
@@ -92,6 +92,7 @@ describe("App", () => {
   });
 
   it("toggles the theme and remembers the choice", async () => {
+    stubColorScheme(false);
     stubBackend();
     const user = userEvent.setup();
 
@@ -228,5 +229,237 @@ describe("App", () => {
     render(<App />);
 
     expect(screen.getByTestId("intro-panel")).toBeInTheDocument();
+  });
+});
+
+/** Stubs window.matchMedia so "(prefers-color-scheme: light)" answers `light`. */
+function stubColorScheme(light: boolean) {
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  const query = {
+    matches: light,
+    media: "(prefers-color-scheme: light)",
+    addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => listeners.add(listener),
+    removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => listeners.delete(listener),
+  };
+  vi.stubGlobal("matchMedia", vi.fn(() => query));
+  return {
+    change(nextLight: boolean) {
+      query.matches = nextLight;
+      listeners.forEach((listener) => listener({ matches: nextLight } as MediaQueryListEvent));
+    },
+  };
+}
+
+describe("App theme follows the OS setting", () => {
+  it("starts in the OS colour scheme when the user never picked one", () => {
+    stubColorScheme(true);
+    stubBackend();
+
+    render(<App />);
+
+    expect(document.documentElement).toHaveAttribute("data-theme", "light");
+    expect(screen.getByTestId("theme-toggle-btn")).toHaveAccessibleName("Switch to dark mode");
+    // Following the OS is not a choice: nothing is saved until the toggle is used.
+    expect(window.localStorage.getItem("qa_hub_theme")).toBeNull();
+  });
+
+  it("switches live when the OS colour scheme changes", async () => {
+    const scheme = stubColorScheme(false);
+    stubBackend();
+
+    render(<App />);
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+
+    act(() => scheme.change(true));
+
+    await waitFor(() => expect(document.documentElement).toHaveAttribute("data-theme", "light"));
+  });
+
+  it("keeps the saved toggle choice over the OS setting", async () => {
+    window.localStorage.setItem("qa_hub_theme", "dark");
+    const scheme = stubColorScheme(true);
+    stubBackend();
+
+    render(<App />);
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+
+    act(() => scheme.change(true));
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+  });
+
+  it("saves the choice only when the toggle is used", async () => {
+    stubColorScheme(true);
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(screen.getByTestId("theme-toggle-btn"));
+
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+    expect(window.localStorage.getItem("qa_hub_theme")).toBe("dark");
+  });
+});
+
+describe("App accessibility", () => {
+  it("has exactly one level-1 heading", () => {
+    stubBackend();
+
+    render(<App />);
+
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent("QA Intelligence Hub");
+  });
+
+  it("hides decorative emoji from tab names", () => {
+    stubBackend();
+
+    render(<App />);
+
+    expect(screen.getByRole("tab", { name: "Airline (NDC)" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Flight Booking & 3DS" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("links each main tab to the tab panel and uses a roving tabindex", async () => {
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    const tablist = screen.getByRole("tablist", { name: "Main Navigation" });
+    const tabs = within(tablist).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.getAttribute("data-testid"))).toEqual(["tab-flights", "tab-manage", "tab-qa-platform"]);
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1]);
+    tabs.forEach((tab) => expect(tab).toHaveAttribute("aria-controls", "main-tabpanel"));
+    expect(document.getElementById("main-tabpanel")).toHaveAttribute("role", "tabpanel");
+    expect(document.getElementById("main-tabpanel")).toHaveAttribute("aria-labelledby", "main-tab-flights");
+
+    await user.click(screen.getByTestId("tab-manage"));
+
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, 0, -1]);
+    expect(screen.getByTestId("tab-manage")).toHaveAttribute("aria-selected", "true");
+    expect(document.getElementById("main-tabpanel")).toHaveAttribute("aria-labelledby", "main-tab-manage");
+  });
+
+  it("moves focus between main tabs with arrow keys, Home and End, and selects with Enter", async () => {
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    const flights = screen.getByTestId("tab-flights");
+    const manage = screen.getByTestId("tab-manage");
+    const qa = screen.getByTestId("tab-qa-platform");
+
+    act(() => flights.focus());
+    await user.keyboard("{ArrowRight}");
+    expect(manage).toHaveFocus();
+    // Moving focus does not select (manual activation).
+    expect(flights).toHaveAttribute("aria-selected", "true");
+
+    await user.keyboard("{ArrowRight}");
+    expect(qa).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(flights).toHaveFocus();
+    await user.keyboard("{ArrowLeft}");
+    expect(qa).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(flights).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(qa).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    expect(qa).toHaveAttribute("aria-selected", "true");
+    expect(qa.tabIndex).toBe(0);
+  });
+
+  it("moves focus between domain tabs with arrow keys and selects with Space", async () => {
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    const airline = screen.getByTestId("domain-select-airline");
+    const healthcare = screen.getByTestId("domain-select-healthcare");
+    const telecom = screen.getByTestId("domain-select-telecom");
+    expect(airline.tabIndex).toBe(0);
+    expect(healthcare.tabIndex).toBe(-1);
+
+    act(() => airline.focus());
+    await user.keyboard("{ArrowLeft}");
+    expect(telecom).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(airline).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(healthcare).toHaveFocus();
+    expect(airline).toHaveAttribute("aria-selected", "true");
+
+    await user.keyboard(" ");
+
+    expect(healthcare).toHaveAttribute("aria-selected", "true");
+    expect(healthcare.tabIndex).toBe(0);
+    expect(airline.tabIndex).toBe(-1);
+    expect(document.getElementById("domain-tabpanel")).toHaveAttribute("aria-labelledby", "domain-tab-healthcare");
+  });
+
+  it("ignores other keys on a tab list", async () => {
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    const flights = screen.getByTestId("tab-flights");
+    act(() => flights.focus());
+    await user.keyboard("{ArrowDown}");
+    expect(flights).toHaveFocus();
+  });
+});
+
+describe("App plain-language help and formatting", () => {
+  const FLIGHT: Flight = {
+    flight_id: 7,
+    flight_number: "QA701",
+    airline: "QA Air",
+    origin: "ATH",
+    destination: "SKG",
+    departure_time: new Date(2026, 11, 15, 7, 45).toISOString(),
+    arrival_time: new Date(2026, 11, 15, 8, 40).toISOString(),
+    duration_minutes: 55,
+    available_seats: 120,
+    base_price: 1234.5,
+  };
+
+  it("explains SUT and links to the source code", () => {
+    stubBackend();
+
+    render(<App />);
+
+    expect(screen.getByTestId("domain-selector-help")).toHaveTextContent("System under test");
+    expect(screen.getByTitle("System under test")).toHaveTextContent("SUT");
+    const link = screen.getByTestId("footer-github-link");
+    expect(link).toHaveAttribute("href", "https://github.com/madhurprayag1-cpu/qa-intelligence-hub");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    const glossary = screen.getByTestId("footer-glossary");
+    expect(glossary).toHaveTextContent("HERMETIC");
+    expect(glossary).toHaveTextContent("pain.001.001.09");
+  });
+
+  it("formats fares by currency and times on one clock, and warns against real personal data", async () => {
+    stubBackend([{ match: (url) => url.includes("/search/flights"), respond: () => jsonResponse([FLIGHT]) }]);
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    const card = await screen.findByTestId("flight-card-7");
+    expect(card).toHaveTextContent("€1,234.50");
+    expect(card).toHaveTextContent("Dep: 07:45");
+
+    await user.click(within(card).getByTestId("select-flight-7"));
+
+    const notice = screen.getByTestId("synthetic-data-notice");
+    expect(notice).toHaveTextContent("Synthetic data only");
+    expect(notice).toHaveTextContent("don't enter real personal details");
+    expect(screen.getByTestId("passenger-name-input")).toHaveAccessibleDescription(/Synthetic data only/);
+    expect(screen.getByTestId("passenger-email-input")).toHaveAttribute("aria-describedby", "synthetic-data-notice");
   });
 });

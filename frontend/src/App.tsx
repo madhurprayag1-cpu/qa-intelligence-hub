@@ -70,6 +70,7 @@ import { RunExplorerView } from "./components/RunExplorerView";
 import { QaValueDashboardView } from "./components/QaValueDashboardView";
 import { StartHerePanel } from "./components/StartHerePanel";
 import { displayCount } from "./displayCount";
+import { formatDateTime, formatMoney, formatTime } from "./format";
 import type { LoadState } from "./displayCount";
 
 export type SUTDomain = "airline" | "healthcare" | "fintech" | "ecommerce" | "telecom";
@@ -85,32 +86,85 @@ function formatLocalDateOffset(offsetDays: number): string {
   return `${year}-${month}-${day}`;
 }
 
-function getInitialTheme(): Theme {
-  if (typeof window !== "undefined") {
-    try {
-      const saved = localStorage.getItem("qa_hub_theme");
-      if (saved === "light" || saved === "dark") return saved;
-    } catch {
-      // Ignore storage errors in restricted contexts
-    }
+const THEME_STORAGE_KEY = "qa_hub_theme";
+const LIGHT_SCHEME_QUERY = "(prefers-color-scheme: light)";
+
+/** The theme the user picked with the toggle, or null if they never picked one. */
+function getSavedTheme(): Theme | null {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+  return null;
+}
+
+/** The OS / browser colour scheme; dark when the browser cannot tell. */
+function getSystemTheme(): Theme {
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    return window.matchMedia(LIGHT_SCHEME_QUERY).matches ? "light" : "dark";
   }
   return "dark";
 }
 
+// Keyboard support for role="tablist" (WAI-ARIA tabs pattern, manual activation):
+// arrow keys move focus between tabs (wrapping), Home/End jump to the ends,
+// Enter/Space (native button behaviour) selects the focused tab.
+function handleTabListKeyDown(event: React.KeyboardEvent<HTMLElement>) {
+  const { key } = event;
+  if (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End") return;
+  const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
+  const current = tabs.indexOf(document.activeElement as HTMLElement);
+  if (current === -1) return;
+  event.preventDefault();
+  let next: number;
+  if (key === "ArrowRight") next = (current + 1) % tabs.length;
+  else if (key === "ArrowLeft") next = (current - 1 + tabs.length) % tabs.length;
+  else if (key === "Home") next = 0;
+  else next = tabs.length - 1;
+  tabs[next].focus();
+}
+
+const DOMAIN_TABS: { id: SUTDomain; icon: string; label: string }[] = [
+  { id: "airline", icon: "✈️", label: "Airline (NDC)" },
+  { id: "healthcare", icon: "🏥", label: "Healthcare (FHIR)" },
+  { id: "fintech", icon: "💳", label: "FinTech (Ledger)" },
+  { id: "ecommerce", icon: "🛒", label: "E-Commerce (Retail)" },
+  { id: "telecom", icon: "📡", label: "Telecom (5G/BSS)" },
+];
+
+const REPO_URL = "https://github.com/madhurprayag1-cpu/qa-intelligence-hub";
+
+// The airline demo prices every fare and add-on in euros.
+const AIRLINE_CURRENCY = "EUR";
+
 export function App() {
-  const [theme, setTheme] = useState<Theme>(getInitialTheme);
+  // An explicit choice (the saved toggle) wins; otherwise follow the OS setting.
+  const [savedTheme, setSavedTheme] = useState<Theme | null>(getSavedTheme);
+  const [systemTheme, setSystemTheme] = useState<Theme>(getSystemTheme);
+  const theme: Theme = savedTheme ?? systemTheme;
 
   useEffect(() => {
-    try {
-      document.documentElement.setAttribute("data-theme", theme);
-      localStorage.setItem("qa_hub_theme", theme);
-    } catch {
-      // Ignore storage errors
-    }
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia(LIGHT_SCHEME_QUERY);
+    const onChange = (event: MediaQueryListEvent) => setSystemTheme(event.matches ? "light" : "dark");
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
 
   const toggleTheme = () => {
-    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+    const next: Theme = theme === "dark" ? "light" : "dark";
+    setSavedTheme(next);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
   };
   // Navigation & Multi-Domain
   const [activeDomain, setActiveDomain] = useState<SUTDomain>("airline");
@@ -727,6 +781,10 @@ export function App() {
     setSuccessMsg(null);
   };
 
+  // Which main tab is selected; non-airline domains show one workflow tab.
+  const activeMainTab: "flights" | "manage" | "domain-workflow" | "qa-platform" =
+    activeTab === "qa-platform" ? "qa-platform" : activeDomain === "airline" ? activeTab : "domain-workflow";
+
   const domainIcon =
     activeDomain === "airline"
       ? "✈️"
@@ -755,12 +813,12 @@ export function App() {
       <header className="app-header">
         <div className="header-inner">
           <div className="brand">
-            <div className="brand-icon">{domainIcon}</div>
+            <div className="brand-icon" aria-hidden="true">{domainIcon}</div>
             <div>
-              <div className="brand-title">
+              <h1 className="brand-title">
                 QA Intelligence Hub
                 <span className="brand-badge">Platform v0.1</span>
-              </div>
+              </h1>
               <div className="brand-subtitle">
                 {domainSubtitle}
               </div>
@@ -793,7 +851,16 @@ export function App() {
               <span>{health ? `Backend: ${health.status.toUpperCase()}` : "Connecting..."}</span>
             </div>
             {aiProviderStatus && (
-              <div className="status-pill" data-testid="ai-provider-pill" style={{ borderColor: "rgba(99, 102, 241, 0.4)" }}>
+              <div
+                className="status-pill"
+                data-testid="ai-provider-pill"
+                style={{ borderColor: "rgba(99, 102, 241, 0.4)" }}
+                title={
+                  aiProviderStatus.current_mode === "LIVE_PROVIDER"
+                    ? "LIVE: answers come from a real AI provider."
+                    : "HERMETIC: offline mock mode. Answers come from built-in mock responses; no external AI service is called."
+                }
+              >
                 <span className="status-dot online" style={{ background: "#818cf8" }} />
                 <span>AI: {aiProviderStatus.active_provider.toUpperCase()} ({aiProviderStatus.current_mode === "LIVE_PROVIDER" ? "LIVE" : "HERMETIC"})</span>
               </div>
@@ -805,129 +872,121 @@ export function App() {
       {/* Persistent Multi-Domain Workspace Selector */}
       <nav className="domain-selector-bar" role="region" aria-label="System Under Test Domain Selector" data-testid="domain-selector">
         <div className="domain-selector-group">
-          <span className="domain-selector-label">Domain SUT:</span>
-          <div className="domain-selector-tabs" role="tablist" aria-label="Domain Selection">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeDomain === "airline"}
-              className={`domain-tab-btn ${activeDomain === "airline" ? "active" : ""}`}
-              onClick={() => {
-                setActiveDomain("airline");
-                if (activeTab === "qa-platform") setActiveTab("flights");
-              }}
-              data-testid="domain-select-airline"
-            >
-              ✈️ Airline (NDC)
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeDomain === "healthcare"}
-              className={`domain-tab-btn ${activeDomain === "healthcare" ? "active" : ""}`}
-              onClick={() => {
-                setActiveDomain("healthcare");
-                if (activeTab === "qa-platform") setActiveTab("flights");
-              }}
-              data-testid="domain-select-healthcare"
-            >
-              🏥 Healthcare (FHIR)
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeDomain === "fintech"}
-              className={`domain-tab-btn ${activeDomain === "fintech" ? "active" : ""}`}
-              onClick={() => {
-                setActiveDomain("fintech");
-                if (activeTab === "qa-platform") setActiveTab("flights");
-              }}
-              data-testid="domain-select-fintech"
-            >
-              💳 FinTech (Ledger)
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeDomain === "ecommerce"}
-              className={`domain-tab-btn ${activeDomain === "ecommerce" ? "active" : ""}`}
-              onClick={() => {
-                setActiveDomain("ecommerce");
-                if (activeTab === "qa-platform") setActiveTab("flights");
-              }}
-              data-testid="domain-select-ecommerce"
-            >
-              🛒 E-Commerce (Retail)
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeDomain === "telecom"}
-              className={`domain-tab-btn ${activeDomain === "telecom" ? "active" : ""}`}
-              onClick={() => {
-                setActiveDomain("telecom");
-                if (activeTab === "qa-platform") setActiveTab("flights");
-              }}
-              data-testid="domain-select-telecom"
-            >
-              📡 Telecom (5G/BSS)
-            </button>
+          <span className="domain-selector-label" id="domain-selector-label">
+            Domain <abbr title="System under test">SUT</abbr>:
+          </span>
+          <div
+            className="domain-selector-tabs"
+            role="tablist"
+            aria-label="Domain Selection"
+            aria-describedby="domain-selector-help"
+            onKeyDown={handleTabListKeyDown}
+          >
+            {DOMAIN_TABS.map((domain) => {
+              const selected = activeDomain === domain.id;
+              return (
+                <button
+                  key={domain.id}
+                  type="button"
+                  role="tab"
+                  id={`domain-tab-${domain.id}`}
+                  aria-selected={selected}
+                  aria-controls="domain-tabpanel"
+                  tabIndex={selected ? 0 : -1}
+                  className={`domain-tab-btn ${selected ? "active" : ""}`}
+                  onClick={() => {
+                    setActiveDomain(domain.id);
+                    if (activeTab === "qa-platform") setActiveTab("flights");
+                  }}
+                  data-testid={`domain-select-${domain.id}`}
+                >
+                  <span aria-hidden="true">{domain.icon}</span> {domain.label}
+                </button>
+              );
+            })}
           </div>
+          <span className="jargon-help" id="domain-selector-help" data-testid="domain-selector-help">
+            System under test: the demo app the tests run against. Pick one to explore.
+          </span>
         </div>
       </nav>
 
       {/* Main Content */}
       <main className="app-container">
+        <div role="tabpanel" id="domain-tabpanel" aria-labelledby={`domain-tab-${activeDomain}`}>
         <StartHerePanel />
 
-        {/* Navigation Tabs */}
-        <nav className="nav-tabs" aria-label="Main Navigation">
+        {/* Navigation Tabs (WAI-ARIA tabs: roving tabindex, arrow keys move focus) */}
+        <div className="nav-tabs" role="tablist" aria-label="Main Navigation" onKeyDown={handleTabListKeyDown}>
           {activeDomain === "airline" ? (
             <>
               <button
                 type="button"
+                role="tab"
+                id="main-tab-flights"
+                aria-selected={activeMainTab === "flights"}
+                aria-controls="main-tabpanel"
+                tabIndex={activeMainTab === "flights" ? 0 : -1}
                 className={`tab-btn ${activeTab === "flights" ? "active" : ""}`}
                 onClick={() => setActiveTab("flights")}
                 data-testid="tab-flights"
               >
-                ✈️ Flight Booking & 3DS
+                <span aria-hidden="true">✈️</span> Flight Booking & 3DS
               </button>
               <button
                 type="button"
+                role="tab"
+                id="main-tab-manage"
+                aria-selected={activeMainTab === "manage"}
+                aria-controls="main-tabpanel"
+                tabIndex={activeMainTab === "manage" ? 0 : -1}
                 className={`tab-btn ${activeTab === "manage" ? "active" : ""}`}
                 onClick={() => setActiveTab("manage")}
                 data-testid="tab-manage"
               >
-                🔍 Track Booking
+                <span aria-hidden="true">🔍</span> Track Booking
               </button>
             </>
           ) : (
             <button
               type="button"
+              role="tab"
+              id="main-tab-domain-workflow"
+              aria-selected={activeMainTab === "domain-workflow"}
+              aria-controls="main-tabpanel"
+              tabIndex={activeMainTab === "domain-workflow" ? 0 : -1}
               className={`tab-btn ${activeTab !== "qa-platform" ? "active" : ""}`}
               onClick={() => setActiveTab("flights")}
               data-testid="tab-domain-workflow"
             >
-              {activeDomain === "healthcare" && "🏥 Clinical Patient & RX Workflow"}
-              {activeDomain === "fintech" && "💳 Banking Ledger & Transfers Workflow"}
-              {activeDomain === "ecommerce" && "🛒 Retail Catalog & Checkout Workflow"}
-              {activeDomain === "telecom" && "📡 5G Provisioning & Rating Workflow"}
+              <span aria-hidden="true">{domainIcon}</span>{" "}
+              {activeDomain === "healthcare" && "Clinical Patient & RX Workflow"}
+              {activeDomain === "fintech" && "Banking Ledger & Transfers Workflow"}
+              {activeDomain === "ecommerce" && "Retail Catalog & Checkout Workflow"}
+              {activeDomain === "telecom" && "5G Provisioning & Rating Workflow"}
             </button>
           )}
           <button
             type="button"
+            role="tab"
+            id="main-tab-qa-platform"
+            aria-selected={activeMainTab === "qa-platform"}
+            aria-controls="main-tabpanel"
+            tabIndex={activeMainTab === "qa-platform" ? 0 : -1}
             className={`tab-btn ${activeTab === "qa-platform" ? "active" : ""}`}
             onClick={() => setActiveTab("qa-platform")}
             data-testid="tab-qa-platform"
           >
-            🛡️ QA Architecture & Quality Gates
+            <span aria-hidden="true">🛡️</span> QA Architecture & Quality Gates
           </button>
-        </nav>
+        </div>
+
+        <div role="tabpanel" id="main-tabpanel" aria-labelledby={`main-tab-${activeMainTab}`}>
 
         {/* Read-only public demo notice */}
         {readOnlyDemo && activeTab !== "qa-platform" && (
           <div className="alert alert-info fade-in" role="status" data-testid="readonly-demo-banner">
-            <span>ℹ️</span>
+            <span aria-hidden="true">ℹ️</span>
             <span>
               Read-only public demo: searching and browsing work, but steps that save data (bookings, payments,
               cancellations, new records) are switched off here. The full flows run end to end in CI — see QA
@@ -939,14 +998,14 @@ export function App() {
         {/* Global Error Banner */}
         {error && error !== PUBLIC_DEMO_FRIENDLY_MESSAGE && (
           <div className="alert alert-danger fade-in" role="alert" data-testid="error-banner">
-            <span>⚠️</span>
+            <span aria-hidden="true">⚠️</span>
             <span>{error}</span>
           </div>
         )}
         {/* Shown wherever the read-only banner is not already visible (e.g. the QA tab). */}
         {error === PUBLIC_DEMO_FRIENDLY_MESSAGE && !(readOnlyDemo && activeTab !== "qa-platform") && (
           <div className="alert alert-info fade-in" role="status" data-testid="readonly-demo-notice">
-            <span>ℹ️</span>
+            <span aria-hidden="true">ℹ️</span>
             <span>{error}</span>
           </div>
         )}
@@ -954,7 +1013,7 @@ export function App() {
         {/* Global Success Banner */}
         {successMsg && !error && (
           <div className="alert alert-success fade-in" data-testid="success-banner">
-            <span>✅</span>
+            <span aria-hidden="true">✅</span>
             <span>{successMsg}</span>
           </div>
         )}
@@ -1128,7 +1187,7 @@ export function App() {
                           <div className="flight-number">{flight.flight_number}</div>
                           <div className="flight-timing">
                             <span>
-                              Dep: {new Date(flight.departure_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              Dep: {formatTime(flight.departure_time)}
                             </span>
                             <span>{flight.duration_minutes} mins</span>
                           </div>
@@ -1151,7 +1210,7 @@ export function App() {
 
                       <div className="flight-price-action">
                         <div>
-                          <span className="flight-price">€{flight.base_price.toFixed(2)}</span>
+                          <span className="flight-price">{formatMoney(flight.base_price, AIRLINE_CURRENCY)}</span>
                           <span className="price-currency">/ seat</span>
                         </div>
                         <button
@@ -1193,6 +1252,11 @@ export function App() {
                 </div>
 
                 <form onSubmit={handleCreateBooking}>
+                  <p className="synthetic-data-notice" id="synthetic-data-notice" data-testid="synthetic-data-notice">
+                    <span aria-hidden="true">ℹ️</span>{" "}
+                    <strong>Synthetic data only.</strong> This is a demo: please don't enter real personal details. Use a
+                    made-up name and email address.
+                  </p>
                   <div className="search-grid" style={{ marginBottom: "20px" }}>
                     <div className="form-group">
                       <label className="form-label" htmlFor="passenger-name">
@@ -1200,6 +1264,7 @@ export function App() {
                       </label>
                       <input
                         id="passenger-name"
+                        aria-describedby="synthetic-data-notice"
                         type="text"
                         className="form-control"
                         value={passengerName}
@@ -1215,6 +1280,7 @@ export function App() {
                       </label>
                       <input
                         id="passenger-email"
+                        aria-describedby="synthetic-data-notice"
                         type="email"
                         className="form-control"
                         value={passengerEmail}
@@ -1346,10 +1412,10 @@ export function App() {
                       >
                         <div>
                           <div style={{ fontSize: "13px", color: "var(--text-secondary)", display: "flex", gap: "12px" }}>
-                            <span>Base: €{baseTotal.toFixed(2)}</span>
+                            <span>Base: {formatMoney(baseTotal, AIRLINE_CURRENCY)}</span>
                             {ancillaryTotal > 0 && (
                               <span style={{ color: "var(--accent-hover)" }}>
-                                Ancillaries: +€{ancillaryTotal.toFixed(2)}
+                                Ancillaries: +{formatMoney(ancillaryTotal, AIRLINE_CURRENCY)}
                               </span>
                             )}
                           </div>
@@ -1361,7 +1427,7 @@ export function App() {
                             }}
                             data-testid="booking-grand-total"
                           >
-                            €{grandTotal.toFixed(2)}
+                            {formatMoney(grandTotal, AIRLINE_CURRENCY)}
                           </div>
                         </div>
                         <button
@@ -1402,7 +1468,7 @@ export function App() {
                         color: "var(--primary-hover)",
                       }}
                     >
-                      €{Number(currentBooking.total_amount).toFixed(2)}
+                      {formatMoney(currentBooking.total_amount, AIRLINE_CURRENCY)}
                     </div>
                   </div>
                 </div>
@@ -1704,7 +1770,7 @@ export function App() {
                       className="receipt-value"
                       style={{ fontSize: "20px", color: "var(--primary-hover)" }}
                     >
-                      €{Number(paymentResult.amount).toFixed(2)} {paymentResult.currency}
+                      {formatMoney(paymentResult.amount, paymentResult.currency || AIRLINE_CURRENCY)}
                     </span>
                   </div>
                 </div>
@@ -1837,21 +1903,21 @@ export function App() {
                     {lookupBooking.base_fare !== undefined && lookupBooking.base_fare > 0 && (
                       <div className="receipt-row">
                         <span className="receipt-label">Base Airfare</span>
-                        <span className="receipt-value">€{lookupBooking.base_fare.toFixed(2)}</span>
+                        <span className="receipt-value">{formatMoney(lookupBooking.base_fare, AIRLINE_CURRENCY)}</span>
                       </div>
                     )}
                     {lookupBooking.ancillary_amount !== undefined && lookupBooking.ancillary_amount > 0 && (
                       <div className="receipt-row">
                         <span className="receipt-label">Ancillaries Total</span>
                         <span className="receipt-value" style={{ color: "var(--accent-hover)" }}>
-                          +€{lookupBooking.ancillary_amount.toFixed(2)}
+                          +{formatMoney(lookupBooking.ancillary_amount, AIRLINE_CURRENCY)}
                         </span>
                       </div>
                     )}
                     <div className="receipt-row">
                       <span className="receipt-label">Total Amount</span>
                       <span className="receipt-value" data-testid="lookup-total-amount">
-                        €{lookupBooking.total_amount.toFixed(2)}
+                        {formatMoney(lookupBooking.total_amount, AIRLINE_CURRENCY)}
                       </span>
                     </div>
                   </div>
@@ -1885,7 +1951,7 @@ export function App() {
                         <div>Baggage: <strong>{lookupBooking.ancillaries.baggage?.name ?? "Standard"}</strong></div>
                         <div>Seat: <strong>{lookupBooking.ancillaries.seat?.name ?? "Allocated"}</strong></div>
                         <div>Dining: <strong>{lookupBooking.ancillaries.meal?.name ?? "Standard"}</strong></div>
-                        <div>Add-on Total: <strong>€{Number(lookupBooking.ancillary_amount ?? 0).toFixed(2)}</strong></div>
+                        <div>Add-on Total: <strong>{formatMoney(lookupBooking.ancillary_amount ?? 0, AIRLINE_CURRENCY)}</strong></div>
                       </div>
                     </div>
                   )}
@@ -2548,7 +2614,7 @@ export function App() {
                         className="btn btn-warning"
                         disabled={securityLoading}
                         data-testid="run-security-audit-btn"
-                        style={{ background: "var(--warning)", color: "#000", fontWeight: 700 }}
+                        style={{ background: "var(--warning)", color: "var(--text-inverse)", fontWeight: 700 }}
                       >
                         {securityLoading ? <span className="spinner" /> : "Run Security Audit ➔"}
                       </button>
@@ -2892,7 +2958,7 @@ export function App() {
                                 {r.signals?.rag_groundedness_score != null ? `${(Number(r.signals.rag_groundedness_score) * 100).toFixed(0)}%` : "N/A"}
                               </td>
                               <td style={{ padding: "10px 14px", color: "var(--text-muted)", fontSize: "11px" }}>
-                                {new Date(r.evaluated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                                {formatDateTime(r.evaluated_at, { withSeconds: true })}
                               </td>
                             </tr>
                           ))}
@@ -3420,7 +3486,7 @@ export function App() {
                               padding: "2px 8px",
                               borderRadius: "4px",
                               background: "rgba(99, 102, 241, 0.15)",
-                              color: "#818cf8",
+                              color: "var(--indigo-text)",
                             }}
                           >
                             Resilience: {healResult.resilience_rating}
@@ -3795,7 +3861,7 @@ export function App() {
                       { label: "Healthcare HL7", value: displayCount(catalogSummary?.by_domain?.healthcare, catalogSummaryState), color: "var(--info)" },
                       { label: "FinTech ISO", value: displayCount(catalogSummary?.by_domain?.fintech, catalogSummaryState), color: "var(--warning)" },
                       { label: "E-Commerce", value: displayCount(catalogSummary?.by_domain?.ecommerce, catalogSummaryState), color: "var(--success)" },
-                      { label: "Telecom", value: displayCount(catalogSummary?.by_domain?.telecom, catalogSummaryState), color: "#a855f7" },
+                      { label: "Telecom", value: displayCount(catalogSummary?.by_domain?.telecom, catalogSummaryState), color: "var(--purple-text)" },
                       { label: "Platform Core", value: displayCount(catalogSummary?.by_domain?.platform, catalogSummaryState), color: "var(--text-secondary)" },
                     ].map((m, idx) => (
                       <div
@@ -4045,11 +4111,31 @@ export function App() {
             )}
           </div>
         )}
+        </div>
+        </div>
       </main>
 
       {/* Footer */}
-      <footer className="app-footer">
-        QA Intelligence Hub — Production-Oriented Quality Engineering & Architecture Portfolio
+      <footer className="app-footer" data-testid="app-footer">
+        <p>QA Intelligence Hub — Production-Oriented Quality Engineering & Architecture Portfolio</p>
+        <p className="footer-links">
+          <a href={REPO_URL} target="_blank" rel="noopener noreferrer" data-testid="footer-github-link">
+            Source code on GitHub
+          </a>
+        </p>
+        <details className="footer-glossary" data-testid="footer-glossary">
+          <summary>Terms used on this site</summary>
+          <dl>
+            <dt>SUT (Domain SUT)</dt>
+            <dd>System under test: the demo app that the tests run against (airline, healthcare, fintech, e-commerce or telecom).</dd>
+            <dt>HERMETIC</dt>
+            <dd>Offline mock mode: the AI features answer with built-in mock responses, so no external AI service is called.</dd>
+            <dt>pain.001.001.09</dt>
+            <dd>The ISO 20022 message type a bank customer sends to start a credit transfer (a payment instruction).</dd>
+            <dt>Synthetic data</dt>
+            <dd>All names, accounts, patients and payments here are made up. Never enter real personal details.</dd>
+          </dl>
+        </details>
       </footer>
     </>
   );
