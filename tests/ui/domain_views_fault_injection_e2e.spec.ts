@@ -67,7 +67,7 @@ test.describe("Healthcare view under API faults", () => {
     const fault = await injectFault(page, "**/healthcare/dosage/calculate", { kind: "network-down" });
     await hc.submitDosageBtn.click();
 
-    await expect(hc.errorBanner).toContainText(/fetch|network|load failed/i);
+    await expect(hc.errorBanner).toContainText(/Could not reach the server/i);
     await expect(hc.dosageResultBox).toHaveCount(0);
 
     await fault.heal();

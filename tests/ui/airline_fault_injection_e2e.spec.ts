@@ -117,7 +117,7 @@ test.describe("Airline search under API faults", () => {
     const banner = page.getByTestId("error-banner");
     await expect(banner).toBeVisible();
     // Browser wording differs: Chromium "Failed to fetch", Firefox "NetworkError...", WebKit "Load failed".
-    await expect(banner).toContainText(/fetch|network|load failed/i);
+    await expect(banner).toContainText(/could not reach the server|fetch|network|load failed/i);
     await fault.heal();
     await booking.searchButton.click();
     await expect(banner).toBeHidden();
@@ -244,7 +244,7 @@ test.describe("Airline booking under API faults and invalid passenger data", () 
     const fault = await injectFault(page, BOOKINGS_API, { kind: "network-down" }, { method: "POST" });
     await booking.createBookingButton.click();
 
-    await expect(page.getByTestId("error-banner")).toContainText(/fetch|network|load failed/i);
+    await expect(page.getByTestId("error-banner")).toContainText(/could not reach the server|fetch|network|load failed/i);
     await expect(booking.method3DS).toHaveCount(0);
 
     await fault.heal();
