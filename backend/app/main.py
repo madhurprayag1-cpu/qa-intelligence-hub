@@ -1,10 +1,16 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.config import settings
+from app.core.config import settings, validate_settings
 from app.core.errors import UnhandledErrorMiddleware, register_error_handlers
-from app.core.observability import ObservabilityMiddleware
+from app.core.observability import ObservabilityMiddleware, configure_logging
 from app.core.production_safety import ProductionSafetyMiddleware, is_production_runtime
+
+# Logging first, so a refused configuration below is logged as JSON too.
+configure_logging(settings.log_level)
+# Refuse to boot with an invalid QA_DOMAIN anywhere, or, in a deployed
+# environment, with a non-PostgreSQL DATABASE_URL or an unknown AI_PROVIDER.
+validate_settings(settings, deployed=is_production_runtime())
 from app.db.database import engine
 from app.models.lifecycle import ensure_lifecycle_tables
 from app.routers import (

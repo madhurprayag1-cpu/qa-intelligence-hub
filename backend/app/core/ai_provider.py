@@ -1,11 +1,15 @@
+import logging
 import math
-import os
 import re
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import httpx
+
+from app.core.config import settings
+
+logger = logging.getLogger("qahub.ai_provider")
 
 
 @dataclass
@@ -126,10 +130,11 @@ class GeminiProvider(AIProvider):
     def __init__(
         self,
         api_key: str | None = None,
-        model: str = "gemini-2.5-flash",
+        model: str | None = None,
     ):
-        self.api_key = api_key or os.getenv("GEMINI_API_KEY", "")
-        self.model = os.getenv("GEMINI_MODEL", model)
+        # None means "use Settings"; an explicit "" means "no key" (offline mock).
+        self.api_key = settings.gemini_api_key if api_key is None else api_key
+        self.model = model or settings.gemini_model
 
     async def generate(
         self, prompt: str, system: str | None = None, temperature: float = 0.0
@@ -202,7 +207,7 @@ class ClaudeProvider(AIProvider):
         api_key: str | None = None,
         model: str = "claude-3-5-sonnet-20241022",
     ):
-        self.api_key = api_key or os.getenv("ANTHROPIC_API_KEY", "")
+        self.api_key = settings.anthropic_api_key if api_key is None else api_key
         self.model = model
 
     async def generate(
@@ -256,7 +261,7 @@ class OpenAIProvider(AIProvider):
         api_key: str | None = None,
         model: str = "gpt-4o-mini",
     ):
-        self.api_key = api_key or os.getenv("OPENAI_API_KEY", "")
+        self.api_key = settings.openai_api_key if api_key is None else api_key
         self.model = model
 
     async def generate(
@@ -304,8 +309,12 @@ class OpenAIProvider(AIProvider):
 
 
 def get_ai_provider(name: str | None = None) -> AIProvider:
-    """Factory function for provider-independent model acquisition."""
-    provider_name = (name or os.getenv("AI_PROVIDER", "mock")).lower()
+    """Factory function for provider-independent model acquisition.
+
+    The provider comes from ``name`` or Settings.ai_provider (AI_PROVIDER), the
+    same value GET /qa/ai/providers/status should report.
+    """
+    provider_name = (name or settings.ai_provider).strip().lower()
 
     if provider_name == "gemini":
         return GeminiProvider()
@@ -314,4 +323,8 @@ def get_ai_provider(name: str | None = None) -> AIProvider:
     elif provider_name == "openai":
         return OpenAIProvider()
     else:
+        if provider_name != "mock":
+            # Deployed environments refuse to boot with an unknown provider
+            # (config.validate_settings); locally it falls back to the mock.
+            logger.warning("Unknown AI_PROVIDER value; using the mock provider")
         return MockAIProvider()
