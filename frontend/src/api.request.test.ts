@@ -1,0 +1,165 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { API_BASE, ApiError, PUBLIC_DEMO_BLOCKED_DETAIL, PUBLIC_DEMO_FRIENDLY_MESSAGE, isAbortError, logout, request } from "./api";
+import { jsonResponse, requestHeader, stubFetch, textResponse } from "./test/fetchMock";
+
+const TOKEN_KEY = "qa_auth_token";
+
+beforeEach(() => {
+  logout();
+});
+
+/** A fetch that never answers on its own and rejects when its signal aborts. */
+function hangingFetch() {
+  return stubFetch(
+    (_url, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new DOMException("Aborted", "AbortError")));
+      }),
+  );
+}
+
+async function rejection(promise: Promise<unknown>): Promise<ApiError> {
+  try {
+    await promise;
+  } catch (err) {
+    expect(err).toBeInstanceOf(ApiError);
+    return err as ApiError;
+  }
+  throw new Error("expected the request to fail");
+}
+
+describe("request<T>()", () => {
+  it("returns typed JSON from API_BASE + path and sends a JSON body", async () => {
+    const fetchMock = stubFetch(() => jsonResponse({ id: 7 }));
+
+    const result = await request<{ id: number }>("/things", { method: "POST", json: { a: 1 } });
+
+    expect(result.id).toBe(7);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${API_BASE}/things`);
+    expect(init?.body).toBe(JSON.stringify({ a: 1 }));
+    expect(requestHeader(init, "Content-Type")).toBe("application/json");
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("sends no Authorization header for public calls", async () => {
+    window.localStorage.setItem(TOKEN_KEY, "tok");
+    const fetchMock = stubFetch(() => jsonResponse([]));
+
+    await request("/public");
+
+    expect(requestHeader(fetchMock.mock.calls[0][1], "Authorization")).toBeNull();
+  });
+
+  it("times out with a typed timeout error", async () => {
+    hangingFetch();
+
+    const err = await rejection(request("/slow", { timeoutMs: 20 }));
+
+    expect(err.kind).toBe("timeout");
+    expect(err.message).toMatch(/did not answer/);
+    expect(isAbortError(err)).toBe(false);
+  });
+
+  it("reports caller cancellation as an aborted error, not a timeout", async () => {
+    hangingFetch();
+    const controller = new AbortController();
+
+    const pending = request("/slow", { signal: controller.signal, timeoutMs: 5_000 });
+    controller.abort();
+    const err = await rejection(pending);
+
+    expect(err.kind).toBe("aborted");
+    expect(isAbortError(err)).toBe(true);
+  });
+
+  it("does not call fetch when the signal is already aborted", async () => {
+    const fetchMock = stubFetch(() => jsonResponse({}));
+    const controller = new AbortController();
+    controller.abort();
+
+    const err = await rejection(request("/x", { signal: controller.signal }));
+
+    expect(err.kind).toBe("aborted");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("acquires a session first, then refreshes once and retries after a 401", async () => {
+    window.localStorage.setItem(TOKEN_KEY, "expired-token");
+    let domainCalls = 0;
+    const fetchMock = stubFetch((url) => {
+      if (url.endsWith("/auth/demo-session")) return jsonResponse({ access_token: "fresh-token", user: {} });
+      domainCalls += 1;
+      return domainCalls === 1 ? jsonResponse({ detail: "expired" }, 401) : jsonResponse(["ok"]);
+    });
+
+    await expect(request<string[]>("/fintech/accounts", { auth: "required" })).resolves.toEqual(["ok"]);
+
+    const domainRequests = fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/fintech/accounts"));
+    expect(domainRequests).toHaveLength(2);
+    expect(requestHeader(domainRequests[0][1], "Authorization")).toBe("Bearer expired-token");
+    expect(requestHeader(domainRequests[1][1], "Authorization")).toBe("Bearer fresh-token");
+    expect(window.localStorage.getItem(TOKEN_KEY)).toBe("fresh-token");
+  });
+
+  it("shares one session refresh between parallel requests", async () => {
+    const fetchMock = stubFetch((url) =>
+      url.endsWith("/auth/demo-session") ? jsonResponse({ access_token: "shared", user: {} }) : jsonResponse([]),
+    );
+
+    await Promise.all([
+      request("/a", { auth: "required" }),
+      request("/b", { auth: "required" }),
+      request("/c", { auth: "required" }),
+    ]);
+
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/auth/demo-session"))).toHaveLength(1);
+  });
+
+  it("fails with a 401 ApiError when the retry is still unauthorised", async () => {
+    window.localStorage.setItem(TOKEN_KEY, "expired-token");
+    stubFetch((url) =>
+      url.endsWith("/auth/demo-session")
+        ? jsonResponse({ access_token: "fresh-token", user: {} })
+        : jsonResponse({ detail: "Not authenticated" }, 401),
+    );
+
+    const err = await rejection(request("/fintech/accounts", { auth: "required" }));
+
+    expect(err.kind).toBe("http");
+    expect(err.status).toBe(401);
+    expect(err.isAuthError).toBe(true);
+    expect(err.message).toBe("Not authenticated");
+  });
+
+  it("maps HTTP errors: backend detail, the public-demo block, then the fallback message", async () => {
+    stubFetch(() => jsonResponse({ detail: "Flight is full" }, 409));
+    const withDetail = await rejection(request("/x", { errorMessage: "Booking failed" }));
+    expect(withDetail).toMatchObject({ kind: "http", status: 409, detail: "Flight is full", message: "Flight is full" });
+
+    stubFetch(() => jsonResponse({ detail: PUBLIC_DEMO_BLOCKED_DETAIL }, 403));
+    expect((await rejection(request("/x"))).message).toBe(PUBLIC_DEMO_FRIENDLY_MESSAGE);
+
+    stubFetch(() => textResponse("<html>Bad gateway</html>", 502));
+    expect((await rejection(request("/x", { errorMessage: "Booking failed" }))).message).toBe("Booking failed");
+
+    stubFetch(() => jsonResponse({}, 500));
+    expect((await rejection(request("/x"))).message).toBe("Request failed (HTTP 500)");
+  });
+
+  it("maps a network failure and an unreadable success body", async () => {
+    stubFetch(() => Promise.reject(new TypeError("Failed to fetch")));
+    const network = await rejection(request("/x"));
+    expect(network.kind).toBe("network");
+    expect(network.message).toMatch(/Could not reach the server/);
+
+    stubFetch(() => textResponse("<!doctype html>"));
+    expect((await rejection(request("/x"))).kind).toBe("parse");
+  });
+
+  it("returns undefined for 204 No Content", async () => {
+    stubFetch(() => new Response(null, { status: 204 }));
+
+    await expect(request<void>("/x", { method: "DELETE" })).resolves.toBeUndefined();
+  });
+});

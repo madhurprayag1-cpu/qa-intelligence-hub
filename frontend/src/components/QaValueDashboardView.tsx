@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
 import { fetchQaValueMetrics } from "../api";
+import { useApiResource } from "../hooks/useApiResource";
 import type { QaValueMetric, QaValueMetrics, QaValueSection } from "../types";
+import { LoadError, LoadingSkeleton } from "./DataState";
+import { ErrorBoundary } from "./ErrorBoundary";
 
 /**
  * QA Value dashboard: renders the CI-generated qa-value-metrics.json
@@ -89,24 +91,13 @@ function ProvenanceLine({ data }: { data: QaValueMetrics }) {
   );
 }
 
-export function QaValueDashboardView() {
-  const [state, setState] = useState<LoadState>({ kind: "loading" });
-
-  useEffect(() => {
-    let ignore = false;
-    fetchQaValueMetrics()
-      .then((data) => {
-        if (!ignore) setState({ kind: "ready", data });
-      })
-      .catch((err: unknown) => {
-        if (!ignore) {
-          setState({ kind: "error", message: err instanceof Error ? err.message : "Failed to load QA value metrics" });
-        }
-      });
-    return () => {
-      ignore = true;
-    };
-  }, []);
+function QaValueDashboardViewInner() {
+  const metrics = useApiResource<QaValueMetrics>("qa-value-metrics", (signal) => fetchQaValueMetrics({ signal }));
+  const state: LoadState = metrics.error
+    ? { kind: "error", message: metrics.error.message || "Failed to load QA value metrics" }
+    : metrics.data
+      ? { kind: "ready", data: metrics.data }
+      : { kind: "loading" };
 
   return (
     <div className="card fade-in" data-testid="qa-value-dashboard">
@@ -122,15 +113,16 @@ export function QaValueDashboardView() {
       </div>
 
       {state.kind === "loading" && (
-        <p className="stat-detail" role="status" data-testid="qa-value-loading">
-          Loading QA value metrics…
-        </p>
+        <LoadingSkeleton rows={4} label="Loading QA value metrics…" testId="qa-value-loading" />
       )}
 
       {state.kind === "error" && (
-        <div className="alert alert-danger" role="alert" data-testid="qa-value-error">
-          {state.message}
-        </div>
+        <LoadError
+          title="QA value metrics unavailable"
+          message={state.message}
+          onRetry={metrics.reload}
+          testId="qa-value-error"
+        />
       )}
 
       {state.kind === "ready" && state.data.sections.length === 0 && (
@@ -142,5 +134,14 @@ export function QaValueDashboardView() {
       {state.kind === "ready" &&
         state.data.sections.map((section) => <SectionBlock key={section.id} section={section} />)}
     </div>
+  );
+}
+
+/** QA Value dashboard inside its own error boundary, so a render crash stays in this tab. */
+export function QaValueDashboardView() {
+  return (
+    <ErrorBoundary name="QA Value">
+      <QaValueDashboardViewInner />
+    </ErrorBoundary>
   );
 }

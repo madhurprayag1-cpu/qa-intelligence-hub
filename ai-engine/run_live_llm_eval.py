@@ -26,6 +26,27 @@ persists ends the run as ``provider_error``. ``temperature`` sets a
 per-provider sampling temperature (Gemini 3 models are meant to run at 1.0;
 lower values can make them loop).
 
+Determinism: ``temperature`` is set per provider and ``seed`` is sent to the
+providers whose API takes one (Gemini generationConfig.seed, OpenAI seed; the
+Anthropic API has no seed). Gemini 3 models stay at temperature 1.0 because
+Google advises against lower values for them, so a Gemini run is seeded but not
+greedy; seeds are best effort on every provider. Each report records the
+sampling settings, the model version the provider reported in its responses and
+a hash of the prompt set (dataset, system prompt, retrieval k).
+
+Thresholds: overall metric and case-pass-rate thresholds, plus per-category
+case-pass-rate thresholds (``category_thresholds``, keyed by the dataset's
+``domain`` or ``dimension``). A failed category names its failed cases.
+
+History: with ``--history PATH`` the run appends a bounded entry (scores,
+category pass rates, cost, model version, prompt-set hash; never answers, reasons
+or keys) to a JSON history file, keeps the last ``history_max_runs`` entries and
+adds a trend line (score and cost vs the previous scored run) to the summary.
+
+LLM-as-judge: when ``judge.enabled`` is true and the run completed, the same
+budgeted provider grades the synthetic calibration set (calibration_set.py) and
+the report includes the judge's agreement with the labels. Reported, not gated.
+
 Exit codes: 0 passed or skipped, 1 failed / budget exhausted / provider error,
 2 configuration error.
 
@@ -36,6 +57,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
+import hashlib
 import json
 import math
 import os
@@ -45,7 +68,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 import httpx
 
@@ -62,18 +85,65 @@ from app.core.ai_provider import (  # noqa: E402
     MockEmbeddingProvider,
     OpenAIProvider,
 )
+from calibration_set import calibration_set  # noqa: E402
 from domain_registry import domain_registry  # noqa: E402
 from evaluation import aggregate_rag_benchmark  # noqa: E402
+from llm_guardrails import DEFAULT_RAG_SYSTEM_PROMPT  # noqa: E402
+from llm_judge import LLMJudge, calibrate  # noqa: E402
 from rag import RAGPipeline, VectorIndex  # noqa: E402
 from rag_dataset import get_evaluation_dataset  # noqa: E402
-from run_rag_benchmark import METRIC_METHODS, query_case, score_case  # noqa: E402
+from run_rag_benchmark import METRIC_METHODS, RETRIEVAL_K, query_case, score_case  # noqa: E402
 
 DEFAULT_CONFIG = ROOT / ".qa" / "live-llm-eval.json"
 SUPPORTED_SCHEMA = 1
+HISTORY_SCHEMA = 1
+DEFAULT_HISTORY_MAX_RUNS = 30
+NOT_REPORTED = "not_reported"
+# Dataset fields a category threshold may group cases by.
+CATEGORY_GROUPS = ("domain", "dimension")
+# Providers whose API accepts a sampling seed (best effort on both).
+SEED_SUPPORTED_PROVIDERS = frozenset({"gemini", "openai"})
+_MAX_SEED = 2**31 - 1
+_MAX_VERSION_CHARS = 100
+
+
+class _RecordsModelVersion:
+    """Keeps the model version the provider reports in each response body.
+
+    Gemini answers with ``modelVersion`` and Anthropic/OpenAI with ``model``: the
+    exact snapshot that served the call, which can differ from the configured alias.
+    Only that one field is read; the rest of the body is left to the provider.
+    """
+
+    reported_model_version: Optional[str] = None
+
+    async def _post_json(self, url, *, headers, payload, parse):  # type: ignore[no-untyped-def]
+        def parse_and_record(data: Any) -> str:
+            if isinstance(data, dict):
+                version = data.get("modelVersion") or data.get("model")
+                if isinstance(version, str) and version.strip():
+                    self.reported_model_version = _safe_detail(version)[:_MAX_VERSION_CHARS]
+            return parse(data)
+
+        return await super()._post_json(url, headers=headers, payload=payload, parse=parse_and_record)  # type: ignore[misc]
+
+
+class LiveGeminiProvider(_RecordsModelVersion, GeminiProvider):
+    pass
+
+
+class LiveClaudeProvider(_RecordsModelVersion, ClaudeProvider):
+    pass
+
+
+class LiveOpenAIProvider(_RecordsModelVersion, OpenAIProvider):
+    pass
+
+
 PROVIDER_CLASSES: Dict[str, Callable[..., AIProvider]] = {
-    "claude": ClaudeProvider,
-    "gemini": GeminiProvider,
-    "openai": OpenAIProvider,
+    "claude": LiveClaudeProvider,
+    "gemini": LiveGeminiProvider,
+    "openai": LiveOpenAIProvider,
 }
 # Providers that turn failures into answer text instead of raising.
 _ERROR_TEXT = re.compile(r"^\[(Gemini|Claude|OpenAI)[^\]]*(Error|Mock)[^\]]*\]")
@@ -152,6 +222,40 @@ class RunSettings:
     rate_limit_retries: int = 0
     rate_limit_wait_seconds: float = 0.0
     temperature: Optional[float] = None
+    seed: Optional[int] = None
+    category_thresholds: Dict[str, Dict[str, float]] = field(default_factory=dict)
+    history_max_runs: int = DEFAULT_HISTORY_MAX_RUNS
+    judge_enabled: bool = False
+
+    @property
+    def seed_sent(self) -> bool:
+        return self.seed is not None and self.provider in SEED_SUPPORTED_PROVIDERS
+
+
+def _load_category_thresholds(raw: Any) -> Dict[str, Dict[str, float]]:
+    """Validate category_thresholds against the categories the dataset really has."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ConfigError("category_thresholds must map domain/dimension to {category: min_case_pass_rate}")
+    dataset = get_evaluation_dataset()
+    result: Dict[str, Dict[str, float]] = {}
+    for group, limits in raw.items():
+        if group not in CATEGORY_GROUPS:
+            raise ConfigError(f"Unknown category group '{group}'; expected one of {list(CATEGORY_GROUPS)}")
+        if not isinstance(limits, dict):
+            raise ConfigError(f"category_thresholds.{group} must map category names to a pass rate")
+        known = {getattr(case, group) for case in dataset}
+        unknown = sorted(set(limits) - known)
+        if unknown:
+            raise ConfigError(f"category_thresholds.{group} names categories not in the dataset: {unknown}")
+        parsed: Dict[str, float] = {}
+        for name, value in limits.items():
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+                raise ConfigError(f"category_thresholds.{group}.{name} must be a number from 0 to 1")
+            parsed[name] = float(value)
+        result[group] = parsed
+    return result
 
 
 def load_settings(config_path: Path, env: Dict[str, str]) -> RunSettings:
@@ -201,6 +305,15 @@ def load_settings(config_path: Path, env: Dict[str, str]) -> RunSettings:
         )
     if temperature is not None and not 0 <= temperature <= 2:
         raise ConfigError("temperature must be between 0 and 2")
+    seed = config.get("seed")
+    if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed <= _MAX_SEED):
+        raise ConfigError(f"seed must be a whole number from 0 to {_MAX_SEED}, or null")
+    history_max_runs = config.get("history_max_runs", DEFAULT_HISTORY_MAX_RUNS)
+    if isinstance(history_max_runs, bool) or not isinstance(history_max_runs, int) or not 1 <= history_max_runs <= 365:
+        raise ConfigError("history_max_runs must be a whole number from 1 to 365")
+    judge = config.get("judge", {})
+    if not isinstance(judge, dict) or not isinstance(judge.get("enabled", False), bool):
+        raise ConfigError("judge must be an object with a true/false 'enabled'")
     return RunSettings(
         provider=provider,
         model=model,
@@ -216,7 +329,27 @@ def load_settings(config_path: Path, env: Dict[str, str]) -> RunSettings:
         rate_limit_retries=retries,
         rate_limit_wait_seconds=retry_wait,
         temperature=temperature,
+        seed=seed,
+        category_thresholds=_load_category_thresholds(config.get("category_thresholds")),
+        history_max_runs=history_max_runs,
+        judge_enabled=judge.get("enabled", False),
     )
+
+
+def prompt_set_hash(cases: List[Any]) -> str:
+    """Hash of what the model is asked: the cases, the system prompt and retrieval k.
+
+    Two runs with the same hash sent the same questions under the same instructions,
+    so a score change between them comes from the model (or retrieval corpus), not
+    from an edited dataset or prompt.
+    """
+    material = {
+        "cases": [dataclasses.asdict(case) for case in cases],
+        "system_prompt": DEFAULT_RAG_SYSTEM_PROMPT,
+        "retrieval_k": RETRIEVAL_K,
+    }
+    digest = hashlib.sha256(json.dumps(material, sort_keys=True, default=str).encode("utf-8"))
+    return "sha256:" + digest.hexdigest()
 
 
 @dataclass
@@ -229,6 +362,7 @@ class BudgetedProvider(AIProvider):
     calls: List[Dict[str, Any]] = field(default_factory=list)
     is_mock: bool = False
     rate_limit_retries_used: int = 0
+    model_versions: List[str] = field(default_factory=list)
     sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep
     clock: Callable[[], float] = time.monotonic
     _last_call_at: Optional[float] = None
@@ -294,6 +428,9 @@ class BudgetedProvider(AIProvider):
             raise ProviderCallError(
                 f"Provider returned an error response: {marker.group(0)}{suffix}"
             )
+        version = getattr(self.inner, "reported_model_version", None)
+        if isinstance(version, str) and version and version not in self.model_versions:
+            self.model_versions.append(version)
         output_tokens = self.estimate_tokens(response.text or "")
         call_cost = self.cost(input_tokens, output_tokens)
         self.spent_usd += call_cost
@@ -352,6 +489,11 @@ def _base_report(settings: Optional[RunSettings], status: str, reason: str) -> D
             # measure that embedder, not a production one.
             "embedding_provider": "mock_hashed_terms",
             "metric_methods": METRIC_METHODS,
+            "sampling": {
+                "temperature": settings.temperature if settings else None,
+                "seed": settings.seed if settings and settings.seed_sent else None,
+                "seed_supported": bool(settings and settings.provider in SEED_SUPPORTED_PROVIDERS),
+            },
         },
     }
 
@@ -394,13 +536,27 @@ async def run_live_eval(
     }
     min_rate = settings.thresholds.get("min_case_pass_rate", 1.0)
     threshold_results["case_pass_rate"] = {"threshold": min_rate, "actual": pass_rate, "passed": pass_rate >= min_rate}
+    category_results = _category_results(cases, case_reports, settings.category_thresholds)
+    for group, categories in category_results.items():
+        for name, result in categories.items():
+            if result["threshold"] is not None:
+                threshold_results[f"{group}:{name}"] = {
+                    "threshold": result["threshold"],
+                    "actual": result["pass_rate"],
+                    "passed": result["passed_threshold"],
+                }
 
     if status == STATUS_PASSED and not all(t["passed"] for t in threshold_results.values()):
-        failed = [k for k, t in threshold_results.items() if not t["passed"]]
-        status, reason = STATUS_FAILED, f"Thresholds not met: {', '.join(failed)}"
+        status, reason = STATUS_FAILED, _threshold_failure_message(threshold_results, category_results)
+
+    judge_report = None
+    if settings.judge_enabled and status in (STATUS_PASSED, STATUS_FAILED):
+        judge_report = await _run_judge(budgeted)
 
     latencies = [c["latency_ms"] for c in budgeted.calls]
     report = _base_report(settings, status, reason or "All thresholds met")
+    report["metadata"]["prompt_set_hash"] = prompt_set_hash(cases)
+    report["metadata"]["model_version_reported"] = ", ".join(budgeted.model_versions) or NOT_REPORTED
     report.update({
         "total_cases": len(cases),
         "evaluated_cases": len(case_reports),
@@ -408,6 +564,7 @@ async def run_live_eval(
         "not_run_cases": not_run,
         "metrics": metrics,
         "thresholds": threshold_results,
+        "categories": category_results,
         "usage": {
             "model_calls": len(budgeted.calls),
             "input_tokens_est": sum(c["input_tokens_est"] for c in budgeted.calls),
@@ -419,7 +576,78 @@ async def run_live_eval(
         },
         "cases": case_reports,
     })
+    if settings.judge_enabled:
+        report["judge_calibration"] = judge_report or {
+            "status": "not_run", "reason": "The evaluation did not complete, so the judge was not run.",
+        }
     return report
+
+
+def _category_results(
+    cases: List[Any],
+    case_reports: List[Dict[str, Any]],
+    category_thresholds: Dict[str, Dict[str, float]],
+) -> Dict[str, Dict[str, Dict[str, Any]]]:
+    """Case pass rate per domain and per dimension; cases not run count as not passed."""
+    passed_ids = {c["id"] for c in case_reports if c["passed"]}
+    results: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    for group in CATEGORY_GROUPS:
+        limits = category_thresholds.get(group, {})
+        buckets: Dict[str, List[Any]] = {}
+        for case in cases:
+            buckets.setdefault(getattr(case, group), []).append(case)
+        group_results = {}
+        for name in sorted(buckets):
+            members = buckets[name]
+            passed = sum(1 for c in members if c.id in passed_ids)
+            rate = round(passed / len(members), 4)
+            limit = limits.get(name)
+            group_results[name] = {
+                "cases": len(members),
+                "passed": passed,
+                "pass_rate": rate,
+                "threshold": limit,
+                "passed_threshold": None if limit is None else rate >= limit,
+                "failed_case_ids": [c.id for c in members if c.id not in passed_ids],
+            }
+        results[group] = group_results
+    return results
+
+
+def _threshold_failure_message(
+    threshold_results: Dict[str, Dict[str, Any]],
+    category_results: Dict[str, Dict[str, Dict[str, Any]]],
+) -> str:
+    """One readable line per failed threshold: actual vs limit, and failed cases per category."""
+    parts = []
+    for key, t in threshold_results.items():
+        if t["passed"]:
+            continue
+        group, _, name = key.partition(":")
+        if name and group in category_results:
+            category = category_results[group][name]
+            parts.append(
+                f"{group} '{name}' case pass rate {t['actual']} < {t['threshold']} "
+                f"({category['passed']}/{category['cases']} passed; failed: {', '.join(category['failed_case_ids'])})"
+            )
+        else:
+            parts.append(f"{key} {t['actual']} < {t['threshold']}")
+    return "Thresholds not met: " + "; ".join(parts)
+
+
+async def _run_judge(budgeted: "BudgetedProvider") -> Dict[str, Any]:
+    """Grade the synthetic calibration set with the live model as an LLM judge."""
+    calls_before, spent_before = len(budgeted.calls), budgeted.spent_usd
+    try:
+        result = (await calibrate(LLMJudge(budgeted), calibration_set())).as_dict()
+        result.update({"status": "completed", "gated": False})
+    except BudgetExhausted as err:
+        result = {"status": STATUS_BUDGET, "reason": str(err)}
+    except ProviderCallError as err:
+        result = {"status": STATUS_ERROR, "reason": str(err)}
+    result["model_calls"] = len(budgeted.calls) - calls_before
+    result["cost_usd_est"] = round(budgeted.spent_usd - spent_before, 6)
+    return result
 
 
 def render_markdown(report: Dict[str, Any]) -> str:
@@ -428,8 +656,13 @@ def render_markdown(report: Dict[str, Any]) -> str:
     if report["status"] == STATUS_SKIPPED or "usage" not in report:
         return "\n".join(lines) + "\n"
     usage = report["usage"]
+    meta = report["metadata"]
+    sampling = meta.get("sampling", {})
     lines += [
-        f"Provider `{report['provider']}`, model `{report['model']}`, revision `{report['metadata']['revision']}`.",
+        f"Provider `{report['provider']}`, model `{report['model']}` (reported version "
+        f"`{meta.get('model_version_reported', NOT_REPORTED)}`), revision `{meta['revision']}`.",
+        f"Sampling: temperature {sampling.get('temperature')}, seed {sampling.get('seed')}. "
+        f"Prompt set `{str(meta.get('prompt_set_hash', ''))[:19]}`.",
         f"Cases {report['evaluated_cases']}/{report['total_cases']} evaluated, {report['passed_cases']} passed. "
         f"Model calls {usage['model_calls']}, est. cost ${usage['cost_usd_est']:.4f} of ${report['budget_usd']:.2f}, "
         f"latency p50 {usage['latency_p50_ms']} ms / p95 {usage['latency_p95_ms']} ms.",
@@ -442,6 +675,24 @@ def render_markdown(report: Dict[str, Any]) -> str:
     reported = [f"{name} {report['metrics'][name]}" for name in REPORTED_METRICS if name in report.get("metrics", {})]
     if reported:
         lines += ["", "Reported, not gated: " + ", ".join(reported) + "."]
+    ungated = [
+        f"{name} {c['passed']}/{c['cases']}"
+        for name, c in report.get("categories", {}).get("domain", {}).items()
+        if c["threshold"] is None
+    ]
+    if ungated:
+        lines += ["", "Domains without a threshold (reported only): " + ", ".join(ungated) + "."]
+    trend = report.get("trend")
+    if trend:
+        lines += ["", render_trend(trend)]
+    judge = report.get("judge_calibration")
+    if judge:
+        if judge.get("status") == "completed":
+            lines += ["", f"LLM judge vs synthetic calibration labels: agreement {judge['agreement']} "
+                          f"({judge['agreed']}/{judge['total']}), unparseable {judge['unparseable']}; {judge['model_calls']} "
+                          f"of the model calls above, est. ${judge['cost_usd_est']:.4f}. Reported, not gated."]
+        else:
+            lines += ["", f"LLM judge: {judge.get('status')} ({judge.get('reason', '')})."]
     failed_cases = [c for c in report["cases"] if not c["passed"]]
     if failed_cases:
         lines += ["", "Failed cases: " + ", ".join(c["id"] for c in failed_cases), ""]
@@ -472,6 +723,107 @@ def _failure_reason(case: Dict[str, Any]) -> str:
     return f"{case['id']}: " + ("; ".join(parts) or "no failed check recorded")
 
 
+TREND_METRICS = ("case_pass_rate",) + METRICS + ("hallucination_rate", "fact_recall")
+_SCORED_STATUSES = (STATUS_PASSED, STATUS_FAILED)
+
+
+def history_entry(report: Dict[str, Any]) -> Dict[str, Any]:
+    """The bounded, secret-free record of one run kept in the history file.
+
+    Scores, category pass rates, cost and identifiers only: no answers, no failure
+    reasons (they can quote provider error text) and nothing from the environment
+    except the run id and commit SHA.
+    """
+    meta = report["metadata"]
+    metrics = dict(report.get("metrics", {}))
+    case_rate = report.get("thresholds", {}).get("case_pass_rate", {}).get("actual")
+    return {
+        "run_id": meta["run_id"],
+        "revision": meta["revision"],
+        "evaluated_at": meta["evaluated_at"],
+        "status": report["status"],
+        "provider": report["provider"],
+        "model": report["model"],
+        "model_version_reported": meta.get("model_version_reported", NOT_REPORTED),
+        "prompt_set_hash": meta.get("prompt_set_hash"),
+        "sampling": meta.get("sampling", {}),
+        "evaluated_cases": report.get("evaluated_cases"),
+        "total_cases": report.get("total_cases"),
+        "scores": {
+            name: (case_rate if name == "case_pass_rate" else metrics.get(name))
+            for name in TREND_METRICS
+        },
+        "domains": {
+            name: c["pass_rate"] for name, c in report.get("categories", {}).get("domain", {}).items()
+        },
+        "cost_usd_est": report.get("usage", {}).get("cost_usd_est"),
+        "model_calls": report.get("usage", {}).get("model_calls"),
+        "judge_agreement": (report.get("judge_calibration") or {}).get("agreement"),
+    }
+
+
+def load_history(path: Path) -> Tuple[Dict[str, Any], str]:
+    """Read the history file; a missing or unreadable file starts a new history."""
+    empty = {"schema_version": HISTORY_SCHEMA, "runs": []}
+    if not path.exists():
+        return empty, "no history yet"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return empty, "history file unreadable; started a new history"
+    if not isinstance(data, dict) or data.get("schema_version") != HISTORY_SCHEMA or not isinstance(data.get("runs"), list):
+        return empty, "history file has an unknown format; started a new history"
+    return data, ""
+
+
+def compute_trend(previous: Optional[Dict[str, Any]], current: Dict[str, Any], note: str = "") -> Dict[str, Any]:
+    if previous is None:
+        return {"previous_run_id": None, "note": note or "first recorded run"}
+    deltas = {}
+    for name in TREND_METRICS:
+        now, before = current["scores"].get(name), previous.get("scores", {}).get(name)
+        if isinstance(now, (int, float)) and isinstance(before, (int, float)):
+            deltas[name] = {"actual": now, "previous": before, "delta": round(now - before, 4)}
+    return {
+        "previous_run_id": previous.get("run_id"),
+        "previous_evaluated_at": previous.get("evaluated_at"),
+        "comparable": (
+            previous.get("prompt_set_hash") == current["prompt_set_hash"]
+            and previous.get("model_version_reported") == current["model_version_reported"]
+        ),
+        "scores": deltas,
+        "cost_usd_est": current.get("cost_usd_est"),
+        "previous_cost_usd_est": previous.get("cost_usd_est"),
+        "note": note,
+    }
+
+
+def record_history(path: Path, report: Dict[str, Any], max_runs: int) -> Dict[str, Any]:
+    """Append this run to the history (last max_runs kept) and return its trend."""
+    history, note = load_history(path)
+    entry = history_entry(report)
+    previous = next((r for r in reversed(history["runs"]) if r.get("status") in _SCORED_STATUSES), None)
+    trend = compute_trend(previous, entry, note)
+    history["runs"] = (history["runs"] + [entry])[-max_runs:]
+    history["max_runs"] = max_runs
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(history, indent=2) + "\n", encoding="utf-8")
+    return trend
+
+
+def render_trend(trend: Dict[str, Any]) -> str:
+    if not trend.get("previous_run_id"):
+        return f"Trend: {trend.get('note') or 'first recorded run'}, nothing to compare yet."
+    parts = [f"{name} {d['actual']} ({d['delta']:+})" for name, d in trend["scores"].items()]
+    cost, previous_cost = trend.get("cost_usd_est"), trend.get("previous_cost_usd_est")
+    if isinstance(cost, (int, float)) and isinstance(previous_cost, (int, float)):
+        parts.append(f"est. cost ${cost:.4f} (previous ${previous_cost:.4f})")
+    line = f"Trend vs previous run {trend['previous_run_id']} ({trend.get('previous_evaluated_at')}): " + ", ".join(parts) + "."
+    if not trend.get("comparable"):
+        line += " The prompt set or reported model version changed since then, so this is not like-for-like."
+    return line
+
+
 def _write(report: Dict[str, Any], output_json: Optional[str], output_markdown: Optional[str]) -> None:
     markdown = render_markdown(report)
     if output_json:
@@ -488,6 +840,10 @@ def main(argv: Optional[List[str]] = None, env: Optional[Dict[str, str]] = None)
     parser.add_argument("--config", default=str(DEFAULT_CONFIG))
     parser.add_argument("--output-json", default="test-results/live-llm-eval-report.json")
     parser.add_argument("--output-markdown")
+    parser.add_argument(
+        "--history",
+        help="JSON history file: append this run (last history_max_runs kept) and add a trend line",
+    )
     args = parser.parse_args(argv)
     env = dict(os.environ if env is None else env)
 
@@ -507,12 +863,17 @@ def main(argv: Optional[List[str]] = None, env: Optional[Dict[str, str]] = None)
         _write(report, args.output_json, args.output_markdown)
         return 0
 
-    provider = PROVIDER_CLASSES[settings.provider](api_key=api_key, model=settings.model)
+    provider_kwargs: Dict[str, Any] = {"api_key": api_key, "model": settings.model}
+    if settings.seed_sent:
+        provider_kwargs["seed"] = settings.seed
+    provider = PROVIDER_CLASSES[settings.provider](**provider_kwargs)
     try:
         report = asyncio.run(run_live_eval(settings, provider))
     except ConfigError as err:
         print(f"live-llm-eval: configuration error: {err}", file=sys.stderr)
         return 2
+    if args.history:
+        report["trend"] = record_history(Path(args.history), report, settings.history_max_runs)
     _write(report, args.output_json, args.output_markdown)
     return 0 if report["status"] == STATUS_PASSED else 1
 
