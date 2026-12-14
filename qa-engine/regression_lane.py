@@ -13,24 +13,33 @@ full suite on every run, so its accuracy is evidence, not an assumption.
         --full-junit-xml pytest-report.xml --output-markdown miss.md --output-json miss.json
 
 Miss rate = full-suite failed tests outside the fast-lane selection / all
-full-suite failed tests. It is only measurable on runs with failures; a run with
+full-suite failed tests. A failure of a nested-regression runner
+(NESTED_REGRESSION_RUNNERS: a test that runs other test files in a nested
+pytest) is counted as a cascade, not a miss, when a test it runs also failed
+and was selected: the lane already reported the root failure. Selecting the
+runners instead would cost ~70 s on almost every PR. Example: CI run
+49202153200, one stale OpenAPI baseline (selected, caught) also failed 6
+remediation tests (not selected). It is only measurable on runs with failures; a run with
 none reports "n/a" rather than 0%.
 
 Selection rules on top of regression_selector.select_regression_tests:
 - a changed test file is always selected;
 - a change to shared test or build configuration (FULL_SUITE_TRIGGERS) selects
   the whole suite, because its impact cannot be mapped to files;
+- a change to the database layer, migrations or app wiring (FULL_SUITE_PREFIXES)
+  selects the whole suite: every API/DB test depends on it indirectly;
 - selected paths that do not exist are dropped and reported.
 """
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import subprocess  # nosec B404 - fixed git argv, no shell
 import sys
 import xml.etree.ElementTree as ET  # nosec B405 - parses CI-generated JUnit only
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -52,6 +61,15 @@ FULL_SUITE_TRIGGERS = (
     "qa-engine/regression_lane.py",
     "domains/airline/regression_map.py",
 )
+# Directory prefixes whose impact spans the whole suite (schema, sessions, app wiring).
+FULL_SUITE_PREFIXES = (
+    "backend/migrations/",
+    "backend/app/db/",
+    "backend/app/models/",
+    "backend/app/core/config.py",
+    "backend/app/main.py",
+    "backend/alembic.ini",
+)
 NULL_SHA = "0" * 40
 
 
@@ -71,7 +89,31 @@ def changed_files(base: str, head: str, repo: Path = Path(".")) -> List[str]:
 
 
 def _is_full_suite_trigger(path: str) -> bool:
-    return path in FULL_SUITE_TRIGGERS or path.endswith("/conftest.py")
+    return (path in FULL_SUITE_TRIGGERS or path.endswith("/conftest.py")
+            or path.startswith(FULL_SUITE_PREFIXES))
+
+
+@functools.lru_cache(maxsize=1)
+def remediation_regression_targets() -> Tuple[str, ...]:
+    """Test files that qa-engine/remediation.py runs as nested regression."""
+    from remediation import SYNTHETIC_DEFECT_PATCHES  # local: heavy import, only needed here
+
+    targets = set()
+    for patch in SYNTHETIC_DEFECT_PATCHES.values():
+        targets.update(select_regression_tests([patch.target_file]).selected_test_files)
+    return tuple(sorted(targets))
+
+
+# Test file -> function returning the test files it executes in a nested pytest.
+NESTED_REGRESSION_RUNNERS: Dict[str, Callable[[], Tuple[str, ...]]] = {
+    "tests/agents/test_defect_rca_auto_remediation.py": remediation_regression_targets,
+}
+
+
+def _is_cascade(failure: Dict[str, str], caught_files: Set[str]) -> bool:
+    """A nested-regression runner failing because a test it runs failed and was caught."""
+    nested_targets = NESTED_REGRESSION_RUNNERS.get(failure["file"])
+    return nested_targets is not None and any(t in caught_files for t in nested_targets())
 
 
 def _is_test_file(path: str) -> bool:
@@ -131,15 +173,20 @@ def _selected(test_file: str, targets: Sequence[str]) -> bool:
 
 def miss_report(plan: Dict[str, Any], failures: List[Dict[str, str]]) -> Dict[str, Any]:
     targets = plan.get("targets", [])
-    missed = [f for f in failures if not _selected(f["file"], targets)]
+    caught_files = {f["file"] for f in failures if _selected(f["file"], targets)}
+    outside = [f for f in failures if not _selected(f["file"], targets)]
+    cascades = [f for f in outside if _is_cascade(f, caught_files)] if caught_files else []
+    missed = [f for f in outside if f not in cascades]
     rate: Optional[float] = round(len(missed) / len(failures), 4) if failures else None
     return {
         "full_suite_selected": bool(plan.get("full_suite")),
         "targets": targets,
         "full_suite_failures": len(failures),
         "missed_failures": len(missed),
+        "cascade_failures": len(cascades),
         "miss_rate": rate,
         "missed_tests": [f["test_id"] for f in missed],
+        "cascade_tests": [f["test_id"] for f in cascades],
     }
 
 
@@ -153,6 +200,7 @@ def miss_markdown(report: Dict[str, Any]) -> str:
         + (" (full suite)" if report["full_suite_selected"] else ""),
         f"- Full-suite failures: {report['full_suite_failures']}",
         f"- Missed by fast lane: {report['missed_failures']}",
+        f"- Cascades of a caught failure (not misses): {report.get('cascade_failures', 0)}",
         f"- Miss rate: {rate_text}",
     ]
     if report["missed_tests"]:

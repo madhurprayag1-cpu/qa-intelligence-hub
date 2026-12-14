@@ -119,3 +119,37 @@ def test_miss_rate_cli_writes_outputs(junit, tmp_path):
                     "--output-markdown", str(md), "--output-json", str(js)]) == 0
     assert json.loads(js.read_text())["missed_failures"] == 1
     assert "Miss rate: 50.0%" in md.read_text()
+
+
+@pytest.mark.parametrize("path", ["backend/migrations/versions/0001_x.py", "backend/app/models/booking.py",
+                                  "backend/app/db/database.py", "backend/app/main.py"])
+def test_database_and_app_wiring_change_selects_full_suite(path):
+    plan = rl.build_plan([path], repo=REPO)
+    assert plan["full_suite"] is True
+
+
+REMEDIATION = "tests/agents/test_defect_rca_auto_remediation.py"
+
+
+def test_nested_runner_failure_is_a_cascade_when_its_nested_test_was_caught():
+    """Replays CI run 49202153200: stale OpenAPI baseline caught, 6 remediation tests cascaded."""
+    assert "tests/contract/test_openapi_baseline.py" in rl.remediation_regression_targets()
+    plan = {"targets": ["tests/contract/test_openapi_baseline.py", "tests/api/"]}
+    failures = [{"test_id": f"r{i}", "file": REMEDIATION} for i in range(6)]
+    failures.append({"test_id": "baseline", "file": "tests/contract/test_openapi_baseline.py"})
+    report = rl.miss_report(plan, failures)
+    assert (report["missed_failures"], report["cascade_failures"], report["miss_rate"]) == (0, 6, 0.0)
+    assert "Cascades of a caught failure (not misses): 6" in rl.miss_markdown(report)
+
+
+def test_nested_runner_failure_without_a_caught_root_is_a_miss():
+    plan = {"targets": ["tests/contract/test_openapi_baseline.py"]}
+    report = rl.miss_report(plan, [{"test_id": "r", "file": REMEDIATION}])
+    assert (report["missed_failures"], report["cascade_failures"], report["miss_rate"]) == (1, 0, 1.0)
+
+
+def test_caught_failure_outside_the_runners_nested_set_does_not_excuse_it():
+    plan = {"targets": ["tests/unit/test_flaky_tests.py"]}
+    failures = [{"test_id": "r", "file": REMEDIATION},
+                {"test_id": "f", "file": "tests/unit/test_flaky_tests.py"}]
+    assert rl.miss_report(plan, failures)["missed_failures"] == 1
