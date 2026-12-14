@@ -1,7 +1,9 @@
 /// <reference types="node" />
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
+import { at } from "./test/at";
 
 // Read from disk (not a ?raw import): vercel.json sits outside the Vite root.
 const fromHere = (rel: string) => decodeURIComponent(new URL(rel, import.meta.url).pathname);
@@ -34,7 +36,7 @@ function cspScriptSrc(): string[] {
 }
 
 function runThemeScript(saved: string | null, prefersLight: boolean | null, storageThrows = false): string | null {
-  const [body] = inlineScripts();
+  const body = at(inlineScripts(), 0);
   let theme: string | null = null;
   const document = {
     documentElement: {
@@ -53,7 +55,8 @@ function runThemeScript(saved: string | null, prefersLight: boolean | null, stor
     prefersLight === null
       ? {}
       : { matchMedia: (query: string) => ({ matches: query === "(prefers-color-scheme: light)" && prefersLight }) };
-  new Function("window", "localStorage", "document", body)(window, localStorage, document);
+  // Run the real script bytes with only these three globals in scope.
+  runInNewContext(body, { window, localStorage, document });
   return theme;
 }
 
@@ -61,7 +64,7 @@ describe("index.html theme bootstrap script", () => {
   it("is a single inline script whose sha256 is allowed by the CSP script-src", () => {
     const scripts = inlineScripts();
     expect(scripts).toHaveLength(1);
-    const digest = createHash("sha256").update(scripts[0], "utf8").digest("base64");
+    const digest = createHash("sha256").update(at(scripts, 0), "utf8").digest("base64");
     const sources = cspScriptSrc();
     expect(sources.length).toBeGreaterThan(0);
     expect(sources).toContain(`'sha256-${digest}'`);

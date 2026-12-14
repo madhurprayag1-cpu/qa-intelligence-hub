@@ -1,12 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { jsonResponse, stubFetch } from "../test/fetchMock";
+import { jsonResponse, requestUrl, stubFetch } from "../test/fetchMock";
 import { FinTechView } from "./FinTechView";
 
 // Acquiring a demo session is not a domain write, so it is not counted.
 function writeCalls(fetchMock: ReturnType<typeof stubFetch>) {
   return fetchMock.mock.calls.filter(
-    ([url, init]) => init?.method && init.method !== "GET" && !String(url).endsWith("/auth/demo-session"),
+    ([url, init]) => init?.method && init.method !== "GET" && !requestUrl(url).endsWith("/auth/demo-session"),
   );
 }
 
@@ -76,6 +76,27 @@ describe("FinTechView accounts overview", () => {
 
     expect(await screen.findByTestId("account-card-ACC-API-1")).toHaveTextContent("API Holder");
     expect(screen.queryByTestId("accounts-empty")).not.toBeInTheDocument();
+  });
+
+  it("selects an account card from the keyboard (Enter), not only by mouse", async () => {
+    const fetchMock = stubFetch((url) =>
+      url.endsWith("/fintech/accounts")
+        ? jsonResponse([account("ACC-K-1", "USD", 10), account("ACC-K-2", "EUR", 20)])
+        : jsonResponse([]),
+    );
+
+    render(<FinTechView />);
+
+    const second = await screen.findByTestId("account-card-ACC-K-2");
+    expect(second).toHaveAttribute("role", "button");
+    expect(second).toHaveAttribute("tabIndex", "0");
+    expect(second).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.keyDown(second, { key: "Enter" });
+
+    expect(second).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("account-card-ACC-K-1")).toHaveAttribute("aria-pressed", "false");
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => requestUrl(url).includes("ACC-K-2"))).toBe(true));
   });
 
   it("shows the API error with a retry button, and retry loads the accounts", async () => {

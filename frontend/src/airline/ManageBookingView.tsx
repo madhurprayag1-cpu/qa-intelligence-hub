@@ -33,7 +33,7 @@ export function ManageBookingView({ manage, readOnlyDemo }: ManageBookingViewPro
             </div>
           </div>
 
-          <form onSubmit={handleLookup} className="lookup-form">
+          <form onSubmit={(e) => void handleLookup(e)} className="lookup-form">
             <div style={{ display: "flex", gap: "12px", maxWidth: "600px" }}>
               <input
                 type="text"
@@ -180,7 +180,7 @@ export function ManageBookingView({ manage, readOnlyDemo }: ManageBookingViewPro
                     <button
                       type="button"
                       className="btn btn-danger"
-                      onClick={handleCancelBooking}
+                      onClick={() => void handleCancelBooking()}
                       disabled={loading || readOnlyDemo}
                       title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                       data-testid="cancel-booking-btn"

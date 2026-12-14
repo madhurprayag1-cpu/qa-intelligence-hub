@@ -2,9 +2,10 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { LlmEvalLatest } from "../api";
-import { jsonResponse, stubFetch } from "../test/fetchMock";
+import { jsonResponse, requestUrl, stubFetch } from "../test/fetchMock";
 import { LlmEvalView } from "./LlmEvalView";
 import { formatScore } from "./llmEvalFormat";
+import { at } from "../test/at";
 
 const sources = { config_file: ".qa/live-llm-eval.json", report_file: null, history_file: null };
 const configured = {
@@ -80,7 +81,7 @@ describe("LlmEvalView", () => {
     expect(screen.getByTestId("llm-eval-loading")).toBeInTheDocument();
     await screen.findByTestId("llm-eval-meta");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/qa\/llm-eval\/latest$/);
+    expect(requestUrl(at(fetchMock.mock.calls, 0)[0])).toMatch(/\/qa\/llm-eval\/latest$/);
   });
 
   it("renders the verdict, model, date, cost and scores vs thresholds per domain", async () => {

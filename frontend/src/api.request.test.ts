@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { API_BASE, ApiError, PUBLIC_DEMO_BLOCKED_DETAIL, PUBLIC_DEMO_FRIENDLY_MESSAGE, isAbortError, logout, request } from "./api";
-import { jsonResponse, requestHeader, stubFetch, textResponse } from "./test/fetchMock";
+import { jsonResponse, requestHeader, requestUrl, stubFetch, textResponse } from "./test/fetchMock";
+import { at } from "./test/at";
 
 const TOKEN_KEY = "qa_auth_token";
 
@@ -13,7 +14,10 @@ function hangingFetch() {
   return stubFetch(
     (_url, init) =>
       new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new DOMException("Aborted", "AbortError")));
+        init?.signal?.addEventListener("abort", () => {
+          const reason: unknown = init.signal?.reason;
+          reject(reason instanceof Error ? reason : new DOMException("Aborted", "AbortError"));
+        });
       }),
   );
 }
@@ -35,7 +39,7 @@ describe("request<T>()", () => {
     const result = await request<{ id: number }>("/things", { method: "POST", json: { a: 1 } });
 
     expect(result.id).toBe(7);
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = at(fetchMock.mock.calls, 0);
     expect(url).toBe(`${API_BASE}/things`);
     expect(init?.body).toBe(JSON.stringify({ a: 1 }));
     expect(requestHeader(init, "Content-Type")).toBe("application/json");
@@ -48,7 +52,7 @@ describe("request<T>()", () => {
 
     await request("/public");
 
-    expect(requestHeader(fetchMock.mock.calls[0][1], "Authorization")).toBeNull();
+    expect(requestHeader(at(fetchMock.mock.calls, 0)[1], "Authorization")).toBeNull();
   });
 
   it("times out with a typed timeout error", async () => {
@@ -95,10 +99,10 @@ describe("request<T>()", () => {
 
     await expect(request<string[]>("/fintech/accounts", { auth: "required" })).resolves.toEqual(["ok"]);
 
-    const domainRequests = fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/fintech/accounts"));
+    const domainRequests = fetchMock.mock.calls.filter(([u]) => requestUrl(u).endsWith("/fintech/accounts"));
     expect(domainRequests).toHaveLength(2);
-    expect(requestHeader(domainRequests[0][1], "Authorization")).toBe("Bearer expired-token");
-    expect(requestHeader(domainRequests[1][1], "Authorization")).toBe("Bearer fresh-token");
+    expect(requestHeader(at(domainRequests, 0)[1], "Authorization")).toBe("Bearer expired-token");
+    expect(requestHeader(at(domainRequests, 1)[1], "Authorization")).toBe("Bearer fresh-token");
     expect(window.localStorage.getItem(TOKEN_KEY)).toBe("fresh-token");
   });
 
@@ -113,7 +117,7 @@ describe("request<T>()", () => {
       request("/c", { auth: "required" }),
     ]);
 
-    expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/auth/demo-session"))).toHaveLength(1);
+    expect(fetchMock.mock.calls.filter(([u]) => requestUrl(u).endsWith("/auth/demo-session"))).toHaveLength(1);
   });
 
   it("fails with a 401 ApiError when the retry is still unauthorised", async () => {

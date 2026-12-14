@@ -58,6 +58,20 @@ export function friendlyApiError(detail: unknown): string | undefined {
   return undefined;
 }
 
+/**
+ * Reads a successful JSON body. The type is the caller's statement of the
+ * backend contract (generated from OpenAPI), not a runtime check.
+ */
+async function readJson<T>(res: Response): Promise<T> {
+  return (await res.json()) as T;
+}
+
+/** FastAPI's `detail` from an error body, or undefined when there is none. */
+async function errorDetail(res: Response): Promise<unknown> {
+  const body: unknown = await res.json().catch(() => undefined);
+  return typeof body === "object" && body !== null && "detail" in body ? body.detail : undefined;
+}
+
 function resolveApiBase(): string {
   const configured = import.meta.env.VITE_API_BASE_URL?.trim();
   if (configured) return configured.replace(/\/$/, "");
@@ -85,6 +99,7 @@ let accessToken: string | null = null;
 export type DemoUser = ApiSchema<"User">;
 
 type TokenResponse = ApiResponse<"/auth/demo-session", "post">;
+type LoginResponse = ApiResponse<"/auth/login", "post">;
 
 export async function login(email: string, password: string): Promise<DemoUser> {
   const response = await fetch(`${API_BASE}/auth/login`, {
@@ -92,13 +107,13 @@ export async function login(email: string, password: string): Promise<DemoUser> 
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(friendlyApiError(data.detail) ?? "Login failed");
+  if (!response.ok) throw new Error(friendlyApiError(await errorDetail(response)) ?? "Login failed");
+  const data = await readJson<LoginResponse>(response);
   accessToken = data.access_token;
   if (typeof window !== "undefined") {
     window.localStorage.setItem("qa_auth_token", data.access_token);
   }
-  return data.user as DemoUser;
+  return data.user;
 }
 
 export async function getDemoSession(): Promise<TokenResponse> {
@@ -106,8 +121,8 @@ export async function getDemoSession(): Promise<TokenResponse> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(friendlyApiError(data.detail) ?? "Failed to acquire demo session");
+  if (!response.ok) throw new Error(friendlyApiError(await errorDetail(response)) ?? "Failed to acquire demo session");
+  const data = await readJson<TokenResponse>(response);
   accessToken = data.access_token;
   if (typeof window !== "undefined") {
     window.localStorage.setItem("qa_auth_token", data.access_token);
@@ -334,8 +349,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { detail?: unknown } | null;
-    const detail = body && typeof body === "object" ? body.detail : undefined;
+    const detail = await errorDetail(res);
     const message =
       (formatDetail ? formatDetail(detail) : friendlyApiError(detail)) ??
       fallbackMessage ??
@@ -355,14 +369,14 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 export async function fetchHealth(): Promise<ApiResponseOr<"/health", "get", HealthStatus>> {
   const res = await fetch(`${API_BASE}/health`);
   if (!res.ok) throw new Error("Health check failed");
-  return res.json();
+  return readJson(res);
 }
 
 // /airports has no response_model yet: hand-written fallback.
 export async function fetchAirports(): Promise<ApiResponseOr<"/airports", "get", Airport[]>> {
   const res = await fetch(`${API_BASE}/airports`);
   if (!res.ok) throw new Error("Failed to load airports");
-  return res.json();
+  return readJson(res);
 }
 
 export async function searchFlights(
@@ -379,10 +393,9 @@ export async function searchFlights(
   }
   const response = await fetch(url);
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "Flight search failed");
+    throw new Error(friendlyApiError(await errorDetail(response)) ?? "Flight search failed");
   }
-  return response.json();
+  return readJson(response);
 }
 
 export async function createBooking(
@@ -395,20 +408,18 @@ export async function createBooking(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "Booking creation failed");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Booking creation failed");
   }
-  return res.json();
+  return readJson(res);
 }
 
 // GET /bookings/{booking_id} has no response_model yet: hand-written fallback.
 export async function getBookingById(bookingId: number): Promise<ApiResponseOr<"/bookings/{booking_id}", "get", Booking>> {
   const res = await fetchWithAuthRetry(`${API_BASE}/bookings/${bookingId}`);
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "Booking not found");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Booking not found");
   }
-  return res.json();
+  return readJson(res);
 }
 
 export async function getBookingByReference(
@@ -419,10 +430,9 @@ export async function getBookingByReference(
     `${API_BASE}/bookings/reference/${encodeURIComponent(reference)}`
   );
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "Booking reference not found");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Booking reference not found");
   }
-  return res.json();
+  return readJson(res);
 }
 
 export async function cancelBooking(
@@ -432,10 +442,9 @@ export async function cancelBooking(
     method: "POST",
   });
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "Booking cancellation failed");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Booking cancellation failed");
   }
-  return res.json();
+  return readJson(res);
 }
 
 export async function processPayment(
@@ -447,25 +456,23 @@ export async function processPayment(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "Payment processing failed");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Payment processing failed");
   }
-  return res.json();
+  return readJson(res);
 }
 
 export async function getPayment(bookingId: number): Promise<ApiResponse<"/payments/{booking_id}", "get">> {
   const res = await fetchWithAuthRetry(`${API_BASE}/payments/${bookingId}`);
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "Payment record not found");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Payment record not found");
   }
-  return res.json();
+  return readJson(res);
 }
 
 export async function fetchDefects(): Promise<ApiResponse<"/defects", "get">> {
   const res = await fetch(`${API_BASE}/defects`);
   if (!res.ok) throw new Error("Failed to load defect catalog");
-  return res.json();
+  return readJson(res);
 }
 
 export const QA_VALUE_SCHEMA_VERSION = 1;
@@ -503,7 +510,7 @@ export async function fetchQaValueMetrics(options: ReadOptions = {}): Promise<Qa
 export async function fetchAIProviders(): Promise<ApiResponseOr<"/ai/providers", "get", AIProviderInfo>> {
   const res = await fetch(`${API_BASE}/ai/providers`);
   if (!res.ok) throw new Error("Failed to fetch AI provider status");
-  return res.json();
+  return readJson(res);
 }
 
 export async function queryRAG(
@@ -523,10 +530,9 @@ export async function queryRAG(
     body: JSON.stringify({ ...body, documents }),
   });
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "RAG query failed");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "RAG query failed");
   }
-  return res.json();
+  return readJson(res);
 }
 
 export async function runRCA(
@@ -541,10 +547,9 @@ export async function runRCA(
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "RCA analysis failed");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "RCA analysis failed");
   }
-  return res.json();
+  return readJson(res);
 }
 
 export async function evaluateQualityGate(
@@ -557,10 +562,9 @@ export async function evaluateQualityGate(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "Quality gate evaluation failed");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Quality gate evaluation failed");
   }
-  return res.json();
+  return readJson(res);
 }
 
 export async function fetchQualityGateRuns(
@@ -571,7 +575,7 @@ export async function fetchQualityGateRuns(
   if (!res.ok) {
     return [];
   }
-  return res.json();
+  return readJson(res);
 }
 
 // /ai/security/audit has no response_model yet: hand-written fallback.
@@ -603,10 +607,9 @@ export async function auditSecurityPayload(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "Security audit failed");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Security audit failed");
   }
-  return res.json();
+  return readJson(res);
 }
 
 // /qa/layers has no response_model yet: hand-written fallback.
@@ -626,7 +629,7 @@ export type QALayersResponse = {
 export async function fetchQALayers(): Promise<ApiResponseOr<"/qa/layers", "get", QALayersResponse>> {
   const res = await fetch(`${API_BASE}/qa/layers`);
   if (!res.ok) throw new Error("Failed to load QA layers");
-  return res.json();
+  return readJson(res);
 }
 
 // /qa/regression/impact has no response_model yet: hand-written fallback.
@@ -649,10 +652,9 @@ export async function calculateRegressionImpact(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "Regression impact calculation failed");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Regression impact calculation failed");
   }
-  return res.json();
+  return readJson(res);
 }
 
 /** quality_gate is a free-form object in the contract; this is the shape the UI reads. */
@@ -678,10 +680,9 @@ export async function executeTestRunner(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "Test runner execution failed");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Test runner execution failed");
   }
-  return res.json();
+  return readJson(res);
 }
 
 // /qa/reporting/release-report has no response_model yet: hand-written fallback.
@@ -705,10 +706,9 @@ export async function generateReleaseReport(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "Release report generation failed");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Release report generation failed");
   }
-  return res.json();
+  return readJson(res);
 }
 
 // /qa/self-heal/selector has no response_model yet: hand-written fallback.
@@ -738,10 +738,9 @@ export async function selfHealSelector(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "Self-healing selector failed");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Self-healing selector failed");
   }
-  return res.json();
+  return readJson(res);
 }
 
 // /qa/performance/stress-test has no response_model yet: hand-written fallback.
@@ -771,10 +770,9 @@ export async function runStressTest(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(errorData.detail) ?? "Stress test benchmark failed");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Stress test benchmark failed");
   }
-  return res.json();
+  return readJson(res);
 }
 
 // /qa/ai/providers/status has no response_model yet: hand-written fallback.
@@ -796,7 +794,7 @@ export async function fetchAIProvidersStatus(): Promise<
 > {
   const res = await fetch(`${API_BASE}/qa/ai/providers/status`);
   if (!res.ok) throw new Error("Failed to load AI providers status");
-  return res.json();
+  return readJson(res);
 }
 
 export interface CapabilityItem {
@@ -884,13 +882,13 @@ export async function fetchQACatalog(params?: {
 
   const res = await fetch(`${API_BASE}/qa/catalog?${query.toString()}`);
   if (!res.ok) throw new Error("Failed to fetch capability catalog");
-  return res.json();
+  return readJson(res);
 }
 
 export async function fetchQACatalogSummary(): Promise<ApiResponseOr<"/qa/catalog/summary", "get", CatalogSummary>> {
   const res = await fetch(`${API_BASE}/qa/catalog/summary`);
   if (!res.ok) throw new Error("Failed to fetch capability catalog summary");
-  return res.json();
+  return readJson(res);
 }
 
 export async function fetchQAEvidenceLatest(params?: {
@@ -907,7 +905,7 @@ export async function fetchQAEvidenceLatest(params?: {
 
   const res = await fetch(`${API_BASE}/qa/evidence/latest?${query.toString()}`);
   if (!res.ok) throw new Error("Failed to fetch latest QA evidence");
-  return res.json();
+  return readJson(res);
 }
 
 /** Latest committed live-LLM evaluation (GET /qa/llm-eval/latest); state "no_results" until one is committed. */
@@ -951,10 +949,9 @@ export async function triggerOrchestratorRun(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(friendlyApiError(err.detail) ?? "Failed to trigger orchestrator run");
+    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Failed to trigger orchestrator run");
   }
-  return res.json();
+  return readJson(res);
 }
 
 // ============================================================================
@@ -1500,7 +1497,8 @@ export interface QATestListResponse {
   blocked: number;
   items: QATestItem[];
   evidence_freshness?: {
-    status: "CURRENT_REVISION" | "HISTORICAL_REVISION" | "UNKNOWN" | string;
+    /** "CURRENT_REVISION", "HISTORICAL_REVISION", "UNKNOWN" or a newer value. */
+    status: string;
     snapshot_commit_sha?: string | null;
     serving_commit_sha?: string | null;
     snapshot_timestamp?: string | null;

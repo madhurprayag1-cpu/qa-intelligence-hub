@@ -1,4 +1,5 @@
 import { SectionBanners } from "../components/SectionBanners";
+import { onActivationKey } from "../utils/keyboard";
 import { formatMoney, formatTime } from "../format";
 import { AIRLINE_CURRENCY, formatLocalDateOffset, formatLocalDateYearsAhead } from "./dates";
 import type { AirlineBookingState } from "./useAirlineBooking";
@@ -146,7 +147,7 @@ export function AirlineView({ booking, readOnlyDemo, onViewInTracker }: AirlineV
                 </div>
               </div>
 
-              <form onSubmit={handleSearch}>
+              <form onSubmit={(e) => void handleSearch(e)}>
                 <div className="search-grid">
                   <div className="form-group">
                     <label className="form-label" htmlFor="origin-select">
@@ -290,7 +291,7 @@ export function AirlineView({ booking, readOnlyDemo, onViewInTracker }: AirlineV
                 </button>
               </div>
 
-              <form onSubmit={handleCreateBooking}>
+              <form onSubmit={(e) => void handleCreateBooking(e)}>
                 <p className="synthetic-data-notice" id="synthetic-data-notice" data-testid="synthetic-data-notice">
                   <span aria-hidden="true">ℹ️</span>{" "}
                   <strong>Synthetic data only.</strong> This is a demo: please don't enter real personal details. Use a
@@ -490,13 +491,17 @@ export function AirlineView({ booking, readOnlyDemo, onViewInTracker }: AirlineV
               </div>
 
               <div className="payment-methods-section">
-                <label className="form-label">Select Payment Method</label>
-                <div className="payment-methods-grid">
+                <span className="form-label" id="payment-method-label">Select Payment Method</span>
+                <div className="payment-methods-grid" role="radiogroup" aria-labelledby="payment-method-label">
                   <div
                     className={`payment-method-card ${
                       selectedMethod === "CREDIT_CARD_3DS" ? "selected" : ""
                     }`}
+                    role="radio"
+                    aria-checked={selectedMethod === "CREDIT_CARD_3DS"}
+                    tabIndex={0}
                     onClick={() => setSelectedMethod("CREDIT_CARD_3DS")}
+                    onKeyDown={onActivationKey(() => setSelectedMethod("CREDIT_CARD_3DS"))}
                     data-testid="method-3ds"
                   >
                     <div className="method-icon">🔐</div>
@@ -508,7 +513,11 @@ export function AirlineView({ booking, readOnlyDemo, onViewInTracker }: AirlineV
                     className={`payment-method-card ${
                       selectedMethod === "CREDIT_CARD" ? "selected" : ""
                     }`}
+                    role="radio"
+                    aria-checked={selectedMethod === "CREDIT_CARD"}
+                    tabIndex={0}
                     onClick={() => setSelectedMethod("CREDIT_CARD")}
+                    onKeyDown={onActivationKey(() => setSelectedMethod("CREDIT_CARD"))}
                     data-testid="method-cc"
                   >
                     <div className="method-icon">💳</div>
@@ -520,7 +529,11 @@ export function AirlineView({ booking, readOnlyDemo, onViewInTracker }: AirlineV
                     className={`payment-method-card ${
                       selectedMethod === "DEBIT_CARD" ? "selected" : ""
                     }`}
+                    role="radio"
+                    aria-checked={selectedMethod === "DEBIT_CARD"}
+                    tabIndex={0}
                     onClick={() => setSelectedMethod("DEBIT_CARD")}
+                    onKeyDown={onActivationKey(() => setSelectedMethod("DEBIT_CARD"))}
                   >
                     <div className="method-icon">🏧</div>
                     <div className="method-name">Debit Card</div>
@@ -531,7 +544,11 @@ export function AirlineView({ booking, readOnlyDemo, onViewInTracker }: AirlineV
                     className={`payment-method-card ${
                       selectedMethod === "UPI" ? "selected" : ""
                     }`}
+                    role="radio"
+                    aria-checked={selectedMethod === "UPI"}
+                    tabIndex={0}
                     onClick={() => setSelectedMethod("UPI")}
+                    onKeyDown={onActivationKey(() => setSelectedMethod("UPI"))}
                   >
                     <div className="method-icon">📱</div>
                     <div className="method-name">UPI</div>
@@ -542,7 +559,11 @@ export function AirlineView({ booking, readOnlyDemo, onViewInTracker }: AirlineV
                     className={`payment-method-card ${
                       selectedMethod === "WALLET" ? "selected" : ""
                     }`}
+                    role="radio"
+                    aria-checked={selectedMethod === "WALLET"}
+                    tabIndex={0}
                     onClick={() => setSelectedMethod("WALLET")}
+                    onKeyDown={onActivationKey(() => setSelectedMethod("WALLET"))}
                   >
                     <div className="method-icon">👛</div>
                     <div className="method-name">Digital Wallet</div>
@@ -553,7 +574,11 @@ export function AirlineView({ booking, readOnlyDemo, onViewInTracker }: AirlineV
                     className={`payment-method-card ${
                       selectedMethod === "EASY_PAY" ? "selected" : ""
                     }`}
+                    role="radio"
+                    aria-checked={selectedMethod === "EASY_PAY"}
+                    tabIndex={0}
                     onClick={() => setSelectedMethod("EASY_PAY")}
+                    onKeyDown={onActivationKey(() => setSelectedMethod("EASY_PAY"))}
                   >
                     <div className="method-icon">⚡</div>
                     <div className="method-name">Easy Pay</div>
@@ -564,7 +589,11 @@ export function AirlineView({ booking, readOnlyDemo, onViewInTracker }: AirlineV
                     className={`payment-method-card ${
                       selectedMethod === "CASH" ? "selected" : ""
                     }`}
+                    role="radio"
+                    aria-checked={selectedMethod === "CASH"}
+                    tabIndex={0}
                     onClick={() => setSelectedMethod("CASH")}
+                    onKeyDown={onActivationKey(() => setSelectedMethod("CASH"))}
                   >
                     <div className="method-icon">💵</div>
                     <div className="method-name">Cash</div>
@@ -694,7 +723,7 @@ export function AirlineView({ booking, readOnlyDemo, onViewInTracker }: AirlineV
                 <button
                   type="button"
                   className="btn btn-primary btn-pay"
-                  onClick={handleProcessPayment}
+                  onClick={() => void handleProcessPayment()}
                   disabled={loading || readOnlyDemo}
                   title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                   data-testid="pay-btn"

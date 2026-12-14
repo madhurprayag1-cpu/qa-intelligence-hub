@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { Airport, Flight, HealthStatus } from "./types";
-import { jsonResponse, stubFetch } from "./test/fetchMock";
+import { jsonResponse, requestUrl, stubFetch } from "./test/fetchMock";
 
 const AIRPORTS: Airport[] = [
   { id: 1, code: "ATH", name: "Athens International", city: "Athens", country: "GR", timezone: "Europe/Athens", active: true },
@@ -157,7 +157,7 @@ describe("App", () => {
     expect(await screen.findByTestId("error-banner")).toHaveTextContent(
       "Enter a valid booking reference (QAH-XXXX) or numeric ID",
     );
-    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/bookings/"))).toBe(false);
+    expect(fetchMock.mock.calls.some(([url]) => requestUrl(url).includes("/bookings/"))).toBe(false);
   });
 
   it("shows the backend error when a booking reference is not found", async () => {
@@ -251,7 +251,7 @@ const QA_DATA_PATHS = [
 
 function qaDataRequests(fetchMock: ReturnType<typeof stubBackend>): string[] {
   return fetchMock.mock.calls
-    .map(([url]) => new URL(String(url), "http://localhost").pathname)
+    .map(([url]) => new URL(requestUrl(url), "http://localhost").pathname)
     .filter((path) => QA_DATA_PATHS.some((qaPath) => path.endsWith(qaPath)));
 }
 
@@ -419,7 +419,15 @@ describe("App hands a paid booking to the tracker", () => {
     await user.click(screen.getByTestId("create-booking-btn"));
     expect(await screen.findByTestId("success-banner")).toHaveTextContent("Booking QAH-4141 confirmed!");
 
-    await user.click(screen.getByTestId("method-cc"));
+    // Payment methods are a radio group that also works from the keyboard.
+    const methods = screen.getByRole("radiogroup", { name: "Select Payment Method" });
+    const creditCard = screen.getByTestId("method-cc");
+    expect(methods).toContainElement(creditCard);
+    expect(creditCard).toHaveAttribute("aria-checked", "false");
+    creditCard.focus();
+    await user.keyboard("{Enter}");
+    expect(creditCard).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("method-3ds")).toHaveAttribute("aria-checked", "false");
     await user.type(screen.getByTestId("payment-cardholder"), "Demo Card");
     await user.type(screen.getByTestId("payment-card-number"), "4111111111111111");
     await user.type(screen.getByTestId("payment-card-expiry"), "12/30");
@@ -480,7 +488,7 @@ describe("App theme follows the OS setting", () => {
     await waitFor(() => expect(document.documentElement).toHaveAttribute("data-theme", "light"));
   });
 
-  it("keeps the saved toggle choice over the OS setting", async () => {
+  it("keeps the saved toggle choice over the OS setting", () => {
     window.localStorage.setItem("qa_hub_theme", "dark");
     const scheme = stubColorScheme(true);
     stubBackend();

@@ -15,7 +15,8 @@ import {
   searchFlights,
 } from "./api";
 import type { ApiResponse } from "./apiContract";
-import { jsonResponse, requestHeader, stubFetch, textResponse } from "./test/fetchMock";
+import { jsonResponse, requestHeader, requestJsonBody, requestUrl, stubFetch, textResponse } from "./test/fetchMock";
+import { at } from "./test/at";
 
 const TOKEN_KEY = "qa_auth_token";
 
@@ -81,7 +82,7 @@ describe("searchFlights", () => {
 
     await searchFlights("ATH", "SKG");
 
-    expect(fetchMock.mock.calls[0][0]).toBe(`${API_BASE}/search/flights?origin=ATH&destination=SKG`);
+    expect(at(fetchMock.mock.calls, 0)[0]).toBe(`${API_BASE}/search/flights?origin=ATH&destination=SKG`);
   });
 
   it("surfaces the backend error detail", async () => {
@@ -105,10 +106,10 @@ describe("login", () => {
 
     await expect(login("qa@example.com", "secret")).resolves.toEqual(user);
 
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = at(fetchMock.mock.calls, 0);
     expect(url).toBe(`${API_BASE}/auth/login`);
     expect(init?.method).toBe("POST");
-    expect(JSON.parse(String(init?.body))).toEqual({ email: "qa@example.com", password: "secret" });
+    expect(requestJsonBody(init)).toEqual({ email: "qa@example.com", password: "secret" });
     expect(window.localStorage.getItem(TOKEN_KEY)).toBe("tok-123");
   });
 
@@ -137,7 +138,7 @@ describe("fetchWithAuthRetry", () => {
 
     expect(res.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(requestHeader(fetchMock.mock.calls[0][1], "Authorization")).toBe("Bearer stored-token");
+    expect(requestHeader(at(fetchMock.mock.calls, 0)[1], "Authorization")).toBe("Bearer stored-token");
   });
 
   it("acquires a demo session first when no token exists", async () => {
@@ -150,7 +151,7 @@ describe("fetchWithAuthRetry", () => {
     await fetchWithAuthRetry(url);
 
     expect(fetchMock.mock.calls.map(([u]) => u)).toEqual([`${API_BASE}/auth/demo-session`, url]);
-    expect(requestHeader(fetchMock.mock.calls[1][1], "Authorization")).toBe("Bearer demo-token");
+    expect(requestHeader(at(fetchMock.mock.calls, 1)[1], "Authorization")).toBe("Bearer demo-token");
   });
 
   it("refreshes the demo session and retries once after a 401", async () => {
@@ -169,9 +170,9 @@ describe("fetchWithAuthRetry", () => {
     expect(res.status).toBe(200);
     const bookingRequests = fetchMock.mock.calls.filter(([u]) => u === url);
     expect(bookingRequests).toHaveLength(2);
-    expect(requestHeader(bookingRequests[0][1], "Authorization")).toBe("Bearer expired-token");
-    expect(requestHeader(bookingRequests[1][1], "Authorization")).toBe("Bearer fresh-token");
-    expect(requestHeader(bookingRequests[1][1], "Accept")).toBe("application/json");
+    expect(requestHeader(at(bookingRequests, 0)[1], "Authorization")).toBe("Bearer expired-token");
+    expect(requestHeader(at(bookingRequests, 1)[1], "Authorization")).toBe("Bearer fresh-token");
+    expect(requestHeader(at(bookingRequests, 1)[1], "Accept")).toBe("application/json");
     expect(window.localStorage.getItem(TOKEN_KEY)).toBe("fresh-token");
   });
 });
@@ -191,7 +192,7 @@ describe("fetchQaValueMetrics", () => {
 
     await expect(fetchQaValueMetrics()).resolves.toEqual(metrics);
 
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = at(fetchMock.mock.calls, 0);
     expect(url).toBe(`${import.meta.env.BASE_URL}qa-value-metrics.json`);
     expect(init?.cache).toBe("no-cache");
   });
@@ -257,8 +258,8 @@ describe("fetchQACatalog", () => {
 
     await fetchQACatalog({ domain: "airline", search: "3ds payment", page: 2, limit: 25 });
 
-    const [requestedUrl] = fetchMock.mock.calls[0];
-    const [path, query] = String(requestedUrl).split("?");
+    const [requestedUrl] = at(fetchMock.mock.calls, 0);
+    const [path, query] = requestUrl(requestedUrl).split("?");
     expect(path).toBe(`${API_BASE}/qa/catalog`);
     expect(Object.fromEntries(new URLSearchParams(query))).toEqual({
       domain: "airline",
@@ -276,7 +277,7 @@ describe("createHealthcarePatient", () => {
 
     await createHealthcarePatient({ name: "Test Patient" }, "HC-DEF-001");
 
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = at(fetchMock.mock.calls, 0);
     expect(url).toBe(`${API_BASE}/healthcare/patients`);
     expect(init?.method).toBe("POST");
     expect(requestHeader(init, "Authorization")).toBe("Bearer clinician-token");

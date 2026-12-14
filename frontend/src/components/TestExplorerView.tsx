@@ -10,6 +10,7 @@ import {
 import { useApiResource } from "../hooks/useApiResource";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useLatestRequest } from "../hooks/useLatestRequest";
+import { onActivationKey } from "../utils/keyboard";
 import { LoadingSkeleton } from "./DataState";
 import { ErrorBoundary } from "./ErrorBoundary";
 
@@ -87,7 +88,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
   };
 
   const totalPages = testData ? Math.ceil(testData.total / pageSize) : 1;
-  const currentItems: QATestItem[] = (testData?.items || (testData as unknown as { tests?: QATestItem[] })?.tests || []) as QATestItem[];
+  const currentItems: QATestItem[] = (testData?.items || (testData as unknown as { tests?: QATestItem[] })?.tests || []);
 
   return (
     <div className="test-explorer-container fade-in" data-testid="test-explorer-container">
@@ -366,7 +367,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                   key={item.test_id || item.capability_id}
                   data-testid={`test-row-${item.capability_id}`}
                   style={{ cursor: "pointer" }}
-                  onClick={() => handleOpenEvidence(item.test_id || item.capability_id)}
+                  onClick={() => void handleOpenEvidence(item.test_id || item.capability_id)}
                 >
                   <td>
                     <span
@@ -424,17 +425,25 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                     {item.duration_formatted || `${item.duration_ms} ms`}
                   </td>
                   <td>
-                    <span
-                      style={{ fontSize: "11px", fontFamily: "monospace", color: "var(--info)" }}
-                      onClick={(e) => {
-                        if (onSelectRun && item.run_id) {
+                    {onSelectRun && item.run_id ? (
+                      // Opens the run (not the row's test evidence), by mouse or keyboard.
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        style={{ fontSize: "11px", fontFamily: "monospace", color: "var(--info)" }}
+                        onClick={(e) => {
                           e.stopPropagation();
                           onSelectRun(item.run_id);
-                        }
-                      }}
-                    >
-                      {item.run_id || "RUN-LATEST"}
-                    </span>
+                        }}
+                        onKeyDown={onActivationKey(() => onSelectRun(item.run_id))}
+                      >
+                        {item.run_id}
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: "11px", fontFamily: "monospace", color: "var(--info)" }}>
+                        {item.run_id || "RUN-LATEST"}
+                      </span>
+                    )}
                   </td>
                   <td>
                     <button
@@ -443,7 +452,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                       style={{ padding: "4px 8px", fontSize: "12px" }}
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleOpenEvidence(item.test_id || item.capability_id);
+                        void handleOpenEvidence(item.test_id || item.capability_id);
                       }}
                       data-testid={`view-evidence-btn-${item.capability_id}`}
                       aria-label={`View evidence for ${item.capability_id}`}
@@ -503,7 +512,6 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
           role="dialog"
           aria-modal="true"
           aria-labelledby="evidence-modal-title"
-          onClick={handleCloseEvidence}
           data-testid="test-evidence-modal"
           style={{
             position: "fixed",
@@ -520,9 +528,10 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
             backdropFilter: "blur(4px)",
           }}
         >
+          {/* Backdrop: a click outside the content closes the dialog (keyboard users use its Close button). */}
+          <div aria-hidden="true" onClick={handleCloseEvidence} style={{ position: "absolute", inset: 0 }} />
           <div
             className="modal-content card"
-            onClick={(e) => e.stopPropagation()}
             style={{
               maxWidth: "850px",
               width: "100%",

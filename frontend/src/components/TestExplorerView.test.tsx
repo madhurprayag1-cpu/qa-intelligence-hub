@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { jsonResponse, stubFetch } from "../test/fetchMock";
+import { jsonResponse, requestUrl, stubFetch } from "../test/fetchMock";
 import { TestExplorerView } from "./TestExplorerView";
+import { at } from "../test/at";
 
 function item(id: string) {
   return {
@@ -64,7 +65,7 @@ describe("TestExplorerView", () => {
     fireEvent.change(input, { target: { value: "abc" } });
 
     expect(await screen.findByTestId("test-row-CAP-ABC")).toBeInTheDocument();
-    const searches = fetchMock.mock.calls.map(([url]) => searchOf(String(url)));
+    const searches = fetchMock.mock.calls.map(([url]) => searchOf(requestUrl(url)));
     expect(searches).toEqual([null, "abc"]);
   });
 
@@ -85,11 +86,11 @@ describe("TestExplorerView", () => {
     fireEvent.click(screen.getByTestId("filter-status-passed"));
     await waitFor(() => expect(pending).toHaveLength(2));
 
-    pending[1].resolve(jsonResponse(list("CAP-NEW")));
+    at(pending, 1).resolve(jsonResponse(list("CAP-NEW")));
     expect(await screen.findByTestId("test-row-CAP-NEW")).toBeInTheDocument();
 
     // The superseded request was aborted; even a late answer must not show.
-    pending[0].resolve(jsonResponse(list("CAP-OLD")));
+    at(pending, 0).resolve(jsonResponse(list("CAP-OLD")));
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByTestId("test-row-CAP-OLD")).not.toBeInTheDocument();
     expect(screen.getByTestId("test-row-CAP-NEW")).toBeInTheDocument();

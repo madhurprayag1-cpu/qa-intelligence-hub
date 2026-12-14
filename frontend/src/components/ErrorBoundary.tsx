@@ -15,19 +15,19 @@ interface ErrorBoundaryState {
  * the user can try the view again without reloading the page.
  */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { error: null };
+  override state: ErrorBoundaryState = { error: null };
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return { error };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo): void {
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error(`[${this.props.name}] view crashed`, error, info.componentStack);
   }
 
   private reset = () => this.setState({ error: null });
 
-  render() {
+  override render() {
     if (this.state.error) {
       return (
         <div className="card alert alert-danger" role="alert" data-testid="view-error-boundary">

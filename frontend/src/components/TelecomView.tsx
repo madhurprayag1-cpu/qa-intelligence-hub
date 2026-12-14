@@ -10,6 +10,7 @@ import {
   updateTelecomSubscriberStatus,
 } from "../api";
 import { useLatestRequest } from "../hooks/useLatestRequest";
+import { onActivationKey } from "../utils/keyboard";
 import { LoadError, LoadingSkeleton } from "./DataState";
 import { ErrorBoundary } from "./ErrorBoundary";
 import type {
@@ -79,8 +80,9 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
     try {
       const p = await latestPlans((signal) => fetchTelecomPlans({ signal }));
       setPlans(p);
-      if (p.length > 0) {
-        setSelectedPlanId((prev) => (prev && p.some((plan) => plan.plan_id === prev) ? prev : p[0].plan_id));
+      const [firstPlan] = p;
+      if (firstPlan) {
+        setSelectedPlanId((prev) => (prev && p.some((plan) => plan.plan_id === prev) ? prev : firstPlan.plan_id));
       }
       setPlansLoading(false);
     } catch (err: unknown) {
@@ -108,7 +110,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
   useEffect(() => {
     // Deferred one tick so the loader's state updates run outside the effect body.
     const timer = setTimeout(() => {
-      loadPlans();
+      void loadPlans();
     }, 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -164,7 +166,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
       setSuccessMsg(
         `Subscriber line ${res.msisdn} provisioned successfully on ${res.plan.name} ($${res.balance.toFixed(2)} balance).`
       );
-      loadSubscriberCDRs(res.msisdn);
+      void loadSubscriberCDRs(res.msisdn);
     } catch (err: unknown) {
       setError(
         err instanceof Error ? err.message : "Subscriber provisioning failed"
@@ -303,7 +305,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
 
       // Refresh balance & usage history
       setActiveSubscriber((prev) => (prev ? { ...prev, balance: res.balance_remaining } : prev));
-      loadSubscriberCDRs(activeSubscriber.msisdn);
+      void loadSubscriberCDRs(activeSubscriber.msisdn);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "CDR rating failed");
     } finally {
@@ -325,7 +327,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={loadPlans}
+            onClick={() => void loadPlans()}
             data-testid="telecom-refresh-btn"
           >
             🔄 Reload Plans
@@ -369,14 +371,18 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               <LoadingSkeleton rows={3} label="Loading plans…" testId="plans-loading" />
             )}
             {plansError && (
-              <LoadError title="Plans unavailable" message={plansError} onRetry={loadPlans} testId="plans-load-error" />
+              <LoadError title="Plans unavailable" message={plansError} onRetry={() => void loadPlans()} testId="plans-load-error" />
             )}
             <div className="plan-cards-grid mt-2" data-testid="plans-list">
               {plans.map((p) => (
                 <div
                   key={p.plan_id}
                   className={`plan-card ${selectedPlanId === p.plan_id ? "selected-plan" : ""}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={selectedPlanId === p.plan_id}
                   onClick={() => setSelectedPlanId(p.plan_id)}
+                  onKeyDown={onActivationKey(() => setSelectedPlanId(p.plan_id))}
                   data-testid={`plan-card-${p.plan_id}`}
                 >
                   <div className="plan-card-top">
@@ -406,7 +412,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               </div>
             </div>
 
-            <form onSubmit={handleProvisionSubscriber} data-testid="provision-form">
+            <form onSubmit={(e) => void handleProvisionSubscriber(e)} data-testid="provision-form">
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="tc-msisdn">Subscriber Phone (MSISDN)</label>
@@ -576,7 +582,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               <button
                 type="button"
                 className="btn btn-secondary flex-1"
-                onClick={handleUpdateStatus}
+                onClick={(e) => void handleUpdateStatus(e)}
                 disabled={loading || !activeSubscriber || readOnlyDemo}
                 title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                 data-testid="submit-transition-btn"
@@ -586,7 +592,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               <button
                 type="button"
                 className="btn btn-secondary flex-1"
-                onClick={handleCheckCPNI}
+                onClick={() => void handleCheckCPNI()}
                 disabled={loading || !activeSubscriber}
                 data-testid="inspect-cpni-btn"
               >
@@ -628,7 +634,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               </div>
             </div>
 
-            <form onSubmit={handleSimSwap} data-testid="sim-swap-form">
+            <form onSubmit={(e) => void handleSimSwap(e)} data-testid="sim-swap-form">
               <div className="form-group">
                 <label htmlFor="tc-swap-phone">Target Subscriber Phone</label>
                 <input
@@ -725,7 +731,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               </div>
             </div>
 
-            <form onSubmit={handleRateCDR} data-testid="cdr-rating-form">
+            <form onSubmit={(e) => void handleRateCDR(e)} data-testid="cdr-rating-form">
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="tc-cdr-type">Usage Event Type</label>
@@ -874,7 +880,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               <LoadError
                 title="Usage history unavailable"
                 message={cdrsError}
-                onRetry={() => loadSubscriberCDRs(activeSubscriber.msisdn)}
+                onRetry={() => void loadSubscriberCDRs(activeSubscriber.msisdn)}
                 testId="cdrs-load-error"
               />
             )}
