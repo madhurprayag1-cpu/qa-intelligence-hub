@@ -36,8 +36,10 @@ Alerts run for scheduled runs and for manual runs on `main`.
   skipped under load, and scheduled workflows are disabled after 60 days
   without repository activity. This is not a true external monitor.
 - It probes from GitHub's network only, one endpoint, with no latency SLO.
-- On a private repository each run uses Actions minutes (2 short jobs every
-  10 minutes).
+- On a private repository each run uses Actions minutes: 2 short jobs every
+  10 minutes is about 288 jobs a day, roughly 8,600 billed minutes a month,
+  well over the 2,000 free minutes. The repository is public today, so this
+  costs nothing.
 
 ## Optional: external monitor (owner step)
 
