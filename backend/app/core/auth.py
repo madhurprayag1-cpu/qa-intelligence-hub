@@ -12,10 +12,16 @@ from pydantic import BaseModel
 from app.core.config import settings
 from app.core.production_safety import is_production_runtime
 
+# Example values from docs/.env.example; never valid in production.
+_PLACEHOLDER_JWT_SECRETS = frozenset({"change-me", "replace-with-at-least-32-random-characters"})
+
+
 def _jwt_secret() -> str:
     configured = os.getenv("JWT_SECRET", settings.jwt_secret)
-    if settings.environment.lower() in {"production", "prod"}:
-        if len(configured) < 32 or configured == "change-me":
+    # Same fail-closed detection as the edge middleware: a deploy without the
+    # expected env markers must not start with a guessable or ephemeral secret.
+    if is_production_runtime():
+        if len(configured) < 32 or configured in _PLACEHOLDER_JWT_SECRETS:
             raise RuntimeError("JWT_SECRET must contain at least 32 characters in production")
         return configured
     # Local-only ephemeral fallback; configure JWT_SECRET for stable development tokens.
