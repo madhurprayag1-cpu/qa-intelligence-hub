@@ -23,7 +23,7 @@ function randomDigits(length: number): string {
   return Array.from(bytes, (b, i) => (i === 0 ? 1 + (b % 9) : b % 10)).join("");
 }
 
-export function FinTechView() {
+export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
   // State: Accounts & Active Selection
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState<string>("");
@@ -560,7 +560,8 @@ export function FinTechView() {
               <button
                 type="submit"
                 className="btn btn-primary btn-block"
-                disabled={loading || accounts.length < 2}
+                disabled={loading || accounts.length < 2 || readOnlyDemo}
+                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                 data-testid="submit-transfer-btn"
               >
                 {loading ? "Settling..." : "💸 Execute Double-Entry Transfer"}
@@ -747,7 +748,8 @@ export function FinTechView() {
               <button
                 type="submit"
                 className="btn btn-secondary btn-block mt-2"
-                disabled={loading}
+                disabled={loading || readOnlyDemo}
+                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                 data-testid="submit-new-account-btn"
               >
                 + Provision New Account
@@ -834,7 +836,8 @@ export function FinTechView() {
               <button
                 type="submit"
                 className="btn btn-secondary btn-block"
-                disabled={loading}
+                disabled={loading || readOnlyDemo}
+                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                 data-testid="submit-swift-btn"
               >
                 {loading ? "Transmitting..." : "🌐 Submit pain.001.001.09 Message"}
