@@ -1,0 +1,5 @@
+# Test-only dependencies, installed on top of the runtime ones by CI's
+# backend job. Not installed by Render, Vercel or the Docker image.
+-r requirements.txt
+coverage==7.18.0
+pytest-cov==7.1.0
