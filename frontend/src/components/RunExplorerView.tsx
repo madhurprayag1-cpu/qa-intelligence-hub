@@ -298,7 +298,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
                 style={{
                   padding: "12px",
                   borderRadius: "6px",
-                  background: selectedRunId === r.run_id ? "var(--bg-active, rgba(99, 102, 241, 0.15))" : "var(--bg-surface)",
+                  background: selectedRunId === r.run_id ? "color-mix(in srgb, var(--primary) 12%, var(--bg-surface))" : "var(--bg-surface)",
                   border: `1px solid ${selectedRunId === r.run_id ? "var(--primary)" : "var(--border-subtle)"}`,
                   cursor: "pointer",
                 }}
@@ -425,7 +425,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
                         style={{
                           padding: "12px",
                           borderRadius: "6px",
-                          background: selectedDomain === dom ? "var(--bg-active, rgba(99, 102, 241, 0.2))" : "var(--bg-surface)",
+                          background: selectedDomain === dom ? "color-mix(in srgb, var(--primary) 12%, var(--bg-surface))" : "var(--bg-surface)",
                           border: `1px solid ${selectedDomain === dom ? "var(--primary)" : "var(--border-subtle)"}`,
                           cursor: "pointer",
                           textAlign: "center",
@@ -633,7 +633,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
 
             <div style={{ marginBottom: "16px" }}>
               <h4 style={{ fontSize: "13px", marginBottom: "8px" }}>Source Test Specification</h4>
-              <pre style={{ background: "var(--bg-code, #0f172a)", color: "#e2e8f0", padding: "10px", borderRadius: "6px", fontSize: "11px" }}>
+              <pre style={{ background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-subtle)", padding: "10px", borderRadius: "6px", fontSize: "11px" }}>
                 {activeEvidenceModal.source_file}::{activeEvidenceModal.source_test_function}
               </pre>
             </div>
