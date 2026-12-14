@@ -1,11 +1,11 @@
 {
   "version": 2,
-  "buildCommand": "cd backend && python3 vercel_migrate.py && cd ../frontend && npm install && npm run build",
+  "buildCommand": "cd backend && python3 vercel_migrate.py && cd ../frontend && npm ci && npm run build",
   "outputDirectory": "frontend/dist",
-  "ignoreCommand": "[ \"$VERCEL_ENV\" != \"production\" ] && git diff --quiet HEAD^ HEAD -- api backend frontend domains qa-engine ai-engine requirements requirements.txt vercel.json",
+  "ignoreCommand": "[ \"$VERCEL_ENV\" != \"production\" ] && git diff --quiet HEAD^ HEAD -- api backend frontend domains qa-engine ai-engine requirements requirements.txt vercel.json .qa tests/catalog",
   "functions": {
     "api/index.py": {
-      "includeFiles": "{backend,domains,qa-engine,ai-engine}/**"
+      "includeFiles": "{backend,domains,qa-engine,ai-engine,.qa,tests/catalog}/**"
     }
   },
   "rewrites": [

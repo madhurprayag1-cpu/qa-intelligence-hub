@@ -1,3 +1,9 @@
+# Vercel's Python runtime reads this file for api/index.py.
+# Mirror of backend/requirements.txt (the source of truth): keep the package
+# lines identical; tests/unit/test_ci_hygiene.py fails CI when they drift.
+# It is a full copy, not "-r backend/requirements.txt", because @vercel/python
+# parses requirements.txt itself and does not pass a file reader for -r
+# includes (checked in @vercel/python 41.0.0), so an include may not resolve.
 alembic==1.20.1
 annotated-doc==0.0.7
 annotated-types==0.8.0
@@ -5,7 +11,8 @@ anyio==4.16.0
 certifi==2026.11.20
 click==8.5.1
 colorama==0.4.6
-email-validator>=2.0.0
+dnspython==2.9.2
+email-validator==2.4.0
 fastapi==0.167.0
 h11==0.16.0
 httpcore==1.0.9
@@ -14,6 +21,7 @@ idna==3.21
 iniconfig==2.3.1
 Mako==1.4.3
 MarkupSafe==3.0.4
+opentelemetry-api==1.46.1
 packaging==26.4
 pluggy==1.7.0
 psycopg==3.3.10
@@ -23,7 +31,7 @@ pydantic-settings==2.16.4
 pydantic_core==2.50.5
 Pygments==2.21.0
 pytest==9.1.1
-python-dotenv==1.2.3
+python-dotenv==1.2.4
 SQLAlchemy==2.1.1
 starlette==1.7.0
 typing-inspection==0.4.4
