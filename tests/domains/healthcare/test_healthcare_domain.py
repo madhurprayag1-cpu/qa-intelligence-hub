@@ -53,6 +53,7 @@ def client():
 
 # --- 1. Domain Pack Registration & Metadata Invariants ---
 
+@pytest.mark.requirement("REQ-HC-PACK-001")
 def test_healthcare_domain_pack_registered():
     """Verify Healthcare domain pack auto-registers with central registry and adheres to contract."""
     assert domain_registry.is_domain_supported("healthcare")
@@ -95,6 +96,7 @@ def test_healthcare_domain_pack_registered():
 
 # --- 2. Synthetic Test Data Factories ---
 
+@pytest.mark.requirement("REQ-HC-DATA-001")
 def test_patient_factory_build_and_batch():
     """Verify PatientFactory generates deterministic, synthetic, and safe patient entities."""
     patient = PatientFactory.build(index=0)
@@ -113,6 +115,7 @@ def test_patient_factory_build_and_batch():
     assert len(emails) == 5
 
 
+@pytest.mark.requirement("REQ-HC-DATA-001")
 def test_patient_factory_boundary_and_security_variants():
     """Verify elderly, pediatric, and XSS security patient variants."""
     elderly = PatientFactory.build_boundary_elderly()
@@ -128,6 +131,7 @@ def test_patient_factory_boundary_and_security_variants():
 
 # --- 3. HL7 FHIR Release 4 Schema Validation ---
 
+@pytest.mark.requirement("REQ-HC-FHIR-001")
 def test_fhir_patient_schema_validation():
     """Verify valid patient dictionary adheres strictly to FHIR R4 Patient schema."""
     valid_payload = PatientFactory.build_fhir_patient()
@@ -144,6 +148,7 @@ def test_fhir_patient_schema_validation():
         FHIRPatient.model_validate(invalid_payload)
 
 
+@pytest.mark.requirement("REQ-HC-FHIR-001")
 def test_fhir_observation_loinc_validation():
     """Verify observation factory produces valid LOINC-coded FHIR Observation resources."""
     vitals = ObservationFactory.build_vital_signs(
@@ -174,6 +179,7 @@ def test_fhir_observation_loinc_validation():
     assert validated_spo2.valueQuantity.value == 99.0
 
 
+@pytest.mark.requirement("REQ-HC-FHIR-001")
 def test_fhir_appointment_schema_validation():
     """Verify appointment factory produces valid FHIR Appointment resources."""
     appt_payload = AppointmentFactory.build(
@@ -189,6 +195,7 @@ def test_fhir_appointment_schema_validation():
 
 # --- 4. HIPAA Safe Harbor De-Identification & Masking ---
 
+@pytest.mark.requirement("REQ-HC-PHI-001")
 def test_hipaa_safe_harbor_masking():
     """Verify HIPAA Safe Harbor SSN & phone masking utility."""
     # Formatted SSN
@@ -215,6 +222,7 @@ def test_hipaa_safe_harbor_masking():
 
 # --- 5. Healthcare REST API Lifecycle ---
 
+@pytest.mark.requirement("REQ-HC-PHI-001", "REQ-HC-PATIENT-001")
 def test_healthcare_api_patient_crud(client: TestClient):
     """Verify POST and GET /healthcare/patients endpoints."""
     patient_payload = PatientFactory.build_fhir_patient()
@@ -237,6 +245,7 @@ def test_healthcare_api_patient_crud(client: TestClient):
     assert missing_resp.status_code == 404
 
 
+@pytest.mark.requirement("REQ-HC-PATIENT-001")
 def test_healthcare_api_observations_flow(client: TestClient):
     """Verify recording and querying vital signs observations."""
     vitals = ObservationFactory.build_vital_signs(patient_id="MRN-HC-4001")
@@ -253,6 +262,7 @@ def test_healthcare_api_observations_flow(client: TestClient):
     assert len(obs_list) == 3
 
 
+@pytest.mark.requirement("REQ-HC-APPT-001")
 def test_healthcare_api_appointment_scheduling_and_conflict(client: TestClient):
     """Verify appointment scheduling and automated conflict detection (409 Conflict)."""
     base_appt = AppointmentFactory.build(
@@ -276,6 +286,7 @@ def test_healthcare_api_appointment_scheduling_and_conflict(client: TestClient):
     assert "Practitioner calendar conflict" in resp2.json()["detail"]
 
 
+@pytest.mark.requirement("REQ-HC-DOSE-001")
 def test_healthcare_api_pediatric_dosage_calculation(client: TestClient):
     """Verify weight-based pediatric clinical dosage calculation."""
     payload = {
@@ -296,6 +307,7 @@ def test_healthcare_api_pediatric_dosage_calculation(client: TestClient):
 
 # --- 6. Intentional Defect Injection & Detection Verification ---
 
+@pytest.mark.requirement("REQ-HC-PHI-001", "REQ-HC-DEFECT-001")
 def test_defect_def_hc_001_phi_exposure_detected(client: TestClient):
     """
     DEF-HC-001 Verification:
@@ -322,6 +334,7 @@ def test_defect_def_hc_001_phi_exposure_detected(client: TestClient):
     assert len(violations) > 0, "QA security check failed: Unmasked SSN leak was NOT detected!"
 
 
+@pytest.mark.requirement("REQ-HC-FHIR-001", "REQ-HC-DEFECT-001")
 def test_defect_def_hc_002_fhir_schema_violation_detected(client: TestClient):
     """
     DEF-HC-002 Verification:
@@ -344,6 +357,7 @@ def test_defect_def_hc_002_fhir_schema_violation_detected(client: TestClient):
     assert len(defect_resp.json().get("name", [])) == 0
 
 
+@pytest.mark.requirement("REQ-HC-DEFECT-001")
 def test_defect_def_hc_003_double_booking_race_detected(client: TestClient):
     """
     DEF-HC-003 Verification:
@@ -373,6 +387,7 @@ def test_defect_def_hc_003_double_booking_race_detected(client: TestClient):
     assert defect_resp.json()["status"] == "booked"
 
 
+@pytest.mark.requirement("REQ-HC-DOSE-001", "REQ-HC-DEFECT-001")
 def test_defect_def_hc_004_dosage_truncation_drift_detected(client: TestClient):
     """
     DEF-HC-004 Verification:
@@ -405,6 +420,7 @@ def test_defect_def_hc_004_dosage_truncation_drift_detected(client: TestClient):
     assert data["warning"] == "ARITHMETIC_PRECISION_DRIFT_DETECTED"
 
 
+@pytest.mark.requirement("REQ-HC-AUTHZ-001", "REQ-HC-DEFECT-001")
 def test_defect_def_hc_006_idor_access_detected(client: TestClient):
     """
     DEF-HC-006 Verification:
@@ -430,6 +446,7 @@ def test_defect_def_hc_006_idor_access_detected(client: TestClient):
     assert defect_resp.status_code == 200
 
 
+@pytest.mark.requirement("REQ-HC-DEFECT-001")
 def test_healthcare_defects_catalog_endpoint(client: TestClient):
     """Verify GET /healthcare/defects returns all documented healthcare defect scenarios."""
     resp = client.get("/healthcare/defects")
@@ -445,6 +462,7 @@ def test_healthcare_defects_catalog_endpoint(client: TestClient):
 
 # --- 7. Domain RAG Knowledge Base & Cross-Domain Isolation ---
 
+@pytest.mark.requirement("REQ-HC-RAG-001")
 def test_healthcare_knowledge_docs_provider():
     """Verify synthetic healthcare knowledge provider conforms to contract."""
     docs = get_healthcare_knowledge_docs()
@@ -463,6 +481,7 @@ def test_healthcare_knowledge_docs_provider():
 
 
 @pytest.mark.anyio
+@pytest.mark.requirement("REQ-HC-RAG-001")
 async def test_healthcare_rag_isolated_query():
     """Verify domain-scoped RAG query returns only healthcare clinical evidence."""
     from rag import RAGPipeline
@@ -486,6 +505,7 @@ async def test_healthcare_rag_isolated_query():
 
 # --- 8. Smart Regression Selector Integration & Airline Invariant ---
 
+@pytest.mark.requirement("REQ-HC-REGR-001")
 def test_healthcare_smart_regression_selector():
     """Verify changes to healthcare domain files trigger healthcare regression tests."""
     plan = select_regression_tests(["domains/healthcare/factories.py", "domains/healthcare/models.py"])
@@ -493,6 +513,7 @@ def test_healthcare_smart_regression_selector():
     assert any("healthcare" in tag for tag in plan.selected_tags)
 
 
+@pytest.mark.requirement("REQ-HC-REGR-001")
 def test_airline_regression_remains_intact():
     """Verify Airline regression mappings remain fully intact with zero interference."""
     plan = select_regression_tests(["backend/app/routers/payments.py"])
