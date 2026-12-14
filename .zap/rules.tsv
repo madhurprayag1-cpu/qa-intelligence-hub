@@ -1,0 +1,23 @@
+# ZAP rule overrides for .github/workflows/dast-zap.yml (see docs/DAST.md).
+# One rule per line, TAB separated: <rule id><TAB><LEVEL><TAB><reason>
+#   LEVEL = IGNORE (do not run the active rule; drop its alerts from the gate)
+#         | INFO   (keep in the report, never gate)
+#         | WARN   (default: gate by risk - High fails, Medium warns)
+#         | FAIL   (fail the job on any alert from this rule, whatever its risk)
+# Out-of-scope URLs for one rule (or * for all): <rule id><TAB>OUTOFSCOPE<TAB><URL regex>
+# Rule ids: https://www.zaproxy.org/docs/alerts/
+# Every override needs a reason and, where possible, an issue link.
+# Use real TAB characters; a non-comment line with no TAB breaks the action's parsing.
+# Example (do not uncomment without triage):
+# 10049	IGNORE	Storable/cacheable responses: API responses carry no secrets; see issue #NNN
+#
+# 40018 SQL Injection on POST /qa/test-runner/execute: false positive, triaged 2026-12-14
+# (run 49340101290, High risk / Medium confidence). The handler builds no SQL from the
+# request: "layer" is only compared with a fixed list, "policy_name" is a dict lookup with
+# a fallback, "tag" and "files" are unused, and the one write is an ORM INSERT of server
+# values with bound parameters. Replaying ZAP's boolean, error, UNION and ORDER BY payloads
+# on every body field against Postgres 16 with log_statement=all: no payload text in any
+# SQL statement, and responses differ only in "duration_ms" (wall-clock jitter, e.g. 0.01
+# vs 0.03 for the same request) and "quality_gate.run_id" (time based), which is what ZAP's
+# true/false comparison picked up. Scoped to this rule and this URL only; see docs/DAST.md.
+40018	OUTOFSCOPE	^http://127\.0\.0\.1:8000/qa/test-runner/execute$

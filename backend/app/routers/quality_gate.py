@@ -81,29 +81,23 @@ class QualityGateResponse(BaseModel):
     evaluated_at: str
 
 
+def _policy_schema(policy: QualityGatePolicy) -> QualityPolicySchema:
+    """API view of a policy, read from the qa-engine dataclass the CLI gate uses."""
+    return QualityPolicySchema(**{name: getattr(policy, name) for name in QualityPolicySchema.model_fields})
+
+
+def _gate_input(payload: EvaluateQualityGateRequest) -> QualityGateInput:
+    """Same QualityGateInput the CLI gate builds; fields the API does not take keep the dataclass defaults."""
+    signals = payload.model_dump(exclude={"policy_name", "custom_policy"})
+    signals["security_findings"] = signals["security_findings"] or []
+    signals["metadata"] = signals["metadata"] or {}
+    return QualityGateInput(**signals)
+
+
 @router.get("/policies", response_model=Dict[str, QualityPolicySchema])
 async def get_policies():
     """Retrieve all standard preset Quality Gate policies."""
-    return {
-        key: QualityPolicySchema(
-            name=p.name,
-            min_pass_rate=p.min_pass_rate,
-            max_failure_rate=p.max_failure_rate,
-            max_critical_defects=p.max_critical_defects,
-            min_rag_groundedness=p.min_rag_groundedness,
-            min_rag_context_relevance=p.min_rag_context_relevance,
-            min_rag_citation_accuracy=p.min_rag_citation_accuracy,
-            min_rag_truthful_refusal=p.min_rag_truthful_refusal,
-            max_contract_failures=p.max_contract_failures,
-            max_security_vulnerabilities=p.max_security_vulnerabilities,
-            max_critical_security_vulnerabilities=p.max_critical_security_vulnerabilities,
-            max_pci_dss_violations=p.max_pci_dss_violations,
-            min_security_compliance_rate=p.min_security_compliance_rate,
-            max_flaky_tests=p.max_flaky_tests,
-            min_total_tests=p.min_total_tests,
-        )
-        for key, p in PRESET_POLICIES.items()
-    }
+    return {key: _policy_schema(p) for key, p in PRESET_POLICIES.items()}
 
 
 @router.post("/evaluate", response_model=QualityGateResponse)
@@ -117,24 +111,7 @@ def evaluate_gate_endpoint(
     """
     policy: QualityGatePolicy
     if payload.custom_policy:
-        c = payload.custom_policy
-        policy = QualityGatePolicy(
-            name=c.name,
-            min_pass_rate=c.min_pass_rate,
-            max_failure_rate=c.max_failure_rate,
-            max_critical_defects=c.max_critical_defects,
-            min_rag_groundedness=c.min_rag_groundedness,
-            min_rag_context_relevance=c.min_rag_context_relevance,
-            min_rag_citation_accuracy=c.min_rag_citation_accuracy,
-            min_rag_truthful_refusal=c.min_rag_truthful_refusal,
-            max_contract_failures=c.max_contract_failures,
-            max_security_vulnerabilities=c.max_security_vulnerabilities,
-            max_critical_security_vulnerabilities=c.max_critical_security_vulnerabilities,
-            max_pci_dss_violations=c.max_pci_dss_violations,
-            min_security_compliance_rate=c.min_security_compliance_rate,
-            max_flaky_tests=c.max_flaky_tests,
-            min_total_tests=c.min_total_tests,
-        )
+        policy = QualityGatePolicy(**payload.custom_policy.model_dump())
     elif payload.policy_name in PRESET_POLICIES:
         policy = PRESET_POLICIES[payload.policy_name]
     else:
@@ -143,26 +120,7 @@ def evaluate_gate_endpoint(
             detail=f"Unknown policy '{payload.policy_name}'. Available: {list(PRESET_POLICIES.keys())}",
         )
 
-    gate_input = QualityGateInput(
-        total_tests=payload.total_tests,
-        passed_tests=payload.passed_tests,
-        failed_tests=payload.failed_tests,
-        skipped_tests=payload.skipped_tests,
-        critical_defects=payload.critical_defects,
-        contract_failures=payload.contract_failures,
-        security_vulnerabilities=payload.security_vulnerabilities,
-        critical_security_vulnerabilities=payload.critical_security_vulnerabilities,
-        pci_dss_violations=payload.pci_dss_violations,
-        security_compliance_rate=payload.security_compliance_rate,
-        security_findings=payload.security_findings or [],
-        rag_groundedness_score=payload.rag_groundedness_score,
-        rag_context_relevance_score=payload.rag_context_relevance_score,
-        rag_citation_accuracy_score=payload.rag_citation_accuracy_score,
-        rag_truthful_refusal_score=payload.rag_truthful_refusal_score,
-        flaky_tests=payload.flaky_tests,
-        metadata=payload.metadata or {},
-    )
-
+    gate_input = _gate_input(payload)
     res = evaluate_policy_gate(gate_input, policy)
     run_id = f"QG-RUN-{secrets.token_hex(4).upper()}"
 

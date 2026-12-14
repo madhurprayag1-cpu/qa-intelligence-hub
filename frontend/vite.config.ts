@@ -12,5 +12,21 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     restoreMocks: true,
     unstubGlobals: true,
+    coverage: {
+      provider: 'v8',
+      // Measure every source file, not only the ones a test happens to import,
+      // so untested views count against the floor.
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/main.tsx', 'src/**/*.d.ts'],
+      reporter: ['text-summary', 'text'],
+      // Floor = today's numbers rounded down. Raise it as tests are added;
+      // never lower it.
+      thresholds: {
+        statements: 28,
+        branches: 18,
+        functions: 17,
+        lines: 30,
+      },
+    },
   },
 })

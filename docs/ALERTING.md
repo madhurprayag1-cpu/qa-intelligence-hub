@@ -4,7 +4,47 @@
 into **one GitHub issue per alert source**, with an optional Slack message.
 It uses only the Python standard library.
 
-Wired into: post-deploy-smoke.yml and nightly-performance.yml
+## Where it runs
+
+Each workflow below calls the reusable workflow
+`.github/workflows/slack-alert.yml` as its last job. It never runs for pull
+requests (those are validation runs).
+
+| Workflow | Source | Alerts on |
+|---|---|---|
+| post-deploy-smoke.yml | `post-deploy-smoke` | production deploys, schedule, manual main runs on the production URL |
+| nightly-performance.yml | `nightly-performance` | schedule, manual main runs |
+| nightly-llm-eval.yml | `nightly-llm-eval` | schedule (once opted in) |
+| api-fuzz.yml | `api-fuzz` | schedule, push to main |
+| mutation-testing.yml | `mutation-testing` | schedule |
+| codeql.yml | `codeql` | schedule, push to main |
+| supply-chain.yml | `supply-chain` | schedule, push to main |
+| qa-value-metrics.yml | `qa-value-metrics` | schedule |
+| publish-test-evidence.yml | `publish-test-evidence` | schedule |
+
+Not wired: `ci.yml` (push-to-main failures show on the commit checks; not
+covered yet), `visual-baselines.yml` (pull request and manual runs only) and
+`branch-cleanup.yml` (housekeeping, not a quality signal).
+
+To add a workflow, give it a final job like this:
+
+```yaml
+  alert:
+    needs: <job>
+    if: always() && needs.<job>.result != 'skipped' && github.event_name == 'schedule'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/slack-alert.yml
+    with:
+      source: <slug>
+      title: <issue title>
+      result: ${{ needs.<job>.result }}
+      evidence-artifact: <optional artifact name>
+      summary-file: <optional .md inside that artifact>
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+```
 
 ## What it alerts on
 
