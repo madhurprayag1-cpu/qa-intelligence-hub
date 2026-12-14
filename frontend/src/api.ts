@@ -576,7 +576,6 @@ export async function fetchAIProvidersStatus(): Promise<{
     string,
     {
       configured: boolean;
-      key_preview: string | null;
       role: string;
     }
   >;
