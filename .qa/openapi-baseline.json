@@ -669,8 +669,10 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 100,
                   "type": "string"
                 },
+                "maxItems": 200,
                 "type": "array"
               },
               {
@@ -680,6 +682,7 @@
             "title": "Implementation Scope"
           },
           "requirement_id": {
+            "maxLength": 100,
             "title": "Requirement Id",
             "type": "string"
           }
@@ -759,6 +762,7 @@
           "policy_name": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -830,6 +834,7 @@
                   "additionalProperties": true,
                   "type": "object"
                 },
+                "maxItems": 1000,
                 "type": "array"
               },
               {
@@ -1047,11 +1052,13 @@
           },
           "policy_name": {
             "default": "PRODUCTION_STRICT",
+            "maxLength": 100,
             "title": "Policy Name",
             "type": "string"
           },
           "quality_gate_status": {
             "default": "PASSED",
+            "maxLength": 100,
             "title": "Quality Gate Status",
             "type": "string"
           },
@@ -1076,8 +1083,10 @@
           },
           "violations": {
             "items": {
+              "maxLength": 5000,
               "type": "string"
             },
+            "maxItems": 200,
             "title": "Violations",
             "type": "array"
           }
@@ -1378,6 +1387,7 @@
           "filter_domain": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -1393,12 +1403,14 @@
           },
           "policy_name": {
             "default": "PRODUCTION_STRICT",
+            "maxLength": 100,
             "title": "Policy Name",
             "type": "string"
           },
           "target_defect": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -1433,6 +1445,7 @@
           "approver_notes": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -1449,6 +1462,7 @@
           },
           "target_release": {
             "default": "v1.0.0",
+            "maxLength": 100,
             "title": "Target Release",
             "type": "string"
           }
@@ -1714,6 +1728,7 @@
           "endpoint": {
             "default": "/search/flights?origin=ATH&destination=SKG",
             "description": "API route to stress test",
+            "maxLength": 500,
             "title": "Endpoint",
             "type": "string"
           },
@@ -1813,6 +1828,7 @@
           "serving_sha": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -1822,21 +1838,25 @@
             "title": "Serving Sha"
           },
           "signal": {
+            "maxLength": 200,
             "minLength": 2,
             "title": "Signal",
             "type": "string"
           },
           "source": {
             "default": "production",
+            "maxLength": 100,
             "title": "Source",
             "type": "string"
           },
           "status": {
+            "maxLength": 50,
             "minLength": 2,
             "title": "Status",
             "type": "string"
           },
           "summary": {
+            "maxLength": 5000,
             "minLength": 5,
             "title": "Summary",
             "type": "string"
@@ -2066,6 +2086,7 @@
           },
           "name": {
             "default": "PRODUCTION_STRICT",
+            "maxLength": 100,
             "title": "Name",
             "type": "string"
           }
@@ -2375,8 +2396,10 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 500,
                   "type": "string"
                 },
+                "maxItems": 200,
                 "type": "array"
               },
               {
@@ -2388,6 +2411,7 @@
           "preset": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2439,6 +2463,7 @@
         "properties": {
           "domain": {
             "default": "cross-domain",
+            "maxLength": 100,
             "title": "Domain",
             "type": "string"
           },
@@ -2446,8 +2471,10 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 100,
                   "type": "string"
                 },
+                "maxItems": 200,
                 "type": "array"
               },
               {
@@ -2458,6 +2485,7 @@
           },
           "requirement": {
             "description": "Business requirement to analyze",
+            "maxLength": 5000,
             "minLength": 5,
             "title": "Requirement",
             "type": "string"
@@ -2465,6 +2493,7 @@
           "requirement_id": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2483,6 +2512,7 @@
       "ResolveIncidentRequest": {
         "properties": {
           "corrective_action": {
+            "maxLength": 5000,
             "minLength": 5,
             "title": "Corrective Action",
             "type": "string"
@@ -2640,6 +2670,7 @@
         "properties": {
           "broken_selector": {
             "description": "Broken or fragile Playwright locator",
+            "maxLength": 2000,
             "title": "Broken Selector",
             "type": "string"
           },
@@ -2652,12 +2683,14 @@
           "failure_message": {
             "default": "",
             "description": "Playwright error log",
+            "maxLength": 10000,
             "title": "Failure Message",
             "type": "string"
           },
           "target_action": {
             "default": "click",
             "description": "Action to perform (click, fill)",
+            "maxLength": 50,
             "title": "Target Action",
             "type": "string"
           }
@@ -2779,6 +2812,7 @@
         "properties": {
           "domain": {
             "description": "Target domain pack identifier (e.g. airline, healthcare, fintech)",
+            "maxLength": 100,
             "title": "Domain",
             "type": "string"
           }
@@ -2833,8 +2867,10 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 500,
                   "type": "string"
                 },
+                "maxItems": 200,
                 "type": "array"
               },
               {
@@ -2846,6 +2882,7 @@
           "layer": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2856,12 +2893,14 @@
           },
           "policy_name": {
             "default": "PRODUCTION_STRICT",
+            "maxLength": 100,
             "title": "Policy Name",
             "type": "string"
           },
           "tag": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2884,9 +2923,22 @@
             "title": "Failed Tests",
             "type": "integer"
           },
+          "mode": {
+            "const": "simulated",
+            "default": "simulated",
+            "description": "Always 'simulated': no test is executed and every result is generated.",
+            "title": "Mode",
+            "type": "string"
+          },
           "passed_tests": {
             "title": "Passed Tests",
             "type": "integer"
+          },
+          "persisted": {
+            "default": false,
+            "description": "Always false: simulated runs are never saved to quality-gate history.",
+            "title": "Persisted",
+            "type": "boolean"
           },
           "quality_gate": {
             "anyOf": [
@@ -6440,6 +6492,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6456,6 +6509,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6472,6 +6526,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6488,6 +6543,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 {
@@ -6513,6 +6569,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -6536,6 +6594,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json is not part of this deployment."
           }
         },
         "summary": "List Capabilities",
@@ -6587,7 +6648,7 @@
     },
     "/qa/catalog": {
       "get": {
-        "description": "Returns paginated, searchable capability catalog across all domains and test layers.",
+        "description": "Returns paginated, searchable capability catalog across all domains and test layers.\n\nReads the prebuilt catalog only; answers 503 when it is not deployed.",
         "operationId": "get_capability_catalog_qa_catalog_get",
         "parameters": [
           {
@@ -6597,6 +6658,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6613,6 +6675,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6629,6 +6692,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6645,6 +6709,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 {
@@ -6670,6 +6735,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -6693,6 +6760,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json is not part of this deployment."
           }
         },
         "summary": "Get Capability Catalog",
@@ -6703,7 +6773,7 @@
     },
     "/qa/catalog/summary": {
       "get": {
-        "description": "Returns aggregated summary metrics of the Master Capability Inventory.",
+        "description": "Returns aggregated summary metrics of the Master Capability Inventory.\n\nReads the prebuilt catalog only; answers 503 when it is not deployed.",
         "operationId": "get_catalog_summary_qa_catalog_summary_get",
         "responses": {
           "200": {
@@ -6713,6 +6783,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "description": "Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json is not part of this deployment."
           }
         },
         "summary": "Get Catalog Summary",
@@ -6812,6 +6885,8 @@
             "required": false,
             "schema": {
               "default": 100,
+              "maximum": 500,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -6823,6 +6898,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6839,6 +6915,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6855,6 +6932,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7024,6 +7102,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7039,6 +7118,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -7490,6 +7571,8 @@
             "required": false,
             "schema": {
               "default": 20,
+              "maximum": 100,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -7583,6 +7666,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7599,6 +7683,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7615,6 +7700,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7632,6 +7718,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 {
@@ -7657,6 +7744,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -7750,7 +7839,7 @@
     },
     "/qa/test-runner/execute": {
       "post": {
-        "description": "Executes a high-speed in-process test pass across designated layers or tags\nand connects telemetry directly to the persistent Quality Gate history.",
+        "description": "Simulated demo run: generates a PASSED result for every cataloged test slot in the\nselected layer(s) without executing anything. The response is marked\n``mode: \"simulated\"`` and is never saved to quality-gate history, so it cannot be\nmistaken for release evidence. Real results come from revision-bound CI runs.",
         "operationId": "execute_test_runner_qa_test_runner_execute_post",
         "requestBody": {
           "content": {
@@ -7802,6 +7891,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7818,6 +7908,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7834,6 +7925,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7850,6 +7942,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7867,6 +7960,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 {
@@ -7892,6 +7986,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -7944,6 +8040,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7982,7 +8079,7 @@
     },
     "/quality-gate/evaluate": {
       "post": {
-        "description": "Evaluate release quality gate against specified policy and test execution signals.\nPersists evaluation audit trail into PostgreSQL for historical trend tracking.",
+        "description": "Evaluate release quality gate against specified policy and test execution signals.\nPersists evaluation audit trail into PostgreSQL for historical trend tracking.\nAnswers 503 when the audit record cannot be saved, so no run ID is returned for an unsaved run.",
         "operationId": "evaluate_gate_endpoint_quality_gate_evaluate_post",
         "requestBody": {
           "content": {
@@ -8014,6 +8111,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Quality gate history is temporarily unavailable"
           }
         },
         "summary": "Evaluate Gate Endpoint",
@@ -8106,6 +8206,8 @@
             "required": false,
             "schema": {
               "default": 20,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -8117,6 +8219,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -8151,6 +8254,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Quality gate history is temporarily unavailable"
           }
         },
         "summary": "List Quality Gate Runs",
@@ -8194,6 +8300,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Quality gate history is temporarily unavailable"
           }
         },
         "summary": "Get Quality Gate Run",
