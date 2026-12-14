@@ -142,3 +142,21 @@ jobs:
           if ! gh pr merge "$BRANCH" --auto --squash; then
             echo "::warning::Could not enable auto-merge. Turn on Settings > General > Allow auto-merge, or merge the PR by hand."
           fi
+
+  alert:
+    name: Alert on failure or recovery
+    needs: [build, publish]
+    # Nightly runs only; pull requests and post-CI runs are not alerted.
+    if: >-
+      always() && needs.build.result != 'skipped' &&
+      github.event_name == 'schedule'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/slack-alert.yml
+    with:
+      source: qa-value-metrics
+      title: Nightly QA value metrics failing
+      result: ${{ contains(needs.*.result, 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'cancelled' || 'success' }}
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

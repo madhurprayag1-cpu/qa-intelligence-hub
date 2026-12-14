@@ -216,8 +216,9 @@ def get_id(db, model, code: str) -> int:
     return record.id
 
 
-def seed_flights() -> None:
-    db = SessionLocal()
+def seed_flights(session_factory=None) -> None:
+    """Insert missing seed rows only; existing rows are never updated or deleted."""
+    db = (session_factory or SessionLocal)()
 
     try:
         for data in FLIGHTS:
@@ -254,10 +255,8 @@ def seed_flights() -> None:
                         active=True,
                     )
                 )
-            else:
-                existing.available_seats = data["available_seats"]
-                existing.total_seats = data["total_seats"]
-                existing.active = True
+            # An existing flight is live data (bookings change its seats):
+            # leave it exactly as it is.
 
         db.commit()
         print("Flight seed completed successfully.")

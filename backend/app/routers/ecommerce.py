@@ -466,6 +466,15 @@ def process_refund(
     if not return_id or not order_id or amount <= 0.0:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid return request data.")
 
+    # Refunds must attach to a real order: reject unknown orders before any side effect.
+    db_order = None
+    try:
+        db_order = db.get(EcomOrderModel, order_id)
+    except Exception:
+        pass
+    if order_id not in _ORDER_STORE and not db_order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Order {order_id} not found.")
+
     is_double_credit = x_simulate_defect in (EcommerceDefectType.REFUND_DOUBLE_CREDIT.value, "REFUND_DOUBLE_CREDIT", "DEF-EC-006", "DUPLICATE_REFUND_RACE", "DEF-EC-004")
 
     if return_id in _REFUND_STORE and not is_double_credit:
@@ -486,24 +495,6 @@ def process_refund(
 
     # DB Persistence
     try:
-        # Ensure parent order exists in DB if needed
-        if not db.get(EcomOrderModel, order_id):
-            db.add(
-                EcomOrderModel(
-                    order_id=order_id,
-                    owner_user_id=current_user.id,
-                    customer_id=f"CUST-{current_user.id}",
-                    customer_email="customer@example.com",
-                    items=[],
-                    status="DELIVERED",
-                    subtotal=Decimal(str(amount)),
-                    total_amount=Decimal(str(amount)),
-                    shipping_address={},
-                    payment_transaction_id=f"TXN-EC-{datetime.now(timezone.utc).timestamp()}",
-                )
-            )
-            db.flush()
-
         db_return = EcomReturnModel(
             return_id=return_id,
             order_id=order_id,

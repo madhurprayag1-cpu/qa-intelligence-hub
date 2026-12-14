@@ -28,7 +28,7 @@ class HealthcareObservationModel(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     patient_id: Mapped[str] = mapped_column(
-        ForeignKey("healthcare_patients.id", ondelete="CASCADE"),
+        ForeignKey("healthcare_patients.id", ondelete="RESTRICT"),
         index=True,
         nullable=False,
     )
@@ -47,7 +47,7 @@ class HealthcareAppointmentModel(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     patient_id: Mapped[str] = mapped_column(
-        ForeignKey("healthcare_patients.id", ondelete="CASCADE"),
+        ForeignKey("healthcare_patients.id", ondelete="RESTRICT"),
         index=True,
         nullable=False,
     )

@@ -10,7 +10,9 @@ cd backend
 echo "[QAH] Executing Alembic database schema migrations..."
 alembic upgrade head
 
-echo "[QAH] Initializing reference seed data (airlines, airports, flights)..."
+# Insert-only: adds missing airlines/airports/flights, never updates or deletes
+# existing rows. Set SEED_ON_START=false to skip seeding entirely.
+echo "[QAH] Initializing reference seed data (insert-only; SEED_ON_START=${SEED_ON_START:-true})..."
 python -m app.db.init_db
 
 echo "[QAH] Starting FastAPI ASGI server on port ${PORT:-8000}..."

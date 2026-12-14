@@ -135,3 +135,24 @@ jobs:
           path: test-results/api-fuzz/
           if-no-files-found: warn
           retention-days: 14
+
+  alert:
+    name: Alert on failure or recovery
+    needs: api-fuzz
+    # Nightly and main-branch runs only; pull requests are validation runs.
+    if: >-
+      always() && needs.api-fuzz.result != 'skipped' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/slack-alert.yml
+    with:
+      source: api-fuzz
+      title: API fuzz failing on main
+      result: ${{ needs.api-fuzz.result }}
+      evidence-artifact: api-fuzz
+      summary-file: summary.md
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
