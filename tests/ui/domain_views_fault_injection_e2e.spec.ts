@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { EcommercePage } from "./pages/EcommercePage";
 import { HealthcarePage } from "./pages/HealthcarePage";
 import { TelecomPage } from "./pages/TelecomPage";
-import { holdRequests, injectFault, SERVER_ERROR_DETAIL, settleUi } from "./fixtures/networkFaults";
+import { failedListLoad, holdRequests, injectFault, SERVER_ERROR_DETAIL, settleUi } from "./fixtures/networkFaults";
 
 /**
  * Healthcare, Telecom and E-commerce views under API faults (gap review S11).
@@ -20,6 +20,10 @@ import { holdRequests, injectFault, SERVER_ERROR_DETAIL, settleUi } from "./fixt
  *   DV-KG-03 E-commerce: a product-catalog failure on load shows no error;
  *            the catalog is simply empty.
  *   Each of these recovers only by reloading the page (no retry control).
+ *   Frontend PR #188 adds a load-error panel with a Retry button to each view;
+ *   these three tests accept either state (failedListLoad) and recover with
+ *   Retry when it is there, so they pass before and after that PR merges.
+ *   Once it has merged, tighten them to require the panel.
  */
 
 function uniqueToken(): string {
@@ -89,7 +93,7 @@ test.describe("Healthcare view under API faults", () => {
     await slow.heal();
   });
 
-  test("DV-KG-01 (known gap): a practitioner-list 500 on load leaves an empty picker and no error", async ({ page }) => {
+  test("DV-KG-01 (known gap): a practitioner-list 500 on load leaves an empty picker (no error today, Retry panel after #188)", async ({ page }) => {
     const fault = await injectFault(page, "**/healthcare/practitioners", { kind: "json-error", status: 500 });
     const appointmentsLoaded = page.waitForResponse((r) => r.url().includes("/healthcare/appointments"));
     const hc = new HealthcarePage(page);
@@ -98,12 +102,16 @@ test.describe("Healthcare view under API faults", () => {
     await expect.poll(() => fault.hits()).toBeGreaterThan(0);
     await appointmentsLoaded;
     await settleUi(page);
+    const retry = await failedListLoad(page, "healthcare-load-error");
+    // The action banner is never used for a load failure, in either state.
     await expect(hc.errorBanner).toHaveCount(0);
     await expect(hc.selectPractitioner.locator("option")).toHaveCount(0);
 
     await fault.heal();
-    await hc.goto();
+    if (retry) await retry.click();
+    else await hc.goto();
     await expect(hc.selectPractitioner.locator("option").first()).toBeAttached();
+    await expect(page.getByTestId("healthcare-load-error")).toHaveCount(0);
   });
 });
 
@@ -155,19 +163,22 @@ test.describe("Telecom view under API faults", () => {
     await slow.heal();
   });
 
-  test("DV-KG-02 (known gap): a tariff-plan 500 on load leaves an empty plan list and no error", async ({ page }) => {
+  test("DV-KG-02 (known gap): a tariff-plan 500 on load leaves an empty plan list (no error today, Retry panel after #188)", async ({ page }) => {
     const fault = await injectFault(page, "**/telecom/plans", { kind: "json-error", status: 500 });
     const tc = new TelecomPage(page);
     await tc.goto();
 
     await expect.poll(() => fault.hits()).toBeGreaterThan(0);
     await settleUi(page);
+    const retry = await failedListLoad(page, "plans-load-error");
     await expect(tc.errorBanner).toHaveCount(0);
     await expect(tc.plansList.locator('[data-testid^="plan-card-"]')).toHaveCount(0);
 
     await fault.heal();
-    await tc.goto();
+    if (retry) await retry.click();
+    else await tc.goto();
     await expect(tc.plansList.locator('[data-testid^="plan-card-"]').first()).toBeVisible();
+    await expect(page.getByTestId("plans-load-error")).toHaveCount(0);
   });
 });
 
@@ -215,18 +226,21 @@ test.describe("E-commerce view under API faults", () => {
     await expect(ec.cartTotalsBox).toBeVisible();
   });
 
-  test("DV-KG-03 (known gap): a product-catalog 500 on load leaves an empty catalog and no error", async ({ page }) => {
+  test("DV-KG-03 (known gap): a product-catalog 500 on load leaves an empty catalog (no error today, Retry panel after #188)", async ({ page }) => {
     const fault = await injectFault(page, "**/ecommerce/products**", { kind: "json-error", status: 500 });
     const ec = new EcommercePage(page);
     await ec.goto();
 
     await expect.poll(() => fault.hits()).toBeGreaterThan(0);
     await settleUi(page);
+    const retry = await failedListLoad(page, "products-load-error");
     await expect(ec.errorBanner).toHaveCount(0);
     await expect(ec.productList.locator('[data-testid^="product-card-"]')).toHaveCount(0);
 
     await fault.heal();
-    await ec.goto();
+    if (retry) await retry.click();
+    else await ec.goto();
     await expect(ec.productList.locator('[data-testid^="product-card-"]').first()).toBeVisible();
+    await expect(page.getByTestId("products-load-error")).toHaveCount(0);
   });
 });

@@ -1,4 +1,4 @@
-import { Page, Request, Route } from "@playwright/test";
+import { expect, Locator, Page, Request, Route } from "@playwright/test";
 
 /**
  * Network fault injection for real-app journeys (gap review S11).
@@ -126,4 +126,26 @@ export async function settleUi(page: Page): Promise<void> {
   await page.evaluate(
     () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
   );
+}
+
+/**
+ * A list that failed to load when the view opened (known gaps DV-KG-01..03).
+ *
+ * Two states are accepted, because the frontend fix may merge before or after
+ * this spec: today the view shows no error and an empty list; with the views'
+ * load-error panel (frontend PR #188) it shows `loadErrorTestId` with a Retry
+ * button (`<loadErrorTestId>-retry`). The caller still asserts the empty list.
+ *
+ * Returns the Retry button when the panel is shown, otherwise null (the only
+ * recovery is reloading the page). Call it after the faulted response settled.
+ */
+export async function failedListLoad(page: Page, loadErrorTestId: string): Promise<Locator | null> {
+  const panel = page.getByTestId(loadErrorTestId);
+  // Give the panel a short window to render; absent after it means today's state.
+  await panel.waitFor({ state: "visible", timeout: 2000 }).catch(() => undefined);
+  if ((await panel.count()) === 0) return null;
+  await expect(panel).toBeVisible();
+  const retry = page.getByTestId(`${loadErrorTestId}-retry`);
+  await expect(retry).toBeVisible();
+  return retry;
 }
