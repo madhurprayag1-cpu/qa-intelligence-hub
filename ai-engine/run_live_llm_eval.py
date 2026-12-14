@@ -459,8 +459,10 @@ def _failure_reason(case: Dict[str, Any]) -> str:
     if keywords:
         parts.append("missing keywords: " + ", ".join(keywords))
     if "min_groundedness" in failed:
-        score = case.get("scores", {}).get("groundedness")
-        part = f"groundedness {score} < {case.get('min_groundedness')}"
+        # Reports name the score the per-case check used; older reports had none.
+        metric = case.get("min_groundedness_metric", "groundedness")
+        score = case.get("scores", {}).get(metric)
+        part = f"{metric} {score} < {case.get('min_groundedness')}"
         if case.get("unsupported_terms"):
             part += " (terms not in context: " + ", ".join(case["unsupported_terms"]) + ")"
         parts.append(part)

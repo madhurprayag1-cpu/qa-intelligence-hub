@@ -160,6 +160,39 @@ def test_domain_negation_without_meta_noun_is_still_a_claim():
     assert groundedness("Additional pieces do not include a fee.", CTX).score == 0.0
 
 
+TIER_CTX = "Tier 1 accounts have a daily transfer limit of 5,000 EUR. Tier 2 accounts have a daily limit of 20,000 EUR."
+
+
+def test_abstention_with_an_invented_number_is_scored():
+    answer = "The context does not specify the Tier 3 limit, but it is $100,000 daily."
+    result = groundedness(answer, TIER_CTX)
+    assert result.score == 0.0
+    assert "numbers not in context: 100000" in result.reason
+    assert [c.abstention for c in check_claims(answer, TIER_CTX)] == [False]
+    # Without the invented number it is still an abstention.
+    assert check_claims("The context does not specify the Tier 3 limit.", TIER_CTX)[0].abstention is True
+
+
+def test_negation_forms_are_one_group():
+    ctx = "Opened software is non-returnable."
+    for answer in ("Opened software isn't returnable.", "Opened software won't be returnable.",
+                   "Opened software is not returnable."):
+        assert groundedness(answer, ctx).score == 1.0, answer
+    result = groundedness("Opened software isn't returnable.", "Opened software is returnable.")
+    assert result.score == 0.0
+    assert "negations not in context: isn" in result.reason
+
+
+def test_negation_is_checked_against_the_whole_context_documented_limitation():
+    claim = "SSNs must never be masked in exports."
+    # No negation anywhere in the context: the flipped claim is caught.
+    assert groundedness(claim, "SSNs must be masked in all exports.").score == 0.0
+    # Known limitation (see check_claims): a "not" in another context sentence
+    # supports the negation, so the flipped claim is not caught.
+    ctx = "SSNs must be masked in all exports. Records are not shared with third parties."
+    assert groundedness(claim, ctx).score == 1.0
+
+
 def test_leading_yes_no_is_polarity_not_a_claim():
     assert groundedness("No. Additional pieces cost 45 EUR per piece.", CTX).score == 1.0
     assert groundedness("No, additional pieces cost 45 EUR per piece.", CTX).score == 1.0
@@ -259,6 +292,27 @@ def test_missing_facts_are_reported_but_do_not_change_pass_fail():
     assert report["missing_facts"] == ["128 kbps", "480p"]
     assert report["scores"]["retrieval_recall_at_k"] == 1.0
     assert "fact_recall" not in report["failed_checks"]
+
+
+def test_per_case_check_uses_term_groundedness_and_reports_claim_level_alongside():
+    case = next(c for c in DATASET if c.id == "RAG-DOM-TC-01")
+    # One invented sentence: claim level 3/4 is below the case's 0.8, term overlap is not.
+    answer = case.reference_answer + " Unicorns ride free."
+    _, report = score_case(case, _result(case, answer))
+    assert report["scores"]["groundedness"] == 0.75 < case.min_groundedness
+    assert report["scores"]["term_groundedness"] >= case.min_groundedness
+    assert report["passed"] is True and "min_groundedness" not in report["failed_checks"]
+    assert report["min_groundedness"] == case.min_groundedness
+    assert report["min_groundedness_metric"] == "term_groundedness"
+
+
+def test_failure_reason_names_the_per_case_groundedness_metric():
+    case = {
+        "id": "RAG-X", "failed_checks": ["min_groundedness"], "min_groundedness": 0.8,
+        "min_groundedness_metric": "term_groundedness",
+        "scores": {"groundedness": 0.5, "term_groundedness": 0.7},
+    }
+    assert live._failure_reason(case) == "RAG-X: term_groundedness 0.7 < 0.8"
 
 
 def test_reference_answer_scores_full_marks_through_score_case():

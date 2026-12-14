@@ -207,10 +207,18 @@ _NUMBER_WORDS = {
 _DIGITS_TO_WORD = {digits: word for word, digits in _NUMBER_WORDS.items()}
 # Negations flip what a sentence claims, so like numbers they must be found in the
 # context; one missing negation makes the sentence unsupported whatever its coverage.
-_NEGATION_WORDS = frozenset({
-    "no", "not", "nor", "never", "none", "neither", "cannot", "doesn", "don", "didn",
-    "isn", "aren", "won", "non", "without",
+# "not", "no", "non", "never", "nor", "cannot" and the "n't" contractions (tokenised as
+# "isn", "won", ...) are one group: any of them in the context supports any other, so
+# "isn't returnable" is supported by "non-returnable". The rest must match exactly.
+_NEGATION_GROUP = frozenset({
+    "no", "not", "non", "never", "nor", "cannot",
+    "isn", "aren", "wasn", "weren", "doesn", "don", "didn", "won", "wouldn", "shouldn",
+    "couldn", "hasn", "haven", "hadn", "mustn", "needn",
 })
+_NEGATION_WORDS = _NEGATION_GROUP | {"none", "neither", "without"}
+_NEGATION_GROUP_RE = re.compile(
+    r"(?<![a-z0-9_])(?:no|not|non|never|nor|cannot)(?![a-z0-9_])|n['\u2019]t(?![a-z0-9_])"
+)
 # A leading "Yes," / "No." answers the question's polarity; it is not a claim about the context.
 _LEADING_POLARITY_RE = re.compile(r"^(?:yes|no)\s*[,.!:;]\s*", re.IGNORECASE)
 # An abstention sentence says the source is silent ("The context does not specify a Tier 3
@@ -264,7 +272,16 @@ def _number_supported(number: str, context_norm: str) -> bool:
     return word is not None and re.search(rf"(?<![a-z0-9]){word}(?![a-z0-9])", context_norm) is not None
 
 
+def _negation_supported(word: str, context_norm: str) -> bool:
+    """A negation is supported by any negation of its group anywhere in the context."""
+    if word in _NEGATION_GROUP:
+        return _NEGATION_GROUP_RE.search(context_norm) is not None
+    return _is_supported(word, context_norm)
+
+
 def _claim_term_supported(word: str, context_norm: str) -> bool:
+    if word in _NEGATION_WORDS:
+        return _negation_supported(word, context_norm)
     if word in _NUMBER_WORDS:
         return _is_supported(word, context_norm) or _number_supported(_NUMBER_WORDS[word], context_norm)
     return _is_supported(word, context_norm)
@@ -276,9 +293,20 @@ def check_claims(answer: str, context: str, sentence_threshold: float = 0.75) ->
     A sentence is supported when at least ``sentence_threshold`` of its distinct claim
     terms are found in the context (same matching rules as ``term_groundedness``), every
     number in it matches a number in the context exactly, and every negation in it
-    ("not", "no", "never", ...) is found in the context. A leading "Yes,"/"No." is the
-    answer's polarity, not a claim. Sentences with no claim terms are skipped;
-    abstention sentences are marked and not scored.
+    is found in the context. A leading "Yes,"/"No." is the answer's polarity, not a
+    claim. Sentences with no claim terms are skipped.
+
+    Negations: "not", "no", "non", "never", "nor", "cannot" and the "n't" contractions
+    are one group, so "isn't returnable" is supported by "non-returnable"; "none",
+    "neither" and "without" must match exactly. A negation is checked against the
+    whole context, not against the context sentence that supports the rest of the
+    claim. Limitation: "SSNs must never be masked" is supported by a context that says
+    "SSNs must be masked" when any other context sentence contains "not", "no", ...
+
+    Abstentions: a sentence that only says the context is silent ("The context does
+    not specify the Tier 3 limit.") is marked and not scored, unless it states a
+    number the context does not contain ("... but it is $100,000 daily."); that
+    sentence makes a claim and is scored normally.
     """
     context_norm = _normalise(context)
     checks: list[ClaimCheck] = []
@@ -287,13 +315,13 @@ def check_claims(answer: str, context: str, sentence_threshold: float = 0.75) ->
         if not words:
             continue
         sentence_norm = _normalise(sentence)
-        if _ABSTENTION_RE.search(sentence_norm) and _META_NOUN_RE.search(sentence_norm):
+        numbers = list(dict.fromkeys(n for w in words for n in _numbers_in(w)))
+        bad_numbers = [n for n in numbers if not _number_supported(n, context_norm)]
+        if not bad_numbers and _ABSTENTION_RE.search(sentence_norm) and _META_NOUN_RE.search(sentence_norm):
             checks.append(ClaimCheck(len(words), 0, [], [], True, False))
             continue
         supported_terms = sum(1 for w in words if _claim_term_supported(w, context_norm))
-        numbers = list(dict.fromkeys(n for w in words for n in _numbers_in(w)))
-        bad_numbers = [n for n in numbers if not _number_supported(n, context_norm)]
-        bad_negations = [w for w in words if w in _NEGATION_WORDS and not _is_supported(w, context_norm)]
+        bad_negations = [w for w in words if w in _NEGATION_WORDS and not _negation_supported(w, context_norm)]
         coverage = supported_terms / len(words)
         checks.append(ClaimCheck(
             terms=len(words),
@@ -317,8 +345,9 @@ def groundedness(
 
     Deterministic (no LLM judge). Each sentence is one claim; it is supported when at
     least ``sentence_threshold`` of its claim terms appear in the context and every
-    number and negation in it is found in the context (see ``check_claims``). Sentences that only say the
-    context is silent are not scored. One invented sentence lowers the score by a whole
+    number and negation in it is found in the context (see ``check_claims``; negations
+    are checked against the whole context, not per context sentence). Sentences that
+    only say the context is silent, and state no number missing from it, are not scored. One invented sentence lowers the score by a whole
     claim, however many supported terms the rest of the answer repeats.
     """
     if not answer.strip():
