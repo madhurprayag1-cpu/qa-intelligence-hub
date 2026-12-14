@@ -1,6 +1,7 @@
 """Flaky test detection, run history and quarantine registry.
 
-Implements the quarantine rules in ``EXECUTION_POLICY.md``: flaky tests stay
+Implements the quarantine rules in docs/GOVERNANCE.md ("Test execution policy",
+"Quarantine"): flaky tests stay
 visible, every quarantine entry has an owner, issue, reason and expiry date,
 and quarantine never hides P0/P1 behaviour.
 

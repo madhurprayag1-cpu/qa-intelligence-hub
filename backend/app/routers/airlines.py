@@ -4,11 +4,12 @@ from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.models.airline import Airline
+from app.schemas.airline import AirlineSummary
 
 router = APIRouter(prefix="/airlines", tags=["airlines"])
 
 
-@router.get("")
+@router.get("", response_model=list[AirlineSummary])
 def list_airlines(db: Session = Depends(get_db)):
     result = db.execute(
         select(Airline).order_by(Airline.code)
