@@ -1,0 +1,81 @@
+name: Branch cleanup
+
+# Deletes branches that are no longer needed (qa-engine/branch_cleanup.py,
+# docs/BRANCH_CLEANUP.md). A branch is deleted only when it is not main, not
+# protected, has no open PR, and merging it into main would change nothing
+# (so squash-merged branches count as merged). Anything unsure is kept.
+#
+# - after-merge: when a same-repo PR is merged, delete its head branch.
+#   Backstop for the repo setting "Automatically delete head branches".
+# - sweep: daily and on demand, delete fully merged branches older than
+#   MIN_AGE_DAYS (leftovers pushed without a PR, or merged under another name).
+on:
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: "23 3 * * *" # daily 03:23 UTC
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only report what would be deleted"
+        type: boolean
+        default: false
+      min_age_days:
+        description: "Keep branches whose last commit is younger than this"
+        type: string
+        default: "3"
+
+permissions: {}
+
+concurrency:
+  group: branch-cleanup
+  cancel-in-progress: false
+
+jobs:
+  after-merge:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write      # delete the branch ref
+      pull-requests: read  # never delete a branch another open PR still uses
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Delete the merged PR's head branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: python qa-engine/branch_cleanup.py --no-fetch --min-age-days 0 --branch "$HEAD_REF"
+
+  sweep:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Delete fully merged branches
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MIN_AGE_DAYS: ${{ inputs.min_age_days || '3' }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        # DRY_RUN is unquoted on purpose: empty means "no flag".
+        run: python qa-engine/branch_cleanup.py --no-fetch --min-age-days "$MIN_AGE_DAYS" $DRY_RUN
