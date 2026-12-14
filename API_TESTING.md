@@ -15,6 +15,7 @@ Validate HTTP status, content type, required fields, field types, enums, schema 
 - Findings that are understood are listed with their root cause in `.qa/api-fuzz-known-issues.json`. Only unlisted findings are new. Remove an entry when its fix merges; the job summary lists entries that no longer reproduce.
 - Checks, example counts and excluded operations (each with a reason) are in `.qa/api-fuzz.json`. Undocumented 4xx status codes are not checked yet, because FastAPI documents only 200 and 422.
 - The runner refuses any host other than loopback (or `API_FUZZ_ALLOWED_HOSTS`): fuzzing sends random writes, so it must never target a shared or production deployment.
+- A value the database rejects (integer out of range, text longer than its column, a NUL character) answers 422 in the `HTTPValidationError` shape through `backend/app/core/errors.py`, not 500.
 - The job is informational: new findings appear in the job summary and as a warning. Set the repository variable `API_FUZZ_ENFORCE=true` to make them fail the job once the known list is empty.
 
 ## Security and behavior

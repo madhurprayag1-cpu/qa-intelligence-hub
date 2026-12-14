@@ -36,24 +36,26 @@ class _DomCollector(HTMLParser):
 
     Replaces backtracking regexes over untrusted DOM snippets. Character references are
     kept as written (e.g. '&amp;') so healed selectors match the snippet's source text.
+    Own state must not reuse HTMLParser's private names: ``_pending`` is its feed
+    buffer since Python 3.13.x, and overwriting it crashed ``feed()``.
     """
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=False)
         self.elements: list[_DomElement] = []
         self._open: list[_DomElement] = []
-        self._pending: _DomElement | None = None
-        self._pending_text = ""
+        self._text_owner: _DomElement | None = None
+        self._owner_text = ""
 
     def _add_text(self, data: str) -> None:
         for el in self._open:
             el.text += data
         if self._open and not self._open[-1].has_child:
-            self._pending = self._open[-1]
-            self._pending_text += data
+            self._text_owner = self._open[-1]
+            self._owner_text += data
 
     def _new_element(self, tag: str, attrs: list[tuple[str, str | None]]) -> _DomElement:
-        self._pending, self._pending_text = None, ""
+        self._text_owner, self._owner_text = None, ""
         if self._open:
             self._open[-1].has_child = True
         el = _DomElement(tag=tag.lower(), attrs={k.lower(): (v or "") for k, v in attrs})
@@ -71,9 +73,9 @@ class _DomCollector(HTMLParser):
         self._new_element(tag, attrs)
 
     def handle_endtag(self, tag: str) -> None:
-        if self._pending is not None and self._pending.leading_text is None:
-            self._pending.leading_text = self._pending_text
-        self._pending, self._pending_text = None, ""
+        if self._text_owner is not None and self._text_owner.leading_text is None:
+            self._text_owner.leading_text = self._owner_text
+        self._text_owner, self._owner_text = None, ""
         tag = tag.lower()
         for i in range(len(self._open) - 1, -1, -1):
             if self._open[i].tag == tag:

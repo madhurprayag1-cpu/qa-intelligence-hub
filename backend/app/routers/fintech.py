@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import User, get_current_domain_user
 from app.core.concurrency import serialized
+from app.core.errors import require_finite
 from app.db.database import get_db
 from app.models.fintech import FinTechAccountModel, FinTechTransactionModel
 from domains.fintech.defects import FINTECH_DEFECT_REGISTRY, FinTechDefectType
@@ -549,6 +550,10 @@ async def calculate_fx_exchange(
         to_curr=request.to_currency,
         amount=request.amount,
         simulate_rounding_defect=is_rounding_defect,
+    )
+    require_finite(
+        (res["fee_amount"], res["converted_amount"]),
+        "Amount is too large to convert.",
     )
 
     return FXExchangeResponse(

@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+from app.core.errors import register_error_handlers
 from app.core.observability import ObservabilityMiddleware
 from app.core.production_safety import ProductionSafetyMiddleware, is_production_runtime
 from app.db.database import engine
@@ -30,6 +31,8 @@ app = FastAPI(
     version=settings.app_version,
     description="Backend API for the QA Intelligence Hub platform.",
 )
+
+register_error_handlers(app)
 
 app.add_middleware(ObservabilityMiddleware)
 app.add_middleware(ProductionSafetyMiddleware)

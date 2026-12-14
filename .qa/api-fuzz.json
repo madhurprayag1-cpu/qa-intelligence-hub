@@ -18,7 +18,7 @@
   "request_timeout_seconds": 30,
   "excluded_operations": [
     {"path": "/qa/orchestrator/run", "reason": "Runs the full autonomous agent loop; minutes per call, not an API contract surface."},
-    {"path": "/ai/rca/remediate", "reason": "Runs the impacted pytest regression in subprocesses (about 10 s per call). Found by the first fuzz run: it blocks the event loop, so concurrent requests time out (see .qa/api-fuzz-known-issues.json notes)."},
+    {"path": "/ai/rca/remediate", "reason": "Runs the impacted pytest regression in subprocesses (about 10 s per call), so fuzzing it means running the test suite hundreds of times. The first fuzz run found it blocking the event loop; it now runs in the threadpool (tests/api/test_api_fuzz_regressions.py)."},
     {"path": "/qa/performance/stress-test", "reason": "Generates its own load against the app; fuzzing it is a load test, not a contract test."}
   ]
 }
