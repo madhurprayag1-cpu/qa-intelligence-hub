@@ -4,7 +4,11 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 - Production-grade synthetic SUT endpoints for HL7 FHIR R4 Patient, Observation, and Appointment resources.
 - Safe Harbor de-identification, clinical validation, and pediatric dosage calculation.
 - PostgreSQL (SQLAlchemy) is the source of truth for every read; the in-memory
-  lists only back the practitioner double-booking check and ID generation.
+  lists only back ID generation.
+- Times are kept twice: the text the client sent (returned unchanged) and a UTC
+  timestamp (roadmap P2-7). Practitioner double-booking is refused by the
+  router and, on PostgreSQL, by an exclusion constraint, so two app instances
+  racing for one slot cannot both win (gap review S3): the loser gets 409.
 - Tenant isolation with owner_user_id (roadmap P1-2): a caller reads or changes a
   patient's records only if they own the patient, or they are an admin or a
   clinician (practitioner role). Records of other users answer 404.
@@ -15,7 +19,7 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 
 import logging
 import threading
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy import select
@@ -67,9 +71,33 @@ CLINICAL_ROLES = frozenset({"practitioner", "practitioner_assigned"})
 # Roles that are refused a patient record outright (403), before any ownership check.
 DENIED_ROLES = frozenset({"unauthorized", "passenger", "guest"})
 
+# Appointment statuses that free the practitioner's slot. Keep in step with the
+# WHERE clause of the exclusion constraint (migration c8d9e0f1a2b3).
+FREE_SLOT_STATUSES = ("cancelled", "entered-in-error")
+DEFAULT_PRACTITIONER_REF = "Practitioner/DR-CHEN-01"
+# SQLSTATE exclusion_violation: the practitioner overlap constraint refused a row.
+EXCLUSION_VIOLATION = "23P01"
+
 LIST_LIMIT_DEFAULT = 50
 LIST_LIMIT_MAX = 200
 DB_UNAVAILABLE_DETAIL = "Healthcare records are temporarily unavailable. Retry later."
+
+
+def parse_utc_instant(value: Any) -> Optional[datetime]:
+    """Reads an ISO 8601 date/time as an aware UTC datetime; None if it is not one.
+
+    A time without an offset is read as UTC. The migration's backfill reads the
+    old text columns the same way.
+    """
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip())
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
 
 
 def reset_healthcare_store() -> None:
@@ -484,6 +512,7 @@ def record_observation(
     if patient is not None:
         _assert_patient_access(current_user, patient)
 
+    effective_text = observation_data.get("effectiveDateTime", datetime.utcnow().isoformat())
     codings = (observation_data.get("code") or {}).get("coding") or [{}]
     coding = codings[0] if isinstance(codings[0], dict) else {}
     val_q = observation_data.get("valueQuantity") or {}
@@ -510,7 +539,8 @@ def record_observation(
                 value_quantity=float(val_q.get("value") or 0.0),
                 unit=val_q.get("unit", ""),
                 status=observation_data.get("status", "final"),
-                effective_date_time=observation_data.get("effectiveDateTime", datetime.utcnow().isoformat()),
+                effective_date_time=effective_text,
+                effective_at=parse_utc_instant(effective_text),
             )
         )
     except (DataError, IntegrityError):
@@ -554,7 +584,7 @@ def list_observations(
                 HealthcareObservationModel.patient_id.in_(_owned_patient_ids(current_user))
             )
         observations = (
-            query.order_by(HealthcareObservationModel.effective_date_time, HealthcareObservationModel.id)
+            query.order_by(HealthcareObservationModel.effective_at.asc().nulls_last(), HealthcareObservationModel.id)
             .offset(offset)
             .limit(limit)
             .all()
@@ -562,6 +592,49 @@ def list_observations(
     except SQLAlchemyError:
         raise _db_unavailable(request, "observation list", db)
     return [_observation_resource(o) for o in observations]
+
+
+def _find_practitioner_clash(
+    db: Session, request: Request, practitioner_ref: str, start_at: datetime, end_at: datetime
+) -> Optional[HealthcareAppointmentModel]:
+    """An active booking of the practitioner whose [start, end) overlaps the given one."""
+    if end_at <= start_at:
+        return None  # an empty range overlaps nothing (same rule as tstzrange)
+    try:
+        return (
+            db.query(HealthcareAppointmentModel)
+            .filter(
+                HealthcareAppointmentModel.practitioner_ref == practitioner_ref,
+                HealthcareAppointmentModel.status.notin_(FREE_SLOT_STATUSES),
+                HealthcareAppointmentModel.start_at < end_at,
+                HealthcareAppointmentModel.end_at > start_at,
+            )
+            .order_by(HealthcareAppointmentModel.start_at, HealthcareAppointmentModel.id)
+            .first()
+        )
+    except SQLAlchemyError:
+        raise _db_unavailable(request, "appointment conflict check", db)
+
+
+def _practitioner_conflict(
+    practitioner_ref: str, clash: Optional[HealthcareAppointmentModel]
+) -> HTTPException:
+    if clash is None:
+        detail = (
+            f"Practitioner calendar conflict: Practitioner '{practitioner_ref}' "
+            "is already booked in this time slot."
+        )
+    else:
+        detail = (
+            f"Practitioner calendar conflict: Practitioner '{practitioner_ref}' "
+            f"is already booked between {clash.start_time} and {clash.end_time}."
+        )
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+
+def _is_overlap_violation(exc: IntegrityError) -> bool:
+    orig = exc.orig
+    return (getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)) == EXCLUSION_VIOLATION
 
 
 @router.post("/appointments", status_code=status.HTTP_201_CREATED)
@@ -591,6 +664,18 @@ def schedule_appointment(
 
     new_start = appointment_data.get("start")
     new_end = appointment_data.get("end")
+    start_at = parse_utc_instant(new_start)
+    end_at = parse_utc_instant(new_end)
+    if start_at is None or end_at is None:
+        raise unprocessable(
+            "FHIR R4 Appointment Contract Validation Failure: start and end must be ISO 8601 date-times",
+            loc=("body", "start" if start_at is None else "end"),
+        )
+    if end_at < start_at:
+        raise unprocessable(
+            "FHIR R4 Appointment Contract Validation Failure: end must not be before start",
+            loc=("body", "end"),
+        )
 
     # Extract practitioner and patient references
     practitioner_ref = None
@@ -603,6 +688,7 @@ def schedule_appointment(
             patient_ref = _patient_ref(actor_ref)
     if not patient_ref:
         patient_ref = f"MRN-HC-{current_user.id}"
+    practitioner_ref = practitioner_ref or DEFAULT_PRACTITIONER_REF
 
     patient = _get_patient_row(db, request, patient_ref)
     if patient is not None:
@@ -615,42 +701,13 @@ def schedule_appointment(
         "DEF-HC-004",
     )
 
-    # Concurrency verification: check for overlapping appointments for the same practitioner
-    if not is_double_booking_defect and practitioner_ref and new_start and new_end:
-        for existing in _APPOINTMENT_STORE:
-            if existing.get("status") in ["cancelled", "entered-in-error"]:
-                continue
-            for ep in existing.get("participant", []):
-                if ep.get("actor", {}).get("reference") == practitioner_ref:
-                    if not (new_end <= existing["start"] or new_start >= existing["end"]):
-                        raise HTTPException(
-                            status_code=status.HTTP_409_CONFLICT,
-                            detail=(
-                                f"Practitioner calendar conflict: Practitioner '{practitioner_ref}' "
-                                f"is already booked between {existing['start']} and {existing['end']}."
-                            ),
-                        )
-        try:
-            db_clash = (
-                db.query(HealthcareAppointmentModel)
-                .filter(
-                    HealthcareAppointmentModel.practitioner_ref == practitioner_ref,
-                    HealthcareAppointmentModel.status != "cancelled",
-                    HealthcareAppointmentModel.start_time < new_end,
-                    HealthcareAppointmentModel.end_time > new_start,
-                )
-                .first()
-            )
-        except SQLAlchemyError:
-            raise _db_unavailable(request, "appointment conflict check", db)
-        if db_clash:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    f"Practitioner calendar conflict: Practitioner '{practitioner_ref}' "
-                    f"is already booked between {db_clash.start_time} and {db_clash.end_time}."
-                ),
-            )
+    # Fast path: refuse a slot that overlaps a committed booking of the same
+    # practitioner. Two instances can both pass this read; on PostgreSQL the
+    # exclusion constraint then refuses the second insert (handled below).
+    if not is_double_booking_defect:
+        db_clash = _find_practitioner_clash(db, request, practitioner_ref, start_at, end_at)
+        if db_clash is not None:
+            raise _practitioner_conflict(practitioner_ref, db_clash)
 
     try:
         if patient is None:
@@ -669,19 +726,37 @@ def schedule_appointment(
             HealthcareAppointmentModel(
                 id=appt_id,
                 patient_id=patient_ref,
-                practitioner_ref=practitioner_ref or "Practitioner/DR-CHEN-01",
+                practitioner_ref=practitioner_ref,
                 service_type="General Practice",
-                start_time=new_start or datetime.utcnow().isoformat(),
-                end_time=new_end or datetime.utcnow().isoformat(),
+                start_time=new_start,
+                end_time=new_end,
+                start_at=start_at,
+                end_at=end_at,
                 status="booked",
             )
         )
-    except (DataError, IntegrityError):
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        if not _is_overlap_violation(exc):
+            raise
+        if is_double_booking_defect:
+            # The simulated defect skips the router's check, but the database
+            # still refuses the overlapping row: nothing is stored.
+            logger.warning(
+                "healthcare simulated double booking refused by the database; not stored",
+                extra={"request_id": getattr(request.state, "request_id", None)},
+            )
+            _APPOINTMENT_STORE.append(stored)
+            return stored
+        raise _practitioner_conflict(
+            practitioner_ref, _find_practitioner_clash(db, request, practitioner_ref, start_at, end_at)
+        )
+    except DataError:
         db.rollback()
         raise
     except SQLAlchemyError:
         raise _db_unavailable(request, "appointment write", db)
-    _commit(db, request, "appointment write")
 
     _APPOINTMENT_STORE.append(stored)
     return stored
@@ -707,7 +782,7 @@ def list_appointments(
                 HealthcareAppointmentModel.patient_id.in_(_owned_patient_ids(current_user))
             )
         appointments = (
-            query.order_by(HealthcareAppointmentModel.start_time, HealthcareAppointmentModel.id)
+            query.order_by(HealthcareAppointmentModel.start_at.asc().nulls_last(), HealthcareAppointmentModel.id)
             .offset(offset)
             .limit(limit)
             .all()
