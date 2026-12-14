@@ -258,6 +258,54 @@
         "title": "BookingResponse",
         "type": "object"
       },
+      "CDRHistoryItem": {
+        "properties": {
+          "bytes_transferred": {
+            "title": "Bytes Transferred",
+            "type": "integer"
+          },
+          "call_type": {
+            "title": "Call Type",
+            "type": "string"
+          },
+          "cdr_id": {
+            "title": "Cdr Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "destination": {
+            "title": "Destination",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "integer"
+          },
+          "msisdn": {
+            "title": "Msisdn",
+            "type": "string"
+          },
+          "rated_amount": {
+            "title": "Rated Amount",
+            "type": "number"
+          }
+        },
+        "required": [
+          "cdr_id",
+          "msisdn",
+          "call_type",
+          "destination",
+          "duration_seconds",
+          "bytes_transferred",
+          "rated_amount",
+          "created_at"
+        ],
+        "title": "CDRHistoryItem",
+        "type": "object"
+      },
       "CallDetailRecord": {
         "description": "Call Detail Record (CDR) capturing a single network usage session.",
         "properties": {
@@ -621,8 +669,10 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 100,
                   "type": "string"
                 },
+                "maxItems": 200,
                 "type": "array"
               },
               {
@@ -632,6 +682,7 @@
             "title": "Implementation Scope"
           },
           "requirement_id": {
+            "maxLength": 100,
             "title": "Requirement Id",
             "type": "string"
           }
@@ -711,6 +762,7 @@
           "policy_name": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -782,6 +834,7 @@
                   "additionalProperties": true,
                   "type": "object"
                 },
+                "maxItems": 1000,
                 "type": "array"
               },
               {
@@ -999,11 +1052,13 @@
           },
           "policy_name": {
             "default": "PRODUCTION_STRICT",
+            "maxLength": 100,
             "title": "Policy Name",
             "type": "string"
           },
           "quality_gate_status": {
             "default": "PASSED",
+            "maxLength": 100,
             "title": "Quality Gate Status",
             "type": "string"
           },
@@ -1028,8 +1083,10 @@
           },
           "violations": {
             "items": {
+              "maxLength": 5000,
               "type": "string"
             },
+            "maxItems": 200,
             "title": "Violations",
             "type": "array"
           }
@@ -1330,6 +1387,7 @@
           "filter_domain": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -1345,12 +1403,14 @@
           },
           "policy_name": {
             "default": "PRODUCTION_STRICT",
+            "maxLength": 100,
             "title": "Policy Name",
             "type": "string"
           },
           "target_defect": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -1363,11 +1423,29 @@
         "title": "OrchestratorRunRequest",
         "type": "object"
       },
+      "OrderStatusUpdate": {
+        "description": "Body of PUT /ecommerce/orders/{order_id}/status.",
+        "properties": {
+          "status": {
+            "description": "Target OrderStatus value (PAID is an alias of PAYMENT_AUTHORIZED).",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "OrderStatusUpdate",
+        "type": "object"
+      },
       "OverrideQualityGateRequest": {
         "properties": {
           "approver_notes": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -1384,6 +1462,7 @@
           },
           "target_release": {
             "default": "v1.0.0",
+            "maxLength": 100,
             "title": "Target Release",
             "type": "string"
           }
@@ -1649,6 +1728,7 @@
           "endpoint": {
             "default": "/search/flights?origin=ATH&destination=SKG",
             "description": "API route to stress test",
+            "maxLength": 500,
             "title": "Endpoint",
             "type": "string"
           },
@@ -1748,6 +1828,7 @@
           "serving_sha": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -1757,21 +1838,25 @@
             "title": "Serving Sha"
           },
           "signal": {
+            "maxLength": 200,
             "minLength": 2,
             "title": "Signal",
             "type": "string"
           },
           "source": {
             "default": "production",
+            "maxLength": 100,
             "title": "Source",
             "type": "string"
           },
           "status": {
+            "maxLength": 50,
             "minLength": 2,
             "title": "Status",
             "type": "string"
           },
           "summary": {
+            "maxLength": 5000,
             "minLength": 5,
             "title": "Summary",
             "type": "string"
@@ -2001,6 +2086,7 @@
           },
           "name": {
             "default": "PRODUCTION_STRICT",
+            "maxLength": 100,
             "title": "Name",
             "type": "string"
           }
@@ -2253,14 +2339,67 @@
         "title": "ReadinessResponse",
         "type": "object"
       },
+      "RefundCreate": {
+        "description": "Body of POST /ecommerce/refunds.",
+        "properties": {
+          "amount": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 99999999.99,
+            "title": "Amount",
+            "type": "number"
+          },
+          "order_id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Order Id",
+            "type": "string"
+          },
+          "quantity": {
+            "default": 1,
+            "maximum": 1000000.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "Customer Return",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "return_id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Return Id",
+            "type": "string"
+          },
+          "sku": {
+            "default": "SKU-AUTO-RETURN",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Sku",
+            "type": "string"
+          }
+        },
+        "required": [
+          "return_id",
+          "order_id",
+          "amount"
+        ],
+        "title": "RefundCreate",
+        "type": "object"
+      },
       "RegressionImpactRequest": {
         "properties": {
           "changed_files": {
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 500,
                   "type": "string"
                 },
+                "maxItems": 200,
                 "type": "array"
               },
               {
@@ -2272,6 +2411,7 @@
           "preset": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2323,6 +2463,7 @@
         "properties": {
           "domain": {
             "default": "cross-domain",
+            "maxLength": 100,
             "title": "Domain",
             "type": "string"
           },
@@ -2330,8 +2471,10 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 100,
                   "type": "string"
                 },
+                "maxItems": 200,
                 "type": "array"
               },
               {
@@ -2342,6 +2485,7 @@
           },
           "requirement": {
             "description": "Business requirement to analyze",
+            "maxLength": 5000,
             "minLength": 5,
             "title": "Requirement",
             "type": "string"
@@ -2349,6 +2493,7 @@
           "requirement_id": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2367,6 +2512,7 @@
       "ResolveIncidentRequest": {
         "properties": {
           "corrective_action": {
+            "maxLength": 5000,
             "minLength": 5,
             "title": "Corrective Action",
             "type": "string"
@@ -2524,6 +2670,7 @@
         "properties": {
           "broken_selector": {
             "description": "Broken or fragile Playwright locator",
+            "maxLength": 2000,
             "title": "Broken Selector",
             "type": "string"
           },
@@ -2536,12 +2683,14 @@
           "failure_message": {
             "default": "",
             "description": "Playwright error log",
+            "maxLength": 10000,
             "title": "Failure Message",
             "type": "string"
           },
           "target_action": {
             "default": "click",
             "description": "Action to perform (click, fill)",
+            "maxLength": 50,
             "title": "Target Action",
             "type": "string"
           }
@@ -2663,6 +2812,7 @@
         "properties": {
           "domain": {
             "description": "Target domain pack identifier (e.g. airline, healthcare, fintech)",
+            "maxLength": 100,
             "title": "Domain",
             "type": "string"
           }
@@ -2717,8 +2867,10 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 500,
                   "type": "string"
                 },
+                "maxItems": 200,
                 "type": "array"
               },
               {
@@ -2730,6 +2882,7 @@
           "layer": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2740,12 +2893,14 @@
           },
           "policy_name": {
             "default": "PRODUCTION_STRICT",
+            "maxLength": 100,
             "title": "Policy Name",
             "type": "string"
           },
           "tag": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2768,9 +2923,22 @@
             "title": "Failed Tests",
             "type": "integer"
           },
+          "mode": {
+            "const": "simulated",
+            "default": "simulated",
+            "description": "Always 'simulated': no test is executed and every result is generated.",
+            "title": "Mode",
+            "type": "string"
+          },
           "passed_tests": {
             "title": "Passed Tests",
             "type": "integer"
+          },
+          "persisted": {
+            "default": false,
+            "description": "Always false: simulated runs are never saved to quality-gate history.",
+            "title": "Persisted",
+            "type": "boolean"
           },
           "quality_gate": {
             "anyOf": [
@@ -3813,7 +3981,7 @@
     },
     "/ecommerce/checkout": {
       "post": {
-        "description": "Executes checkout: inventory deduction, price reconciliation, and order creation.\nPersists order to PostgreSQL with tenant isolation.\nSupports defects:\n- DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check, driving inventory negative.\n- DEF-EC-002 (PROMO_STACKING_EXPLOIT): Allows double promo application resulting in negative/free total.\n- DEF-EC-003 (PRICE_TAMPERING_INJECTION): Accepts client-asserted total blindly without verification.",
+        "description": "Executes checkout: inventory deduction, price reconciliation, and order creation.\nPersists order to PostgreSQL with tenant isolation; stock is decremented with a guarded\nUPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 503 if the database fails.\nSupports defects:\n- DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check, driving inventory negative.\n- DEF-EC-002 (PROMO_STACKING_EXPLOIT): Allows double promo application resulting in negative/free total.\n- DEF-EC-003 (PRICE_TAMPERING_INJECTION): Accepts client-asserted total blindly without verification.",
         "operationId": "process_checkout_ecommerce_checkout_post",
         "parameters": [
           {
@@ -3939,9 +4107,32 @@
     },
     "/ecommerce/orders": {
       "get": {
-        "description": "Lists orders belonging to the authenticated customer.",
+        "description": "Lists orders belonging to the authenticated customer (admin/staff see all), newest first.\n\nPaginated with limit (default 50, max 200) and offset. No orders gives []; a database failure gives 503.",
         "operationId": "list_orders_ecommerce_orders_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "X-User-Role",
@@ -4015,7 +4206,7 @@
     },
     "/ecommerce/orders/{order_id}": {
       "get": {
-        "description": "Retrieves order details by ID with IDOR tenant verification.",
+        "description": "Retrieves order details by ID. Orders of other customers answer 404 (admin/staff excepted).",
         "operationId": "get_order_ecommerce_orders__order_id__get",
         "parameters": [
           {
@@ -4097,7 +4288,7 @@
     },
     "/ecommerce/orders/{order_id}/status": {
       "put": {
-        "description": "Transitions order state per strict state machine.\nSupports defect DEF-EC-004 (ORDER_STATE_DESYNC): allows illegal status jumps.",
+        "description": "Transitions order state per strict state machine. Only the order's owner or admin/staff (404 otherwise).\nSupports defect DEF-EC-004 (ORDER_STATE_DESYNC): allows illegal status jumps.",
         "operationId": "update_order_status_ecommerce_orders__order_id__status_put",
         "parameters": [
           {
@@ -4162,11 +4353,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "title": "Payload",
-                "type": "object"
+                "$ref": "#/components/schemas/OrderStatusUpdate"
               }
             }
           },
@@ -4209,7 +4396,7 @@
     },
     "/ecommerce/products": {
       "get": {
-        "description": "Retrieves product catalog with optional category and stock filtering.",
+        "description": "Retrieves product catalog with optional category and stock filtering.\n\nStock is read from the database when the product has a row there. Paginated with limit (default 50, max 200) and offset.",
         "operationId": "list_products_ecommerce_products_get",
         "parameters": [
           {
@@ -4236,6 +4423,29 @@
               "default": false,
               "title": "In Stock Only",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],
@@ -4313,7 +4523,7 @@
     },
     "/ecommerce/refunds": {
       "post": {
-        "description": "Processes product returns and disburses refunds.\nPersists return record to PostgreSQL with tenant isolation.\nSupports defect DEF-EC-006 (REFUND_DOUBLE_CREDIT): allows duplicate payouts on identical return_id.",
+        "description": "Processes product returns and disburses refunds for an order the caller owns (admin/staff excepted; 404 otherwise).\nPersists return record to PostgreSQL with tenant isolation.\nSupports defect DEF-EC-006 (REFUND_DOUBLE_CREDIT): allows duplicate payouts on identical return_id.",
         "operationId": "process_refund_ecommerce_refunds_post",
         "parameters": [
           {
@@ -4369,9 +4579,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
+                "$ref": "#/components/schemas/RefundCreate"
               }
             }
           },
@@ -5268,9 +5476,36 @@
     },
     "/healthcare/appointments": {
       "get": {
-        "description": "Lists scheduled clinical appointments.",
+        "description": "Lists clinical appointments, ordered by start time and paginated (limit/offset).\n\nA clinician or admin sees every appointment; anyone else only appointments\nof patients they own (an empty list if they own none).",
         "operationId": "list_appointments_healthcare_appointments_get",
         "parameters": [
+          {
+            "description": "Maximum number of items to return (default 50, max 200).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Maximum number of items to return (default 50, max 200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of items to skip before the first returned item.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Number of items to skip before the first returned item.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "X-User-Role",
@@ -5342,7 +5577,7 @@
         ]
       },
       "post": {
-        "description": "Schedules an outpatient appointment with practitioner concurrency checks.\nPersists to PostgreSQL with tenant isolation.\nSupports defect simulation:\n- CONCURRENT_APPOINTMENT_DOUBLE_BOOKING: Bypasses calendar conflict check, permitting double booking.",
+        "description": "Schedules an outpatient appointment with practitioner concurrency checks.\nPersists to PostgreSQL with tenant isolation: only the patient's owner, an\nadmin or a clinician may book for a patient (404 otherwise).\nSupports defect simulation:\n- CONCURRENT_APPOINTMENT_DOUBLE_BOOKING: Bypasses calendar conflict check, permitting double booking.",
         "operationId": "schedule_appointment_healthcare_appointments_post",
         "parameters": [
           {
@@ -5530,7 +5765,7 @@
     },
     "/healthcare/observations": {
       "get": {
-        "description": "Lists recorded clinical observations, optionally filtered by patient with tenant checks.",
+        "description": "Lists clinical observations, paginated (limit/offset).\n\nWith patient_id: that patient's observations, for its owner, an admin or a\nclinician (404 for anyone else or an unknown patient). Without patient_id: a\nclinician or admin sees every observation; anyone else only those of\npatients they own.",
         "operationId": "list_observations_healthcare_observations_get",
         "parameters": [
           {
@@ -5549,6 +5784,33 @@
               ],
               "description": "Filter by Patient reference (e.g. MRN-HC-100000)",
               "title": "Patient Id"
+            }
+          },
+          {
+            "description": "Maximum number of items to return (default 50, max 200).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Maximum number of items to return (default 50, max 200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of items to skip before the first returned item.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Number of items to skip before the first returned item.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           },
           {
@@ -5622,7 +5884,7 @@
         ]
       },
       "post": {
-        "description": "Records and validates an HL7 FHIR Release 4 Observation (e.g. vital signs, labs).\nPersists to PostgreSQL with patient foreign key and tenant isolation.",
+        "description": "Records and validates an HL7 FHIR Release 4 Observation (e.g. vital signs, labs).\nPersists to PostgreSQL with patient foreign key and tenant isolation: only the\npatient's owner, an admin or a clinician may record it (404 otherwise). An\nunknown patient MRN creates a placeholder patient owned by the caller.",
         "operationId": "record_observation_healthcare_observations_post",
         "parameters": [
           {
@@ -5707,9 +5969,36 @@
     },
     "/healthcare/patients": {
       "get": {
-        "description": "Lists patients scoped to clinician role or patient owner.",
+        "description": "Lists patients, ordered by MRN and paginated (limit/offset).\n\nA clinician or admin sees every patient; anyone else sees only patients they\nown. Each row carries MRN, name, gender and status; birth date, masked phone\nand owner id are added only for the patient's owner and for admins. Email is\nnever listed. Fetch GET /healthcare/patients/{patient_id} for the full record.",
         "operationId": "list_patients_healthcare_patients_get",
         "parameters": [
+          {
+            "description": "Maximum number of items to return (default 50, max 200).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Maximum number of items to return (default 50, max 200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of items to skip before the first returned item.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Number of items to skip before the first returned item.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "X-User-Role",
@@ -5781,7 +6070,7 @@
         ]
       },
       "post": {
-        "description": "Ingests and validates a synthetic HL7 FHIR Release 4 Patient resource.\nPersists to PostgreSQL with tenant isolation (owner_user_id).\nSupports defect simulation:\n- FHIR_SCHEMA_VALIDATION_FAILURE: Bypasses schema validation, permitting invalid/empty names.\n- PHI_EXPOSURE_UNMASKED_SSN: Leaks unmasked 9-digit SSN in the response.",
+        "description": "Ingests and validates a synthetic HL7 FHIR Release 4 Patient resource.\nPersists to PostgreSQL with tenant isolation (owner_user_id). Updating an\nexisting MRN needs its owner, an admin or a clinician (404 otherwise).\nA raw SSN (ssn_raw) is masked to its last four digits and never stored or returned.\nSupports defect simulation:\n- FHIR_SCHEMA_VALIDATION_FAILURE: Bypasses schema validation, permitting invalid/empty names.\n- PHI_EXPOSURE_UNMASKED_SSN: Leaks unmasked 9-digit SSN in the response.",
         "operationId": "create_patient_healthcare_patients_post",
         "parameters": [
           {
@@ -5882,7 +6171,7 @@
     },
     "/healthcare/patients/{patient_id}": {
       "get": {
-        "description": "Retrieves synthetic patient record with HIPAA-compliant masking.\nSupports defect simulation:\n- IDOR_PATIENT_RECORD_ACCESS: Permits access to unauthorized roles.",
+        "description": "Retrieves a synthetic patient record with HIPAA-compliant masking, for the\npatient's owner, an admin or a clinician (404 for anyone else). The SSN is\nreturned masked to its last four digits only.\nSupports defect simulation:\n- IDOR_PATIENT_RECORD_ACCESS: Permits access to unauthorized roles.",
         "operationId": "get_patient_healthcare_patients__patient_id__get",
         "parameters": [
           {
@@ -5973,6 +6262,56 @@
           }
         ],
         "summary": "Get Patient",
+        "tags": [
+          "healthcare-domain"
+        ]
+      }
+    },
+    "/healthcare/patients/{patient_id}/personal-data": {
+      "delete": {
+        "description": "Erases the personal data of one patient record (right to erasure).\n\nOnly the patient's owner or an admin may call it, with a bearer token (404\nfor anyone else). Name, birth date, email, phone, SSN and gender are blanked\non that one record; the MRN and the clinical observations and appointments\nlinked to it are kept. Calling it again is harmless.",
+        "operationId": "erase_patient_personal_data_healthcare_patients__patient_id__personal_data_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Erase Patient Personal Data Healthcare Patients  Patient Id  Personal Data Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Erase Patient Personal Data",
         "tags": [
           "healthcare-domain"
         ]
@@ -6153,6 +6492,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6169,6 +6509,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6185,6 +6526,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6201,6 +6543,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 {
@@ -6226,6 +6569,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -6249,6 +6594,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json is not part of this deployment."
           }
         },
         "summary": "List Capabilities",
@@ -6300,7 +6648,7 @@
     },
     "/qa/catalog": {
       "get": {
-        "description": "Returns paginated, searchable capability catalog across all domains and test layers.",
+        "description": "Returns paginated, searchable capability catalog across all domains and test layers.\n\nReads the prebuilt catalog only; answers 503 when it is not deployed.",
         "operationId": "get_capability_catalog_qa_catalog_get",
         "parameters": [
           {
@@ -6310,6 +6658,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6326,6 +6675,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6342,6 +6692,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6358,6 +6709,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 {
@@ -6383,6 +6735,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -6406,6 +6760,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json is not part of this deployment."
           }
         },
         "summary": "Get Capability Catalog",
@@ -6416,7 +6773,7 @@
     },
     "/qa/catalog/summary": {
       "get": {
-        "description": "Returns aggregated summary metrics of the Master Capability Inventory.",
+        "description": "Returns aggregated summary metrics of the Master Capability Inventory.\n\nReads the prebuilt catalog only; answers 503 when it is not deployed.",
         "operationId": "get_catalog_summary_qa_catalog_summary_get",
         "responses": {
           "200": {
@@ -6426,6 +6783,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "description": "Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json is not part of this deployment."
           }
         },
         "summary": "Get Catalog Summary",
@@ -6525,6 +6885,8 @@
             "required": false,
             "schema": {
               "default": 100,
+              "maximum": 500,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -6536,6 +6898,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6552,6 +6915,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6568,6 +6932,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6737,6 +7102,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6752,6 +7118,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -7203,6 +7571,8 @@
             "required": false,
             "schema": {
               "default": 20,
+              "maximum": 100,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -7296,6 +7666,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7312,6 +7683,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7328,6 +7700,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7345,6 +7718,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 {
@@ -7370,6 +7744,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -7463,7 +7839,7 @@
     },
     "/qa/test-runner/execute": {
       "post": {
-        "description": "Executes a high-speed in-process test pass across designated layers or tags\nand connects telemetry directly to the persistent Quality Gate history.",
+        "description": "Simulated demo run: generates a PASSED result for every cataloged test slot in the\nselected layer(s) without executing anything. The response is marked\n``mode: \"simulated\"`` and is never saved to quality-gate history, so it cannot be\nmistaken for release evidence. Real results come from revision-bound CI runs.",
         "operationId": "execute_test_runner_qa_test_runner_execute_post",
         "requestBody": {
           "content": {
@@ -7515,6 +7891,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7531,6 +7908,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7547,6 +7925,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7563,6 +7942,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7580,6 +7960,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 {
@@ -7605,6 +7986,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -7657,6 +8040,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7695,7 +8079,7 @@
     },
     "/quality-gate/evaluate": {
       "post": {
-        "description": "Evaluate release quality gate against specified policy and test execution signals.\nPersists evaluation audit trail into PostgreSQL for historical trend tracking.",
+        "description": "Evaluate release quality gate against specified policy and test execution signals.\nPersists evaluation audit trail into PostgreSQL for historical trend tracking.\nAnswers 503 when the audit record cannot be saved, so no run ID is returned for an unsaved run.",
         "operationId": "evaluate_gate_endpoint_quality_gate_evaluate_post",
         "requestBody": {
           "content": {
@@ -7727,6 +8111,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Quality gate history is temporarily unavailable"
           }
         },
         "summary": "Evaluate Gate Endpoint",
@@ -7819,6 +8206,8 @@
             "required": false,
             "schema": {
               "default": 20,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -7830,6 +8219,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7864,6 +8254,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Quality gate history is temporarily unavailable"
           }
         },
         "summary": "List Quality Gate Runs",
@@ -7907,6 +8300,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Quality gate history is temporarily unavailable"
           }
         },
         "summary": "Get Quality Gate Run",
@@ -7987,7 +8383,7 @@
     },
     "/telecom/cdr/rate": {
       "post": {
-        "description": "Rates and bills a Call Detail Record against subscriber account.\nPersists CDR and updates usage counters in PostgreSQL.\nSupports defect simulation:\n- DEF-TC-002: Rounds fractional MB up to full GBs, massively inflating charges.\n- DEF-TC-003: Bypasses roaming authorization check for non-roaming subscriber.\n- DEF-TC-004: Skips idempotency deduplication check, allowing duplicate billing.",
+        "description": "Rates and bills a Call Detail Record against a line the caller owns.\nPersists CDR and updates usage counters in PostgreSQL.\nSupports defect simulation:\n- DEF-TC-002: Rounds fractional MB up to full GBs, massively inflating charges.\n- DEF-TC-003: Bypasses roaming authorization check for non-roaming subscriber.\n- DEF-TC-004: Skips idempotency deduplication check, allowing duplicate billing.",
         "operationId": "rate_cdr_telecom_cdr_rate_post",
         "parameters": [
           {
@@ -8135,7 +8531,7 @@
     },
     "/telecom/subscribers": {
       "post": {
-        "description": "Provisions a new synthetic subscriber line and persists to PostgreSQL with tenant isolation.",
+        "description": "Provisions a new synthetic subscriber line and persists to PostgreSQL with tenant isolation.\n\nRe-provisioning an MSISDN is allowed for its owner (and admin); another\ncaller gets 409. A storage failure answers 503 and stores nothing.",
         "operationId": "create_subscriber_telecom_subscribers_post",
         "parameters": [
           {
@@ -8216,7 +8612,7 @@
     },
     "/telecom/subscribers/{msisdn}": {
       "get": {
-        "description": "Retrieves subscriber profile with CPNI privacy masking and IDOR check.\nSupports defect simulation:\n- DEF-TC-006 (CDR_PII_UNMASKED_LOG): Exposes unmasked IMSI, ICCID, and full PII logs.",
+        "description": "Retrieves subscriber profile with CPNI privacy masking and an ownership check.\nAn unknown line, or another user's line, answers 404.\nSupports defect simulation:\n- DEF-TC-006 (CDR_PII_UNMASKED_LOG): Exposes unmasked IMSI, ICCID, and full PII logs.",
         "operationId": "get_subscriber_telecom_subscribers__msisdn__get",
         "parameters": [
           {
@@ -8314,7 +8710,7 @@
     },
     "/telecom/subscribers/{msisdn}/cdrs": {
       "get": {
-        "description": "Retrieves call detail records (CDRs) for subscriber line with IDOR verification.",
+        "description": "Retrieves one page of call detail records (CDRs) for a line the caller owns, newest first.",
         "operationId": "list_subscriber_cdrs_telecom_subscribers__msisdn__cdrs_get",
         "parameters": [
           {
@@ -8324,6 +8720,33 @@
             "schema": {
               "title": "Msisdn",
               "type": "string"
+            }
+          },
+          {
+            "description": "Page size (max 200).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size (max 200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of records to skip.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Number of records to skip.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           },
           {
@@ -8365,8 +8788,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/CDRHistoryItem"
                   },
                   "title": "Response List Subscriber Cdrs Telecom Subscribers  Msisdn  Cdrs Get",
                   "type": "array"
@@ -8399,7 +8821,7 @@
     },
     "/telecom/subscribers/{msisdn}/sim-swap": {
       "post": {
-        "description": "Executes a SIM swap for an existing subscriber.\nSupports defect simulation:\n- DEF-TC-001 (SIM_SWAP_RACE): Leaves both old and new SIM active simultaneously.",
+        "description": "Executes a SIM swap for a line the caller owns.\nSupports defect simulation:\n- DEF-TC-001 (SIM_SWAP_RACE): Leaves both old and new SIM active simultaneously.",
         "operationId": "execute_sim_swap_telecom_subscribers__msisdn__sim_swap_post",
         "parameters": [
           {
@@ -8507,7 +8929,7 @@
     },
     "/telecom/subscribers/{msisdn}/status": {
       "post": {
-        "description": "Executes subscriber lifecycle status transition.\nSupports defect simulation:\n- DEF-TC-005 (INVALID_STATE_TRANSITION): Bypasses FSM rules and permits illegal transition.",
+        "description": "Executes subscriber lifecycle status transition on a line the caller owns.\nSupports defect simulation:\n- DEF-TC-005 (INVALID_STATE_TRANSITION): Bypasses FSM rules and permits illegal transition.",
         "operationId": "update_subscriber_status_telecom_subscribers__msisdn__status_post",
         "parameters": [
           {

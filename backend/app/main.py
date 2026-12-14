@@ -1,3 +1,6 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -12,7 +15,6 @@ configure_logging(settings.log_level)
 # environment, with a non-PostgreSQL DATABASE_URL or an unknown AI_PROVIDER.
 validate_settings(settings, deployed=is_production_runtime())
 from app.db.database import engine
-from app.models.lifecycle import ensure_lifecycle_tables
 from app.routers import (
     ai,
     airlines,
@@ -32,7 +34,24 @@ from app.routers import (
     telecom,
 )
 
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Process start and stop hooks (replaces the deprecated @app.on_event).
+
+    Startup runs no schema DDL in any environment: Alembic owns the schema
+    (entrypoint.sh, render_start.sh and, for production builds, vercel_migrate.py run
+    ``alembic upgrade head`` before the server starts). Shutdown closes the
+    pooled database connections so a stopping process does not leave them
+    open on the server.
+    """
+    yield
+    engine.dispose()
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title=settings.app_name,
     version=settings.app_version,
     description="Backend API for the QA Intelligence Hub platform.",
@@ -73,12 +92,3 @@ app.include_router(healthcare.router)
 app.include_router(fintech.router)
 app.include_router(ecommerce.router)
 app.include_router(telecom.router)
-
-
-@app.on_event("startup")
-async def ensure_additive_lifecycle_schema() -> None:
-    # Never run DDL during Vercel Preview or Production cold starts. Preview
-    # DATABASE_URL values may point at shared data; migrations belong in the
-    # isolated CI/deployment migration workflow, not request-serving startup.
-    if not is_production_runtime():
-        ensure_lifecycle_tables(engine)
