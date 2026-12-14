@@ -46,7 +46,7 @@ change does not touch `ci.yml` or `ai-engine/agents.py`.
 
 | Trigger | Why |
 |---|---|
-| Pull requests that change `backend/**`, `.zap/**` or the workflow | Catch new issues in API changes |
+| Pull requests that change `backend/**`, `qa-engine/**`, `ai-engine/**` (both imported by the API), `.qa/api-fuzz.json` (excluded operations), `.zap/**` or the workflow | Catch new issues in API changes |
 | Weekly, Mondays 03:17 UTC | Pick up new ZAP rules and drift |
 | Manual (`workflow_dispatch`) | On demand |
 
@@ -96,7 +96,7 @@ comments):
 | `INFO` | Kept in the report, never gates |
 | `WARN` | Default: gate by risk (High fails, Medium warns) |
 | `FAIL` | Any alert from this rule fails the job, whatever its risk |
-| `OUTOFSCOPE` | Alerts from this rule (or `*` for all rules) on matching URLs are dropped from the gate |
+| `OUTOFSCOPE` | Alerts from this rule (or `*` for all rules) on matching URLs are dropped from the gate. The regex is matched from the start of the URL (`re.match`, as ZAP does), so anchor it with `$` too |
 
 Rules:
 
@@ -105,6 +105,14 @@ Rules:
 - Do not hide failures with `continue-on-error`; only the artifact upload
   uses it.
 - After changing the rules, run the workflow manually and check the summary.
+
+## Triaged findings
+
+| Rule | URL | Verdict | Evidence |
+|---|---|---|---|
+| 40018 SQL Injection (High, Medium confidence) | `POST /qa/test-runner/execute` | False positive, `OUTOFSCOPE` for this rule and URL only (2026-12-14, run 49340101290) | The handler builds no SQL from the body: `layer` is compared with a fixed list, `policy_name` is a dict lookup with a fallback, `tag` and `files` are unused, and the only write is an ORM `INSERT` of server-side values with bound parameters. ZAP's boolean, error, UNION and ORDER BY payloads replayed on every field against Postgres 16 with `log_statement=all`: no payload text in any SQL statement, and the responses differ only in `duration_ms` (wall-clock jitter) and the time-based `quality_gate.run_id`, which ZAP's true/false response comparison read as a signal. |
+
+Rule 40018 still runs on every other URL.
 
 ## Maintenance
 
