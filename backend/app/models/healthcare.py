@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any, List
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, Numeric, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, JSON, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.database import Base
 
@@ -37,8 +37,17 @@ class HealthcareObservationModel(Base):
     value_quantity: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
     unit: Mapped[str | None] = mapped_column(String(30), nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="final")
-    effective_date_time: Mapped[str] = mapped_column(String(50), nullable=False)  # ISO 8601
+    # The time exactly as the client sent it (ISO 8601); the API returns this text.
+    effective_date_time: Mapped[str] = mapped_column(String(50), nullable=False)
+    # The same time as a UTC timestamp, used for ordering. NULL when the text is
+    # not an ISO 8601 date/time (FHIR also allows partial dates such as "2026-05").
+    effective_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        # "Observations of one patient, in time order" (GET /healthcare/observations?patient_id=).
+        Index("ix_healthcare_observations_patient_id_effective_at", "patient_id", "effective_at", "id"),
+    )
 
 
 class HealthcareAppointmentModel(Base):
@@ -53,7 +62,14 @@ class HealthcareAppointmentModel(Base):
     )
     practitioner_ref: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     service_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    start_time: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    # Start and end exactly as the client sent them (ISO 8601); the API returns this text.
+    start_time: Mapped[str] = mapped_column(String(50), nullable=False)
     end_time: Mapped[str] = mapped_column(String(50), nullable=False)
+    # The same times as UTC timestamps: conflict checks, ordering and, on
+    # PostgreSQL, the exclusion constraint ex_healthcare_appointments_practitioner_no_overlap
+    # (migration d1e2f3a4b5c6) that refuses overlapping active bookings of one
+    # practitioner. NULL only on old rows whose text could not be parsed.
+    start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="booked", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
