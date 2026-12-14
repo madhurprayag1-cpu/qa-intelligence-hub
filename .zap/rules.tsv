@@ -1,0 +1,12 @@
+# ZAP rule overrides for .github/workflows/dast-zap.yml (see docs/DAST.md).
+# One rule per line, TAB separated: <rule id><TAB><LEVEL><TAB><reason>
+#   LEVEL = IGNORE (do not run the active rule; drop its alerts from the gate)
+#         | INFO   (keep in the report, never gate)
+#         | WARN   (default: gate by risk - High fails, Medium warns)
+#         | FAIL   (fail the job on any alert from this rule, whatever its risk)
+# Out-of-scope URLs for one rule (or * for all): <rule id><TAB>OUTOFSCOPE<TAB><URL regex>
+# Rule ids: https://www.zaproxy.org/docs/alerts/
+# Every override needs a reason and, where possible, an issue link.
+# Use real TAB characters; a non-comment line with no TAB breaks the action's parsing.
+# Example (do not uncomment without triage):
+# 10049	IGNORE	Storable/cacheable responses: API responses carry no secrets; see issue #NNN

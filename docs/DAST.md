@@ -1,0 +1,127 @@
+# DAST: OWASP ZAP API scan
+
+Workflow: [`.github/workflows/dast-zap.yml`](../.github/workflows/dast-zap.yml).
+Rule overrides: [`.zap/rules.tsv`](../.zap/rules.tsv).
+
+## The old CI "DAST" step is not a scan
+
+`ci.yml` has a step named **"Run Automated DAST Security Scan"**
+(`qa-engine/security_scanner.py --mode gate`, which calls
+`SecurityTestingAgent` in `ai-engine/agents.py`). It sends **no HTTP
+request** to the API. It matches fixed payload strings (SQL injection, XSS,
+card-number patterns) against regular expressions. It is a payload-pattern
+check, useful as a unit-level guardrail, but it is not dynamic testing.
+
+The ZAP workflow on this page is the real DAST: it sends attack requests to a
+running API. Renaming the old step (for example to "Payload pattern check")
+or removing it, and updating any docs that call it DAST, is a follow-up; this
+change does not touch `ci.yml` or `ai-engine/agents.py`.
+
+## What is scanned
+
+- **Target:** a throwaway copy of the FastAPI backend on the runner
+  (`127.0.0.1:8000`), backed by an ephemeral PostgreSQL 16 container with
+  per-run credentials, Alembic migrations and the synthetic seed data. The
+  setup is the same as the API fuzz job (`api-fuzz.yml`). No deployed
+  environment (Preview or Production) is touched.
+- **Scope:** every operation in the app's `/openapi.json`, except the
+  operations in `.qa/api-fuzz.json` → `excluded_operations` (the agent
+  orchestrator run, RCA remediation that runs pytest, and the built-in stress
+  test). They are slow or generate their own load. The job fails if one of
+  those paths no longer exists, so the list cannot go stale silently.
+- **Auth:** requests carry a demo passenger token from
+  `POST /auth/demo-session`, signed with a per-run JWT secret, so ZAP reaches
+  authenticated routes and not only 401 responses. Admin-only routes are
+  still reached as a passenger, which tests access control but not the
+  admin-side code paths.
+- **Tool:** `zaproxy/action-api-scan` v0.10.0 (pinned by commit SHA) running
+  ZAP 2.17.1 (Docker image pinned by digest). ZAP imports the OpenAPI
+  document, runs its passive rules on every response and the active
+  `API-Minimal` policy (injection, path traversal, error disclosure and
+  similar). If `.zap/rules.tsv` has an `IGNORE` line, ZAP switches to its
+  larger `Default Policy` minus the ignored rules, so the scan takes longer.
+  The active scan is capped at 30 minutes and 5 minutes per rule.
+
+## When it runs
+
+| Trigger | Why |
+|---|---|
+| Pull requests that change `backend/**`, `.zap/**` or the workflow | Catch new issues in API changes |
+| Weekly, Mondays 03:17 UTC | Pick up new ZAP rules and drift |
+| Manual (`workflow_dispatch`) | On demand |
+
+It is **not a required status check**, so it never blocks a merge. Keep it
+optional until the first findings are triaged. It never opens GitHub issues
+(`allow_issue_writing: false`) and has read-only repository permissions.
+
+## Pass, warn and fail
+
+The "Gate on ZAP alerts" step reads `report_json.json` after applying
+`.zap/rules.tsv`:
+
+- **High** risk alert → job **fails** (`::error` annotation).
+- **Medium** risk alert → **warning** annotation; the job still passes.
+- Low and Informational → listed in the job summary only.
+- A broken scan (ZAP could not start, import the API or reach it) also fails
+  the job: the ZAP step fails on ZAP exit code 3.
+
+## How to read the report
+
+1. Open the workflow run. The job summary lists each alert type with its rule
+   id, risk (confidence), number of URLs and gate result.
+2. Download the **`zap-dast-report`** artifact (kept 14 days). It holds
+   `report_html.html` (open in a browser: each alert with the request,
+   response evidence and fix advice), `report_json.json`, `report_md.md`, the
+   OpenAPI document ZAP used (`zap-openapi.json`), `openapi-full.json` and the
+   API server log (`api-server.log`, useful to match a 500 to a stack trace).
+   The action also uploads the raw reports as `zap-api-scan-action`.
+3. Look up a rule id at <https://www.zaproxy.org/docs/alerts/> for its meaning.
+4. Treat each High alert as a bug until proven otherwise. Reproduce it against
+   a local API with the request from the HTML report.
+
+## How to tune rules
+
+Edit `.zap/rules.tsv`. One line per rule, **tab separated** (a line with no
+tab breaks the action's own parsing of the file; lines starting with `#` are
+comments):
+
+```
+<rule id>	<LEVEL>	<reason and issue link>
+<rule id>	OUTOFSCOPE	<regex on the alert URL>
+```
+
+| Level | Effect |
+|---|---|
+| `IGNORE` | Active rule is not run; its alerts are dropped from the gate |
+| `INFO` | Kept in the report, never gates |
+| `WARN` | Default: gate by risk (High fails, Medium warns) |
+| `FAIL` | Any alert from this rule fails the job, whatever its risk |
+| `OUTOFSCOPE` | Alerts from this rule (or `*` for all rules) on matching URLs are dropped from the gate |
+
+Rules:
+
+- Only ignore a rule after triage, with a reason and an issue link on the
+  line. Prefer `OUTOFSCOPE` for one URL over `IGNORE` for the whole rule.
+- Do not hide failures with `continue-on-error`; only the artifact upload
+  uses it.
+- After changing the rules, run the workflow manually and check the summary.
+
+## Maintenance
+
+- **Bump ZAP:** update `docker_name` to the new digest of
+  `ghcr.io/zaproxy/zaproxy:stable` and the version in its comment.
+  Dependabot does not update this digest.
+- **Bump the action:** pin the new release tag's commit SHA with a `# vX.Y.Z`
+  comment (`qa-engine/action_pins.py` checks this).
+- At run time ZAP updates its add-ons from zaproxy.org (the default for
+  `zap-api-scan.py`), so rule sets can change between runs even with the
+  image pinned.
+
+## Limits
+
+- One user role (passenger). Role-by-route access control is covered by the
+  authorization tests, not by ZAP.
+- The local API runs with development settings, so production-only
+  middleware (the public demo's read-only mode, Vercel headers) is not tested.
+  A baseline (passive) scan of a Preview deployment is a separate follow-up.
+- A clean ZAP run means "no issue found by these rules", not "secure".
