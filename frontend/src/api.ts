@@ -1,36 +1,43 @@
+// Hand-written shapes from types.ts are used only where the backend's OpenAPI
+// contract does not type the body yet (ApiResponseOr falls back to them), or
+// where views still hold them; those are listed in ContractChecks at the end of
+// this file. Everything else comes from the generated contract
+// (apiContract.ts), so a backend rename breaks `npm run build`.
 import type {
+  AIProviderInfo,
   Airport,
-  AncillarySelection,
+  BankAccount as BankAccountInput,
   Booking,
-  Flight,
-  HealthStatus,
-  PaymentMethod,
-  PaymentResponse,
-  ThreeDSStatus,
-  HealthcarePatient,
-  HealthcarePractitioner,
-  HealthcareObservation,
-  HealthcareAppointment,
-  PediatricDosageRequest,
-  PediatricDosageResponse,
-  BankAccount,
-  LedgerTransaction,
-  KYCVerificationRequest,
-  KYCVerificationResponse,
-  FraudEvaluationRequest,
-  FraudEvaluationResponse,
-  ISO20022CreditTransfer,
-  EcommerceProduct,
+  CallDetailRecord,
   CartItem,
   CartValidationResult,
   EcommerceOrder,
-  RefundDisbursement,
-  TelecomPlan,
-  TelecomSubscriber,
-  CallDetailRecord,
-  RateCDRResponse,
+  Flight,
+  FraudEvaluationResponse,
+  HealthStatus,
+  HealthcareAppointment,
+  HealthcareObservation,
+  HealthcarePatient,
+  HealthcarePractitioner,
+  ISO20022CreditTransfer,
+  LedgerTransaction,
   QaValueMetrics,
+  QualityGateResponse,
+  RAGQueryResponse,
+  RCAResponse,
+  RefundDisbursement,
+  TelecomSubscriber,
 } from "./types";
+import type {
+  ApiRequestBody,
+  ApiRequestBodyOr,
+  ApiResponse,
+  ApiResponseOr,
+  ApiSchema,
+  AssertContract,
+  ContractMismatch,
+  WithDefaults,
+} from "./apiContract";
 
 // Exact message returned by backend/app/core/production_safety.py when the public
 // demo blocks a state-changing request.
@@ -74,7 +81,10 @@ export const API_BASE = resolveApiBase();
 
 let accessToken: string | null = null;
 
-export type DemoUser = { id: number; email: string; name: string; role: string };
+/** The signed-in user, as /auth/login and /auth/demo-session return it. */
+export type DemoUser = ApiSchema<"User">;
+
+type TokenResponse = ApiResponse<"/auth/demo-session", "post">;
 
 export async function login(email: string, password: string): Promise<DemoUser> {
   const response = await fetch(`${API_BASE}/auth/login`, {
@@ -91,7 +101,7 @@ export async function login(email: string, password: string): Promise<DemoUser> 
   return data.user as DemoUser;
 }
 
-export async function getDemoSession(): Promise<{ access_token: string; user: DemoUser }> {
+export async function getDemoSession(): Promise<TokenResponse> {
   const response = await fetch(`${API_BASE}/auth/demo-session`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -341,13 +351,15 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 }
 
-export async function fetchHealth(): Promise<HealthStatus> {
+// /health has no response_model yet: hand-written fallback.
+export async function fetchHealth(): Promise<ApiResponseOr<"/health", "get", HealthStatus>> {
   const res = await fetch(`${API_BASE}/health`);
   if (!res.ok) throw new Error("Health check failed");
   return res.json();
 }
 
-export async function fetchAirports(): Promise<Airport[]> {
+// /airports has no response_model yet: hand-written fallback.
+export async function fetchAirports(): Promise<ApiResponseOr<"/airports", "get", Airport[]>> {
   const res = await fetch(`${API_BASE}/airports`);
   if (!res.ok) throw new Error("Failed to load airports");
   return res.json();
@@ -357,7 +369,8 @@ export async function searchFlights(
   origin: string,
   destination: string,
   travelDate?: string
-): Promise<Flight[]> {
+  // /search/flights has no response_model yet: hand-written fallback.
+): Promise<ApiResponseOr<"/search/flights", "get", Flight[]>> {
   let url = `${API_BASE}/search/flights?origin=${encodeURIComponent(
     origin
   )}&destination=${encodeURIComponent(destination)}`;
@@ -372,14 +385,10 @@ export async function searchFlights(
   return response.json();
 }
 
-export async function createBooking(payload: {
-  flight_id: number;
-  passenger_name: string;
-  passenger_email: string;
-  seats: number;
-  payment_method?: string;
-  ancillaries?: AncillarySelection;
-}): Promise<Booking> {
+export async function createBooking(
+  payload: WithDefaults<ApiRequestBody<"/bookings", "post">, "payment_method">
+  // Booking (types.ts) is checked against BookingResponse in ContractChecks.
+): Promise<Booking> {
   const res = await fetchWithAuthRetry(`${API_BASE}/bookings`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -392,7 +401,8 @@ export async function createBooking(payload: {
   return res.json();
 }
 
-export async function getBookingById(bookingId: number): Promise<Booking> {
+// GET /bookings/{booking_id} has no response_model yet: hand-written fallback.
+export async function getBookingById(bookingId: number): Promise<ApiResponseOr<"/bookings/{booking_id}", "get", Booking>> {
   const res = await fetchWithAuthRetry(`${API_BASE}/bookings/${bookingId}`);
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -401,7 +411,10 @@ export async function getBookingById(bookingId: number): Promise<Booking> {
   return res.json();
 }
 
-export async function getBookingByReference(reference: string): Promise<Booking> {
+export async function getBookingByReference(
+  reference: string
+  // Booking (types.ts) is checked against BookingResponse in ContractChecks.
+): Promise<Booking> {
   const res = await fetchWithAuthRetry(
     `${API_BASE}/bookings/reference/${encodeURIComponent(reference)}`
   );
@@ -412,15 +425,9 @@ export async function getBookingByReference(reference: string): Promise<Booking>
   return res.json();
 }
 
-export async function cancelBooking(bookingId: number): Promise<{
-  booking_id: number;
-  reference: string;
-  previous_status: string;
-  current_status: string;
-  seats_released: number;
-  refund_status: string;
-  refund_amount: number;
-}> {
+export async function cancelBooking(
+  bookingId: number
+): Promise<ApiResponse<"/bookings/{booking_id}/cancel", "post">> {
   const res = await fetchWithAuthRetry(`${API_BASE}/bookings/${bookingId}/cancel`, {
     method: "POST",
   });
@@ -431,11 +438,9 @@ export async function cancelBooking(bookingId: number): Promise<{
   return res.json();
 }
 
-export async function processPayment(payload: {
-  booking_id: number;
-  method: PaymentMethod;
-  three_ds_result?: ThreeDSStatus;
-}): Promise<PaymentResponse> {
+export async function processPayment(
+  payload: WithDefaults<ApiRequestBody<"/payments", "post">, "three_ds_result">
+): Promise<ApiResponse<"/payments", "post">> {
   const res = await fetchWithAuthRetry(`${API_BASE}/payments`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -448,7 +453,7 @@ export async function processPayment(payload: {
   return res.json();
 }
 
-export async function getPayment(bookingId: number): Promise<PaymentResponse> {
+export async function getPayment(bookingId: number): Promise<ApiResponse<"/payments/{booking_id}", "get">> {
   const res = await fetchWithAuthRetry(`${API_BASE}/payments/${bookingId}`);
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -457,7 +462,7 @@ export async function getPayment(bookingId: number): Promise<PaymentResponse> {
   return res.json();
 }
 
-export async function fetchDefects(): Promise<import("./types").DefectSummary[]> {
+export async function fetchDefects(): Promise<ApiResponse<"/defects", "get">> {
   const res = await fetch(`${API_BASE}/defects`);
   if (!res.ok) throw new Error("Failed to load defect catalog");
   return res.json();
@@ -494,7 +499,8 @@ export async function fetchQaValueMetrics(options: ReadOptions = {}): Promise<Qa
   return data as QaValueMetrics;
 }
 
-export async function fetchAIProviders(): Promise<import("./types").AIProviderInfo> {
+// /ai/providers has no response_model yet: hand-written fallback.
+export async function fetchAIProviders(): Promise<ApiResponseOr<"/ai/providers", "get", AIProviderInfo>> {
   const res = await fetch(`${API_BASE}/ai/providers`);
   if (!res.ok) throw new Error("Failed to fetch AI provider status");
   return res.json();
@@ -503,11 +509,18 @@ export async function fetchAIProviders(): Promise<import("./types").AIProviderIn
 export async function queryRAG(
   query: string,
   documents?: string[]
-): Promise<import("./types").RAGQueryResponse> {
+  // /ai/rag/query has no response_model yet: hand-written fallback.
+): Promise<ApiResponseOr<"/ai/rag/query", "post", RAGQueryResponse>> {
+  // `documents` is not part of RAGQueryRequest (the backend ignores it); it is
+  // kept outside the checked object so today's request body is unchanged.
+  const body = { question: query, query } satisfies WithDefaults<
+    ApiRequestBody<"/ai/rag/query", "post">,
+    "k" | "min_score"
+  >;
   const res = await fetch(`${API_BASE}/ai/rag/query`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question: query, query, documents }),
+    body: JSON.stringify({ ...body, documents }),
   });
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -519,11 +532,13 @@ export async function queryRAG(
 export async function runRCA(
   logs: string,
   component: string = "payments"
-): Promise<import("./types").RCAResponse> {
+  // /ai/rca has no response_model yet: hand-written fallback.
+): Promise<ApiResponseOr<"/ai/rca", "post", RCAResponse>> {
+  const body = { error_message: logs, logs, component } satisfies ApiRequestBody<"/ai/rca", "post">;
   const res = await fetch(`${API_BASE}/ai/rca`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ error_message: logs, logs, component }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -533,8 +548,9 @@ export async function runRCA(
 }
 
 export async function evaluateQualityGate(
-  payload: Record<string, unknown>
-): Promise<import("./types").QualityGateResponse> {
+  payload: Partial<ApiRequestBody<"/quality-gate/evaluate", "post">>
+  // QualityGateResponse (types.ts) is checked against the contract in ContractChecks.
+): Promise<QualityGateResponse> {
   const res = await fetch(`${API_BASE}/quality-gate/evaluate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -549,7 +565,8 @@ export async function evaluateQualityGate(
 
 export async function fetchQualityGateRuns(
   limit: number = 10
-): Promise<import("./types").QualityGateResponse[]> {
+  // QualityGateResponse (types.ts) is checked against the contract in ContractChecks.
+): Promise<QualityGateResponse[]> {
   const res = await fetch(`${API_BASE}/quality-gate/runs?limit=${limit}`);
   if (!res.ok) {
     return [];
@@ -557,11 +574,8 @@ export async function fetchQualityGateRuns(
   return res.json();
 }
 
-export async function auditSecurityPayload(payload: {
-  endpoint: string;
-  payload: Record<string, unknown>;
-  role?: string;
-}): Promise<{
+// /ai/security/audit has no response_model yet: hand-written fallback.
+export type SecurityAuditResponse = {
   run_id: string;
   status: string;
   report: {
@@ -578,7 +592,11 @@ export async function auditSecurityPayload(payload: {
     pci_dss_compliant: boolean;
     sanitization_status: string;
   };
-}> {
+};
+
+export async function auditSecurityPayload(
+  payload: WithDefaults<ApiRequestBody<"/ai/security/audit", "post">, "method" | "role">
+): Promise<ApiResponseOr<"/ai/security/audit", "post", SecurityAuditResponse>> {
   const res = await fetch(`${API_BASE}/ai/security/audit`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -591,7 +609,8 @@ export async function auditSecurityPayload(payload: {
   return res.json();
 }
 
-export async function fetchQALayers(): Promise<{
+// /qa/layers has no response_model yet: hand-written fallback.
+export type QALayersResponse = {
   total_layers: number;
   total_tests: number;
   layers: Array<{
@@ -602,16 +621,16 @@ export async function fetchQALayers(): Promise<{
     description: string;
     layer_type: string;
   }>;
-}> {
+};
+
+export async function fetchQALayers(): Promise<ApiResponseOr<"/qa/layers", "get", QALayersResponse>> {
   const res = await fetch(`${API_BASE}/qa/layers`);
   if (!res.ok) throw new Error("Failed to load QA layers");
   return res.json();
 }
 
-export async function calculateRegressionImpact(payload: {
-  changed_files?: string[];
-  preset?: string;
-}): Promise<{
+// /qa/regression/impact has no response_model yet: hand-written fallback.
+export type RegressionImpactResponse = {
   changed_files: string[];
   selected_test_files: string[];
   selected_tags: string[];
@@ -619,7 +638,11 @@ export async function calculateRegressionImpact(payload: {
   playwright_command: string | null;
   reasoning: string[];
   test_count: number;
-}> {
+};
+
+export async function calculateRegressionImpact(
+  payload: ApiRequestBody<"/qa/regression/impact", "post">
+): Promise<ApiResponseOr<"/qa/regression/impact", "post", RegressionImpactResponse>> {
   const res = await fetch(`${API_BASE}/qa/regression/impact`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -632,33 +655,23 @@ export async function calculateRegressionImpact(payload: {
   return res.json();
 }
 
-export async function executeTestRunner(payload: {
-  layer?: string;
-  tag?: string;
-  files?: string[];
-  policy_name?: string;
-  evaluate_quality_gate?: boolean;
-}): Promise<{
-  total_tests: number;
-  passed_tests: number;
-  failed_tests: number;
-  duration_ms: number;
-  results: Array<{
-    id: string;
-    name: string;
-    layer: string;
-    status: string;
-    duration_ms: number;
-  }>;
-  quality_gate?: {
-    run_id: string;
-    status: string;
-    passed: boolean;
-    policy_name: string;
-    pass_rate: number;
-    violations: string[];
-  };
-}> {
+/** quality_gate is a free-form object in the contract; this is the shape the UI reads. */
+export type TestRunnerQualityGate = {
+  run_id: string;
+  status: string;
+  passed: boolean;
+  policy_name: string;
+  pass_rate: number;
+  violations: string[];
+};
+
+export type TestRunnerResponse = Omit<ApiResponse<"/qa/test-runner/execute", "post">, "quality_gate"> & {
+  quality_gate?: TestRunnerQualityGate;
+};
+
+export async function executeTestRunner(
+  payload: WithDefaults<ApiRequestBody<"/qa/test-runner/execute", "post">, "evaluate_quality_gate" | "policy_name">
+): Promise<TestRunnerResponse> {
   const res = await fetch(`${API_BASE}/qa/test-runner/execute`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -671,7 +684,8 @@ export async function executeTestRunner(payload: {
   return res.json();
 }
 
-export async function generateReleaseReport(payload: Record<string, unknown>): Promise<{
+// /qa/reporting/release-report has no response_model yet: hand-written fallback.
+export type ReleaseReportResponse = {
   run_id: string;
   status: string;
   report_markdown: string;
@@ -680,7 +694,11 @@ export async function generateReleaseReport(payload: Record<string, unknown>): P
     event_type: string;
     description: string;
   }>;
-}> {
+};
+
+export async function generateReleaseReport(
+  payload: Partial<ApiRequestBody<"/qa/reporting/release-report", "post">>
+): Promise<ApiResponseOr<"/qa/reporting/release-report", "post", ReleaseReportResponse>> {
   const res = await fetch(`${API_BASE}/qa/reporting/release-report`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -693,12 +711,8 @@ export async function generateReleaseReport(payload: Record<string, unknown>): P
   return res.json();
 }
 
-export async function selfHealSelector(payload: {
-  broken_selector: string;
-  dom_snippet: string;
-  failure_message?: string;
-  target_action?: string;
-}): Promise<{
+// /qa/self-heal/selector has no response_model yet: hand-written fallback.
+export type SelfHealSelectorResponse = {
   run_id: string;
   status: string;
   recommendation: {
@@ -713,7 +727,11 @@ export async function selfHealSelector(payload: {
     code_replacement: string;
     alternatives: string[];
   };
-}> {
+};
+
+export async function selfHealSelector(
+  payload: WithDefaults<ApiRequestBody<"/qa/self-heal/selector", "post">, "failure_message" | "target_action">
+): Promise<ApiResponseOr<"/qa/self-heal/selector", "post", SelfHealSelectorResponse>> {
   const res = await fetch(`${API_BASE}/qa/self-heal/selector`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -726,11 +744,8 @@ export async function selfHealSelector(payload: {
   return res.json();
 }
 
-export async function runStressTest(payload: {
-  endpoint?: string;
-  total_requests?: number;
-  concurrency?: number;
-}): Promise<{
+// /qa/performance/stress-test has no response_model yet: hand-written fallback.
+export type StressTestResponse = {
   total_requests: number;
   successful_requests: number;
   failed_requests: number;
@@ -745,7 +760,11 @@ export async function runStressTest(payload: {
   avg_latency_ms: number;
   status_codes: Record<string, number>;
   error_summary: Record<string, number>;
-}> {
+};
+
+export async function runStressTest(
+  payload: Partial<ApiRequestBody<"/qa/performance/stress-test", "post">>
+): Promise<ApiResponseOr<"/qa/performance/stress-test", "post", StressTestResponse>> {
   const res = await fetch(`${API_BASE}/qa/performance/stress-test`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -758,7 +777,8 @@ export async function runStressTest(payload: {
   return res.json();
 }
 
-export async function fetchAIProvidersStatus(): Promise<{
+// /qa/ai/providers/status has no response_model yet: hand-written fallback.
+export type AIProvidersStatusResponse = {
   active_provider: string;
   provider_abstraction_compliant: boolean;
   current_mode: string;
@@ -769,7 +789,11 @@ export async function fetchAIProvidersStatus(): Promise<{
       role: string;
     }
   >;
-}> {
+};
+
+export async function fetchAIProvidersStatus(): Promise<
+  ApiResponseOr<"/qa/ai/providers/status", "get", AIProvidersStatusResponse>
+> {
   const res = await fetch(`${API_BASE}/qa/ai/providers/status`);
   if (!res.ok) throw new Error("Failed to load AI providers status");
   return res.json();
@@ -848,7 +872,8 @@ export async function fetchQACatalog(params?: {
   search?: string;
   page?: number;
   limit?: number;
-}): Promise<CatalogResponse> {
+  // The /qa/* explorer routes have no response_model yet: hand-written fallbacks.
+}): Promise<ApiResponseOr<"/qa/catalog", "get", CatalogResponse>> {
   const query = new URLSearchParams();
   if (params?.domain) query.set("domain", params.domain);
   if (params?.layer) query.set("layer", params.layer);
@@ -862,7 +887,7 @@ export async function fetchQACatalog(params?: {
   return res.json();
 }
 
-export async function fetchQACatalogSummary(): Promise<CatalogSummary> {
+export async function fetchQACatalogSummary(): Promise<ApiResponseOr<"/qa/catalog/summary", "get", CatalogSummary>> {
   const res = await fetch(`${API_BASE}/qa/catalog/summary`);
   if (!res.ok) throw new Error("Failed to fetch capability catalog summary");
   return res.json();
@@ -873,7 +898,7 @@ export async function fetchQAEvidenceLatest(params?: {
   domain?: string;
   status?: string;
   layer?: string;
-}): Promise<EvidenceLatestResponse> {
+}): Promise<ApiResponseOr<"/qa/evidence/latest", "get", EvidenceLatestResponse>> {
   const query = new URLSearchParams();
   if (params?.limit) query.set("limit", String(params.limit));
   if (params?.domain) query.set("domain", params.domain);
@@ -907,12 +932,9 @@ export interface OrchestratorReport {
   phases: OrchestratorPhase[];
 }
 
-export async function triggerOrchestratorRun(payload: {
-  policy_name?: string;
-  filter_domain?: string;
-  target_defect?: string;
-  include_ui?: boolean;
-}): Promise<OrchestratorReport> {
+export async function triggerOrchestratorRun(
+  payload: Partial<ApiRequestBody<"/qa/orchestrator/run", "post">>
+): Promise<ApiResponseOr<"/qa/orchestrator/run", "post", OrchestratorReport>> {
   const res = await fetch(`${API_BASE}/qa/orchestrator/run`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -939,8 +961,18 @@ function defectHeaders(simulateDefect?: string, userRole?: string): Record<strin
   return headers;
 }
 
-export function fetchHealthcarePatients(options: ReadOptions = {}): Promise<HealthcarePatient[]> {
-  return request<HealthcarePatient[]>("/healthcare/patients", {
+// Healthcare patients, practitioners, observations and appointments have no
+// response_model yet: hand-written fallbacks until the backend types them.
+type HealthcarePatients = ApiResponseOr<"/healthcare/patients", "get", HealthcarePatient[]>;
+type CreatedHealthcarePatient = ApiResponseOr<"/healthcare/patients", "post", HealthcarePatient>;
+type HealthcarePractitioners = ApiResponseOr<"/healthcare/practitioners", "get", HealthcarePractitioner[]>;
+type HealthcareObservations = ApiResponseOr<"/healthcare/observations", "get", HealthcareObservation[]>;
+type RecordedHealthcareObservation = ApiResponseOr<"/healthcare/observations", "post", HealthcareObservation>;
+type HealthcareAppointments = ApiResponseOr<"/healthcare/appointments", "get", HealthcareAppointment[]>;
+type ScheduledHealthcareAppointment = ApiResponseOr<"/healthcare/appointments", "post", HealthcareAppointment>;
+
+export function fetchHealthcarePatients(options: ReadOptions = {}): Promise<HealthcarePatients> {
+  return request<HealthcarePatients>("/healthcare/patients", {
     auth: "required",
     signal: options.signal,
     errorMessage: "Failed to fetch healthcare patients",
@@ -948,10 +980,10 @@ export function fetchHealthcarePatients(options: ReadOptions = {}): Promise<Heal
 }
 
 export function createHealthcarePatient(
-  patientData: Record<string, unknown>,
+  patientData: ApiRequestBodyOr<"/healthcare/patients", "post", Record<string, unknown>>,
   simulateDefect?: string
-): Promise<HealthcarePatient> {
-  return request<HealthcarePatient>("/healthcare/patients", {
+): Promise<CreatedHealthcarePatient> {
+  return request<CreatedHealthcarePatient>("/healthcare/patients", {
     method: "POST",
     auth: "required",
     headers: defectHeaders(simulateDefect),
@@ -960,17 +992,17 @@ export function createHealthcarePatient(
   });
 }
 
-export function fetchHealthcarePractitioners(options: ReadOptions = {}): Promise<HealthcarePractitioner[]> {
-  return request<HealthcarePractitioner[]>("/healthcare/practitioners", {
+export function fetchHealthcarePractitioners(options: ReadOptions = {}): Promise<HealthcarePractitioners> {
+  return request<HealthcarePractitioners>("/healthcare/practitioners", {
     signal: options.signal,
     errorMessage: "Failed to fetch practitioners",
   });
 }
 
 export function recordHealthcareObservation(
-  observationData: Record<string, unknown>
-): Promise<HealthcareObservation> {
-  return request<HealthcareObservation>("/healthcare/observations", {
+  observationData: ApiRequestBodyOr<"/healthcare/observations", "post", Record<string, unknown>>
+): Promise<RecordedHealthcareObservation> {
+  return request<RecordedHealthcareObservation>("/healthcare/observations", {
     method: "POST",
     auth: "required",
     json: observationData,
@@ -981,9 +1013,9 @@ export function recordHealthcareObservation(
 export function fetchHealthcareObservations(
   patientId?: string,
   options: ReadOptions = {}
-): Promise<HealthcareObservation[]> {
+): Promise<HealthcareObservations> {
   const query = patientId ? `?patient_id=${encodeURIComponent(patientId)}` : "";
-  return request<HealthcareObservation[]>(`/healthcare/observations${query}`, {
+  return request<HealthcareObservations>(`/healthcare/observations${query}`, {
     auth: "required",
     signal: options.signal,
     errorMessage: "Failed to fetch observations",
@@ -991,10 +1023,10 @@ export function fetchHealthcareObservations(
 }
 
 export function scheduleHealthcareAppointment(
-  appointmentData: Record<string, unknown>,
+  appointmentData: ApiRequestBodyOr<"/healthcare/appointments", "post", Record<string, unknown>>,
   simulateDefect?: string
-): Promise<HealthcareAppointment> {
-  return request<HealthcareAppointment>("/healthcare/appointments", {
+): Promise<ScheduledHealthcareAppointment> {
+  return request<ScheduledHealthcareAppointment>("/healthcare/appointments", {
     method: "POST",
     auth: "required",
     headers: defectHeaders(simulateDefect),
@@ -1003,8 +1035,8 @@ export function scheduleHealthcareAppointment(
   });
 }
 
-export function fetchHealthcareAppointments(options: ReadOptions = {}): Promise<HealthcareAppointment[]> {
-  return request<HealthcareAppointment[]>("/healthcare/appointments", {
+export function fetchHealthcareAppointments(options: ReadOptions = {}): Promise<HealthcareAppointments> {
+  return request<HealthcareAppointments>("/healthcare/appointments", {
     auth: "required",
     signal: options.signal,
     errorMessage: "Failed to fetch appointments",
@@ -1012,10 +1044,10 @@ export function fetchHealthcareAppointments(options: ReadOptions = {}): Promise<
 }
 
 export function calculatePediatricDosage(
-  payload: PediatricDosageRequest,
+  payload: ApiRequestBody<"/healthcare/dosage/calculate", "post">,
   simulateDefect?: string
-): Promise<PediatricDosageResponse> {
-  return request<PediatricDosageResponse>("/healthcare/dosage/calculate", {
+): Promise<ApiResponse<"/healthcare/dosage/calculate", "post">> {
+  return request<ApiResponse<"/healthcare/dosage/calculate", "post">>("/healthcare/dosage/calculate", {
     method: "POST",
     headers: defectHeaders(simulateDefect),
     json: payload,
@@ -1027,6 +1059,8 @@ export function calculatePediatricDosage(
 // Phase 1B: FinTech & Digital Banking REST APIs
 // ============================================================================
 
+type BankAccount = ApiSchema<"BankAccount">;
+
 export function fetchFintechAccounts(options: ReadOptions = {}): Promise<BankAccount[]> {
   return request<BankAccount[]>("/fintech/accounts", {
     auth: "required",
@@ -1035,7 +1069,11 @@ export function fetchFintechAccounts(options: ReadOptions = {}): Promise<BankAcc
   });
 }
 
-export function createFintechAccount(account: BankAccount): Promise<BankAccount> {
+export function createFintechAccount(
+  // The form builds BankAccount from types.ts (plain strings for the enums);
+  // it is checked against the contract in ContractChecks.
+  account: BankAccountInput
+): Promise<BankAccount> {
   return request<BankAccount>("/fintech/accounts", {
     method: "POST",
     auth: "required",
@@ -1044,8 +1082,12 @@ export function createFintechAccount(account: BankAccount): Promise<BankAccount>
   });
 }
 
-export function fetchFintechTransactions(accountId: string, options: ReadOptions = {}): Promise<LedgerTransaction[]> {
-  return request<LedgerTransaction[]>(`/fintech/transactions/${encodeURIComponent(accountId)}`, {
+// Ledger transactions and transfers have no response_model yet: hand-written fallbacks.
+type LedgerTransactions = ApiResponseOr<"/fintech/transactions/{account_id}", "get", LedgerTransaction[]>;
+type TransferResult = ApiResponseOr<"/fintech/transfers", "post", LedgerTransaction>;
+
+export function fetchFintechTransactions(accountId: string, options: ReadOptions = {}): Promise<LedgerTransactions> {
+  return request<LedgerTransactions>(`/fintech/transactions/${encodeURIComponent(accountId)}`, {
     auth: "required",
     signal: options.signal,
     errorMessage: "Failed to fetch account transactions",
@@ -1053,14 +1095,14 @@ export function fetchFintechTransactions(accountId: string, options: ReadOptions
 }
 
 export function executeFintechTransfer(
-  payload: {
+  payload: ApiRequestBody<"/fintech/transfers", "post"> & {
     source_account_id: string;
     destination_account_id: string;
     amount: number;
   },
   simulateDefect?: string
-): Promise<LedgerTransaction> {
-  return request<LedgerTransaction>("/fintech/transfers", {
+): Promise<TransferResult> {
+  return request<TransferResult>("/fintech/transfers", {
     method: "POST",
     auth: "required",
     headers: defectHeaders(simulateDefect),
@@ -1070,9 +1112,11 @@ export function executeFintechTransfer(
 }
 
 export function submitFintechSwiftTransfer(
+  // Checked against ISO20022CreditTransfer in ContractChecks.
   payload: ISO20022CreditTransfer
-): Promise<Record<string, unknown>> {
-  return request<Record<string, unknown>>("/fintech/transfers/swift", {
+  // /fintech/transfers/swift answers a free-form object.
+): Promise<ApiResponseOr<"/fintech/transfers/swift", "post", Record<string, unknown>>> {
+  return request("/fintech/transfers/swift", {
     method: "POST",
     auth: "required",
     json: payload,
@@ -1092,9 +1136,9 @@ function kycErrorMessage(detail: unknown): string | undefined {
 }
 
 export function verifyFintechKYC(
-  payload: KYCVerificationRequest
-): Promise<KYCVerificationResponse> {
-  return request<KYCVerificationResponse>("/fintech/kyc/verify", {
+  payload: WithDefaults<ApiRequestBody<"/fintech/kyc/verify", "post">, "country_code" | "pep_check_required">
+): Promise<ApiResponse<"/fintech/kyc/verify", "post">> {
+  return request<ApiResponse<"/fintech/kyc/verify", "post">>("/fintech/kyc/verify", {
     method: "POST",
     json: payload,
     formatDetail: kycErrorMessage,
@@ -1103,8 +1147,9 @@ export function verifyFintechKYC(
 }
 
 export function evaluateFintechFraud(
-  payload: FraudEvaluationRequest,
+  payload: WithDefaults<ApiRequestBody<"/fintech/fraud/evaluate", "post">, "currency" | "device_fingerprint">,
   simulateDefect?: string
+  // FraudEvaluationResponse (types.ts) is checked against the contract in ContractChecks.
 ): Promise<FraudEvaluationResponse> {
   return request<FraudEvaluationResponse>("/fintech/fraud/evaluate", {
     method: "POST",
@@ -1122,10 +1167,10 @@ export function fetchEcommerceProducts(
   category?: string,
   inStockOnly = false,
   options: ReadOptions = {}
-): Promise<EcommerceProduct[]> {
+): Promise<ApiResponse<"/ecommerce/products", "get">> {
   let path = `/ecommerce/products?in_stock_only=${inStockOnly}`;
   if (category) path += `&category=${encodeURIComponent(category)}`;
-  return request<EcommerceProduct[]>(path, {
+  return request<ApiResponse<"/ecommerce/products", "get">>(path, {
     signal: options.signal,
     errorMessage: "Failed to fetch products",
   });
@@ -1138,8 +1183,9 @@ export function validateEcommerceCart(
     promo_code?: string;
   },
   simulateDefect?: string
-): Promise<CartValidationResult> {
-  return request<CartValidationResult>("/ecommerce/cart/validate", {
+  // /ecommerce/cart/validate takes and answers free-form objects: hand-written types.
+): Promise<ApiResponseOr<"/ecommerce/cart/validate", "post", CartValidationResult>> {
+  return request("/ecommerce/cart/validate", {
     method: "POST",
     headers: defectHeaders(simulateDefect),
     json: payload,
@@ -1158,26 +1204,32 @@ function checkoutErrorMessage(detail: unknown): string | undefined {
   return typeof detail === "string" ? detail : undefined;
 }
 
-export function processEcommerceCheckout(
-  payload: {
-    cart_id?: string;
-    customer_id: string;
-    customer_email: string;
-    items: CartItem[];
-    shipping_tier: string;
-    shipping_address: Record<string, string>;
-    payment_method?: string;
-    promo_code?: string;
-    client_asserted_total?: number;
-  },
-  simulateDefect?: string
-): Promise<{
+/** Checked against CheckoutRequest in ContractChecks. */
+export type CheckoutPayload = {
+  cart_id?: string;
+  customer_id: string;
+  customer_email: string;
+  items: CartItem[];
+  shipping_tier: string;
+  shipping_address: Record<string, string>;
+  payment_method?: string;
+  promo_code?: string;
+  client_asserted_total?: number;
+};
+
+export type CheckoutResponse = {
   order_id: string;
   status: string;
   total_amount: number;
   payment_authorized: boolean;
   defect_injected?: string;
-}> {
+};
+
+export function processEcommerceCheckout(
+  payload: CheckoutPayload,
+  simulateDefect?: string
+  // /ecommerce/checkout answers a free-form object: hand-written fallback.
+): Promise<ApiResponseOr<"/ecommerce/checkout", "post", CheckoutResponse>> {
   return request("/ecommerce/checkout", {
     method: "POST",
     auth: "required",
@@ -1188,8 +1240,13 @@ export function processEcommerceCheckout(
   });
 }
 
-export function fetchEcommerceOrders(options: ReadOptions = {}): Promise<EcommerceOrder[]> {
-  return request<EcommerceOrder[]>("/ecommerce/orders", {
+// Orders, order status and refunds answer free-form objects: hand-written fallbacks.
+type EcommerceOrders = ApiResponseOr<"/ecommerce/orders", "get", EcommerceOrder[]>;
+type OrderStatusChange = { order_id: string; previous_status: string; new_status: string; state_desync_injected?: boolean };
+type RefundResult = ApiResponseOr<"/ecommerce/refunds", "post", RefundDisbursement>;
+
+export function fetchEcommerceOrders(options: ReadOptions = {}): Promise<EcommerceOrders> {
+  return request<EcommerceOrders>("/ecommerce/orders", {
     auth: "required",
     signal: options.signal,
     errorMessage: "Failed to fetch orders",
@@ -1200,28 +1257,22 @@ export function updateEcommerceOrderStatus(
   orderId: string,
   status: string,
   simulateDefect?: string
-): Promise<{ order_id: string; previous_status: string; new_status: string; state_desync_injected?: boolean }> {
+): Promise<ApiResponseOr<"/ecommerce/orders/{order_id}/status", "put", OrderStatusChange>> {
+  const body: ApiRequestBody<"/ecommerce/orders/{order_id}/status", "put"> = { status };
   return request(`/ecommerce/orders/${encodeURIComponent(orderId)}/status`, {
     method: "PUT",
     auth: "required",
     headers: defectHeaders(simulateDefect),
-    json: { status },
+    json: body,
     errorMessage: "Failed to update order status",
   });
 }
 
 export function processEcommerceRefund(
-  payload: {
-    return_id: string;
-    order_id: string;
-    sku?: string;
-    quantity?: number;
-    reason?: string;
-    amount: number;
-  },
+  payload: WithDefaults<ApiRequestBody<"/ecommerce/refunds", "post">, "quantity" | "reason" | "sku">,
   simulateDefect?: string
-): Promise<RefundDisbursement> {
-  return request<RefundDisbursement>("/ecommerce/refunds", {
+): Promise<RefundResult> {
+  return request<RefundResult>("/ecommerce/refunds", {
     method: "POST",
     auth: "required",
     headers: defectHeaders(simulateDefect),
@@ -1234,15 +1285,20 @@ export function processEcommerceRefund(
 // Phase 1B: Telecom / 5G Mobile & BSS REST APIs
 // ============================================================================
 
-export function fetchTelecomPlans(options: ReadOptions = {}): Promise<TelecomPlan[]> {
-  return request<TelecomPlan[]>("/telecom/plans", {
+export function fetchTelecomPlans(options: ReadOptions = {}): Promise<ApiResponse<"/telecom/plans", "get">> {
+  return request<ApiResponse<"/telecom/plans", "get">>("/telecom/plans", {
     signal: options.signal,
     errorMessage: "Failed to load telecom plans",
   });
 }
 
-export function createTelecomSubscriber(subscriber: TelecomSubscriber): Promise<TelecomSubscriber> {
-  return request<TelecomSubscriber>("/telecom/subscribers", {
+type Subscriber = ApiSchema<"Subscriber">;
+
+export function createTelecomSubscriber(
+  // The form builds TelecomSubscriber (types.ts); checked in ContractChecks.
+  subscriber: TelecomSubscriber
+): Promise<ApiResponse<"/telecom/subscribers", "post">> {
+  return request<Subscriber>("/telecom/subscribers", {
     method: "POST",
     auth: "required",
     json: subscriber,
@@ -1254,8 +1310,9 @@ export function fetchTelecomSubscriber(
   msisdn: string,
   simulateDefect?: string,
   options: ReadOptions = {}
-): Promise<TelecomSubscriber> {
-  return request<TelecomSubscriber>(`/telecom/subscribers/${encodeURIComponent(msisdn)}`, {
+  // GET /telecom/subscribers/{msisdn} answers a free-form object: hand-written fallback.
+): Promise<ApiResponseOr<"/telecom/subscribers/{msisdn}", "get", TelecomSubscriber>> {
+  return request(`/telecom/subscribers/${encodeURIComponent(msisdn)}`, {
     auth: "required",
     headers: defectHeaders(simulateDefect),
     signal: options.signal,
@@ -1263,7 +1320,11 @@ export function fetchTelecomSubscriber(
   });
 }
 
-export function fetchTelecomSubscriberCDRs(msisdn: string, options: ReadOptions = {}): Promise<CallDetailRecord[]> {
+export function fetchTelecomSubscriberCDRs(
+  msisdn: string,
+  options: ReadOptions = {}
+  // CallDetailRecord (types.ts) is checked against CDRHistoryItem in ContractChecks.
+): Promise<CallDetailRecord[]> {
   return request<CallDetailRecord[]>(`/telecom/subscribers/${encodeURIComponent(msisdn)}/cdrs`, {
     auth: "required",
     signal: options.signal,
@@ -1271,30 +1332,37 @@ export function fetchTelecomSubscriberCDRs(msisdn: string, options: ReadOptions 
   });
 }
 
+/** Checked against StatusTransitionRequest in ContractChecks. */
+type StatusTransitionBody = { target_status: string };
+
 export function updateTelecomSubscriberStatus(
   msisdn: string,
   targetStatus: string,
   simulateDefect?: string
-): Promise<TelecomSubscriber> {
-  return request<TelecomSubscriber>(`/telecom/subscribers/${encodeURIComponent(msisdn)}/status`, {
+): Promise<ApiResponse<"/telecom/subscribers/{msisdn}/status", "post">> {
+  const body: StatusTransitionBody = { target_status: targetStatus };
+  return request<Subscriber>(`/telecom/subscribers/${encodeURIComponent(msisdn)}/status`, {
     method: "POST",
     auth: "required",
     headers: defectHeaders(simulateDefect),
-    json: { target_status: targetStatus },
+    json: body,
     errorMessage: "Failed to transition subscriber status",
   });
 }
 
-export function executeTelecomSimSwap(
-  msisdn: string,
-  payload: { new_iccid: string; new_imsi: string },
-  simulateDefect?: string
-): Promise<{
+type SimSwapResult = {
   status: string;
   new_iccid?: string;
   old_iccid_deactivated?: boolean;
   twin_sim_active?: boolean;
-}> {
+};
+
+export function executeTelecomSimSwap(
+  msisdn: string,
+  payload: ApiRequestBody<"/telecom/subscribers/{msisdn}/sim-swap", "post">,
+  simulateDefect?: string
+  // The SIM swap answers a free-form object: hand-written fallback.
+): Promise<ApiResponseOr<"/telecom/subscribers/{msisdn}/sim-swap", "post", SimSwapResult>> {
   return request(`/telecom/subscribers/${encodeURIComponent(msisdn)}/sim-swap`, {
     method: "POST",
     auth: "required",
@@ -1305,14 +1373,16 @@ export function executeTelecomSimSwap(
 }
 
 export function rateTelecomCDR(
+  // CallDetailRecord (types.ts) is checked against the contract in ContractChecks.
   cdr: CallDetailRecord,
   simulateDefect?: string
-): Promise<RateCDRResponse> {
-  return request<RateCDRResponse>("/telecom/cdr/rate", {
+): Promise<ApiResponse<"/telecom/cdr/rate", "post">> {
+  const body = { cdr };
+  return request<ApiResponse<"/telecom/cdr/rate", "post">>("/telecom/cdr/rate", {
     method: "POST",
     auth: "required",
     headers: defectHeaders(simulateDefect),
-    json: { cdr },
+    json: body,
     errorMessage: "CDR rating failed",
   });
 }
@@ -1487,7 +1557,13 @@ function qaListQuery(params?: QAListParams): string {
 export function fetchQACapabilityDetails(
   capabilityId: string,
   options: ReadOptions = {}
-): Promise<QACapability & { execution_history?: Array<{ run_id: string; status: string; timestamp: string }> }> {
+): Promise<
+  ApiResponseOr<
+    "/qa/capabilities/{capability_id}",
+    "get",
+    QACapability & { execution_history?: Array<{ run_id: string; status: string; timestamp: string }> }
+  >
+> {
   return request(`/qa/capabilities/${encodeURIComponent(capabilityId)}`, {
     signal: options.signal,
     errorMessage: `Capability not found: ${capabilityId}`,
@@ -1495,16 +1571,23 @@ export function fetchQACapabilityDetails(
   });
 }
 
-export function fetchQATests(params?: QAListParams, options: ReadOptions = {}): Promise<QATestListResponse> {
-  return request<QATestListResponse>(`/qa/tests?${qaListQuery(params)}`, {
+// The /qa/* explorer routes have no response_model yet: hand-written fallbacks.
+type QATests = ApiResponseOr<"/qa/tests", "get", QATestListResponse>;
+type QATestDetails = ApiResponseOr<"/qa/tests/{test_id}", "get", QATestEvidence>;
+type QARuns = ApiResponseOr<"/qa/runs", "get", { total: number; runs: QARunSummary[] }>;
+type QARunDetails = ApiResponseOr<"/qa/runs/{run_id}", "get", QARunSummary>;
+type QARunTests = ApiResponseOr<"/qa/runs/{run_id}/tests", "get", QATestListResponse>;
+
+export function fetchQATests(params?: QAListParams, options: ReadOptions = {}): Promise<QATests> {
+  return request<QATests>(`/qa/tests?${qaListQuery(params)}`, {
     signal: options.signal,
     errorMessage: "Failed to fetch QA tests",
     formatDetail: withContext("Failed to fetch QA tests"),
   });
 }
 
-export function fetchQATestDetails(testId: string, options: ReadOptions = {}): Promise<QATestEvidence> {
-  return request<QATestEvidence>(`/qa/tests/${encodeURIComponent(testId)}`, {
+export function fetchQATestDetails(testId: string, options: ReadOptions = {}): Promise<QATestDetails> {
+  return request<QATestDetails>(`/qa/tests/${encodeURIComponent(testId)}`, {
     signal: options.signal,
     errorMessage: `Test evidence not found: ${testId}`,
     formatDetail: withContext(`Test evidence not found: ${testId}`),
@@ -1515,16 +1598,16 @@ export function fetchQARuns(
   page: number = 1,
   limit: number = 20,
   options: ReadOptions = {}
-): Promise<{ total: number; runs: QARunSummary[] }> {
-  return request(`/qa/runs?page=${page}&limit=${limit}`, {
+): Promise<QARuns> {
+  return request<QARuns>(`/qa/runs?page=${page}&limit=${limit}`, {
     signal: options.signal,
     errorMessage: "Failed to fetch QA runs",
     formatDetail: withContext("Failed to fetch QA runs"),
   });
 }
 
-export function fetchQARunDetails(runId: string, options: ReadOptions = {}): Promise<QARunSummary> {
-  return request<QARunSummary>(`/qa/runs/${encodeURIComponent(runId)}`, {
+export function fetchQARunDetails(runId: string, options: ReadOptions = {}): Promise<QARunDetails> {
+  return request<QARunDetails>(`/qa/runs/${encodeURIComponent(runId)}`, {
     signal: options.signal,
     errorMessage: `Run not found: ${runId}`,
     formatDetail: withContext(`Run not found: ${runId}`),
@@ -1535,10 +1618,42 @@ export function fetchQARunTests(
   runId: string,
   params?: QAListParams,
   options: ReadOptions = {}
-): Promise<QATestListResponse> {
-  return request<QATestListResponse>(`/qa/runs/${encodeURIComponent(runId)}/tests?${qaListQuery(params)}`, {
+): Promise<QARunTests> {
+  return request<QARunTests>(`/qa/runs/${encodeURIComponent(runId)}/tests?${qaListQuery(params)}`, {
     signal: options.signal,
     errorMessage: "Failed to fetch run tests",
     formatDetail: withContext("Failed to fetch run tests"),
   });
 }
+
+// ============================================================================
+// Contract checks for hand-written types kept at the api.ts boundary
+// ============================================================================
+//
+// These views still hold their state in types.ts shapes, which differ from the
+// generated contract only in harmless ways (plain strings for enums, optional
+// vs defaulted fields, undefined vs null). Each line below fails `tsc -b` if a
+// hand-written type uses a field the backend renamed or removed, or a field
+// whose type cannot match. Third argument: fields the UI knowingly has that
+// the contract lacks, with the reason.
+export type ContractChecks = [
+  AssertContract<ContractMismatch<Booking, ApiSchema<"BookingResponse">>>,
+  AssertContract<ContractMismatch<QualityGateResponse, ApiSchema<"QualityGateResponse">>>,
+  AssertContract<ContractMismatch<TestRunnerQualityGate, ApiSchema<"QualityGateResponse">>>,
+  AssertContract<ContractMismatch<BankAccountInput, ApiSchema<"BankAccount">>>,
+  AssertContract<ContractMismatch<ISO20022CreditTransfer, ApiSchema<"ISO20022CreditTransfer">>>,
+  AssertContract<ContractMismatch<FraudEvaluationResponse, ApiSchema<"FraudEvaluationResponse">>>,
+  // Known drift: the cart sends `name`, which CartItem does not define (the
+  // backend ignores it and reads product_name).
+  AssertContract<ContractMismatch<CartItem, ApiSchema<"CartItem">, "name">>,
+  AssertContract<ContractMismatch<Omit<CheckoutPayload, "items">, ApiSchema<"CheckoutRequest">>>,
+  // `_diagnostic_trace` only appears in simulated-defect answers, not in the contract.
+  AssertContract<ContractMismatch<TelecomSubscriber, ApiSchema<"Subscriber">, "_diagnostic_trace">>,
+  // Known drift: the CDR history endpoint answers CDRHistoryItem, which has no
+  // `zone` or `billed`; the telecom view reuses CallDetailRecord for it.
+  AssertContract<ContractMismatch<CallDetailRecord, ApiSchema<"CDRHistoryItem">, "zone" | "billed">>,
+  // Known drift: the rating form sends `created_at`, which the backend's
+  // CallDetailRecord does not define (it has start_time).
+  AssertContract<ContractMismatch<CallDetailRecord, ApiSchema<"CallDetailRecord">, "created_at">>,
+  AssertContract<ContractMismatch<StatusTransitionBody, ApiSchema<"StatusTransitionRequest">>>,
+];
