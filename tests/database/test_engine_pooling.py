@@ -35,13 +35,17 @@ def test_sqlite_behaviour_unchanged(env):
 
 
 @pytest.mark.parametrize("url", [LOCAL_PG, DIRECT_PG])
-def test_long_lived_postgres_gets_small_recycled_pool(url):
+def test_long_lived_postgres_gets_bounded_recycled_pool(url):
     kwargs = engine_kwargs(url, env={})
     assert "poolclass" not in kwargs
     assert kwargs["pool_pre_ping"] is True
     assert kwargs["connect_args"] == {"connect_timeout": settings.db_connect_timeout_seconds}
-    assert kwargs["pool_size"] == PG_POOL_SIZE <= 2
-    assert kwargs["max_overflow"] == PG_MAX_OVERFLOW <= 3
+    assert kwargs["pool_size"] == PG_POOL_SIZE
+    assert kwargs["max_overflow"] == PG_MAX_OVERFLOW
+    # Warm enough for the load benchmark's 6 concurrent requests without
+    # opening throwaway overflow connections, and capped per instance.
+    assert PG_POOL_SIZE >= 5
+    assert PG_POOL_SIZE + PG_MAX_OVERFLOW <= 10
     # Below Neon's default 5-minute idle suspend.
     assert 0 < kwargs["pool_recycle"] == PG_POOL_RECYCLE_SECONDS < 300
 

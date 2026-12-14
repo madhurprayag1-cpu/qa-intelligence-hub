@@ -1,6 +1,5 @@
 import os
 from collections.abc import Mapping
-from typing import Optional
 
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
@@ -9,10 +8,12 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 
-# Long-lived (non-serverless) PostgreSQL pool: small, because every app
-# instance holds its own pool against a database with a low connection cap.
-PG_POOL_SIZE = 2
-PG_MAX_OVERFLOW = 3
+# Long-lived (non-serverless) PostgreSQL pool. It keeps 5 warm connections
+# so a burst of concurrent requests does not pay connect cost on each one
+# (a pool of 2 pushed the concurrent flight-search p95 over its 200 ms
+# budget), and caps at 10 per instance, well under Neon's connection limit.
+PG_POOL_SIZE = 5
+PG_MAX_OVERFLOW = 5
 PG_POOL_TIMEOUT_SECONDS = 10
 # Neon suspends idle compute after 5 minutes by default; recycle well before
 # that so a pooled connection is never older than the server side of it.
@@ -35,7 +36,7 @@ def _is_serverless(env: Mapping[str, str]) -> bool:
     return bool((env.get("VERCEL") or "").strip())
 
 
-def engine_kwargs(database_url: str, env: Optional[Mapping[str, str]] = None) -> dict:
+def engine_kwargs(database_url: str, env: Mapping[str, str] | None = None) -> dict:
     """Keyword arguments for create_engine() for this URL and environment.
 
     SQLite keeps SQLAlchemy's defaults. PostgreSQL on Vercel functions, or
