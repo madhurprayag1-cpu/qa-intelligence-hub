@@ -1999,3 +1999,192 @@ body {
 [data-theme="light"] .btn-primary:hover:not(:disabled) {
   background: linear-gradient(135deg, #0c4a6e 0%, #075985 100%);
 }
+
+/* ==========================================================================
+   Airline booking flow and booking tracker (moved from inline styles in the
+   view components; values unchanged). Flex rows and multi-column grids stay
+   inline because the mobile rules above select them by their style attribute.
+   ========================================================================== */
+.search-grid--spaced {
+  margin-bottom: 20px;
+}
+
+.search-grid--flush {
+  margin-bottom: 0px;
+}
+
+.btn-full-width {
+  width: 100%;
+}
+
+.ancillaries-card {
+  margin-top: 16px;
+  margin-bottom: 20px;
+  padding: 16px;
+  background: var(--bg-card);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.ancillaries-card-icon {
+  font-size: 18px;
+}
+
+.ancillaries-card-title {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.ancillaries-card-note {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+.text-accent-hover {
+  color: var(--accent-hover);
+}
+
+.text-primary-strong {
+  color: var(--text-primary);
+}
+
+.booking-grand-total {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--primary-hover);
+}
+
+.amount-due {
+  text-align: right;
+}
+
+.amount-due-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.amount-due-value {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--primary-hover);
+}
+
+.payment-methods-section {
+  margin-bottom: 16px;
+}
+
+.payment-details-form {
+  margin-top: 20px;
+}
+
+.payment-actions {
+  text-align: right;
+  margin-top: 24px;
+}
+
+.btn-pay {
+  min-width: 200px;
+}
+
+.receipt-title {
+  font-size: 22px;
+  margin-bottom: 4px;
+}
+
+.receipt-subtitle {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.receipt-label.text-danger,
+.receipt-value.text-danger {
+  color: var(--danger);
+}
+
+.receipt-row--total {
+  padding-top: 8px;
+}
+
+.receipt-label.receipt-total-label {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.receipt-value.receipt-total-value {
+  font-size: 20px;
+  color: var(--primary-hover);
+}
+
+.receipt-value.text-accent-hover {
+  color: var(--accent-hover);
+}
+
+.lookup-form {
+  margin-bottom: 24px;
+}
+
+.lookup-result-stack {
+  display: grid;
+  gap: 18px;
+}
+
+.lookup-result {
+  background: var(--bg-surface);
+  padding: 20px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.lookup-reference {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.lookup-status-chip {
+  margin-left: 12px;
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: var(--radius-full);
+}
+
+.lookup-flight-id {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.receipt-rows.receipt-rows--compact {
+  margin: 0 0 16px;
+}
+
+.tracker-ancillaries-card {
+  background: var(--bg-card);
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 14px;
+}
+
+.payment-audit-card {
+  background: var(--bg-card);
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+}
+
+.payment-audit-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-hover);
+  margin-bottom: 8px;
+}
+
+.payment-audit-empty {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.lookup-cancel-actions {
+  margin-top: 16px;
+  text-align: right;
+}

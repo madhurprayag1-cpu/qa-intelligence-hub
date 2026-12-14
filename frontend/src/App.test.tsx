@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { Airport, Flight, HealthStatus } from "./types";
 import { jsonResponse, stubFetch } from "./test/fetchMock";
@@ -11,6 +11,11 @@ const AIRPORTS: Airport[] = [
 ];
 
 const HEALTHY: HealthStatus = { status: "healthy", service: "qa-intelligence-hub", version: "1.0.0" };
+
+// Domain and tab live in the URL; every test starts on the default landing page.
+beforeEach(() => {
+  window.history.replaceState(null, "", "/");
+});
 
 type Route = { match: (url: string) => boolean; respond: () => Response };
 
@@ -49,7 +54,7 @@ describe("App", () => {
     render(<App />);
 
     // Airports load after the health request, so once they render the health result has settled.
-    await within(screen.getByTestId("origin-select")).findAllByRole("option");
+    await within(await screen.findByTestId("origin-select")).findAllByRole("option");
     expect(screen.getByTestId("health-status-pill")).toHaveTextContent("Connecting...");
   });
 
@@ -58,7 +63,7 @@ describe("App", () => {
 
     render(<App />);
 
-    const origin = screen.getByTestId("origin-select");
+    const origin = await screen.findByTestId("origin-select");
     const options = await within(origin).findAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual([
       "ATH - Athens (Athens International)",
@@ -146,7 +151,7 @@ describe("App", () => {
 
     render(<App />);
     await user.click(screen.getByTestId("tab-manage"));
-    await user.type(screen.getByTestId("lookup-input"), "not-a-booking");
+    await user.type(await screen.findByTestId("lookup-input"), "not-a-booking");
     await user.click(screen.getByTestId("lookup-btn"));
 
     expect(await screen.findByTestId("error-banner")).toHaveTextContent(
@@ -166,7 +171,7 @@ describe("App", () => {
 
     render(<App />);
     await user.click(screen.getByTestId("tab-manage"));
-    await user.type(screen.getByTestId("lookup-input"), "QAH-ZZZZ");
+    await user.type(await screen.findByTestId("lookup-input"), "QAH-ZZZZ");
     await user.click(screen.getByTestId("lookup-btn"));
 
     expect(await screen.findByTestId("error-banner")).toHaveTextContent("Booking QAH-ZZZZ not found");
@@ -180,7 +185,9 @@ describe("App", () => {
     render(<App />);
     await user.click(screen.getByTestId("tab-qa-platform"));
 
-    expect(await screen.findByTestId("stat-total-capabilities")).toHaveTextContent("unavailable");
+    await waitFor(() => expect(screen.getByTestId("stat-total-capabilities")).toHaveTextContent("unavailable"));
+    await waitFor(() => expect(screen.getByTestId("stat-engineered-defects")).toHaveTextContent("unavailable"));
+    await waitFor(() => expect(screen.getByTestId("stat-ai-provider")).toHaveTextContent("unavailable"));
     expect(screen.getByTestId("stat-engineered-defects")).toHaveTextContent("unavailable");
     expect(screen.getByTestId("stat-ai-provider")).toHaveTextContent("unavailable");
     expect(screen.getByTestId("qa-subtab-tests")).toHaveTextContent("Test Explorer (unavailable)");
@@ -229,6 +236,204 @@ describe("App", () => {
     render(<App />);
 
     expect(screen.getByTestId("intro-panel")).toBeInTheDocument();
+  });
+});
+
+/** The requests only the QA Architecture & Quality Gates section needs. */
+const QA_DATA_PATHS = [
+  "/defects",
+  "/ai/providers",
+  "/quality-gate/runs",
+  "/qa/layers",
+  "/qa/catalog/summary",
+  "/qa/evidence/latest",
+];
+
+function qaDataRequests(fetchMock: ReturnType<typeof stubBackend>): string[] {
+  return fetchMock.mock.calls
+    .map(([url]) => new URL(String(url), "http://localhost").pathname)
+    .filter((path) => QA_DATA_PATHS.some((qaPath) => path.endsWith(qaPath)));
+}
+
+describe("App keeps the domain and tab in the URL", () => {
+  it("keeps the landing page at / with the airline booking tab", async () => {
+    stubBackend();
+
+    render(<App />);
+
+    expect(await screen.findByTestId("search-flights-btn")).toBeInTheDocument();
+    expect(screen.getByTestId("tab-flights")).toHaveAttribute("aria-selected", "true");
+    expect(window.location.search).toBe("");
+  });
+
+  it("writes the domain and tab to the URL when they change", async () => {
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(screen.getByTestId("tab-manage"));
+    expect(window.location.search).toBe("?tab=manage");
+
+    await user.click(screen.getByTestId("domain-select-fintech"));
+    expect(new URLSearchParams(window.location.search).get("domain")).toBe("fintech");
+
+    await user.click(screen.getByTestId("tab-qa-platform"));
+    const params = new URLSearchParams(window.location.search);
+    expect([params.get("domain"), params.get("tab")]).toEqual(["fintech", "qa-platform"]);
+
+    await user.click(screen.getByTestId("domain-select-airline"));
+    expect(window.location.search).toBe("");
+  });
+
+  it("opens the domain and tab named in the URL, so a refresh keeps the place", async () => {
+    window.history.replaceState(null, "", "/?domain=healthcare&tab=qa-platform");
+    stubBackend();
+
+    render(<App />);
+
+    expect(screen.getByTestId("domain-select-healthcare")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("tab-qa-platform")).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByTestId("qa-subtab-overview")).toBeInTheDocument();
+  });
+
+  it("goes back to the previous tab with the browser Back button", async () => {
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(screen.getByTestId("tab-manage"));
+    expect(await screen.findByTestId("lookup-input")).toBeInTheDocument();
+
+    act(() => {
+      window.history.back();
+    });
+
+    await waitFor(() => expect(screen.getByTestId("tab-flights")).toHaveAttribute("aria-selected", "true"));
+    expect(await screen.findByTestId("search-flights-btn")).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+  });
+});
+
+describe("App loads QA data only when its tab opens", () => {
+  it("sends no QA requests on the first load of the airline tab", async () => {
+    const fetchMock = stubBackend();
+
+    render(<App />);
+
+    await within(await screen.findByTestId("origin-select")).findAllByRole("option");
+    await waitFor(() => expect(screen.getByText("Backend: HEALTHY")).toBeInTheDocument());
+    expect(qaDataRequests(fetchMock)).toEqual([]);
+  });
+
+  it("loads QA data once when the QA tab opens and keeps it when switching back", async () => {
+    const fetchMock = stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+    await screen.findByTestId("origin-select");
+    expect(qaDataRequests(fetchMock)).toEqual([]);
+
+    await user.click(screen.getByTestId("tab-qa-platform"));
+    await waitFor(() => expect(qaDataRequests(fetchMock)).toHaveLength(QA_DATA_PATHS.length));
+    await waitFor(() => expect(screen.getByTestId("stat-total-capabilities")).toHaveTextContent("unavailable"));
+
+    await user.click(screen.getByTestId("tab-flights"));
+    await user.click(screen.getByTestId("tab-qa-platform"));
+    await screen.findByTestId("stat-total-capabilities");
+    expect(qaDataRequests(fetchMock)).toHaveLength(QA_DATA_PATHS.length);
+  });
+});
+
+describe("App sections keep their own messages", () => {
+  it("does not show the tracker's error on the booking tab, and keeps it for the tracker", async () => {
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(screen.getByTestId("tab-manage"));
+    await user.type(await screen.findByTestId("lookup-input"), "not-a-booking");
+    await user.click(screen.getByTestId("lookup-btn"));
+    expect(await screen.findByTestId("error-banner")).toHaveTextContent("Enter a valid booking reference");
+
+    await user.click(screen.getByTestId("tab-flights"));
+    expect(await screen.findByTestId("search-flights-btn")).toBeInTheDocument();
+    expect(screen.queryByTestId("error-banner")).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId("tab-manage"));
+    expect(await screen.findByTestId("error-banner")).toHaveTextContent("Enter a valid booking reference");
+    expect(screen.getByTestId("lookup-input")).toHaveValue("not-a-booking");
+  });
+});
+
+describe("App hands a paid booking to the tracker", () => {
+  const FLIGHT: Flight = {
+    flight_id: 9,
+    flight_number: "QA909",
+    airline: "QA Air",
+    origin: "ATH",
+    destination: "SKG",
+    departure_time: new Date(2026, 11, 15, 9, 0).toISOString(),
+    arrival_time: new Date(2026, 11, 15, 10, 0).toISOString(),
+    duration_minutes: 60,
+    available_seats: 120,
+    base_price: 100,
+  };
+  const BOOKING = {
+    id: 41,
+    reference: "QAH-4141",
+    flight_id: 9,
+    passenger_name: "Senior SDET",
+    passenger_email: "sdet@qahub.io",
+    seats: 1,
+    total_amount: 100,
+    status: "PENDING_PAYMENT",
+  };
+  const PAYMENT = {
+    id: 5,
+    booking_id: 41,
+    amount: 100,
+    currency: "EUR",
+    method: "CREDIT_CARD",
+    status: "PAID",
+    three_ds_required: false,
+    three_ds_status: "NOT_REQUIRED",
+    authorization_status: "AUTHORIZED",
+    transaction_reference: "TXN-1",
+    provider_reference: "PRV-1",
+    failure_code: null,
+    failure_reason: null,
+    retry_count: 0,
+  };
+
+  it("opens the tracker with the booking reference filled in from the receipt", async () => {
+    stubBackend([
+      { match: (url) => url.includes("/search/flights"), respond: () => jsonResponse([FLIGHT]) },
+      { match: (url) => url.endsWith("/payments"), respond: () => jsonResponse(PAYMENT) },
+      { match: (url) => url.endsWith("/bookings/41"), respond: () => jsonResponse({ ...BOOKING, status: "PAID" }) },
+      { match: (url) => url.endsWith("/bookings"), respond: () => jsonResponse(BOOKING) },
+    ]);
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByTestId("select-flight-9"));
+    await user.click(screen.getByTestId("create-booking-btn"));
+    expect(await screen.findByTestId("success-banner")).toHaveTextContent("Booking QAH-4141 confirmed!");
+
+    await user.click(screen.getByTestId("method-cc"));
+    await user.type(screen.getByTestId("payment-cardholder"), "Demo Card");
+    await user.type(screen.getByTestId("payment-card-number"), "4111111111111111");
+    await user.type(screen.getByTestId("payment-card-expiry"), "12/30");
+    await user.type(screen.getByTestId("payment-card-cvc"), "123");
+    await user.click(screen.getByTestId("pay-btn"));
+    expect(await screen.findByTestId("receipt-booking-status")).toHaveTextContent("PAID");
+
+    await user.click(screen.getByRole("button", { name: /View in Tracker/ }));
+
+    expect(screen.getByTestId("tab-manage")).toHaveAttribute("aria-selected", "true");
+    expect(window.location.search).toBe("?tab=manage");
+    expect(await screen.findByTestId("lookup-input")).toHaveValue("QAH-4141");
+    // The booking flow's success message stays with the booking flow.
+    expect(screen.queryByTestId("success-banner")).not.toBeInTheDocument();
   });
 });
 
