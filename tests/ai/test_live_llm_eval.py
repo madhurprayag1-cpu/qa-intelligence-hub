@@ -16,6 +16,8 @@ def _config(tmp_path, **overrides):
     config = json.loads(live.DEFAULT_CONFIG.read_text())
     # Hermetic tests must not wait for real rate-limit pacing.
     config.update(min_seconds_between_calls={}, rate_limit_wait_seconds=0)
+    # The LLM judge adds calls; tests that count calls opt in explicitly.
+    config.update(judge={"enabled": False})
     config.update(overrides)
     path = tmp_path / "live.json"
     path.write_text(json.dumps(config))
@@ -438,9 +440,9 @@ async def test_configured_temperature_overrides_caller(tmp_path):
     assert spy.temperatures == [1.0]
 
     spy = TemperatureSpy()
-    claude = _settings(tmp_path, env={"LIVE_LLM_EVAL_PROVIDER": "claude"})
-    await live.BudgetedProvider(inner=spy, settings=claude).generate("question", temperature=0.0)
-    assert spy.temperatures == [0.0], "providers without an override keep the caller's temperature"
+    claude = _settings(tmp_path, env={"LIVE_LLM_EVAL_PROVIDER": "claude"}, temperature={"gemini": 1.0})
+    await live.BudgetedProvider(inner=spy, settings=claude).generate("question", temperature=0.3)
+    assert spy.temperatures == [0.3], "providers without an override keep the caller's temperature"
 
 
 @pytest.mark.anyio
