@@ -1,4 +1,5 @@
 import pytest
+from tests.conftest import SCHEDULE_ANCHOR
 from tests.helpers.dates import shift_years
 
 
@@ -65,9 +66,11 @@ def test_flight_search_is_scoped_to_requested_calendar_day(client):
 
 
 def test_flight_search_has_next_day_and_long_range_future_coverage(client):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
-    today = date.today()
+    # The schedule window is fixed around SCHEDULE_ANCHOR (frozen migrations),
+    # not around the day the tests run.
+    today = SCHEDULE_ANCHOR
     for offset_days in (1, 365, 730, 1095):
         travel_date = (
             shift_years(today, 3)
@@ -84,9 +87,9 @@ def test_flight_search_has_next_day_and_long_range_future_coverage(client):
 
 
 def test_flight_search_has_historical_coverage(client):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
-    today = date.today()
+    today = SCHEDULE_ANCHOR
     for offset_days in (365, 730):
         travel_date = today - timedelta(days=offset_days)
         response = client.get(
@@ -99,9 +102,9 @@ def test_flight_search_has_historical_coverage(client):
 
 
 def test_flight_search_outside_seeded_future_window_is_empty(client):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
-    today = date.today()
+    today = SCHEDULE_ANCHOR
     travel_date = shift_years(today, 3) + timedelta(days=1)
     response = client.get(
         f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date.isoformat()}"

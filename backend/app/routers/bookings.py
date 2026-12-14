@@ -185,14 +185,16 @@ def _create_booking(payload: BookingCreate, request: Request, current_user: User
     if not flight or not flight.active:
         raise HTTPException(status_code=404, detail="Flight not found")
 
-    # Defect Hook: OVERBOOKING_RACE bypasses seat availability check
+    # Defect Hook: OVERBOOKING_RACE bypasses the seat availability check, so
+    # the booking is accepted (201 instead of 409). The defect shows in the
+    # response only: the stored seat count stops at 0 instead of going
+    # negative, which the flights CHECK constraint would refuse.
     if active_defect and active_defect.id == DefectType.OVERBOOKING_RACE.value:
-        pass  # Intentionally skip seat count validation to simulate overbooking defect
+        flight.available_seats = max(0, flight.available_seats - payload.seats)
     else:
         if flight.available_seats < payload.seats:
             raise HTTPException(status_code=409, detail="Insufficient seat availability")
-
-    flight.available_seats -= payload.seats
+        flight.available_seats -= payload.seats
 
     # Calculate itemized ancillary charges
     try:
@@ -315,9 +317,12 @@ def cancel_booking(
     flight = db.get(Flight, booking.flight_id, with_for_update=True)
     seats_to_release = booking.seats
 
-    # Restore seat inventory on flight
+    # Restore seat inventory on flight, never past its capacity: a booking
+    # accepted by the OVERBOOKING_RACE simulation took fewer seats than it holds.
     if flight:
-        flight.available_seats += seats_to_release
+        flight.available_seats = min(
+            flight.total_seats, max(0, flight.available_seats + seats_to_release)
+        )
 
     prev_status = booking.status
     booking.status = "CANCELLED"
