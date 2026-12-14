@@ -160,7 +160,7 @@ The platform includes a unified CLI runner (`qa-engine/portfolio_demo.py`) demon
 - **Module 6**: Intelligent Regression Diff Impact Selector.
 - **Module 7**: Multi-Signal Release Quality Gate Governance (`PRODUCTION_STRICT`).
 
-For instructions on adding new domains, consult the comprehensive [Domain Extension Guide](docs/domain-extension-guide.md).
+For instructions on adding new domains, consult the comprehensive [Domain Extension Guide](domain-extension-guide.md).
 
 ---
 

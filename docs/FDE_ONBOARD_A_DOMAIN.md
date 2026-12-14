@@ -9,7 +9,7 @@ Facts here come from the code on `main`. The Telecom pack is the reference
 because it has every piece (models, defects, factories, knowledge, regression
 map, router, migration, tests, requirements); every "precedent" points at it.
 [domain-extension-guide.md](domain-extension-guide.md) owns domain extension
-(see [DOCUMENTATION_GOVERNANCE.md](../DOCUMENTATION_GOVERNANCE.md)) and explains
+(see [GOVERNANCE.md, "Documentation governance"](GOVERNANCE.md#documentation-governance)) and explains
 the idea; this page is the FDE walk-through: the concrete checklist, including
 the places that still need a manual edit.
 
@@ -118,7 +118,7 @@ union and a domain tab in `frontend/src/App.tsx` (precedent: `TelecomView.tsx`,
 2. Tag tests: `@pytest.mark.requirement("REQ-XX-...")` (Playwright: `tag: ["@REQ-XX-..."]`).
 3. Regenerate the matrix: `python qa-engine/traceability.py --matrix COVERAGE_MATRIX.md --write`.
 4. CI runs `traceability.py --require-executed --check --block-risk HIGH,CRITICAL`: a HIGH or CRITICAL requirement with no executed, passing test blocks the build.
-5. Update the "Registry scope" line in [REQUIREMENTS.md](../REQUIREMENTS.md). (E-commerce is the precedent for a pack with no entries yet; it is listed as such.)
+5. Update the "Registry scope" line in [GOVERNANCE.md, "Requirements and traceability"](GOVERNANCE.md#requirements-and-traceability). (E-commerce is the precedent for a pack with no entries yet; it is listed as such.)
 
 ### 3.7 Evidence and catalogs (**manual edit**)
 

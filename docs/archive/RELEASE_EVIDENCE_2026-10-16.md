@@ -1,5 +1,7 @@
 # QA Intelligence Hub — Historical Release Evidence Report (2026-10-16)
 
+> **Archived:** historical snapshot kept for audit history only; its counts, SHAs and statuses are stale and are not the current state. See [docs/GOVERNANCE.md](../GOVERNANCE.md) and the README for where current status lives.
+
 > **Historical record:** This report documents the 2026-10-16 verification baseline only. It is not the latest release attestation. See [the 2026-10-17 release evidence report](RELEASE_EVIDENCE_2026-10-17.md) for the newer verified baseline.
 
 **Verification date:** 2026-10-16  
