@@ -67,6 +67,27 @@ Gemini and OpenAI providers send no output cap, so the run also stops as soon
 as recorded spend passes the budget: the overshoot is at most one response. Token counts are
 character-based estimates, so the reported cost is an estimate, not an invoice.
 
+Default provider: Gemini on the free tier of the Gemini API, model
+`gemini-3.1-flash-lite`. The key comes from Google AI Studio and needs no card;
+on the free tier the real cost is zero. If the key's Google project has billing
+turned on, the estimate can undercount, because thinking tokens are billed as
+output but not estimated. Gemini 3 models are meant to run at temperature 1.0
+(lower values can make them loop), so the config sets `temperature` to 1.0 for
+Gemini.
+`gemini-2.5-flash` is no longer the default because Google limits 2.5 models to
+past users and new keys get HTTP 404. `gemini-3.1-flash-lite` is scheduled to
+shut down on 2027-05-07; its successor is `gemini-3.5-flash-lite`, which needs a
+price entry before it can be selected.
+
+Rate limits: free tiers cap requests per minute (the exact limits for a key are
+shown in AI Studio). `min_seconds_between_calls` (5 s for Gemini, about 12
+requests a minute) paces the calls, so a full run takes a few minutes. A call
+rejected with HTTP 429 (rate limited) or 503 (model overloaded) is retried
+`rate_limit_retries` times (2) after `rate_limit_wait_seconds` (30 s); an error
+that persists, for example a daily quota that is used up, ends the run as
+`provider_error`. The report counts the
+retries under `usage.rate_limit_retries`.
+
 Outcomes and exit codes:
 
 | Status | Exit | Meaning |
@@ -80,18 +101,23 @@ Outcomes and exit codes:
 
 To enable it (repository owner):
 
-1. Add the provider's key as a repository secret: `ANTHROPIC_API_KEY`,
-   `GEMINI_API_KEY` or `OPENAI_API_KEY`.
+1. Add the provider's key as a repository secret. For the default (Gemini),
+   create a free key at aistudio.google.com and save it as `GEMINI_API_KEY`
+   (Settings > Secrets and variables > Actions > New repository secret). Other
+   providers use `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
 2. Optionally set repository variables `LIVE_LLM_EVAL_PROVIDER`
-   (`claude` by default, model `claude-haiku-4-5`), `LIVE_LLM_EVAL_MODEL` and
-   `LIVE_LLM_EVAL_BUDGET_USD`.
+   (`gemini` by default, model `gemini-3.1-flash-lite`; `claude` uses
+   `claude-haiku-4-5`), `LIVE_LLM_EVAL_MODEL` and `LIVE_LLM_EVAL_BUDGET_USD`.
 3. Run the workflow once manually, then set the repository variable
    `LIVE_LLM_EVAL_ENABLED` to `true` to turn on the nightly schedule.
 
 Secrets are exposed only to runs of the default branch.
 
 Troubleshooting `provider_error`: the reason shows the provider's own error.
-A 401 means the key is wrong or revoked. A 400 on a well-formed request is
+A 401 means the key is wrong or revoked; with Gemini a wrong key shows as a
+400 "API key not valid", and a 403 means the key's project has no access. A 404 on a Gemini model
+usually means the model is not available to new keys (as with the 2.5 models).
+A 429 that survives the retries means the free-tier quota is used up. A 400 on a well-formed request is
 usually an account problem shown in the message, such as an exhausted credit
 balance or a key from a workspace without access; fix it in the provider's
 console, not in the code.

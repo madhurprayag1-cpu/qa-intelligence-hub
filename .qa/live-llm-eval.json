@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "description": "Opt-in nightly live-LLM RAG evaluation (ai-engine/run_live_llm_eval.py). Prices are USD per 1M tokens, maintained by the repository owner: check the provider's price page before enabling a model. A model without a price entry is refused, so a run can never spend without a budget check. Claude 5.x models (Haiku/Sonnet/Opus 5.5) are not listed: they reject the temperature that ClaudeProvider sends and can return thinking blocks it does not parse, so they need a provider update first.",
-  "default_provider": "claude",
+  "description": "Opt-in nightly live-LLM RAG evaluation (ai-engine/run_live_llm_eval.py). Default provider is Gemini on the free tier of the Gemini API (key from Google AI Studio, repo secret GEMINI_API_KEY). Prices are USD per 1M tokens at the paid tier, maintained by the repository owner: check the provider's price page before enabling a model. On the free tier the real cost is zero. If the key's Google project has billing on, the reported cost can undercount: thinking tokens are billed as output but not estimated. A model without a price entry is refused, so a run can never spend without a budget check. gemini-2.5-flash is kept for existing keys only: Google limits 2.5 models to past users, so new keys get HTTP 404. gemini-3.1-flash-lite is scheduled to shut down on 2027-05-07 (successor gemini-3.5-flash-lite): add the successor's price before switching. min_seconds_between_calls paces calls to stay under free-tier requests-per-minute limits; a call rejected with HTTP 429 or 503 is retried rate_limit_retries times after rate_limit_wait_seconds. temperature overrides the sampling temperature per provider: Gemini 3 models are meant to run at 1.0. Claude 5.x models (Haiku/Sonnet/Opus 5.5) are not listed: they reject the temperature that ClaudeProvider sends and can return thinking blocks it does not parse, so they need a provider update first.",
+  "default_provider": "gemini",
   "default_models": {
     "claude": "claude-haiku-4-5",
-    "gemini": "gemini-2.5-flash",
+    "gemini": "gemini-3.1-flash-lite",
     "openai": "gpt-4o-mini"
   },
   "provider_env_vars": {
@@ -15,6 +15,7 @@
   "pricing_usd_per_million_tokens": {
     "claude-haiku-4-5": {"input": 1.00, "output": 5.00},
     "claude-sonnet-4-6": {"input": 3.00, "output": 15.00},
+    "gemini-3.1-flash-lite": {"input": 0.25, "output": 1.50},
     "gemini-2.5-flash": {"input": 0.30, "output": 2.50},
     "gpt-4o-mini": {"input": 0.15, "output": 0.60}
   },
@@ -22,6 +23,10 @@
   "max_cases": 50,
   "max_output_tokens": 1024,
   "chars_per_token_estimate": 3,
+  "min_seconds_between_calls": {"gemini": 5},
+  "rate_limit_retries": 2,
+  "rate_limit_wait_seconds": 30,
+  "temperature": {"gemini": 1.0},
   "thresholds": {
     "min_case_pass_rate": 0.8,
     "groundedness": 0.6,

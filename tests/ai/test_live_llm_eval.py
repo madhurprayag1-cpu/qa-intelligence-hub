@@ -14,6 +14,8 @@ from rag_dataset import get_evaluation_dataset
 
 def _config(tmp_path, **overrides):
     config = json.loads(live.DEFAULT_CONFIG.read_text())
+    # Hermetic tests must not wait for real rate-limit pacing.
+    config.update(min_seconds_between_calls={}, rate_limit_wait_seconds=0)
     config.update(overrides)
     path = tmp_path / "live.json"
     path.write_text(json.dumps(config))
@@ -57,6 +59,48 @@ def test_repository_config_is_valid_and_priced(tmp_path):
     assert settings.provider in live.PROVIDER_CLASSES
     assert settings.input_price > 0 and settings.output_price > 0
     assert 0 < settings.budget_usd <= 10
+
+
+def test_repository_config_defaults_to_gemini_free_tier():
+    settings = live.load_settings(live.DEFAULT_CONFIG, {})
+    assert settings.provider == "gemini"
+    assert settings.provider_env_var == "GEMINI_API_KEY"
+    # gemini-2.5 models return 404 for new keys, so the default must not be one.
+    assert not settings.model.startswith("gemini-2.")
+    # Free tiers cap requests per minute: the default run must be paced and retry 429s.
+    assert settings.min_seconds_between_calls >= 4
+    assert settings.rate_limit_retries >= 1 and settings.rate_limit_wait_seconds > 0
+    # Google recommends temperature 1.0 for Gemini 3 models.
+    assert settings.temperature == 1.0
+
+
+def test_missing_gemini_key_skips_with_clear_message(tmp_path, monkeypatch):
+    def fail(*_args, **_kwargs):
+        raise AssertionError("no provider may be constructed without a key")
+
+    monkeypatch.setitem(live.PROVIDER_CLASSES, "gemini", fail)
+    out, md = tmp_path / "report.json", tmp_path / "report.md"
+    code = live.main(["--output-json", str(out), "--output-markdown", str(md)],
+                     env={"ANTHROPIC_API_KEY": "unused"})
+    report = json.loads(out.read_text())
+    assert code == 0
+    assert report["status"] == "skipped" and report["provider"] == "gemini"
+    assert "GEMINI_API_KEY is not set" in report["reason"] and "not a pass" in report["reason"]
+    assert "SKIPPED" in md.read_text()
+
+
+@pytest.mark.parametrize("override", [
+    {"min_seconds_between_calls": {"gemini": -1}},
+    {"rate_limit_retries": 99},
+    {"rate_limit_wait_seconds": "soon"},
+    {"min_seconds_between_calls": ["gemini"]},
+    {"rate_limit_retries": True},
+    {"rate_limit_retries": 2.7},
+    {"temperature": {"gemini": 5}},
+])
+def test_invalid_rate_limit_settings_are_refused(tmp_path, override):
+    with pytest.raises(live.ConfigError):
+        _settings(tmp_path, **override)
 
 
 def test_missing_api_key_skips_without_calling_a_model(tmp_path, monkeypatch):
@@ -109,7 +153,7 @@ async def test_budget_stops_the_run_before_overspending(tmp_path):
     settings = _settings(
         tmp_path,
         budget_usd=0.0001,
-        pricing_usd_per_million_tokens={"claude-haiku-4-5": {"input": 10.0, "output": 50.0}},
+        pricing_usd_per_million_tokens={"gemini-3.1-flash-lite": {"input": 10.0, "output": 50.0}},
     )
     stub = GroundedStub()
     report = await live.run_live_eval(settings, stub)
@@ -223,11 +267,12 @@ async def test_error_marker_keeps_redacted_provider_detail(tmp_path):
 
 def test_cli_returns_nonzero_when_live_run_fails(tmp_path, monkeypatch):
     monkeypatch.setitem(
-        live.PROVIDER_CLASSES, "claude", lambda **_: FixedTextStub("Completely unrelated text.")
+        live.PROVIDER_CLASSES, "gemini", lambda **_: FixedTextStub("Completely unrelated text.")
     )
     out, md = tmp_path / "r.json", tmp_path / "r.md"
-    code = live.main(["--output-json", str(out), "--output-markdown", str(md)],
-                     env={"ANTHROPIC_API_KEY": "test-key"})
+    code = live.main(["--config", str(_config(tmp_path)), "--output-json", str(out),
+                      "--output-markdown", str(md)],
+                     env={"GEMINI_API_KEY": "test-key"})
     assert code == 1
     assert json.loads(out.read_text())["status"] == "failed"
     assert "FAILED" in md.read_text()
@@ -251,3 +296,148 @@ async def test_uncapped_long_response_stops_run_after_one_overshoot(tmp_path):
     assert report["status"] == "budget_exhausted"
     assert report["usage"]["model_calls"] == 1
     assert report["not_run_cases"]
+
+
+class SequenceStub(AIProvider):
+    """Returns (or raises) the given outcomes in order, then answers normally."""
+
+    def __init__(self, outcomes):
+        self.outcomes = list(outcomes)
+        self.delegate = MockAIProvider(model_name="stub")
+        self.calls = 0
+
+    async def generate(self, prompt, system=None, temperature=0.0):
+        self.calls += 1
+        if self.outcomes:
+            outcome = self.outcomes.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return AIResponse(text=outcome, model="stub", provider="stub")
+        return await self.delegate.generate(prompt, system=system, temperature=temperature)
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 0.0
+        self.sleeps = []
+
+    def time(self):
+        return self.now
+
+    async def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+def _budgeted(settings, inner, clock):
+    return live.BudgetedProvider(inner=inner, settings=settings, sleep=clock.sleep, clock=clock.time)
+
+
+def _http_429():
+    request = httpx.Request("POST", "https://example.test/v1")
+    return httpx.HTTPStatusError("rate limited", request=request, response=httpx.Response(429, request=request))
+
+
+@pytest.mark.anyio
+async def test_calls_are_paced_to_the_configured_interval(tmp_path):
+    settings = _settings(tmp_path, min_seconds_between_calls={"gemini": 5})
+    clock = FakeClock()
+    budgeted = _budgeted(settings, SequenceStub([]), clock)
+    for _ in range(3):
+        await budgeted.generate("question")
+        clock.now += 1  # the caller spends 1 s between calls
+    assert clock.sleeps == [4, 4]
+
+
+@pytest.mark.anyio
+async def test_gemini_429_error_text_is_retried_then_succeeds(tmp_path):
+    settings = _settings(tmp_path, rate_limit_retries=2, rate_limit_wait_seconds=30)
+    clock = FakeClock()
+    stub = SequenceStub(["[Gemini API Error 429]: RESOURCE_EXHAUSTED"])
+    budgeted = _budgeted(settings, stub, clock)
+    response = await budgeted.generate("question")
+    assert not response.text.startswith("[Gemini")
+    assert stub.calls == 2 and clock.sleeps == [30]
+    assert budgeted.rate_limit_retries_used == 1
+    assert len(budgeted.calls) == 1, "a rate-limited attempt is not a recorded call"
+
+
+@pytest.mark.anyio
+async def test_http_429_is_retried(tmp_path):
+    settings = _settings(tmp_path, rate_limit_retries=1, rate_limit_wait_seconds=10)
+    clock = FakeClock()
+    stub = SequenceStub([_http_429()])
+    budgeted = _budgeted(settings, stub, clock)
+    await budgeted.generate("question")
+    assert stub.calls == 2 and clock.sleeps == [10]
+
+
+@pytest.mark.anyio
+async def test_persistent_429_ends_run_as_provider_error(tmp_path):
+    settings = _settings(tmp_path, rate_limit_retries=2)
+    stub = SequenceStub(["[Gemini API Error 429]: quota"] * 10)
+    report = await live.run_live_eval(settings, stub)
+    assert report["status"] == "provider_error"
+    assert "429" in report["reason"]
+    assert stub.calls == 3, "one call plus two retries"
+    assert report["usage"]["rate_limit_retries"] == 2
+
+
+@pytest.mark.anyio
+async def test_non_rate_limit_errors_are_not_retried(tmp_path):
+    settings = _settings(tmp_path, rate_limit_retries=2)
+    stub = SequenceStub(["[Gemini API Error 400]: bad request"])
+    report = await live.run_live_eval(settings, stub)
+    assert report["status"] == "provider_error"
+    assert stub.calls == 1
+
+
+@pytest.mark.anyio
+async def test_http_429_on_last_attempt_is_a_provider_error(tmp_path):
+    settings = _settings(tmp_path, rate_limit_retries=1)
+    stub = SequenceStub([_http_429(), _http_429()])
+    report = await live.run_live_eval(settings, stub)
+    assert report["status"] == "provider_error"
+    assert "HTTP 429 from gemini" in report["reason"]
+    assert stub.calls == 2
+
+
+@pytest.mark.anyio
+async def test_zero_retries_means_no_retry(tmp_path):
+    settings = _settings(tmp_path, rate_limit_retries=0)
+    stub = SequenceStub(["[Gemini API Error 429]: quota"])
+    report = await live.run_live_eval(settings, stub)
+    assert report["status"] == "provider_error"
+    assert stub.calls == 1
+
+
+@pytest.mark.anyio
+async def test_gemini_503_overloaded_is_retried(tmp_path):
+    settings = _settings(tmp_path, rate_limit_retries=1, rate_limit_wait_seconds=7)
+    clock = FakeClock()
+    stub = SequenceStub(["[Gemini API Error 503]: UNAVAILABLE model overloaded"])
+    budgeted = _budgeted(settings, stub, clock)
+    await budgeted.generate("question")
+    assert stub.calls == 2 and clock.sleeps == [7]
+
+
+class TemperatureSpy(AIProvider):
+    def __init__(self):
+        self.temperatures = []
+
+    async def generate(self, prompt, system=None, temperature=0.0):
+        self.temperatures.append(temperature)
+        return AIResponse(text="answer", model="stub", provider="stub")
+
+
+@pytest.mark.anyio
+async def test_configured_temperature_overrides_caller(tmp_path):
+    spy = TemperatureSpy()
+    budgeted = live.BudgetedProvider(inner=spy, settings=_settings(tmp_path))
+    await budgeted.generate("question", temperature=0.0)
+    assert spy.temperatures == [1.0]
+
+    spy = TemperatureSpy()
+    claude = _settings(tmp_path, env={"LIVE_LLM_EVAL_PROVIDER": "claude"})
+    await live.BudgetedProvider(inner=spy, settings=claude).generate("question", temperature=0.0)
+    assert spy.temperatures == [0.0], "providers without an override keep the caller's temperature"
