@@ -1,0 +1,6 @@
+# Pinned CI security tools (ci.yml "security" job). Pinned so SAST, audit and
+# licence results do not shift between runs; Dependabot bumps them.
+# Installed in their own environment, never with the app's dependencies.
+bandit==1.9.4
+pip-audit==2.10.1
+pip-licenses==6.0.2

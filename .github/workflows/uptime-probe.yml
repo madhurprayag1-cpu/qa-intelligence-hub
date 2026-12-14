@@ -75,31 +75,16 @@ jobs:
     if: >-
       always() && needs.probe.result != 'skipped' &&
       (github.event_name == 'schedule' || github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
     # Least privilege: only this job, which runs no product code, can write issues.
     permissions:
       contents: read
       issues: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: qa-engine/qa_alert.py
-          sparse-checkout-cone-mode: false
-      - name: Open, update or close the qa-alert issue
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          RESULT: ${{ needs.probe.result }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          PROBE_SUMMARY: ${{ needs.probe.outputs.summary }}
-        run: |
-          summary=()
-          if [ -n "$PROBE_SUMMARY" ]; then
-            printf '%s\n' "$PROBE_SUMMARY" > uptime-probe.md
-            summary=(--summary-file uptime-probe.md)
-          fi
-          python3 qa-engine/qa_alert.py --source uptime-probe --status "$RESULT" \
-            --title "Production /health/ready not ready" \
-            --run-url "$RUN_URL" --revision "$GITHUB_SHA" "${summary[@]}"
+    # Shared alert job (docs/ALERTING.md); the probe's tries go in the issue.
+    uses: ./.github/workflows/slack-alert.yml
+    with:
+      source: uptime-probe
+      title: Production /health/ready not ready
+      result: ${{ needs.probe.result }}
+      summary: ${{ needs.probe.outputs.summary }}
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
