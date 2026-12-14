@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.core.errors import register_error_handlers
+from app.core.errors import UnhandledErrorMiddleware, register_error_handlers
 from app.core.observability import ObservabilityMiddleware
 from app.core.production_safety import ProductionSafetyMiddleware, is_production_runtime
 from app.db.database import engine
@@ -34,8 +34,12 @@ app = FastAPI(
 
 register_error_handlers(app)
 
-app.add_middleware(ObservabilityMiddleware)
+# add_middleware wraps the app, so the LAST one added is the OUTERMOST.
+# Request flow: Observability (request ID) -> CORS -> UnhandledError (JSON 500)
+# -> ProductionSafety -> routes. Every response, including a 500, therefore
+# carries CORS headers and an X-Request-ID.
 app.add_middleware(ProductionSafetyMiddleware)
+app.add_middleware(UnhandledErrorMiddleware)
 app.add_middleware(
     CORSMiddleware,
     # Exact origins only. The previous *.vercel.app regex trusted arbitrary
@@ -45,6 +49,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
+app.add_middleware(ObservabilityMiddleware)
 
 app.include_router(health.router)
 app.include_router(auth.router)
