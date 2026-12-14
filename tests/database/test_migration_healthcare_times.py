@@ -1,8 +1,8 @@
-"""Migration c8d9e0f1a2b3: typed healthcare times backfilled from the old text.
+"""Migration d1e2f3a4b5c6: typed healthcare times backfilled from the old text.
 
-Builds a database at the revision before (a7c8d9e0f1b2), writes rows whose
+Builds a database at the revision before (c8d9e0f1a2b3), writes rows whose
 time texts are good, offset-less, offset-carrying, impossible and plain words,
-upgrades to c8d9e0f1a2b3 and checks:
+upgrades to d1e2f3a4b5c6 and checks:
 
 * good texts become the right UTC timestamp, the text itself is untouched;
 * a bad text (and an appointment that ends before it starts) leaves the
@@ -30,8 +30,8 @@ from sqlalchemy.engine import make_url
 
 from app.core.config import settings
 
-PREVIOUS = "a7c8d9e0f1b2"
-REVISION = "c8d9e0f1a2b3"
+PREVIOUS = "c8d9e0f1a2b3"
+REVISION = "d1e2f3a4b5c6"
 EXCLUDE_NAME = "ex_healthcare_appointments_practitioner_no_overlap"
 MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "backend" / "migrations"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}

@@ -1,7 +1,7 @@
 """healthcare: typed UTC times and no practitioner double-booking
 
-Revision ID: c8d9e0f1a2b3
-Revises: a7c8d9e0f1b2
+Revision ID: d1e2f3a4b5c6
+Revises: c8d9e0f1a2b3
 Create Date: 2026-12-14 00:00:00.000000
 
 Roadmap P2-7 and gap review S3. Appointment and observation times were only
@@ -46,8 +46,8 @@ import sqlalchemy as sa
 from alembic import op
 
 
-revision: str = "c8d9e0f1a2b3"
-down_revision: Union[str, Sequence[str], None] = "a7c8d9e0f1b2"
+revision: str = "d1e2f3a4b5c6"
+down_revision: Union[str, Sequence[str], None] = "c8d9e0f1a2b3"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

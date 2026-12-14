@@ -72,7 +72,7 @@ CLINICAL_ROLES = frozenset({"practitioner", "practitioner_assigned"})
 DENIED_ROLES = frozenset({"unauthorized", "passenger", "guest"})
 
 # Appointment statuses that free the practitioner's slot. Keep in step with the
-# WHERE clause of the exclusion constraint (migration c8d9e0f1a2b3).
+# WHERE clause of the exclusion constraint (migration d1e2f3a4b5c6).
 FREE_SLOT_STATUSES = ("cancelled", "entered-in-error")
 DEFAULT_PRACTITIONER_REF = "Practitioner/DR-CHEN-01"
 # SQLSTATE exclusion_violation: the practitioner overlap constraint refused a row.

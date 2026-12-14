@@ -67,7 +67,7 @@ class HealthcareAppointmentModel(Base):
     end_time: Mapped[str] = mapped_column(String(50), nullable=False)
     # The same times as UTC timestamps: conflict checks, ordering and, on
     # PostgreSQL, the exclusion constraint ex_healthcare_appointments_practitioner_no_overlap
-    # (migration c8d9e0f1a2b3) that refuses overlapping active bookings of one
+    # (migration d1e2f3a4b5c6) that refuses overlapping active bookings of one
     # practitioner. NULL only on old rows whose text could not be parsed.
     start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
