@@ -293,6 +293,102 @@ def test_missing_revision_is_reported_unknown(monkeypatch):
     assert build_report(BASE, "p", [])["revision"] == "unknown"
 
 
+
+# --- deployed revision ----------------------------------------------------------------
+
+SHA = "0123456789abcdef0123456789abcdef01234567"
+
+
+def _site_serving(revision):
+    responses = _healthy_site()
+    payload = dict(HEALTH) if revision is None else {**HEALTH, "revision": revision}
+    responses[f"{BASE}/health"] = _json(payload, headers=SECURITY_HEADERS)
+    return FakeSite(responses)
+
+
+def _cli(tmp_path, monkeypatch, site, *extra):
+    monkeypatch.setattr(deploy_smoke, "make_fetcher", lambda *_a, **_k: site)
+    out_json, out_md = tmp_path / "smoke.json", tmp_path / "smoke.md"
+    code = deploy_smoke.main(["--base-url", BASE, "--profile", "production", "--retry-delay", "0",
+                              "--output-json", str(out_json), "--output-markdown", str(out_md), *extra])
+    return code, json.loads(out_json.read_text()), out_md.read_text()
+
+
+@pytest.fixture
+def no_revision_env(monkeypatch):
+    monkeypatch.delenv("SMOKE_EXPECTED_REVISION", raising=False)
+    monkeypatch.delenv("SMOKE_WARN_REVISION", raising=False)
+    return monkeypatch
+
+
+def test_matching_revision_passes_and_reuses_health_response(tmp_path, no_revision_env):
+    site = _site_serving(SHA)
+    code, report, markdown = _cli(tmp_path, no_revision_env, site, "--expected-revision", SHA.upper())
+    assert code == 0 and report["verdict"] == "PASS"
+    assert report["served_revision"] == SHA and report["revision_drift"] is False
+    assert f"Served revision: `{SHA}`" in markdown
+    assert site.calls.count(f"{BASE}/health") == 1  # no second request
+
+
+@pytest.mark.parametrize("served, expected", [(SHA, SHA[:7]), (SHA[:12], SHA)])
+def test_short_sha_prefix_matches(tmp_path, no_revision_env, served, expected):
+    code, report, _ = _cli(tmp_path, no_revision_env, _site_serving(served), "--expected-revision", expected)
+    assert code == 0 and report["verdict"] == "PASS"
+
+
+def test_revision_mismatch_fails(tmp_path, no_revision_env):
+    code, report, markdown = _cli(tmp_path, no_revision_env, _site_serving("abcdef1234567"),
+                                  "--expected-revision", SHA)
+    assert code == 1 and report["verdict"] == "FAIL"
+    failed = [c for c in report["checks"] if not c["passed"]]
+    assert [c["name"] for c in failed] == ["deployed-revision"]
+    assert failed[0]["failures"] == [f"production serves abcdef1234567, expected {SHA}"]
+    assert "production serves abcdef1234567" in markdown
+
+
+@pytest.mark.parametrize("served", [None, "not-a-sha"])
+def test_missing_or_invalid_served_revision_fails_when_expected(tmp_path, no_revision_env, served):
+    no_revision_env.setenv("SMOKE_EXPECTED_REVISION", SHA)
+    code, report, _ = _cli(tmp_path, no_revision_env, _site_serving(served))
+    assert code == 1 and report["served_revision"] == "unknown"
+    assert report["checks"][-1]["failures"] == [f"production serves unknown, expected {SHA}"]
+
+
+@pytest.mark.parametrize("expected", ["", "unknown"])
+def test_no_expectation_never_fails(tmp_path, no_revision_env, expected):
+    code, report, _ = _cli(tmp_path, no_revision_env, _site_serving("abcdef1"), "--expected-revision", expected)
+    assert code == 0 and report["verdict"] == "PASS"
+    assert report["served_revision"] == "abcdef1" and report["expected_revision"] is None
+    assert all(c["name"] != "deployed-revision" for c in report["checks"])
+
+
+def test_warn_revision_drift_only_warns(tmp_path, no_revision_env):
+    no_revision_env.setenv("SMOKE_WARN_REVISION", SHA)
+    code, report, markdown = _cli(tmp_path, no_revision_env, _site_serving("abcdef1"))
+    assert code == 0 and report["verdict"] == "PASS"
+    assert report["revision_drift"] is True
+    assert "WARNING" in markdown and SHA in markdown
+
+
+def test_warn_revision_match_has_no_drift(tmp_path, no_revision_env):
+    code, report, markdown = _cli(tmp_path, no_revision_env, _site_serving(SHA), "--warn-revision", SHA[:8])
+    assert code == 0 and report["revision_drift"] is False and "WARNING" not in markdown
+
+
+def test_served_revision_fetched_once_when_no_check_covers_health():
+    site = _site_serving(SHA)
+    assert deploy_smoke.fetch_served_revision(BASE, {}, site, delay_s=0, sleep=lambda _s: None) == SHA
+    assert site.calls == [f"{BASE}/health"]
+
+
+@pytest.mark.parametrize("served, expected, match", [
+    (SHA, SHA, True), (SHA, SHA[:7].upper(), True), (SHA[:7], SHA, True),
+    (SHA, SHA[:6], False), ("unknown", "unknown", False), (SHA, "", False), ("abcdef1", SHA, False),
+])
+def test_revisions_match(served, expected, match):
+    assert deploy_smoke.revisions_match(served, expected) is match
+
+
 # --- CLI ----------------------------------------------------------------------------
 
 def test_cli_rejects_disallowed_url_with_exit_2(capsys):

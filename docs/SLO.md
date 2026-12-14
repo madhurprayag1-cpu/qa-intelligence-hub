@@ -35,9 +35,23 @@ Readiness response shape:
   "status": "ready",
   "service": "qa-intelligence-hub-api",
   "version": "0.1.0",
+  "revision": "0123456789abcdef0123456789abcdef01234567",
   "checks": {"database": {"status": "up", "latency_ms": 1.42, "error": null}}
 }
 ```
+
+**Deployed revision.** Both probes return `revision`: the deployed git commit
+SHA, taken from `APP_REVISION`, else Vercel's runtime `VERCEL_GIT_COMMIT_SHA`.
+It is lowercased and must match `^[0-9a-f]{7,40}$`; an unset or invalid value
+is reported as `"unknown"`, never echoed. `qa-engine/deploy_smoke.py` reads it
+from the `api-health` check's `/health` response and records it as
+`served_revision`. With `--expected-revision` (env `SMOKE_EXPECTED_REVISION`)
+the run fails with a `deployed-revision` result ("production serves X,
+expected Y") unless the SHAs match (case-insensitive; a short SHA of 7+
+characters may be a prefix of the full one). `--warn-revision` (env
+`SMOKE_WARN_REVISION`) only adds a warning and `revision_drift: true` to the
+report and never fails the run. Without either flag the served revision is
+informational.
 
 ## Objectives
 

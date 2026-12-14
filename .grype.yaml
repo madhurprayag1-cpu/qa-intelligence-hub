@@ -1,0 +1,16 @@
+# Grype configuration, read automatically from the repo root by
+# .github/workflows/supply-chain.yml (sbom-and-scan).
+#
+# The gate fails on any Critical vulnerability with a fix available.
+# Unfixed Criticals do not fail it but are annotated on every run.
+#
+# Accepted risks: add an entry only when the package cannot be upgraded.
+# Each entry must say why the risk is accepted and when to re-check it,
+# so the list shrinks instead of growing. Format:
+#
+#   - vulnerability: CVE-YYYY-NNNNN
+#     package:
+#       name: <package>
+#     # reason: <why it cannot be fixed or is not reachable>
+#     # review-by: YYYY-MM-DD
+ignore: []

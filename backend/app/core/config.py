@@ -1,15 +1,38 @@
+import re
 from pathlib import Path
-from typing import List, Union
+from typing import List, Optional, Union
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+
+UNKNOWN_REVISION = "unknown"
+# A git commit SHA, short (7) to full (40) hex. Anything else is never echoed.
+_REVISION_PATTERN = re.compile(r"[0-9a-f]{7,40}")
+
+
+def resolve_revision(*candidates: Optional[str]) -> str:
+    """Deployed git commit SHA from the first non-empty candidate.
+
+    The first non-empty value wins and is validated; an invalid value gives
+    ``"unknown"`` rather than falling through, so a misconfigured override is
+    visible instead of silently masked.
+    """
+    for candidate in candidates:
+        value = (candidate or "").strip().lower()
+        if value:
+            return value if _REVISION_PATTERN.fullmatch(value) else UNKNOWN_REVISION
+    return UNKNOWN_REVISION
 
 
 class Settings(BaseSettings):
     app_name: str = "QA Intelligence Hub API"
     app_version: str = "0.1.0"
     environment: str = "development"
+    # Deployed commit, reported by GET /health. APP_REVISION wins; Vercel sets
+    # VERCEL_GIT_COMMIT_SHA at runtime. Validated by resolve_revision().
+    app_revision: str = ""
+    vercel_git_commit_sha: str = ""
     jwt_secret: str = ""
     api_prefix: str = "/api/v1"
 

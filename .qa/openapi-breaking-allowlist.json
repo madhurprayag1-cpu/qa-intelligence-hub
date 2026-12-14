@@ -1,4 +1,53 @@
 {
   "description": "Approved breaking API changes for qa-engine/openapi_diff.py. Each entry needs the finding id printed by the gate and a reason (which consumers were updated, or why none exist). Entries are reviewed in the pull request; remove them once the change is on main.",
-  "approved_breaking_changes": []
+  "approved_breaking_changes": [
+    {
+      "id": "request-constraint-tightened::POST /ai/rag/knowledge::requestBody application/json.document_id",
+      "reason": "OWASP LLM10 (unbounded consumption): cap free-text AI inputs. Limits are far above real use (UI and tests send < 1 KB); oversized input now gets 422 instead of unbounded chunking/model cost. See docs/security/OWASP_LLM_TOP10.md."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/rag/knowledge::requestBody application/json.text",
+      "reason": "OWASP LLM10 (unbounded consumption): cap free-text AI inputs. Limits are far above real use (UI and tests send < 1 KB); oversized input now gets 422 instead of unbounded chunking/model cost. See docs/security/OWASP_LLM_TOP10.md."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/rag/query::requestBody application/json.domain",
+      "reason": "OWASP LLM10 (unbounded consumption): cap free-text AI inputs. Limits are far above real use (UI and tests send < 1 KB); oversized input now gets 422 instead of unbounded chunking/model cost. See docs/security/OWASP_LLM_TOP10.md."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/rag/query::requestBody application/json.query",
+      "reason": "OWASP LLM10 (unbounded consumption): cap free-text AI inputs. Limits are far above real use (UI and tests send < 1 KB); oversized input now gets 422 instead of unbounded chunking/model cost. See docs/security/OWASP_LLM_TOP10.md."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/rag/query::requestBody application/json.question",
+      "reason": "OWASP LLM10 (unbounded consumption): cap free-text AI inputs. Limits are far above real use (UI and tests send < 1 KB); oversized input now gets 422 instead of unbounded chunking/model cost. See docs/security/OWASP_LLM_TOP10.md."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/rca::requestBody application/json.component",
+      "reason": "OWASP LLM10 (unbounded consumption): cap free-text AI inputs. Limits are far above real use (UI and tests send < 1 KB); oversized input now gets 422 instead of unbounded chunking/model cost. See docs/security/OWASP_LLM_TOP10.md."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/rca::requestBody application/json.endpoint",
+      "reason": "OWASP LLM10 (unbounded consumption): cap free-text AI inputs. Limits are far above real use (UI and tests send < 1 KB); oversized input now gets 422 instead of unbounded chunking/model cost. See docs/security/OWASP_LLM_TOP10.md."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/rca::requestBody application/json.error_message",
+      "reason": "OWASP LLM10 (unbounded consumption): cap free-text AI inputs. Limits are far above real use (UI and tests send < 1 KB); oversized input now gets 422 instead of unbounded chunking/model cost. See docs/security/OWASP_LLM_TOP10.md."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/rca::requestBody application/json.failure_code",
+      "reason": "OWASP LLM10 (unbounded consumption): cap free-text AI inputs. Limits are far above real use (UI and tests send < 1 KB); oversized input now gets 422 instead of unbounded chunking/model cost. See docs/security/OWASP_LLM_TOP10.md."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/rca::requestBody application/json.logs",
+      "reason": "OWASP LLM10 (unbounded consumption): cap free-text AI inputs. Limits are far above real use (UI and tests send < 1 KB); oversized input now gets 422 instead of unbounded chunking/model cost. See docs/security/OWASP_LLM_TOP10.md."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/rca/remediate::requestBody application/json.defect_id",
+      "reason": "OWASP LLM10 (unbounded consumption): cap free-text AI inputs. Limits are far above real use (UI and tests send < 1 KB); oversized input now gets 422 instead of unbounded chunking/model cost. See docs/security/OWASP_LLM_TOP10.md."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/rca/remediate::requestBody application/json.policy_name",
+      "reason": "OWASP LLM10 (unbounded consumption): cap free-text AI inputs. Limits are far above real use (UI and tests send < 1 KB); oversized input now gets 422 instead of unbounded chunking/model cost. See docs/security/OWASP_LLM_TOP10.md."
+    }
+  ]
 }
