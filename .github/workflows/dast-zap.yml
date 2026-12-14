@@ -1,0 +1,203 @@
+name: DAST (OWASP ZAP)
+
+# Dynamic application security test: OWASP ZAP's API scan sends real HTTP
+# requests (passive checks plus an active attack policy) to a throwaway copy of
+# the FastAPI backend on this runner, driven by the app's own OpenAPI document.
+# See docs/DAST.md for what is scanned, how to read the report and how to tune
+# rules in .zap/rules.tsv.
+#
+# Gate: the job fails on any High-risk alert and warns on Medium-risk alerts
+# (both after .zap/rules.tsv). It is a separate workflow, not part of ci.yml,
+# and must not be made a required status check until the first findings are
+# triaged.
+#
+# Not to be confused with ci.yml's "Run Automated DAST Security Scan" step,
+# which only pattern-matches payload strings and sends no HTTP request.
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "qa-engine/**"
+      - "ai-engine/**"
+      - ".qa/api-fuzz.json"
+      - ".zap/**"
+      - ".github/workflows/dast-zap.yml"
+  schedule:
+    - cron: "17 3 * * 1" # Mondays 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dast-zap-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  zap-api-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        # Throwaway per-run credentials for an ephemeral container: no secrets.
+        env:
+          POSTGRES_DB: qa_zap
+          POSTGRES_USER: qa_zap
+          POSTGRES_PASSWORD: ${{ format('zap-{0}-{1}', github.run_id, github.run_attempt) }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql+psycopg://qa_zap:${{ format('zap-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_zap
+      JWT_SECRET: ${{ format('dast-zap-jwt-{0}-{1}-ephemeral-signing-key', github.run_id, github.run_attempt) }}
+      PYTHONPATH: .:backend:qa-engine:ai-engine
+      API_URL: http://127.0.0.1:8000
+      REPORT_DIR: test-results/zap
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run Alembic migrations and seed data
+        working-directory: backend
+        run: |
+          alembic upgrade head
+          python -m app.db.seed
+          python -m app.db.seed_airports
+          python -m app.db.seed_flights
+      - name: Start the API
+        run: |
+          mkdir -p "$REPORT_DIR"
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 \
+            > "$REPORT_DIR/api-server.log" 2>&1 &
+          for _ in $(seq 1 30); do
+            curl -fsS "$API_URL/health/ready" > /dev/null && exit 0
+            sleep 1
+          done
+          echo "API did not become ready" >&2
+          cat "$REPORT_DIR/api-server.log" >&2
+          exit 1
+      # ZAP imports the API from a copy of /openapi.json. Operations listed in
+      # .qa/api-fuzz.json "excluded_operations" (long agent runs, subprocess
+      # test runs, a built-in load test) are removed, for the same reasons the
+      # fuzz job skips them. "servers" points ZAP at the local API.
+      - name: Prepare the OpenAPI document for ZAP
+        run: |
+          curl -fsS "$API_URL/openapi.json" -o "$REPORT_DIR/openapi-full.json"
+          python - <<'PY'
+          import json, os
+          report_dir = os.environ["REPORT_DIR"]
+          spec = json.load(open(f"{report_dir}/openapi-full.json", encoding="utf-8"))
+          fuzz = json.load(open(".qa/api-fuzz.json", encoding="utf-8"))
+          excluded = {op["path"] for op in fuzz.get("excluded_operations", [])}
+          missing = sorted(excluded - set(spec["paths"]))
+          if missing:
+              raise SystemExit(f"Excluded paths not in the OpenAPI document: {missing}")
+          spec["paths"] = {p: v for p, v in spec["paths"].items() if p not in excluded}
+          spec["servers"] = [{"url": os.environ["API_URL"]}]
+          json.dump(spec, open("zap-openapi.json", "w", encoding="utf-8"), indent=2)
+          print(f"ZAP target: {len(spec['paths'])} paths; excluded: {sorted(excluded)}")
+          PY
+      # A short-lived demo passenger token (signed with this run's throwaway
+      # JWT_SECRET) so ZAP reaches authenticated routes, not only 401s.
+      - name: Get a demo session token for ZAP
+        run: |
+          TOKEN=$(curl -fsS -X POST "$API_URL/auth/demo-session" \
+            | python -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+          echo "::add-mask::$TOKEN"
+          echo "ZAP_AUTH_HEADER_VALUE=Bearer $TOKEN" >> "$GITHUB_ENV"
+      - name: ZAP API scan
+        uses: zaproxy/action-api-scan@5158fe4d9d8fcc75ea204db81317cce7f9e5453d # v0.10.0
+        env:
+          ZAP_AUTH_HEADER: Authorization
+          ZAP_AUTH_HEADER_SITE: 127.0.0.1
+        with:
+          # ZAP 2.17.1 (the "stable" tag on 2026-12-14), pinned by digest.
+          docker_name: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+          target: zap-openapi.json
+          format: openapi
+          rules_file_name: .zap/rules.tsv
+          # Alerts never fail this step; the gate below decides. A broken scan
+          # (ZAP exit code 3) still fails it.
+          fail_action: false
+          allow_issue_writing: false
+          artifact_name: zap-api-scan-action
+          cmd_options: -T 10 -z "-config scanner.maxScanDurationInMins=30 -config scanner.maxRuleDurationInMins=5"
+      - name: Gate on ZAP alerts (fail on High, warn on Medium)
+        run: |
+          python - <<'PY'
+          import json, os, re
+
+          LEVELS = {}       # pluginid -> IGNORE | INFO | WARN | FAIL
+          OUT_OF_SCOPE = {}  # pluginid or "*" -> [regex matched from the start of the instance URL]
+          for line in open(".zap/rules.tsv", encoding="utf-8"):
+              if line.startswith("#") or not line.strip():
+                  continue
+              rule_id, level, rest = line.rstrip("\n").split("\t", 2)
+              if level == "OUTOFSCOPE":
+                  for pid in rule_id.split(","):
+                      OUT_OF_SCOPE.setdefault(pid, []).append(re.compile(rest))
+              else:
+                  LEVELS[rule_id] = level
+
+          report = json.load(open("report_json.json", encoding="utf-8"))
+          rows, blocking, warnings = [], 0, 0
+          for site in report.get("site", []):
+              for alert in site.get("alerts", []):
+                  pid, risk = str(alert["pluginid"]), int(alert["riskcode"])
+                  patterns = OUT_OF_SCOPE.get(pid, []) + OUT_OF_SCOPE.get("*", [])
+                  urls = [i.get("uri", "") for i in alert.get("instances", [])]
+                  urls = [u for u in urls if not any(p.match(u) for p in patterns)]
+                  if not urls:
+                      continue
+                  level = LEVELS.get(pid, "WARN")
+                  name = alert["alert"]
+                  if level in ("IGNORE", "INFO"):
+                      verdict = level.lower()
+                  elif level == "FAIL" or risk >= 3:
+                      verdict, blocking = "FAIL", blocking + 1
+                      print(f"::error title=ZAP {pid}::{name} ({alert['riskdesc']}) on {len(urls)} URL(s), e.g. {urls[0]}")
+                  elif risk == 2:
+                      verdict, warnings = "warn", warnings + 1
+                      print(f"::warning title=ZAP {pid}::{name} ({alert['riskdesc']}) on {len(urls)} URL(s), e.g. {urls[0]}")
+                  else:
+                      verdict = "pass"
+                  rows.append((risk, pid, name, alert["riskdesc"], len(urls), verdict))
+
+          rows.sort(key=lambda r: -r[0])
+          lines = [
+              "## OWASP ZAP API scan",
+              "",
+              f"Blocking (High risk, or a FAIL rule): **{blocking}** · Medium risk (warning): **{warnings}** · alert types: {len(rows)}",
+              "",
+              "| Rule | Alert | Risk (confidence) | URLs | Gate |",
+              "|---|---|---|---|---|",
+          ] + [f"| {pid} | {name.replace('|', '/')} | {desc} | {n} | {v} |" for _, pid, name, desc, n, v in rows]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("\n".join(lines) + "\n")
+          if blocking:
+              raise SystemExit(f"{blocking} blocking ZAP alert type(s); see the job summary and the zap-dast-report artifact.")
+          PY
+      - name: Collect ZAP reports
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$REPORT_DIR"
+          cp report_json.json report_html.html report_md.md zap-openapi.json "$REPORT_DIR"/ 2>/dev/null || true
+      - name: Upload ZAP report
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-dast-report
+          path: test-results/zap/
+          if-no-files-found: warn
+          retention-days: 14
