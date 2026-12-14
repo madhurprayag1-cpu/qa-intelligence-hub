@@ -131,3 +131,22 @@ jobs:
           name: grype-${{ matrix.image }}
           path: grype-${{ matrix.image }}.json
           if-no-files-found: warn
+
+  alert:
+    name: Alert on failure or recovery
+    needs: [workflow-lint, sbom-and-scan]
+    # Scheduled and main-branch runs only; pull requests are validation runs.
+    if: >-
+      always() && needs.workflow-lint.result != 'skipped' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/slack-alert.yml
+    with:
+      source: supply-chain
+      title: Supply-chain checks failing on main
+      result: ${{ contains(needs.*.result, 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'cancelled' || 'success' }}
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

@@ -114,3 +114,23 @@ jobs:
           path: test-results/
           if-no-files-found: warn
           retention-days: 14
+
+  alert:
+    name: Alert on failure or recovery
+    needs: mutation
+    # Nightly runs only; pull requests are validation runs.
+    if: >-
+      always() && needs.mutation.result != 'skipped' &&
+      github.event_name == 'schedule'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/slack-alert.yml
+    with:
+      source: mutation-testing
+      title: Nightly mutation testing failing
+      result: ${{ needs.mutation.result }}
+      evidence-artifact: mutation-testing-evidence
+      summary-file: mutation-summary.md
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

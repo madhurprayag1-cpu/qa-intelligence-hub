@@ -1,4 +1,9 @@
-"""Groundedness must credit faithful paraphrase but still fail invented claims."""
+"""Groundedness must credit faithful paraphrase but still fail invented claims.
+
+``groundedness`` is the claim-level (sentence) check; ``term_groundedness`` is the
+older distinct-term overlap it replaced. Both share the term-matching rules tested
+here, so the paraphrase and invention cases run against both metrics.
+"""
 
 from __future__ import annotations
 
@@ -10,8 +15,11 @@ from evaluation import (
     _is_supported,
     _normalise,
     groundedness,
+    term_groundedness,
     unsupported_terms,
 )
+
+BOTH_METRICS = pytest.mark.parametrize("metric", [groundedness, term_groundedness], ids=["claim", "term"])
 
 FUP_CONTEXT = (
     "5G Fair Usage Policy (FUP): subscribers get 50GB of high-speed data per billing cycle. "
@@ -53,8 +61,9 @@ BAGGAGE_CONTEXT = (
         ),
     ],
 )
-def test_faithful_paraphrase_scores_at_least_point_eight(answer, context):
-    result = groundedness(answer, context)
+@BOTH_METRICS
+def test_faithful_paraphrase_scores_at_least_point_eight(metric, answer, context):
+    result = metric(answer, context)
     assert result.score >= 0.8, (result.score, unsupported_terms(answer, context))
     assert result.passed is True
 
@@ -85,8 +94,9 @@ def test_en_dash_range_is_a_separator_not_a_glued_token():
         ("Business travellers receive 75 EUR lounge vouchers and helicopter transfers.", BAGGAGE_CONTEXT),
     ],
 )
-def test_invented_answers_still_fail(answer, context):
-    result = groundedness(answer, context)
+@BOTH_METRICS
+def test_invented_answers_still_fail(metric, answer, context):
+    result = metric(answer, context)
     assert result.score < 0.5, (result.score, unsupported_terms(answer, context))
     assert result.passed is False
     assert "Hallucination" in result.reason
@@ -127,7 +137,7 @@ def test_unsupported_terms_match_the_score_exactly(answer, context, invented):
     assert invented <= set(missing)
     assert set(missing) <= set(words) and len(missing) == len(set(missing))
     expected = round((len(words) - len(missing)) / len(words), 4)
-    assert groundedness(answer, context).score == expected
+    assert term_groundedness(answer, context).score == expected
 
 
 def test_meta_and_function_words_are_not_claims():
