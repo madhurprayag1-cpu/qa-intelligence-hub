@@ -15,7 +15,7 @@ import type {
   TelecomSubscriber,
 } from "../types";
 
-export function TelecomView() {
+export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
   // State: Plans & Selection
   const [plans, setPlans] = useState<TelecomPlan[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string>("PLAN-5G-UNLIMITED");
@@ -441,7 +441,8 @@ export function TelecomView() {
               <button
                 type="submit"
                 className="btn btn-primary btn-block mt-3"
-                disabled={loading}
+                disabled={loading || readOnlyDemo}
+                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                 data-testid="submit-provision-btn"
               >
                 {loading ? "Activating..." : "📱 Provision Line on 5G Core"}
@@ -544,7 +545,8 @@ export function TelecomView() {
                 type="button"
                 className="btn btn-secondary flex-1"
                 onClick={handleUpdateStatus}
-                disabled={loading || !activeSubscriber}
+                disabled={loading || !activeSubscriber || readOnlyDemo}
+                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                 data-testid="submit-transition-btn"
               >
                 🔄 Apply State Transition
@@ -659,7 +661,8 @@ export function TelecomView() {
               <button
                 type="submit"
                 className="btn btn-secondary btn-block mt-2"
-                disabled={loading}
+                disabled={loading || readOnlyDemo}
+                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                 data-testid="submit-swap-btn"
               >
                 {loading ? "Swapping..." : "🔄 Execute SIM / eSIM Swap"}
@@ -797,7 +800,8 @@ export function TelecomView() {
               <button
                 type="submit"
                 className="btn btn-primary btn-block mt-3"
-                disabled={loading || !activeSubscriber}
+                disabled={loading || !activeSubscriber || readOnlyDemo}
+                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                 data-testid="submit-cdr-btn"
               >
                 {loading ? "Rating..." : "⚡ Rate CDR & Bill Account"}

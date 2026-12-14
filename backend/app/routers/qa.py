@@ -754,15 +754,11 @@ def get_runtime_metrics():
 @router.get("/ai/providers/status")
 def get_ai_providers_status():
     """Inspects AI model provider availability, active mode, and API key configurations."""
+    # Public endpoint: report only whether each key is configured, never any part of the key.
     active_provider = os.environ.get("AI_PROVIDER", "gemini").lower()
     gemini_key = os.environ.get("GEMINI_API_KEY")
     anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
     openai_key = os.environ.get("OPENAI_API_KEY")
-
-    def mask_key(k: Optional[str]) -> Optional[str]:
-        if not k:
-            return None
-        return k[:4] + "..." + k[-4:] if len(k) > 8 else "********"
 
     return {
         "active_provider": active_provider,
@@ -771,22 +767,18 @@ def get_ai_providers_status():
         "providers": {
             "gemini": {
                 "configured": bool(gemini_key),
-                "key_preview": mask_key(gemini_key),
                 "role": "Primary multimodal / LLM provider",
             },
             "claude": {
                 "configured": bool(anthropic_key),
-                "key_preview": mask_key(anthropic_key),
                 "role": "Secondary reasoning provider",
             },
             "openai": {
                 "configured": bool(openai_key),
-                "key_preview": mask_key(openai_key),
                 "role": "Secondary agent provider",
             },
             "mock": {
                 "configured": True,
-                "key_preview": "OFFLINE_DETERMINISTIC",
                 "role": "Isolated CI/CD & hermetic test suite fallback",
             },
         },
