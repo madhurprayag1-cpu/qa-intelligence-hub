@@ -193,13 +193,27 @@ def at_previous_release(scratch_url, monkeypatch):
     return scratch_url
 
 
-def _block_flights(conn):
+def _block_live_tables(conn):
+    """Hold every application table, as long-running live traffic would.
+
+    Locks all tables, not one named table, so the test keeps blocking the
+    newest migration whichever tables it alters (a hard-coded "flights" lock
+    stopped blocking anything once the head migration moved elsewhere).
+    """
     conn.begin()
-    conn.execute(text("LOCK TABLE flights IN ACCESS EXCLUSIVE MODE"))
+    tables = conn.execute(
+        text(
+            "SELECT quote_ident(tablename) FROM pg_tables "
+            "WHERE schemaname = 'public' AND tablename <> 'alembic_version' "
+            "ORDER BY tablename"
+        )
+    ).scalars().all()
+    assert tables, "the previous release must have created tables"
+    conn.execute(text(f"LOCK TABLE {', '.join(tables)} IN ACCESS EXCLUSIVE MODE"))
 
 
 def test_lock_timeout_stops_ddl_blocked_by_live_traffic(at_previous_release, other_session):
-    _block_flights(other_session)
+    _block_live_tables(other_session)
     with pytest.raises(OperationalError) as excinfo:
         upgrade_with_guards(at_previous_release, lock_timeout="300ms", log=_quiet)
     assert excinfo.value.orig.sqlstate == "55P03"  # lock_not_available
@@ -208,7 +222,7 @@ def test_lock_timeout_stops_ddl_blocked_by_live_traffic(at_previous_release, oth
 
 
 def test_statement_timeout_stops_a_stuck_statement(at_previous_release, other_session):
-    _block_flights(other_session)
+    _block_live_tables(other_session)
     with pytest.raises(OperationalError) as excinfo:
         upgrade_with_guards(at_previous_release, lock_timeout="60s", statement_timeout="300ms", log=_quiet)
     assert excinfo.value.orig.sqlstate == "57014"  # query_canceled
