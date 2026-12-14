@@ -1930,22 +1930,22 @@ export function App() {
 
         {/* DOMAIN VIEW: HEALTHCARE */}
         {activeTab !== "qa-platform" && activeDomain === "healthcare" && (
-          <HealthcareView />
+          <HealthcareView readOnlyDemo={readOnlyDemo} />
         )}
 
         {/* DOMAIN VIEW: FINTECH */}
         {activeTab !== "qa-platform" && activeDomain === "fintech" && (
-          <FinTechView />
+          <FinTechView readOnlyDemo={readOnlyDemo} />
         )}
 
         {/* DOMAIN VIEW: E-COMMERCE */}
         {activeTab !== "qa-platform" && activeDomain === "ecommerce" && (
-          <EcommerceView />
+          <EcommerceView readOnlyDemo={readOnlyDemo} />
         )}
 
         {/* DOMAIN VIEW: TELECOM */}
         {activeTab !== "qa-platform" && activeDomain === "telecom" && (
-          <TelecomView />
+          <TelecomView readOnlyDemo={readOnlyDemo} />
         )}
 
         {/* TAB 3: QA ARCHITECTURE & QUALITY GATES */}

@@ -15,7 +15,7 @@ import type {
   RefundDisbursement,
 } from "../types";
 
-export function EcommerceView() {
+export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
   // State: Catalog
   const [products, setProducts] = useState<EcommerceProduct[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("");
@@ -667,7 +667,8 @@ export function EcommerceView() {
               <button
                 type="submit"
                 className="btn btn-primary btn-block mt-3"
-                disabled={loading || cart.length === 0}
+                disabled={loading || cart.length === 0 || readOnlyDemo}
+                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                 data-testid="submit-checkout-btn"
               >
                 {loading ? "Authorizing..." : "💳 Authorize Payment & Place Order"}
@@ -769,7 +770,8 @@ export function EcommerceView() {
               <button
                 type="submit"
                 className="btn btn-secondary btn-block mt-2"
-                disabled={loading || !selectedOrderId}
+                disabled={loading || !selectedOrderId || readOnlyDemo}
+                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                 data-testid="submit-status-update-btn"
               >
                 {loading ? "Updating..." : "🔄 Transition Order Status"}
@@ -875,7 +877,8 @@ export function EcommerceView() {
               <button
                 type="submit"
                 className="btn btn-secondary btn-block mt-2"
-                disabled={loading}
+                disabled={loading || readOnlyDemo}
+                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                 data-testid="submit-refund-btn"
               >
                 {loading ? "Processing..." : "💸 Disburse RMA Refund"}
