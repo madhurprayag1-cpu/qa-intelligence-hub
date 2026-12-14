@@ -188,6 +188,7 @@ POLICY: dict[str, Rule] = {
     "POST /telecom/subscribers/{msisdn}/status": owner(PRIVILEGED),
     "POST /telecom/subscribers/{msisdn}/sim-swap": owner(PRIVILEGED),
     "POST /telecom/cdr/rate": owner(PRIVILEGED),
+    "GET /qa/llm-eval/latest": public(PUBLIC_READ),
 }
 
 

@@ -910,6 +910,16 @@ export async function fetchQAEvidenceLatest(params?: {
   return res.json();
 }
 
+/** Latest committed live-LLM evaluation (GET /qa/llm-eval/latest); state "no_results" until one is committed. */
+export type LlmEvalLatest = ApiResponse<"/qa/llm-eval/latest", "get">;
+
+export function fetchLlmEvalLatest(options: { signal?: AbortSignal } = {}): Promise<LlmEvalLatest> {
+  return request<LlmEvalLatest>("/qa/llm-eval/latest", {
+    signal: options.signal,
+    errorMessage: "Failed to load the live LLM evaluation results",
+  });
+}
+
 export interface OrchestratorPhase {
   phase_name: string;
   status: string;

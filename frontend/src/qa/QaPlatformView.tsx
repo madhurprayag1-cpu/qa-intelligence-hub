@@ -16,6 +16,7 @@ const RunExplorerView = lazy(() =>
 const QaValueDashboardView = lazy(() =>
   import("../components/QaValueDashboardView").then((m) => ({ default: m.QaValueDashboardView }))
 );
+const LlmEvalView = lazy(() => import("./LlmEvalView").then((m) => ({ default: m.LlmEvalView })));
 
 interface QaPlatformViewProps {
   qa: QaPlatformState;
@@ -440,6 +441,11 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
           {/* SUBTAB 3: AI ENGINE & DEFECT RCA AGENT */}
           {qaSubTab === "ai" && (
             <div className="fade-in" style={{ display: "grid", gap: "20px" }}>
+              {/* Live LLM evaluation results (committed report/history); loads when this sub-tab opens */}
+              <Suspense fallback={null}>
+                <LlmEvalView />
+              </Suspense>
+
               {/* RAG Knowledge Assistant */}
               <div className="card">
                 <div className="card-header">

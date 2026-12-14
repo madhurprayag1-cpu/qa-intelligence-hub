@@ -2007,6 +2007,627 @@
         "title": "LivenessResponse",
         "type": "object"
       },
+      "LlmEvalConfigured": {
+        "description": "What the committed config asks for. Not a result.",
+        "properties": {
+          "budget_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hard spend cap per run, in USD.",
+            "title": "Budget Usd"
+          },
+          "domain_thresholds": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Minimum case pass rate per dataset domain.",
+            "title": "Domain Thresholds",
+            "type": "object"
+          },
+          "min_case_pass_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Case Pass Rate"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Default model of the default provider.",
+            "title": "Model"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          }
+        },
+        "title": "LlmEvalConfigured",
+        "type": "object"
+      },
+      "LlmEvalDomain": {
+        "description": "Case pass rate of one dataset domain. threshold null means reported, not gated.",
+        "properties": {
+          "cases": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cases"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pass_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pass Rate"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed"
+          },
+          "passed_cases": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed Cases"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "LlmEvalDomain",
+        "type": "object"
+      },
+      "LlmEvalLatestResponse": {
+        "description": "Latest committed live-LLM evaluation, or an explicit \"no results yet\".",
+        "properties": {
+          "configured": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LlmEvalConfigured"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_is_estimate": {
+            "default": true,
+            "description": "Token counts and cost are character-based estimates.",
+            "title": "Cost Is Estimate",
+            "type": "boolean"
+          },
+          "domains": {
+            "items": {
+              "$ref": "#/components/schemas/LlmEvalDomain"
+            },
+            "title": "Domains",
+            "type": "array"
+          },
+          "message": {
+            "description": "One plain sentence on what this answer is based on.",
+            "title": "Message",
+            "type": "string"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LlmEvalRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sources": {
+            "$ref": "#/components/schemas/LlmEvalSources"
+          },
+          "state": {
+            "description": "results: a committed report or history was read. no_results: none is committed yet.",
+            "enum": [
+              "results",
+              "no_results"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "thresholds": {
+            "items": {
+              "$ref": "#/components/schemas/LlmEvalThreshold"
+            },
+            "title": "Thresholds",
+            "type": "array"
+          },
+          "thresholds_from": {
+            "anyOf": [
+              {
+                "enum": [
+                  "report",
+                  "config"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the thresholds below come from: the run's own report, or (history only) the committed config, which may have changed since the run.",
+            "title": "Thresholds From"
+          },
+          "trend": {
+            "description": "Runs from the committed history file, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/LlmEvalTrendPoint"
+            },
+            "title": "Trend",
+            "type": "array"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LlmEvalUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "message",
+          "sources"
+        ],
+        "title": "LlmEvalLatestResponse",
+        "type": "object"
+      },
+      "LlmEvalRun": {
+        "description": "Identity and outcome of the latest recorded run.",
+        "properties": {
+          "evaluated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 8601 time the run finished.",
+            "title": "Evaluated At"
+          },
+          "evaluated_cases": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluated Cases"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "model_version_reported": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Model version the provider reported in its responses.",
+            "title": "Model Version Reported"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when every threshold was met; null when the run was skipped or the status is unknown.",
+            "title": "Passed"
+          },
+          "passed_cases": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed Cases"
+          },
+          "prompt_set_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hash of the cases, system prompt and retrieval k the model was asked.",
+            "title": "Prompt Set Hash"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Commit SHA the run evaluated.",
+            "title": "Revision"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "status": {
+            "description": "Runner status: passed, failed, skipped, budget_exhausted or provider_error.",
+            "title": "Status",
+            "type": "string"
+          },
+          "total_cases": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Cases"
+          }
+        },
+        "required": [
+          "status",
+          "passed"
+        ],
+        "title": "LlmEvalRun",
+        "type": "object"
+      },
+      "LlmEvalSources": {
+        "description": "Repository files the answer was read from (paths relative to the repo root).",
+        "properties": {
+          "config_file": {
+            "description": "The evaluation config (thresholds, budget, default model).",
+            "title": "Config File",
+            "type": "string"
+          },
+          "history_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The bounded run history, when one is committed.",
+            "title": "History File"
+          },
+          "report_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest run report, when one is committed.",
+            "title": "Report File"
+          }
+        },
+        "required": [
+          "config_file",
+          "report_file",
+          "history_file"
+        ],
+        "title": "LlmEvalSources",
+        "type": "object"
+      },
+      "LlmEvalThreshold": {
+        "description": "One overall gated signal: actual score against its minimum.",
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "LlmEvalThreshold",
+        "type": "object"
+      },
+      "LlmEvalTrendPoint": {
+        "description": "One run from the history file, oldest first.",
+        "properties": {
+          "case_pass_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Pass Rate"
+          },
+          "cost_usd_est": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd Est"
+          },
+          "evaluated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluated At"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "model_version_reported": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version Reported"
+          },
+          "prompt_set_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Set Hash"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "LlmEvalTrendPoint",
+        "type": "object"
+      },
+      "LlmEvalUsage": {
+        "description": "Model calls and estimated tokens and cost of the latest run.",
+        "properties": {
+          "budget_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Usd"
+          },
+          "cost_usd_est": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estimated cost in USD, not an invoice.",
+            "title": "Cost Usd Est"
+          },
+          "input_tokens_est": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens Est"
+          },
+          "model_calls": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Calls"
+          },
+          "output_tokens_est": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens Est"
+          }
+        },
+        "title": "LlmEvalUsage",
+        "type": "object"
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -7701,6 +8322,28 @@
         "summary": "Get Test Layers",
         "tags": [
           "qa-engine"
+        ]
+      }
+    },
+    "/qa/llm-eval/latest": {
+      "get": {
+        "description": "Latest committed live-LLM evaluation: scores vs thresholds, model, cost and trend.\n\nRead-only. Answers 200 with ``state: \"no_results\"`` when no run report or\nhistory is committed (the nightly workflow keeps them in its artifact).",
+        "operationId": "get_latest_llm_eval_qa_llm_eval_latest_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmEvalLatestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Latest Llm Eval",
+        "tags": [
+          "qa"
         ]
       }
     },

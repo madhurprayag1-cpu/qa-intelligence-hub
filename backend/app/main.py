@@ -27,6 +27,7 @@ from app.routers import (
     health,
     healthcare,
     ecommerce,
+    llm_eval,
     fintech,
     payments,
     qa,
@@ -88,6 +89,7 @@ app.include_router(ai.router)
 app.include_router(defects.router)
 app.include_router(quality_gate.router)
 app.include_router(qa.router)
+app.include_router(llm_eval.router)
 app.include_router(healthcare.router)
 app.include_router(fintech.router)
 app.include_router(ecommerce.router)
