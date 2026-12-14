@@ -5,7 +5,13 @@
 
 ---
 
-## Phase 1 — System Under Test (SUT) Core [100% Complete]
+## Status (Dec 2026)
+
+The phases below were built, and each phase's results describe its own run at the time. "Built" does not mean finished or free of known issues. A hardening review on December 14, 2026 found open items in data correctness, security testing, observability, and docs. Those items are tracked separately and are not closed by this file. The AI features use a deterministic mock in tests and CI; an opt-in nightly workflow evaluates a live Gemini model (free tier) and is not part of the release gate.
+
+---
+
+## Phase 1 — System Under Test (SUT) Core [Built]
 
 * **Objective**: Construct a realistic, synthetic airline booking and payment application (SUT) with rich business workflows, multi-method payments, 3DS authentication challenges, and documented intentional defect scenarios.
 * **Prerequisites**: Python 3.14+, FastAPI, SQLAlchemy 2.0, PostgreSQL 18 schema migration tooling (Alembic).
@@ -27,7 +33,7 @@
 
 ---
 
-## Phase 2 — Quality Engineering Frameworks & Test Pyramid [100% Complete]
+## Phase 2 — Quality Engineering Frameworks & Test Pyramid [Built]
 
 * **Objective**: Build enterprise-grade automated testing layers across API, UI, database, regression, and synthetic data generation.
 * **Prerequisites**: Phase 1 SUT endpoints operational, Playwright TypeScript, Pytest test runner.
@@ -49,7 +55,7 @@
 
 ---
 
-## Phase 3 — AI Quality, Decoupled RAG & Specialist Agents [100% Complete]
+## Phase 3 — AI Quality, Decoupled RAG & Specialist Agents [Built]
 
 * **Objective**: Implement a scalable, provider-independent RAG knowledge pipeline and specialist AI testing agents decoupled from domain business logic.
 * **Prerequisites**: Phase 2 QA test layers, `AIProvider` abstraction layer.
@@ -76,7 +82,7 @@
 
 ---
 
-## Phase 4 — Production Governance, Quality Gates & CI/CD [100% Complete]
+## Phase 4 — Production Governance, Quality Gates & CI/CD [Built]
 
 * **Objective**: Engineer automated release quality gates, contract testing, security testing, performance benchmarking, and unified CI/CD pipelines.
 * **Prerequisites**: Phase 2 and Phase 3 completed, GitHub Actions runner.
@@ -99,7 +105,7 @@
 
 ---
 
-## Phase 5 — Production Deployment, UI Dashboard & Live Verification [100% Complete]
+## Phase 5 — Production Deployment, UI Dashboard & Live Verification [Built]
 
 * **Objective**: Deploy the full-stack QA Intelligence Hub to public cloud infrastructure ($0 serverless tier) and conduct independent read-only live verification.
 * **Prerequisites**: Unified Vercel serverless configuration (`vercel.json`, `api/index.py`), Neon PostgreSQL instance.
@@ -122,7 +128,7 @@
 
 ---
 
-## Phase 6 — Autonomous Quality Intelligence & Continuous Self-Healing [100% Complete]
+## Phase 6 — Autonomous Quality Intelligence & Continuous Self-Healing [Built]
 
 * **Objective**: Elevate the QA Intelligence Hub from an automated test execution suite to a self-directing quality intelligence platform that autonomously diagnoses regressions, runs self-healing locators, and evaluates release promotion gates.
 * **Prerequisites**: Phase 1–5 complete, [docs/AI_WORKFLOW.md](AI_WORKFLOW.md) operational.
@@ -142,7 +148,7 @@
 
 ---
 
-## Phase 7 — Multi-Domain Platform Expansion [COMPLETED]
+## Phase 7 — Multi-Domain Platform Expansion [Built]
 
 * **Objective**: Demonstrate career-scale platform extensibility by plugging in secondary and tertiary domain packs (Healthcare EHR, FinTech / Digital Banking) with zero modifications to core engines.
 * **Prerequisites**: Phase 6 completion, [docs/domain-extension-guide.md](domain-extension-guide.md).
@@ -159,7 +165,7 @@
 
 ---
 
-## Phase 8 — Portfolio Demonstration & Maintenance [COMPLETED]
+## Phase 8 — Portfolio Demonstration & Maintenance [Built]
 
 * **Objective**: Deliver a unified platform demonstration runner, update architectural documentation, and establish ongoing maintenance baselines.
 * **Prerequisites**: Phase 1 through Phase 7 completed.
@@ -178,7 +184,7 @@
 
 ---
 
-## Phase 9 — Interview-Content Separation Audit [COMPLETED]
+## Phase 9 — Interview-Content Separation Audit [Built]
 
 * **Objective**: Separate production-grade platform engineering from external interview preparation material, ensuring the repository contains strictly clean, production-oriented Quality Engineering artifacts.
 * **Prerequisites**: Phase 8 completed.
@@ -196,7 +202,7 @@
 
 ---
 
-## Phase 10 — Five-Domain Production Architecture (E-Commerce & Telecom) [COMPLETED]
+## Phase 10 — Five-Domain Production Architecture (E-Commerce & Telecom) [Built]
 
 * **Objective**: Complete the originally planned five-domain production architecture by implementing full, plugin-based domain packs for E-Commerce and Telecom, expanding platform capabilities to 5 production domains and 29 documented defects.
 * **Prerequisites**: Phase 7 multi-domain architecture and Phase 9 separation complete.
@@ -220,7 +226,7 @@
 
 ---
 
-## Phase 1B — Multi-Domain Persistence, Interactive UI & Full-Pyramid E2E [100% Complete]
+## Phase 1B — Multi-Domain Persistence, Interactive UI & Full-Pyramid E2E [Built]
 
 * **Objective**: Elevate the five-domain production architecture from pure backend domain packs into persistent database models, authenticated REST APIs with tenant isolation (`owner_user_id`), interactive React UI views with dark-mode styling, and comprehensive Playwright E2E browser automation across all 5 domains.
 * **Prerequisites**: Phase 10 completion, React 19 Frontend, Alembic migration `d4e5f6a7b8c9`.
@@ -243,7 +249,7 @@
 * **Definition of Done**: Multi-domain UI and persistent SUT operational, 60/60 Playwright E2E tests passing, 367 backend tests passing, and Phase 1B.5 Quality Gate approved.
 * **Checkpoint**: Phase 1B Multi-Domain Persistence, Interactive UI & Full-Pyramid E2E COMPLETE.
 
-## Phase 11 — Master Autonomous Execution & Master Capability Inventory [100% Complete]
+## Phase 11 — Master Autonomous Execution & Master Capability Inventory [Built]
 
 * **Objective**: Execute Master Autonomous Execution Contract transitioning the platform into a self-orchestrating, fully audited quality engineering system with master capability inventory, structured run evidence, and closed-loop orchestration.
 * **Prerequisites**: Phase 1B complete, Python 3.14+, Pytest 9.1+, React 19 Frontend.
@@ -268,23 +274,23 @@
 
 ## 📍 Checkpoint Status
 
-### Canonical Project State — 2026-10-19 (evidence refresh deployed; security hardening separately gated)
+### Historical Project State — 2026-10-19 (superseded; see Status (Dec 2026) at the top and the release status at the end of this file)
 
 * **Verified source revision for the evidence run:** `b8405af4acbbaef6d46557a349af0782538b3382`.
 * **Revision-bound CI:** [GitHub Actions run #39219421663](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/39219421663) passed the required `backend`, `frontend`, `e2e`, and `checkpoint` jobs.
 * **Executed tests:** 447/447 backend Pytest tests and 82/82 Playwright E2E tests passed (529 CI test items; 100% pass rate, 0 skipped).
 * **Test Explorer (superseded December 13, 2026 — see the release status at the end of this file):** `RUN-CI-39219421663-B8405AF4` was generated from the actual JUnit XML and Playwright JSON artifacts, with 529 individual test records, durations, statuses, timestamps, evidence references, and the tested SHA. The manifest references a gzip+base64 sidecar to keep Git review practical. This snapshot records the run on `b8405af4acbbaef6d46557a349af0782538b3382`; it must not be misrepresented as execution against a later source revision.
 * **Capability inventory:** 492 capabilities across 11 layers; this is not the number of executed tests.
-* **AI mode:** Retain `HERMETIC_OFFLINE_MOCK`. Gemini, Claude, and OpenAI are unconfigured; live-provider integration remains optional and is not claimed as tested.
+* **AI mode (as of 2026-10-19):** Retain `HERMETIC_OFFLINE_MOCK`. Gemini, Claude, and OpenAI were unconfigured at that time. Since then, an opt-in nightly workflow (`.github/workflows/nightly-llm-eval.yml`) evaluates a live Gemini model.
 * **Security evidence:** Use the scoped DAST and deterministic RAG evidence from the CI artifact; do not claim external OWASP or PCI DSS certification.
 * **Evidence release status:** The compressed-evidence loader is merged and deployed on main revision `dda73ded3c5d156d3481603f97aabd4b421979af`; [CI run #39223713484](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/39223713484) passed the four required jobs, and the live serving revision was read-only verified.
 * **Security-boundary status:** The separate production-hardening change set is not included in the current deployed SHA until its own CI, preview checks, merge, and production smoke succeed. The reviewed CDR billing mutation is explicitly excluded from the public POST allowlist.
 * **Edge protection:** The Vercel Firewall configuration API returned `Seawall Config not found` on read and write attempts, so active edge rate-limiting configuration could not be created or verified through the connected integration. Do not claim distributed edge rate limiting is active; the remaining infrastructure gate requires resolving this in Vercel.
 * **Local workspace:** Windows workspace reconciliation still requires access to the user's local Git state and must preserve any uncommitted changes.
 
-## Final Production-Grade Lifecycle Scope [100% Complete]
+## Final Production-Grade Lifecycle Scope [Built]
 
-The implemented final production-grade lifecycle scope is complete and is governed by the canonical checkpoint evidence and production verification policy above.
+The lifecycle scope below was built and signed off against the checkpoint evidence above. Open items from the December 14, 2026 hardening review are tracked separately (see Status (Dec 2026) at the top).
 
 ### Final lifecycle acceptance criteria
 
@@ -319,9 +325,9 @@ richer requirement-to-code persistence, and autonomous corrective-release
 feedback. These are explicitly future enhancements and are not represented as
 implemented by this sign-off.
 
-### Completed milestones
+### Built milestones
 
-Phases 1, 1B, 2 (RAG), 3–10 are recorded as completed in the milestone sections
+Phases 1, 1B, and 2–11 are recorded as built in the milestone sections
 above. Their completion statements and metrics describe the evidence captured
 for those milestones, not current validation. Phase 5's deployment evidence is
 historical and is not a current deployment attestation.
@@ -343,8 +349,8 @@ the next corrective release cycle.
 not claim that the full lifecycle, autonomous development, automatic production
 deployment, live-revision verification, or production feedback loop is currently
 implemented.** Existing milestone records above remain historical records; the
-canonical current-state section remains authoritative for active work and
-blockers.
+Status (Dec 2026) section at the top and the release status at the end of this
+file remain authoritative for active work and blockers.
 
 The roadmap owns future milestones, prerequisites, acceptance criteria,
 progression, and long-term direction. Engineering behavior and architectural
@@ -791,7 +797,7 @@ revision-bound CI and release evidence, satisfied authorization and production
 safety requirements, and a passing canonical checkpoint. No future capability
 is complete merely because it is described here or generated by an agent.
 
-> The Ultimate Target describes the intended evolution of QA Intelligence Hub. It is architectural direction and future roadmap scope, not evidence of current implementation. Current completion status is determined only by the canonical current-state section, milestone acceptance criteria, verified checkpoint evidence, CI results, and production verification.
+> The Ultimate Target describes the intended evolution of QA Intelligence Hub. It is architectural direction and future roadmap scope, not evidence of current implementation. Current completion status is determined only by the Status (Dec 2026) section, the release status at the end of this file, milestone acceptance criteria, verified checkpoint evidence, CI results, and production verification.
 
 
 ## Release Status — PR #30 shipped

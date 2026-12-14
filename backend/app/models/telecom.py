@@ -37,7 +37,7 @@ class TelecomCDRModel(Base):
 
     cdr_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     msisdn: Mapped[str] = mapped_column(
-        ForeignKey("telecom_subscribers.msisdn", ondelete="CASCADE"),
+        ForeignKey("telecom_subscribers.msisdn", ondelete="RESTRICT"),
         index=True,
         nullable=False,
     )

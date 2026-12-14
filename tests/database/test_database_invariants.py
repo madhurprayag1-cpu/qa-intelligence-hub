@@ -14,6 +14,7 @@ Adheres strictly to AGENTS.md Section 11 (Database Layer) & Section 14 (Database
 from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import create_engine, event, select
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
@@ -501,7 +502,7 @@ def test_multidomain_tenant_isolation_columns_and_indexes():
 # ---------------------------------------------------------------------------
 
 def test_healthcare_patient_and_observation_cascade_invariant(db_session):
-    """Verifies patient persistence, observation FK linkage, and cascade cleanup."""
+    """Verifies patient persistence, observation FK linkage, and RESTRICT on patient delete."""
     patient = HealthcarePatientModel(
         id="MRN-TEST-001",
         owner_user_id=801,
@@ -618,7 +619,7 @@ def test_fintech_account_unique_iban_and_transaction_fk(db_session):
 # ---------------------------------------------------------------------------
 
 def test_ecommerce_product_and_order_return_invariants(db_session):
-    """Verifies product catalog persistence and order-to-return cascade invariants."""
+    """Verifies product catalog persistence and order-to-return FK RESTRICT invariants."""
     from decimal import Decimal
 
     product = EcomProductModel(
@@ -733,3 +734,101 @@ def test_multidomain_migration_revision_contract():
     assert mig.down_revision == "c2b674d52e19"
     assert callable(mig.upgrade)
     assert callable(mig.downgrade)
+
+
+# ---------------------------------------------------------------------------
+# 16. Record-Owning Parents Refuse Deletion (no cascade into kept records)
+# ---------------------------------------------------------------------------
+
+def _restrict_case_patient_observation(session):
+    parent = HealthcarePatientModel(
+        id="MRN-RESTRICT-01", family_name="Keep", given_names=["Records"],
+        gender="female", birth_date="1990-01-01",
+    )
+    child = HealthcareObservationModel(
+        id="OBS-RESTRICT-01", patient_id="MRN-RESTRICT-01", loinc_code="8867-4",
+        display_name="Heart rate", effective_date_time="2026-10-01T12:00:00Z",
+    )
+    return parent, child, HealthcareObservationModel, "OBS-RESTRICT-01"
+
+
+def _restrict_case_patient_appointment(session):
+    parent = HealthcarePatientModel(
+        id="MRN-RESTRICT-02", family_name="Keep", given_names=["Visits"],
+        gender="male", birth_date="1991-02-02",
+    )
+    child = HealthcareAppointmentModel(
+        id="APT-RESTRICT-01", patient_id="MRN-RESTRICT-02", practitioner_ref="Practitioner/1",
+        start_time="2026-11-01T09:00:00Z", end_time="2026-11-01T09:30:00Z",
+    )
+    return parent, child, HealthcareAppointmentModel, "APT-RESTRICT-01"
+
+
+def _restrict_case_order_return(session):
+    from decimal import Decimal
+    parent = EcomOrderModel(
+        order_id="ORD-RESTRICT-01", customer_id="CUST-R", customer_email="r@example.test",
+        items=[{"sku": "SKU-R", "quantity": 1}], subtotal=Decimal("10.00"),
+        total_amount=Decimal("10.00"), shipping_address={"city": "Athens"},
+        payment_transaction_id="TXN-RESTRICT-01",
+    )
+    child = EcomReturnModel(
+        return_id="RMA-RESTRICT-01", order_id="ORD-RESTRICT-01", sku="SKU-R",
+        reason="Damaged", refund_amount=Decimal("10.00"),
+    )
+    return parent, child, EcomReturnModel, "RMA-RESTRICT-01"
+
+
+def _restrict_case_subscriber_cdr(session):
+    from decimal import Decimal
+    parent = TelecomSubscriberModel(
+        subscriber_id="SUB-RESTRICT-01", msisdn="+14155550777", iccid="89310000000000000777",
+        imsi="310260000000777", plan_id="PLAN-BASIC",
+    )
+    child = TelecomCDRModel(
+        cdr_id="CDR-RESTRICT-01", msisdn="+14155550777", destination="+14155550100",
+        call_type="voice", rated_amount=Decimal("0.50"), billed=True,
+    )
+    return parent, child, TelecomCDRModel, "CDR-RESTRICT-01"
+
+
+@pytest.mark.parametrize(
+    "build_case",
+    [
+        _restrict_case_patient_observation,
+        _restrict_case_patient_appointment,
+        _restrict_case_order_return,
+        _restrict_case_subscriber_cdr,
+    ],
+    ids=["patient->observation", "patient->appointment", "order->return", "subscriber->cdr"],
+)
+def test_deleting_parent_with_kept_records_is_refused(db_session, build_case):
+    """Deleting a parent that owns billing, refund or clinical rows fails and the rows survive."""
+    parent, child, child_model, child_id = build_case(db_session)
+    db_session.add(parent)
+    db_session.commit()
+    db_session.add(child)
+    db_session.commit()
+
+    db_session.delete(parent)
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()
+
+    assert db_session.get(child_model, child_id) is not None
+    assert db_session.get(type(parent), sa_inspect(parent).identity) is not None
+
+
+@pytest.mark.parametrize(
+    "child_model, column",
+    [
+        (HealthcareObservationModel, "patient_id"),
+        (HealthcareAppointmentModel, "patient_id"),
+        (EcomReturnModel, "order_id"),
+        (TelecomCDRModel, "msisdn"),
+    ],
+)
+def test_record_owning_foreign_keys_restrict_delete(child_model, column):
+    """The model metadata (and so the migrated schema) uses ON DELETE RESTRICT, never CASCADE."""
+    (fk,) = child_model.__table__.c[column].foreign_keys
+    assert fk.ondelete == "RESTRICT"

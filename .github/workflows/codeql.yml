@@ -37,3 +37,22 @@ jobs:
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: /language:${{ matrix.language }}
+
+  alert:
+    name: Alert on failure or recovery
+    needs: analyze
+    # Scheduled and main-branch runs only; pull requests are validation runs.
+    if: >-
+      always() && needs.analyze.result != 'skipped' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/slack-alert.yml
+    with:
+      source: codeql
+      title: CodeQL analysis failing on main
+      result: ${{ needs.analyze.result }}
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
