@@ -8,6 +8,7 @@ P0: data loss, privilege escalation, secret exposure, release-gate bypass. P1: c
 
 ## Test layers
 - Unit: deterministic business rules and edge conditions.
+- Frontend unit: Vitest + React Testing Library (`frontend/src/**/*.test.{ts,tsx}`) for the API client and component loading, error and empty states, with `fetch` mocked; `npm test` in the CI `frontend` job.
 - API/integration: status, schema, auth, persistence, idempotency, error contracts.
 - UI E2E: critical user journeys and accessible interaction.
 - Security: SAST, dependency audit, secret scan, DAST and negative authorization tests.

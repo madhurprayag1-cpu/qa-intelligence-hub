@@ -1,0 +1,273 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  API_BASE,
+  PUBLIC_DEMO_BLOCKED_DETAIL,
+  PUBLIC_DEMO_FRIENDLY_MESSAGE,
+  createHealthcarePatient,
+  fetchHealth,
+  fetchQACatalog,
+  fetchQaValueMetrics,
+  fetchQualityGateRuns,
+  fetchWithAuthRetry,
+  friendlyApiError,
+  login,
+  logout,
+  searchFlights,
+} from "./api";
+import { jsonResponse, requestHeader, stubFetch, textResponse } from "./test/fetchMock";
+
+const TOKEN_KEY = "qa_auth_token";
+
+beforeEach(() => {
+  // api.ts keeps the access token in module state; start every test signed out.
+  logout();
+});
+
+describe("friendlyApiError", () => {
+  it("maps the public-demo block to the friendly read-only message", () => {
+    expect(friendlyApiError(PUBLIC_DEMO_BLOCKED_DETAIL)).toBe(PUBLIC_DEMO_FRIENDLY_MESSAGE);
+  });
+
+  it("passes other string details through unchanged", () => {
+    expect(friendlyApiError("Flight is full")).toBe("Flight is full");
+  });
+
+  it("joins FastAPI 422 validation messages", () => {
+    const detail = [
+      { loc: ["body", "seats"], msg: "Input should be greater than 0", type: "greater_than" },
+      { loc: ["body", "email"], msg: "value is not a valid email address", type: "value_error" },
+    ];
+    expect(friendlyApiError(detail)).toBe(
+      "Input should be greater than 0; value is not a valid email address",
+    );
+  });
+
+  it("returns undefined when there is no usable message", () => {
+    expect(friendlyApiError([{ loc: ["body"] }])).toBeUndefined();
+    expect(friendlyApiError(undefined)).toBeUndefined();
+    expect(friendlyApiError({ code: 500 })).toBeUndefined();
+  });
+});
+
+describe("fetchHealth", () => {
+  it("returns the parsed health payload from the health endpoint", async () => {
+    const fetchMock = stubFetch(() => jsonResponse({ status: "healthy", service: "api", version: "1.0.0" }));
+
+    await expect(fetchHealth()).resolves.toMatchObject({ status: "healthy" });
+    expect(fetchMock).toHaveBeenCalledWith(`${API_BASE}/health`);
+  });
+
+  it("throws when the backend is unhealthy", async () => {
+    stubFetch(() => jsonResponse({}, 503));
+
+    await expect(fetchHealth()).rejects.toThrow("Health check failed");
+  });
+});
+
+describe("searchFlights", () => {
+  it("URL-encodes the route and adds the travel date when given", async () => {
+    const fetchMock = stubFetch(() => jsonResponse([]));
+
+    await searchFlights("ATH", "S&G", "2027-01-15");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${API_BASE}/search/flights?origin=ATH&destination=S%26G&travel_date=2027-01-15`,
+    );
+  });
+
+  it("omits the travel date when not given", async () => {
+    const fetchMock = stubFetch(() => jsonResponse([]));
+
+    await searchFlights("ATH", "SKG");
+
+    expect(fetchMock.mock.calls[0][0]).toBe(`${API_BASE}/search/flights?origin=ATH&destination=SKG`);
+  });
+
+  it("surfaces the backend error detail", async () => {
+    stubFetch(() => jsonResponse({ detail: "Origin and destination must differ" }, 400));
+
+    await expect(searchFlights("ATH", "ATH")).rejects.toThrow("Origin and destination must differ");
+  });
+
+  it("falls back to a generic message when the error body is not JSON", async () => {
+    stubFetch(() => textResponse("<html>Bad gateway</html>", 502));
+
+    await expect(searchFlights("ATH", "SKG")).rejects.toThrow("Flight search failed");
+  });
+});
+
+describe("login", () => {
+  it("posts the credentials and stores the returned token", async () => {
+    const user = { id: 1, email: "qa@example.com", name: "QA", role: "tester" };
+    const fetchMock = stubFetch(() => jsonResponse({ access_token: "tok-123", user }));
+
+    await expect(login("qa@example.com", "secret")).resolves.toEqual(user);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${API_BASE}/auth/login`);
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({ email: "qa@example.com", password: "secret" });
+    expect(window.localStorage.getItem(TOKEN_KEY)).toBe("tok-123");
+  });
+
+  it("rejects with the friendly demo message and stores no token", async () => {
+    stubFetch(() => jsonResponse({ detail: PUBLIC_DEMO_BLOCKED_DETAIL }, 403));
+
+    await expect(login("qa@example.com", "secret")).rejects.toThrow(PUBLIC_DEMO_FRIENDLY_MESSAGE);
+    expect(window.localStorage.getItem(TOKEN_KEY)).toBeNull();
+  });
+
+  it("uses a generic message when the error body has no detail", async () => {
+    stubFetch(() => jsonResponse({}, 401));
+
+    await expect(login("qa@example.com", "wrong")).rejects.toThrow("Login failed");
+  });
+});
+
+describe("fetchWithAuthRetry", () => {
+  const url = `${API_BASE}/bookings/7`;
+
+  it("sends the stored token as a bearer header", async () => {
+    window.localStorage.setItem(TOKEN_KEY, "stored-token");
+    const fetchMock = stubFetch(() => jsonResponse({ id: 7 }));
+
+    const res = await fetchWithAuthRetry(url);
+
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(requestHeader(fetchMock.mock.calls[0][1], "Authorization")).toBe("Bearer stored-token");
+  });
+
+  it("acquires a demo session first when no token exists", async () => {
+    const fetchMock = stubFetch((requestUrl) =>
+      requestUrl.endsWith("/auth/demo-session")
+        ? jsonResponse({ access_token: "demo-token", user: {} })
+        : jsonResponse({ id: 7 }),
+    );
+
+    await fetchWithAuthRetry(url);
+
+    expect(fetchMock.mock.calls.map(([u]) => u)).toEqual([`${API_BASE}/auth/demo-session`, url]);
+    expect(requestHeader(fetchMock.mock.calls[1][1], "Authorization")).toBe("Bearer demo-token");
+  });
+
+  it("refreshes the demo session and retries once after a 401", async () => {
+    window.localStorage.setItem(TOKEN_KEY, "expired-token");
+    let bookingCalls = 0;
+    const fetchMock = stubFetch((requestUrl) => {
+      if (requestUrl.endsWith("/auth/demo-session")) {
+        return jsonResponse({ access_token: "fresh-token", user: {} });
+      }
+      bookingCalls += 1;
+      return bookingCalls === 1 ? jsonResponse({ detail: "expired" }, 401) : jsonResponse({ id: 7 });
+    });
+
+    const res = await fetchWithAuthRetry(url, { headers: { Accept: "application/json" } });
+
+    expect(res.status).toBe(200);
+    const bookingRequests = fetchMock.mock.calls.filter(([u]) => u === url);
+    expect(bookingRequests).toHaveLength(2);
+    expect(requestHeader(bookingRequests[0][1], "Authorization")).toBe("Bearer expired-token");
+    expect(requestHeader(bookingRequests[1][1], "Authorization")).toBe("Bearer fresh-token");
+    expect(requestHeader(bookingRequests[1][1], "Accept")).toBe("application/json");
+    expect(window.localStorage.getItem(TOKEN_KEY)).toBe("fresh-token");
+  });
+});
+
+describe("fetchQaValueMetrics", () => {
+  const metrics = {
+    schema_version: 1,
+    generated_at: "2026-12-01T08:30:00Z",
+    repository: "owner/repo",
+    window_days: 30,
+    source: { ci_run_id: null, ci_run_url: null, revision: null },
+    sections: [],
+  };
+
+  it("loads the static metrics file without using the HTTP cache", async () => {
+    const fetchMock = stubFetch(() => jsonResponse(metrics));
+
+    await expect(fetchQaValueMetrics()).resolves.toEqual(metrics);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${import.meta.env.BASE_URL}qa-value-metrics.json`);
+    expect(init?.cache).toBe("no-cache");
+  });
+
+  it("reports the HTTP status when the file cannot be fetched", async () => {
+    stubFetch(() => jsonResponse({}, 404));
+
+    await expect(fetchQaValueMetrics()).rejects.toThrow("Failed to load QA value metrics (HTTP 404)");
+  });
+
+  it("rejects an SPA index.html fallback that is not JSON", async () => {
+    stubFetch(() => textResponse("<!doctype html><html></html>"));
+
+    await expect(fetchQaValueMetrics()).rejects.toThrow("QA value metrics file is missing or is not valid JSON");
+  });
+
+  it("rejects an unsupported schema version", async () => {
+    stubFetch(() => jsonResponse({ ...metrics, schema_version: 2 }));
+
+    await expect(fetchQaValueMetrics()).rejects.toThrow(
+      "Unsupported QA value metrics schema_version: expected 1, got 2",
+    );
+  });
+});
+
+describe("fetchQualityGateRuns", () => {
+  it("requests the given limit", async () => {
+    const fetchMock = stubFetch(() => jsonResponse([{ run_id: "r1" }]));
+
+    await expect(fetchQualityGateRuns(5)).resolves.toEqual([{ run_id: "r1" }]);
+    expect(fetchMock).toHaveBeenCalledWith(`${API_BASE}/quality-gate/runs?limit=5`);
+  });
+
+  it("degrades to an empty history when the request fails", async () => {
+    stubFetch(() => jsonResponse({}, 500));
+
+    await expect(fetchQualityGateRuns()).resolves.toEqual([]);
+  });
+});
+
+describe("fetchQACatalog", () => {
+  it("sends only the filters that are set", async () => {
+    const fetchMock = stubFetch(() =>
+      jsonResponse({ total: 0, page: 2, limit: 25, total_pages: 0, capabilities: [] }),
+    );
+
+    await fetchQACatalog({ domain: "airline", search: "3ds payment", page: 2, limit: 25 });
+
+    const [requestedUrl] = fetchMock.mock.calls[0];
+    const [path, query] = String(requestedUrl).split("?");
+    expect(path).toBe(`${API_BASE}/qa/catalog`);
+    expect(Object.fromEntries(new URLSearchParams(query))).toEqual({
+      domain: "airline",
+      search: "3ds payment",
+      page: "2",
+      limit: "25",
+    });
+  });
+});
+
+describe("createHealthcarePatient", () => {
+  it("sends the auth token, JSON content type and defect-simulation header", async () => {
+    window.localStorage.setItem(TOKEN_KEY, "clinician-token");
+    const fetchMock = stubFetch(() => jsonResponse({ id: "p-1" }, 201));
+
+    await createHealthcarePatient({ name: "Test Patient" }, "HC-DEF-001");
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${API_BASE}/healthcare/patients`);
+    expect(init?.method).toBe("POST");
+    expect(requestHeader(init, "Authorization")).toBe("Bearer clinician-token");
+    expect(requestHeader(init, "Content-Type")).toBe("application/json");
+    expect(requestHeader(init, "X-Simulate-Defect")).toBe("HC-DEF-001");
+  });
+
+  it("surfaces validation errors from the backend", async () => {
+    stubFetch(() => jsonResponse({ detail: [{ msg: "birth_date is required" }] }, 422));
+
+    await expect(createHealthcarePatient({})).rejects.toThrow("birth_date is required");
+  });
+});
