@@ -4,6 +4,7 @@ A deployed instance that lacks the expected env markers must get the
 production policy (no X-User-Role demo identity, read-only public demo edge,
 JWT_SECRET check), not the development one.
 """
+import re
 from pathlib import Path
 
 import pytest
@@ -136,11 +137,14 @@ def test_backend_image_defaults_to_production():
 
 
 def test_local_compose_declares_development_and_binds_loopback():
-    yaml = pytest.importorskip("yaml")
-    portfolio = yaml.safe_load((REPO_ROOT / "docker" / "compose.portfolio.yaml").read_text(encoding="utf-8"))
-    assert portfolio["services"]["backend"]["environment"]["ENVIRONMENT"] == "development"
+    # Plain-text checks: CI's backend job has no PyYAML, and a skip would count
+    # against the release gate.
+    portfolio = (REPO_ROOT / "docker" / "compose.portfolio.yaml").read_text(encoding="utf-8")
+    assert re.search(r"^\s*ENVIRONMENT:\s*[\"']?development[\"']?\s*$", portfolio, re.M)
     for path in ("compose.portfolio.yaml", "compose.yaml"):
-        compose = yaml.safe_load((REPO_ROOT / "docker" / path).read_text(encoding="utf-8"))
-        for name, service in compose["services"].items():
-            for port in service.get("ports", []):
-                assert str(port).startswith("127.0.0.1:"), f"{path}:{name} publishes {port} on all interfaces"
+        text = (REPO_ROOT / "docker" / path).read_text(encoding="utf-8")
+        blocks = re.findall(r"^(\s*)ports:\s*\n((?:\1\s+-[^\n]*\n)+)", text, re.M)
+        assert blocks, f"{path} publishes no ports"
+        for _, block in blocks:
+            for port in re.findall(r"-\s*[\"']?([^\"'\s]+)", block):
+                assert port.startswith("127.0.0.1:"), f"{path} publishes {port} on all interfaces"
