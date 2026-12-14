@@ -1,0 +1,44 @@
+name: SLO error-budget report
+
+# Computes the readiness availability SLO (docs/SLO.md) over rolling 7- and
+# 30-day windows from the run history of uptime-probe.yml and writes an
+# error-budget report to the job summary (scripts/slo_report.py, gap review
+# S18). Read-only: lists workflow runs through the API; never deploys,
+# alerts or writes anything to the repository.
+on:
+  schedule:
+    - cron: "17 6 * * 1" # weekly, Monday 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  actions: read   # list uptime-probe.yml runs
+  contents: read  # checkout of the script and docs/SLO.md
+
+concurrency:
+  group: slo-report
+  cancel-in-progress: true
+
+jobs:
+  report:
+    name: Readiness error budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/slo_report.py
+            docs/SLO.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Compute error budget from uptime probe runs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python scripts/slo_report.py --windows 7,30 > slo-report.md
+          cat slo-report.md >> "$GITHUB_STEP_SUMMARY"
+          cat slo-report.md
