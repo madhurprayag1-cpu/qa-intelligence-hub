@@ -1,17 +1,5 @@
 # Controlled Self-Healing Policy
 
-## Supported behavior
-The system may diagnose locator failures and suggest alternate selectors using DOM/accessibility snapshots and test context. Suggestions are candidates, not automatic fixes.
+This policy now lives in [docs/GOVERNANCE.md, section "Controlled self-healing policy"](docs/GOVERNANCE.md#controlled-self-healing-policy). Read and edit it there.
 
-## Required validation
-- Candidate resolves to exactly one element.
-- Role/name/label and intended behavior match the original requirement.
-- No weakened assertion, removed step, or skipped test is introduced.
-- Targeted test and relevant regression pass.
-- Before/after evidence and proposed diff are retained for review.
-
-## Confidence and approvals
-A model confidence score is insufficient by itself. Source changes require human review and normal branch/CI controls. No self-healing is permitted for authorization, security, payment, destructive, or release-gate assertions without explicit specialist review.
-
-## Audit
-Record failure signature, candidate locator, validation results, reviewer, final decision, and expiry of temporary workarounds. Never silently rewrite committed tests during a production run.
+This pointer stays at the repository root only because the CI governance lint (`qa-engine/policy_lint.py`) requires the file name, and code comments cite it.

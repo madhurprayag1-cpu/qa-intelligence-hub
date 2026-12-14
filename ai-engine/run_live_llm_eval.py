@@ -81,7 +81,7 @@ _RETRYABLE_STATUS = (429, 503)
 _RETRYABLE_TEXT = re.compile(r"^\[(Gemini|Claude|OpenAI)[^\]]*Error (429|503)\]")
 METRICS = ("groundedness", "context_relevance", "citation_accuracy", "truthful_refusal")
 # Reported in the summary but never gated (no thresholds in .qa/live-llm-eval.json).
-REPORTED_METRICS = ("fact_recall", "retrieval_recall_at_k", "retrieval_mrr", "term_groundedness")
+REPORTED_METRICS = ("fact_recall", "retrieval_recall_at_k", "retrieval_mrr", "term_groundedness", "hallucination_rate")
 
 STATUS_PASSED = "passed"
 STATUS_FAILED = "failed"

@@ -10,10 +10,14 @@ Verifies:
 - Regression impact pattern registration.
 """
 
+from decimal import Decimal
+
 import pytest
 from fastapi.testclient import TestClient
 
+from app.db.database import get_db
 from app.main import app
+from app.models.ecommerce import EcomProductModel
 from app.routers.ecommerce import reset_ecommerce_store
 from domains.ecommerce.defects import ECOMMERCE_DEFECT_REGISTRY, EcommerceDefectType
 from domains.ecommerce.domain_pack import ecommerce_domain_pack
@@ -38,12 +42,34 @@ from domains.ecommerce.models import (
 from domains.ecommerce.regression_map import ECOMMERCE_REGRESSION_PATTERNS
 
 
+def _restock_db_catalog() -> None:
+    """Put the seeded catalog's stock and price back in the database.
+
+    Stock is enforced in the database (guarded decrement), so a test that
+    drains or oversells a product must not leave it drained for the next test.
+    """
+    db_gen = app.dependency_overrides.get(get_db, get_db)()
+    db = next(db_gen)
+    try:
+        for product in ProductFactory.build_catalog():
+            row = db.get(EcomProductModel, product.sku)
+            if row is not None:
+                row.stock_quantity = product.stock_quantity
+                row.price = Decimal(str(product.price))
+                row.is_active = product.is_active
+        db.commit()
+    finally:
+        db_gen.close()
+
+
 @pytest.fixture(autouse=True)
 def setup_ecommerce_test():
-    """Resets in-memory SUT store before each test."""
+    """Resets the in-memory SUT store and the catalog's DB stock before and after each test."""
     reset_ecommerce_store()
+    _restock_db_catalog()
     yield
     reset_ecommerce_store()
+    _restock_db_catalog()
 
 
 @pytest.fixture
@@ -334,7 +360,7 @@ def test_defect_def_ec_006_refund_double_credit_detected(client):
     order_id = checkout_res.json()["order_id"]
 
     refund_payload = {
-        "return_id": "RET-IDEM-001",
+        "return_id": f"RET-IDEM-{order_id[-12:]}",
         "order_id": order_id,
         "amount": 75.0,
     }

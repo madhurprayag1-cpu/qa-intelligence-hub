@@ -357,7 +357,7 @@ progression, and long-term direction. Engineering behavior and architectural
 constraints remain governed by [`AGENTS.md`](../AGENTS.md); execution and
 fail-closed quality/evidence/security/release requirements by
 [`QUALITY_GATE.md`](../QUALITY_GATE.md); documentation ownership by
-[`DOCUMENTATION_GOVERNANCE.md`](../DOCUMENTATION_GOVERNANCE.md); the AI-assisted
+[`docs/GOVERNANCE.md`](GOVERNANCE.md#documentation-governance); the AI-assisted
 task workflow by [`docs/AI_WORKFLOW.md`](AI_WORKFLOW.md); deployment procedures
 by [`docs/DEPLOYMENT.md`](DEPLOYMENT.md); and executable checkpoint policy by
 [`.qa/task-checkpoint.json`](../.qa/task-checkpoint.json) and

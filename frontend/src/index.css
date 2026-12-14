@@ -1,5 +1,6 @@
 :root,
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg-primary: #090d16;
   --bg-surface: #0f172a;
   --bg-card: #151e33;
@@ -22,6 +23,8 @@
   --danger-text: #fda4af;
   --danger-strong-text: #f87171;
   --blue-text: #60a5fa;
+  --indigo-text: #818cf8;
+  --purple-text: #a855f7;
 
   --primary: #0ea5e9;
   --primary-hover: #38bdf8;
@@ -58,6 +61,7 @@
 }
 
 [data-theme="light"] {
+  color-scheme: light;
   --bg-primary: #f8fafc;
   --bg-surface: #ffffff;
   --bg-card: #ffffff;
@@ -79,6 +83,8 @@
   --danger-text: #be123c;
   --danger-strong-text: #b91c1c;
   --blue-text: #1d4ed8;
+  --indigo-text: #4338ca;
+  --purple-text: #7e22ce;
 
   --primary: #0369a1;
   --primary-hover: #075985;
@@ -119,6 +125,29 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
+}
+
+/* Keyboard focus: always visible (WCAG 2.4.7). Mouse clicks on buttons do
+   not match :focus-visible, so they show no ring. */
+:focus-visible {
+  outline: 2px solid var(--border-highlight);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Respect the OS "reduce motion" setting (WCAG 2.3.3). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 #root {
@@ -257,7 +286,6 @@ body {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
-  outline: none;
   user-select: none;
 }
 
@@ -418,7 +446,6 @@ body {
   font-size: 14px;
   font-family: inherit;
   transition: all 0.2s ease;
-  outline: none;
 }
 
 .form-control:focus {
@@ -1131,7 +1158,6 @@ body {
   padding: 6px 14px;
   cursor: pointer;
   transition: all 0.15s ease-in-out;
-  outline: none;
 }
 
 .domain-tab-btn:hover {
@@ -1893,4 +1919,83 @@ body {
   .app-container textarea {
     max-width: 100%;
   }
+}
+
+/* ==========================================================================
+   Plain-language help, privacy notice and footer links
+   ========================================================================== */
+.domain-selector-label abbr {
+  text-decoration: underline dotted;
+  cursor: help;
+}
+
+.jargon-help {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.synthetic-data-notice {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.app-footer .footer-links {
+  margin-top: 6px;
+}
+
+.app-footer a {
+  color: var(--primary-hover);
+  font-weight: 600;
+}
+
+.footer-glossary {
+  max-width: 720px;
+  margin: 10px auto 0;
+  text-align: left;
+}
+
+.footer-glossary summary {
+  cursor: pointer;
+  text-align: center;
+}
+
+.footer-glossary dl {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+}
+
+.footer-glossary dt {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  .footer-glossary dl {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Light-theme contrast fixes (WCAG AA 4.5:1, ratios computed against the
+   light palette): the dark-theme text tints are too pale on a white page. */
+[data-theme="light"] .alert-success {
+  color: var(--success-text);
+}
+
+[data-theme="light"] .alert-info {
+  color: var(--info-text);
+}
+
+[data-theme="light"] .btn-primary {
+  background: linear-gradient(135deg, #075985 0%, #0369a1 100%);
+}
+
+[data-theme="light"] .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #0c4a6e 0%, #075985 100%);
 }
