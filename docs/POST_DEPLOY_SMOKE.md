@@ -13,9 +13,33 @@ deployed app itself with read-only GET requests.
 | `deployment_status` for a Preview deployment | skipped (job shows as skipped) | - |
 | Every 6 hours (`23 */6 * * *` UTC) | production domain | `production` |
 | PRs that change the workflow, `.qa/deploy-smoke.json` or `qa-engine/deploy_smoke.py` | production domain | `production` |
-| Manual (`workflow_dispatch`) | `url` input, or the production domain | `profile` input (`preview` only works for an unprotected URL) |
+| `repository_dispatch` `post-deploy-smoke` with `client_payload.expected_revision` (sent after the 8 PM promotion) | production domain | `production` |
+| Manual (`workflow_dispatch`) | `url` input, or the production domain | `profile` input (`preview` only works for an unprotected URL); optional `expected_revision` input |
 
 It never triggers a deployment and is not a required PR check.
+
+## Promotion gate (8 PM production promotion)
+
+The promotion itself runs outside this repo. Two repo pieces gate it; the
+exact commands are in [DEPLOYMENT.md](DEPLOYMENT.md#7-promoting-to-production-8-pm):
+
+1. **Before promoting**: `scripts/check_sha_green.py --sha <SHA>` exits 0 only
+   if the required checks `backend`, `frontend`, `e2e`, `checkpoint`,
+   `sbom-and-scan (backend)` and `sbom-and-scan (frontend)` all have a
+   completed, successful GitHub Actions run on that exact commit (the newest
+   run per check decides; missing, pending, skipped or failed blocks). Exit 1:
+   do not promote. Exit 2: bad input, token or API error; do not promote.
+2. **After promoting**: dispatch this workflow with the promoted SHA as the
+   expected revision. The smoke reads `/health` and, while it does not serve
+   that SHA, reads it again (8 more reads, 15 s apart: at most about 2
+   minutes). Only then do the checks run, and the `/health` response the
+   checks themselves get must still report that SHA. Otherwise the run fails
+   with a `deployed-revision` result. So the checks never pass on an older
+   build that happens to answer on the production domain.
+
+A `repository_dispatch` needs a full 40-character SHA; the manual
+`expected_revision` input accepts 7-40 hex characters. Payload values reach
+the shell only through environment variables and are validated before use.
 
 ## What it checks
 
@@ -27,8 +51,20 @@ Checks live in `.qa/deploy-smoke.json`, one profile per environment. The
 | `api-health` | `/health` | API down; wrong environment; production not read-only (`public_demo_read_only` must be `true`); missing `x-request-id`, `nosniff`, `X-Frame-Options: DENY` |
 | `spa-shell` | `/` | Broken frontend build: page must render the root element, and every `/assets/*.js`/`*.css` bundle it references must return 200 |
 | `spa-deep-link` | `/smoke-check/deep-link` | Broken SPA rewrite (deep links 404) |
-| `db-backed-airports` | `/airports` | Database unreachable or unseeded; API rewrite serving HTML instead of JSON |
+| `db-backed-airports` | `/airports` | Airline domain: database unreachable or unseeded; API rewrite serving HTML instead of JSON |
+| `fintech-defect-catalog` | `/fintech/defects` | FinTech router not mounted or not rewritten to the API |
+| `healthcare-practitioners` | `/healthcare/practitioners` | Healthcare router not mounted or not rewritten to the API |
+| `telecom-plans` | `/telecom/plans` | Telecom router not mounted or not rewritten to the API |
+| `ecommerce-products` | `/ecommerce/products` | E-commerce catalog (database-backed) empty or unreachable |
+| `evidence-latest` | `/qa/evidence/latest?limit=1` | QA evidence missing from the deployment: `total_tests` and `filtered_count` must be at least 1 |
 | `openapi-contract` | `/openapi.json` | Routes missing from the deployed API |
+
+The domain routes are public reads in the production guard
+(`backend/app/core/production_safety.py`, see
+[SECURITY_ENDPOINT_INVENTORY.md](SECURITY_ENDPOINT_INVENTORY.md)).
+`tests/unit/test_deploy_smoke_routes.py` runs every JSON check of the
+`production` profile against the app with that guard on, so a check that
+production would hide fails in CI first.
 
 Each check can also set `max_latency_ms`. Budgets include Vercel cold starts.
 The `preview` profile is a smaller set without production-only assertions,
@@ -41,8 +77,10 @@ back-off) to absorb cold starts. Other statuses fail at once.
 
 The job summary shows a verdict table. The `post-deploy-smoke-evidence`
 artifact holds `deploy-smoke.json` with the target, profile, environment,
-revision (`deployment.sha`; `unknown` for scheduled and manual runs, because
-`/health` does not report the deployed commit) and per-check results.
+revision (`deployment.sha` or the dispatched expected revision; `unknown` for
+scheduled runs and manual runs without one), `served_revision` (the commit
+`/health` reports), `revision_observations` (every `/health` read, in order)
+and per-check results.
 
 Exit codes of `qa-engine/deploy_smoke.py`: 0 pass, 1 a check failed,
 2 bad input (config, profile, or a URL that is not allowed).
@@ -76,11 +114,14 @@ and preview deployment events skip the job. Previews are covered by PR CI
 ```bash
 python qa-engine/deploy_smoke.py --base-url https://qa-intelligence-hub-flax.vercel.app \
   --profile production --output-json smoke.json --output-markdown smoke.md
-python -m pytest tests/unit/test_deploy_smoke.py -q
+python -m pytest tests/unit/test_deploy_smoke.py tests/unit/test_deploy_smoke_routes.py \
+  tests/unit/test_check_sha_green.py -q
 ```
 
 ## Known limits
 
-- The production check cannot prove which commit the domain serves: `/health`
-  has no commit field. Adding one is part of the readiness-probe work.
+- Scheduled runs and manual runs without `expected_revision` only warn when
+  production lags `main` (revision drift); they do not fail on it.
+- The promotion itself, and running the two gate steps at 8 PM, happen
+  outside this repo. The repo cannot force that process to run them.
 - Read-only by design: it does not exercise booking or payment journeys.
