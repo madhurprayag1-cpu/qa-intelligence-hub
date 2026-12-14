@@ -293,9 +293,6 @@ _P1_2_NON_OWNER_ALLOWED = {
     "POST /payments": ("qa_engineer", "release_manager"),
     "PUT /ecommerce/orders/{order_id}/status": ("qa_engineer", "release_manager", OTHER_PASSENGER),
     "POST /ecommerce/refunds": ("qa_engineer", "release_manager", OTHER_PASSENGER),
-    "POST /telecom/subscribers/{msisdn}/status": ("qa_engineer", "release_manager", OTHER_PASSENGER),
-    "POST /telecom/subscribers/{msisdn}/sim-swap": ("qa_engineer", "release_manager", OTHER_PASSENGER),
-    "POST /telecom/cdr/rate": ("qa_engineer", "release_manager", OTHER_PASSENGER),
 }
 
 # (mode, "METHOD /path", identity) -> roadmap gap ID. Delete an entry when
@@ -316,7 +313,7 @@ KNOWN_GAPS: dict[tuple[str, str, str], str] = {
 # Pinned size of KNOWN_GAPS per roadmap item, so gaps cannot grow silently.
 # Lower a number when you delete fixed entries; never raise it to add a gap
 # without a roadmap item and review.
-EXPECTED_KNOWN_GAP_COUNTS: dict[str, int] = {"P1-6": 45, "P1-2": 22}
+EXPECTED_KNOWN_GAP_COUNTS: dict[str, int] = {"P1-6": 45, "P1-2": 13}
 
 
 def known_gap_id(mode: str, key: str, identity: str) -> str:

@@ -470,7 +470,7 @@ def test_known_gaps_count_is_pinned():
         "Deleted fixed gaps? Lower EXPECTED_KNOWN_GAP_COUNTS. A new gap needs a roadmap "
         "item and review, not a silent entry."
     )
-    assert len(KNOWN_GAPS) == sum(EXPECTED_KNOWN_GAP_COUNTS.values()) == 67
+    assert len(KNOWN_GAPS) == sum(EXPECTED_KNOWN_GAP_COUNTS.values()) == 58
     assert len(list(_known_gap_cases())) == len(KNOWN_GAPS), "every known gap must run as a case"
 
 

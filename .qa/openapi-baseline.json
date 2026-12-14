@@ -258,6 +258,54 @@
         "title": "BookingResponse",
         "type": "object"
       },
+      "CDRHistoryItem": {
+        "properties": {
+          "bytes_transferred": {
+            "title": "Bytes Transferred",
+            "type": "integer"
+          },
+          "call_type": {
+            "title": "Call Type",
+            "type": "string"
+          },
+          "cdr_id": {
+            "title": "Cdr Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "destination": {
+            "title": "Destination",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "integer"
+          },
+          "msisdn": {
+            "title": "Msisdn",
+            "type": "string"
+          },
+          "rated_amount": {
+            "title": "Rated Amount",
+            "type": "number"
+          }
+        },
+        "required": [
+          "cdr_id",
+          "msisdn",
+          "call_type",
+          "destination",
+          "duration_seconds",
+          "bytes_transferred",
+          "rated_amount",
+          "created_at"
+        ],
+        "title": "CDRHistoryItem",
+        "type": "object"
+      },
       "CallDetailRecord": {
         "description": "Call Detail Record (CDR) capturing a single network usage session.",
         "properties": {
@@ -8118,7 +8166,7 @@
     },
     "/telecom/cdr/rate": {
       "post": {
-        "description": "Rates and bills a Call Detail Record against subscriber account.\nPersists CDR and updates usage counters in PostgreSQL.\nSupports defect simulation:\n- DEF-TC-002: Rounds fractional MB up to full GBs, massively inflating charges.\n- DEF-TC-003: Bypasses roaming authorization check for non-roaming subscriber.\n- DEF-TC-004: Skips idempotency deduplication check, allowing duplicate billing.",
+        "description": "Rates and bills a Call Detail Record against a line the caller owns.\nPersists CDR and updates usage counters in PostgreSQL.\nSupports defect simulation:\n- DEF-TC-002: Rounds fractional MB up to full GBs, massively inflating charges.\n- DEF-TC-003: Bypasses roaming authorization check for non-roaming subscriber.\n- DEF-TC-004: Skips idempotency deduplication check, allowing duplicate billing.",
         "operationId": "rate_cdr_telecom_cdr_rate_post",
         "parameters": [
           {
@@ -8266,7 +8314,7 @@
     },
     "/telecom/subscribers": {
       "post": {
-        "description": "Provisions a new synthetic subscriber line and persists to PostgreSQL with tenant isolation.",
+        "description": "Provisions a new synthetic subscriber line and persists to PostgreSQL with tenant isolation.\n\nRe-provisioning an MSISDN is allowed for its owner (and admin); another\ncaller gets 409. A storage failure answers 503 and stores nothing.",
         "operationId": "create_subscriber_telecom_subscribers_post",
         "parameters": [
           {
@@ -8347,7 +8395,7 @@
     },
     "/telecom/subscribers/{msisdn}": {
       "get": {
-        "description": "Retrieves subscriber profile with CPNI privacy masking and IDOR check.\nSupports defect simulation:\n- DEF-TC-006 (CDR_PII_UNMASKED_LOG): Exposes unmasked IMSI, ICCID, and full PII logs.",
+        "description": "Retrieves subscriber profile with CPNI privacy masking and an ownership check.\nAn unknown line, or another user's line, answers 404.\nSupports defect simulation:\n- DEF-TC-006 (CDR_PII_UNMASKED_LOG): Exposes unmasked IMSI, ICCID, and full PII logs.",
         "operationId": "get_subscriber_telecom_subscribers__msisdn__get",
         "parameters": [
           {
@@ -8445,7 +8493,7 @@
     },
     "/telecom/subscribers/{msisdn}/cdrs": {
       "get": {
-        "description": "Retrieves call detail records (CDRs) for subscriber line with IDOR verification.",
+        "description": "Retrieves one page of call detail records (CDRs) for a line the caller owns, newest first.",
         "operationId": "list_subscriber_cdrs_telecom_subscribers__msisdn__cdrs_get",
         "parameters": [
           {
@@ -8455,6 +8503,33 @@
             "schema": {
               "title": "Msisdn",
               "type": "string"
+            }
+          },
+          {
+            "description": "Page size (max 200).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size (max 200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of records to skip.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Number of records to skip.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           },
           {
@@ -8496,8 +8571,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/CDRHistoryItem"
                   },
                   "title": "Response List Subscriber Cdrs Telecom Subscribers  Msisdn  Cdrs Get",
                   "type": "array"
@@ -8530,7 +8604,7 @@
     },
     "/telecom/subscribers/{msisdn}/sim-swap": {
       "post": {
-        "description": "Executes a SIM swap for an existing subscriber.\nSupports defect simulation:\n- DEF-TC-001 (SIM_SWAP_RACE): Leaves both old and new SIM active simultaneously.",
+        "description": "Executes a SIM swap for a line the caller owns.\nSupports defect simulation:\n- DEF-TC-001 (SIM_SWAP_RACE): Leaves both old and new SIM active simultaneously.",
         "operationId": "execute_sim_swap_telecom_subscribers__msisdn__sim_swap_post",
         "parameters": [
           {
@@ -8638,7 +8712,7 @@
     },
     "/telecom/subscribers/{msisdn}/status": {
       "post": {
-        "description": "Executes subscriber lifecycle status transition.\nSupports defect simulation:\n- DEF-TC-005 (INVALID_STATE_TRANSITION): Bypasses FSM rules and permits illegal transition.",
+        "description": "Executes subscriber lifecycle status transition on a line the caller owns.\nSupports defect simulation:\n- DEF-TC-005 (INVALID_STATE_TRANSITION): Bypasses FSM rules and permits illegal transition.",
         "operationId": "update_subscriber_status_telecom_subscribers__msisdn__status_post",
         "parameters": [
           {
