@@ -344,6 +344,46 @@
     {
       "id": "request-constraint-tightened::POST /quality-gate/override::requestBody application/json.target_release",
       "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/evaluate/groundedness::requestBody application/json.answer",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/evaluate/groundedness::requestBody application/json.context",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/rag/knowledge::requestBody application/json.domain",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/security/audit::requestBody application/json.endpoint",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/security/audit::requestBody application/json.method",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/security/audit::requestBody application/json.role",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/security/audit::requestBody application/json.target_email",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/security/audit::requestBody application/json.user_email",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/security/scan-suite::requestBody application/json.mode",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/security/scan-suite::requestBody application/json.suite",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
     }
   ]
 }
