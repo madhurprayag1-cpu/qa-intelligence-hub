@@ -14,6 +14,7 @@ import {
   logout,
   searchFlights,
 } from "./api";
+import type { ApiResponse } from "./apiContract";
 import { jsonResponse, requestHeader, stubFetch, textResponse } from "./test/fetchMock";
 
 const TOKEN_KEY = "qa_auth_token";
@@ -99,7 +100,8 @@ describe("searchFlights", () => {
 describe("login", () => {
   it("posts the credentials and stores the returned token", async () => {
     const user = { id: 1, email: "qa@example.com", name: "QA", role: "tester" };
-    const fetchMock = stubFetch(() => jsonResponse({ access_token: "tok-123", user }));
+    const token = { access_token: "tok-123", token_type: "bearer", user } satisfies ApiResponse<"/auth/login", "post">;
+    const fetchMock = stubFetch(() => jsonResponse(token));
 
     await expect(login("qa@example.com", "secret")).resolves.toEqual(user);
 
@@ -217,9 +219,26 @@ describe("fetchQaValueMetrics", () => {
 
 describe("fetchQualityGateRuns", () => {
   it("requests the given limit", async () => {
-    const fetchMock = stubFetch(() => jsonResponse([{ run_id: "r1" }]));
+    const runs = [
+      {
+        run_id: "r1",
+        passed: true,
+        status: "PASSED",
+        policy_name: "PRODUCTION_STRICT",
+        pass_rate: 100,
+        failure_rate: 0,
+        total: 10,
+        passed_tests: 10,
+        failed_tests: 0,
+        skipped: 0,
+        violations: [],
+        signals: {},
+        evaluated_at: "2026-12-14T09:00:00Z",
+      },
+    ] satisfies ApiResponse<"/quality-gate/runs", "get">;
+    const fetchMock = stubFetch(() => jsonResponse(runs));
 
-    await expect(fetchQualityGateRuns(5)).resolves.toEqual([{ run_id: "r1" }]);
+    await expect(fetchQualityGateRuns(5)).resolves.toEqual(runs);
     expect(fetchMock).toHaveBeenCalledWith(`${API_BASE}/quality-gate/runs?limit=5`);
   });
 

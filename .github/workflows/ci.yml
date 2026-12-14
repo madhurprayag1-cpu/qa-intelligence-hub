@@ -272,6 +272,14 @@ jobs:
             if (r !== d) { console.error(`react ${r} != react-dom ${d}`); process.exit(1); }
             console.log(`react and react-dom both ${r}`);
           '
+      - name: Check generated API types match the OpenAPI baseline
+        # frontend/src/generated/api-types.ts is generated from
+        # .qa/openapi-baseline.json. A backend contract change that does not
+        # regenerate it (cd frontend && npm run gen:api) fails here, and the
+        # build step below then type-checks the UI against the new contract.
+        run: |
+          cd frontend
+          npm run check:api
       - name: Lint frontend
         run: |
           cd frontend
