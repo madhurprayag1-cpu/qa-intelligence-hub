@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import User, get_current_domain_user
 from app.core.concurrency import serialized
+from app.core.errors import require_finite
 from app.db.database import get_db
 from app.models.healthcare import (
     HealthcareAppointmentModel,
@@ -580,6 +581,10 @@ async def calculate_pediatric_dosage(
         mg_per_kg=request.recommended_mg_per_kg,
         frequency_hours=request.frequency_hours,
         simulate_rounding_defect=is_rounding_defect,
+    )
+    require_finite(
+        (res["single_dose_mg"], res["daily_total_mg"]),
+        "Dosage is too large to calculate; check recommended_mg_per_kg.",
     )
     warning = res.get("warning")
     if request.patient_weight_kg * request.recommended_mg_per_kg > 2000.0 or is_rounding_defect:

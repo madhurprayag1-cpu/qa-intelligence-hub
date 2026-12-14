@@ -525,7 +525,7 @@ async def list_ecommerce_defects() -> List[Dict[str, Any]]:
     """Returns documentation and simulation instructions for E-Commerce defect scenarios."""
     return [
         {
-            "id": d.id,
+            "id": defect_id,
             "code": d.code,
             "name": d.name,
             "category": d.category,
@@ -535,5 +535,5 @@ async def list_ecommerce_defects() -> List[Dict[str, Any]]:
             "expected_qa_detection": d.expected_qa_detection,
             "headers": d.headers,
         }
-        for d in ECOMMERCE_DEFECT_REGISTRY.values()
+        for defect_id, d in ECOMMERCE_DEFECT_REGISTRY.items()
     ]

@@ -12,7 +12,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
 from app.core.auth import User, get_current_domain_user
@@ -316,13 +316,25 @@ def execute_sim_swap(
             "twin_sim_active": True,
         }
 
+    # Validate the new SIM before touching the old one: an invalid ICCID/IMSI
+    # used to raise after the old SIM was deactivated, leaving the subscriber
+    # with no active SIM and answering 500 (found by the API fuzz gate).
+    try:
+        new_sim = SIMCard(
+            iccid=req.new_iccid,
+            imsi=req.new_imsi,
+            is_esim=False,
+            is_active=True,
+        )
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=[
+                {"loc": ["body", f"new_{err['loc'][0]}"], "msg": err["msg"], "type": err["type"]}
+                for err in exc.errors(include_url=False)
+            ],
+        ) from exc
     sub.sim.is_active = False
-    new_sim = SIMCard(
-        iccid=req.new_iccid,
-        imsi=req.new_imsi,
-        is_esim=False,
-        is_active=True,
-    )
     sub.sim = new_sim
     _SUBSCRIBER_STORE[msisdn] = sub
 

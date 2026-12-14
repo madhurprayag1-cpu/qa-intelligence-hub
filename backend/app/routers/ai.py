@@ -276,8 +276,10 @@ class RemediateDefectRequest(BaseModel):
     context: Optional[Dict[str, Any]] = None
 
 
+# Plain def: remediation runs regression pytest subprocesses for seconds, which
+# on the event loop stalled every other request (found by the API fuzz gate).
 @router.post("/rca/remediate")
-async def remediate_defect_endpoint(payload: RemediateDefectRequest):
+def remediate_defect_endpoint(payload: RemediateDefectRequest):
     rca_agent = DefectRCAAgent()
     res = rca_agent.remediate(
         defect_id=payload.defect_id,
