@@ -29,7 +29,8 @@ The JSON report's ``gaps`` and ``errors`` feed the release quality gate
         --matrix COVERAGE_MATRIX.md --check --block-risk HIGH,CRITICAL \\
         --output-markdown traceability.md --output-json traceability.json
 
-Per REQUIREMENTS.md, a linked test file alone is not coverage: the per-run
+Per docs/GOVERNANCE.md ("Requirements and traceability"), a linked test file
+alone is not coverage: the per-run
 report only says COVERED when every linked test that ran passed and at least
 one ran.
 """

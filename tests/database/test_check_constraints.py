@@ -1,4 +1,5 @@
-"""CHECK constraints and unique flight instances from migration c8d9e0f1a2b3 (roadmap P2-7).
+"""CHECK constraints and unique flight instances from migration c8d9e0f1a2b3 (roadmap P2-7),
+and the flight seat range CHECK from migration a9b0c1d2e3f4.
 
 The rows go through ``db_rollback_session``: on PostgreSQL (CI) that is the
 Alembic-migrated test database, so these tests prove the migration's NOT VALID
@@ -245,8 +246,12 @@ def _row(graph, kind: str, **overrides):
 
 
 VIOLATIONS = [
-    ("flight", {"total_seats": -1}, "ck_flights_total_seats_non_negative"),
+    # A negative capacity also breaks the seat range CHECK (a9b0c1d2e3f4), which
+    # PostgreSQL may report first: either name proves the row is refused.
+    ("flight", {"total_seats": -1}, "ck_flights_total_seats_non_negative|ck_flights_available_seats_within_capacity"),
     ("flight", {"base_price": -1}, "ck_flights_base_price_non_negative"),
+    ("flight", {"available_seats": -1}, "ck_flights_available_seats_within_capacity"),
+    ("flight", {"available_seats": 11}, "ck_flights_available_seats_within_capacity"),  # total_seats=10
     ("booking", {"seats": 0}, "ck_bookings_seats_positive"),
     ("booking", {"base_fare": -1}, "ck_bookings_base_fare_non_negative"),
     ("booking", {"ancillary_amount": -1}, "ck_bookings_ancillary_amount_non_negative"),
@@ -294,7 +299,7 @@ def test_bad_row_is_refused(graph, kind, overrides, constraint):
         with db.begin_nested():
             db.add(_row(graph, kind, **overrides))
             db.flush()
-    assert constraint in str(refused.value.orig)
+    assert any(name in str(refused.value.orig) for name in constraint.split("|"))
 
 
 @pytest.mark.parametrize(
@@ -305,7 +310,8 @@ def test_bad_row_is_refused(graph, kind, overrides, constraint):
     + [("payment", {"status": "REFUNDED"}), ("payment", {"amount": Decimal("0.01")})]
     + [("return", {"status": "DISBURSED"}), ("order", {"total_amount": 0})]
     + [("gate_run", {"status": "FAILED"}), ("incident", {"status": "RESOLVED"})]
-    + [("trace", {"status": "PLAN_READY_FOR_CONTROLLED_IMPLEMENTATION"})],
+    + [("trace", {"status": "PLAN_READY_FOR_CONTROLLED_IMPLEMENTATION"})]
+    + [("flight", {"available_seats": 0}), ("flight", {"available_seats": 10})],  # sold out / empty
 )
 def test_values_the_code_writes_are_accepted(graph, kind, overrides):
     db = graph["db"]
@@ -314,13 +320,27 @@ def test_values_the_code_writes_are_accepted(graph, kind, overrides):
         db.flush()
 
 
-def test_demo_defects_may_still_write_negative_seats_and_stock(graph):
-    """OVERBOOKING_RACE and OVERSELLING_RACE write these on purpose (left out of P2-7)."""
+def test_demo_defect_may_still_write_negative_stock(graph):
+    """Known gap: OVERSELLING_RACE writes negative stock on purpose, so stock has no CHECK yet.
+
+    Follow-up: routers/ecommerce.py must simulate the defect without writing
+    it (as bookings.py now does for OVERBOOKING_RACE) before a CHECK is added.
+    """
     db = graph["db"]
     with db.begin_nested():
-        graph["flight"].available_seats = -2
         db.add(_row(graph, "product", stock_quantity=-3))
         db.flush()
+
+
+@pytest.mark.parametrize("seats", [-2, 11])
+def test_updating_a_flight_out_of_its_seat_range_is_refused(graph, seats):
+    """migration a9b0c1d2e3f4: also an UPDATE of an existing row is checked (NOT VALID only skips old rows)."""
+    db = graph["db"]
+    with pytest.raises(IntegrityError) as refused:
+        with db.begin_nested():
+            graph["flight"].available_seats = seats
+            db.flush()
+    assert "ck_flights_available_seats_within_capacity" in str(refused.value.orig)
 
 
 def test_flight_instance_key_is_unique(graph):
@@ -379,9 +399,10 @@ def test_migration_conditions_match_the_models():
         }, table
     migration_names = {name for checks in migration.values() for name, _ in checks}
     older = {"ck_fintech_accounts_balance_non_negative"}  # migration a7c8d9e0f1b2
+    newer = {"ck_flights_available_seats_within_capacity"}  # migration a9b0c1d2e3f4
     model_names = {name for checks in model.values() for name in checks}
     # healthcare_* models are not covered by this migration.
-    assert model_names - migration_names - older == set()
+    assert model_names - migration_names - older - newer == set()
 
 
 def _values(condition: str) -> list[str]:
