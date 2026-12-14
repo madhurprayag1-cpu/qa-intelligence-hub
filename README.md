@@ -16,9 +16,9 @@
 
 **Deterministic demo:** `python qa-engine/portfolio_demo.py` (add `--json` for machine-readable output). See the walkthrough for setup and demo boundaries.
 
-A production-grade, AI-powered Quality Engineering platform demonstrating modern software testing architecture across UI, REST API, Database Invariants, AI/RAG Evaluation, Agentic QA, DAST Security, Performance Benchmarking, Defect Engineering, Multi-Signal Release Quality Gates, and CI/CD.
+A portfolio Quality Engineering platform with a production deployment on Vercel. It shows test architecture across UI, REST API, Database Invariants, AI/RAG Evaluation, Agentic QA, DAST Security, Performance Benchmarking, Defect Engineering, Multi-Signal Release Quality Gates, and CI/CD.
 
-Designed as a production-grade Quality Engineering platform demonstrating Senior SDET & Quality Platform Architecture.
+It is a portfolio project built to show Senior SDET and quality-platform architecture work, not a commercial product. A hardening review on December 14, 2026 found open items in data correctness, security testing, observability, and docs; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 > **Verified production release CI (2026-12-05)**: [GitHub Actions run #47537805885](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/47537805885) passed on `9a5d55e2b0f2713afe8f75a5f06472e6da3b1cab`: **568/568 Pytest + 82/82 Playwright = 650/650 tests**, with zero failures or skips. All five required CI jobs succeeded.
 >
@@ -28,7 +28,7 @@ Designed as a production-grade Quality Engineering platform demonstrating Senior
 >
 > **Evidence-count and freshness note**: The live capability catalog contains **492 capabilities** across 11 layers. The Test Explorer's stored execution snapshot (`RUN-CI-49060661254-5AA06396`, **650/650 PASS**, December 13, 2026) is tied to tested commit `5aa06396457bd553be2a326651527d949ef63e9a`. The commit that publishes a snapshot always differs from the tested commit, so the API compares snapshot and serving SHAs and the UI warns when the snapshot is historical/unknown. Release decisions use revision-bound CI results, not the stored snapshot or the simulated `/qa/test-runner/execute` endpoint.
 >
-> **AI provider mode**: `HERMETIC_OFFLINE_MOCK` is intentionally retained for deterministic CI and this release. Gemini, Claude, and OpenAI are not configured; live-provider integration is outside the current release scope.
+> **AI provider mode**: Tests and CI use `HERMETIC_OFFLINE_MOCK`, a deterministic offline mock; the backend also defaults to the mock provider when `AI_PROVIDER` is not set. Separately, an opt-in workflow ([`nightly-llm-eval.yml`](.github/workflows/nightly-llm-eval.yml)) runs the RAG benchmark against a live model, Gemini on the free tier by default (`GEMINI_API_KEY`), with a cost budget and an 80% case pass-rate target ([`.qa/live-llm-eval.json`](.qa/live-llm-eval.json)). This live eval is not part of the release gate, and recent runs have not all met the target. Claude and OpenAI providers exist in code but no workflow uses them by default.
 >
 > **Portfolio Architecture**: **Reusable QA Platform Core + Pluggable Multi-Domain Packs**. Five industry domain packs (Airline/NDC, Healthcare/FHIR, FinTech/Banking, E-Commerce/Retail, and Telecom/5G Mobile) operate as distinct, isolated domain plugins under a unified test harness without modifying the platform core. Features dynamic runtime domain selection via `QA_DOMAIN` and an automated end-to-end Portfolio Demonstration CLI (`qa-engine/portfolio_demo.py`). All test data, schemas, and workflows are 100% synthetic public standards; zero proprietary employer data.
 
@@ -201,7 +201,7 @@ Verified release baseline ([PR #30](https://github.com/madhurprayag1-cpu/qa-inte
 - **Release CI:** [GitHub Actions run #47537805885](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/47537805885) passed frontend, backend, Playwright E2E, security, and checkpoint jobs. **568 Pytest + 82 Playwright = 650/650 passed**, zero failures or skips.
 - **Public Test Explorer:** 650/650 test records (568 Pytest + 82 Playwright) from [CI run #49060661254](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/49060661254), tested revision `5aa06396457bd553be2a326651527d949ef63e9a` (December 13, 2026). Records were parsed from that run's job logs; pytest per-test durations are approximate.
 - **Capability catalog:** 492 entries across 11 layers; this is not a test count.
-- **AI mode:** `HERMETIC_OFFLINE_MOCK`; live Gemini/Claude/OpenAI providers were not tested.
+- **AI mode:** `HERMETIC_OFFLINE_MOCK`; live providers were not part of this release check (the live Gemini eval runs separately, as described above).
 - **Live checks:** The production health endpoint returned healthy, and the serving-revision endpoint returned the exact verified SHA.
 
 This baseline report is not external OWASP or PCI DSS certification. Mutating E2E tests remain restricted to isolated environments.
@@ -215,6 +215,6 @@ Complete deployment runbook and environment-variable reference: [`docs/DEPLOYMEN
 - [Architecture & Data Flow Diagrams](docs/ARCHITECTURE.md)
 - [Production Deployment Runbook](docs/DEPLOYMENT.md)
 - [Domain Pack Extension Guide](docs/domain-extension-guide.md)
-- [Project Roadmap & Completed Milestones](docs/ROADMAP.md)
+- [Project Roadmap & Milestones](docs/ROADMAP.md)
 - [Public API Security & Permission Inventory](docs/SECURITY_ENDPOINT_INVENTORY.md)
 - [Engineering Standards & Architectural Rules](AGENTS.md)
