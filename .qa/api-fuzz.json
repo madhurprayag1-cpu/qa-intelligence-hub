@@ -1,0 +1,24 @@
+{
+  "description": "Schema-based API fuzz testing (qa-engine/api_fuzz.py, Schemathesis). Requests are generated from the FastAPI OpenAPI document and sent to a local, throwaway API instance only.",
+  "schema_path": "/openapi.json",
+  "auth_token_path": "/auth/demo-session",
+  "checks": [
+    "not_a_server_error",
+    "response_schema_conformance",
+    "content_type_conformance",
+    "response_headers_conformance"
+  ],
+  "checks_not_run": {
+    "status_code_conformance": "FastAPI documents only 200 and 422, so every 400/401/403/404 is 'undocumented' (61 of 102 operations on 2026-12-14). Documenting error responses is a separate change.",
+    "positive_data_acceptance": "Several handlers validate business rules beyond the schema (for example IBAN format), so schema-valid requests are legitimately rejected."
+  },
+  "phases": ["examples", "coverage", "fuzzing"],
+  "max_examples": 25,
+  "workers": 4,
+  "request_timeout_seconds": 30,
+  "excluded_operations": [
+    {"path": "/qa/orchestrator/run", "reason": "Runs the full autonomous agent loop; minutes per call, not an API contract surface."},
+    {"path": "/ai/rca/remediate", "reason": "Runs the impacted pytest regression in subprocesses (about 10 s per call). Found by the first fuzz run: it blocks the event loop, so concurrent requests time out (see .qa/api-fuzz-known-issues.json notes)."},
+    {"path": "/qa/performance/stress-test", "reason": "Generates its own load against the app; fuzzing it is a load test, not a contract test."}
+  ]
+}

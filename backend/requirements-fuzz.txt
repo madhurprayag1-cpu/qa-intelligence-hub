@@ -1,0 +1,5 @@
+# Schema-based API fuzzing (qa-engine/api_fuzz.py, .github/workflows/api-fuzz.yml).
+# Installed on top of requirements.txt only by the API fuzz job, so the app's
+# runtime dependencies stay unchanged.
+schemathesis==4.36.0
+hypothesis==6.173.3

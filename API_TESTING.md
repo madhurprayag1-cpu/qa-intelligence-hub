@@ -9,6 +9,14 @@ Validate HTTP status, content type, required fields, field types, enums, schema 
 - An intentional break needs an entry in `.qa/openapi-breaking-allowlist.json` with the id the gate prints and a reason (consumers updated or none exist). It is reviewed in the PR. Remove the entry once the change is on `main`.
 - The first PR that adds the baseline has nothing to compare against, so the diff is skipped there with a notice.
 
+**Schema fuzzing.** The baseline says what the API promises; `qa-engine/api_fuzz.py` checks that the running API keeps that promise for inputs nobody wrote a test for. The `API Fuzz` workflow (`.github/workflows/api-fuzz.yml`) starts the API on the runner with an ephemeral PostgreSQL, and Schemathesis generates requests from `/openapi.json`: boundary and huge numbers, empty, long and NUL-containing strings, wrong types. A finding is a 5xx response (`ST101`) or a response that does not match its documented schema (`ST108`); content type and documented headers are checked too.
+
+- Pull requests replay a deterministic set of cases, so a new finding comes from the change. The nightly run explores with a fresh seed; rerun a finding with `python qa-engine/api_fuzz.py run --base-url http://127.0.0.1:8000 --report-dir out --seed <seed>`.
+- Findings that are understood are listed with their root cause in `.qa/api-fuzz-known-issues.json`. Only unlisted findings are new. Remove an entry when its fix merges; the job summary lists entries that no longer reproduce.
+- Checks, example counts and excluded operations (each with a reason) are in `.qa/api-fuzz.json`. Undocumented 4xx status codes are not checked yet, because FastAPI documents only 200 and 422.
+- The runner refuses any host other than loopback (or `API_FUZZ_ALLOWED_HOSTS`): fuzzing sends random writes, so it must never target a shared or production deployment.
+- The job is informational: new findings appear in the job summary and as a warning. Set the repository variable `API_FUZZ_ENFORCE=true` to make them fail the job once the known list is empty.
+
 ## Security and behavior
 Test authentication and authorization separately; deny unauthorized access by default. Cover invalid/missing fields, malformed JSON, oversized inputs, rate limits where configured, injection payloads, tenant isolation, and sensitive-field leakage.
 
