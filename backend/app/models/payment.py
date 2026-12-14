@@ -2,10 +2,11 @@ from datetime import datetime
 from decimal import Decimal
 from enum import Enum
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
+from app.models._constraints import one_of
 
 
 class PaymentMethod(str, Enum):
@@ -27,6 +28,9 @@ class PaymentStatus(str, Enum):
     DECLINED = "DECLINED"
     CANCELLED = "CANCELLED"
     TIMEOUT = "TIMEOUT"
+    # Written by POST /bookings/{id}/cancel when a paid booking is refunded
+    # (routers/bookings.py); it was missing from this enum.
+    REFUNDED = "REFUNDED"
 
 
 class ThreeDSStatus(str, Enum):
@@ -38,8 +42,31 @@ class ThreeDSStatus(str, Enum):
     CANCELLED = "CANCELLED"
 
 
+class AuthorizationStatus(str, Enum):
+    """Every value routers/payments.py writes to payments.authorization_status."""
+
+    PENDING = "PENDING"
+    AUTHORIZED = "AUTHORIZED"
+    DECLINED = "DECLINED"
+    CANCELLED = "CANCELLED"
+
+
 class Payment(Base):
     __tablename__ = "payments"
+    # CHECKs from migration c8d9e0f1a2b3 (NOT VALID on PostgreSQL).
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_payments_amount_positive"),
+        CheckConstraint("retry_count >= 0", name="ck_payments_retry_count_non_negative"),
+        CheckConstraint(one_of("method", [m.value for m in PaymentMethod]), name="ck_payments_method"),
+        CheckConstraint(one_of("status", [s.value for s in PaymentStatus]), name="ck_payments_status"),
+        CheckConstraint(
+            one_of("three_ds_status", [s.value for s in ThreeDSStatus]), name="ck_payments_three_ds_status"
+        ),
+        CheckConstraint(
+            one_of("authorization_status", [s.value for s in AuthorizationStatus]),
+            name="ck_payments_authorization_status",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
