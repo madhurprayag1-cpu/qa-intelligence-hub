@@ -28,7 +28,7 @@ from evaluation import (
 )
 from quality_gate import PRESET_POLICIES
 from rag import RAGPipeline, VectorIndex
-from rag_dataset import get_evaluation_dataset
+from rag_dataset import get_evaluation_dataset, keyword_label, keyword_present
 
 STRICT_POLICY = PRESET_POLICIES["PRODUCTION_STRICT"]
 STRICT_THRESHOLDS = {
@@ -74,7 +74,7 @@ def score_case(case, result) -> tuple[dict, dict]:
         named_checks.append(("not_refused", not result.refusal))
         named_checks.append(("retrieved_chunks", bool(result.retrieved_chunks)))
         named_checks.extend(
-            (f"required_keyword:{keyword}", keyword.lower() in answer_lower)
+            (f"required_keyword:{keyword_label(keyword)}", keyword_present(keyword, result.answer))
             for keyword in case.required_keywords
         )
         if case.expected_doc_citation:
@@ -98,7 +98,7 @@ def score_case(case, result) -> tuple[dict, dict]:
     # Raw-query lexical overlap penalizes valid paraphrases and is not a semantic
     # relevance metric. Refusal cases retain the evaluator's truthful-refusal path.
     if not case.expected_refusal:
-        relevance_query = " ".join(case.required_keywords) or case.query
+        relevance_query = " ".join(keyword_label(k) for k in case.required_keywords) or case.query
         evaluations["context_relevance"] = context_relevance(
             relevance_query, result.context_text
         )
