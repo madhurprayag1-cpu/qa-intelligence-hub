@@ -1,20 +1,12 @@
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
-from typing import Dict, List, Optional
-from app.core.defects import DEFECT_REGISTRY, DefectDefinition
+from typing import List
+from app.core.defects import DEFECT_REGISTRY
+from app.schemas.common import ErrorDetail
+from app.schemas.defect import DefectSummary
+
+__all__ = ["DefectSummary", "router"]
 
 router = APIRouter(prefix="/defects", tags=["defects"])
-
-
-class DefectSummary(BaseModel):
-    id: str
-    name: str
-    category: str
-    affected_endpoint: str
-    description: str
-    how_to_reproduce: str
-    expected_qa_detection: str
-    headers: Dict[str, str]
 
 
 @router.get("", response_model=List[DefectSummary])
@@ -35,7 +27,7 @@ async def list_defects():
     ]
 
 
-@router.get("/{defect_id}", response_model=DefectSummary)
+@router.get("/{defect_id}", response_model=DefectSummary, responses={404: {"model": ErrorDetail}})
 async def get_defect(defect_id: str):
     """Retrieve details for a specific defect scenario by ID."""
     norm_id = defect_id.strip().upper()
