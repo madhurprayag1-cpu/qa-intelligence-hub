@@ -3660,7 +3660,7 @@ export function App() {
                           </div>
                           <div style={{ fontSize: "11px" }}>
                             <span style={{ color: pInfo.configured ? "var(--success)" : "var(--text-muted)" }}>
-                              {pInfo.configured ? `✓ Configured (${pInfo.key_preview})` : "○ Offline / Unconfigured"}
+                              {pInfo.configured ? "✓ Configured" : "○ Offline / Unconfigured"}
                             </span>
                           </div>
                         </div>

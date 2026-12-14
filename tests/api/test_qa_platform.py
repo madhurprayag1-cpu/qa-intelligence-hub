@@ -193,6 +193,31 @@ def test_get_ai_providers_status_endpoint(client: TestClient):
     assert data["providers"]["mock"]["configured"] is True
 
 
+def test_ai_providers_status_never_exposes_key_material(client: TestClient, monkeypatch):
+    """The public status endpoint reports configured=True but leaks no part of any API key."""
+    fake_keys = {
+        "GEMINI_API_KEY": "Zq9XgemKv2Wj7RtY4Hp8",
+        "ANTHROPIC_API_KEY": "Qz7KantYx3Vb9MwJ2Lf6",
+        "OPENAI_API_KEY": "Xj4QoaiPz8Nk2Gv5Rc9W",
+    }
+    for name, value in fake_keys.items():
+        monkeypatch.setenv(name, value)
+
+    resp = client.get("/qa/ai/providers/status")
+    assert resp.status_code == 200
+    body = resp.text
+    data = resp.json()
+
+    for provider in ("gemini", "claude", "openai"):
+        assert data["providers"][provider]["configured"] is True
+        assert "key_preview" not in data["providers"][provider]
+
+    # No 4-character window of any key (the old first/last-4 preview size) may appear.
+    for value in fake_keys.values():
+        for i in range(len(value) - 3):
+            assert value[i : i + 4] not in body, f"key fragment {value[i:i + 4]!r} leaked"
+
+
 def test_get_qa_layers_include_all(client: TestClient):
     """Verify full 11-layer topology when include_all is requested."""
     resp = client.get("/qa/layers?include_all=true")
