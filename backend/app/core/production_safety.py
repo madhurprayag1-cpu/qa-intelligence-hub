@@ -19,11 +19,49 @@ from starlette.requests import Request
 from app.core.config import settings
 
 
+# Environment names that explicitly mean "not a public deployment". Any other
+# explicit value (staging, prd, a typo, ...) is treated as production.
+DEVELOPMENT_ENVIRONMENTS = frozenset({"development", "dev", "local", "test", "testing", "ci"})
+
+# Markers set by hosting platforms at runtime. An instance that carries one is
+# reachable from the internet, so it always gets the production policy, even if
+# ENVIRONMENT/APP_ENV are missing or say "development".
+HOSTED_RUNTIME_MARKERS = (
+    "RENDER",  # Render
+    "K_SERVICE",  # Google Cloud Run
+    "FLY_APP_NAME",  # Fly.io
+    "RAILWAY_ENVIRONMENT_NAME",  # Railway
+    "DYNO",  # Heroku
+)
+
+
+def _env(name: str) -> str:
+    return os.getenv(name, "").strip().lower()
+
+
 def is_production_runtime() -> bool:
-    """Treat Vercel preview and production as protected deployment environments."""
-    configured = settings.environment.strip().lower()
-    vercel_env = os.getenv("VERCEL_ENV", "").strip().lower()
-    return configured in {"production", "prod"} or vercel_env in {"production", "preview"}
+    """Decide whether the public-demo production policy applies. Fails closed.
+
+    Production unless every signal says development:
+    * ENVIRONMENT (via settings, which also reads backend/.env) or APP_ENV set to
+      anything outside DEVELOPMENT_ENVIRONMENTS;
+    * any Vercel runtime (VERCEL or VERCEL_ENV set) other than ``vercel dev``
+      (VERCEL_ENV=development), including a Vercel deploy with no ENVIRONMENT;
+    * any other hosting-platform marker in HOSTED_RUNTIME_MARKERS.
+    The backend Docker image sets ENVIRONMENT=production; local compose files
+    and the test suite set a development value explicitly.
+    """
+    declared = [settings.environment.strip().lower()]
+    if _env("APP_ENV"):
+        declared.append(_env("APP_ENV"))
+    if any(value not in DEVELOPMENT_ENVIRONMENTS for value in declared):
+        return True
+
+    vercel_env = _env("VERCEL_ENV")
+    if (vercel_env or _env("VERCEL")) and vercel_env != "development":
+        return True
+
+    return any(_env(marker) for marker in HOSTED_RUNTIME_MARKERS)
 
 
 # Public POSTs are intentionally limited to computation/query operations that
