@@ -1302,6 +1302,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/qa/llm-eval/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Latest Llm Eval
+         * @description Latest committed live-LLM evaluation: scores vs thresholds, model, cost and trend.
+         *
+         *     Read-only. Answers 200 with ``state: "no_results"`` when no run report or
+         *     history is committed (the nightly workflow keeps them in its artifact).
+         */
+        get: operations["get_latest_llm_eval_qa_llm_eval_latest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/qa/orchestrator/run": {
         parameters: {
             query?: never;
@@ -2975,6 +2998,216 @@ export interface components {
             status: string;
             /** Version */
             version: string;
+        };
+        /**
+         * LlmEvalConfigured
+         * @description What the committed config asks for. Not a result.
+         */
+        LlmEvalConfigured: {
+            /**
+             * Budget Usd
+             * @description Hard spend cap per run, in USD.
+             */
+            budget_usd?: number | null;
+            /**
+             * Domain Thresholds
+             * @description Minimum case pass rate per dataset domain.
+             */
+            domain_thresholds?: {
+                [key: string]: number;
+            };
+            /** Min Case Pass Rate */
+            min_case_pass_rate?: number | null;
+            /**
+             * Model
+             * @description Default model of the default provider.
+             */
+            model?: string | null;
+            /** Provider */
+            provider?: string | null;
+        };
+        /**
+         * LlmEvalDomain
+         * @description Case pass rate of one dataset domain. threshold null means reported, not gated.
+         */
+        LlmEvalDomain: {
+            /** Cases */
+            cases?: number | null;
+            /** Name */
+            name: string;
+            /** Pass Rate */
+            pass_rate?: number | null;
+            /** Passed */
+            passed?: boolean | null;
+            /** Passed Cases */
+            passed_cases?: number | null;
+            /** Threshold */
+            threshold?: number | null;
+        };
+        /**
+         * LlmEvalLatestResponse
+         * @description Latest committed live-LLM evaluation, or an explicit "no results yet".
+         */
+        LlmEvalLatestResponse: {
+            configured?: components["schemas"]["LlmEvalConfigured"] | null;
+            /**
+             * Cost Is Estimate
+             * @description Token counts and cost are character-based estimates.
+             * @default true
+             */
+            cost_is_estimate: boolean;
+            /** Domains */
+            domains?: components["schemas"]["LlmEvalDomain"][];
+            /**
+             * Message
+             * @description One plain sentence on what this answer is based on.
+             */
+            message: string;
+            run?: components["schemas"]["LlmEvalRun"] | null;
+            sources: components["schemas"]["LlmEvalSources"];
+            /**
+             * State
+             * @description results: a committed report or history was read. no_results: none is committed yet.
+             * @enum {string}
+             */
+            state: "results" | "no_results";
+            /** Thresholds */
+            thresholds?: components["schemas"]["LlmEvalThreshold"][];
+            /**
+             * Thresholds From
+             * @description Where the thresholds below come from: the run's own report, or (history only) the committed config, which may have changed since the run.
+             */
+            thresholds_from?: ("report" | "config") | null;
+            /**
+             * Trend
+             * @description Runs from the committed history file, oldest first.
+             */
+            trend?: components["schemas"]["LlmEvalTrendPoint"][];
+            usage?: components["schemas"]["LlmEvalUsage"] | null;
+        };
+        /**
+         * LlmEvalRun
+         * @description Identity and outcome of the latest recorded run.
+         */
+        LlmEvalRun: {
+            /**
+             * Evaluated At
+             * @description ISO 8601 time the run finished.
+             */
+            evaluated_at?: string | null;
+            /** Evaluated Cases */
+            evaluated_cases?: number | null;
+            /** Model */
+            model?: string | null;
+            /**
+             * Model Version Reported
+             * @description Model version the provider reported in its responses.
+             */
+            model_version_reported?: string | null;
+            /**
+             * Passed
+             * @description True when every threshold was met; null when the run was skipped or the status is unknown.
+             */
+            passed: boolean | null;
+            /** Passed Cases */
+            passed_cases?: number | null;
+            /**
+             * Prompt Set Hash
+             * @description Hash of the cases, system prompt and retrieval k the model was asked.
+             */
+            prompt_set_hash?: string | null;
+            /** Provider */
+            provider?: string | null;
+            /**
+             * Revision
+             * @description Commit SHA the run evaluated.
+             */
+            revision?: string | null;
+            /** Run Id */
+            run_id?: string | null;
+            /**
+             * Status
+             * @description Runner status: passed, failed, skipped, budget_exhausted or provider_error.
+             */
+            status: string;
+            /** Total Cases */
+            total_cases?: number | null;
+        };
+        /**
+         * LlmEvalSources
+         * @description Repository files the answer was read from (paths relative to the repo root).
+         */
+        LlmEvalSources: {
+            /**
+             * Config File
+             * @description The evaluation config (thresholds, budget, default model).
+             */
+            config_file: string;
+            /**
+             * History File
+             * @description The bounded run history, when one is committed.
+             */
+            history_file: string | null;
+            /**
+             * Report File
+             * @description The latest run report, when one is committed.
+             */
+            report_file: string | null;
+        };
+        /**
+         * LlmEvalThreshold
+         * @description One overall gated signal: actual score against its minimum.
+         */
+        LlmEvalThreshold: {
+            /** Actual */
+            actual?: number | null;
+            /** Name */
+            name: string;
+            /** Passed */
+            passed?: boolean | null;
+            /** Threshold */
+            threshold?: number | null;
+        };
+        /**
+         * LlmEvalTrendPoint
+         * @description One run from the history file, oldest first.
+         */
+        LlmEvalTrendPoint: {
+            /** Case Pass Rate */
+            case_pass_rate?: number | null;
+            /** Cost Usd Est */
+            cost_usd_est?: number | null;
+            /** Evaluated At */
+            evaluated_at?: string | null;
+            /** Model */
+            model?: string | null;
+            /** Model Version Reported */
+            model_version_reported?: string | null;
+            /** Prompt Set Hash */
+            prompt_set_hash?: string | null;
+            /** Run Id */
+            run_id?: string | null;
+            /** Status */
+            status?: string | null;
+        };
+        /**
+         * LlmEvalUsage
+         * @description Model calls and estimated tokens and cost of the latest run.
+         */
+        LlmEvalUsage: {
+            /** Budget Usd */
+            budget_usd?: number | null;
+            /**
+             * Cost Usd Est
+             * @description Estimated cost in USD, not an invoice.
+             */
+            cost_usd_est?: number | null;
+            /** Input Tokens Est */
+            input_tokens_est?: number | null;
+            /** Model Calls */
+            model_calls?: number | null;
+            /** Output Tokens Est */
+            output_tokens_est?: number | null;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -5938,6 +6171,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_latest_llm_eval_qa_llm_eval_latest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmEvalLatestResponse"];
                 };
             };
         };

@@ -75,6 +75,7 @@
 | GET | `/qa/runs/{run_id}` | Public read-only | Public run evidence |
 | GET | `/qa/runs/{run_id}/tests` | Public read-only | Public run evidence |
 | GET | `/qa/release/serving-revision` | Public read-only | Exposes serving revision/environment for evidence correlation |
+| GET | `/qa/llm-eval/latest` | Public read-only | Committed live-LLM eval scores, thresholds, model and estimated cost; no answers, reasons or keys |
 | POST | `/healthcare/patients` | Privileged / disabled | Writes clinical-style records; denied |
 | GET | `/healthcare/patients` | Sensitive read / disabled | Returns 404 in production |
 | GET | `/healthcare/patients/{patient_id}` | Sensitive read / disabled | Returns 404 in production |
