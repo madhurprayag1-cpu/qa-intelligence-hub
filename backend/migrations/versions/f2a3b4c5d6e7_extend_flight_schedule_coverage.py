@@ -3,6 +3,14 @@
 Revision ID: f2a3b4c5d6e7
 Revises: e1f2a3b4c5d6
 Create Date: 2026-10-08 00:00:00.000000
+
+The window used to be computed from the day the migration ran, so the same
+revision loaded different rows on different days. It is now anchored to the
+fixed date ``SCHEDULE_ANCHOR`` (2026-12-14): a fresh database gets the same
+rows on every day, and they are exactly the rows a run on 2026-12-14 loaded.
+The window 2024-12-14 .. 2029-12-14 contains the fixed seed flights of
+app/db/seed_flights.py (2026-10-15/16). Databases that already ran this
+revision are not touched (Alembic never re-runs it).
 """
 
 from datetime import date, datetime, timedelta
@@ -22,6 +30,12 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+# Fixed anchor of the schedule window. Frozen: changing it changes what a fresh
+# database contains, which needs a new migration instead. f3b4c5d6e7f8 uses the
+# same date for its boundary days.
+SCHEDULE_ANCHOR = date(2026, 12, 14)
+
+
 def _shift_years(value: date, years: int) -> date:
     try:
         return value.replace(year=value.year + years)
@@ -31,7 +45,7 @@ def _shift_years(value: date, years: int) -> date:
 
 
 def _schedule_window(today: date) -> tuple[date, date]:
-    """Two years back to three years ahead of ``today``.
+    """Two years back to three years ahead of ``today`` (upgrade passes SCHEDULE_ANCHOR).
 
     Identical to ``today.replace(year=...)`` on every day except 29 February,
     where replace() raised ValueError; that day now maps to 28 February.
@@ -46,9 +60,9 @@ def upgrade() -> None:
     airlines = sa.Table("airlines", metadata, autoload_with=bind)
     airports = sa.Table("airports", metadata, autoload_with=bind)
 
-    # Keep two years of historical schedule data and three years of future
-    # schedule data relative to the deployment/migration date.
-    start_date, end_date = _schedule_window(date.today())
+    # Two years of historical and three years of future schedule data around
+    # the fixed anchor date (not the day the migration runs).
+    start_date, end_date = _schedule_window(SCHEDULE_ANCHOR)
 
     # CI applies Alembic before the normal seed runner, while production
     # databases may already contain these reference rows. Make the migration

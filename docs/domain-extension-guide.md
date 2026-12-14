@@ -5,6 +5,9 @@
 
 The **QA Intelligence Hub** is engineered as a career-scale, domain-extensible Quality Engineering platform. Rather than building separate, disconnected test frameworks for different industries (e.g., Airline, Healthcare, E-commerce, Telecom, Banking/FinTech), the platform separates **domain-independent quality engineering capabilities** from **domain-specific business workflows**.
 
+
+For the step-by-step checklist of every place a new domain touches, taken from the current code (Telecom is the reference pack; the worked example is an "insurance" pack), see [FDE_ONBOARD_A_DOMAIN.md](FDE_ONBOARD_A_DOMAIN.md).
+
 ---
 
 ## 1. Architectural Model: Platform Core vs. Domain Packs

@@ -11,6 +11,84 @@
         "title": "AccountType",
         "type": "string"
       },
+      "AirlineSummary": {
+        "description": "One airline in GET /airlines.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "country",
+          "active"
+        ],
+        "title": "AirlineSummary",
+        "type": "object"
+      },
+      "AirportSummary": {
+        "description": "One airport in GET /airports.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "city",
+          "country",
+          "timezone",
+          "active"
+        ],
+        "title": "AirportSummary",
+        "type": "object"
+      },
       "AncillarySelection": {
         "properties": {
           "baggage_tier": {
@@ -580,6 +658,7 @@
         "type": "object"
       },
       "DefectSummary": {
+        "description": "Documentation of one intentionally engineered defect scenario.",
         "properties": {
           "affected_endpoint": {
             "title": "Affected Endpoint",
@@ -628,6 +707,30 @@
           "headers"
         ],
         "title": "DefectSummary",
+        "type": "object"
+      },
+      "DemoUser": {
+        "description": "A synthetic demo persona in GET /auth/demo-users. Credentials are never included.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "name",
+          "email"
+        ],
+        "title": "DemoUser",
         "type": "object"
       },
       "DependencyCheck": {
@@ -691,6 +794,21 @@
           "requirement_id"
         ],
         "title": "EngineeringPlanRequest",
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "description": "Body of an ``HTTPException`` raised by a route (``{\"detail\": \"...\"}``).",
+        "properties": {
+          "detail": {
+            "description": "Human-readable reason for the error.",
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorDetail",
         "type": "object"
       },
       "EvaluateQualityGateRequest": {
@@ -940,6 +1058,67 @@
         "title": "FXExchangeResponse",
         "type": "object"
       },
+      "FlightSearchResult": {
+        "description": "One flight in GET /search/flights.",
+        "properties": {
+          "airline": {
+            "title": "Airline",
+            "type": "string"
+          },
+          "arrival_time": {
+            "format": "date-time",
+            "title": "Arrival Time",
+            "type": "string"
+          },
+          "available_seats": {
+            "title": "Available Seats",
+            "type": "integer"
+          },
+          "base_price": {
+            "title": "Base Price",
+            "type": "number"
+          },
+          "departure_time": {
+            "format": "date-time",
+            "title": "Departure Time",
+            "type": "string"
+          },
+          "destination": {
+            "title": "Destination",
+            "type": "string"
+          },
+          "duration_minutes": {
+            "title": "Duration Minutes",
+            "type": "integer"
+          },
+          "flight_id": {
+            "title": "Flight Id",
+            "type": "integer"
+          },
+          "flight_number": {
+            "title": "Flight Number",
+            "type": "string"
+          },
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "flight_id",
+          "flight_number",
+          "airline",
+          "origin",
+          "destination",
+          "departure_time",
+          "arrival_time",
+          "duration_minutes",
+          "available_seats",
+          "base_price"
+        ],
+        "title": "FlightSearchResult",
+        "type": "object"
+      },
       "FraudEvaluationRequest": {
         "description": "Real-time transaction fraud evaluation request.",
         "properties": {
@@ -1127,6 +1306,426 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthcareAppointment": {
+        "description": "One FHIR R4 Appointment in GET /healthcare/appointments.\n\n``start`` and ``end`` are the date-time texts the client sent, unchanged.",
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "participant": {
+            "items": {
+              "$ref": "#/components/schemas/HealthcareAppointmentParticipant"
+            },
+            "title": "Participant",
+            "type": "array"
+          },
+          "resourceType": {
+            "title": "Resourcetype",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceType",
+          "id",
+          "status",
+          "start",
+          "end",
+          "participant"
+        ],
+        "title": "HealthcareAppointment",
+        "type": "object"
+      },
+      "HealthcareAppointmentParticipant": {
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/HealthcareReference"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "status"
+        ],
+        "title": "HealthcareAppointmentParticipant",
+        "type": "object"
+      },
+      "HealthcareCodeableConcept": {
+        "properties": {
+          "coding": {
+            "items": {
+              "$ref": "#/components/schemas/HealthcareCoding"
+            },
+            "title": "Coding",
+            "type": "array"
+          }
+        },
+        "required": [
+          "coding"
+        ],
+        "title": "HealthcareCodeableConcept",
+        "type": "object"
+      },
+      "HealthcareCoding": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "display": {
+            "title": "Display",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "display"
+        ],
+        "title": "HealthcareCoding",
+        "type": "object"
+      },
+      "HealthcareContactPoint": {
+        "properties": {
+          "system": {
+            "title": "System",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "system",
+          "value"
+        ],
+        "title": "HealthcareContactPoint",
+        "type": "object"
+      },
+      "HealthcareObservation": {
+        "description": "One FHIR R4 Observation in GET /healthcare/observations.",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/HealthcareCodeableConcept"
+          },
+          "effectiveDateTime": {
+            "title": "Effectivedatetime",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "resourceType": {
+            "title": "Resourcetype",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/HealthcareReference"
+          },
+          "valueQuantity": {
+            "$ref": "#/components/schemas/HealthcareQuantity"
+          }
+        },
+        "required": [
+          "resourceType",
+          "id",
+          "status",
+          "code",
+          "subject",
+          "effectiveDateTime",
+          "valueQuantity"
+        ],
+        "title": "HealthcareObservation",
+        "type": "object"
+      },
+      "HealthcarePatient": {
+        "description": "GET /healthcare/patients/{patient_id}: a FHIR R4 Patient with masked identifiers.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "birthDate": {
+            "title": "Birthdate",
+            "type": "string"
+          },
+          "gender": {
+            "title": "Gender",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "items": {
+              "$ref": "#/components/schemas/HealthcarePatientName"
+            },
+            "title": "Name",
+            "type": "array"
+          },
+          "owner_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner User Id"
+          },
+          "phone_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Masked"
+          },
+          "resourceType": {
+            "title": "Resourcetype",
+            "type": "string"
+          },
+          "ssn_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ssn Masked"
+          },
+          "telecom": {
+            "items": {
+              "$ref": "#/components/schemas/HealthcareContactPoint"
+            },
+            "title": "Telecom",
+            "type": "array"
+          }
+        },
+        "required": [
+          "resourceType",
+          "id",
+          "active",
+          "name",
+          "gender",
+          "birthDate",
+          "telecom",
+          "ssn_masked",
+          "phone_masked",
+          "owner_user_id"
+        ],
+        "title": "HealthcarePatient",
+        "type": "object"
+      },
+      "HealthcarePatientErasure": {
+        "description": "DELETE /healthcare/patients/{patient_id}/personal-data.",
+        "properties": {
+          "erased_at": {
+            "title": "Erased At",
+            "type": "string"
+          },
+          "erased_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Erased Fields",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "erased_fields",
+          "erased_at"
+        ],
+        "title": "HealthcarePatientErasure",
+        "type": "object"
+      },
+      "HealthcarePatientName": {
+        "properties": {
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "given": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Given",
+            "type": "array"
+          }
+        },
+        "required": [
+          "family",
+          "given"
+        ],
+        "title": "HealthcarePatientName",
+        "type": "object"
+      },
+      "HealthcarePatientSummary": {
+        "description": "One row of GET /healthcare/patients.\n\n``dob``, ``phone`` and ``owner_user_id`` are present only for the patient's\nowner and for admins; for anyone else the keys are absent (not null).",
+        "properties": {
+          "dob": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dob"
+          },
+          "first_name": {
+            "title": "First Name",
+            "type": "string"
+          },
+          "gender": {
+            "title": "Gender",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_name": {
+            "title": "Last Name",
+            "type": "string"
+          },
+          "mrn": {
+            "title": "Mrn",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner User Id"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "mrn",
+          "first_name",
+          "last_name",
+          "gender",
+          "status"
+        ],
+        "title": "HealthcarePatientSummary",
+        "type": "object"
+      },
+      "HealthcarePractitioner": {
+        "description": "One synthetic practitioner in GET /healthcare/practitioners.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "specialty": {
+            "title": "Specialty",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "specialty"
+        ],
+        "title": "HealthcarePractitioner",
+        "type": "object"
+      },
+      "HealthcareQuantity": {
+        "properties": {
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "unit"
+        ],
+        "title": "HealthcareQuantity",
+        "type": "object"
+      },
+      "HealthcareReference": {
+        "properties": {
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference"
+        ],
+        "title": "HealthcareReference",
         "type": "object"
       },
       "ISO20022CreditTransfer": {
@@ -1365,6 +1964,47 @@
           "status"
         ],
         "title": "KYCVerificationResponse",
+        "type": "object"
+      },
+      "LivenessResponse": {
+        "description": "GET /health: the process is up. No dependency is checked.",
+        "properties": {
+          "environment": {
+            "title": "Environment",
+            "type": "string"
+          },
+          "public_demo_read_only": {
+            "description": "True on the public demo, where state-changing requests are blocked.",
+            "title": "Public Demo Read Only",
+            "type": "boolean"
+          },
+          "revision": {
+            "description": "Deployed git commit SHA, or \"unknown\".",
+            "title": "Revision",
+            "type": "string"
+          },
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "service",
+          "version",
+          "environment",
+          "public_demo_read_only",
+          "revision"
+        ],
+        "title": "LivenessResponse",
         "type": "object"
       },
       "LoginRequest": {
@@ -3488,7 +4128,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AirlineSummary"
+                  },
+                  "title": "Response List Airlines Airlines Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -3507,7 +4153,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AirportSummary"
+                  },
+                  "title": "Response List Airports Airports Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -3549,7 +4201,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DemoUser"
+                  },
+                  "title": "Response List Demo Users Auth Demo Users Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -3909,6 +4567,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -5442,7 +6110,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/LivenessResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -5557,8 +6227,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/HealthcareAppointment"
                   },
                   "title": "Response List Appointments Healthcare Appointments Get",
                   "type": "array"
@@ -5698,8 +6367,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/DefectSummary"
                   },
                   "title": "Response List Healthcare Defects Healthcare Defects Get",
                   "type": "array"
@@ -5864,8 +6532,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/HealthcareObservation"
                   },
                   "title": "Response List Observations Healthcare Observations Get",
                   "type": "array"
@@ -6050,8 +6717,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/HealthcarePatientSummary"
                   },
                   "title": "Response List Patients Healthcare Patients Get",
                   "type": "array"
@@ -6249,13 +6915,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Patient Healthcare Patients  Patient Id  Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/HealthcarePatient"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -6299,9 +6973,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Erase Patient Personal Data Healthcare Patients  Patient Id  Personal Data Delete",
-                  "type": "object"
+                  "$ref": "#/components/schemas/HealthcarePatientErasure"
                 }
               }
             },
@@ -6339,8 +7011,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/HealthcarePractitioner"
                   },
                   "title": "Response List Practitioners Healthcare Practitioners Get",
                   "type": "array"
@@ -6449,6 +7120,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -8371,7 +9052,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlightSearchResult"
+                  },
+                  "title": "Response Search Flights Search Flights Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"

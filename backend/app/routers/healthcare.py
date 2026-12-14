@@ -36,6 +36,16 @@ from app.models.healthcare import (
     HealthcareObservationModel,
     HealthcarePatientModel,
 )
+from app.schemas.common import ErrorDetail
+from app.schemas.defect import DefectSummary
+from app.schemas.healthcare import (
+    HealthcareAppointment,
+    HealthcareObservation,
+    HealthcarePatient,
+    HealthcarePatientErasure,
+    HealthcarePatientSummary,
+    HealthcarePractitioner,
+)
 from domains.healthcare.defects import HEALTHCARE_DEFECT_REGISTRY, HealthcareDefectType
 from domains.healthcare.factories import ClinicalDosageCalculator
 from domains.healthcare.models import (
@@ -355,7 +365,12 @@ def create_patient(
     return stored
 
 
-@router.get("/patients")
+@router.get(
+    "/patients",
+    response_model=List[HealthcarePatientSummary],
+    # Owner-only keys (dob, phone, owner_user_id) stay absent for other viewers.
+    response_model_exclude_unset=True,
+)
 def list_patients(
     request: Request,
     limit: int = _limit_param(),
@@ -385,7 +400,7 @@ def list_patients(
     ]
 
 
-@router.get("/patients/{patient_id}")
+@router.get("/patients/{patient_id}", response_model=HealthcarePatient, responses={404: {"model": ErrorDetail}})
 def get_patient(
     patient_id: str,
     request: Request,
@@ -419,7 +434,7 @@ def get_patient(
     return _patient_resource(db_patient)
 
 
-@router.delete("/patients/{patient_id}/personal-data")
+@router.delete("/patients/{patient_id}/personal-data", response_model=HealthcarePatientErasure)
 @serialized(_STORE_LOCK)
 def erase_patient_personal_data(
     patient_id: str,
@@ -466,7 +481,7 @@ def erase_patient_personal_data(
     }
 
 
-@router.get("/practitioners")
+@router.get("/practitioners", response_model=List[HealthcarePractitioner])
 async def list_practitioners() -> List[Dict[str, Any]]:
     """Returns catalog of available clinical practitioners for scheduling."""
     return SYNTHETIC_PRACTITIONERS
@@ -554,7 +569,7 @@ def record_observation(
     return stored
 
 
-@router.get("/observations")
+@router.get("/observations", response_model=List[HealthcareObservation])
 def list_observations(
     request: Request,
     patient_id: Optional[str] = Query(default=None, description="Filter by Patient reference (e.g. MRN-HC-100000)"),
@@ -762,7 +777,7 @@ def schedule_appointment(
     return stored
 
 
-@router.get("/appointments")
+@router.get("/appointments", response_model=List[HealthcareAppointment])
 def list_appointments(
     request: Request,
     limit: int = _limit_param(),
@@ -835,7 +850,7 @@ async def calculate_pediatric_dosage(
     )
 
 
-@router.get("/defects")
+@router.get("/defects", response_model=List[DefectSummary])
 async def list_healthcare_defects() -> List[Dict[str, Any]]:
     """Returns documentation and simulation instructions for Healthcare defect scenarios."""
     return [

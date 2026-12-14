@@ -155,3 +155,96 @@ test.describe("Playwright Self-Healing Locator Engine (Task 6.4)", () => {
     expect(searched).toBe(true);
   });
 });
+
+/**
+ * Self-healing on the real application (gap review N1).
+ *
+ * The scenarios above pin the engine's contract on synthetic DOM. These run
+ * the same engine against the real booking page (real frontend, backend and
+ * database), so healing is exercised on a real journey and the page's real
+ * DOM, with its many test ids, buttons and links.
+ *
+ * KNOWN GAP (today's behaviour, asserted so a fix must flip the test):
+ *   SH-REAL-KG-01 On a real page, healing a broken selector "verifies" the
+ *   first unique candidate in DOM order (all test ids share one confidence),
+ *   whatever the broken selector pointed at. The intended control is not
+ *   clicked; another control is (today the theme toggle).
+ */
+test.describe("Self-healing locators on the real booking journey (N1)", () => {
+  const searchRequests = (page: import("@playwright/test").Page) => {
+    const urls: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/search/flights")) urls.push(request.url());
+    });
+    return urls;
+  };
+
+  async function openBookingPage(page: import("@playwright/test").Page): Promise<FlightBookingPage> {
+    const bookingPage = new FlightBookingPage(page);
+    await bookingPage.goto();
+    await expect(page.locator('[data-testid^="flight-card-"]').first()).toBeVisible({ timeout: 10000 });
+    await bookingPage.originSelect.selectOption("LHR");
+    await bookingPage.destinationSelect.selectOption("JFK");
+    return bookingPage;
+  }
+
+  test("SH-REAL-01: the committed test-id locator resolves without healing and runs a real search", async ({ page }) => {
+    const bookingPage = await openBookingPage(page);
+    const requests = searchRequests(page);
+
+    const result = await bookingPage.clickWithSelfHealing('[data-testid="search-flights-btn"]');
+
+    expect(result.status).toBe("ORIGINAL_RESOLVED");
+    expect(result.healed).toBe(false);
+    expect(result.matchCount).toBe(1);
+    await expect(page.locator('[data-testid^="flight-card-"]').first()).toContainText("LHR");
+    expect(requests.some((url) => url.includes("origin=LHR") && url.includes("destination=JFK"))).toBe(true);
+  });
+
+  test("SH-REAL-02: the engine's accessible-role candidate is unique on the real page and drives the search", async ({ page }) => {
+    const bookingPage = await openBookingPage(page);
+    const requests = searchRequests(page);
+
+    const result = await new SelfHealingEngine(3000).safeClick(page, "page.getByRole('button', { name: 'Search Flights' })");
+
+    expect(result.status).toBe("ORIGINAL_RESOLVED");
+    expect(result.matchCount).toBe(1);
+    await expect(page.locator('[data-testid^="flight-card-"]').first()).toContainText("JFK");
+    expect(requests.some((url) => url.includes("origin=LHR"))).toBe(true);
+    await expect(bookingPage.searchButton).toBeEnabled();
+  });
+
+  test("SH-REAL-03: candidates extracted from the real page include the real search button", async ({ page }) => {
+    await openBookingPage(page);
+    const engine = new SelfHealingEngine(1000);
+
+    const candidates = await engine.extractCandidates(page, "//div[99]/form/div[88]/button[77]");
+    const selectors = candidates.map((c) => c.selector);
+
+    expect(selectors).toContain("page.getByTestId('search-flights-btn')");
+    expect(selectors.some((s) => s.startsWith("page.getByRole('button', { name: '🔍 Search Flights'"))).toBe(true);
+    // Ranked: every test-id candidate scores above every role candidate.
+    const firstRole = candidates.findIndex((c) => c.strategy === "ACCESSIBLE_ROLE");
+    const lastTestId = candidates.map((c) => c.strategy).lastIndexOf("TEST_ID");
+    expect(lastTestId).toBeLessThan(firstRole);
+  });
+
+  test("SH-REAL-KG-01 (known gap): healing a broken search-button XPath clicks an unrelated control", async ({ page }) => {
+    const bookingPage = await openBookingPage(page);
+    const requests = searchRequests(page);
+
+    const result = await new SelfHealingEngine(1000).safeClick(page, "//div[99]/form/div[88]/button[77]");
+
+    // Reported as a verified heal...
+    expect(result.healed).toBe(true);
+    expect(result.status).toBe("VERIFIED");
+    expect(result.matchCount).toBe(1);
+    // ...but of another element: the first unique test id in DOM order
+    // (today the header's theme toggle), not the search button.
+    expect(result.healedSelector).toMatch(/^page\.getByTestId\('/);
+    expect(result.healedSelector).not.toContain("search-flights-btn");
+    // The intended action (a search) never happened.
+    expect(requests).toHaveLength(0);
+    await expect(bookingPage.searchButton).toBeEnabled();
+  });
+});
