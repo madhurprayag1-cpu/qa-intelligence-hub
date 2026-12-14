@@ -5,7 +5,8 @@ a list of ``{"loc", "msg", "type"}`` objects. Errors raised by handlers use the
 same shape, so clients (and the API fuzz gate, ``qa-engine/api_fuzz.py``) can
 parse every 422 the same way.
 
-Server faults and database conflicts use one JSON shape,
+Server faults and database conflicts (unique and foreign-key violations
+only) use one JSON shape,
 ``{"detail", "error_code", "request_id"}``, so a client always gets JSON it can
 show and a request ID it can quote, never a plain-text 500 or a stack trace.
 """
@@ -91,10 +92,30 @@ async def _database_value_error(request: Request, exc: DataError) -> JSONRespons
     )
 
 
+# SQLSTATE codes (Postgres) and SQLite messages for the constraint failures a
+# client can cause by racing another request or naming a missing row. Every
+# other integrity failure (NOT NULL, CHECK, unknown) is a server fault.
+_CONFLICT_SQLSTATES = frozenset({"23505", "23503"})  # unique_violation, foreign_key_violation
+_CONFLICT_SQLITE_MESSAGES = ("UNIQUE constraint failed", "FOREIGN KEY constraint failed")
+
+
+def _is_conflict(exc: IntegrityError) -> bool:
+    orig = getattr(exc, "orig", None)
+    sqlstate = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)
+    if sqlstate:
+        return sqlstate in _CONFLICT_SQLSTATES
+    message = str(orig) if orig is not None else ""
+    return any(marker in message for marker in _CONFLICT_SQLITE_MESSAGES)
+
+
 async def _integrity_conflict(request: Request, exc: IntegrityError) -> JSONResponse:
+    request_id = getattr(request.state, "request_id", None)
+    if not _is_conflict(exc):
+        # NOT NULL, CHECK or an unknown constraint: a bug, not a client conflict.
+        _log_unhandled(exc, request_id, request.method, request.url.path)
+        return internal_error_response(request_id)
     # A unique or foreign-key constraint refused the write (for example two
     # requests racing for the same value). Only the error class is logged.
-    request_id = getattr(request.state, "request_id", None)
     logger.warning(
         "database integrity conflict",
         extra={
