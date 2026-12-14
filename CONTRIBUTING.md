@@ -32,6 +32,17 @@ python qa-engine/portfolio_demo.py --json
 
 The canonical CI run also validates PostgreSQL migrations/seeds, DAST, the RAG benchmark, frontend build, Playwright E2E, and the release checkpoint. A partial local run is not a substitute for required CI evidence.
 
+## Pre-commit hooks
+[`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs the cheap CI checks on your staged files before each commit: trailing whitespace, end-of-file newline, merge-conflict markers, `ruff check` (rules in `ruff.toml`), Gitleaks secret scan, and the GitHub Actions SHA-pin check (`qa-engine/action_pins.py`, only when a workflow changes).
+
+```bash
+pip install pre-commit
+pre-commit install           # once per clone
+pre-commit run               # staged files, same as on commit
+```
+
+Hook versions are pinned to commit SHAs and match CI (ruff in `lint-python.yml`, Gitleaks in `ci.yml`); update them with `pre-commit autoupdate --freeze`. `pre-commit run --all-files` also fixes whitespace in older files; commit those fixes separately. The hooks are a convenience; CI still runs the real gates.
+
 ## Pull-request checklist
 - State the problem, scope, implementation, trade-offs, and affected interfaces.
 - Add/update focused tests and documentation.
