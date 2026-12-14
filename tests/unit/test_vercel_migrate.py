@@ -2,33 +2,32 @@
 
 Preview and production builds can share one DATABASE_URL, so only a
 production build may run ``alembic upgrade head``. Anything else must skip.
+The production-only guards are covered in test_vercel_migrate_guards.py.
 """
 import json
 from pathlib import Path
 
 import pytest
-
 import vercel_migrate
-from vercel_migrate import MIGRATION_COMMAND, main, should_run_migrations
+from vercel_migrate import main, should_run_migrations
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+PROD_URL = "postgresql://user:secret@db.example.com/app"
 
 
 class _Recorder:
-    def __init__(self, exit_code: int = 0):
+    def __init__(self):
         self.calls = []
-        self.exit_code = exit_code
 
-    def __call__(self, cmd):
-        self.calls.append(tuple(cmd))
-        return self.exit_code
+    def __call__(self, url):
+        self.calls.append(url)
 
 
 @pytest.mark.parametrize("value", ["production", "PRODUCTION", " production "])
 def test_production_runs_migrations(value, capsys):
     run = _Recorder()
-    assert main({"VERCEL_ENV": value}, run) == 0
-    assert run.calls == [MIGRATION_COMMAND]
+    assert main({"VERCEL_ENV": value, "DATABASE_URL": PROD_URL}, run) == 0
+    assert run.calls == ["postgresql+psycopg://user:secret@db.example.com/app"]
     assert "applying database migrations" in capsys.readouterr().out
 
 
@@ -55,7 +54,11 @@ def test_non_production_skips_and_logs(env, capsys):
 
 
 def test_migration_failure_fails_the_build():
-    assert main({"VERCEL_ENV": "production"}, _Recorder(exit_code=1)) == 1
+    def failing(_url):
+        raise RuntimeError("migration exploded")
+
+    with pytest.raises(RuntimeError, match="migration exploded"):
+        main({"VERCEL_ENV": "production", "DATABASE_URL": PROD_URL}, failing)
 
 
 def test_should_run_migrations_only_for_production():
@@ -67,7 +70,7 @@ def test_should_run_migrations_only_for_production():
 def test_main_reads_process_environment(monkeypatch):
     monkeypatch.setenv("VERCEL_ENV", "preview")
     run = _Recorder()
-    assert vercel_migrate.main(run=run) == 0
+    assert vercel_migrate.main(migrate=run) == 0
     assert run.calls == []
 
 
