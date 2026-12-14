@@ -11,13 +11,18 @@ middleware's 404 {"detail": "Not found"}; for owned records also any 404
 (hiding a record from a non-owner is a valid denial). Anything else counts as
 allowed. Requests stay hermetic: routes that do not act on an owned record get
 a body of the wrong JSON type, so validation rejects them after the auth
-dependencies ran and before the handler body can change state.
+dependencies ran and before the handler body can change state. The two
+body-less reset routes (POST /telecom/reset, POST /qa/domain/reset) would wipe
+shared state, so their reset functions are replaced with no-ops for this test.
+
+Allowed cases must also not be a server error, 405 or 429: an allowed call that
+crashes is not evidence the authorization layer let it through correctly.
 """
 from __future__ import annotations
 
 import itertools
 import re
-import secrets
+import uuid
 from pathlib import Path
 from typing import Any, Callable
 
@@ -29,6 +34,8 @@ from app.core.auth import User
 from app.core.config import settings
 from app.core.production_safety import ProductionSafetyMiddleware
 from app.main import app
+from app.routers import qa as qa_router
+from app.routers import telecom as telecom_router
 from domains.fintech.factories import AccountFactory
 from domains.telecom.factories import CDRFactory, SubscriberFactory
 from domains.telecom.models import SubscriptionStatus
@@ -118,7 +125,12 @@ def _cases():
 # Records owned by the passenger demo user (app mode, OWNER rows)
 # --------------------------------------------------------------------------
 
-_seq = itertools.count(secrets.randbelow(3000) + 5000)
+# Record ids: a uuid4-derived run prefix plus a fixed base and a counter, so ids
+# are deterministic within a run and unique across runs (records left in a shared
+# database never collide). Kept below 10**9 so the 9-digit IMSI suffix still fits.
+_SEQ_BASE = 5000
+_RUN_PREFIX = uuid.uuid4().int % 90_000
+_seq = itertools.count(_RUN_PREFIX * 10_000 + _SEQ_BASE)
 
 
 def _ok(response, what: str) -> dict:
@@ -338,8 +350,24 @@ def runtime_mode(monkeypatch):
         monkeypatch.setattr(settings, "environment", "production" if mode == "edge" else "development")
         ProductionSafetyMiddleware.reset_rate_limits()
 
+    # Authorization, not throttling, is under test: a 429 would hide the result.
+    monkeypatch.setattr(ProductionSafetyMiddleware, "MAX_REQUESTS_PER_WINDOW", 10**9)
     yield _set
     ProductionSafetyMiddleware.reset_rate_limits()
+
+
+RESET_CALLS: list[str] = []
+
+
+@pytest.fixture
+def no_shared_state_resets(monkeypatch):
+    """The reset routes run their handlers without a body; keep shared state intact."""
+    RESET_CALLS.clear()
+    monkeypatch.setattr(telecom_router, "reset_telecom_store", lambda: RESET_CALLS.append("telecom"))
+    monkeypatch.setattr(
+        qa_router.domain_registry, "reset_active_domain", lambda: RESET_CALLS.append("domain")
+    )
+    yield RESET_CALLS
 
 
 @pytest.fixture
@@ -415,7 +443,7 @@ def test_known_gaps_point_at_real_denials():
 
 
 @pytest.mark.parametrize("mode, route_key, identity", list(_cases()))
-def test_authz_matrix(anonymous_client, runtime_mode, mode, route_key, identity):
+def test_authz_matrix(anonymous_client, runtime_mode, no_shared_state_resets, mode, route_key, identity):
     client = anonymous_client
     rule = POLICY[route_key]
     runtime_mode(mode)
@@ -434,7 +462,30 @@ def test_authz_matrix(anonymous_client, runtime_mode, mode, route_key, identity)
     detail = f"{mode} {route_key} as {identity}: {response.status_code} {response.text[:200]}"
     if should_allow:
         assert not denied, f"expected allowed, got denied - {detail}"
+        assert response.status_code < 500 and response.status_code not in (405, 429), (
+            f"allowed call did not reach a working handler - {detail}"
+        )
         if mode == "app" and rule.kind == OWNER:
             assert 200 <= response.status_code < 300, f"owner/admin call did not succeed - {detail}"
     else:
         assert denied, f"expected denied, got allowed - {detail}"
+
+
+@pytest.mark.parametrize(
+    "path, stub",
+    [("/telecom/reset", "telecom"), ("/qa/domain/reset", "domain")],
+)
+def test_matrix_reset_probes_are_stubbed(anonymous_client, runtime_mode, no_shared_state_resets, path, stub):
+    """The matrix calls the reset routes; they must hit the no-op stubs, not real state."""
+    runtime_mode("app")
+    marker = SubscriberFactory.build(_SEQ_BASE - 1, status=SubscriptionStatus.ACTIVE)
+    telecom_router._SUBSCRIBER_STORE[marker.msisdn] = marker
+    active_domain = qa_router.domain_registry.get_active_domain_id()
+    try:
+        response = anonymous_client.post(path, headers=auth_headers(ROLE_EMAILS["admin"]))
+        assert 200 <= response.status_code < 300, response.text
+        assert no_shared_state_resets == [stub]
+        assert marker.msisdn in telecom_router._SUBSCRIBER_STORE
+        assert qa_router.domain_registry.get_active_domain_id() == active_domain
+    finally:
+        telecom_router._SUBSCRIBER_STORE.pop(marker.msisdn, None)
