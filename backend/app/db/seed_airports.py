@@ -104,8 +104,9 @@ AIRPORTS = [
 ]
 
 
-def seed_airports() -> None:
-    db = SessionLocal()
+def seed_airports(session_factory=None) -> None:
+    """Insert missing seed rows only; existing rows are never updated or deleted."""
+    db = (session_factory or SessionLocal)()
 
     try:
         for data in AIRPORTS:

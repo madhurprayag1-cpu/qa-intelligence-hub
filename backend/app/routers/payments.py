@@ -1,7 +1,7 @@
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.defects import DefectType, get_active_defect
@@ -15,9 +15,24 @@ from app.models.payment import (
     PaymentStatus,
     ThreeDSStatus,
 )
+from app.routers.bookings import IDEMPOTENCY_KEY_DESCRIPTION, idempotent_create
 from app.schemas.payment import PaymentCreate, PaymentResponse
 
 router = APIRouter(prefix="/payments", tags=["payments"])
+
+# Only a CONFIRMED booking can be paid: CANCELLED bookings have released their
+# seats and PAID bookings are settled.
+PAYABLE_BOOKING_STATUS = "CONFIRMED"
+
+# A payment in one of these states blocks another attempt. FAILED, DECLINED,
+# CANCELLED, TIMEOUT and REFUNDED payments are finished and allow a retry.
+ACTIVE_PAYMENT_STATUSES = (
+    PaymentStatus.PENDING.value,
+    PaymentStatus.PROCESSING.value,
+    PaymentStatus.AUTHENTICATED.value,
+    PaymentStatus.PAID.value,
+    "AUTHORIZED",
+)
 
 
 @router.post(
@@ -30,9 +45,21 @@ def create_payment(
     request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    idempotency_key: str | None = Header(
+        default=None, alias="Idempotency-Key", min_length=1, max_length=255,
+        description=IDEMPOTENCY_KEY_DESCRIPTION,
+    ),
 ):
+    """Pay a CONFIRMED booking. Send an Idempotency-Key header to make client retries safe."""
     if settings.environment.lower() in {"production", "prod"} and current_user.email != "passenger@qahub.io":
         raise HTTPException(status_code=503, detail="Payments are disabled until production authentication is configured")
+    return idempotent_create(
+        "POST /payments", idempotency_key, current_user, payload,
+        lambda: _create_payment(payload, request, current_user, db),
+    )
+
+
+def _create_payment(payload: PaymentCreate, request: Request, current_user: User, db: Session) -> dict:
     active_defect = get_active_defect(request)
 
     # Defect Hook: UPSTREAM_GATEWAY_TIMEOUT simulates 504 partner gateway latency/failure
@@ -54,17 +81,31 @@ def create_payment(
     if current_user.role == "passenger" and booking.owner_user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Forbidden: booking belongs to another user")
 
-    existing_payment = db.execute(
-        select(Payment).where(
-            Payment.booking_id == booking.id
-        )
-    ).scalar_one_or_none()
+    active_payment = db.execute(
+        select(Payment.id).where(
+            Payment.booking_id == booking.id,
+            Payment.status.in_(ACTIVE_PAYMENT_STATUSES),
+        ).limit(1)
+    ).first()
 
-    if existing_payment:
+    if active_payment:
         raise HTTPException(
             status_code=409,
             detail="Payment already exists for this booking",
         )
+
+    if booking.status != PAYABLE_BOOKING_STATUS:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Booking cannot be paid in status {booking.status}; "
+                f"only {PAYABLE_BOOKING_STATUS} bookings can be paid"
+            ),
+        )
+
+    previous_attempts = db.execute(
+        select(func.count(Payment.id)).where(Payment.booking_id == booking.id)
+    ).scalar_one()
 
     is_3ds = payload.method == PaymentMethod.CREDIT_CARD_3DS
 
@@ -94,6 +135,7 @@ def create_payment(
         provider_reference=(
             "PROV-" + secrets.token_hex(6).upper()
         ),
+        retry_count=previous_attempts,
     )
 
     # 3DS payment flow
@@ -146,7 +188,7 @@ def create_payment(
     db.commit()
     db.refresh(payment)
 
-    return payment
+    return PaymentResponse.model_validate(payment, from_attributes=True).model_dump(mode="json")
 
 
 @router.get(
@@ -163,10 +205,12 @@ def get_payment(
         raise HTTPException(status_code=404, detail="Booking not found")
     if current_user.role == "passenger" and booking.owner_user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Forbidden: booking belongs to another user")
+    # Latest attempt: a booking keeps its failed payments when a retry succeeds.
     payment = db.execute(
-        select(Payment).where(
-            Payment.booking_id == booking_id
-        )
+        select(Payment)
+        .where(Payment.booking_id == booking_id)
+        .order_by(Payment.id.desc())
+        .limit(1)
     ).scalar_one_or_none()
 
     if not payment:

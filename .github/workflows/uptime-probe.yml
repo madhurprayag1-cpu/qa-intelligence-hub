@@ -1,0 +1,105 @@
+name: Uptime Probe
+
+# Probes production readiness (GET /health/ready, which runs SELECT 1 against
+# the database) every 10 minutes. post-deploy-smoke.yml runs the full smoke
+# suite only every 6 hours, so this is the frequent check in between.
+# GitHub may delay or drop scheduled runs: this is not a true external monitor
+# (see docs/UPTIME_MONITORING.md). One read-only GET; never deploys anything.
+on:
+  schedule:
+    - cron: "4-59/10 * * * *" # every 10 minutes, offset from :00 to avoid peak queueing
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime-probe
+  # A slow run is never cancelled mid-alert; GitHub keeps at most one pending
+  # run per group, so runs cannot pile up.
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    name: Probe /health/ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      summary: ${{ steps.probe.outputs.summary }}
+    env:
+      # Same production domain as post-deploy-smoke.yml: a fixed value or repo
+      # variable, never a URL from an event payload.
+      PRODUCTION_URL: ${{ vars.SMOKE_PRODUCTION_URL || 'https://qa-intelligence-hub-flax.vercel.app' }}
+    steps:
+      - name: Probe readiness (3 tries)
+        id: probe
+        run: |
+          set -uo pipefail
+          case "$PRODUCTION_URL" in
+            https://*) ;;
+            *) echo "::error::PRODUCTION_URL must be an https URL"; exit 2 ;;
+          esac
+          url="${PRODUCTION_URL%/}/health/ready"
+          attempts=3
+          lines=()
+          code=000
+          for i in $(seq 1 "$attempts"); do
+            # Body discarded: only the status code and timing are recorded.
+            result=$(curl --silent --output /dev/null --max-time 10 --connect-timeout 5 \
+              --write-out '%{http_code} %{time_total}' "$url") || true
+            code="${result%% *}"; time_s="${result##* }"
+            [ -n "$code" ] || code=000
+            lines+=("- Try $i: HTTP $code in ${time_s:-?}s")
+            echo "Try $i/$attempts: HTTP $code in ${time_s:-?}s"
+            [ "$code" = "200" ] && break
+            [ "$i" -lt "$attempts" ] && sleep 10
+          done
+          if [ "$code" = "200" ]; then verdict="ready (HTTP 200)"; else verdict="NOT ready (last HTTP $code; 000 = no response)"; fi
+          summary="Uptime probe: GET $url -> $verdict"$'\n\n'"$(printf '%s\n' "${lines[@]}")"
+          {
+            echo "summary<<UPTIME_PROBE_EOF"
+            echo "$summary"
+            echo "UPTIME_PROBE_EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "## Uptime probe" >> "$GITHUB_STEP_SUMMARY"
+          echo "$summary" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" != "200" ]; then
+            echo "::error::$url not ready after $attempts tries (last HTTP $code)"
+            exit 1
+          fi
+
+  alert:
+    name: Alert on failure or recovery
+    needs: probe
+    # Scheduled runs and manual runs on main only.
+    if: >-
+      always() && needs.probe.result != 'skipped' &&
+      (github.event_name == 'schedule' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Least privilege: only this job, which runs no product code, can write issues.
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: qa-engine/qa_alert.py
+          sparse-checkout-cone-mode: false
+      - name: Open, update or close the qa-alert issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RESULT: ${{ needs.probe.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PROBE_SUMMARY: ${{ needs.probe.outputs.summary }}
+        run: |
+          summary=()
+          if [ -n "$PROBE_SUMMARY" ]; then
+            printf '%s\n' "$PROBE_SUMMARY" > uptime-probe.md
+            summary=(--summary-file uptime-probe.md)
+          fi
+          python3 qa-engine/qa_alert.py --source uptime-probe --status "$RESULT" \
+            --title "Production /health/ready not ready" \
+            --run-url "$RUN_URL" --revision "$GITHUB_SHA" "${summary[@]}"

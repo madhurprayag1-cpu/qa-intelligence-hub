@@ -1,0 +1,106 @@
+name: Nightly Cross-Browser E2E
+
+# Runs the Playwright E2E suite in Firefox and WebKit (gap review S9). The
+# per-PR CI e2e job stays Chromium-only; playwright.config.ts adds the firefox
+# and webkit projects only when PW_ALL_BROWSERS=1. Visual specs are skipped in
+# these projects because baselines exist for Linux/Chromium only.
+# Setup mirrors the e2e job in ci.yml against a local SUT and an ephemeral
+# Postgres service with throwaway per-run credentials (no repository secrets).
+on:
+  schedule:
+    - cron: "43 3 * * *" # 03:43 UTC daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-cross-browser
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    name: E2E (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    env:
+      PW_ALL_BROWSERS: "1"
+      DATABASE_URL: postgresql+psycopg://qa_ci:ci-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/qa_intelligence
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: qa_intelligence
+          POSTGRES_USER: qa_ci
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install backend dependencies & run migrations
+        run: |
+          pip install -r backend/requirements.txt
+          cd backend
+          alembic upgrade head
+          python -m app.db.seed
+          python -m app.db.seed_airports
+          python -m app.db.seed_flights
+          python -m app.db.seed_fintech_e2e --e2e
+      - name: Install frontend dependencies
+        run: |
+          cd frontend
+          npm ci
+      - name: Cache Playwright browser binaries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          # Separate key per browser: the CI cache holds Chromium only.
+          key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Playwright browser and OS dependencies
+        timeout-minutes: 15
+        run: |
+          npm ci
+          npx playwright install --with-deps "${{ matrix.browser }}"
+      - name: Run Playwright E2E Suite
+        run: npx playwright test --project="${{ matrix.browser }}"
+
+      - name: Evaluate E2E Release Quality Gate
+        if: ${{ !cancelled() }}
+        env:
+          PYTHONPATH: backend:qa-engine:ai-engine
+        run: |
+          python qa-engine/cli_gate.py \
+            --policy PRODUCTION_STRICT \
+            --playwright-json test-results/playwright-report.json \
+            --quarantine .qa/quarantine.json \
+            --output-markdown test-results/e2e-quality-gate-summary.md || GATE_EXIT=$?
+          if [ -f test-results/e2e-quality-gate-summary.md ]; then
+            cat test-results/e2e-quality-gate-summary.md >> $GITHUB_STEP_SUMMARY
+          fi
+          exit ${GATE_EXIT:-0}
+
+      - name: Upload Playwright Artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: nightly-e2e-${{ matrix.browser }}
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 14
