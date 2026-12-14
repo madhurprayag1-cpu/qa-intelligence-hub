@@ -48,7 +48,7 @@ class EcomReturnModel(Base):
 
     return_id: Mapped[str] = mapped_column(String(32), primary_key=True)
     order_id: Mapped[str] = mapped_column(
-        ForeignKey("ecommerce_orders.order_id", ondelete="CASCADE"),
+        ForeignKey("ecommerce_orders.order_id", ondelete="RESTRICT"),
         index=True,
         nullable=False,
     )
