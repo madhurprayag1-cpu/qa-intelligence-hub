@@ -51,19 +51,19 @@
     },
     {
       "id": "request-property-became-required::POST /ecommerce/refunds::requestBody application/json.amount",
-      "reason": "E-commerce refund and order-status requests must now send the fields the handler already needed (missing values used to fall back to defaults or fail later). Approved by the owner (Madhur) on 2026-12-14."
+      "reason": "Typed request bodies replace raw dicts on E-commerce refund and order-status routes. The handler already rejected requests without these fields; the schema now says so and FastAPI returns 422. Approved by the owner (Madhur) on 2026-12-14."
     },
     {
       "id": "request-property-became-required::POST /ecommerce/refunds::requestBody application/json.order_id",
-      "reason": "E-commerce refund and order-status requests must now send the fields the handler already needed (missing values used to fall back to defaults or fail later). Approved by the owner (Madhur) on 2026-12-14."
+      "reason": "Typed request bodies replace raw dicts on E-commerce refund and order-status routes. The handler already rejected requests without these fields; the schema now says so and FastAPI returns 422. Approved by the owner (Madhur) on 2026-12-14."
     },
     {
       "id": "request-property-became-required::POST /ecommerce/refunds::requestBody application/json.return_id",
-      "reason": "E-commerce refund and order-status requests must now send the fields the handler already needed (missing values used to fall back to defaults or fail later). Approved by the owner (Madhur) on 2026-12-14."
+      "reason": "Typed request bodies replace raw dicts on E-commerce refund and order-status routes. The handler already rejected requests without these fields; the schema now says so and FastAPI returns 422. Approved by the owner (Madhur) on 2026-12-14."
     },
     {
       "id": "request-property-became-required::PUT /ecommerce/orders/{order_id}/status::requestBody application/json.status",
-      "reason": "E-commerce refund and order-status requests must now send the fields the handler already needed (missing values used to fall back to defaults or fail later). Approved by the owner (Madhur) on 2026-12-14."
+      "reason": "Typed request bodies replace raw dicts on E-commerce refund and order-status routes. The handler already rejected requests without these fields; the schema now says so and FastAPI returns 422. Approved by the owner (Madhur) on 2026-12-14."
     }
   ]
 }
