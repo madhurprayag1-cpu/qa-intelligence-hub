@@ -428,7 +428,8 @@ def erase_patient_personal_data(
     _PATIENT_STORE.pop(patient_id, None)
     logger.info(
         "healthcare patient personal data erased",
-        extra={"request_id": getattr(request.state, "request_id", None), "patient_id": patient_id},
+        # The patient ID is left out on purpose: erase logs must not carry patient identifiers.
+        extra={"request_id": getattr(request.state, "request_id", None)},
     )
     return {
         "id": patient_id,
