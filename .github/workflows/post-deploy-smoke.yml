@@ -18,6 +18,7 @@ on:
       - ".github/workflows/post-deploy-smoke.yml"
       - ".qa/deploy-smoke.json"
       - "qa-engine/deploy_smoke.py"
+      - "qa-engine/qa_alert.py"
   workflow_dispatch:
     inputs:
       url:
@@ -73,20 +74,29 @@ jobs:
             # before it reports success, so the domain serves this revision.
             environment="production"; profile=production; url="$PRODUCTION_URL"
             revision="$DEPLOY_SHA"
+            # Fail if the production domain does not serve this deployment.
+            expected="$DEPLOY_SHA"; warn=""
           elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             environment="manual"; profile="${INPUT_PROFILE:-production}"
             url="${INPUT_URL:-$PRODUCTION_URL}"
             # A manual or scheduled run has no deployment SHA.
-            revision="unknown"
+            revision="unknown"; expected=""
+            # Production lagging main is reported as drift, never a failure.
+            if [ -z "$INPUT_URL" ]; then warn="$GITHUB_SHA"; else warn=""; fi
           else
             environment="production"; profile=production; url="$PRODUCTION_URL"
-            revision="unknown"
+            revision="unknown"; expected=""
+            # Scheduled runs: GITHUB_SHA is the latest default-branch commit.
+            # A pull request's GITHUB_SHA is a merge commit, never deployed.
+            if [ "$EVENT_NAME" = "schedule" ]; then warn="$GITHUB_SHA"; else warn=""; fi
           fi
           {
             echo "url=$url"
             echo "profile=$profile"
             echo "environment=$environment"
             echo "revision=$revision"
+            echo "expected_revision=$expected"
+            echo "warn_revision=$warn"
           } >> "$GITHUB_OUTPUT"
           echo "Target: $url (profile $profile, environment $environment, revision $revision)"
 
@@ -96,6 +106,8 @@ jobs:
           PROFILE: ${{ steps.target.outputs.profile }}
           SMOKE_ENVIRONMENT: ${{ steps.target.outputs.environment }}
           SMOKE_REVISION: ${{ steps.target.outputs.revision }}
+          SMOKE_EXPECTED_REVISION: ${{ steps.target.outputs.expected_revision }}
+          SMOKE_WARN_REVISION: ${{ steps.target.outputs.warn_revision }}
         run: |
           mkdir -p smoke
           python qa-engine/deploy_smoke.py \
@@ -120,3 +132,43 @@ jobs:
           path: smoke/
           if-no-files-found: warn
           retention-days: 14
+
+  alert:
+    name: Alert on failure or recovery
+    needs: smoke
+    # Production signals only: never for pull requests (validation runs),
+    # skipped preview deployments, or manual runs against a custom URL.
+    if: >-
+      always() && needs.smoke.result != 'skipped' &&
+      github.event_name != 'pull_request' &&
+      (github.event_name != 'workflow_dispatch' ||
+       (github.ref == 'refs/heads/main' && inputs.url == ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Least privilege: only this job, which runs no product code, can write issues.
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: qa-engine/qa_alert.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        continue-on-error: true
+        with:
+          name: post-deploy-smoke-evidence
+          path: smoke/
+      - name: Open, update or close the qa-alert issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RESULT: ${{ needs.smoke.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REVISION: ${{ github.event.deployment.sha || github.sha }}
+        run: |
+          summary=()
+          if [ -f smoke/deploy-smoke.md ]; then summary=(--summary-file smoke/deploy-smoke.md); fi
+          python3 qa-engine/qa_alert.py --source post-deploy-smoke --status "$RESULT" \
+            --title "Production smoke checks failing" \
+            --run-url "$RUN_URL" --revision "$REVISION" "${summary[@]}"
