@@ -1,40 +1,4 @@
 {
   "description": "Known findings of qa-engine/api_fuzz.py, each with the root cause. A listed finding is reported but does not fail the gate; anything not listed is new. Remove an entry when its fix merges (the report lists entries that no longer reproduce).",
-  "known_issues": [
-    {
-      "code": "ST108",
-      "operation": "POST /ai/rag/query",
-      "reason": "Handler raises HTTPException(422) with a string detail, but OpenAPI documents 422 as HTTPValidationError (detail is an array). Contract mismatch for clients that parse 422 bodies."
-    },
-    {
-      "code": "ST108",
-      "operation": "POST /fintech/transfers",
-      "reason": "Handler raises HTTPException(422) with a string detail, but OpenAPI documents 422 as HTTPValidationError (detail is an array). Contract mismatch for clients that parse 422 bodies."
-    },
-    {
-      "code": "ST108",
-      "operation": "POST /fintech/transfers/swift",
-      "reason": "Handler raises HTTPException(422) with a string detail, but OpenAPI documents 422 as HTTPValidationError (detail is an array). Contract mismatch for clients that parse 422 bodies."
-    },
-    {
-      "code": "ST108",
-      "operation": "POST /healthcare/appointments",
-      "reason": "Handler raises HTTPException(422) with a string detail, but OpenAPI documents 422 as HTTPValidationError (detail is an array). Contract mismatch for clients that parse 422 bodies."
-    },
-    {
-      "code": "ST108",
-      "operation": "POST /healthcare/observations",
-      "reason": "Handler raises HTTPException(422) with a string detail, but OpenAPI documents 422 as HTTPValidationError (detail is an array). Contract mismatch for clients that parse 422 bodies."
-    },
-    {
-      "code": "ST108",
-      "operation": "POST /healthcare/patients",
-      "reason": "Handler raises HTTPException(422) with a string detail, but OpenAPI documents 422 as HTTPValidationError (detail is an array). Contract mismatch for clients that parse 422 bodies."
-    },
-    {
-      "code": "ST108",
-      "operation": "POST /telecom/subscribers/{msisdn}/status",
-      "reason": "Handler raises HTTPException(422) with a string detail, but OpenAPI documents 422 as HTTPValidationError (detail is an array). Contract mismatch for clients that parse 422 bodies."
-    }
-  ]
+  "known_issues": []
 }

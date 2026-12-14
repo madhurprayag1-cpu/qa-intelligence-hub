@@ -17,6 +17,7 @@ from sqlalchemy.exc import DataError
 from app.core.errors import register_error_handlers
 from app.routers import ai as ai_router
 from domains.telecom.factories import SubscriberFactory
+from domains.telecom.models import SubscriptionStatus
 from tests.conftest import authenticated
 
 INT32_OVERFLOW = 2_254_506_165  # > PostgreSQL INTEGER max (2147483647)
@@ -120,3 +121,48 @@ def test_remediation_route_does_not_run_on_the_event_loop():
     # other request. FastAPI runs plain `def` routes in its threadpool.
     source = textwrap.dedent(inspect.getsource(ai_router.remediate_defect_endpoint))
     assert isinstance(ast.parse(source).body[0], ast.FunctionDef)
+
+
+# --- handler-raised 422s use the documented HTTPValidationError shape --------
+
+SHORT_IBAN_TRANSFER = {
+    "message_id": "MSG-1",
+    "instruction_id": "INS-1",
+    "debtor_name": "Synthetic Debtor",
+    "debtor_iban": "DE1",
+    "debtor_agent_bic": "BICDEXXX",
+    "creditor_name": "Synthetic Creditor",
+    "creditor_iban": "DE2",
+    "creditor_agent_bic": "BICDEXXX",
+    "instructed_amount": 10.0,
+}
+
+
+@pytest.mark.parametrize(
+    "path, body, message",
+    [
+        ("/ai/rag/query", {"question": "a"}, "at least 3 characters"),
+        ("/fintech/transfers", {}, "Invalid transfer parameters"),
+        ("/fintech/transfers/swift", SHORT_IBAN_TRANSFER, "IBAN must contain"),
+        ("/healthcare/patients", {}, "Patient Contract Validation Failure"),
+        ("/healthcare/observations", {}, "Observation Contract Validation Failure"),
+        ("/healthcare/appointments", {}, "Appointment Contract Validation Failure"),
+    ],
+)
+def test_handler_validation_errors_match_the_documented_422_shape(client, path, body, message):
+    with authenticated(client):
+        resp = client.post(path, json=body)
+    assert_validation_error(resp)
+    assert message in resp.json()["detail"][0]["msg"]
+
+
+def test_illegal_subscriber_transition_uses_the_documented_422_shape(client):
+    sub = SubscriberFactory.build(61, status=SubscriptionStatus.CANCELLED)
+    with authenticated(client):
+        assert client.post("/telecom/subscribers", json=sub.model_dump(mode="json")).status_code == 201
+        resp = client.post(
+            f"/telecom/subscribers/{sub.msisdn}/status",
+            json={"target_status": SubscriptionStatus.ACTIVE.value},
+        )
+    assert_validation_error(resp)
+    assert resp.json()["detail"][0]["loc"] == ["body", "target_status"]

@@ -1,5 +1,6 @@
 import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request
+from app.core.errors import unprocessable
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -57,7 +58,7 @@ def create_booking(
             seats=payload.seats,
         )
     except ValueError as err:
-        raise HTTPException(status_code=422, detail=str(err))
+        raise unprocessable(str(err), loc=("body", "ancillaries"))
 
     base_fare = round(float(flight.base_price) * payload.seats, 2)
 

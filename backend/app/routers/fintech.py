@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import User, get_current_domain_user
 from app.core.concurrency import serialized
-from app.core.errors import require_finite
+from app.core.errors import require_finite, unprocessable
 from app.db.database import get_db
 from app.models.fintech import FinTechAccountModel, FinTechTransactionModel
 from domains.fintech.defects import FINTECH_DEFECT_REGISTRY, FinTechDefectType
@@ -302,10 +302,7 @@ def execute_transfer(
     amount = float(payload.get("amount", 0.0))
 
     if not src_id or not dst_id or amount <= 0:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Invalid transfer parameters: source, destination, and positive amount required.",
-        )
+        raise unprocessable("Invalid transfer parameters: source, destination, and positive amount required.")
 
     source = _ACCOUNT_STORE.get(src_id)
     dest = _ACCOUNT_STORE.get(dst_id)
@@ -367,9 +364,9 @@ def execute_transfer(
     max_limit = tier_limits.get(source.kyc_tier, 1000.0)
 
     if not is_kyc_defect and amount > max_limit:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Transfer amount ${amount:.2f} exceeds KYC daily limit of ${max_limit:.2f} for tier '{source.kyc_tier.value}'.",
+        raise unprocessable(
+            f"Transfer amount ${amount:.2f} exceeds KYC daily limit of ${max_limit:.2f} for tier '{source.kyc_tier.value}'.",
+            loc=("body", "amount"),
         )
 
     # Balance Verification
@@ -432,10 +429,7 @@ def execute_transfer(
 async def submit_swift_pain001(transfer: ISO20022CreditTransfer) -> Dict[str, Any]:
     """Processes an ISO 20022 pain.001 Credit Transfer Initiation message."""
     if len(transfer.debtor_iban) < 15 or len(transfer.creditor_iban) < 15:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="ISO 20022 validation error: IBAN must contain at least 15 alphanumeric characters.",
-        )
+        raise unprocessable("ISO 20022 validation error: IBAN must contain at least 15 alphanumeric characters.")
 
     return {
         "message_id": transfer.message_id,

@@ -42,7 +42,15 @@ export const PUBLIC_DEMO_FRIENDLY_MESSAGE =
 
 export function friendlyApiError(detail: unknown): string | undefined {
   if (detail === PUBLIC_DEMO_BLOCKED_DETAIL) return PUBLIC_DEMO_FRIENDLY_MESSAGE;
-  return typeof detail === "string" ? detail : undefined;
+  if (typeof detail === "string") return detail;
+  // 422 bodies follow FastAPI's HTTPValidationError: detail is a list of {loc, msg, type}.
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((issue: { msg?: unknown }) => (typeof issue?.msg === "string" ? issue.msg : undefined))
+      .filter((msg): msg is string => Boolean(msg));
+    return messages.length ? messages.join("; ") : undefined;
+  }
+  return undefined;
 }
 
 function resolveApiBase(): string {
