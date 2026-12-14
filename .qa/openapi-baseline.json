@@ -3386,7 +3386,7 @@
         "operationId": "create_booking_bookings_post",
         "parameters": [
           {
-            "description": "Optional. Repeating a request with the same key and the same body returns the original 201 response without creating a second record; the same key with a different body is rejected with 422.",
+            "description": "Optional. Repeating a request with the same key and the same body returns the original 201 response without creating a second record; the same key with a different body is rejected with 422. Best effort: keys are kept in memory per server instance for 24 hours and are lost on restart (the backend runs as serverless functions), so a retry that reaches another instance may create a second record.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": false,
@@ -3401,7 +3401,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional. Repeating a request with the same key and the same body returns the original 201 response without creating a second record; the same key with a different body is rejected with 422.",
+              "description": "Optional. Repeating a request with the same key and the same body returns the original 201 response without creating a second record; the same key with a different body is rejected with 422. Best effort: keys are kept in memory per server instance for 24 hours and are lost on restart (the backend runs as serverless functions), so a retry that reaches another instance may create a second record.",
               "title": "Idempotency-Key"
             }
           }
@@ -5897,7 +5897,7 @@
         "operationId": "create_payment_payments_post",
         "parameters": [
           {
-            "description": "Optional. Repeating a request with the same key and the same body returns the original 201 response without creating a second record; the same key with a different body is rejected with 422.",
+            "description": "Optional. Repeating a request with the same key and the same body returns the original 201 response without creating a second record; the same key with a different body is rejected with 422. Best effort: keys are kept in memory per server instance for 24 hours and are lost on restart (the backend runs as serverless functions), so a retry that reaches another instance may create a second record.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": false,
@@ -5912,7 +5912,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional. Repeating a request with the same key and the same body returns the original 201 response without creating a second record; the same key with a different body is rejected with 422.",
+              "description": "Optional. Repeating a request with the same key and the same body returns the original 201 response without creating a second record; the same key with a different body is rejected with 422. Best effort: keys are kept in memory per server instance for 24 hours and are lost on restart (the backend runs as serverless functions), so a retry that reaches another instance may create a second record.",
               "title": "Idempotency-Key"
             }
           }

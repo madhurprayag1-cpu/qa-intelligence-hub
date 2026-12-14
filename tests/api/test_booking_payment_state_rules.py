@@ -1,5 +1,6 @@
 """Booking and payment state rules (roadmap P1-4) and booking-reference clashes (P1-10)."""
 import uuid
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -165,6 +166,53 @@ def test_idempotency_store_rejects_concurrent_duplicate():
 
     # Keys are scoped per user.
     assert store.begin("POST /payments", 2, "k", fingerprint) is None
+
+
+def _fp(method="CASH"):
+    return IdempotencyStore.fingerprint(PaymentCreate(booking_id=1, method=method))
+
+
+def test_idempotency_store_caps_at_10000_entries_and_evicts_oldest():
+    store = IdempotencyStore()
+    assert store.max_entries == 10_000
+    fingerprint = _fp()
+    for i in range(10_001):
+        assert store.begin("POST /payments", 1, f"k{i}", fingerprint) is None
+        store.complete("POST /payments", 1, f"k{i}", fingerprint, {"id": i})
+
+    assert len(store._entries) == 10_000
+    # The newest key still replays; the oldest was evicted, so it is reserved afresh.
+    assert store.begin("POST /payments", 1, "k10000", fingerprint) == {"id": 10_000}
+    assert store.begin("POST /payments", 1, "k0", fingerprint) is None
+
+
+def test_idempotency_store_eviction_with_small_cap():
+    store = IdempotencyStore(max_entries=2)
+    fingerprint = _fp()
+    for key in ("a", "b", "c"):
+        store.begin("POST /payments", 1, key, fingerprint)
+        store.complete("POST /payments", 1, key, fingerprint, {"key": key})
+
+    assert [k[2] for k in store._entries] == ["b", "c"]
+    assert store.begin("POST /payments", 1, "c", fingerprint) == {"key": "c"}
+
+
+def test_idempotency_store_entries_expire_after_24_hours(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(bookings_router, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    store = IdempotencyStore()
+    assert store.ttl_seconds == 24 * 3600
+    fingerprint = _fp()
+    store.begin("POST /payments", 1, "k", fingerprint)
+    store.complete("POST /payments", 1, "k", fingerprint, {"id": 1})
+
+    clock[0] += 24 * 3600
+    assert store.begin("POST /payments", 1, "k", fingerprint) == {"id": 1}
+
+    clock[0] += 1
+    # Expired: a different body is no longer rejected and the key is reserved again.
+    assert store.begin("POST /payments", 1, "k", _fp("UPI")) is None
+    assert ("POST /payments", 1, "k") in store._entries
 
 
 def test_booking_reference_collision_is_retried(client, db_session, monkeypatch):

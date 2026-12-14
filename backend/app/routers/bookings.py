@@ -38,7 +38,10 @@ def _new_booking_reference() -> str:
 IDEMPOTENCY_KEY_DESCRIPTION = (
     "Optional. Repeating a request with the same key and the same body returns the "
     "original 201 response without creating a second record; the same key with a "
-    "different body is rejected with 422."
+    "different body is rejected with 422. Best effort: keys are kept in memory per "
+    "server instance for 24 hours and are lost on restart (the backend runs as "
+    "serverless functions), so a retry that reaches another instance may create a "
+    "second record."
 )
 
 
