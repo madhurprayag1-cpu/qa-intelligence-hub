@@ -314,12 +314,15 @@ class GeminiProvider(_HTTPProvider):
         self,
         api_key: str | None = None,
         model: str | None = None,
+        seed: int | None = None,
         **http_options: Any,
     ):
         super().__init__(**http_options)
         # None means "use Settings"; an explicit "" means "no key" (offline mock).
         self.api_key = settings.gemini_api_key if api_key is None else api_key
         self.model = model or settings.gemini_model
+        # Optional sampling seed (generationConfig.seed). None sends no seed, as before.
+        self.seed = seed
 
     async def generate(
         self, prompt: str, system: str | None = None, temperature: float = 0.0
@@ -343,6 +346,8 @@ class GeminiProvider(_HTTPProvider):
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": temperature},
         }
+        if self.seed is not None:
+            payload["generationConfig"]["seed"] = self.seed
         if system:
             payload["systemInstruction"] = {"parts": [{"text": system}]}
 
@@ -428,11 +433,14 @@ class OpenAIProvider(_HTTPProvider):
         self,
         api_key: str | None = None,
         model: str = "gpt-4o-mini",
+        seed: int | None = None,
         **http_options: Any,
     ):
         super().__init__(**http_options)
         self.api_key = settings.openai_api_key if api_key is None else api_key
         self.model = model
+        # Optional best-effort sampling seed. None sends no seed, as before.
+        self.seed = seed
 
     async def generate(
         self, prompt: str, system: str | None = None, temperature: float = 0.0
@@ -457,11 +465,13 @@ class OpenAIProvider(_HTTPProvider):
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
 
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "temperature": temperature,
         }
+        if self.seed is not None:
+            payload["seed"] = self.seed
 
         text = await self._post_json(
             "https://api.openai.com/v1/chat/completions",
