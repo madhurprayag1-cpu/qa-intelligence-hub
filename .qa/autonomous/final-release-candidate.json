@@ -24,7 +24,7 @@
     ".qa/evidence/latest_evidence.json",
     ".qa/autonomous/pr_release_manifest.json",
     "reports/RELEASE_PR_PROMOTION.md",
-    "docs/AUTONOMOUS_EXECUTION_STATUS.md"
+    "docs/archive/AUTONOMOUS_EXECUTION_STATUS.md"
   ],
   "release_authorized": true,
   "governance_status": "RELEASE_READY_FOR_APPROVAL",
