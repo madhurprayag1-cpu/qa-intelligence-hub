@@ -61,7 +61,7 @@ graph TD
 * **Controlled Header Ingestion**: `X-Simulate-Defect: <defect-id>`.
 * **29 Documented Defects across 5 Production Domains**:
   * **Airline SUT (5 Defects)**:
-    * `OVERBOOKING_RACE` (`DEF-001`): Concurrency validation bypass driving available seats negative.
+    * `OVERBOOKING_RACE` (`DEF-001`): Concurrency validation bypass that accepts a booking for more seats than remain (the stored seat count stops at 0; the database rejects negatives).
     * `CALCULATION_DRIFT` (`DEF-002`): Financial itemized vs. total fare arithmetic drift.
     * `STALE_INVENTORY` (`DEF-003`): Distributed cache inconsistency returning inflated seat count.
     * `UPSTREAM_GATEWAY_TIMEOUT` (`DEF-004`): Partner 504 gateway failure simulation.
