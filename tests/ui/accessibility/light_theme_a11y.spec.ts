@@ -10,7 +10,7 @@ import { expectTheme, openEcommerceCatalog, openRunExplorer, openTelecomPlans } 
 // colourScheme with no saved toggle renders the light theme. Same journeys as
 // key_journeys_a11y.spec.ts and domain_journeys_dark_a11y.spec.ts, each with
 // its own "light-" journey name in fixtures/a11y-known-violations.json.
-test.use({ colorScheme: "light" });
+test.use({ colorScheme: "light", reducedMotion: "reduce" });
 
 test.describe("Accessibility: key user journeys, light theme @a11y", () => {
   test("A11Y-L1: airline flight search form", async ({ page }, testInfo) => {
