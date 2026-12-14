@@ -581,3 +581,36 @@ export type RateCDRResponse = {
   status: string;
   balance_remaining: number;
 };
+
+// QA Value metrics: static JSON written by the CI collector and served from
+// frontend/public/qa-value-metrics.json (schema_version 1).
+export type QaValueMetric = {
+  id: string;
+  label: string;
+  value: number | null;
+  unit: "count" | "percent" | "hours" | "minutes" | "ratio" | "per_week";
+  display: string;
+  status: "ok" | "na";
+  source: string;
+  detail: string;
+};
+
+export type QaValueSection = {
+  id: string;
+  title: string;
+  description: string;
+  metrics: QaValueMetric[];
+};
+
+export type QaValueMetrics = {
+  schema_version: 1;
+  generated_at: string;
+  repository: string;
+  window_days: number;
+  source: {
+    ci_run_id: string | null;
+    ci_run_url: string | null;
+    revision: string | null;
+  };
+  sections: QaValueSection[];
+};

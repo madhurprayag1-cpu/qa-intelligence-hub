@@ -3,6 +3,7 @@ import { expectNoNewA11yViolations } from "../fixtures/accessibility";
 import { FinTechPage } from "../pages/FinTechPage";
 import { FlightBookingPage } from "../pages/FlightBookingPage";
 import { HealthcarePage } from "../pages/HealthcarePage";
+import { QaValueDashboardPage } from "../pages/QaValueDashboardPage";
 
 /**
  * Accessibility (axe-core, WCAG 2.1 A/AA) on the five key user journeys.
@@ -44,5 +45,13 @@ test.describe("Accessibility: key user journeys @a11y", () => {
     await page.getByTestId("tab-qa-platform").click();
     await page.getByTestId("stat-card-automated-tests").waitFor();
     await expectNoNewA11yViolations(page, testInfo, "qa-platform-dashboard");
+  });
+
+  test("A11Y-J6: QA Value dashboard", async ({ page }, testInfo) => {
+    const qaValue = new QaValueDashboardPage(page);
+    await qaValue.stubMetrics();
+    await qaValue.goto();
+    await qaValue.section("delivery").waitFor();
+    await expectNoNewA11yViolations(page, testInfo, "qa-value-dashboard");
   });
 });

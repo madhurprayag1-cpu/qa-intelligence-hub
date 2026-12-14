@@ -32,6 +32,7 @@ import type {
   CallDetailRecord,
   RateCDRResponse,
   DefectSummary,
+  QaValueMetrics,
 } from "./types";
 
 // Exact message returned by backend/app/core/production_safety.py when the public
@@ -278,6 +279,29 @@ export async function fetchDefects(): Promise<import("./types").DefectSummary[]>
   const res = await fetch(`${API_BASE}/defects`);
   if (!res.ok) throw new Error("Failed to load defect catalog");
   return res.json();
+}
+
+export const QA_VALUE_SCHEMA_VERSION = 1;
+
+// Static file published with the frontend build (frontend/public), not a
+// backend endpoint, so it is resolved against Vite's BASE_URL, not API_BASE.
+export async function fetchQaValueMetrics(): Promise<QaValueMetrics> {
+  const res = await fetch(`${import.meta.env.BASE_URL}qa-value-metrics.json`, { cache: "no-cache" });
+  if (!res.ok) throw new Error(`Failed to load QA value metrics (HTTP ${res.status})`);
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    // SPA hosts answer a missing static file with index.html (HTTP 200).
+    throw new Error("QA value metrics file is missing or is not valid JSON");
+  }
+  const version = (data as { schema_version?: unknown } | null)?.schema_version;
+  if (version !== QA_VALUE_SCHEMA_VERSION) {
+    throw new Error(
+      `Unsupported QA value metrics schema_version: expected ${QA_VALUE_SCHEMA_VERSION}, got ${String(version)}`,
+    );
+  }
+  return data as QaValueMetrics;
 }
 
 export async function fetchAIProviders(): Promise<import("./types").AIProviderInfo> {
