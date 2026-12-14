@@ -64,5 +64,22 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
     },
+    // Cross-browser coverage runs nightly (.github/workflows/nightly-cross-browser.yml)
+    // and only when PW_ALL_BROWSERS=1, so the per-PR CI e2e job stays Chromium-only.
+    // Visual baselines exist for Linux/Chromium only, so visual specs are skipped here.
+    ...(process.env.PW_ALL_BROWSERS === "1"
+      ? [
+          {
+            name: "firefox",
+            use: { ...devices["Desktop Firefox"] },
+            testIgnore: "**/visual/**",
+          },
+          {
+            name: "webkit",
+            use: { ...devices["Desktop Safari"] },
+            testIgnore: "**/visual/**",
+          },
+        ]
+      : []),
   ],
 });
