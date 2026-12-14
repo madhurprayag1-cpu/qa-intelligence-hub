@@ -51,11 +51,57 @@
           "max_latency_ms": 8000
         },
         {
+          "name": "fintech-defect-catalog",
+          "path": "/fintech/defects",
+          "expect_status": 200,
+          "content_type": "application/json",
+          "json_list_min_items": 1,
+          "json_item_keys": ["id", "code", "name"],
+          "max_latency_ms": 8000
+        },
+        {
+          "name": "healthcare-practitioners",
+          "path": "/healthcare/practitioners",
+          "expect_status": 200,
+          "content_type": "application/json",
+          "json_list_min_items": 1,
+          "json_item_keys": ["id", "name", "specialty"],
+          "max_latency_ms": 8000
+        },
+        {
+          "name": "telecom-plans",
+          "path": "/telecom/plans",
+          "expect_status": 200,
+          "content_type": "application/json",
+          "json_list_min_items": 1,
+          "json_item_keys": ["plan_id", "name", "monthly_fee"],
+          "max_latency_ms": 8000
+        },
+        {
+          "name": "ecommerce-products",
+          "path": "/ecommerce/products",
+          "expect_status": 200,
+          "content_type": "application/json",
+          "json_list_min_items": 1,
+          "json_item_keys": ["sku", "name", "price"],
+          "max_latency_ms": 8000
+        },
+        {
+          "name": "evidence-latest",
+          "path": "/qa/evidence/latest?limit=1",
+          "expect_status": 200,
+          "content_type": "application/json",
+          "json_min_values": {"total_tests": 1, "filtered_count": 1},
+          "max_latency_ms": 8000
+        },
+        {
           "name": "openapi-contract",
           "path": "/openapi.json",
           "expect_status": 200,
           "content_type": "application/json",
-          "json_has_paths": ["/health", "/airports", "/search/flights"],
+          "json_has_paths": ["/health", "/airports", "/search/flights", "/fintech/defects",
+                             "/healthcare/practitioners", "/telecom/plans", "/ecommerce/products",
+                             "/qa/evidence/latest"],
           "max_latency_ms": 8000
         }
       ]

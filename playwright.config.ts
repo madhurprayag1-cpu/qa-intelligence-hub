@@ -25,7 +25,10 @@ export default defineConfig({
   // Every test creates its own synthetic data and runs in a fresh browser
   // context, so tests are independent and can run in any order or worker.
   fullyParallel: true,
-  retries: process.env.CI ? 2 : 0,
+  // One retry in CI: enough to record a trace ("on-first-retry") and to tell a
+  // flaky test from a broken one. CI runs with --fail-on-flaky-tests, so a test
+  // that passes only on the retry still fails the build (gap review S14).
+  retries: process.env.CI ? 1 : 0,
   // CI never writes screenshots: a missing baseline fails the run. Baselines
   // come from the "Visual baselines" workflow (Linux/Chromium).
   updateSnapshots: process.env.CI ? "none" : "missing",
@@ -53,10 +56,19 @@ export default defineConfig({
           timeout: 30000,
         },
         {
-          command: "npm run dev --prefix frontend -- --port 5173",
+          // PW_FRONTEND=preview runs E2E against the production build (vite build
+          // + vite preview), the bundle Vercel serves, instead of the dev server
+          // with its on-the-fly transforms. preview serves index.html for unknown
+          // paths, like the catch-all rewrite in vercel.json. Default stays the dev
+          // server until CI has run the suite (incl. visual baselines) on preview.
+          command:
+            process.env.PW_FRONTEND === "preview"
+              ? "npm run build --prefix frontend && npm run preview --prefix frontend -- --port 5173 --strictPort"
+              : "npm run dev --prefix frontend -- --port 5173",
           url: "http://localhost:5173",
           reuseExistingServer: true,
-          timeout: 30000,
+          // preview first type-checks and builds the bundle.
+          timeout: process.env.PW_FRONTEND === "preview" ? 180000 : 30000,
         },
       ],
   projects: [

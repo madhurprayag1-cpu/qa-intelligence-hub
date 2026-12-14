@@ -4,7 +4,8 @@ Pure unit tests: engines are created but never connected, so no database is need
 """
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.pool import NullPool, QueuePool
 
 from app.core.config import settings
@@ -31,7 +32,7 @@ def _pool(url: str, env: dict):
 
 @pytest.mark.parametrize("env", [{}, {"VERCEL": "1"}])
 def test_sqlite_behaviour_unchanged(env):
-    assert engine_kwargs(SQLITE, env=env) == {"pool_pre_ping": True, "connect_args": {}}
+    assert engine_kwargs(SQLITE, env=env) == {"pool_pre_ping": True, "connect_args": {}, "hide_parameters": True}
 
 
 @pytest.mark.parametrize("url", [LOCAL_PG, DIRECT_PG])
@@ -84,3 +85,23 @@ def test_defaults_to_process_environment(monkeypatch):
     assert engine_kwargs(DIRECT_PG)["poolclass"] is NullPool
     monkeypatch.delenv("VERCEL")
     assert "poolclass" not in engine_kwargs(DIRECT_PG)
+
+
+@pytest.mark.parametrize("url", [SQLITE, LOCAL_PG, DIRECT_PG, POOLER_PG])
+def test_every_engine_hides_bound_parameters(url):
+    assert engine_kwargs(url, env={})["hide_parameters"] is True
+
+
+def test_sql_error_does_not_contain_parameter_values():
+    from app.db.database import engine as app_engine
+
+    assert app_engine.hide_parameters is True
+    eng = create_engine("sqlite://", **engine_kwargs("sqlite://", env={}))
+    secret = "person@example.com"
+    try:
+        with eng.connect() as conn, pytest.raises(DBAPIError) as raised:
+            conn.execute(text("SELECT * FROM missing_table WHERE email = :email"), {"email": secret})
+    finally:
+        eng.dispose()
+    assert secret not in str(raised.value)
+    assert "hidden due to hide_parameters" in str(raised.value)

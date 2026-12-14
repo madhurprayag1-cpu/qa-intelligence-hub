@@ -1,5 +1,7 @@
 # QA Intelligence Hub — Release Evidence Report
 
+> **Archived:** historical snapshot kept for audit history only; its counts, SHAs and statuses are stale and are not the current state. See [docs/GOVERNANCE.md](../GOVERNANCE.md) and the README for where current status lives.
+
 **Verification date:** 2026-10-17  
 **Repository:** [madhurprayag1-cpu/qa-intelligence-hub](https://github.com/madhurprayag1-cpu/qa-intelligence-hub)  
 **Verified application baseline SHA:** `4fc56aabed1bca367a8510768243e1411cbd7bdf`  

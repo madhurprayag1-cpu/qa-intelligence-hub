@@ -47,6 +47,11 @@ on:
         required: false
         type: string
         default: ""
+      summary:
+        description: "Optional Markdown text added to the issue when no summary-file is found (for callers without an artifact, e.g. a job output)."
+        required: false
+        type: string
+        default: ""
       revision:
         description: "Tested commit SHA. Empty = github.sha."
         required: false
@@ -88,12 +93,17 @@ jobs:
           TITLE: ${{ inputs.title }}
           RESULT: ${{ inputs.result }}
           SUMMARY_FILE: ${{ inputs.summary-file }}
+          SUMMARY_TEXT: ${{ inputs.summary }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           REVISION: ${{ inputs.revision || github.sha }}
         run: |
           summary=()
           if [ -n "$SUMMARY_FILE" ] && [ -f "alert-evidence/$SUMMARY_FILE" ]; then
             summary=(--summary-file "alert-evidence/$SUMMARY_FILE")
+          elif [ -n "$SUMMARY_TEXT" ]; then
+            # Passed through env, never interpolated into the script.
+            printf '%s\n' "$SUMMARY_TEXT" > "$RUNNER_TEMP/alert-summary.md"
+            summary=(--summary-file "$RUNNER_TEMP/alert-summary.md")
           fi
           python3 qa-engine/qa_alert.py --source "$SOURCE" --status "$RESULT" \
             --title "$TITLE" \

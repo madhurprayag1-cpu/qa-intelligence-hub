@@ -39,7 +39,8 @@ def _is_serverless(env: Mapping[str, str]) -> bool:
 def engine_kwargs(database_url: str, env: Mapping[str, str] | None = None) -> dict:
     """Keyword arguments for create_engine() for this URL and environment.
 
-    SQLite keeps SQLAlchemy's defaults. PostgreSQL on Vercel functions, or
+    Every engine hides bound parameter values in errors and logs. SQLite
+    otherwise keeps SQLAlchemy's defaults. PostgreSQL on Vercel functions, or
     behind Neon's PgBouncer pooler, uses NullPool: a frozen function must not
     hold connections that go stale while it is suspended, and the pooler
     already does the pooling. Elsewhere PostgreSQL gets a small QueuePool.
@@ -48,6 +49,10 @@ def engine_kwargs(database_url: str, env: Mapping[str, str] | None = None) -> di
     kwargs: dict = {
         "pool_pre_ping": True,
         "connect_args": engine_connect_args(database_url),
+        # SQL errors and echo logs show the statement but not its bound
+        # values, so a failed query never writes user data (emails, names,
+        # tokens) into logs or exception messages.
+        "hide_parameters": True,
     }
     if not database_url.startswith("postgresql"):
         return kwargs

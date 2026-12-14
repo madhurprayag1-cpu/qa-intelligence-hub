@@ -8,6 +8,22 @@
 
 The hosted URL is documented as the production deployment in this repository. Before an interview, verify the current health endpoint and serving revision; historical deployment evidence is not proof of what is serving now.
 
+## Start here
+
+The app opens on the Airline flight search. On a first visit a short **Start here** panel explains the site: a portfolio Quality Engineering project with five demo domains (Airline, Healthcare, FinTech, E-Commerce and Telecom) used as systems under test, plus a quality dashboard. All data is synthetic. Dismiss the panel to hide it; the browser remembers the choice.
+
+What to try first:
+1. Search flights in the Airline domain (for example ATH → SKG).
+2. Switch domains with the **Domain SUT** bar.
+3. Open **QA Architecture & Quality Gates**, then **Test Explorer**, to see stored CI test results.
+
+What the UI does and does not claim:
+- **Test Runner & Impact Simulator** is labelled **Simulated demo**. It returns generated example results; it does not run the real test suite. Real results come from CI.
+- When a count cannot be loaded from the API (capabilities, defects, AI provider), the UI shows **unavailable** instead of a built-in number.
+- FinTech shows only the accounts the API returns. If the load fails it says the accounts are unavailable; it does not create or show placeholder accounts.
+- When the backend runs as the read-only public demo, a banner says so: searching and browsing work, but steps that save data are switched off.
+- The main views fit a 375px-wide phone screen. Wide tables scroll inside their own box.
+
 ## Local reproducible setup
 
 ```bash

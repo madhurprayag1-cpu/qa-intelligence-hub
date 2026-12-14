@@ -1,0 +1,44 @@
+# Local pre-commit hooks (gap review N4). They run the same checks CI runs,
+# on staged files only, so problems show up before a push.
+#
+#   pip install pre-commit && pre-commit install
+#
+# Every rev is pinned to a full commit SHA (the "frozen" comment names the
+# release), for the same reason GitHub Actions are pinned by SHA: a tag can be
+# moved. tests/unit/test_precommit_config.py fails if a rev is a branch name.
+# Versions match CI: ruff in lint-python.yml, Gitleaks in ci.yml.
+# Update with: pre-commit autoupdate --freeze
+#
+# Generated evidence (.qa/, reports/) is rewritten by pytest; leave it alone.
+exclude: ^(\.qa|reports)/
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: check-merge-conflict
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: 38633d9dcfcefeec97cfd6ca7d3466f08dd696d4  # frozen: v0.17.7
+    hooks:
+      # Lint only, with the rules in ruff.toml. The repo does not use
+      # `ruff format`, so no format hook.
+      - id: ruff-check
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1
+    hooks:
+      # Scans staged changes; honours .gitleaksignore.
+      - id: gitleaks
+
+  - repo: local
+    hooks:
+      - id: action-pins
+        name: GitHub Actions pinned to commit SHAs
+        entry: python qa-engine/action_pins.py .github/workflows
+        language: python
+        files: ^\.github/workflows/
+        pass_filenames: false

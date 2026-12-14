@@ -111,7 +111,7 @@ Deploy both the Vite React SPA frontend and the FastAPI Python serverless backen
 
 ### Production: read-only HTTP smoke checks
 
-Use the canonical production alias and only GET requests. These checks must not create bookings, execute payments, write quality-gate history, or mutate production data.
+Use the canonical production alias and only GET requests. These checks must not create bookings, execute payments, write quality-gate history, or mutate production data. The automated version is `.github/workflows/post-deploy-smoke.yml` ([POST_DEPLOY_SMOKE.md](POST_DEPLOY_SMOKE.md)); after a promotion, run it as described in section 7.
 
 ```bash
 BASE_URL="https://qa-intelligence-hub-flax.vercel.app"
@@ -125,11 +125,16 @@ curl --fail --silent --show-error "$BASE_URL/qa/catalog/summary" | jq .
 curl --fail --silent --show-error "$BASE_URL/qa/layers" | jq .
 curl --fail --silent --show-error "$BASE_URL/qa/layers?include_all=true" | jq .
 curl --fail --silent --show-error "$BASE_URL/qa/ai/providers/status" | jq .
-curl --fail --silent --show-error "$BASE_URL/qa/runtime/metrics" | jq .
-curl --fail --silent --show-error "$BASE_URL/qa/production/incidents?status=OPEN" | jq .
 curl --fail --silent --show-error "$BASE_URL/airports" | jq .
 curl --fail --silent --show-error "$BASE_URL/flights" | jq .
+curl --fail --silent --show-error "$BASE_URL/fintech/defects" | jq length
+curl --fail --silent --show-error "$BASE_URL/healthcare/practitioners" | jq length
+curl --fail --silent --show-error "$BASE_URL/telecom/plans" | jq length
+curl --fail --silent --show-error "$BASE_URL/ecommerce/products" | jq length
+curl --fail --silent --show-error "$BASE_URL/qa/evidence/latest?limit=1" | jq '{run_id, total_tests}'
 ```
+
+`/qa/runtime/metrics` and `/qa/production/incidents` are hidden in production (404 by design, see [SECURITY_ENDPOINT_INVENTORY.md](SECURITY_ENDPOINT_INVENTORY.md)); do not use them as smoke checks.
 
 Compare `serving_sha` from `/qa/release/serving-revision` with the exact Git SHA for the production Vercel deployment. A READY deployment alone is not sufficient for certification. Record the endpoint status codes, serving SHA, deployment ID, and smoke timestamp. Runtime metrics are process-instance scoped, not durable monitoring.
 
@@ -199,6 +204,59 @@ When demonstrating or validating the platform end-to-end, follow this structured
   # Orchestrates all 7 QE capabilities (Domains, Factories, Defects, RAG, Agents, Selector, Quality Gate)
   ```
 
+
+## 7. Promoting to production (8 PM)
+
+The 8 PM promotion runs outside this repo. It must use these two gates, in
+this order, for the exact commit it promotes. Never promote when step 2 does
+not exit 0.
+
+1. Pick the commit. Use the full 40-character SHA of the deployment you will
+   promote (for the tip of `main`):
+
+   ```bash
+   REPO=madhurprayag1-cpu/qa-intelligence-hub
+   SHA="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+   ```
+
+   Confirm the Vercel deployment you promote was built from this same SHA.
+
+2. **Before promoting: require green CI on that SHA.**
+
+   ```bash
+   GITHUB_TOKEN="$(gh auth token)" python scripts/check_sha_green.py --repo "$REPO" --sha "$SHA"
+   ```
+
+   It checks that `backend`, `frontend`, `e2e`, `checkpoint`,
+   `sbom-and-scan (backend)` and `sbom-and-scan (frontend)` each have a
+   completed, successful GitHub Actions check run on `$SHA` (the newest run
+   of each check decides). The token needs read access to checks.
+   - Exit `0`: promote.
+   - Exit `1`: a required check is missing, pending, skipped or failed. Do not promote; fix `main` first.
+   - Exit `2`: bad SHA, missing token or a GitHub API error. Do not promote.
+
+3. Promote the deployment built from `$SHA` (outside this repo).
+
+4. **After promoting: smoke the promoted revision.** Dispatch the smoke with
+   the expected revision (needs a token that can write repository contents):
+
+   ```bash
+   gh api --method POST "repos/$REPO/dispatches" \
+     -f event_type=post-deploy-smoke \
+     -f "client_payload[expected_revision]=$SHA"
+   ```
+
+   Same result by hand: `gh workflow run post-deploy-smoke.yml --repo "$REPO" --ref main -f expected_revision="$SHA"`.
+   The run waits up to about 2 minutes for `/health` to report `$SHA`, then
+   runs the read-only checks, and fails if the build that answered them is
+   not `$SHA`. Follow it with:
+
+   ```bash
+   RUN_ID="$(gh run list --repo "$REPO" --workflow post-deploy-smoke.yml --event repository_dispatch --limit 1 --json databaseId --jq '.[0].databaseId')"
+   gh run watch "$RUN_ID" --repo "$REPO" --exit-status
+   ```
+
+   If it fails, roll back as described in [INCIDENT_RUNBOOK.md](INCIDENT_RUNBOOK.md).
 
 ## 8. Revision-Bound Release Verification
 

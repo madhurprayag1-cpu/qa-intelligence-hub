@@ -14,6 +14,8 @@
 - [Interview demonstration](docs/INTERVIEW_DEMO.md) · [Architecture presentation](docs/ARCHITECTURE_PRESENTATION.md) · [Interview questions](docs/INTERVIEW_QUESTIONS.md)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Test quality metrics](docs/QUALITY_METRICS.md)
 
+**Start here:** the live app opens with a short "Start here" panel; the [demo walkthrough](docs/DEMO_WALKTHROUGH.md#start-here) lists what to try first.
+
 **Deterministic demo:** `python qa-engine/portfolio_demo.py` (add `--json` for machine-readable output). See the walkthrough for setup and demo boundaries.
 
 A portfolio Quality Engineering platform with a production deployment on Vercel. It shows test architecture across UI, REST API, Database Invariants, AI/RAG Evaluation, Agentic QA, DAST Security, Performance Benchmarking, Defect Engineering, Multi-Signal Release Quality Gates, and CI/CD.

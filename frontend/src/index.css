@@ -391,7 +391,7 @@ body {
 /* Search Form Grid */
 .search-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 16px;
   align-items: flex-end;
 }
@@ -666,7 +666,7 @@ body {
 /* Payment Methods Grid */
 .payment-methods-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
   gap: 12px;
   margin: 16px 0 24px;
 }
@@ -736,7 +736,7 @@ body {
 
 .challenge-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
   gap: 10px;
 }
 
@@ -846,7 +846,7 @@ body {
 /* Architecture & QA Dashboard View */
 .qa-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 18px;
   margin-bottom: 24px;
 }
@@ -991,7 +991,7 @@ body {
 
 .defects-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 16px;
   margin-top: 16px;
 }
@@ -1219,7 +1219,7 @@ body {
 
 .domain-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr));
   gap: 24px;
   align-items: start;
 }
@@ -1300,7 +1300,7 @@ body {
 
 .account-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -1377,7 +1377,7 @@ body {
 
 .product-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -1464,7 +1464,7 @@ body {
 
 .plan-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -1751,3 +1751,146 @@ body {
 }
 
 
+
+/* Start here panel (first visit; dismissible) */
+.intro-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 16px 20px;
+  margin-top: 20px;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.intro-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.intro-panel-title {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.intro-panel-text {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+}
+
+.intro-panel-steps {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--text-secondary);
+}
+
+.intro-panel a {
+  color: var(--blue-text);
+  text-decoration: underline;
+}
+
+/* Phone layout: everything fits a 375px-wide screen without sideways scrolling. */
+@media (max-width: 640px) {
+  .header-inner,
+  .domain-selector-bar {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .header-status {
+    flex-wrap: wrap;
+  }
+
+  .brand-title {
+    flex-wrap: wrap;
+  }
+
+  .app-container {
+    padding: 0 12px 40px;
+  }
+
+  /* Long IDs and SHAs break instead of widening the page. */
+  .app-header,
+  .app-container {
+    overflow-wrap: anywhere;
+  }
+
+  .card,
+  .domain-banner,
+  .form-card,
+  .intro-panel {
+    padding: 16px;
+  }
+
+  .card-header,
+  .stepper,
+  .subnav-tabs,
+  .status-box-header,
+  .account-header,
+  .account-balance-line,
+  .card-header-styled,
+  .receipt-row,
+  .flight-price-action,
+  .product-card-top {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .stepper {
+    padding: 12px;
+  }
+
+  .step-divider {
+    display: none;
+  }
+
+  .subnav-btn {
+    white-space: normal;
+  }
+
+  /* Inline multi-column grids (set in the components) become one column. */
+  .app-container [style*="grid-template-columns"],
+  .patient-meta-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* Inline flex rows wrap instead of pushing past the screen edge. */
+  .app-container [style*="display: flex"] {
+    flex-wrap: wrap;
+  }
+
+  .app-container > *,
+  .domain-grid > *,
+  .domain-card-column > * {
+    min-width: 0;
+  }
+
+  /* Wide tables and code scroll inside their own box, not the page. */
+  .app-container table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .app-container pre,
+  .code-snippet {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .app-container code {
+    overflow-wrap: anywhere;
+  }
+
+  .app-container input,
+  .app-container select,
+  .app-container textarea {
+    max-width: 100%;
+  }
+}

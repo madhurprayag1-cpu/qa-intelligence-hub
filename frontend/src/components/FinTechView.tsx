@@ -26,6 +26,8 @@ function randomDigits(length: number): string {
 export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
   // State: Accounts & Active Selection
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
+  const [accountsLoadError, setAccountsLoadError] = useState<string | null>(null);
+  const [accountsLoaded, setAccountsLoaded] = useState(false);
   const [selectedAccountId, setSelectedAccountId] = useState<string>("");
   const [transactions, setTransactions] = useState<LedgerTransaction[]>([]);
 
@@ -83,50 +85,28 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
   };
 
   const loadAccounts = async () => {
+    // Show only what the API returns. If the load fails, say so instead of
+    // inventing accounts in the browser.
+    let accs: BankAccount[];
     try {
-      let accs = await fetchFintechAccounts().catch(() => []);
-      if (accs.length === 0) {
-        // Seed default accounts if store is brand new
-        const seed1: BankAccount = {
-          account_id: "ACC-FT-001",
-          account_holder: "Alex Vance",
-          email: "alex.vance@example.org",
-          iban: "US89370400440532013000",
-          bic_swift: "CHASUS33XXX",
-          currency: "USD",
-          balance: 10000.0,
-          account_type: "CHECKING",
-          kyc_tier: "TIER_2_VERIFIED",
-          is_active: true,
-        };
-        const seed2: BankAccount = {
-          account_id: "ACC-FT-002",
-          account_holder: "Morgan Stanley Corp",
-          email: "treasury@morgan.example",
-          iban: "US99370400440532019999",
-          bic_swift: "CITIUS33XXX",
-          currency: "USD",
-          balance: 25000.0,
-          account_type: "ESCROW",
-          kyc_tier: "TIER_3_ENHANCED",
-          is_active: true,
-        };
-        await createFintechAccount(seed1).catch(() => {});
-        await createFintechAccount(seed2).catch(() => {});
-        accs = [seed1, seed2];
+      accs = await fetchFintechAccounts();
+    } catch (err: unknown) {
+      setAccounts([]);
+      setAccountsLoadError(err instanceof Error ? err.message : "Failed to fetch fintech accounts");
+      setAccountsLoaded(true);
+      return;
+    }
+    setAccountsLoadError(null);
+    setAccountsLoaded(true);
+    setAccounts(accs);
+    if (accs.length > 0) {
+      const first = accs[0].account_id;
+      setSelectedAccountId(first);
+      setTransferSource(first);
+      if (accs.length > 1) {
+        setTransferDest(accs[1].account_id);
       }
-      setAccounts(accs);
-      if (accs.length > 0) {
-        const first = accs[0].account_id;
-        setSelectedAccountId(first);
-        setTransferSource(first);
-        if (accs.length > 1) {
-          setTransferDest(accs[1].account_id);
-        }
-        await loadTransactions(first);
-      }
-    } catch {
-      // Hermetic fallback
+      await loadTransactions(first);
     }
   };
 
@@ -612,6 +592,16 @@ export function FinTechView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               </div>
             </div>
 
+            {accountsLoadError && (
+              <p className="text-secondary text-sm mt-1" role="status" data-testid="accounts-unavailable">
+                Accounts unavailable: {accountsLoadError}. Use Refresh Accounts to try again.
+              </p>
+            )}
+            {accountsLoaded && !accountsLoadError && accounts.length === 0 && (
+              <p className="text-secondary text-sm mt-1" data-testid="accounts-empty">
+                No accounts yet. Open one with the form below.
+              </p>
+            )}
             <div className="account-cards-grid mt-2" data-testid="accounts-list">
               {accounts.map((acc) => (
                 <div

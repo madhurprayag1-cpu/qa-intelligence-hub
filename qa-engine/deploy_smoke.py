@@ -17,11 +17,14 @@ makes the run fail with a ``deployed-revision`` result unless the ``revision``
 field of ``GET /health`` matches it. ``--warn-revision`` (env
 ``SMOKE_WARN_REVISION``) only warns and sets ``revision_drift`` in the report.
 The served value is always reported as ``served_revision``.
-When the first served value does not match ``--expected-revision``, /health is
-polled again (``--revision-polls`` times, ``--revision-poll-interval`` seconds
-apart) before the run fails: the production domain can answer for a short
-while after Vercel reports the deployment as successful without serving its
-commit yet. Every polled value is kept as ``revision_observations``.
+With ``--expected-revision`` the revision is checked BEFORE the other checks:
+/health is read and, while it does not serve the expected commit, read again
+(``--revision-polls`` times, ``--revision-poll-interval`` seconds apart; the
+production domain can answer for a short while with the previous build after
+a deploy or promotion). Only then do the checks run, and the /health response
+of the checks themselves must still serve the expected commit, so the checks
+never pass on whatever older build happened to answer. Every value read is
+kept as ``revision_observations``.
 
 Exit codes: 0 every check passed, 1 a check failed, 2 bad input (config,
 profile or a URL that is not allowed).
@@ -67,7 +70,7 @@ ASSET_CONTENT_TYPES = {
 ASSET_PATTERN = re.compile(r'(?:src|href)="(/assets/[A-Za-z0-9._-]+\.(?:js|css))"')
 KNOWN_CHECK_KEYS = {
     "name", "path", "expect_status", "content_type", "json_equals",
-    "json_list_min_items", "json_item_keys", "json_has_paths", "body_contains",
+    "json_list_min_items", "json_item_keys", "json_has_paths", "json_min_values", "body_contains",
     "headers_present", "headers_equal", "check_assets", "max_latency_ms",
 }
 # Statuses worth retrying: a deployment that is still warming up or a
@@ -222,7 +225,8 @@ def _parse_json(body: bytes, failures: List[str]) -> Any:
 
 
 def _check_json(check: Dict[str, Any], body: bytes, failures: List[str]) -> None:
-    json_keys = ("json_equals", "json_list_min_items", "json_item_keys", "json_has_paths")
+    json_keys = ("json_equals", "json_list_min_items", "json_item_keys", "json_has_paths",
+                 "json_min_values")
     if not any(key in check for key in json_keys):
         return
     data = _parse_json(body, failures)
@@ -243,6 +247,11 @@ def _check_json(check: Dict[str, Any], body: bytes, failures: List[str]) -> None
             if missing:
                 failures.append(f"item {index} is missing keys {missing}")
                 break
+    for key, minimum in (check.get("json_min_values") or {}).items():
+        # A report that should carry data: the field must be a number >= minimum.
+        actual = data.get(key) if isinstance(data, dict) else None
+        if isinstance(actual, bool) or not isinstance(actual, (int, float)) or actual < minimum:
+            failures.append(f"json {key!r} expected a number >= {minimum}, got {actual!r}")
     if check.get("json_has_paths"):
         paths = data.get("paths") if isinstance(data, dict) else None
         missing = [p for p in check["json_has_paths"] if not isinstance(paths, dict) or p not in paths]
@@ -395,6 +404,32 @@ def revision_check(served: str, expected: Optional[str], polls: int = 1) -> Opti
     return CheckResult(REVISION_CHECK_NAME, REVISION_PATH, False, 0, 0.0, polls, [message])
 
 
+def run_smoke(base_url: str, checks: List[Dict[str, Any]], fetch: Fetcher,
+              expected: Optional[str], polls: int, interval_s: float, attempts: int = 3,
+              delay_s: float = 5.0, sleep: Optional[Callable[[float], None]] = None,
+              ) -> tuple[List[CheckResult], str, List[str]]:
+    """Wait for the expected revision (if any), run the checks, then confirm the revision.
+
+    Returns the check results (with a ``deployed-revision`` failure appended on
+    mismatch), the revision the checks saw and every revision read in order.
+    """
+    sleep = sleep or time.sleep  # resolved per call so tests can patch time.sleep
+    observations: List[str] = []
+    if _normalize_expected(expected):
+        first = fetch_served_revision(base_url, {}, fetch, attempts, delay_s, sleep)
+        _served, observations = wait_for_revision(base_url, first, expected, fetch, polls,
+                                                  interval_s, attempts, delay_s, sleep)
+    responses: Dict[str, HttpResult] = {}
+    results = run_checks(base_url, checks, fetch, attempts, delay_s, sleep, responses=responses)
+    # The revision the checks themselves were served (their /health response).
+    served = fetch_served_revision(base_url, responses, fetch, attempts, delay_s, sleep)
+    observations.append(served)
+    mismatch = revision_check(served, expected, len(observations))
+    if mismatch:
+        results.append(mismatch)
+    return results, served, observations
+
+
 def build_report(base_url: str, profile: str, results: List[CheckResult],
                  served: str = UNKNOWN_REVISION, expected_revision: Optional[str] = None,
                  warn_revision: Optional[str] = None,
@@ -464,7 +499,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--warn-revision", default=os.environ.get("SMOKE_WARN_REVISION", ""),
                         help="warn (never fail) when /health does not report this commit SHA")
     parser.add_argument("--revision-polls", type=int, default=8,
-                        help="extra /health reads while the expected revision is not served yet")
+                        help="extra /health reads, before the checks, while the expected "
+                             "revision is not served yet (bounded wait: polls x interval)")
     parser.add_argument("--revision-poll-interval", type=float, default=15.0,
                         help="seconds between those reads")
     parser.add_argument("--output-json", type=Path)
@@ -480,16 +516,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     fetch = make_fetcher(args.timeout)
     attempts = max(1, args.attempts)
-    responses: Dict[str, HttpResult] = {}
-    results = run_checks(base_url, profile["checks"], fetch, attempts, args.retry_delay,
-                         responses=responses)
-    served = fetch_served_revision(base_url, responses, fetch, attempts, args.retry_delay)
-    served, observations = wait_for_revision(base_url, served, args.expected_revision, fetch,
-                                             args.revision_polls, args.revision_poll_interval,
-                                             attempts, args.retry_delay)
-    mismatch = revision_check(served, args.expected_revision, len(observations))
-    if mismatch:
-        results.append(mismatch)
+    results, served, observations = run_smoke(
+        base_url, profile["checks"], fetch, args.expected_revision, args.revision_polls,
+        args.revision_poll_interval, attempts, args.retry_delay)
     report = build_report(base_url, args.profile, results, served,
                           args.expected_revision, args.warn_revision, observations)
     markdown = render_markdown(report)

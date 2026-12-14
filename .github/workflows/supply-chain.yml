@@ -3,8 +3,9 @@ name: Supply chain
 # CI supply-chain checks (see docs/SUPPLY_CHAIN.md):
 # - workflow-lint: actionlint + every `uses:` pinned to a commit SHA (blocking)
 # - sbom-and-scan: SPDX SBOM per Docker image + Grype vulnerability scan.
-#   Fails on any Critical with a fix available (only-fixed). Accepted risks
-#   live in .grype.yaml, each with a reason and a review date.
+#   Fails on any Critical or High with a fix available (unfixed ones are
+#   annotated, not blocking). Accepted risks live in .grype.yaml, each with a
+#   reason and a review date.
 on:
   push:
     branches: [main]
@@ -24,6 +25,7 @@ concurrency:
 jobs:
   workflow-lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,6 +49,7 @@ jobs:
 
   sbom-and-scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -74,7 +77,7 @@ jobs:
         with:
           sbom: sbom-${{ matrix.image }}.spdx.json
           fail-build: false
-          severity-cutoff: critical
+          severity-cutoff: high
           output-format: json
           output-file: grype-${{ matrix.image }}.json
       - name: Summarise findings
@@ -84,13 +87,13 @@ jobs:
           report="grype-${IMAGE}.json"
           # Annotations show on the PR. GitHub keeps only 10 warnings per
           # step, so annotate what needs action: every Critical (error if a
-          # fix exists, else warning) and fixable Highs; then one notice with
-          # the full counts.
+          # fix exists, else warning) and fixable Highs (error, they fail the
+          # gate); then one notice with the full counts.
           jq -r '[.matches[]
             | select(.vulnerability.severity == "Critical"
                      or (.vulnerability.severity == "High" and .vulnerability.fix.state == "fixed"))]
             | sort_by(.vulnerability.severity != "Critical")[]
-            | [(if .vulnerability.severity == "Critical" and .vulnerability.fix.state == "fixed" then "error" else "warning" end),
+            | [(if .vulnerability.fix.state == "fixed" then "error" else "warning" end),
                .vulnerability.severity, .vulnerability.id, .artifact.name, .artifact.version,
                .vulnerability.fix.state, (.vulnerability.fix.versions | join(","))]
             | @tsv' "$report" | awk '!seen[$0]++' |
@@ -112,16 +115,17 @@ jobs:
               echo "| ${sev} | ${total} | ${fixed} |"
             done
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Gate on fixable Critical vulnerabilities
+      - name: Gate on fixable Critical and High vulnerabilities
         env:
           IMAGE: ${{ matrix.image }}
         run: |
           report="grype-${IMAGE}.json"
           ignored=$(jq '.ignoredMatches // [] | length' "$report")
-          count=$(jq '[.matches[] | select(.vulnerability.severity == "Critical" and .vulnerability.fix.state == "fixed")] | length' "$report")
-          echo "${IMAGE}: ${count} fixable Critical, ${ignored} matches ignored via .grype.yaml"
-          if [ "$count" -gt 0 ]; then
-            echo "::error title=${IMAGE} image gate::${count} Critical vulnerabilities have a fix available. Upgrade the package or base image (see annotations), or record an accepted risk in .grype.yaml."
+          critical=$(jq '[.matches[] | select(.vulnerability.severity == "Critical" and .vulnerability.fix.state == "fixed")] | length' "$report")
+          high=$(jq '[.matches[] | select(.vulnerability.severity == "High" and .vulnerability.fix.state == "fixed")] | length' "$report")
+          echo "${IMAGE}: ${critical} fixable Critical, ${high} fixable High, ${ignored} matches ignored via .grype.yaml"
+          if [ "$((critical + high))" -gt 0 ]; then
+            echo "::error title=${IMAGE} image gate::${critical} Critical and ${high} High vulnerabilities have a fix available. Upgrade the package or base image (see annotations), or record an accepted risk in .grype.yaml."
             exit 1
           fi
       - name: Upload scan report
