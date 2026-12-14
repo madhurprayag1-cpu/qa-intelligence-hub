@@ -17,6 +17,11 @@ makes the run fail with a ``deployed-revision`` result unless the ``revision``
 field of ``GET /health`` matches it. ``--warn-revision`` (env
 ``SMOKE_WARN_REVISION``) only warns and sets ``revision_drift`` in the report.
 The served value is always reported as ``served_revision``.
+When the first served value does not match ``--expected-revision``, /health is
+polled again (``--revision-polls`` times, ``--revision-poll-interval`` seconds
+apart) before the run fails: the production domain can answer for a short
+while after Vercel reports the deployment as successful without serving its
+commit yet. Every polled value is kept as ``revision_observations``.
 
 Exit codes: 0 every check passed, 1 a check failed, 2 bad input (config,
 profile or a URL that is not allowed).
@@ -357,18 +362,43 @@ def fetch_served_revision(base_url: str, responses: Dict[str, HttpResult], fetch
     return served_revision(result)
 
 
-def revision_check(served: str, expected: Optional[str]) -> Optional[CheckResult]:
+def wait_for_revision(base_url: str, served: str, expected: Optional[str], fetch: Fetcher,
+                      polls: int, interval_s: float, attempts: int = 3, delay_s: float = 5.0,
+                      sleep: Optional[Callable[[float], None]] = None) -> tuple[str, List[str]]:
+    """Re-poll /health until it serves ``expected`` or ``polls`` run out.
+
+    Returns the last served value and every value seen (first one included).
+    Nothing is polled when no revision is expected or the first value matches,
+    so the assertion itself is unchanged: a mismatch still fails at the end.
+    """
+    sleep = sleep or time.sleep  # resolved per call so tests can patch time.sleep
+    observations = [served]
+    expected = _normalize_expected(expected)
+    for _ in range(max(0, polls)):
+        if not expected or revisions_match(served, expected):
+            break
+        sleep(interval_s)
+        result, _used = _fetch_with_retry(fetch, urljoin(base_url, REVISION_PATH), attempts, delay_s, sleep)
+        served = served_revision(result)
+        observations.append(served)
+    return served, observations
+
+
+def revision_check(served: str, expected: Optional[str], polls: int = 1) -> Optional[CheckResult]:
     """A failing ``deployed-revision`` result on mismatch; None when it matches or nothing is expected."""
     expected = _normalize_expected(expected)
     if not expected or revisions_match(served, expected):
         return None
     message = f"production serves {served}, expected {expected}"
-    return CheckResult(REVISION_CHECK_NAME, REVISION_PATH, False, 0, 0.0, 0, [message])
+    if polls > 1:
+        message += f" (after {polls} reads of {REVISION_PATH})"
+    return CheckResult(REVISION_CHECK_NAME, REVISION_PATH, False, 0, 0.0, polls, [message])
 
 
 def build_report(base_url: str, profile: str, results: List[CheckResult],
                  served: str = UNKNOWN_REVISION, expected_revision: Optional[str] = None,
-                 warn_revision: Optional[str] = None) -> Dict[str, Any]:
+                 warn_revision: Optional[str] = None,
+                 revision_observations: Optional[List[str]] = None) -> Dict[str, Any]:
     passed = all(r.passed for r in results) and bool(results)
     warn = _normalize_expected(warn_revision)
     return {
@@ -380,6 +410,8 @@ def build_report(base_url: str, profile: str, results: List[CheckResult],
         "revision": os.environ.get("SMOKE_REVISION") or os.environ.get("GITHUB_SHA") or "unknown",
         # The commit the deployment itself reports on GET /health.
         "served_revision": served,
+        # Each /health revision read, in order (only SHA-shaped values or "unknown").
+        "revision_observations": list(revision_observations or [served]),
         "expected_revision": _normalize_expected(expected_revision) or None,
         "warn_revision": warn or None,
         # Informational only: never changes the verdict.
@@ -401,7 +433,9 @@ def render_markdown(report: Dict[str, Any]) -> str:
         f"- Target: `{report['base_url']}` (profile `{report['profile']}`, environment `{report['environment']}`)",
         f"- Revision: `{report['revision']}` · run `{report['run_id']}`",
         f"- Served revision: `{report['served_revision']}`"
-        + (f" (expected `{report['expected_revision']}`)" if report.get("expected_revision") else ""),
+        + (f" (expected `{report['expected_revision']}`)" if report.get("expected_revision") else "")
+        + (f" · reads: {', '.join(report['revision_observations'])}"
+           if len(report.get("revision_observations") or []) > 1 else ""),
         f"- Checks: {report['summary']['passed']}/{report['summary']['total']} passed",
         "",
         "| Check | Path | Status | Latency (ms) | Attempts | Result |",
@@ -429,6 +463,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                         help="fail unless /health reports this commit SHA (empty: no assertion)")
     parser.add_argument("--warn-revision", default=os.environ.get("SMOKE_WARN_REVISION", ""),
                         help="warn (never fail) when /health does not report this commit SHA")
+    parser.add_argument("--revision-polls", type=int, default=8,
+                        help="extra /health reads while the expected revision is not served yet")
+    parser.add_argument("--revision-poll-interval", type=float, default=15.0,
+                        help="seconds between those reads")
     parser.add_argument("--output-json", type=Path)
     parser.add_argument("--output-markdown", type=Path)
     args = parser.parse_args(argv)
@@ -446,11 +484,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     results = run_checks(base_url, profile["checks"], fetch, attempts, args.retry_delay,
                          responses=responses)
     served = fetch_served_revision(base_url, responses, fetch, attempts, args.retry_delay)
-    mismatch = revision_check(served, args.expected_revision)
+    served, observations = wait_for_revision(base_url, served, args.expected_revision, fetch,
+                                             args.revision_polls, args.revision_poll_interval,
+                                             attempts, args.retry_delay)
+    mismatch = revision_check(served, args.expected_revision, len(observations))
     if mismatch:
         results.append(mismatch)
     report = build_report(base_url, args.profile, results, served,
-                          args.expected_revision, args.warn_revision)
+                          args.expected_revision, args.warn_revision, observations)
     markdown = render_markdown(report)
     if args.output_json:
         args.output_json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

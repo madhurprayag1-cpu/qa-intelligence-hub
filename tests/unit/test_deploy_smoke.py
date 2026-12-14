@@ -310,7 +310,7 @@ def _cli(tmp_path, monkeypatch, site, *extra):
     monkeypatch.setattr(deploy_smoke, "make_fetcher", lambda *_a, **_k: site)
     out_json, out_md = tmp_path / "smoke.json", tmp_path / "smoke.md"
     code = deploy_smoke.main(["--base-url", BASE, "--profile", "production", "--retry-delay", "0",
-                              "--output-json", str(out_json), "--output-markdown", str(out_md), *extra])
+                              "--revision-poll-interval", "0", "--output-json", str(out_json), "--output-markdown", str(out_md), *extra])
     return code, json.loads(out_json.read_text()), out_md.read_text()
 
 
@@ -342,7 +342,8 @@ def test_revision_mismatch_fails(tmp_path, no_revision_env):
     assert code == 1 and report["verdict"] == "FAIL"
     failed = [c for c in report["checks"] if not c["passed"]]
     assert [c["name"] for c in failed] == ["deployed-revision"]
-    assert failed[0]["failures"] == [f"production serves abcdef1234567, expected {SHA}"]
+    assert failed[0]["failures"] == [f"production serves abcdef1234567, expected {SHA} (after 9 reads of /health)"]
+    assert failed[0]["attempts"] == 9 and report["revision_observations"] == ["abcdef1234567"] * 9
     assert "production serves abcdef1234567" in markdown
 
 
@@ -351,7 +352,7 @@ def test_missing_or_invalid_served_revision_fails_when_expected(tmp_path, no_rev
     no_revision_env.setenv("SMOKE_EXPECTED_REVISION", SHA)
     code, report, _ = _cli(tmp_path, no_revision_env, _site_serving(served))
     assert code == 1 and report["served_revision"] == "unknown"
-    assert report["checks"][-1]["failures"] == [f"production serves unknown, expected {SHA}"]
+    assert report["checks"][-1]["failures"] == [f"production serves unknown, expected {SHA} (after 9 reads of /health)"]
 
 
 @pytest.mark.parametrize("expected", ["", "unknown"])
@@ -516,3 +517,41 @@ def test_fetcher_reports_connection_errors(local_server):
 
 def test_config_path_is_inside_repository():
     assert DEFAULT_CONFIG == Path(deploy_smoke.__file__).resolve().parent.parent / ".qa" / "deploy-smoke.json"
+
+
+def _site_serving_sequence(*revisions):
+    """/health answers each revision in turn, then keeps answering the last one."""
+    site = _site_serving(revisions[-1])
+    last = site.responses[f"{BASE}/health"]
+    site.responses[f"{BASE}/health"] = [
+        _json({**HEALTH, "revision": r} if r else dict(HEALTH), headers=SECURITY_HEADERS)
+        for r in revisions[:-1]] + [last] * 20
+    return site
+
+
+def test_revision_served_late_passes_after_polling(tmp_path, no_revision_env):
+    site = _site_serving_sequence(None, "unknown", SHA)
+    code, report, markdown = _cli(tmp_path, no_revision_env, site, "--expected-revision", SHA)
+    assert code == 0 and report["verdict"] == "PASS"
+    assert report["served_revision"] == SHA
+    assert report["revision_observations"] == ["unknown", "unknown", SHA]
+    assert "reads: unknown, unknown" in markdown
+    assert site.calls.count(f"{BASE}/health") == 3
+
+
+def test_revision_polls_are_bounded_and_spaced(tmp_path, no_revision_env, monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(deploy_smoke.time, "sleep", sleeps.append)
+    site = _site_serving("abcdef1234567")
+    code, report, _ = _cli(tmp_path, no_revision_env, site, "--expected-revision", SHA,
+                           "--revision-polls", "3", "--revision-poll-interval", "7")
+    assert code == 1 and len(report["revision_observations"]) == 4
+    assert site.calls.count(f"{BASE}/health") == 4
+    assert sleeps == [7.0, 7.0, 7.0]
+
+
+def test_no_polling_without_expectation(tmp_path, no_revision_env):
+    site = _site_serving("abcdef1")
+    code, report, _ = _cli(tmp_path, no_revision_env, site)
+    assert code == 0 and report["revision_observations"] == ["abcdef1"]
+    assert site.calls.count(f"{BASE}/health") == 1

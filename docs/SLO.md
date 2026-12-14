@@ -48,7 +48,12 @@ from the `api-health` check's `/health` response and records it as
 `served_revision`. With `--expected-revision` (env `SMOKE_EXPECTED_REVISION`)
 the run fails with a `deployed-revision` result ("production serves X,
 expected Y") unless the SHAs match (case-insensitive; a short SHA of 7+
-characters may be a prefix of the full one). `--warn-revision` (env
+characters may be a prefix of the full one). If the first read does not match,
+`/health` is read again up to `--revision-polls` times (default 8,
+`--revision-poll-interval` 15 s apart, about 2 minutes) before the run fails:
+right after Vercel reports a Production deployment as successful, the domain
+answered `"unknown"` on 9 of 9 runs (2026-12-14) and served the correct SHA
+minutes later. Every read is kept in `revision_observations`. `--warn-revision` (env
 `SMOKE_WARN_REVISION`) only adds a warning and `revision_drift: true` to the
 report and never fails the run. Without either flag the served revision is
 informational.
