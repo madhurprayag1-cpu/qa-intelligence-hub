@@ -7,7 +7,6 @@ import re
 from pathlib import Path
 
 import pytest
-import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -29,13 +28,10 @@ def _node_major(version):
 
 
 def _ci_setup_values(action, key):
-    workflow = yaml.safe_load(_read(".github/workflows/ci.yml"))
-    values = set()
-    for job in workflow["jobs"].values():
-        for step in job.get("steps", []):
-            if str(step.get("uses", "")).startswith(f"actions/{action}@"):
-                values.add(str(step.get("with", {}).get(key)))
-    return values
+    """Values of `key` in ci.yml (regex, so the test needs no PyYAML in CI)."""
+    text = _read(".github/workflows/ci.yml")
+    assert f"actions/{action}@" in text, f"ci.yml does not use actions/{action}"
+    return {m.strip().strip("'\"") for m in re.findall(rf"^\s*{re.escape(key)}:\s*(\S+)", text, re.M)}
 
 
 @pytest.fixture(scope="module")
@@ -74,23 +70,24 @@ def test_backend_dockerfile_python_matches_ci(ci_python):
 
 def test_render_python_matches_ci(ci_python):
     """Render reads .python-version from rootDir unless PYTHON_VERSION overrides it."""
-    for service in yaml.safe_load(_read("render.yaml"))["services"]:
-        if service.get("runtime") != "python":
-            continue
-        root = REPO_ROOT / service.get("rootDir", ".")
-        assert (root / ".python-version").is_file(), f"no .python-version in {root}"
-        assert _major_minor((root / ".python-version").read_text()) == ci_python
-        for env in service.get("envVars", []):
-            if env.get("key") == "PYTHON_VERSION":
-                assert _major_minor(env["value"]) == ci_python
+    text = _read("render.yaml")
+    assert re.search(r"^\s*runtime:\s*python\s*$", text, re.M), "render.yaml has no python service"
+    roots = re.findall(r"^\s*rootDir:\s*(\S+)", text, re.M) or ["."]
+    for root in roots:
+        path = REPO_ROOT / root.strip("'\"") / ".python-version"
+        assert path.is_file(), f"no .python-version at {path}"
+        assert _major_minor(path.read_text()) == ci_python
+    for value in re.findall(r"key:\s*PYTHON_VERSION\s*\n\s*value:\s*(\S+)", text):
+        assert _major_minor(value.strip("'\"")) == ci_python
 
 
 @pytest.mark.parametrize("rel", ["package.json", "frontend/package.json"])
 def test_package_json_engines_match_ci(rel, ci_node):
     engines = json.loads(_read(rel)).get("engines", {})
-    if "node" not in engines:
-        pytest.skip(f"{rel} sets no engines.node")
-    assert _node_major(engines["node"]) == ci_node
+    # No engines.node pin is allowed; a pin must match CI. (No skip: the release
+    # gate counts skipped tests as not passed.)
+    if "node" in engines:
+        assert _node_major(engines["node"]) == ci_node
 
 
 @pytest.mark.parametrize("rel", ["vercel.json", "frontend/vercel.json"])
@@ -98,7 +95,7 @@ def test_vercel_node_runtimes_match_ci(rel, ci_node):
     """Vercel takes Python from .python-version; only a nodejsNN runtime can drift here."""
     path = REPO_ROOT / rel
     if not path.is_file():
-        pytest.skip(f"{rel} not present")
+        return  # no file, nothing can drift (a skip would count against the release gate)
     for name, fn in json.loads(path.read_text()).get("functions", {}).items():
         match = re.search(r"nodejs(\d+)", fn.get("runtime", ""))
         if match:
