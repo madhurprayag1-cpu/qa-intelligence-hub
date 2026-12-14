@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { App } from "./App";
@@ -170,5 +170,63 @@ describe("App", () => {
 
     expect(await screen.findByTestId("error-banner")).toHaveTextContent("Booking QAH-ZZZZ not found");
     expect(screen.queryByTestId("lookup-result")).not.toBeInTheDocument();
+  });
+  it("shows 'unavailable' instead of hard-coded numbers when QA data fails to load", async () => {
+    // Catalog summary, defects and AI provider info are not routed, so they answer 503.
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(screen.getByTestId("tab-qa-platform"));
+
+    expect(await screen.findByTestId("stat-total-capabilities")).toHaveTextContent("unavailable");
+    expect(screen.getByTestId("stat-engineered-defects")).toHaveTextContent("unavailable");
+    expect(screen.getByTestId("stat-ai-provider")).toHaveTextContent("unavailable");
+    expect(screen.getByTestId("qa-subtab-tests")).toHaveTextContent("Test Explorer (unavailable)");
+    expect(screen.getByTestId("qa-subtab-catalog")).toHaveTextContent("(unavailable)");
+    expect(screen.getByTestId("qa-subtab-defects")).toHaveTextContent("(unavailable)");
+    expect(screen.queryByText("492")).not.toBeInTheDocument();
+  });
+
+  it("shows the capability and defect counts the API returns", async () => {
+    stubBackend([
+      {
+        match: (url) => url.endsWith("/qa/catalog/summary"),
+        respond: () =>
+          jsonResponse({ total_capabilities: 123, by_domain: {}, by_layer: {}, by_priority: {}, active_domain: "airline" }),
+      },
+      {
+        match: (url) => url.endsWith("/defects"),
+        respond: () => jsonResponse([]),
+      },
+    ]);
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(screen.getByTestId("tab-qa-platform"));
+
+    await waitFor(() => expect(screen.getByTestId("stat-total-capabilities")).toHaveTextContent("123"));
+    // An empty defect list is a real answer: 0, not a made-up fallback.
+    await waitFor(() => expect(screen.getByTestId("stat-engineered-defects")).toHaveTextContent("0"));
+  });
+
+  it("labels the test runner as a simulated demo", async () => {
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(screen.getByTestId("tab-qa-platform"));
+    await user.click(screen.getByTestId("qa-subtab-runner"));
+
+    expect(await screen.findByTestId("test-runner-simulated-badge")).toHaveTextContent("Simulated demo");
+    expect(screen.queryByText("Live In-Process Execution")).not.toBeInTheDocument();
+  });
+
+  it("shows the start here panel on the home page", () => {
+    stubBackend();
+
+    render(<App />);
+
+    expect(screen.getByTestId("intro-panel")).toBeInTheDocument();
   });
 });

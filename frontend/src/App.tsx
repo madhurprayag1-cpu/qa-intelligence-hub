@@ -68,6 +68,9 @@ import { TelecomView } from "./components/TelecomView";
 import { TestExplorerView } from "./components/TestExplorerView";
 import { RunExplorerView } from "./components/RunExplorerView";
 import { QaValueDashboardView } from "./components/QaValueDashboardView";
+import { StartHerePanel } from "./components/StartHerePanel";
+import { displayCount } from "./displayCount";
+import type { LoadState } from "./displayCount";
 
 export type SUTDomain = "airline" | "healthcare" | "fintech" | "ecommerce" | "telecom";
 export type Theme = "dark" | "light";
@@ -160,12 +163,15 @@ export function App() {
   >("overview");
   const [selectedExplorerRunId, setSelectedExplorerRunId] = useState<string | undefined>(undefined);
   const [defectsList, setDefectsList] = useState<DefectSummary[]>([]);
+  const [defectsState, setDefectsState] = useState<LoadState>("loading");
   const [aiInfo, setAiInfo] = useState<AIProviderInfo | null>(null);
+  const [aiInfoState, setAiInfoState] = useState<LoadState>("loading");
 
   // Master Capability Catalog & Live Evidence state
   const [catalogSummary, setCatalogSummary] = useState<CatalogSummary | null>(null);
+  const [catalogSummaryState, setCatalogSummaryState] = useState<LoadState>("loading");
   const [catalogItems, setCatalogItems] = useState<CapabilityItem[]>([]);
-  const [catalogTotal, setCatalogTotal] = useState<number>(475);
+  const [catalogTotal, setCatalogTotal] = useState<number | null>(null);
   const [catalogPage, setCatalogPage] = useState<number>(1);
   const [catalogTotalPages, setCatalogTotalPages] = useState<number>(1);
   const [catalogDomainFilter, setCatalogDomainFilter] = useState<string>("all");
@@ -282,12 +288,18 @@ export function App() {
 
     // Initial QA platform data
     fetchDefects()
-      .then(setDefectsList)
-      .catch(() => {});
+      .then((data) => {
+        setDefectsList(data);
+        setDefectsState("ok");
+      })
+      .catch(() => setDefectsState("error"));
 
     fetchAIProviders()
-      .then(setAiInfo)
-      .catch(() => {});
+      .then((data) => {
+        setAiInfo(data);
+        setAiInfoState("ok");
+      })
+      .catch(() => setAiInfoState("error"));
 
     fetchQualityGateRuns()
       .then(setHistoricalRuns)
@@ -304,12 +316,13 @@ export function App() {
     fetchQACatalogSummary()
       .then((data) => {
         setCatalogSummary(data);
+        setCatalogSummaryState("ok");
         if (data.total_capabilities) {
           setGateTotalTests(data.total_capabilities);
           setCatalogTotal(data.total_capabilities);
         }
       })
-      .catch(() => {});
+      .catch(() => setCatalogSummaryState("error"));
 
     fetchQAEvidenceLatest()
       .then(setLatestEvidence)
@@ -359,6 +372,7 @@ export function App() {
         fetchQAEvidenceLatest(),
       ]);
       setCatalogSummary(newSummary);
+      setCatalogSummaryState("ok");
       setLatestEvidence(newEv);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Orchestrator loop failed");
@@ -864,6 +878,8 @@ export function App() {
 
       {/* Main Content */}
       <main className="app-container">
+        <StartHerePanel />
+
         {/* Navigation Tabs */}
         <nav className="nav-tabs" aria-label="Main Navigation">
           {activeDomain === "airline" ? (
@@ -1964,7 +1980,7 @@ export function App() {
                 title="Click to open Automated Test Execution Explorer"
               >
                 <span className="stat-label">Automated Test Cases ➔</span>
-                <span className="stat-value">{catalogSummary?.total_capabilities || 492}</span>
+                <span className="stat-value" data-testid="stat-total-capabilities">{displayCount(catalogSummary?.total_capabilities, catalogSummaryState)}</span>
                 <span className="stat-detail">Catalog capabilities across 11 layers</span>
               </div>
               <div
@@ -1983,16 +1999,18 @@ export function App() {
               </div>
               <div className="stat-card">
                 <span className="stat-label">Engineered SUT Defects</span>
-                <span className="stat-value">{defectsList.length || 5}</span>
+                <span className="stat-value" data-testid="stat-engineered-defects">
+                  {displayCount(defectsState === "ok" ? defectsList.length : null, defectsState)}
+                </span>
                 <span className="stat-detail">Intentional, Documented & Tested</span>
               </div>
               <div className="stat-card">
                 <span className="stat-label">AI Engine Architecture</span>
-                <span className="stat-value" style={{ color: "var(--info)" }}>
-                  {aiInfo ? aiInfo.provider : "V-Neutral"}
+                <span className="stat-value" style={{ color: "var(--info)" }} data-testid="stat-ai-provider">
+                  {aiInfo ? aiInfo.provider : aiInfoState === "loading" ? "…" : "unavailable"}
                 </span>
                 <span className="stat-detail">
-                  {aiInfo?.mock_active ? "Offline Vectorizer + Mock" : "Production Provider"}
+                  {aiInfo ? (aiInfo.mock_active ? "Offline Vectorizer + Mock" : "Production Provider") : "Provider info not loaded"}
                 </span>
               </div>
             </div>
@@ -2005,7 +2023,7 @@ export function App() {
                 onClick={() => setQaSubTab("tests")}
                 data-testid="qa-subtab-tests"
               >
-                📋 Test Explorer ({catalogSummary?.total_capabilities || 492})
+                📋 Test Explorer ({displayCount(catalogSummary?.total_capabilities, catalogSummaryState)})
               </button>
               <button
                 type="button"
@@ -2029,7 +2047,7 @@ export function App() {
                 onClick={() => setQaSubTab("defects")}
                 data-testid="qa-subtab-defects"
               >
-                🐛 Defect Engineering ({defectsList.length})
+                🐛 Defect Engineering ({displayCount(defectsState === "ok" ? defectsList.length : null, defectsState)})
               </button>
               <button
                 type="button"
@@ -2079,7 +2097,7 @@ export function App() {
                 }}
                 data-testid="qa-subtab-catalog"
               >
-                📚 Capability Catalog & Evidence ({catalogSummary?.total_capabilities || 492})
+                📚 Capability Catalog & Evidence ({displayCount(catalogSummary?.total_capabilities, catalogSummaryState)})
               </button>
               <button
                 type="button"
@@ -3039,10 +3057,10 @@ export function App() {
                     <div>
                       <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
                         <h2 className="card-title" style={{ margin: 0 }}>Interactive Automated Test Runner</h2>
-                        <span className="badge badge-success" style={{ fontSize: "11px" }}>Live In-Process Execution</span>
+                        <span className="badge badge-warning" style={{ fontSize: "11px" }} data-testid="test-runner-simulated-badge">Simulated demo</span>
                       </div>
                       <p className="card-subtitle">
-                        Trigger on-demand test execution across any of the 9 architecture layers. Generates live execution telemetry and automatically connects results to the persistent Quality Gate.
+                        Simulated demo: returns generated example results for the selected layer. It does not run the real test suite; real results come from CI (see Test Explorer).
                       </p>
                     </div>
                   </div>
@@ -3148,14 +3166,18 @@ export function App() {
                           <span className="stat-value" style={{ color: "var(--success)" }}>
                             {testRunnerResult.passed_tests}
                           </span>
-                          <span className="stat-detail">100% Pass Rate</span>
+                          <span className="stat-detail">
+                            {testRunnerResult.total_tests > 0
+                              ? `${Math.round((testRunnerResult.passed_tests / testRunnerResult.total_tests) * 100)}% simulated pass rate`
+                              : "No simulated tests"}
+                          </span>
                         </div>
                         <div className="stat-card">
                           <span className="stat-label">Suite Duration</span>
                           <span className="stat-value" style={{ color: "var(--info)" }}>
                             {testRunnerResult.duration_ms}ms
                           </span>
-                          <span className="stat-detail">In-Process Runtime</span>
+                          <span className="stat-detail">Simulated run</span>
                         </div>
                         <div className="stat-card">
                           <span className="stat-label">Quality Gate Status</span>
@@ -3768,13 +3790,13 @@ export function App() {
                     }}
                   >
                     {[
-                      { label: "Total Capabilities", value: catalogSummary?.total_capabilities || 475, color: "var(--primary-hover)" },
-                      { label: "Airline NDC", value: catalogSummary?.by_domain?.airline || 45, color: "var(--accent)" },
-                      { label: "Healthcare HL7", value: catalogSummary?.by_domain?.healthcare || 33, color: "var(--info)" },
-                      { label: "FinTech ISO", value: catalogSummary?.by_domain?.fintech || 35, color: "var(--warning)" },
-                      { label: "E-Commerce", value: catalogSummary?.by_domain?.ecommerce || 27, color: "var(--success)" },
-                      { label: "Telecom", value: catalogSummary?.by_domain?.telecom || 26, color: "#a855f7" },
-                      { label: "Platform Core", value: catalogSummary?.by_domain?.platform || 309, color: "var(--text-secondary)" },
+                      { label: "Total Capabilities", value: displayCount(catalogSummary?.total_capabilities, catalogSummaryState), color: "var(--primary-hover)" },
+                      { label: "Airline NDC", value: displayCount(catalogSummary?.by_domain?.airline, catalogSummaryState), color: "var(--accent)" },
+                      { label: "Healthcare HL7", value: displayCount(catalogSummary?.by_domain?.healthcare, catalogSummaryState), color: "var(--info)" },
+                      { label: "FinTech ISO", value: displayCount(catalogSummary?.by_domain?.fintech, catalogSummaryState), color: "var(--warning)" },
+                      { label: "E-Commerce", value: displayCount(catalogSummary?.by_domain?.ecommerce, catalogSummaryState), color: "var(--success)" },
+                      { label: "Telecom", value: displayCount(catalogSummary?.by_domain?.telecom, catalogSummaryState), color: "#a855f7" },
+                      { label: "Platform Core", value: displayCount(catalogSummary?.by_domain?.platform, catalogSummaryState), color: "var(--text-secondary)" },
                     ].map((m, idx) => (
                       <div
                         key={idx}
@@ -3995,7 +4017,7 @@ export function App() {
                   {/* Pagination Controls */}
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "16px", paddingTop: "12px", borderTop: "1px solid var(--border-subtle)" }}>
                     <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
-                      Showing Page <strong>{catalogPage}</strong> of <strong>{catalogTotalPages}</strong> ({catalogTotal} Total Capabilities)
+                      Showing Page <strong>{catalogPage}</strong> of <strong>{catalogTotalPages}</strong> ({catalogTotal ?? "unavailable"} Total Capabilities)
                     </span>
                     <div style={{ display: "flex", gap: "8px" }}>
                       <button
