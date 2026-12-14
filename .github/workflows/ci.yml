@@ -79,6 +79,10 @@ jobs:
         env:
           DATABASE_URL: postgresql+psycopg://${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
           PYTHONPATH: backend:qa-engine:ai-engine
+          # The suite must run on PostgreSQL, and any skipped test (for example
+          # a PostgreSQL-only test whose guard did not match) fails the run
+          # instead of passing silently (tests/conftest.py, tests/helpers/db_safety.py).
+          REQUIRE_POSTGRES: "1"
         run: |
           mkdir -p test-results
           python -m pytest -v --junitxml=test-results/pytest-report.xml \
@@ -226,6 +230,7 @@ jobs:
         env:
           DATABASE_URL: postgresql+psycopg://${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
           PYTHONPATH: backend:qa-engine:ai-engine
+          REQUIRE_POSTGRES: "1"
         run: |
           if [ ! -s test-results/fast-lane/pytest-args.txt ]; then
             echo "No affected pytest targets for this change." | tee -a "$GITHUB_STEP_SUMMARY"
@@ -291,11 +296,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # e2e runs in parallel with backend and frontend: it builds its own backend
+  # (own Postgres service, migrations, seed) and its own frontend bundle, and
+  # uses no output or artifact of another job. Only checkpoint waits for all.
   e2e:
-    if: ${{ !cancelled() && needs.frontend.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [backend, frontend]
     services:
       postgres:
         image: postgres:16
@@ -351,10 +357,18 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+      # PW_FRONTEND=preview: Playwright's webServer runs `npm run build` (tsc -b
+      # + vite build) and then serves that production bundle with vite preview,
+      # the same bundle Vercel serves, instead of the dev server.
+      # Flaky tests: CI gives each test one retry (playwright.config.ts) so the
+      # retry records a trace; --fail-on-flaky-tests makes a test that passes
+      # only on that retry fail this step. The E2E quality gate (max_flaky_tests
+      # 0) and checkpoint's "Block flaky tests" check count it as flaky too.
       - name: Run Playwright E2E Suite
         env:
           DATABASE_URL: postgresql+psycopg://${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
-        run: npm run test:e2e
+          PW_FRONTEND: preview
+        run: npm run test:e2e -- --fail-on-flaky-tests
 
       - name: Evaluate E2E Release Quality Gate
         if: ${{ !cancelled() }}
