@@ -169,7 +169,7 @@ docker compose -f docker/compose.portfolio.yaml up --build -d
 ```
 - **Web Dashboard**: http://localhost:3000
 - **API Swagger Docs**: http://localhost:8000/docs
-- **Health Endpoint**: http://localhost:8000/health
+- **Health Endpoint**: http://localhost:8000/health (liveness) and http://localhost:8000/health/ready (readiness, checks the database; see [docs/SLO.md](docs/SLO.md))
 
 ### Option 2: Local Developer Mode
 
