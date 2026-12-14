@@ -13,6 +13,7 @@ Validate HTTP status, content type, required fields, field types, enums, schema 
 
 - Pull requests replay a deterministic set of cases, so a new finding comes from the change. The nightly run explores with a fresh seed; rerun a finding with `python qa-engine/api_fuzz.py run --base-url http://127.0.0.1:8000 --report-dir out --seed <seed>`.
 - Findings that are understood are listed with their root cause in `.qa/api-fuzz-known-issues.json`. Only unlisted findings are new. Remove an entry when its fix merges; the job summary lists entries that no longer reproduce.
+- Every 422 body is an `HTTPValidationError` (`detail` is a list of `{loc, msg, type}`). Handlers raise business-rule 422s with `unprocessable()` from `backend/app/core/errors.py`, never `HTTPException(422, "text")`; the frontend's `friendlyApiError` shows the `msg` values.
 - Checks, example counts and excluded operations (each with a reason) are in `.qa/api-fuzz.json`. Undocumented 4xx status codes are not checked yet, because FastAPI documents only 200 and 422.
 - The runner refuses any host other than loopback (or `API_FUZZ_ALLOWED_HOSTS`): fuzzing sends random writes, so it must never target a shared or production deployment.
 - A value the database rejects (integer out of range, text longer than its column, a NUL character) answers 422 in the `HTTPValidationError` shape through `backend/app/core/errors.py`, not 500.

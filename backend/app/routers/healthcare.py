@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import User, get_current_domain_user
 from app.core.concurrency import serialized
-from app.core.errors import require_finite
+from app.core.errors import require_finite, unprocessable
 from app.db.database import get_db
 from app.models.healthcare import (
     HealthcareAppointmentModel,
@@ -95,10 +95,7 @@ def create_patient(
         try:
             FHIRPatient.model_validate(stored)
         except Exception as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"FHIR R4 Patient Contract Validation Failure: {exc}",
-            )
+            raise unprocessable(f"FHIR R4 Patient Contract Validation Failure: {exc}")
 
     # HIPAA Safe Harbor Masking
     if is_phi_defect:
@@ -294,10 +291,7 @@ def record_observation(
     try:
         FHIRObservation.model_validate(stored)
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"FHIR R4 Observation Contract Validation Failure: {exc}",
-        )
+        raise unprocessable(f"FHIR R4 Observation Contract Validation Failure: {exc}")
 
     _OBSERVATION_STORE.append(stored)
 
@@ -413,10 +407,7 @@ def schedule_appointment(
     try:
         FHIRAppointment.model_validate(stored)
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"FHIR R4 Appointment Contract Validation Failure: {exc}",
-        )
+        raise unprocessable(f"FHIR R4 Appointment Contract Validation Failure: {exc}")
 
     new_start = appointment_data.get("start")
     new_end = appointment_data.get("end")

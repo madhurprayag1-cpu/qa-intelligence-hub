@@ -12,6 +12,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from app.core.errors import unprocessable
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
@@ -280,10 +281,7 @@ def update_subscriber_status(
 
         return updated
     except InvalidSubscriptionStateTransitionError as err:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(err),
-        )
+        raise unprocessable(str(err), loc=("body", "target_status"))
 
 
 @router.post("/subscribers/{msisdn}/sim-swap")

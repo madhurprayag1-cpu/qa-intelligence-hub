@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException
+from app.core.errors import unprocessable
 from pydantic import BaseModel, Field
 
 # Ensure ai-engine and qa-engine directories are resolvable
@@ -54,9 +55,9 @@ class RAGQueryRequest(BaseModel):
     def effective_question(self) -> str:
         q = self.question or self.query
         if not q or len(q.strip()) < 3:
-            raise HTTPException(
-                status_code=422,
-                detail="Either 'question' or 'query' must be provided with at least 3 characters",
+            raise unprocessable(
+                "Either 'question' or 'query' must be provided with at least 3 characters",
+                loc=("body", "question"),
             )
         return q.strip()
 

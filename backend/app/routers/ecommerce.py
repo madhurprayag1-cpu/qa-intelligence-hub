@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from app.core.errors import unprocessable
 from sqlalchemy.orm import Session
 
 from app.core.auth import User, get_current_domain_user
@@ -420,9 +421,9 @@ def update_order_status(
     current_status = order.status if order else OrderStatus(db_order.status)
     if not is_state_desync and current_status != target_status:
         if not PricingCalculator.validate_transition(current_status, target_status):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Illegal state transition from {current_status.value} to {target_status.value}.",
+            raise unprocessable(
+                f"Illegal state transition from {current_status.value} to {target_status.value}.",
+                loc=("body", "status"),
             )
 
     if order:
