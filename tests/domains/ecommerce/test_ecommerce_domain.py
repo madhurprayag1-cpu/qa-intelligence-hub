@@ -319,9 +319,23 @@ def test_defect_def_ec_005_stale_cart_inventory_detected(client):
 
 def test_defect_def_ec_006_refund_double_credit_detected(client):
     """DEF-EC-006: Verifies idempotency collision rejection (409) vs. duplicate payout."""
+    # Refunds must reference a real order, so create one first.
+    checkout_payload = {
+        "cart_id": "CART-TEST-06",
+        "customer_id": "CUST-1006",
+        "customer_email": "shopper6@example.com",
+        "items": [{"sku": "SKU-ECOM-1001", "product_name": "Headphones", "unit_price": 149.99, "quantity": 1}],
+        "shipping_tier": "STANDARD",
+        "shipping_address": {"recipient_name": "Shopper", "street": "1 Main St", "city": "NYC", "state": "NY", "postal_code": "10001", "country": "US"},
+        "payment_method": "CREDIT_CARD",
+    }
+    checkout_res = client.post("/ecommerce/checkout", json=checkout_payload)
+    assert checkout_res.status_code == 201
+    order_id = checkout_res.json()["order_id"]
+
     refund_payload = {
         "return_id": "RET-IDEM-001",
-        "order_id": "ORD-EC-5555",
+        "order_id": order_id,
         "amount": 75.0,
     }
 

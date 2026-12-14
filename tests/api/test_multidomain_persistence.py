@@ -346,6 +346,27 @@ def test_ecommerce_checkout_persistence_and_order_lifecycle(client, db_session: 
     assert float(db_return.refund_amount) == 25.0
 
 
+def test_ecommerce_refund_for_unknown_order_returns_404_without_side_effects(client, db_session: Session):
+    """A refund for a non-existent order is rejected and must not invent a placeholder order or return."""
+    from app.routers.ecommerce import _REFUND_STORE
+
+    order_id = "ORD-EC-DOES-NOT-EXIST"
+    return_id = "RMA-EC-DOES-NOT-EXIST"
+
+    with authenticated(client, "passenger@qahub.io"):
+        resp = client.post(
+            "/ecommerce/refunds",
+            json={"return_id": return_id, "order_id": order_id, "amount": 40.0},
+        )
+
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == f"Order {order_id} not found."
+    assert return_id not in _REFUND_STORE
+    db_session.expire_all()
+    assert db_session.get(EcomOrderModel, order_id) is None
+    assert db_session.get(EcomReturnModel, return_id) is None
+
+
 # ==============================================================================
 # 4. TELECOM DOMAIN PERSISTENCE & TENANT ISOLATION TESTS
 # ==============================================================================
