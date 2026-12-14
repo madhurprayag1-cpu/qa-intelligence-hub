@@ -1152,6 +1152,7 @@
         "properties": {
           "document_id": {
             "description": "Unique synthetic document ID",
+            "maxLength": 200,
             "minLength": 2,
             "title": "Document Id",
             "type": "string"
@@ -1183,6 +1184,7 @@
           },
           "text": {
             "description": "Synthetic document knowledge body",
+            "maxLength": 100000,
             "minLength": 5,
             "title": "Text",
             "type": "string"
@@ -2011,6 +2013,7 @@
           "domain": {
             "anyOf": [
               {
+                "maxLength": 200,
                 "type": "string"
               },
               {
@@ -2036,6 +2039,7 @@
           "query": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -2047,6 +2051,7 @@
           "question": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -2064,6 +2069,7 @@
           "component": {
             "anyOf": [
               {
+                "maxLength": 200,
                 "type": "string"
               },
               {
@@ -2075,6 +2081,7 @@
           "endpoint": {
             "anyOf": [
               {
+                "maxLength": 200,
                 "type": "string"
               },
               {
@@ -2086,6 +2093,7 @@
           "error_message": {
             "anyOf": [
               {
+                "maxLength": 20000,
                 "type": "string"
               },
               {
@@ -2097,6 +2105,7 @@
           "failure_code": {
             "anyOf": [
               {
+                "maxLength": 200,
                 "type": "string"
               },
               {
@@ -2108,6 +2117,7 @@
           "logs": {
             "anyOf": [
               {
+                "maxLength": 20000,
                 "type": "string"
               },
               {
@@ -2290,11 +2300,13 @@
           },
           "defect_id": {
             "default": "DEF-001",
+            "maxLength": 200,
             "title": "Defect Id",
             "type": "string"
           },
           "policy_name": {
             "default": "PRODUCTION_STRICT",
+            "maxLength": 200,
             "title": "Policy Name",
             "type": "string"
           },
