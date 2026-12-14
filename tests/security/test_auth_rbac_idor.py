@@ -90,13 +90,14 @@ def test_idor_passenger_cannot_inspect_other_passenger_booking(client: TestClien
     )
     attacker_token = attacker_login.json()["access_token"]
 
-    # 3. Attacker attempts to inspect victim's booking via numeric ID -> 403 Forbidden (IDOR)
+    # 3. Attacker attempts to inspect victim's booking via numeric ID -> 404, the
+    #    same answer as for a missing booking, so ids cannot be probed (IDOR)
     idor_resp = client.get(
         f"/bookings/{booking_id}",
         headers={"Authorization": f"Bearer {attacker_token}"},
     )
-    assert idor_resp.status_code == 403
-    assert "IDOR protection prevented access" in idor_resp.json()["detail"]
+    assert idor_resp.status_code == 404
+    assert idor_resp.json()["detail"] == "Booking not found"
 
 
 @pytest.mark.requirement("REQ-AUTHZ-001")
@@ -125,13 +126,13 @@ def test_idor_passenger_cannot_cancel_other_passenger_booking(client: TestClient
     )
     attacker_token = attacker_login.json()["access_token"]
 
-    # Attacker attempts to cancel victim's booking -> 403 Forbidden (IDOR)
+    # Attacker attempts to cancel victim's booking -> 404, like a missing booking (IDOR)
     cancel_resp = client.post(
         f"/bookings/{booking_id}/cancel",
         headers={"Authorization": f"Bearer {attacker_token}"},
     )
-    assert cancel_resp.status_code == 403
-    assert "IDOR protection prevented cancellation" in cancel_resp.json()["detail"]
+    assert cancel_resp.status_code == 404
+    assert cancel_resp.json()["detail"] == "Booking not found"
 
 
 def test_staff_role_can_inspect_booking_for_customer_support(client: TestClient):

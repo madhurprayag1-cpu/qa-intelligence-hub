@@ -15,7 +15,13 @@ from app.models.payment import (
     PaymentStatus,
     ThreeDSStatus,
 )
-from app.routers.bookings import IDEMPOTENCY_KEY_DESCRIPTION, idempotent_create
+from app.routers.bookings import (
+    BOOKING_READ_ROLES,
+    BOOKING_WRITE_ROLES,
+    IDEMPOTENCY_KEY_DESCRIPTION,
+    assert_booking_access,
+    idempotent_create,
+)
 from app.schemas.payment import PaymentCreate, PaymentResponse
 
 router = APIRouter(prefix="/payments", tags=["payments"])
@@ -78,8 +84,9 @@ def _create_payment(payload: PaymentCreate, request: Request, current_user: User
             status_code=404,
             detail="Booking not found",
         )
-    if current_user.role == "passenger" and booking.owner_user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Forbidden: booking belongs to another user")
+    # Ownership before any state check, so a non-owner learns nothing about
+    # the booking's status or payments.
+    assert_booking_access(current_user, booking, BOOKING_WRITE_ROLES)
 
     active_payment = db.execute(
         select(Payment.id).where(
@@ -203,8 +210,7 @@ def get_payment(
     booking = db.get(Booking, booking_id)
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found")
-    if current_user.role == "passenger" and booking.owner_user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Forbidden: booking belongs to another user")
+    assert_booking_access(current_user, booking, BOOKING_READ_ROLES)
     # Latest attempt: a booking keeps its failed payments when a retry succeeds.
     payment = db.execute(
         select(Payment)
