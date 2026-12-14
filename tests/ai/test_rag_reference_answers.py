@@ -252,7 +252,10 @@ def test_evaluate_adds_reported_metrics_only_when_labelled():
         retrieved_chunks=chunks, citations=[], is_refusal=False,
     )
     plain = evaluate_rag_result(**common)
-    assert set(plain) == {"groundedness", "context_relevance", "citation_accuracy", "truthful_refusal", "term_groundedness"}
+    assert set(plain) == {
+        "groundedness", "context_relevance", "citation_accuracy", "truthful_refusal", "term_groundedness",
+        "hallucination_rate",
+    }
     labelled = evaluate_rag_result(
         **common, expected_facts=["45 eur", "23kg"], relevant_document_ids=["AIRLINE-BAGGAGE-01"]
     )

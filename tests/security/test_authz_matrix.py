@@ -297,6 +297,9 @@ OWNED_RECORD_REQUESTS: dict[str, Callable[[TestClient], Request]] = {
     },
     "GET /payments/{booking_id}": lambda c: {"path": f"/payments/{_paid_booking(c)['id']}"},
     "GET /healthcare/patients/{patient_id}": lambda c: {"path": f"/healthcare/patients/{_patient(c)}"},
+    "DELETE /healthcare/patients/{patient_id}/personal-data": lambda c: {
+        "path": f"/healthcare/patients/{_patient(c)}/personal-data"
+    },
     "GET /healthcare/observations": lambda c: {
         "path": "/healthcare/observations",
         "params": {"patient_id": _patient(c)},
@@ -467,7 +470,7 @@ def test_known_gaps_count_is_pinned():
         "Deleted fixed gaps? Lower EXPECTED_KNOWN_GAP_COUNTS. A new gap needs a roadmap "
         "item and review, not a silent entry."
     )
-    assert len(KNOWN_GAPS) == sum(EXPECTED_KNOWN_GAP_COUNTS.values()) == 73
+    assert len(KNOWN_GAPS) == sum(EXPECTED_KNOWN_GAP_COUNTS.values()) == 45
     assert len(list(_known_gap_cases())) == len(KNOWN_GAPS), "every known gap must run as a case"
 
 

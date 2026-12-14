@@ -5,6 +5,11 @@ import { FlightBookingPage } from "../pages/FlightBookingPage";
 import { HealthcarePage } from "../pages/HealthcarePage";
 import { QaValueDashboardPage } from "../pages/QaValueDashboardPage";
 
+// The theme now follows the OS colour scheme. Keep these journeys on the dark
+// theme they have always scanned; light-theme journeys are a separate follow-up
+// (some domain views still use hard-coded colours tuned for dark).
+test.use({ colorScheme: "dark" });
+
 /**
  * Accessibility (axe-core, WCAG 2.1 A/AA) on the five key user journeys.
  * Each journey is scanned at the state a real user reaches, not only on load.

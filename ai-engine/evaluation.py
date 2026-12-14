@@ -13,6 +13,14 @@ class Evaluation:
     reason: str
 
 
+@dataclass
+class ClaimTally(Evaluation):
+    """An Evaluation that also carries its claim counts, so a benchmark can pool them."""
+
+    unsupported_claims: int = 0
+    total_claims: int = 0
+
+
 def exact_match(expected: str, actual: str) -> Evaluation:
     """Deterministic exact string comparison."""
     passed = expected.strip() == actual.strip()
@@ -385,6 +393,40 @@ def unsupported_claim_count(answer: str, context: str, sentence_threshold: float
     return sum(1 for c in check_claims(answer, context, sentence_threshold) if not c.abstention and not c.supported)
 
 
+def hallucination_rate(
+    answer: str,
+    context: str,
+    is_refusal: bool = False,
+    max_rate: float = 0.25,
+    sentence_threshold: float = 0.75,
+) -> ClaimTally:
+    """Hallucination rate: claims not supported by the retrieved context / total claims.
+
+    Uses the claim-level groundedness rules (``check_claims``): each answer sentence is
+    one claim; it is unsupported when too few of its terms, or any of its numbers or
+    negations, are missing from the context. Abstention sentences are not claims. A
+    refusal makes no claims (0 of 0, rate 0.0). With an empty context every claim is
+    unsupported. Lower is better; ``passed`` means the rate is at most ``max_rate``.
+    The claim counts are kept so ``aggregate_rag_benchmark`` can pool them across cases
+    (total unsupported claims / total claims) instead of averaging per-case rates.
+    """
+    if is_refusal or not answer.strip():
+        return ClaimTally("hallucination_rate", 0.0, True, "No factual claims made (refusal or empty answer)", 0, 0)
+
+    scored = [c for c in check_claims(answer, context, sentence_threshold) if not c.abstention]
+    total = len(scored)
+    unsupported = sum(1 for c in scored if not c.supported)
+    rate = round(unsupported / total, 4) if total else 0.0
+    return ClaimTally(
+        "hallucination_rate",
+        rate,
+        rate <= max_rate,
+        f"{unsupported}/{total} claims not supported by the retrieved context",
+        unsupported,
+        total,
+    )
+
+
 # --- Reference-based correctness ------------------------------------------------
 
 def fact_recall(answer: str, expected_facts: Sequence[Any], threshold: float = 0.5) -> Evaluation:
@@ -676,7 +718,8 @@ def evaluate_rag_result(
     """Evaluates the RAG signals on a single RAG query result.
 
     Always returns the four gated signals (groundedness, context_relevance,
-    citation_accuracy, truthful_refusal) plus term_groundedness. ``fact_recall`` is
+    citation_accuracy, truthful_refusal) plus term_groundedness and
+    hallucination_rate (claim counts kept for pooling). ``fact_recall`` is
     added when the case has reference facts, and ``retrieval_recall_at_k`` /
     ``retrieval_mrr`` when it names relevant documents; refusal cases have neither.
     """
@@ -695,12 +738,14 @@ def evaluate_rag_result(
             "citation_accuracy", 1.0, True, "Refusal correctly emitted zero spurious citations"
         )
         ref_eval = truthful_refusal(question, is_refusal=True, should_refuse=True)
+        h_eval = hallucination_rate(answer, context_text, is_refusal=True)
     else:
         g_eval = groundedness(answer, context_text)
         tg_eval = term_groundedness(answer, context_text)
         c_eval = context_relevance(question, context_text)
         cit_eval = citation_accuracy(citations, retrieved_chunks, expected_document_ids)
         ref_eval = truthful_refusal(question, is_refusal=is_refusal, should_refuse=should_refuse)
+        h_eval = hallucination_rate(answer, context_text, is_refusal=is_refusal)
 
     results = {
         "groundedness": g_eval,
@@ -708,6 +753,7 @@ def evaluate_rag_result(
         "citation_accuracy": cit_eval,
         "truthful_refusal": ref_eval,
         "term_groundedness": tg_eval,
+        "hallucination_rate": h_eval,
     }
     if expected_facts:
         results["fact_recall"] = fact_recall(answer, expected_facts)
@@ -740,6 +786,10 @@ def aggregate_rag_benchmark(eval_results: list[dict[str, Evaluation]]) -> dict[s
     The four gated signals keep their old behaviour. Reported signals are averaged only
     over the cases that carry them (fact_recall and retrieval metrics exist only for
     answerable cases) and are left out when no case carries them.
+
+    ``hallucination_rate`` is pooled, not averaged: total unsupported claims divided by
+    total claims over every case, reported with ``hallucinated_claims`` and
+    ``total_claims``. Reported, not gated; absent when no case carries a claim tally.
     """
     if not eval_results:
         return {k: 1.0 for k in GATED_RAG_METRICS}
@@ -752,5 +802,13 @@ def aggregate_rag_benchmark(eval_results: list[dict[str, Evaluation]]) -> dict[s
         scores = [res[k].score for res in eval_results if k in res]
         if scores:
             aggregated[k] = round(sum(scores) / len(scores), 4)
+
+    tallies = [res["hallucination_rate"] for res in eval_results if isinstance(res.get("hallucination_rate"), ClaimTally)]
+    if tallies:
+        unsupported = sum(t.unsupported_claims for t in tallies)
+        total = sum(t.total_claims for t in tallies)
+        aggregated["hallucination_rate"] = round(unsupported / total, 4) if total else 0.0
+        aggregated["hallucinated_claims"] = unsupported
+        aggregated["total_claims"] = total
 
     return aggregated

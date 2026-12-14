@@ -17,7 +17,8 @@ Adheres strictly to MASTER PROMPT Section 10, AGENTS.md Sections 10, 18, 19:
     - context relevance
     - citation accuracy
     - truthful refusal
-    - hallucination rate
+    - hallucination rate (claims the retrieved context does not support / total
+      claims, pooled over the benchmark; evaluation.hallucination_rate)
 - Reference-based checks: each case carries a ``reference_answer`` written from the
   corpus document it should retrieve, and answerable cases list ``expected_facts``
   (scored as fact_recall). tests/ai/test_rag_reference_answers.py checks every fact

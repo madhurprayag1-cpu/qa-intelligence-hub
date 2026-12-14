@@ -4,9 +4,10 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from app.core.errors import unprocessable
-from pydantic import BaseModel, Field
+from app.core.production_safety import ProductionSafetyMiddleware, is_production_runtime
+from pydantic import BaseModel, Field, field_validator
 
 # Ensure ai-engine and qa-engine directories are resolvable
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -15,7 +16,6 @@ for _d in ["ai-engine", "qa-engine"]:
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-import json
 from app.core.ai_provider import get_ai_provider
 from agents import DefectRCAAgent, SecurityTestingAgent
 from domain_registry import domain_registry, UnsupportedDomainError
@@ -33,8 +33,30 @@ import domains.airline.domain_pack  # noqa: F401
 import domains.healthcare.domain_pack  # noqa: F401
 import domains.fintech.domain_pack  # noqa: F401
 
-router = APIRouter(prefix="/ai", tags=["ai-engine"])
 logger = logging.getLogger("qahub.ai")
+
+# All /ai/* routes share one per-client budget (GET and POST): the production-safety
+# middleware only throttles POSTs, per path, so a client could otherwise spread calls
+# over several AI paths or poll the GET routes without limit. The bucket lives in the
+# same in-process store as the middleware's (same window, same limit, same reset), so
+# it is per serverless instance: edge rate rules (Vercel Firewall) are still needed
+# for a limit that holds across instances.
+AI_RATE_LIMIT_BUCKET = "/ai/*"
+
+
+def enforce_ai_rate_limit(request: Request) -> None:
+    """Throttle every /ai/* request per client in Preview and Production."""
+    if not is_production_runtime():
+        return
+    if ProductionSafetyMiddleware._rate_limited(request, AI_RATE_LIMIT_BUCKET):
+        raise HTTPException(
+            status_code=429,
+            detail="Request limit exceeded. Please retry later.",
+            headers={"Retry-After": str(int(ProductionSafetyMiddleware.WINDOW_SECONDS))},
+        )
+
+
+router = APIRouter(prefix="/ai", tags=["ai-engine"], dependencies=[Depends(enforce_ai_rate_limit)])
 
 # OWASP LLM10 (unbounded consumption): cap every free-text input that reaches the
 # chunker, embedder or model. Values are sized well above real use.
@@ -42,6 +64,24 @@ MAX_QUESTION_CHARS = 2_000
 MAX_DOCUMENT_CHARS = 100_000
 MAX_LOG_CHARS = 20_000
 MAX_ID_CHARS = 200
+# Free-form JSON inputs (metadata, agent context, audit payloads, scan-suite probes)
+# are capped by their serialised size and item count.
+MAX_JSON_CHARS = 20_000
+MAX_JSON_KEYS = 50
+MAX_SUITE_PROBES = 50
+
+
+def _cap_json_size(value: Any, field_name: str) -> Any:
+    if value is None:
+        return value
+    try:
+        size = len(json.dumps(value, default=str))
+    except (TypeError, ValueError):
+        raise ValueError(f"{field_name} must be JSON serialisable") from None
+    if size > MAX_JSON_CHARS:
+        raise ValueError(f"{field_name} must be at most {MAX_JSON_CHARS} characters when serialised")
+    return value
+
 
 # In-memory shared RAG pipeline bootstrapped dynamically from registered domain packs
 _rag_pipeline = RAGPipeline()
@@ -49,8 +89,8 @@ _rag_pipeline.bootstrap_registered_domains(domain_registry)
 
 
 class GroundednessRequest(BaseModel):
-    answer: str = Field(min_length=1)
-    context: str = Field(min_length=1)
+    answer: str = Field(min_length=1, max_length=MAX_LOG_CHARS)
+    context: str = Field(min_length=1, max_length=MAX_DOCUMENT_CHARS)
 
 
 class RAGQueryRequest(BaseModel):
@@ -74,8 +114,17 @@ class RAGQueryRequest(BaseModel):
 class IngestKnowledgeRequest(BaseModel):
     document_id: str = Field(min_length=2, max_length=MAX_ID_CHARS, description="Unique synthetic document ID")
     text: str = Field(min_length=5, max_length=MAX_DOCUMENT_CHARS, description="Synthetic document knowledge body")
-    domain: Optional[str] = Field(default=None, description="Target domain, defaults to active domain")
-    metadata: Optional[Dict[str, Any]] = Field(default=None, description="Optional document metadata")
+    domain: Optional[str] = Field(
+        default=None, max_length=MAX_ID_CHARS, description="Target domain, defaults to active domain"
+    )
+    metadata: Optional[Dict[str, Any]] = Field(
+        default=None, max_length=MAX_JSON_KEYS, description="Optional document metadata"
+    )
+
+    @field_validator("metadata")
+    @classmethod
+    def _metadata_size(cls, value):
+        return _cap_json_size(value, "metadata")
 
 
 class RCARequest(BaseModel):
@@ -289,7 +338,12 @@ class RemediateDefectRequest(BaseModel):
     defect_id: str = Field(default="DEF-001", max_length=MAX_ID_CHARS)
     run_regression: bool = True
     policy_name: str = Field(default="PRODUCTION_STRICT", max_length=MAX_ID_CHARS)
-    context: Optional[Dict[str, Any]] = None
+    context: Optional[Dict[str, Any]] = Field(default=None, max_length=MAX_JSON_KEYS)
+
+    @field_validator("context")
+    @classmethod
+    def _context_size(cls, value):
+        return _cap_json_size(value, "context")
 
 
 # Plain def: remediation runs regression pytest subprocesses for seconds, which
@@ -337,12 +391,17 @@ def remediate_defect_endpoint(payload: RemediateDefectRequest):
 
 
 class SecurityAuditRequest(BaseModel):
-    endpoint: str = "/api"
-    method: str = "POST"
+    endpoint: str = Field(default="/api", max_length=MAX_ID_CHARS)
+    method: str = Field(default="POST", max_length=16)
     payload: Any = None
-    role: str = "passenger"
-    user_email: str | None = None
-    target_email: str | None = None
+    role: str = Field(default="passenger", max_length=MAX_ID_CHARS)
+    user_email: str | None = Field(default=None, max_length=320)
+    target_email: str | None = Field(default=None, max_length=320)
+
+    @field_validator("payload")
+    @classmethod
+    def _payload_size(cls, value):
+        return _cap_json_size(value, "payload")
 
 
 @router.post("/security/audit")
@@ -374,8 +433,13 @@ async def audit_endpoint_security(payload: SecurityAuditRequest):
 
 
 class SecurityScanSuiteRequest(BaseModel):
-    mode: str = "gate"
-    suite: Optional[List[Dict[str, Any]]] = None
+    mode: str = Field(default="gate", max_length=16)
+    suite: Optional[List[Dict[str, Any]]] = Field(default=None, max_length=MAX_SUITE_PROBES)
+
+    @field_validator("suite")
+    @classmethod
+    def _suite_size(cls, value):
+        return _cap_json_size(value, "suite")
 
 
 @router.post("/security/scan-suite")

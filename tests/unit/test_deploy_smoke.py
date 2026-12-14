@@ -29,6 +29,18 @@ HEALTH = {"status": "healthy", "service": "qa-intelligence-hub-api",
 SECURITY_HEADERS = {"x-request-id": "req_1", "x-content-type-options": "nosniff", "x-frame-options": "DENY"}
 
 
+OPENAPI_PATHS = ("/health", "/airports", "/search/flights", "/fintech/defects",
+                 "/healthcare/practitioners", "/telecom/plans", "/ecommerce/products",
+                 "/qa/evidence/latest")
+DOMAIN_CHECKS = {  # one read-only GET per business domain (airline is db-backed-airports)
+    "db-backed-airports": "/airports",
+    "fintech-defect-catalog": "/fintech/defects",
+    "healthcare-practitioners": "/healthcare/practitioners",
+    "telecom-plans": "/telecom/plans",
+    "ecommerce-products": "/ecommerce/products",
+}
+
+
 def _json(payload, status=200, headers=None):
     return HttpResult(status, {"content-type": "application/json", **(headers or {})},
                       json.dumps(payload).encode(), 12.0)
@@ -43,7 +55,14 @@ def _healthy_site():
         f"{BASE}/assets/index-def.css": HttpResult(200, {"content-type": "text/css"}, b"x", 5.0),
         f"{BASE}/airports": _json([{"code": "AMS", "name": "Schiphol", "city": "Amsterdam",
                                     "country": "Netherlands"}]),
-        f"{BASE}/openapi.json": _json({"paths": {"/health": {}, "/airports": {}, "/search/flights": {}}}),
+        f"{BASE}/fintech/defects": _json([{"id": "FIN-001", "code": "OVERDRAFT_RACE", "name": "Race"}]),
+        f"{BASE}/healthcare/practitioners": _json([{"id": "Practitioner/DR-1", "name": "Dr. A",
+                                                   "specialty": "Cardiology"}]),
+        f"{BASE}/telecom/plans": _json([{"plan_id": "PLAN-1", "name": "5G", "monthly_fee": 10.0}]),
+        f"{BASE}/ecommerce/products": _json([{"sku": "SKU-ECOM-1001", "name": "Mouse", "price": 9.5}]),
+        f"{BASE}/qa/evidence/latest?limit=1": _json({"run_id": "RUN-CI-1", "total_tests": 661,
+                                                      "filtered_count": 1, "records": [{}]}),
+        f"{BASE}/openapi.json": _json({"paths": {p: {} for p in OPENAPI_PATHS}}),
     }
 
 
@@ -225,7 +244,7 @@ def test_openapi_missing_path_fails():
     responses = _healthy_site()
     responses[f"{BASE}/openapi.json"] = _json({"paths": {"/health": {}}})
     assert _failures(_run(FakeSite(responses)))["openapi-contract"] == [
-        "OpenAPI paths missing ['/airports', '/search/flights']"]
+        f"OpenAPI paths missing {list(OPENAPI_PATHS[1:])}"]
 
 
 def test_html_served_instead_of_json_fails():
@@ -278,7 +297,8 @@ def test_report_records_revision_and_verdict(monkeypatch):
     report = build_report(BASE, "production", _run(FakeSite(responses)))
     assert report["verdict"] == "FAIL"
     assert report["revision"] == "abc123" and report["environment"] == "Production"
-    assert report["summary"] == {"total": 5, "passed": 4, "failed": 1}
+    total = len(_production_checks())
+    assert report["summary"] == {"total": total, "passed": total - 1, "failed": 1}
     markdown = render_markdown(report)
     assert "Post-deploy smoke: FAIL" in markdown and "`abc123`" in markdown
 
@@ -327,7 +347,11 @@ def test_matching_revision_passes_and_reuses_health_response(tmp_path, no_revisi
     assert code == 0 and report["verdict"] == "PASS"
     assert report["served_revision"] == SHA and report["revision_drift"] is False
     assert f"Served revision: `{SHA}`" in markdown
-    assert site.calls.count(f"{BASE}/health") == 1  # no second request
+    # Read once before the checks (gate), once by the api-health check, which
+    # also provides the final revision: no extra request after the checks.
+    assert site.calls.count(f"{BASE}/health") == 2
+    assert site.calls[0] == f"{BASE}/health"
+    assert report["revision_observations"] == [SHA, SHA]
 
 
 @pytest.mark.parametrize("served, expected", [(SHA, SHA[:7]), (SHA[:12], SHA)])
@@ -342,8 +366,9 @@ def test_revision_mismatch_fails(tmp_path, no_revision_env):
     assert code == 1 and report["verdict"] == "FAIL"
     failed = [c for c in report["checks"] if not c["passed"]]
     assert [c["name"] for c in failed] == ["deployed-revision"]
-    assert failed[0]["failures"] == [f"production serves abcdef1234567, expected {SHA} (after 9 reads of /health)"]
-    assert failed[0]["attempts"] == 9 and report["revision_observations"] == ["abcdef1234567"] * 9
+    # 1 read + 8 polls before the checks, then the api-health check's own read.
+    assert failed[0]["failures"] == [f"production serves abcdef1234567, expected {SHA} (after 10 reads of /health)"]
+    assert failed[0]["attempts"] == 10 and report["revision_observations"] == ["abcdef1234567"] * 10
     assert "production serves abcdef1234567" in markdown
 
 
@@ -352,7 +377,7 @@ def test_missing_or_invalid_served_revision_fails_when_expected(tmp_path, no_rev
     no_revision_env.setenv("SMOKE_EXPECTED_REVISION", SHA)
     code, report, _ = _cli(tmp_path, no_revision_env, _site_serving(served))
     assert code == 1 and report["served_revision"] == "unknown"
-    assert report["checks"][-1]["failures"] == [f"production serves unknown, expected {SHA} (after 9 reads of /health)"]
+    assert report["checks"][-1]["failures"] == [f"production serves unknown, expected {SHA} (after 10 reads of /health)"]
 
 
 @pytest.mark.parametrize("expected", ["", "unknown"])
@@ -534,9 +559,9 @@ def test_revision_served_late_passes_after_polling(tmp_path, no_revision_env):
     code, report, markdown = _cli(tmp_path, no_revision_env, site, "--expected-revision", SHA)
     assert code == 0 and report["verdict"] == "PASS"
     assert report["served_revision"] == SHA
-    assert report["revision_observations"] == ["unknown", "unknown", SHA]
+    assert report["revision_observations"] == ["unknown", "unknown", SHA, SHA]
     assert "reads: unknown, unknown" in markdown
-    assert site.calls.count(f"{BASE}/health") == 3
+    assert site.calls.count(f"{BASE}/health") == 4
 
 
 def test_revision_polls_are_bounded_and_spaced(tmp_path, no_revision_env, monkeypatch):
@@ -545,8 +570,8 @@ def test_revision_polls_are_bounded_and_spaced(tmp_path, no_revision_env, monkey
     site = _site_serving("abcdef1234567")
     code, report, _ = _cli(tmp_path, no_revision_env, site, "--expected-revision", SHA,
                            "--revision-polls", "3", "--revision-poll-interval", "7")
-    assert code == 1 and len(report["revision_observations"]) == 4
-    assert site.calls.count(f"{BASE}/health") == 4
+    assert code == 1 and len(report["revision_observations"]) == 5
+    assert site.calls.count(f"{BASE}/health") == 5
     assert sleeps == [7.0, 7.0, 7.0]
 
 
@@ -555,3 +580,136 @@ def test_no_polling_without_expectation(tmp_path, no_revision_env):
     code, report, _ = _cli(tmp_path, no_revision_env, site)
     assert code == 0 and report["revision_observations"] == ["abcdef1"]
     assert site.calls.count(f"{BASE}/health") == 1
+
+
+# --- revision gate runs BEFORE the checks (P1-8) ------------------------------------------
+
+OLD_SHA = "fedcba9876543210fedcba9876543210fedcba98"
+
+
+def test_checks_wait_for_expected_revision_before_running(tmp_path, no_revision_env):
+    # The alias still serves the previous build for two reads after promotion.
+    site = _site_serving_sequence(OLD_SHA, OLD_SHA, SHA)
+    code, report, _ = _cli(tmp_path, no_revision_env, site, "--expected-revision", SHA)
+    assert code == 0 and report["verdict"] == "PASS"
+    health_reads = [i for i, url in enumerate(site.calls) if url == f"{BASE}/health"]
+    first_other = next(i for i, url in enumerate(site.calls) if url != f"{BASE}/health")
+    # Every non-/health check ran only after /health served the expected SHA (3rd read).
+    assert first_other > health_reads[2]
+    assert report["revision_observations"] == [OLD_SHA, OLD_SHA, SHA, SHA]
+
+
+def test_old_build_answering_during_checks_fails(tmp_path, no_revision_env):
+    # The gate read sees the new build, but the checks are served by the old one.
+    site = _site_serving_sequence(SHA, OLD_SHA)
+    code, report, markdown = _cli(tmp_path, no_revision_env, site, "--expected-revision", SHA)
+    assert code == 1 and report["verdict"] == "FAIL"
+    assert report["served_revision"] == OLD_SHA
+    assert report["checks"][-1]["name"] == "deployed-revision"
+    assert report["checks"][-1]["failures"] == [
+        f"production serves {OLD_SHA}, expected {SHA} (after 2 reads of /health)"]
+
+
+def test_without_expectation_checks_run_first_and_health_is_read_once(tmp_path, no_revision_env):
+    site = _site_serving(SHA)
+    code, report, _ = _cli(tmp_path, no_revision_env, site)
+    assert code == 0 and site.calls[0] == f"{BASE}/health" and site.calls.count(f"{BASE}/health") == 1
+
+
+# --- one read-only GET per domain + evidence ------------------------------------------------
+
+def test_production_profile_has_one_check_per_domain_and_an_evidence_check():
+    by_name = {c["name"]: c for c in _production_checks()}
+    for name, path in DOMAIN_CHECKS.items():
+        assert by_name[name]["path"] == path
+        assert by_name[name]["json_list_min_items"] >= 1 and by_name[name]["json_item_keys"]
+    assert by_name["evidence-latest"]["path"].startswith("/qa/evidence/latest")
+    assert by_name["evidence-latest"]["json_min_values"] == {"total_tests": 1, "filtered_count": 1}
+
+
+def test_smoke_api_paths_are_public_reads_in_production():
+    """No smoke path may hit a GET the production guard hides (it would 404 by design)."""
+    from app.core.production_safety import _SENSITIVE_GET_PATTERNS
+
+    for check in _production_checks():
+        path = check["path"].split("?", 1)[0]
+        assert not any(p.fullmatch(path) for p in _SENSITIVE_GET_PATTERNS), path
+
+
+def test_smoke_api_paths_are_rewritten_to_the_api_function():
+    """Each API path must reach api/index.py, not fall through to the SPA index.html."""
+    import re as _re
+
+    vercel = json.loads((Path(deploy_smoke.__file__).resolve().parent.parent / "vercel.json").read_text())
+    api_sources = [r["source"] for r in vercel["rewrites"] if r.get("destination") == "/api/index.py"]
+    for name, path in {**DOMAIN_CHECKS, "evidence-latest": "/qa/evidence/latest"}.items():
+        assert any(_re.fullmatch(src, path) for src in api_sources), (name, path)
+
+
+@pytest.mark.parametrize("name", list(DOMAIN_CHECKS))
+def test_empty_domain_catalog_fails(name):
+    responses = _healthy_site()
+    responses[f"{BASE}{DOMAIN_CHECKS[name]}"] = _json([])
+    assert "expected a JSON list with >= 1 items, got 0" in _failures(_run(FakeSite(responses)))[name][0]
+
+
+@pytest.mark.parametrize("name", list(DOMAIN_CHECKS))
+def test_domain_item_missing_keys_fails(name):
+    responses = _healthy_site()
+    responses[f"{BASE}{DOMAIN_CHECKS[name]}"] = _json([{"unexpected": 1}])
+    assert "missing keys" in _failures(_run(FakeSite(responses)))[name][0]
+
+
+@pytest.mark.parametrize("name", list(DOMAIN_CHECKS))
+def test_domain_route_hidden_in_production_fails(name):
+    responses = _healthy_site()
+    responses[f"{BASE}{DOMAIN_CHECKS[name]}"] = _json({"detail": "Not found"}, status=404)
+    assert _failures(_run(FakeSite(responses)))[name] == ["status 404, expected 200"]
+
+
+@pytest.mark.parametrize("payload, failure", [
+    ({"run_id": "NONE", "total_tests": 0, "filtered_count": 0, "records": []},
+     "json 'total_tests' expected a number >= 1, got 0"),
+    ({"run_id": "RUN-1", "total_tests": 10, "filtered_count": 0, "records": []},
+     "json 'filtered_count' expected a number >= 1, got 0"),
+    ({"run_id": "RUN-1", "total_tests": True, "filtered_count": 1},
+     "json 'total_tests' expected a number >= 1, got True"),
+    ({"run_id": "RUN-1", "total_tests": "661", "filtered_count": 1},
+     "json 'total_tests' expected a number >= 1, got '661'"),
+    ([1, 2], "json 'total_tests' expected a number >= 1, got None"),
+])
+def test_evidence_without_data_fails(payload, failure):
+    responses = _healthy_site()
+    responses[f"{BASE}/qa/evidence/latest?limit=1"] = _json(payload)
+    assert failure in _failures(_run(FakeSite(responses)))["evidence-latest"]
+
+
+# --- workflow wiring (text checks: CI's backend job has no PyYAML) ----------------------------
+
+WORKFLOW = Path(deploy_smoke.__file__).resolve().parent.parent / ".github" / "workflows" / "post-deploy-smoke.yml"
+
+
+def test_workflow_accepts_expected_revision_from_dispatches():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "  repository_dispatch:\n    types: [post-deploy-smoke]\n" in text
+    assert "      expected_revision:\n" in text  # workflow_dispatch input
+    # Existing triggers keep working.
+    for trigger in ("  deployment_status:\n", "  schedule:\n", "  pull_request:\n", "  workflow_dispatch:\n"):
+        assert trigger in text
+    # The dispatch payload must be a full SHA; the manual input 7-40 hex.
+    assert "grep -Eqx '[0-9a-f]{40}'" in text and "grep -Eqx '[0-9a-f]{7,40}'" in text
+    assert "SMOKE_EXPECTED_REVISION: ${{ steps.target.outputs.expected_revision }}" in text
+
+
+def test_dispatch_payload_reaches_the_shell_only_through_env():
+    for line in WORKFLOW.read_text(encoding="utf-8").splitlines():
+        if "client_payload" in line and "${{" in line:
+            assert line.strip().startswith(("DISPATCH_EXPECTED_REVISION:", "group:")), line
+        if "inputs.expected_revision" in line:
+            assert line.strip().startswith(("INPUT_EXPECTED_REVISION:", "group:")), line
+
+
+def test_workflow_permissions_stay_read_only():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "permissions:\n  contents: read\n" in text
+    assert text.count("issues: write") == 1  # alert job only
