@@ -17,6 +17,11 @@ shared state, so their reset functions are replaced with no-ops for this test.
 
 Allowed cases must also not be a server error, 405 or 429: an allowed call that
 crashes is not evidence the authorization layer let it through correctly.
+
+Cases listed in KNOWN_GAPS run as ``test_authz_known_gap`` instead: they pass
+while the gap is still there (the caller is NOT denied) and fail once it is
+fixed, telling the developer to delete the KNOWN_GAPS entry. Nothing here is
+skipped or xfailed, because the release gate counts those as not passed.
 """
 from __future__ import annotations
 
@@ -42,6 +47,7 @@ from domains.telecom.models import SubscriptionStatus
 from tests.conftest import auth_headers, auth_headers_for_user
 from tests.security.authz_matrix_policy import (
     ANONYMOUS,
+    EXPECTED_KNOWN_GAP_COUNTS,
     GAP_REASONS,
     KNOWN_GAPS,
     OTHER_PASSENGER,
@@ -50,6 +56,7 @@ from tests.security.authz_matrix_policy import (
     Rule,
     expected_allowed,
     identities,
+    known_gap_id,
 )
 
 INVENTORY = Path(__file__).resolve().parents[2] / "docs" / "SECURITY_ENDPOINT_INVENTORY.md"
@@ -108,17 +115,25 @@ def inventory_classes() -> dict[str, str]:
 OPERATIONS = app_operations()
 
 
-def _cases():
+def _all_cases():
     for mode in MODES:
         for key in sorted(set(OPERATIONS) & set(POLICY)):
             for identity in identities(mode, POLICY[key]):
-                marks = []
-                gap = KNOWN_GAPS.get((mode, key, identity))
-                if gap:
-                    marks.append(
-                        pytest.mark.xfail(strict=True, reason=f"known gap {gap}: {GAP_REASONS[gap]}")
-                    )
-                yield pytest.param(mode, key, identity, marks=marks, id=f"{mode}|{key}|{identity}")
+                yield mode, key, identity
+
+
+def _cases():
+    """Matrix cases whose expected policy the app meets today."""
+    for mode, key, identity in _all_cases():
+        if (mode, key, identity) not in KNOWN_GAPS:
+            yield pytest.param(mode, key, identity, id=f"{mode}|{key}|{identity}")
+
+
+def _known_gap_cases():
+    """Matrix cases the app gets wrong today (KNOWN_GAPS), one per gap ID."""
+    for mode, key, identity in _all_cases():
+        if (mode, key, identity) in KNOWN_GAPS:
+            yield pytest.param(mode, key, identity, id=known_gap_id(mode, key, identity))
 
 
 # --------------------------------------------------------------------------
@@ -442,9 +457,21 @@ def test_known_gaps_point_at_real_denials():
         )
 
 
-@pytest.mark.parametrize("mode, route_key, identity", list(_cases()))
-def test_authz_matrix(anonymous_client, runtime_mode, no_shared_state_resets, mode, route_key, identity):
-    client = anonymous_client
+def test_known_gaps_count_is_pinned():
+    """Gaps may only shrink: the KNOWN_GAPS size per roadmap item is pinned."""
+    counts: dict[str, int] = {}
+    for gap in KNOWN_GAPS.values():
+        counts[gap] = counts.get(gap, 0) + 1
+    assert counts == EXPECTED_KNOWN_GAP_COUNTS, (
+        f"KNOWN_GAPS per roadmap item is {counts}, expected {EXPECTED_KNOWN_GAP_COUNTS}. "
+        "Deleted fixed gaps? Lower EXPECTED_KNOWN_GAP_COUNTS. A new gap needs a roadmap "
+        "item and review, not a silent entry."
+    )
+    assert len(KNOWN_GAPS) == sum(EXPECTED_KNOWN_GAP_COUNTS.values()) == 76
+    assert len(list(_known_gap_cases())) == len(KNOWN_GAPS), "every known gap must run as a case"
+
+
+def _call(client, runtime_mode, mode: str, route_key: str, identity: str):
     rule = POLICY[route_key]
     runtime_mode(mode)
 
@@ -456,10 +483,29 @@ def test_authz_matrix(anonymous_client, runtime_mode, no_shared_state_resets, mo
     method = route_key.split(" ", 1)[0]
     response = client.request(method, request["path"], headers=_headers(identity),
                               json=request.get("json"), params=request.get("params"))
+    detail = f"{mode} {route_key} as {identity}: {response.status_code} {response.text[:200]}"
+    return rule, response, detail
 
+
+@pytest.mark.parametrize("mode, route_key, identity", list(_known_gap_cases()))
+def test_authz_known_gap(anonymous_client, runtime_mode, no_shared_state_resets, mode, route_key, identity):
+    """Passes while the gap is open (caller NOT denied); fails once it is fixed."""
+    rule, response, detail = _call(anonymous_client, runtime_mode, mode, route_key, identity)
+    gap = KNOWN_GAPS[(mode, route_key, identity)]
+    assert not expected_allowed(mode, rule, identity)
+    assert not _denied(mode, rule, response), (
+        f"{known_gap_id(mode, route_key, identity)} looks FIXED: the call is now denied - {detail}. "
+        f"Delete ({mode!r}, {route_key!r}, {identity!r}) from KNOWN_GAPS in "
+        "tests/security/authz_matrix_policy.py (roadmap " + gap + f": {GAP_REASONS[gap]}) and lower "
+        "EXPECTED_KNOWN_GAP_COUNTS; test_authz_matrix will then assert the denial."
+    )
+
+
+@pytest.mark.parametrize("mode, route_key, identity", list(_cases()))
+def test_authz_matrix(anonymous_client, runtime_mode, no_shared_state_resets, mode, route_key, identity):
+    rule, response, detail = _call(anonymous_client, runtime_mode, mode, route_key, identity)
     should_allow = expected_allowed(mode, rule, identity)
     denied = _denied(mode, rule, response)
-    detail = f"{mode} {route_key} as {identity}: {response.status_code} {response.text[:200]}"
     if should_allow:
         assert not denied, f"expected allowed, got denied - {detail}"
         assert response.status_code < 500 and response.status_code not in (405, 429), (

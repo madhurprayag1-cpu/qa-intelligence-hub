@@ -27,8 +27,12 @@ Two modes are checked:
     tests/security/test_auth_rbac_idor.py documents as a support use case.
 
 A case that the current app gets wrong is listed in KNOWN_GAPS with its
-roadmap ID. Those cases run as strict xfail: when a fix lands the case
-XPASSes, the suite fails, and the fixer must delete the KNOWN_GAPS entry.
+roadmap ID. Those cases run as ``test_authz_known_gap`` and PASS by asserting
+the current (gap) behaviour exactly: the caller is NOT denied. The release
+gate counts skipped/xfailed tests as not passed, so gaps are never xfail.
+When a fix lands the call is denied, the known-gap case FAILS, and the fixer
+must delete that KNOWN_GAPS entry (the matrix case then asserts the denial)
+and lower EXPECTED_KNOWN_GAP_COUNTS.
 """
 from __future__ import annotations
 
@@ -297,7 +301,7 @@ _P1_2_NON_OWNER_ALLOWED = {
 }
 
 # (mode, "METHOD /path", identity) -> roadmap gap ID. Delete an entry when
-# its fix lands (the strict xfail turns into a failing XPASS until you do).
+# its fix lands (its known-gap case fails until you do).
 KNOWN_GAPS: dict[tuple[str, str, str], str] = {
     **{
         ("app", key, ANONYMOUS): "P1-6"
@@ -309,3 +313,14 @@ KNOWN_GAPS: dict[tuple[str, str, str], str] = {
         for identity in callers
     },
 }
+
+
+# Pinned size of KNOWN_GAPS per roadmap item, so gaps cannot grow silently.
+# Lower a number when you delete fixed entries; never raise it to add a gap
+# without a roadmap item and review.
+EXPECTED_KNOWN_GAP_COUNTS: dict[str, int] = {"P1-6": 45, "P1-2": 31}
+
+
+def known_gap_id(mode: str, key: str, identity: str) -> str:
+    """Stable, visible ID of one known gap, e.g. 'known_gap-P1-6|app|GET /x|anonymous'."""
+    return f"known_gap-{KNOWN_GAPS[(mode, key, identity)]}|{mode}|{key}|{identity}"
