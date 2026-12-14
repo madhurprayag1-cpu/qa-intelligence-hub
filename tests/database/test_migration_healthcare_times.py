@@ -149,10 +149,11 @@ def _run_backfill_and_round_trip(url: str, monkeypatch, caplog) -> None:
     caplog.set_level(logging.WARNING, logger="alembic.runtime.migration")
     command.upgrade(config, REVISION)
     _check_backfill(url)
-    # 3 appointments (words, impossible, reversed) and 2 observations (now, partial).
-    assert any(
-        "3 appointment(s) (1 with end before start) and 2 observation(s)" in m for m in _warnings(caplog)
-    ), _warnings(caplog)
+    # 3 appointments (words, impossible, reversed) and 2 observations (now, partial)
+    # are left NULL (checked above). The warning names no counts: they come from
+    # clinical tables and CodeQL treats them as private data in a log.
+    warnings = _warnings(caplog)
+    assert any("not ISO 8601" in m and "left NULL" in m for m in warnings), warnings
 
     command.downgrade(config, PREVIOUS)
     engine = create_engine(url)
@@ -229,6 +230,6 @@ if _scratch_database_allowed():
 
         assert EXCLUDE_NAME not in _constraints(scratch_postgres)
         assert any(
-            "1 existing appointment(s) overlap" in m and EXCLUDE_NAME in m for m in _warnings(caplog)
+            "overlap another booking" in m and "NOT added" in m for m in _warnings(caplog)
         ), _warnings(caplog)
         command.downgrade(config, PREVIOUS)  # DROP CONSTRAINT IF EXISTS: no failure

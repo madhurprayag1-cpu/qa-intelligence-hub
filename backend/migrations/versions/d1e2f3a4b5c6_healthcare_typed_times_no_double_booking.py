@@ -170,12 +170,12 @@ def _null_reversed_ranges_and_report(bind) -> None:
         sa.text(f"SELECT count(*) FROM {OBSERVATIONS} WHERE effective_at IS NULL")
     ).scalar()
     if bad_appointments or bad_observations:
+        # Counts stay out of the log: they come from clinical tables, and
+        # CodeQL treats them as private data. The query below gives them.
         logger.warning(
-            "healthcare typed times: %d appointment(s) (%d with end before start) and %d observation(s) "
-            "have a time that is not ISO 8601; their typed columns are left NULL",
-            bad_appointments,
-            reversed_rows,
-            bad_observations,
+            "healthcare typed times: some appointments or observations have a time that is not "
+            "ISO 8601 (or an end before its start); their typed columns are left NULL. Count them with: "
+            "SELECT count(*) FROM healthcare_appointments WHERE start_at IS NULL OR end_at IS NULL"
         )
 
 
@@ -225,11 +225,9 @@ def upgrade() -> None:
     overlaps = _overlapping_appointments(bind)
     if overlaps:
         logger.warning(
-            "healthcare typed times: %d existing appointment(s) overlap another booking of the same "
-            "practitioner; constraint %s was NOT added. Resolve the overlaps, then run: %s",
-            overlaps,
-            EXCLUDE_NAME,
-            _EXCLUDE_SQL,
+            "healthcare typed times: existing appointments overlap another booking of the same "
+            "practitioner, so the no-double-booking constraint was NOT added. Resolve the overlaps, "
+            "then add it with the SQL in _EXCLUDE_SQL of migration d1e2f3a4b5c6."
         )
         return
     bind.execute(sa.text("CREATE EXTENSION IF NOT EXISTS btree_gist"))
