@@ -83,7 +83,7 @@ async def _database_value_error(request: Request, exc: DataError) -> JSONRespons
         extra={
             "request_id": getattr(request.state, "request_id", None),
             "path": request.url.path,
-            "error": type(getattr(exc, "orig", exc)).__name__,
+            "error": type(exc.orig).__name__,
         },
     )
     return JSONResponse(
@@ -100,11 +100,12 @@ _CONFLICT_SQLITE_MESSAGES = ("UNIQUE constraint failed", "FOREIGN KEY constraint
 
 
 def _is_conflict(exc: IntegrityError) -> bool:
-    orig = getattr(exc, "orig", None)
+    # DBAPIError always sets ``orig`` (the driver's exception, or None).
+    orig = exc.orig
     sqlstate = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)
     if sqlstate:
         return sqlstate in _CONFLICT_SQLSTATES
-    message = str(orig) if orig is not None else ""
+    message = str(orig)  # "None" when there is no driver error: no marker matches
     return any(marker in message for marker in _CONFLICT_SQLITE_MESSAGES)
 
 
@@ -121,7 +122,7 @@ async def _integrity_conflict(request: Request, exc: IntegrityError) -> JSONResp
         extra={
             "request_id": request_id,
             "path": request.url.path,
-            "error": type(getattr(exc, "orig", exc)).__name__,
+            "error": type(exc.orig).__name__,
         },
     )
     return JSONResponse(
