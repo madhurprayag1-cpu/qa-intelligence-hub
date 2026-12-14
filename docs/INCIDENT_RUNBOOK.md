@@ -29,7 +29,7 @@ but the decisions stay separate.
 | Declare an incident and its severity | Repository owner (incident lead) | This runbook |
 | Vercel Instant Rollback or promote | Repository owner | AGENTS.md section 41; ROADMAP.md "Human authorization" (rollback where automation is unsafe, production actions) |
 | `alembic downgrade` or any database restore on production | Repository owner, explicitly, after reading section 6 | DEPLOYMENT.md migration policy (destructive migrations need human approval) |
-| Fix-forward PR merge | Repository owner (risky changes need a recorded human approval, DEFINITION_OF_DONE.md) | AGENTS.md section 41 |
+| Fix-forward PR merge | Repository owner (risky changes need a recorded human approval, docs/GOVERNANCE.md "Definition of done") | AGENTS.md section 41 |
 | Diagnosis, evidence gathering, drafting fixes and comms | Anyone, including AI agent sessions | - |
 
 AI agent sessions may read logs, run read-only checks and open PRs. They must

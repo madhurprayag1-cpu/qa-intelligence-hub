@@ -1,5 +1,7 @@
 # Autonomous Execution Status & State Preservation Report (Historical Candidate Snapshot)
 
+> **Archived:** historical snapshot kept for audit history only; its counts, SHAs and statuses are stale and are not the current state. See [docs/GOVERNANCE.md](../GOVERNANCE.md) and the README for where current status lives.
+
 **Checkpoint Date:** October 7, 2026 (Historical Candidate Snapshot)  
 **Historical Branch:** `feature/master-autonomous-orchestration`  
 **Historical Commit SHA:** `439cd704f27acd076eeacab43de85cb7635fc1c5`  
@@ -39,14 +41,14 @@ The autonomous engineering cycle for the **QA Intelligence Hub** has fully verif
 
 | Artifact | Location | Status |
 | :--- | :--- | :--- |
-| **Master Capability Inventory** | [`tests/catalog/master_catalog.json`](../tests/catalog/master_catalog.json) | **Verified** (475 entries, 0 duplicates) |
-| **Domain Catalogs** | [`tests/catalog/*.json`](../tests/catalog/) | **Verified** (Airline, Health, FinTech, Ecom, Telco, Core) |
-| **Structured Run Telemetry** | [`.qa/evidence/latest_evidence.json`](../.qa/evidence/latest_evidence.json) | **Verified** (Run `RUN-AUTO-20261007-055241`, 415 records) |
-| **Pytest Execution JUnit** | [`test-results/autonomous-pytest.xml`](../test-results/autonomous-pytest.xml) | **Verified** (415 passed in 10.28s) |
-| **Playwright Report** | [`test-results/playwright-report.json`](../test-results/playwright-report.json) | **Verified** (60 tests listed across 7 files) |
+| **Master Capability Inventory** | [`tests/catalog/master_catalog.json`](../../tests/catalog/master_catalog.json) | **Verified** (475 entries, 0 duplicates) |
+| **Domain Catalogs** | [`tests/catalog/*.json`](../../tests/catalog/) | **Verified** (Airline, Health, FinTech, Ecom, Telco, Core) |
+| **Structured Run Telemetry** | [`.qa/evidence/latest_evidence.json`](../../.qa/evidence/latest_evidence.json) | **Verified** (Run `RUN-AUTO-20261007-055241`, 415 records) |
+| **Pytest Execution JUnit** | `test-results/autonomous-pytest.xml` (CI build output, not committed) | **Verified** (415 passed in 10.28s) |
+| **Playwright Report** | `test-results/playwright-report.json` (CI build output, not committed) | **Verified** (60 tests listed across 7 files) |
 | **Security Audit Evidence** | Memory / CLI Execution | **Verified** (`qa-engine/security_scanner.py`, 0 vulnerabilities) |
 | **Portfolio Demo Telemetry** | CLI Output | **Verified** (7/7 modules passed in 37.32ms) |
-| **Frontend Production Build** | [`frontend/dist/`](../frontend/dist/) | **Verified** (`tsc -b && vite build` built in 503ms) |
+| **Frontend Production Build** | `frontend/dist/` (build output, not committed) | **Verified** (`tsc -b && vite build` built in 503ms) |
 | **Frontend ESLint Check** | CLI Output | **Verified** (`npm run lint` 0 errors, 0 warnings) |
 
 ---
