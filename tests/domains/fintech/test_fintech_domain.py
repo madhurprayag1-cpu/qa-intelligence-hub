@@ -18,7 +18,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.routers.fintech import reset_fintech_store
 from domain_registry import DomainCapability, domain_registry
 from domains.fintech.defects import FINTECH_DEFECT_REGISTRY, FinTechDefectType
 from domains.fintech.domain_pack import fintech_domain_pack
@@ -41,14 +40,6 @@ from domains.fintech.models import (
     LedgerTransaction,
 )
 from regression_selector import select_regression_tests
-
-
-@pytest.fixture(autouse=True)
-def clean_fintech_store():
-    """Ensures clean in-memory state for every test."""
-    reset_fintech_store()
-    yield
-    reset_fintech_store()
 
 
 @pytest.fixture
