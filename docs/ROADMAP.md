@@ -327,7 +327,7 @@ implemented by this sign-off.
 
 ### Built milestones
 
-Phases 1, 1B, 2 (RAG), 3–11 are recorded as built in the milestone sections
+Phases 1, 1B, and 2–11 are recorded as built in the milestone sections
 above. Their completion statements and metrics describe the evidence captured
 for those milestones, not current validation. Phase 5's deployment evidence is
 historical and is not a current deployment attestation.

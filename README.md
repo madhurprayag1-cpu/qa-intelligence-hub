@@ -18,7 +18,7 @@
 
 A portfolio Quality Engineering platform with a production deployment on Vercel. It shows test architecture across UI, REST API, Database Invariants, AI/RAG Evaluation, Agentic QA, DAST Security, Performance Benchmarking, Defect Engineering, Multi-Signal Release Quality Gates, and CI/CD.
 
-It is a portfolio project built to show Senior SDET and quality-platform architecture work, not a commercial product. A hardening review on December 14, 2026 found open items in data correctness, security testing, observability, and docs; see [docs/ROADMAP.md](docs/ROADMAP.md).
+It is a portfolio project built to show Senior SDET and quality-platform architecture work, not a commercial product. A hardening review on December 14, 2026 found open items in data correctness, security testing, observability, and docs. They are being fixed in pull requests on this repository.
 
 > **Verified production release CI (2026-12-05)**: [GitHub Actions run #47537805885](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/47537805885) passed on `9a5d55e2b0f2713afe8f75a5f06472e6da3b1cab`: **568/568 Pytest + 82/82 Playwright = 650/650 tests**, with zero failures or skips. All five required CI jobs succeeded.
 >
