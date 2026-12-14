@@ -502,7 +502,7 @@ def test_multidomain_tenant_isolation_columns_and_indexes():
 # ---------------------------------------------------------------------------
 
 def test_healthcare_patient_and_observation_cascade_invariant(db_session):
-    """Verifies patient persistence, observation FK linkage, and cascade cleanup."""
+    """Verifies patient persistence, observation FK linkage, and RESTRICT on patient delete."""
     patient = HealthcarePatientModel(
         id="MRN-TEST-001",
         owner_user_id=801,
@@ -619,7 +619,7 @@ def test_fintech_account_unique_iban_and_transaction_fk(db_session):
 # ---------------------------------------------------------------------------
 
 def test_ecommerce_product_and_order_return_invariants(db_session):
-    """Verifies product catalog persistence and order-to-return cascade invariants."""
+    """Verifies product catalog persistence and order-to-return FK RESTRICT invariants."""
     from decimal import Decimal
 
     product = EcomProductModel(
