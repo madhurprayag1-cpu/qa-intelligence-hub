@@ -1,28 +1,56 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   fetchQATests,
   fetchQATestDetails,
+  isAbortError,
   type QATestItem,
   type QATestEvidence,
   type QATestListResponse,
 } from "../api";
+import { useApiResource } from "../hooks/useApiResource";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import { useLatestRequest } from "../hooks/useLatestRequest";
+import { LoadingSkeleton } from "./DataState";
+import { ErrorBoundary } from "./ErrorBoundary";
 
 interface TestExplorerViewProps {
   initialStatusFilter?: string;
   onSelectRun?: (runId: string) => void;
 }
 
-export function TestExplorerView({ initialStatusFilter = "ALL", onSelectRun }: TestExplorerViewProps) {
+function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: TestExplorerViewProps) {
   const [statusFilter, setStatusFilter] = useState<string>(initialStatusFilter);
   const [domainFilter, setDomainFilter] = useState<string>("");
   const [layerFilter, setLayerFilter] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [currentPage, setCurrentPage] = useState<number>(1);
   const pageSize = 25;
 
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [testData, setTestData] = useState<QATestListResponse | null>(null);
+  // Typing in the search box waits 300 ms before it queries the API.
+  const debouncedSearch = useDebouncedValue(searchQuery.trim());
+  const filterKey = JSON.stringify([statusFilter, domainFilter, layerFilter, debouncedSearch]);
+  // Any filter change sends the user back to page 1 without an extra effect.
+  const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: filterKey, page: 1 });
+  const currentPage = pageState.key === filterKey ? pageState.page : 1;
+  const goToPage = (page: number) => setPageState({ key: filterKey, page });
+
+  // Older responses are aborted and ignored when filters or page change.
+  const testsResource = useApiResource<QATestListResponse>(`${filterKey}|${currentPage}`, (signal) =>
+    fetchQATests(
+      {
+        status: statusFilter,
+        domain: domainFilter || undefined,
+        layer: layerFilter || undefined,
+        search: debouncedSearch || undefined,
+        page: currentPage,
+        limit: pageSize,
+      },
+      { signal }
+    )
+  );
+  const loading = testsResource.loading;
+  const error = testsResource.error ? testsResource.error.message || "Failed to load test execution explorer data" : null;
+  const testData = testsResource.data ?? null;
+  const latestEvidence = useLatestRequest();
 
   // Selected test for modal drill-down
   const [selectedTestId, setSelectedTestId] = useState<string | null>(null);
@@ -30,65 +58,9 @@ export function TestExplorerView({ initialStatusFilter = "ALL", onSelectRun }: T
   const [evidenceData, setEvidenceData] = useState<QATestEvidence | null>(null);
   const [evidenceError, setEvidenceError] = useState<string | null>(null);
 
-  // Load test list explicitly (for pagination and search submit)
-  const loadTests = useCallback(async (page: number = 1) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchQATests({
-        status: statusFilter,
-        domain: domainFilter || undefined,
-        layer: layerFilter || undefined,
-        search: searchQuery.trim() || undefined,
-        page,
-        limit: pageSize,
-      });
-      setTestData(res);
-      setCurrentPage(page);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load test execution explorer data");
-    } finally {
-      setLoading(false);
-    }
-  }, [statusFilter, domainFilter, layerFilter, searchQuery]);
-
-  useEffect(() => {
-    let ignore = false;
-    const fetchAsync = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await fetchQATests({
-          status: statusFilter,
-          domain: domainFilter || undefined,
-          layer: layerFilter || undefined,
-          search: searchQuery.trim() || undefined,
-          page: 1,
-          limit: pageSize,
-        });
-        if (!ignore) {
-          setTestData(res);
-          setCurrentPage(1);
-        }
-      } catch (err: unknown) {
-        if (!ignore) {
-          setError(err instanceof Error ? err.message : "Failed to load test execution explorer data");
-        }
-      } finally {
-        if (!ignore) {
-          setLoading(false);
-        }
-      }
-    };
-    fetchAsync();
-    return () => {
-      ignore = true;
-    };
-  }, [statusFilter, domainFilter, layerFilter, searchQuery]);
-
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    loadTests(1);
+    testsResource.reload();
   };
 
   // Open evidence drill-down
@@ -98,11 +70,12 @@ export function TestExplorerView({ initialStatusFilter = "ALL", onSelectRun }: T
     setEvidenceError(null);
     setEvidenceData(null);
     try {
-      const data = await fetchQATestDetails(testId);
+      const data = await latestEvidence((signal) => fetchQATestDetails(testId, { signal }));
       setEvidenceData(data);
+      setEvidenceLoading(false);
     } catch (err: unknown) {
+      if (isAbortError(err)) return;
       setEvidenceError(err instanceof Error ? err.message : `Failed to load evidence for ${testId}`);
-    } finally {
       setEvidenceLoading(false);
     }
   };
@@ -261,7 +234,6 @@ export function TestExplorerView({ initialStatusFilter = "ALL", onSelectRun }: T
                 className="btn btn-secondary"
                 onClick={() => {
                   setSearchQuery("");
-                  setTimeout(() => loadTests(1), 0);
                 }}
               >
                 Clear
@@ -333,9 +305,8 @@ export function TestExplorerView({ initialStatusFilter = "ALL", onSelectRun }: T
 
       {/* Loading / empty / error states */}
       {loading ? (
-        <div style={{ textAlign: "center", padding: "40px" }} data-testid="test-explorer-loading">
-          <span className="spinner" />
-          <p style={{ marginTop: "12px", color: "var(--text-secondary)" }}>Loading automated test evidence records...</p>
+        <div className="card" style={{ padding: "16px" }}>
+          <LoadingSkeleton rows={6} label="Loading automated test evidence records..." testId="test-explorer-loading" />
         </div>
       ) : error ? (
         <div className="card" style={{ textAlign: "center", padding: "40px" }} data-testid="test-explorer-unavailable">
@@ -345,7 +316,12 @@ export function TestExplorerView({ initialStatusFilter = "ALL", onSelectRun }: T
           <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "16px" }}>
             The evidence API request failed. The UI will not report this as zero tests.
           </p>
-          <button type="button" className="btn btn-secondary" onClick={() => loadTests(currentPage)}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={testsResource.reload}
+            data-testid="test-explorer-retry"
+          >
             Retry
           </button>
         </div>
@@ -496,7 +472,7 @@ export function TestExplorerView({ initialStatusFilter = "ALL", onSelectRun }: T
                 type="button"
                 className="btn btn-secondary"
                 disabled={currentPage <= 1}
-                onClick={() => loadTests(currentPage - 1)}
+                onClick={() => goToPage(currentPage - 1)}
                 data-testid="pagination-prev"
               >
                 ◀ Previous
@@ -508,7 +484,7 @@ export function TestExplorerView({ initialStatusFilter = "ALL", onSelectRun }: T
                 type="button"
                 className="btn btn-secondary"
                 disabled={currentPage >= totalPages}
-                onClick={() => loadTests(currentPage + 1)}
+                onClick={() => goToPage(currentPage + 1)}
                 data-testid="pagination-next"
               >
                 Next ▶
@@ -799,5 +775,14 @@ export function TestExplorerView({ initialStatusFilter = "ALL", onSelectRun }: T
         </div>
       )}
     </div>
+  );
+}
+
+/** Test Explorer inside its own error boundary, so a render crash stays in this tab. */
+export function TestExplorerView(props: TestExplorerViewProps) {
+  return (
+    <ErrorBoundary name="Test Explorer">
+      <TestExplorerViewInner {...props} />
+    </ErrorBoundary>
   );
 }

@@ -2,11 +2,15 @@ import React, { useEffect, useState } from "react";
 import {
   fetchEcommerceOrders,
   fetchEcommerceProducts,
+  isAbortError,
   processEcommerceCheckout,
   processEcommerceRefund,
   updateEcommerceOrderStatus,
   validateEcommerceCart,
 } from "../api";
+import { useLatestRequest } from "../hooks/useLatestRequest";
+import { LoadError, LoadingSkeleton } from "./DataState";
+import { ErrorBoundary } from "./ErrorBoundary";
 import type {
   CartItem,
   CartTotals,
@@ -15,7 +19,7 @@ import type {
   RefundDisbursement,
 } from "../types";
 
-export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
+function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
   // State: Catalog
   const [products, setProducts] = useState<EcommerceProduct[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("");
@@ -61,63 +65,66 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const loadProducts = async () => {
+  // Catalog and order list loads: errors are shown, never turned into empty lists.
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsError, setProductsError] = useState<string | null>(null);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
+  const latestProducts = useLatestRequest();
+  const latestOrders = useLatestRequest();
+
+  const loadProducts = async (category: string = selectedCategory, stockOnly: boolean = inStockOnly) => {
+    setProductsLoading(true);
+    setProductsError(null);
     try {
-      const items = await fetchEcommerceProducts(
-        selectedCategory || undefined,
-        inStockOnly
+      const items = await latestProducts((signal) =>
+        fetchEcommerceProducts(category || undefined, stockOnly, { signal })
       );
       setProducts(items);
       // Preload 1 sample item into cart if empty
-      if (cart.length === 0 && items.length > 0) {
+      if (items.length > 0) {
         const first = items[0];
-        setCart([{ sku: first.sku, name: first.name, quantity: 1, unit_price: first.price }]);
+        setCart((prev) =>
+          prev.length > 0
+            ? prev
+            : [{ sku: first.sku, name: first.name, product_name: first.name, quantity: 1, unit_price: first.price }]
+        );
       }
-    } catch {
-      // Hermetic fallback
+      setProductsLoading(false);
+    } catch (err: unknown) {
+      if (isAbortError(err)) return;
+      setProducts([]);
+      setProductsError(err instanceof Error ? err.message : "Failed to fetch products");
+      setProductsLoading(false);
     }
   };
 
   const loadOrders = async () => {
+    setOrdersLoading(true);
+    setOrdersError(null);
     try {
-      const list = await fetchEcommerceOrders();
+      const list = await latestOrders((signal) => fetchEcommerceOrders({ signal }));
       setOrders(list);
-      if (list.length > 0 && !selectedOrderId) {
-        setSelectedOrderId(list[0].order_id);
-        setRmaOrderId(list[0].order_id);
+      if (list.length > 0) {
+        setSelectedOrderId((prev) => prev || list[0].order_id);
+        setRmaOrderId((prev) => (prev && list.some((o) => o.order_id === prev) ? prev : list[0].order_id));
       }
-    } catch {
-      // Hermetic fallback
+      setOrdersLoading(false);
+    } catch (err: unknown) {
+      if (isAbortError(err)) return;
+      setOrdersError(err instanceof Error ? err.message : "Failed to fetch orders");
+      setOrdersLoading(false);
     }
   };
 
   useEffect(() => {
-    let isMounted = true;
-    fetchEcommerceProducts()
-      .then((items) => {
-        if (!isMounted) return;
-        setProducts(items);
-        if (items.length > 0) {
-          const first = items[0];
-          setCart([{ sku: first.sku, name: first.name, product_name: first.name, quantity: 1, unit_price: first.price }]);
-        }
-      })
-      .catch(() => {});
-
-    fetchEcommerceOrders()
-      .then((list) => {
-        if (!isMounted) return;
-        setOrders(list);
-        if (list.length > 0) {
-          setSelectedOrderId(list[0].order_id);
-          setRmaOrderId(list[0].order_id);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      isMounted = false;
-    };
+    // Deferred one tick so the loaders' state updates run outside the effect body.
+    const timer = setTimeout(() => {
+      loadProducts("", false);
+      loadOrders();
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Add product to cart
@@ -344,7 +351,7 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
                 value={selectedCategory}
                 onChange={(e) => {
                   setSelectedCategory(e.target.value);
-                  setTimeout(loadProducts, 50);
+                  loadProducts(e.target.value, inStockOnly);
                 }}
                 data-testid="select-product-category"
               >
@@ -360,7 +367,7 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
                   checked={inStockOnly}
                   onChange={(e) => {
                     setInStockOnly(e.target.checked);
-                    setTimeout(loadProducts, 50);
+                    loadProducts(selectedCategory, e.target.checked);
                   }}
                   data-testid="checkbox-in-stock-only"
                 />
@@ -368,6 +375,22 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
               </label>
             </div>
 
+            {productsLoading && products.length === 0 && (
+              <LoadingSkeleton rows={3} label="Loading products…" testId="products-loading" />
+            )}
+            {productsError && (
+              <LoadError
+                title="Products unavailable"
+                message={productsError}
+                onRetry={() => loadProducts()}
+                testId="products-load-error"
+              />
+            )}
+            {!productsLoading && !productsError && products.length === 0 && (
+              <p className="text-secondary text-sm mt-2" data-testid="products-empty">
+                No products match these filters.
+              </p>
+            )}
             <div className="product-cards-grid mt-3" data-testid="product-list">
               {products.map((prod) => (
                 <div key={prod.sku} className="product-card" data-testid={`product-card-${prod.sku}`}>
@@ -716,6 +739,17 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="ec-select-order">Select Order</label>
+                  {ordersLoading && orders.length === 0 && (
+                    <LoadingSkeleton rows={1} label="Loading orders…" testId="orders-loading" />
+                  )}
+                  {ordersError && (
+                    <LoadError
+                      title="Orders unavailable"
+                      message={ordersError}
+                      onRetry={loadOrders}
+                      testId="orders-load-error"
+                    />
+                  )}
                   <select
                     id="ec-select-order"
                     value={selectedOrderId}
@@ -906,5 +940,14 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
         </div>
       </div>
     </div>
+  );
+}
+
+/** E-commerce view inside its own error boundary, so a render crash stays in this tab. */
+export function EcommerceView(props: { readOnlyDemo?: boolean }) {
+  return (
+    <ErrorBoundary name="E-commerce">
+      <EcommerceViewInner {...props} />
+    </ErrorBoundary>
   );
 }
