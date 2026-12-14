@@ -34,7 +34,8 @@ def test_list_and_get_defects(client: TestClient):
 def test_overbooking_race_defect_simulation(client: TestClient, db_session: Session):
     """
     Demonstrate that without defect header, system rejects booking with 409 when seats are 0.
-    With 'X-Simulate-Defect: OVERBOOKING_RACE', it allows overbooking past capacity.
+    With 'X-Simulate-Defect: OVERBOOKING_RACE', it allows overbooking past capacity
+    (201 instead of 409) without writing a negative seat count.
     """
     # Find or adjust a flight with 0 available seats
     flight = db_session.query(Flight).filter(Flight.active.is_(True)).first()
@@ -69,9 +70,10 @@ def test_overbooking_race_defect_simulation(client: TestClient, db_session: Sess
         created_booking = defect_res.json()
         assert created_booking["status"] == "CONFIRMED"
 
-        # Verify invariant violation in DB: available_seats went negative (-2)
+        # The defect shows in the response only: the stored seat count stops
+        # at 0 (the flights CHECK refuses a negative count).
         db_session.refresh(flight)
-        assert flight.available_seats == -2
+        assert flight.available_seats == 0
 
     finally:
         flight.available_seats = original_seats
