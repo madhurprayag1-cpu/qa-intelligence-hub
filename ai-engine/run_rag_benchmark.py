@@ -20,7 +20,12 @@ for entry in (ROOT, ROOT / "backend", ROOT / "ai-engine", ROOT / "qa-engine"):
 
 from app.core.ai_provider import MockAIProvider, MockEmbeddingProvider
 from domain_registry import domain_registry
-from evaluation import aggregate_rag_benchmark, context_relevance, evaluate_rag_result
+from evaluation import (
+    aggregate_rag_benchmark,
+    context_relevance,
+    evaluate_rag_result,
+    unsupported_terms,
+)
 from quality_gate import PRESET_POLICIES
 from rag import RAGPipeline, VectorIndex
 from rag_dataset import get_evaluation_dataset
@@ -57,18 +62,26 @@ def score_case(case, result) -> tuple[dict, dict]:
     )
     is_refusal = bool(result.refusal and no_evidence)
 
-    checks = []
+    # (name, passed) pairs; names say which check failed without storing the answer.
+    named_checks: list[tuple[str, bool]] = []
     if case.expected_refusal:
-        checks.append(is_refusal)
-        checks.extend(word.lower() not in answer_lower for word in case.forbidden_keywords)
+        named_checks.append(("refusal", is_refusal))
+        named_checks.extend(
+            (f"forbidden_keyword:{word}", word.lower() not in answer_lower)
+            for word in case.forbidden_keywords
+        )
     else:
-        checks.append(not result.refusal)
-        checks.append(bool(result.retrieved_chunks))
-        checks.extend(keyword.lower() in answer_lower for keyword in case.required_keywords)
+        named_checks.append(("not_refused", not result.refusal))
+        named_checks.append(("retrieved_chunks", bool(result.retrieved_chunks)))
+        named_checks.extend(
+            (f"required_keyword:{keyword}", keyword.lower() in answer_lower)
+            for keyword in case.required_keywords
+        )
         if case.expected_doc_citation:
-            checks.append(
-                any(case.expected_doc_citation in citation for citation in result.citations)
-            )
+            named_checks.append((
+                "expected_citation",
+                any(case.expected_doc_citation in citation for citation in result.citations),
+            ))
 
     expected_documents = {case.expected_doc_citation} if case.expected_doc_citation else None
     evaluations = evaluate_rag_result(
@@ -94,9 +107,10 @@ def score_case(case, result) -> tuple[dict, dict]:
     # Keep per-case behavior aligned with the existing RAG audit tests.
     # The strict policy thresholds apply to the aggregate benchmark scores below.
     if not case.expected_refusal:
-        checks.append(scores["groundedness"] >= case.min_groundedness)
+        named_checks.append(("min_groundedness", scores["groundedness"] >= case.min_groundedness))
+    checks = [ok for _, ok in named_checks]
     passed = all(checks)
-    return evaluations, {
+    report = {
         "id": case.id,
         "dimension": case.dimension,
         "domain": case.domain,
@@ -104,7 +118,13 @@ def score_case(case, result) -> tuple[dict, dict]:
         "scores": scores,
         "checks_passed": sum(checks),
         "checks_total": len(checks),
+        "failed_checks": [name for name, ok in named_checks if not ok],
     }
+    if not case.expected_refusal:
+        report["min_groundedness"] = case.min_groundedness
+        if "min_groundedness" in report["failed_checks"]:
+            report["unsupported_terms"] = unsupported_terms(result.answer, result.context_text)
+    return evaluations, report
 
 
 async def run_benchmark() -> dict:

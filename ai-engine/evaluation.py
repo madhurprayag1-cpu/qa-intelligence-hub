@@ -24,6 +24,34 @@ def exact_match(expected: str, actual: str) -> Evaluation:
     )
 
 
+_GROUNDEDNESS_STOP_WORDS = {
+    "the", "a", "an", "is", "are", "was", "were", "and", "or", "in", "on", "at",
+    "to", "for", "with", "by", "from", "of", "about", "it", "this", "that", "be",
+}
+
+
+def _claim_words(answer: str) -> list[str]:
+    """Lowercased answer terms that groundedness checks against the context."""
+    return [
+        w.lower()
+        for w in re.findall(r"\b[A-Za-z0-9_-]+\b", answer)
+        if len(w) > 2 and w.lower() not in _GROUNDEDNESS_STOP_WORDS
+    ]
+
+
+def unsupported_terms(answer: str, context: str, limit: int = 12) -> list[str]:
+    """Distinct answer terms that groundedness did not find in the context.
+
+    Diagnostic only: explains a low groundedness score without storing the answer.
+    """
+    context_lower = context.lower()
+    missing: list[str] = []
+    for word in _claim_words(answer):
+        if word not in context_lower and word not in missing:
+            missing.append(word)
+    return missing[:limit]
+
+
 def groundedness(answer: str, context: str, threshold: float = 0.75) -> Evaluation:
     """
     Evaluates whether claims and informative keywords in the answer are supported
@@ -34,16 +62,7 @@ def groundedness(answer: str, context: str, threshold: float = 0.75) -> Evaluati
     if not context.strip():
         return Evaluation("groundedness", 0.0, False, "Context is empty")
 
-    stop_words = {
-        "the", "a", "an", "is", "are", "was", "were", "and", "or", "in", "on", "at",
-        "to", "for", "with", "by", "from", "of", "about", "it", "this", "that", "be",
-    }
-
-    answer_words = [
-        w.lower()
-        for w in re.findall(r"\b[A-Za-z0-9_-]+\b", answer)
-        if len(w) > 2 and w.lower() not in stop_words
-    ]
+    answer_words = _claim_words(answer)
     if not answer_words:
         return Evaluation("groundedness", 1.0, True, "No claim keywords to evaluate")
 
