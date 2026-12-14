@@ -432,12 +432,32 @@ def render_markdown(report: Dict[str, Any]) -> str:
     ]
     for name, t in report["thresholds"].items():
         lines.append(f"| {name} | {t['threshold']} | {t['actual']} | {'pass' if t['passed'] else 'FAIL'} |")
-    failed_cases = [c["id"] for c in report["cases"] if not c["passed"]]
+    failed_cases = [c for c in report["cases"] if not c["passed"]]
     if failed_cases:
-        lines += ["", "Failed cases: " + ", ".join(failed_cases)]
+        lines += ["", "Failed cases: " + ", ".join(c["id"] for c in failed_cases), ""]
+        lines += [f"- {_failure_reason(c)}" for c in failed_cases]
     if report["not_run_cases"]:
         lines += ["", f"Not run: {len(report['not_run_cases'])} cases (missing evidence is not a pass)."]
     return "\n".join(lines) + "\n"
+
+
+def _failure_reason(case: Dict[str, Any]) -> str:
+    """One line on why a case failed: check names and scores only, never the answer."""
+    parts = []
+    failed = case.get("failed_checks", [])
+    keywords = [name.split(":", 1)[1] for name in failed if name.startswith("required_keyword:")]
+    if keywords:
+        parts.append("missing keywords: " + ", ".join(keywords))
+    if "min_groundedness" in failed:
+        score = case.get("scores", {}).get("groundedness")
+        part = f"groundedness {score} < {case.get('min_groundedness')}"
+        if case.get("unsupported_terms"):
+            part += " (terms not in context: " + ", ".join(case["unsupported_terms"]) + ")"
+        parts.append(part)
+    other = [n for n in failed if not n.startswith("required_keyword:") and n != "min_groundedness"]
+    if other:
+        parts.append("failed: " + ", ".join(other))
+    return f"{case['id']}: " + ("; ".join(parts) or "no failed check recorded")
 
 
 def _write(report: Dict[str, Any], output_json: Optional[str], output_markdown: Optional[str]) -> None:

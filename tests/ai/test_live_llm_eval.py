@@ -441,3 +441,33 @@ async def test_configured_temperature_overrides_caller(tmp_path):
     claude = _settings(tmp_path, env={"LIVE_LLM_EVAL_PROVIDER": "claude"})
     await live.BudgetedProvider(inner=spy, settings=claude).generate("question", temperature=0.0)
     assert spy.temperatures == [0.0], "providers without an override keep the caller's temperature"
+
+
+@pytest.mark.anyio
+async def test_failed_cases_report_which_check_failed_without_the_answer(tmp_path):
+    secret_answer = "Passengers receive a free unicorn upgrade on Mars routes."
+    report = await live.run_live_eval(_settings(tmp_path), FixedTextStub(secret_answer))
+    failed = [c for c in report["cases"] if not c["passed"]]
+    assert failed
+    for case in failed:
+        assert case["failed_checks"], case["id"]
+        assert "min_groundedness" in case["failed_checks"]
+        assert "unicorn" in case["unsupported_terms"]
+    markdown = live.render_markdown(report)
+    assert "missing keywords:" in markdown
+    assert "groundedness" in markdown and "terms not in context: " in markdown
+    assert secret_answer not in json.dumps(report) and secret_answer not in markdown
+
+
+def test_failure_reason_lists_keywords_groundedness_and_other_checks():
+    case = {
+        "id": "RAG-X",
+        "failed_checks": ["required_keyword:fup", "min_groundedness", "expected_citation"],
+        "scores": {"groundedness": 0.72},
+        "min_groundedness": 0.8,
+        "unsupported_terms": ["throttled"],
+    }
+    assert live._failure_reason(case) == (
+        "RAG-X: missing keywords: fup; groundedness 0.72 < 0.8 "
+        "(terms not in context: throttled); failed: expected_citation"
+    )
