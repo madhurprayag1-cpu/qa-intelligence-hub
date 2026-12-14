@@ -5268,9 +5268,36 @@
     },
     "/healthcare/appointments": {
       "get": {
-        "description": "Lists scheduled clinical appointments.",
+        "description": "Lists clinical appointments, ordered by start time and paginated (limit/offset).\n\nA clinician or admin sees every appointment; anyone else only appointments\nof patients they own (an empty list if they own none).",
         "operationId": "list_appointments_healthcare_appointments_get",
         "parameters": [
+          {
+            "description": "Maximum number of items to return (default 50, max 200).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Maximum number of items to return (default 50, max 200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of items to skip before the first returned item.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Number of items to skip before the first returned item.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "X-User-Role",
@@ -5342,7 +5369,7 @@
         ]
       },
       "post": {
-        "description": "Schedules an outpatient appointment with practitioner concurrency checks.\nPersists to PostgreSQL with tenant isolation.\nSupports defect simulation:\n- CONCURRENT_APPOINTMENT_DOUBLE_BOOKING: Bypasses calendar conflict check, permitting double booking.",
+        "description": "Schedules an outpatient appointment with practitioner concurrency checks.\nPersists to PostgreSQL with tenant isolation: only the patient's owner, an\nadmin or a clinician may book for a patient (404 otherwise).\nSupports defect simulation:\n- CONCURRENT_APPOINTMENT_DOUBLE_BOOKING: Bypasses calendar conflict check, permitting double booking.",
         "operationId": "schedule_appointment_healthcare_appointments_post",
         "parameters": [
           {
@@ -5530,7 +5557,7 @@
     },
     "/healthcare/observations": {
       "get": {
-        "description": "Lists recorded clinical observations, optionally filtered by patient with tenant checks.",
+        "description": "Lists clinical observations, paginated (limit/offset).\n\nWith patient_id: that patient's observations, for its owner, an admin or a\nclinician (404 for anyone else or an unknown patient). Without patient_id: a\nclinician or admin sees every observation; anyone else only those of\npatients they own.",
         "operationId": "list_observations_healthcare_observations_get",
         "parameters": [
           {
@@ -5549,6 +5576,33 @@
               ],
               "description": "Filter by Patient reference (e.g. MRN-HC-100000)",
               "title": "Patient Id"
+            }
+          },
+          {
+            "description": "Maximum number of items to return (default 50, max 200).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Maximum number of items to return (default 50, max 200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of items to skip before the first returned item.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Number of items to skip before the first returned item.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           },
           {
@@ -5622,7 +5676,7 @@
         ]
       },
       "post": {
-        "description": "Records and validates an HL7 FHIR Release 4 Observation (e.g. vital signs, labs).\nPersists to PostgreSQL with patient foreign key and tenant isolation.",
+        "description": "Records and validates an HL7 FHIR Release 4 Observation (e.g. vital signs, labs).\nPersists to PostgreSQL with patient foreign key and tenant isolation: only the\npatient's owner, an admin or a clinician may record it (404 otherwise). An\nunknown patient MRN creates a placeholder patient owned by the caller.",
         "operationId": "record_observation_healthcare_observations_post",
         "parameters": [
           {
@@ -5707,9 +5761,36 @@
     },
     "/healthcare/patients": {
       "get": {
-        "description": "Lists patients scoped to clinician role or patient owner.",
+        "description": "Lists patients, ordered by MRN and paginated (limit/offset).\n\nA clinician or admin sees every patient; anyone else sees only patients they\nown. Each row carries MRN, name, gender and status; birth date, masked phone\nand owner id are added only for the patient's owner and for admins. Email is\nnever listed. Fetch GET /healthcare/patients/{patient_id} for the full record.",
         "operationId": "list_patients_healthcare_patients_get",
         "parameters": [
+          {
+            "description": "Maximum number of items to return (default 50, max 200).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Maximum number of items to return (default 50, max 200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of items to skip before the first returned item.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Number of items to skip before the first returned item.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "X-User-Role",
@@ -5781,7 +5862,7 @@
         ]
       },
       "post": {
-        "description": "Ingests and validates a synthetic HL7 FHIR Release 4 Patient resource.\nPersists to PostgreSQL with tenant isolation (owner_user_id).\nSupports defect simulation:\n- FHIR_SCHEMA_VALIDATION_FAILURE: Bypasses schema validation, permitting invalid/empty names.\n- PHI_EXPOSURE_UNMASKED_SSN: Leaks unmasked 9-digit SSN in the response.",
+        "description": "Ingests and validates a synthetic HL7 FHIR Release 4 Patient resource.\nPersists to PostgreSQL with tenant isolation (owner_user_id). Updating an\nexisting MRN needs its owner, an admin or a clinician (404 otherwise).\nA raw SSN (ssn_raw) is masked to its last four digits and never stored or returned.\nSupports defect simulation:\n- FHIR_SCHEMA_VALIDATION_FAILURE: Bypasses schema validation, permitting invalid/empty names.\n- PHI_EXPOSURE_UNMASKED_SSN: Leaks unmasked 9-digit SSN in the response.",
         "operationId": "create_patient_healthcare_patients_post",
         "parameters": [
           {
@@ -5882,7 +5963,7 @@
     },
     "/healthcare/patients/{patient_id}": {
       "get": {
-        "description": "Retrieves synthetic patient record with HIPAA-compliant masking.\nSupports defect simulation:\n- IDOR_PATIENT_RECORD_ACCESS: Permits access to unauthorized roles.",
+        "description": "Retrieves a synthetic patient record with HIPAA-compliant masking, for the\npatient's owner, an admin or a clinician (404 for anyone else). The SSN is\nreturned masked to its last four digits only.\nSupports defect simulation:\n- IDOR_PATIENT_RECORD_ACCESS: Permits access to unauthorized roles.",
         "operationId": "get_patient_healthcare_patients__patient_id__get",
         "parameters": [
           {
@@ -5973,6 +6054,56 @@
           }
         ],
         "summary": "Get Patient",
+        "tags": [
+          "healthcare-domain"
+        ]
+      }
+    },
+    "/healthcare/patients/{patient_id}/personal-data": {
+      "delete": {
+        "description": "Erases the personal data of one patient record (right to erasure).\n\nOnly the patient's owner or an admin may call it, with a bearer token (404\nfor anyone else). Name, birth date, email, phone, SSN and gender are blanked\non that one record; the MRN and the clinical observations and appointments\nlinked to it are kept. Calling it again is harmless.",
+        "operationId": "erase_patient_personal_data_healthcare_patients__patient_id__personal_data_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Erase Patient Personal Data Healthcare Patients  Patient Id  Personal Data Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Erase Patient Personal Data",
         "tags": [
           "healthcare-domain"
         ]

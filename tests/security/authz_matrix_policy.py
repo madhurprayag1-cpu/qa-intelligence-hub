@@ -153,6 +153,7 @@ POLICY: dict[str, Rule] = {
     "POST /healthcare/patients": authenticated(PRIVILEGED),
     "GET /healthcare/patients": authenticated(SENSITIVE_READ),
     "GET /healthcare/patients/{patient_id}": owner(SENSITIVE_READ),
+    "DELETE /healthcare/patients/{patient_id}/personal-data": owner(PRIVILEGED),
     "GET /healthcare/practitioners": public(PUBLIC_READ),
     "POST /healthcare/observations": owner(PRIVILEGED),
     "GET /healthcare/observations": owner(SENSITIVE_READ),
@@ -290,8 +291,6 @@ _P1_2_NON_OWNER_ALLOWED = {
     "GET /payments/{booking_id}": ("release_manager",),
     "POST /bookings/{booking_id}/cancel": ("qa_engineer", "release_manager"),
     "POST /payments": ("qa_engineer", "release_manager"),
-    "POST /healthcare/observations": ("qa_engineer", "release_manager", OTHER_PASSENGER),
-    "POST /healthcare/appointments": ("qa_engineer", "release_manager", OTHER_PASSENGER),
     "PUT /ecommerce/orders/{order_id}/status": ("qa_engineer", "release_manager", OTHER_PASSENGER),
     "POST /ecommerce/refunds": ("qa_engineer", "release_manager", OTHER_PASSENGER),
     "POST /telecom/subscribers/{msisdn}/status": ("qa_engineer", "release_manager", OTHER_PASSENGER),
@@ -317,7 +316,7 @@ KNOWN_GAPS: dict[tuple[str, str, str], str] = {
 # Pinned size of KNOWN_GAPS per roadmap item, so gaps cannot grow silently.
 # Lower a number when you delete fixed entries; never raise it to add a gap
 # without a roadmap item and review.
-EXPECTED_KNOWN_GAP_COUNTS: dict[str, int] = {"P1-6": 45, "P1-2": 28}
+EXPECTED_KNOWN_GAP_COUNTS: dict[str, int] = {"P1-6": 45, "P1-2": 22}
 
 
 def known_gap_id(mode: str, key: str, identity: str) -> str:
