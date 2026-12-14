@@ -22,6 +22,7 @@ from app.routers.bookings import (
     assert_booking_access,
     idempotent_create,
 )
+from app.schemas.common import ErrorDetail
 from app.schemas.payment import PaymentCreate, PaymentResponse
 
 router = APIRouter(prefix="/payments", tags=["payments"])
@@ -201,6 +202,7 @@ def _create_payment(payload: PaymentCreate, request: Request, current_user: User
 @router.get(
     "/{booking_id}",
     response_model=PaymentResponse,
+    responses={404: {"model": ErrorDetail}},
 )
 def get_payment(
     booking_id: int,

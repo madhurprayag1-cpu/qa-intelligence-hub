@@ -7,10 +7,11 @@ from app.db.database import get_db
 from app.models.airport import Airport
 from app.models.airline import Airline
 from app.models.flight import Flight
+from app.schemas.flight_search import FlightSearchResult
 
 router = APIRouter(prefix="/search", tags=["flight-search"])
 
-@router.get("/flights")
+@router.get("/flights", response_model=list[FlightSearchResult])
 def search_flights(
     request: Request,
     origin: str = Query(..., min_length=3, max_length=3),
