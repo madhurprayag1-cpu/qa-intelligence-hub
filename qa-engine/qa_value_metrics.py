@@ -113,7 +113,7 @@ def _find(run_dir: Path, file_name: str) -> Optional[Path]:
 
 
 def _run_label(run_dir: Path, name: str) -> str:
-    return f"{name} artifact, CI run {run_dir.name}"
+    return f"{name} artifact, workflow run {run_dir.name}"
 
 
 # --------------------------------------------------------------------------- #
@@ -256,7 +256,9 @@ def robustness_section(root: Path) -> Json:
     fsrc = _run_label(fuzz_runs[0], "api-fuzz") if fuzz_runs else "api-fuzz artifact"
     fna = "No API fuzz summary found in the window."
     cases = (fuzz or {}).get("test_cases", {})
-    case_total = cases.get("total") if isinstance(cases, dict) else None
+    case_total = cases.get("generated") if isinstance(cases, dict) else None
+    ops = (fuzz or {}).get("operations", {})
+    ops_tested = ops.get("tested") if isinstance(ops, dict) else None
     mut_runs = _artifact_runs(root, "mutation-testing-evidence")
     mut_path = None
     for name in ("mutation-score.json", "mutmut-cicd-stats.json"):
@@ -267,6 +269,8 @@ def robustness_section(root: Path) -> Json:
     return section("robustness", "Test effectiveness", "Shows the tests catch real bugs, not just run.", [
         metric("fuzz_cases", "API fuzz cases generated", case_total if isinstance(case_total, int) else None,
                "count", fsrc, "Schemathesis requests generated from the OpenAPI schema." if fuzz else fna),
+        metric("fuzz_operations", "API operations fuzzed", ops_tested if isinstance(ops_tested, int) else None,
+               "count", fsrc, f"Of {ops.get('total', '?')} operations in the OpenAPI schema." if fuzz else fna),
         metric("fuzz_new_findings", "New API fuzz findings", len(fuzz["new_findings"]) if fuzz else None,
                "count", fsrc, "Crashes or schema violations not yet triaged." if fuzz else fna),
         metric("fuzz_known_findings", "Known API fuzz findings", len(fuzz["known_findings"]) if fuzz else None,

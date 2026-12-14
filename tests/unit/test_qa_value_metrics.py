@@ -81,7 +81,7 @@ def inputs(tmp_path: Path) -> Path:
         "requirements": [{"status": "COVERED"}, {"status": "COVERED"}, {"status": "FAILING"}, {"status": "NO TESTS"}],
         "gaps": [{"id": "REQ-9"}], "block_risks": ["HIGH", "CRITICAL"]})
     _art(tmp_path, "api-fuzz", 11, "summary.json",
-         {"test_cases": {"total": 250}, "new_findings": [], "known_findings": [{"id": "k"}]})
+         {"test_cases": {"generated": 250}, "operations": {"tested": 40, "total": 42}, "new_findings": [], "known_findings": [{"id": "k"}]})
     _art(tmp_path, "mutation-testing-evidence", 12, "mutmut-cicd-stats.json", {"killed": 75, "survived": 25})
     return tmp_path
 
@@ -106,6 +106,7 @@ def test_build_computes_every_metric_from_its_source(inputs: Path) -> None:
     assert m["requirements_covered"]["value"] == 50.0
     assert m["high_risk_gaps"]["value"] == 1
     assert m["fuzz_cases"]["value"] == 250
+    assert m["fuzz_operations"]["value"] == 40
     assert m["fuzz_new_findings"]["value"] == 0
     assert m["fuzz_known_findings"]["value"] == 1
     assert m["mutation_score"]["value"] == 75.0
