@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.database import Base
 
@@ -8,8 +8,12 @@ from app.db.database import Base
 class FinTechAccountModel(Base):
     """Persistent storage for FinTech Bank Accounts."""
     __tablename__ = "fintech_accounts"
-    # Mirrors migration d4e5f6a7b8c9: a unique constraint plus a plain index.
-    __table_args__ = (UniqueConstraint("iban", name="fintech_accounts_iban_key"),)
+    # Mirrors migration d4e5f6a7b8c9 (unique IBAN plus a plain index) and
+    # a7c8d9e0f1b2 (a balance can never go below zero).
+    __table_args__ = (
+        UniqueConstraint("iban", name="fintech_accounts_iban_key"),
+        CheckConstraint("balance >= 0", name="ck_fintech_accounts_balance_non_negative"),
+    )
 
     account_id: Mapped[str] = mapped_column(String(32), primary_key=True)
     owner_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)

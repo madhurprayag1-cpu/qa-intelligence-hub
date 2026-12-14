@@ -4,25 +4,16 @@ Business rules pinned here:
 - a transfer naming an unknown source or destination account answers 404 and
   moves no money;
 - missing parameters or a non-positive amount answer 422;
-- a malformed amount should answer 422 but currently answers 500 (known gap,
-  pinned by test_known_gap_transfer_with_malformed_amount_answers_500).
+- a malformed, null, non-finite, over-precise or oversized amount answers 422
+  (roadmap P1-3: the body is a typed model and the amount a Decimal).
 """
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.routers.fintech import reset_fintech_store
 from domains.fintech.factories import AccountFactory
 
 MISSING_ACCOUNT = "ACC-DOES-NOT-EXIST"
-
-
-@pytest.fixture(autouse=True)
-def clean_fintech_store():
-    reset_fintech_store()
-    yield
-    reset_fintech_store()
-
 
 def _open_account(client, index: int, balance: float = 500.0) -> str:
     account = AccountFactory.build(balance=balance, index=index)
@@ -81,12 +72,9 @@ def test_transfer_with_missing_parameters_or_non_positive_amount_is_422(client, 
     assert "positive amount required" in detail[0]["msg"]
 
 
-@pytest.mark.parametrize("amount", ["abc", None])
-def test_known_gap_transfer_with_malformed_amount_answers_500(amount):
-    """KNOWN GAP: POST /fintech/transfers calls float(payload['amount']) on an
-    untyped dict, so a non-numeric or null amount raises ValueError/TypeError
-    and the API answers 500 instead of a 422 validation error
-    (fintech.py execute_transfer). The correct behaviour is 422."""
+@pytest.mark.parametrize("amount", ["abc", None, "NaN", "Infinity", "10.005", 1e20, True, [10]])
+def test_transfer_with_malformed_amount_is_422(amount):
+    """A malformed amount is a validation error (422), never a 500 (was a known gap)."""
     client = TestClient(app, raise_server_exceptions=False)
 
     response = client.post(
@@ -94,9 +82,8 @@ def test_known_gap_transfer_with_malformed_amount_answers_500(amount):
         json={"source_account_id": "ACC-A", "destination_account_id": "ACC-B", "amount": amount},
     )
 
-    assert response.status_code == 500, (
-        f"Known gap changed: malformed amount {amount!r} now answers "
-        f"{response.status_code}, not 500. When this fails the bug is fixed: flip this "
-        "test to assert the correct behaviour (422 validation error) and drop 'known_gap' "
-        "from its name."
-    )
+    assert response.status_code == 422, response.text
+    detail = response.json()["detail"]
+    assert isinstance(detail, list) and detail
+    if amount is not None:
+        assert detail[0]["loc"][-1] == "amount"

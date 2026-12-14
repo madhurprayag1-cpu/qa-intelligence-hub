@@ -153,6 +153,7 @@ POLICY: dict[str, Rule] = {
     "POST /healthcare/patients": authenticated(PRIVILEGED),
     "GET /healthcare/patients": authenticated(SENSITIVE_READ),
     "GET /healthcare/patients/{patient_id}": owner(SENSITIVE_READ),
+    "DELETE /healthcare/patients/{patient_id}/personal-data": owner(PRIVILEGED),
     "GET /healthcare/practitioners": public(PUBLIC_READ),
     "POST /healthcare/observations": owner(PRIVILEGED),
     "GET /healthcare/observations": owner(SENSITIVE_READ),
@@ -285,14 +286,8 @@ _P1_6_ANONYMOUS_BECOMES_DEMO_USER = (
 # handlers never compare the record's owner with the caller. (Bookings and
 # payments are fixed: they call assert_owner_or_role.)
 _P1_2_NON_OWNER_ALLOWED = {
-    "POST /fintech/transfers": ("qa_engineer", "release_manager", OTHER_PASSENGER),
-    "POST /healthcare/observations": ("qa_engineer", "release_manager", OTHER_PASSENGER),
-    "POST /healthcare/appointments": ("qa_engineer", "release_manager", OTHER_PASSENGER),
     "PUT /ecommerce/orders/{order_id}/status": ("qa_engineer", "release_manager", OTHER_PASSENGER),
     "POST /ecommerce/refunds": ("qa_engineer", "release_manager", OTHER_PASSENGER),
-    "POST /telecom/subscribers/{msisdn}/status": ("qa_engineer", "release_manager", OTHER_PASSENGER),
-    "POST /telecom/subscribers/{msisdn}/sim-swap": ("qa_engineer", "release_manager", OTHER_PASSENGER),
-    "POST /telecom/cdr/rate": ("qa_engineer", "release_manager", OTHER_PASSENGER),
 }
 
 # (mode, "METHOD /path", identity) -> roadmap gap ID. Delete an entry when
@@ -313,7 +308,7 @@ KNOWN_GAPS: dict[tuple[str, str, str], str] = {
 # Pinned size of KNOWN_GAPS per roadmap item, so gaps cannot grow silently.
 # Lower a number when you delete fixed entries; never raise it to add a gap
 # without a roadmap item and review.
-EXPECTED_KNOWN_GAP_COUNTS: dict[str, int] = {"P1-6": 45, "P1-2": 24}
+EXPECTED_KNOWN_GAP_COUNTS: dict[str, int] = {"P1-6": 45, "P1-2": 6}
 
 
 def known_gap_id(mode: str, key: str, identity: str) -> str:

@@ -260,9 +260,9 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
   });
 
   // -------------------------------------------------------------------
-  // 10. DEF-TC-001 CPNI Unauthorized Data Leak
+  // 10. DEF-TC-006 CPNI Unmasked PII Leak
   // -------------------------------------------------------------------
-  test("TC-10: DEF-TC-001 CPNI unauthorized data leak exposes subscriber details", async ({ page }) => {
+  test("TC-10: DEF-TC-006 CPNI unmasked PII leak exposes subscriber details", async ({ page }) => {
     const tcPage = new TelecomPage(page);
     await tcPage.goto();
 
@@ -275,20 +275,20 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     });
     await expect(tcPage.activeSubscriberCard).toBeVisible({ timeout: 10000 });
 
-    // Trigger CPNI inspection with DEF-TC-001 defect
+    // Trigger CPNI inspection with DEF-TC-006 defect
     await expect(tcPage.cpniLifecycleSection).toBeVisible();
-    await tcPage.selectCpniDefect.selectOption("DEF-TC-001");
+    await tcPage.selectCpniDefect.selectOption("DEF-TC-006");
     await tcPage.inspectCpniBtn.click();
 
-    // DEF-TC-001 is a demonstrated sensitive-data exposure, not simply any
+    // DEF-TC-006 is a demonstrated sensitive-data exposure, not simply any
     // success state. Assert the exposed-data alert itself.
     await expect(tcPage.cpniLeakAlert).toBeVisible({ timeout: 12000 });
   });
 
   // -------------------------------------------------------------------
-  // 11. DEF-TC-002 SIM Swap Twin-SIM Concurrency Flaw
+  // 11. DEF-TC-001 SIM Swap Race (Twin-SIM)
   // -------------------------------------------------------------------
-  test("TC-11: DEF-TC-002 twin-SIM concurrency flaw produces duplicate activation warning", async ({ page }) => {
+  test("TC-11: DEF-TC-001 SIM swap race produces duplicate activation warning", async ({ page }) => {
     const tcPage = new TelecomPage(page);
     await tcPage.goto();
 
@@ -307,7 +307,7 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
       msisdn,
       newIccid: `890141032200${String(ts).slice(-8)}`,
       newImsi: `310416${String(ts).slice(-9)}`,
-      defect: "DEF-TC-002",
+      defect: "DEF-TC-001",
     });
 
     await expect(tcPage.swapResultBox).toBeVisible({ timeout: 15000 });
@@ -320,9 +320,9 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
   });
 
   // -------------------------------------------------------------------
-  // 12. DEF-TC-003 CDR Over-Rating Bug
+  // 12. DEF-TC-002 CDR Overage Miscalculation
   // -------------------------------------------------------------------
-  test("TC-12: DEF-TC-003 CDR over-rating defect inflates billed amount", async ({ page }) => {
+  test("TC-12: DEF-TC-002 CDR overage miscalculation defect inflates billed amount", async ({ page }) => {
     const tcPage = new TelecomPage(page);
     await tcPage.goto();
 
@@ -353,7 +353,7 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
       zone: "DOMESTIC",
       destination: "+1-555-019-9999",
       bytes: "1048576",
-      defect: "DEF-TC-003",
+      defect: "DEF-TC-002",
     });
     await expect(tcPage.cdrResultBox).toBeVisible({ timeout: 15000 });
     const readAmount = async () =>
@@ -368,7 +368,7 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
           const errorVisible = await tcPage.errorBanner.isVisible().catch(() => false);
           return errorVisible || (await readAmount()) > normalAmount;
         },
-        { timeout: 6000, message: "DEF-TC-003 should over-rate the CDR or raise an error" },
+        { timeout: 6000, message: "DEF-TC-002 should over-rate the CDR or raise an error" },
       )
       .toBeTruthy();
   });
