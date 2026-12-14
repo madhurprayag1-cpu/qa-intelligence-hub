@@ -66,7 +66,7 @@ from domain_registry import domain_registry  # noqa: E402
 from evaluation import aggregate_rag_benchmark  # noqa: E402
 from rag import RAGPipeline, VectorIndex  # noqa: E402
 from rag_dataset import get_evaluation_dataset  # noqa: E402
-from run_rag_benchmark import query_case, score_case  # noqa: E402
+from run_rag_benchmark import METRIC_METHODS, query_case, score_case  # noqa: E402
 
 DEFAULT_CONFIG = ROOT / ".qa" / "live-llm-eval.json"
 SUPPORTED_SCHEMA = 1
@@ -80,6 +80,8 @@ _ERROR_TEXT = re.compile(r"^\[(Gemini|Claude|OpenAI)[^\]]*(Error|Mock)[^\]]*\]")
 _RETRYABLE_STATUS = (429, 503)
 _RETRYABLE_TEXT = re.compile(r"^\[(Gemini|Claude|OpenAI)[^\]]*Error (429|503)\]")
 METRICS = ("groundedness", "context_relevance", "citation_accuracy", "truthful_refusal")
+# Reported in the summary but never gated (no thresholds in .qa/live-llm-eval.json).
+REPORTED_METRICS = ("fact_recall", "retrieval_recall_at_k", "retrieval_mrr", "term_groundedness")
 
 STATUS_PASSED = "passed"
 STATUS_FAILED = "failed"
@@ -345,6 +347,11 @@ def _base_report(settings: Optional[RunSettings], status: str, reason: str) -> D
             "run_id": os.environ.get("GITHUB_RUN_ID", "local"),
             "evaluated_at": datetime.now(timezone.utc).isoformat(),
             "cost_is_estimate": True,
+            # Retrieval uses the hermetic hashed-term embedder in the live run too: the
+            # backend has no real embedding provider yet, so retrieval metrics here
+            # measure that embedder, not a production one.
+            "embedding_provider": "mock_hashed_terms",
+            "metric_methods": METRIC_METHODS,
         },
     }
 
@@ -432,6 +439,9 @@ def render_markdown(report: Dict[str, Any]) -> str:
     ]
     for name, t in report["thresholds"].items():
         lines.append(f"| {name} | {t['threshold']} | {t['actual']} | {'pass' if t['passed'] else 'FAIL'} |")
+    reported = [f"{name} {report['metrics'][name]}" for name in REPORTED_METRICS if name in report.get("metrics", {})]
+    if reported:
+        lines += ["", "Reported, not gated: " + ", ".join(reported) + "."]
     failed_cases = [c for c in report["cases"] if not c["passed"]]
     if failed_cases:
         lines += ["", "Failed cases: " + ", ".join(c["id"] for c in failed_cases), ""]

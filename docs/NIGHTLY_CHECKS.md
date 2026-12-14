@@ -122,10 +122,28 @@ usually an account problem shown in the message, such as an exhausted credit
 balance or a key from a workspace without access; fix it in the provider's
 console, not in the code.
 
-Limits: the groundedness and relevance metrics are lexical, so a correct but
-heavily paraphrased answer can score lower than it deserves. The live
-thresholds are therefore lower than the hermetic ones and live in their own
-config.
+What the scores mean (same in the hermetic benchmark and the live run):
+
+| Metric | Gated | How it is computed |
+|---|---|---|
+| `groundedness` | yes | Claim level: the answer is split into sentences; a sentence counts as supported when at least 75% of its claim words are in the retrieved context, every number in it matches a context number exactly (`4` also matches `four`), and every negation (`not`, `no`, `never`, ...) is in the context. A leading "Yes,"/"No." is not a claim, and a sentence that only says the context is silent ("The context does not specify ...") is not scored. Score = supported sentences / scored sentences. |
+| `term_groundedness` | no | The older word-overlap score (distinct claim words found in the context). Kept for comparison: one invented sentence barely moves it. |
+| `fact_recall` | no | Share of the case's `expected_facts` that the answer states. Each case has a `reference_answer` written from its corpus document; `tests/ai/test_rag_reference_answers.py` checks every fact against the document text. Missing facts are listed per case as `missing_facts` (labels from the dataset, never the answer). |
+| `retrieval_recall_at_k`, `retrieval_mrr` | no | Document-level recall@3 and MRR of the retrieved chunks against the case's expected source document. |
+| `context_relevance`, `citation_accuracy`, `truthful_refusal` | yes | Unchanged. |
+
+Fact recall and the retrieval metrics exist only for answerable cases, so their
+averages are over those cases. They are reported, not gated: thresholds can be
+added to `.qa/live-llm-eval.json` once a few nightly runs show their normal range.
+
+Limits: all metrics are deterministic and lexical (no LLM judge), so a correct
+but heavily paraphrased answer can score lower than it deserves; for example
+"inspects" is not matched to "inspection". The live thresholds are therefore
+lower than the hermetic ones and live in their own config. Retrieval in both
+runs uses the hashed-term mock embedder (`MockEmbeddingProvider`): the backend
+has no real embedding provider yet, so the retrieval metrics measure that
+embedder, not a production one. The report's `metadata.embedding_provider`
+says so.
 
 Claude 5.x models are not priced in the config yet: they reject the
 `temperature` that `ClaudeProvider` sends and can return thinking blocks before

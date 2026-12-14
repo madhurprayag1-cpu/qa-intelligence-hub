@@ -24,6 +24,7 @@ from evaluation import (
     aggregate_rag_benchmark,
     context_relevance,
     evaluate_rag_result,
+    missing_facts,
     unsupported_terms,
 )
 from quality_gate import PRESET_POLICIES
@@ -38,11 +39,21 @@ STRICT_THRESHOLDS = {
     "truthful_refusal": STRICT_POLICY.min_rag_truthful_refusal,
 }
 
+# Chunks retrieved per question; also the k of the reported retrieval recall@k.
+RETRIEVAL_K = 3
+# How the reported metrics are computed (written into each report's metadata).
+METRIC_METHODS = {
+    "groundedness": "claim_level_sentence_support",
+    "term_groundedness": "distinct_claim_term_overlap",
+    "fact_recall": "reference_facts_in_answer",
+    "retrieval": f"document_recall_at_{RETRIEVAL_K}_and_mrr_vs_expected_doc",
+}
+
 
 async def query_case(pipeline: RAGPipeline, case):
     """Run one benchmark case through the pipeline with the benchmark's retrieval settings."""
     domain = case.domain if case.domain not in ("cross_domain", "unsupported") else None
-    return await pipeline.query(question=case.query, k=3, min_score=0.25, domain=domain)
+    return await pipeline.query(question=case.query, k=RETRIEVAL_K, min_score=0.25, domain=domain)
 
 
 def score_case(case, result) -> tuple[dict, dict]:
@@ -93,6 +104,9 @@ def score_case(case, result) -> tuple[dict, dict]:
         is_refusal=is_refusal,
         should_refuse=case.expected_refusal,
         expected_document_ids=expected_documents,
+        expected_facts=case.expected_facts if not case.expected_refusal else None,
+        relevant_document_ids=case.relevant_document_ids if not case.expected_refusal else None,
+        retrieval_k=RETRIEVAL_K,
     )
     # Use the dataset's explicit gold relevance keywords for supported queries.
     # Raw-query lexical overlap penalizes valid paraphrases and is not a semantic
@@ -124,6 +138,9 @@ def score_case(case, result) -> tuple[dict, dict]:
         report["min_groundedness"] = case.min_groundedness
         if "min_groundedness" in report["failed_checks"]:
             report["unsupported_terms"] = unsupported_terms(result.answer, result.context_text)
+        if case.expected_facts and scores.get("fact_recall", 1.0) < 1.0:
+            # Reported, not a pass/fail check: labels come from the dataset, not the answer.
+            report["missing_facts"] = missing_facts(result.answer, case.expected_facts)
     return evaluations, report
 
 
@@ -170,6 +187,9 @@ async def run_benchmark() -> dict:
             "evaluated_at": datetime.now(timezone.utc).isoformat(),
             "external_provider_calls": False,
             "context_relevance_method": "annotated_required_keywords_overlap_for_supported_queries",
+            "embedding_provider": "mock_hashed_terms",
+            "metric_methods": METRIC_METHODS,
+            "reported_not_gated": ["term_groundedness", "fact_recall", "retrieval_recall_at_k", "retrieval_mrr"],
         },
         "cases": case_reports,
     }

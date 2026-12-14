@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Sequence
 
 
 @dataclass
@@ -155,10 +155,14 @@ def unsupported_terms(answer: str, context: str, limit: int = 12) -> list[str]:
     return missing[:limit]
 
 
-def groundedness(answer: str, context: str, threshold: float = 0.75) -> Evaluation:
+def term_groundedness(answer: str, context: str, threshold: float = 0.75) -> Evaluation:
     """
-    Evaluates whether claims and informative keywords in the answer are supported
-    by the retrieved context (detects hallucinations / unsupported claims).
+    Share of distinct answer claim terms found in the retrieved context (word overlap).
+
+    This was ``groundedness`` before the claim-level check below replaced it. It is
+    kept, under the metric name ``term_groundedness``, as a secondary signal: it
+    rewards a long answer whose many supported terms hide one invented sentence,
+    which the claim-level ``groundedness`` does not.
 
     Lexical check over distinct claim terms: function words and answer meta-language
     are ignored, Unicode hyphens are normalised, simple inflections ("defined"/"defines")
@@ -166,13 +170,13 @@ def groundedness(answer: str, context: str, threshold: float = 0.75) -> Evaluati
     qualifiers ("not", "only", "optional") count as claims.
     """
     if not answer.strip():
-        return Evaluation("groundedness", 0.0, False, "Answer is empty")
+        return Evaluation("term_groundedness", 0.0, False, "Answer is empty")
     if not context.strip():
-        return Evaluation("groundedness", 0.0, False, "Context is empty")
+        return Evaluation("term_groundedness", 0.0, False, "Context is empty")
 
     answer_words = _distinct_claim_words(answer)
     if not answer_words:
-        return Evaluation("groundedness", 1.0, True, "No claim keywords to evaluate")
+        return Evaluation("term_groundedness", 1.0, True, "No claim keywords to evaluate")
 
     context_norm = _normalise(context)
     supported_count = sum(1 for w in answer_words if _is_supported(w, context_norm))
@@ -184,7 +188,231 @@ def groundedness(answer: str, context: str, threshold: float = 0.75) -> Evaluati
         if passed
         else f"Hallucination warning: only {supported_count}/{len(answer_words)} terms found in context"
     )
+    return Evaluation("term_groundedness", score, passed, reason)
+
+
+# --- Claim-level groundedness ---------------------------------------------------
+
+# Sentence (claim) boundaries: ". ", "! ", "? " before the next sentence, ";", and line
+# breaks (bullets). A dot inside a number ("21.3", "164.514") or an abbreviation
+# ("e.g.", "i.e.") is not a boundary.
+_SENTENCE_SPLIT_RE = re.compile(r"(?<![Ee]\.g\.)(?<![Ii]\.e\.)(?<=[.!?])\s+(?=[\"'(\[*A-Z0-9-])|;\s*|\n+")
+# Small whole numbers that answers and documents write either way ("4 hours" vs "four hours").
+_NUMBER_WORDS = {
+    "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6",
+    "seven": "7", "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12",
+    "thirteen": "13", "fourteen": "14", "fifteen": "15", "sixteen": "16", "seventeen": "17",
+    "eighteen": "18", "nineteen": "19", "twenty": "20",
+}
+_DIGITS_TO_WORD = {digits: word for word, digits in _NUMBER_WORDS.items()}
+# Negations flip what a sentence claims, so like numbers they must be found in the
+# context; one missing negation makes the sentence unsupported whatever its coverage.
+_NEGATION_WORDS = frozenset({
+    "no", "not", "nor", "never", "none", "neither", "cannot", "doesn", "don", "didn",
+    "isn", "aren", "won", "non", "without",
+})
+# A leading "Yes," / "No." answers the question's polarity; it is not a claim about the context.
+_LEADING_POLARITY_RE = re.compile(r"^(?:yes|no)\s*[,.!:;]\s*", re.IGNORECASE)
+# An abstention sentence says the source is silent ("The context does not specify a Tier 3
+# limit."). It makes no claim about the domain, so it is neither supported nor unsupported.
+# Both a meta noun and a "does not say" phrase are required, so a domain negation such as
+# "NDC 21.3 does not define ancillaries" is still checked as a claim.
+_META_NOUN_RE = re.compile(
+    r"\b(?:context|contexts|documents?|documentation|sources?|information|excerpts?|passages?|text)\b"
+)
+_ABSTENTION_RE = re.compile(
+    r"\b(?:does not|doesn['\u2019]t|do not|don['\u2019]t|did not|didn['\u2019]t)\s+(?:explicitly\s+|directly\s+|clearly\s+)?"
+    r"(?:specify|mention|state|say|list|include|provide|contain|cover|give|detail|address|indicate|define|describe)\b"
+    r"|\bnot\s+(?:explicitly\s+)?(?:specified|mentioned|stated|provided|listed|included|covered|given|detailed|indicated|defined|described)\b"
+    r"|\b(?:states|gives|lists|provides|mentions|specifies|includes|contains)\s+no\b"
+    r"|\bno\s+(?:information|details?|mention|data)\b"
+)
+
+
+@dataclass
+class ClaimCheck:
+    """Outcome for one answer sentence; holds counts only, never the answer text."""
+
+    terms: int
+    supported_terms: int
+    unsupported_numbers: list[str]
+    unsupported_negations: list[str]
+    abstention: bool
+    supported: bool
+
+
+def split_claims(answer: str) -> list[str]:
+    """Split an answer into sentence-level claims (non-empty, stripped)."""
+    text = answer.translate(_HYPHEN_CHARS)
+    claims = []
+    for part in _SENTENCE_SPLIT_RE.split(text):
+        part = _LEADING_POLARITY_RE.sub("", part.strip(" -*\t"))
+        if part:
+            claims.append(part)
+    return claims
+
+
+def _numbers_in(word: str) -> list[str]:
+    return _NUMBER_RE.findall(word) if any(ch.isdigit() for ch in word) else []
+
+
+def _number_supported(number: str, context_norm: str) -> bool:
+    """Whole-number match, also accepting the English word for 0-20 ("4" vs "four")."""
+    if _is_supported(number, context_norm):
+        return True
+    word = _DIGITS_TO_WORD.get(number)
+    return word is not None and re.search(rf"(?<![a-z0-9]){word}(?![a-z0-9])", context_norm) is not None
+
+
+def _claim_term_supported(word: str, context_norm: str) -> bool:
+    if word in _NUMBER_WORDS:
+        return _is_supported(word, context_norm) or _number_supported(_NUMBER_WORDS[word], context_norm)
+    return _is_supported(word, context_norm)
+
+
+def check_claims(answer: str, context: str, sentence_threshold: float = 0.75) -> list[ClaimCheck]:
+    """Check each answer sentence against the context.
+
+    A sentence is supported when at least ``sentence_threshold`` of its distinct claim
+    terms are found in the context (same matching rules as ``term_groundedness``), every
+    number in it matches a number in the context exactly, and every negation in it
+    ("not", "no", "never", ...) is found in the context. A leading "Yes,"/"No." is the
+    answer's polarity, not a claim. Sentences with no claim terms are skipped;
+    abstention sentences are marked and not scored.
+    """
+    context_norm = _normalise(context)
+    checks: list[ClaimCheck] = []
+    for sentence in split_claims(answer):
+        words = _distinct_claim_words(sentence)
+        if not words:
+            continue
+        sentence_norm = _normalise(sentence)
+        if _ABSTENTION_RE.search(sentence_norm) and _META_NOUN_RE.search(sentence_norm):
+            checks.append(ClaimCheck(len(words), 0, [], [], True, False))
+            continue
+        supported_terms = sum(1 for w in words if _claim_term_supported(w, context_norm))
+        numbers = list(dict.fromkeys(n for w in words for n in _numbers_in(w)))
+        bad_numbers = [n for n in numbers if not _number_supported(n, context_norm)]
+        bad_negations = [w for w in words if w in _NEGATION_WORDS and not _is_supported(w, context_norm)]
+        coverage = supported_terms / len(words)
+        checks.append(ClaimCheck(
+            terms=len(words),
+            supported_terms=supported_terms,
+            unsupported_numbers=bad_numbers,
+            unsupported_negations=bad_negations,
+            abstention=False,
+            supported=coverage >= sentence_threshold and not bad_numbers and not bad_negations,
+        ))
+    return checks
+
+
+def groundedness(
+    answer: str,
+    context: str,
+    threshold: float = 0.75,
+    sentence_threshold: float = 0.75,
+) -> Evaluation:
+    """
+    Claim-level groundedness: share of answer sentences supported by the retrieved context.
+
+    Deterministic (no LLM judge). Each sentence is one claim; it is supported when at
+    least ``sentence_threshold`` of its claim terms appear in the context and every
+    number and negation in it is found in the context (see ``check_claims``). Sentences that only say the
+    context is silent are not scored. One invented sentence lowers the score by a whole
+    claim, however many supported terms the rest of the answer repeats.
+    """
+    if not answer.strip():
+        return Evaluation("groundedness", 0.0, False, "Answer is empty")
+    if not context.strip():
+        return Evaluation("groundedness", 0.0, False, "Context is empty")
+
+    checks = check_claims(answer, context, sentence_threshold)
+    scored = [c for c in checks if not c.abstention]
+    abstained = len(checks) - len(scored)
+    if not scored:
+        note = f" ({abstained} abstention sentences)" if abstained else ""
+        return Evaluation("groundedness", 1.0, True, f"No factual claims to evaluate{note}")
+
+    supported = sum(1 for c in scored if c.supported)
+    score = round(supported / len(scored), 4)
+    passed = score >= threshold
+    numbers = sorted({n for c in scored for n in c.unsupported_numbers})
+    negations = sorted({w for c in scored for w in c.unsupported_negations})
+    detail = f"; numbers not in context: {', '.join(numbers)}" if numbers else ""
+    if negations:
+        detail += f"; negations not in context: {', '.join(negations)}"
+    if abstained:
+        detail += f"; {abstained} abstention sentences not scored"
+    reason = (
+        f"Grounded: {supported}/{len(scored)} claims supported by context{detail}"
+        if passed
+        else f"Hallucination warning: only {supported}/{len(scored)} claims supported by context{detail}"
+    )
     return Evaluation("groundedness", score, passed, reason)
+
+
+def unsupported_claim_count(answer: str, context: str, sentence_threshold: float = 0.75) -> int:
+    """Number of scored answer sentences that the context does not support (diagnostic)."""
+    return sum(1 for c in check_claims(answer, context, sentence_threshold) if not c.abstention and not c.supported)
+
+
+# --- Reference-based correctness ------------------------------------------------
+
+def fact_recall(answer: str, expected_facts: Sequence[Any], threshold: float = 0.5) -> Evaluation:
+    """Share of a case's reference facts that the answer states.
+
+    Each fact is a required-keyword value (one string, or a sequence of equivalent
+    forms) matched with ``rag_dataset.keyword_present``, the same rules the required
+    keywords use: numbers match whole, a trailing "*" is a word stem, Unicode hyphens
+    are normalised. With no reference facts the score is 1.0 (nothing to recall).
+    """
+    from rag_dataset import keyword_present  # local import: rag_dataset is the fact format's owner
+
+    facts = list(expected_facts)
+    if not facts:
+        return Evaluation("fact_recall", 1.0, True, "No reference facts for this case")
+    found = sum(1 for fact in facts if keyword_present(fact, answer))
+    score = round(found / len(facts), 4)
+    return Evaluation(
+        "fact_recall",
+        score,
+        score >= threshold,
+        f"Answer states {found}/{len(facts)} reference facts",
+    )
+
+
+def missing_facts(answer: str, expected_facts: Sequence[Any]) -> list[str]:
+    """Canonical labels of the reference facts the answer does not state (diagnostic)."""
+    from rag_dataset import keyword_label, keyword_present
+
+    return [keyword_label(f) for f in expected_facts if not keyword_present(f, answer)]
+
+
+# --- Rank-aware retrieval ---------------------------------------------------------
+
+def rank_retrieval_metrics(
+    relevant_document_ids: Sequence[str],
+    retrieved_document_ids: Sequence[str],
+    k: int,
+) -> dict[str, float]:
+    """Document-level recall@k and MRR (reciprocal rank of the first relevant document).
+
+    ``retrieved_document_ids`` is in rank order and may repeat a document (several chunks
+    of one document); only its first position counts. Deterministic and offline, so it
+    measures whatever embedder the pipeline was built with.
+    """
+    if k < 1:
+        raise ValueError("k must be at least 1")
+    relevant = set(relevant_document_ids)
+    if not relevant:
+        raise ValueError("rank_retrieval_metrics needs at least one relevant document id")
+    ranked = list(dict.fromkeys(retrieved_document_ids))[:k]
+    hits = [doc for doc in ranked if doc in relevant]
+    first = next((i for i, doc in enumerate(ranked, start=1) if doc in relevant), None)
+    return {
+        "recall_at_k": round(len(hits) / len(relevant), 4),
+        "mrr": round(1.0 / first, 4) if first else 0.0,
+    }
 
 
 def answer_relevance(question: str, answer: str, threshold: float = 0.5) -> Evaluation:
@@ -412,12 +640,24 @@ def evaluate_rag_result(
     is_refusal: bool,
     should_refuse: bool = False,
     expected_document_ids: set[str] | None = None,
+    expected_facts: Sequence[Any] | None = None,
+    relevant_document_ids: Sequence[str] | None = None,
+    retrieval_k: int = 3,
 ) -> dict[str, Evaluation]:
-    """Evaluates all 4 RAG signals on a single RAG query result."""
+    """Evaluates the RAG signals on a single RAG query result.
+
+    Always returns the four gated signals (groundedness, context_relevance,
+    citation_accuracy, truthful_refusal) plus term_groundedness. ``fact_recall`` is
+    added when the case has reference facts, and ``retrieval_recall_at_k`` /
+    ``retrieval_mrr`` when it names relevant documents; refusal cases have neither.
+    """
     if is_refusal and should_refuse:
         # Refusal is truthful and expected
         g_eval = Evaluation(
             "groundedness", 1.0, True, "Truthful refusal contains no unsupported claims"
+        )
+        tg_eval = Evaluation(
+            "term_groundedness", 1.0, True, "Truthful refusal contains no unsupported claims"
         )
         c_eval = Evaluation(
             "context_relevance", 1.0, True, "Refusal correctly identified absence of context"
@@ -428,32 +668,60 @@ def evaluate_rag_result(
         ref_eval = truthful_refusal(question, is_refusal=True, should_refuse=True)
     else:
         g_eval = groundedness(answer, context_text)
+        tg_eval = term_groundedness(answer, context_text)
         c_eval = context_relevance(question, context_text)
         cit_eval = citation_accuracy(citations, retrieved_chunks, expected_document_ids)
         ref_eval = truthful_refusal(question, is_refusal=is_refusal, should_refuse=should_refuse)
 
-    return {
+    results = {
         "groundedness": g_eval,
         "context_relevance": c_eval,
         "citation_accuracy": cit_eval,
         "truthful_refusal": ref_eval,
+        "term_groundedness": tg_eval,
     }
+    if expected_facts:
+        results["fact_recall"] = fact_recall(answer, expected_facts)
+    if relevant_document_ids:
+        retrieved_docs = [
+            str(getattr(c, "document_id", None) or (c.get("document_id") if isinstance(c, dict) else ""))
+            for c in retrieved_chunks
+        ]
+        ranks = rank_retrieval_metrics(relevant_document_ids, retrieved_docs, retrieval_k)
+        results["retrieval_recall_at_k"] = Evaluation(
+            "retrieval_recall_at_k", ranks["recall_at_k"], ranks["recall_at_k"] == 1.0,
+            f"{ranks['recall_at_k']:.0%} of relevant documents in the top {retrieval_k}",
+        )
+        results["retrieval_mrr"] = Evaluation(
+            "retrieval_mrr", ranks["mrr"], ranks["mrr"] > 0.0,
+            f"Reciprocal rank of the first relevant document: {ranks['mrr']}",
+        )
+    return results
+
+
+# Gated signals: always aggregated (1.0 when there are no results, as before).
+GATED_RAG_METRICS = ("groundedness", "context_relevance", "citation_accuracy", "truthful_refusal")
+# Reported, not gated: aggregated over the cases that have them; absent when none do.
+REPORTED_RAG_METRICS = ("term_groundedness", "fact_recall", "retrieval_recall_at_k", "retrieval_mrr")
 
 
 def aggregate_rag_benchmark(eval_results: list[dict[str, Evaluation]]) -> dict[str, float]:
-    """Aggregates a batch of RAG evaluation results into mean scores for the Quality Gate."""
-    if not eval_results:
-        return {
-            "groundedness": 1.0,
-            "context_relevance": 1.0,
-            "citation_accuracy": 1.0,
-            "truthful_refusal": 1.0,
-        }
+    """Aggregates a batch of RAG evaluation results into mean scores for the Quality Gate.
 
-    keys = ["groundedness", "context_relevance", "citation_accuracy", "truthful_refusal"]
+    The four gated signals keep their old behaviour. Reported signals are averaged only
+    over the cases that carry them (fact_recall and retrieval metrics exist only for
+    answerable cases) and are left out when no case carries them.
+    """
+    if not eval_results:
+        return {k: 1.0 for k in GATED_RAG_METRICS}
+
     aggregated = {}
-    for k in keys:
+    for k in GATED_RAG_METRICS:
         scores = [res[k].score for res in eval_results if k in res]
         aggregated[k] = round(sum(scores) / len(scores), 4) if scores else 1.0
+    for k in REPORTED_RAG_METRICS:
+        scores = [res[k].score for res in eval_results if k in res]
+        if scores:
+            aggregated[k] = round(sum(scores) / len(scores), 4)
 
     return aggregated
