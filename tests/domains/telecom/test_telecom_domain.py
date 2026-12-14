@@ -52,6 +52,7 @@ def client():
 # 1. Model & Validation Tests
 # ---------------------------------------------------------------------------
 
+@pytest.mark.requirement("REQ-TC-SIM-001")
 def test_sim_card_and_msisdn_validation():
     """Verify SIMCard and MSISDN format validations."""
     sim = SIMCard(
@@ -71,6 +72,7 @@ def test_sim_card_and_msisdn_validation():
         SIMCard(iccid="8931041012345678901", imsi="12345")
 
 
+@pytest.mark.requirement("REQ-TC-RATING-001")
 def test_rating_engine_voice_and_data_calculations():
     """Verify accurate calculation of voice overage, data overage, and roaming rates."""
     plan = DataPlan(
@@ -114,6 +116,7 @@ def test_rating_engine_voice_and_data_calculations():
     assert data_charge_over == 2.00
 
 
+@pytest.mark.requirement("REQ-TC-FSM-001")
 def test_subscription_state_machine_transitions():
     """Verify valid transitions and rejection of illegal state changes."""
     sub = SubscriberFactory.build(0, status=SubscriptionStatus.PENDING_ACTIVATION)
@@ -139,6 +142,7 @@ def test_subscription_state_machine_transitions():
         SubscriptionStateMachine.transition(sub, SubscriptionStatus.ACTIVE)
 
 
+@pytest.mark.requirement("REQ-TC-DATA-001")
 def test_telecom_factories_deterministic_generation():
     """Verify deterministic generation of subscribers, plans, SIMs, and CDRs."""
     s1 = SubscriberFactory.build(1)
@@ -157,6 +161,7 @@ def test_telecom_factories_deterministic_generation():
     assert cdr.duration_seconds == 120
 
 
+@pytest.mark.requirement("REQ-TC-SUB-001")
 def test_api_list_plans_and_provision_subscriber(client):
     """Verify REST API plan listing and subscriber provisioning."""
     plans_res = client.get("/telecom/plans")
@@ -175,6 +180,7 @@ def test_api_list_plans_and_provision_subscriber(client):
 # 2. Defect Detection Tests (DEF-TC-001 through DEF-TC-006)
 # ---------------------------------------------------------------------------
 
+@pytest.mark.requirement("REQ-TC-SWAP-001", "REQ-TC-DEFECT-001")
 def test_defect_def_tc_001_sim_swap_race_detected(client):
     """DEF-TC-001: Race condition leaves twin active SIMs during swap."""
     sub = SubscriberFactory.build(20, status=SubscriptionStatus.ACTIVE)
@@ -200,6 +206,7 @@ def test_defect_def_tc_001_sim_swap_race_detected(client):
     assert len(swap_data["active_iccids"]) == 2
 
 
+@pytest.mark.requirement("REQ-TC-DEFECT-001")
 def test_defect_def_tc_002_cdr_overage_miscalculation_detected(client):
     """DEF-TC-002: Fractional MB rounded up to whole GBs inflating charges."""
     sub = SubscriberFactory.build(30, plan_id="PLAN-PREPAID-STARTER", status=SubscriptionStatus.ACTIVE, balance=100.0)
@@ -222,6 +229,7 @@ def test_defect_def_tc_002_cdr_overage_miscalculation_detected(client):
     assert defect_data["rated_amount"] >= 20.0
 
 
+@pytest.mark.requirement("REQ-TC-ROAM-001", "REQ-TC-DEFECT-001")
 def test_defect_def_tc_003_unauthorized_roaming_leak_detected(client):
     """DEF-TC-003: Processes roaming CDR for non-roaming subscriber."""
     sub = SubscriberFactory.build(40, roaming_allowed=False, balance=50.0)
@@ -246,6 +254,7 @@ def test_defect_def_tc_003_unauthorized_roaming_leak_detected(client):
     assert defect_res.json()["status"] == "RATED_AND_BILLED"
 
 
+@pytest.mark.requirement("REQ-TC-CDR-001", "REQ-TC-DEFECT-001")
 def test_defect_def_tc_004_double_billing_cdr_race_detected(client):
     """DEF-TC-004: Duplicate CDR submission allowed without deduplication."""
     sub = SubscriberFactory.build(50, balance=100.0)
@@ -272,6 +281,7 @@ def test_defect_def_tc_004_double_billing_cdr_race_detected(client):
     assert res_defect.json()["status"] == "RATED_AND_BILLED"
 
 
+@pytest.mark.requirement("REQ-TC-FSM-001", "REQ-TC-DEFECT-001")
 def test_defect_def_tc_005_invalid_state_transition_detected(client):
     """DEF-TC-005: State machine bypass permits illegal activation."""
     sub = SubscriberFactory.build(60, status=SubscriptionStatus.CANCELLED)
@@ -294,6 +304,7 @@ def test_defect_def_tc_005_invalid_state_transition_detected(client):
     assert defect_res.json()["status"] == SubscriptionStatus.ACTIVE.value
 
 
+@pytest.mark.requirement("REQ-TC-PII-001", "REQ-TC-DEFECT-001")
 def test_defect_def_tc_006_cdr_pii_unmasked_log_detected(client):
     """DEF-TC-006: Diagnostic response exposes unmasked CPNI PII."""
     sub = SubscriberFactory.build(70)
@@ -321,6 +332,7 @@ def test_defect_def_tc_006_cdr_pii_unmasked_log_detected(client):
 # 3. Knowledge & Domain Pack Contract Tests
 # ---------------------------------------------------------------------------
 
+@pytest.mark.requirement("REQ-TC-RAG-001")
 def test_telecom_knowledge_documents():
     """Verify Telecom RAG knowledge documents."""
     docs = get_telecom_rag_docs()
@@ -333,6 +345,7 @@ def test_telecom_knowledge_documents():
     assert "TELECOM-CDR-SLA-01" in doc_ids
 
 
+@pytest.mark.requirement("REQ-TC-PACK-001", "REQ-TC-DEFECT-001")
 def test_telecom_domain_pack_metadata_and_catalog():
     """Verify Telecom domain pack contract adherence."""
     pack = domain_registry.get("telecom")

@@ -58,6 +58,7 @@ def client():
 
 # --- 1. Domain Pack Registration & Metadata Invariants ---
 
+@pytest.mark.requirement("REQ-FT-PACK-001")
 def test_fintech_domain_pack_registered():
     """Verify FinTech domain pack auto-registers with central registry and adheres to contract."""
     assert domain_registry.is_domain_supported("fintech")
@@ -100,6 +101,7 @@ def test_fintech_domain_pack_registered():
 
 # --- 2. Synthetic Test Data Factories ---
 
+@pytest.mark.requirement("REQ-FT-DATA-001")
 def test_account_factory_build_and_batch():
     """Verify AccountFactory generates deterministic, synthetic, and safe account entities."""
     acc = AccountFactory.build(index=0)
@@ -130,6 +132,7 @@ def _assert_synthetic_iban(iban):
     assert int(numeric) % 97 == 1
 
 
+@pytest.mark.requirement("REQ-FT-DATA-001")
 def test_account_factory_defaults_are_unique_and_separate_from_indexed_accounts():
     default_ibans = [AccountFactory.build().iban for _ in range(25)]
     indexed_ibans = {account.iban for account in AccountFactory.build_batch(25)}
@@ -140,12 +143,14 @@ def test_account_factory_defaults_are_unique_and_separate_from_indexed_accounts(
 
 
 @pytest.mark.parametrize("index", [-1, 1.5, True, None, "0"])
+@pytest.mark.requirement("REQ-FT-DATA-001")
 def test_account_factory_rejects_invalid_indices(index):
     """Invalid supplied indices must not silently trigger automatic allocation."""
     with pytest.raises(ValueError, match="non-negative integer"):
         AccountFactory.build(index=index)
 
 
+@pytest.mark.requirement("REQ-FT-DATA-001")
 def test_account_factory_index_upper_bound_preserves_iban_format():
     max_index = 5_294_117
     _assert_synthetic_iban(AccountFactory.build(index=max_index).iban)
@@ -153,6 +158,7 @@ def test_account_factory_index_upper_bound_preserves_iban_format():
         AccountFactory.build(index=max_index + 1)
 
 
+@pytest.mark.requirement("REQ-FT-LEDGER-001")
 def test_double_entry_ledger_invariant():
     """Verify double-entry ledger invariant: sum(debits) must equal sum(credits)."""
     # Balanced transaction must succeed
@@ -173,6 +179,7 @@ def test_double_entry_ledger_invariant():
     assert "invariant violated" in str(exc.value).lower()
 
 
+@pytest.mark.requirement("REQ-FT-SWIFT-001")
 def test_iso20022_pain001_transfer_schema():
     """Verify ISO 20022 pain.001 Credit Transfer Initiation schema generation."""
     debtor = AccountFactory.build(index=1, balance=50000.0)
@@ -190,6 +197,7 @@ def test_iso20022_pain001_transfer_schema():
     assert pain001.purpose_code == "SALA"
 
 
+@pytest.mark.requirement("REQ-FT-KYC-001")
 def test_kyc_verification_tiers():
     """Verify customer KYC tier assignment and PEP sanctions screening."""
     # Standard applicant with verified income -> Tier 2 ($25,000 limit)
@@ -201,6 +209,7 @@ def test_kyc_verification_tiers():
     assert "Sanctioned" in pep_app.full_name
 
 
+@pytest.mark.requirement("REQ-FT-FRAUD-001")
 def test_fraud_anomaly_heuristics():
     """Verify transaction fraud heuristics factory."""
     clean = FraudAnomalyFactory.build_clean_request()
@@ -213,6 +222,7 @@ def test_fraud_anomaly_heuristics():
     assert geo.origin_country != geo.destination_country
 
 
+@pytest.mark.requirement("REQ-FT-FX-001")
 def test_fx_calculator_precision():
     """Verify currency exchange conversion and penny precision verification."""
     # Standard conversion: 1000 USD to EUR
@@ -238,6 +248,7 @@ def test_fx_calculator_precision():
 
 # --- 3. FinTech REST API Lifecycle ---
 
+@pytest.mark.requirement("REQ-FT-ACCT-001")
 def test_fintech_api_account_lifecycle(client: TestClient):
     """Verify POST and GET /fintech/accounts endpoints."""
     account = AccountFactory.build(index=10)
@@ -260,6 +271,7 @@ def test_fintech_api_account_lifecycle(client: TestClient):
     assert missing_resp.status_code == 404
 
 
+@pytest.mark.requirement("REQ-FT-LEDGER-001")
 def test_fintech_api_transfers_double_entry_success(client: TestClient):
     """Verify atomic double-entry fund transfer between two accounts."""
     src = AccountFactory.build(account_holder="Source User", balance=5000.0, index=20)
@@ -282,6 +294,7 @@ def test_fintech_api_transfers_double_entry_success(client: TestClient):
     assert data["dest_new_balance"] == 2200.0
 
 
+@pytest.mark.requirement("REQ-FT-TRANSFER-001")
 def test_fintech_api_transfers_insufficient_funds_rejected(client: TestClient):
     """Verify transfer exceeding available balance is rejected with 409 Conflict."""
     src = AccountFactory.build(balance=200.0, index=30)
@@ -300,6 +313,7 @@ def test_fintech_api_transfers_insufficient_funds_rejected(client: TestClient):
     assert "Insufficient funds" in resp.json()["detail"]
 
 
+@pytest.mark.requirement("REQ-FT-SWIFT-001")
 def test_fintech_api_swift_pain001(client: TestClient):
     """Verify POST /fintech/transfers/swift endpoint."""
     debtor = AccountFactory.build(index=40)
@@ -313,6 +327,7 @@ def test_fintech_api_swift_pain001(client: TestClient):
     assert data["iso_standard"] == "pain.001.001.09"
 
 
+@pytest.mark.requirement("REQ-FT-KYC-001")
 def test_fintech_api_kyc_verification(client: TestClient):
     """Verify POST /fintech/kyc/verify endpoint."""
     applicant = KYCFactory.build_applicant(monthly_income=8000.0)
@@ -330,6 +345,7 @@ def test_fintech_api_kyc_verification(client: TestClient):
     assert pep_resp.json()["status"] == "REJECTED"
 
 
+@pytest.mark.requirement("REQ-FT-FRAUD-001")
 def test_fintech_api_fraud_evaluation(client: TestClient):
     """Verify POST /fintech/fraud/evaluate endpoint."""
     # Clean request
@@ -348,6 +364,7 @@ def test_fintech_api_fraud_evaluation(client: TestClient):
 
 # --- 4. Intentional Defect Injection & Detection Verification ---
 
+@pytest.mark.requirement("REQ-FT-DEFECT-001")
 def test_defect_def_ft_001_double_debit_detected(client: TestClient):
     """
     DEF-FT-001 Verification:
@@ -379,6 +396,7 @@ def test_defect_def_ft_001_double_debit_detected(client: TestClient):
     assert data["source_new_balance"] == -200.0
 
 
+@pytest.mark.requirement("REQ-FT-FX-001", "REQ-FT-DEFECT-001")
 def test_defect_def_ft_002_precision_rounding_drift_detected(client: TestClient):
     """
     DEF-FT-002 Verification:
@@ -410,6 +428,7 @@ def test_defect_def_ft_002_precision_rounding_drift_detected(client: TestClient)
     assert defect_data["precision_verified"] is False
 
 
+@pytest.mark.requirement("REQ-FT-TRANSFER-001", "REQ-FT-DEFECT-001")
 def test_defect_def_ft_003_kyc_tier_limit_bypass_detected(client: TestClient):
     """
     DEF-FT-003 Verification:
@@ -442,6 +461,7 @@ def test_defect_def_ft_003_kyc_tier_limit_bypass_detected(client: TestClient):
     assert defect_resp.json()["amount"] == 5000.0
 
 
+@pytest.mark.requirement("REQ-FT-DEFECT-001")
 def test_defect_def_ft_004_fraud_velocity_bypass_detected(client: TestClient):
     """
     DEF-FT-004 Verification:
@@ -460,6 +480,7 @@ def test_defect_def_ft_004_fraud_velocity_bypass_detected(client: TestClient):
     assert defect_resp.json()["action"] == "ALLOW"
 
 
+@pytest.mark.requirement("REQ-FT-AUTHZ-001", "REQ-FT-DEFECT-001")
 def test_defect_def_ft_006_idor_statement_access_detected(client: TestClient):
     """
     DEF-FT-006 Verification:
@@ -487,6 +508,7 @@ def test_defect_def_ft_006_idor_statement_access_detected(client: TestClient):
     assert defect_resp.status_code == 200
 
 
+@pytest.mark.requirement("REQ-FT-DEFECT-001")
 def test_fintech_defects_catalog_endpoint(client: TestClient):
     """Verify GET /fintech/defects returns all documented FinTech defect scenarios."""
     resp = client.get("/fintech/defects")
@@ -502,6 +524,7 @@ def test_fintech_defects_catalog_endpoint(client: TestClient):
 
 # --- 5. Domain RAG Knowledge Base & Cross-Domain Isolation ---
 
+@pytest.mark.requirement("REQ-FT-RAG-001")
 def test_fintech_knowledge_docs_provider():
     """Verify synthetic FinTech knowledge provider conforms to contract."""
     docs = get_fintech_knowledge_docs()
@@ -520,6 +543,7 @@ def test_fintech_knowledge_docs_provider():
 
 
 @pytest.mark.anyio
+@pytest.mark.requirement("REQ-FT-RAG-001")
 async def test_fintech_rag_isolated_query():
     """Verify domain-scoped RAG query returns only FinTech evidence."""
     from rag import RAGPipeline
@@ -543,6 +567,7 @@ async def test_fintech_rag_isolated_query():
 
 # --- 6. Smart Regression Selector Integration & Cross-Domain Isolation ---
 
+@pytest.mark.requirement("REQ-FT-REGR-001")
 def test_fintech_smart_regression_selector():
     """Verify changes to FinTech domain files trigger FinTech regression tests."""
     plan = select_regression_tests(["domains/fintech/factories.py", "domains/fintech/models.py"])
@@ -550,6 +575,7 @@ def test_fintech_smart_regression_selector():
     assert any("fintech" in tag for tag in plan.selected_tags)
 
 
+@pytest.mark.requirement("REQ-FT-REGR-001")
 def test_cross_domain_isolation_airline_and_healthcare():
     """Verify Airline and Healthcare regression mappings remain fully intact without FinTech leakage."""
     airline_plan = select_regression_tests(["backend/app/routers/payments.py"])
