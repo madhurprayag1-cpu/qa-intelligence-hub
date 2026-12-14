@@ -2004,6 +2004,42 @@ export interface components {
          * @enum {string}
          */
         AccountType: "CHECKING" | "SAVINGS" | "ESCROW" | "INVESTMENT";
+        /**
+         * AirlineSummary
+         * @description One airline in GET /airlines.
+         */
+        AirlineSummary: {
+            /** Active */
+            active: boolean;
+            /** Code */
+            code: string;
+            /** Country */
+            country: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /**
+         * AirportSummary
+         * @description One airport in GET /airports.
+         */
+        AirportSummary: {
+            /** Active */
+            active: boolean;
+            /** City */
+            city: string;
+            /** Code */
+            code: string;
+            /** Country */
+            country: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Timezone */
+            timezone: string;
+        };
         /** AncillarySelection */
         AncillarySelection: {
             /**
@@ -2312,7 +2348,10 @@ export interface components {
              */
             voice_minutes_included: number;
         };
-        /** DefectSummary */
+        /**
+         * DefectSummary
+         * @description Documentation of one intentionally engineered defect scenario.
+         */
         DefectSummary: {
             /** Affected Endpoint */
             affected_endpoint: string;
@@ -2333,6 +2372,18 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * DemoUser
+         * @description A synthetic demo persona in GET /auth/demo-users. Credentials are never included.
+         */
+        DemoUser: {
+            /** Email */
+            email: string;
+            /** Name */
+            name: string;
+            /** Role */
+            role: string;
+        };
         /** DependencyCheck */
         DependencyCheck: {
             /** Error */
@@ -2351,6 +2402,17 @@ export interface components {
             implementation_scope?: string[] | null;
             /** Requirement Id */
             requirement_id: string;
+        };
+        /**
+         * ErrorDetail
+         * @description Body of an ``HTTPException`` raised by a route (``{"detail": "..."}``).
+         */
+        ErrorDetail: {
+            /**
+             * Detail
+             * @description Human-readable reason for the error.
+             */
+            detail: string;
         };
         /** EvaluateQualityGateRequest */
         EvaluateQualityGateRequest: {
@@ -2468,6 +2530,38 @@ export interface components {
             to_currency: components["schemas"]["Currency"];
         };
         /**
+         * FlightSearchResult
+         * @description One flight in GET /search/flights.
+         */
+        FlightSearchResult: {
+            /** Airline */
+            airline: string;
+            /**
+             * Arrival Time
+             * Format: date-time
+             */
+            arrival_time: string;
+            /** Available Seats */
+            available_seats: number;
+            /** Base Price */
+            base_price: number;
+            /**
+             * Departure Time
+             * Format: date-time
+             */
+            departure_time: string;
+            /** Destination */
+            destination: string;
+            /** Duration Minutes */
+            duration_minutes: number;
+            /** Flight Id */
+            flight_id: number;
+            /** Flight Number */
+            flight_number: string;
+            /** Origin */
+            origin: string;
+        };
+        /**
          * FraudEvaluationRequest
          * @description Real-time transaction fraud evaluation request.
          */
@@ -2577,6 +2671,164 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HealthcareAppointment
+         * @description One FHIR R4 Appointment in GET /healthcare/appointments.
+         *
+         *     ``start`` and ``end`` are the date-time texts the client sent, unchanged.
+         */
+        HealthcareAppointment: {
+            /** End */
+            end: string;
+            /** Id */
+            id: string;
+            /** Participant */
+            participant: components["schemas"]["HealthcareAppointmentParticipant"][];
+            /** Resourcetype */
+            resourceType: string;
+            /** Start */
+            start: string;
+            /** Status */
+            status: string;
+        };
+        /** HealthcareAppointmentParticipant */
+        HealthcareAppointmentParticipant: {
+            actor: components["schemas"]["HealthcareReference"];
+            /** Status */
+            status: string;
+        };
+        /** HealthcareCodeableConcept */
+        HealthcareCodeableConcept: {
+            /** Coding */
+            coding: components["schemas"]["HealthcareCoding"][];
+        };
+        /** HealthcareCoding */
+        HealthcareCoding: {
+            /** Code */
+            code: string;
+            /** Display */
+            display: string;
+        };
+        /** HealthcareContactPoint */
+        HealthcareContactPoint: {
+            /** System */
+            system: string;
+            /** Value */
+            value: string;
+        };
+        /**
+         * HealthcareObservation
+         * @description One FHIR R4 Observation in GET /healthcare/observations.
+         */
+        HealthcareObservation: {
+            code: components["schemas"]["HealthcareCodeableConcept"];
+            /** Effectivedatetime */
+            effectiveDateTime: string;
+            /** Id */
+            id: string;
+            /** Resourcetype */
+            resourceType: string;
+            /** Status */
+            status: string;
+            subject: components["schemas"]["HealthcareReference"];
+            valueQuantity: components["schemas"]["HealthcareQuantity"];
+        };
+        /**
+         * HealthcarePatient
+         * @description GET /healthcare/patients/{patient_id}: a FHIR R4 Patient with masked identifiers.
+         */
+        HealthcarePatient: {
+            /** Active */
+            active: boolean;
+            /** Birthdate */
+            birthDate: string;
+            /** Gender */
+            gender: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: components["schemas"]["HealthcarePatientName"][];
+            /** Owner User Id */
+            owner_user_id: number | null;
+            /** Phone Masked */
+            phone_masked: string | null;
+            /** Resourcetype */
+            resourceType: string;
+            /** Ssn Masked */
+            ssn_masked: string | null;
+            /** Telecom */
+            telecom: components["schemas"]["HealthcareContactPoint"][];
+        };
+        /**
+         * HealthcarePatientErasure
+         * @description DELETE /healthcare/patients/{patient_id}/personal-data.
+         */
+        HealthcarePatientErasure: {
+            /** Erased At */
+            erased_at: string;
+            /** Erased Fields */
+            erased_fields: string[];
+            /** Id */
+            id: string;
+        };
+        /** HealthcarePatientName */
+        HealthcarePatientName: {
+            /** Family */
+            family: string;
+            /** Given */
+            given: string[];
+        };
+        /**
+         * HealthcarePatientSummary
+         * @description One row of GET /healthcare/patients.
+         *
+         *     ``dob``, ``phone`` and ``owner_user_id`` are present only for the patient's
+         *     owner and for admins; for anyone else the keys are absent (not null).
+         */
+        HealthcarePatientSummary: {
+            /** Dob */
+            dob?: string | null;
+            /** First Name */
+            first_name: string;
+            /** Gender */
+            gender: string;
+            /** Id */
+            id: string;
+            /** Last Name */
+            last_name: string;
+            /** Mrn */
+            mrn: string;
+            /** Owner User Id */
+            owner_user_id?: number | null;
+            /** Phone */
+            phone?: string | null;
+            /** Status */
+            status: string;
+        };
+        /**
+         * HealthcarePractitioner
+         * @description One synthetic practitioner in GET /healthcare/practitioners.
+         */
+        HealthcarePractitioner: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Specialty */
+            specialty: string;
+        };
+        /** HealthcareQuantity */
+        HealthcareQuantity: {
+            /** Unit */
+            unit: string | null;
+            /** Value */
+            value: number;
+        };
+        /** HealthcareReference */
+        HealthcareReference: {
+            /** Reference */
+            reference: string;
         };
         /**
          * ISO20022CreditTransfer
@@ -2699,6 +2951,30 @@ export interface components {
              * @enum {string}
              */
             status: "APPROVED" | "MANUAL_REVIEW" | "REJECTED";
+        };
+        /**
+         * LivenessResponse
+         * @description GET /health: the process is up. No dependency is checked.
+         */
+        LivenessResponse: {
+            /** Environment */
+            environment: string;
+            /**
+             * Public Demo Read Only
+             * @description True on the public demo, where state-changing requests are blocked.
+             */
+            public_demo_read_only: boolean;
+            /**
+             * Revision
+             * @description Deployed git commit SHA, or "unknown".
+             */
+            revision: string;
+            /** Service */
+            service: string;
+            /** Status */
+            status: string;
+            /** Version */
+            version: string;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -3810,7 +4086,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AirlineSummary"][];
                 };
             };
         };
@@ -3830,7 +4106,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AirportSummary"][];
                 };
             };
         };
@@ -3870,7 +4146,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DemoUser"][];
                 };
             };
         };
@@ -4115,6 +4391,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DefectSummary"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -4860,7 +5145,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["LivenessResponse"];
                 };
             };
         };
@@ -4917,9 +5202,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["HealthcareAppointment"][];
                 };
             };
             /** @description Validation Error */
@@ -4989,9 +5272,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["DefectSummary"][];
                 };
             };
         };
@@ -5056,9 +5337,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["HealthcareObservation"][];
                 };
             };
             /** @description Validation Error */
@@ -5135,9 +5414,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["HealthcarePatientSummary"][];
                 };
             };
             /** @description Validation Error */
@@ -5213,9 +5490,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["HealthcarePatient"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -5246,9 +5530,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["HealthcarePatientErasure"];
                 };
             };
             /** @description Validation Error */
@@ -5277,9 +5559,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["HealthcarePractitioner"][];
                 };
             };
         };
@@ -5338,6 +5618,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaymentResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -6514,7 +6803,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["FlightSearchResult"][];
                 };
             };
             /** @description Validation Error */
