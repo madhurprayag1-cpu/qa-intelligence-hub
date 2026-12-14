@@ -1,23 +1,18 @@
 """Healthcare, Telecom and E-commerce endpoints under a database outage (gap review S11).
 
 The outage is injected at the DBAPI cursor (see ``fault_injection.py``).
-Today these routers catch every database error and answer from their
-in-memory stores, so an outage is invisible to the client. Each test below
-asserts that behaviour and is a known gap: a fix (fail closed with a 503)
-must flip it.
+These routers used to catch every database error and answer from their
+in-memory stores, so an outage was invisible to the client (known gaps
+KG-RES-03 to KG-RES-06). The ownership and fail-closed router fixes
+(roadmap P1-1, P1-3) closed them; each test now asserts the fixed
+behaviour: the request fails with 503 and nothing is stored or leaked.
 
-- KG-RES-03 ``test_known_gap_patient_write_reports_201_when_database_fails``:
-  POST /healthcare/patients answers 201 although nothing was stored.
-- KG-RES-04 ``test_known_gap_patient_list_outage_serves_unscoped_memory``:
-  GET /healthcare/patients answers 200 from the in-memory store during an
-  outage, without owner scoping: a passenger sees another user's patient.
-- KG-RES-05 ``test_known_gap_subscriber_write_reports_201_when_database_fails``:
-  POST /telecom/subscribers answers 201 although nothing was stored.
-- KG-RES-06 ``test_known_gap_product_catalog_outage_serves_memory_as_200``:
-  GET /ecommerce/products answers 200 from the in-memory catalog.
-
-The pending ownership/fail-closed router PRs change this behaviour; flip
-these tests in the PR that merges second.
+- KG-RES-03: POST /healthcare/patients during an outage returns 503 and stores nothing.
+- KG-RES-04: GET /healthcare/patients during an outage returns 503, never
+  another user's patient from memory.
+- KG-RES-05: POST /telecom/subscribers during an outage returns 503 and stores nothing.
+- KG-RES-06: GET /ecommerce/products during an outage returns 503, not a
+  stale in-memory catalog.
 """
 from __future__ import annotations
 
@@ -72,7 +67,7 @@ def _patient_id() -> str:
     return f"MRN-RES-{uuid.uuid4().hex[:10].upper()}"
 
 
-def test_known_gap_patient_write_reports_201_when_database_fails(api):
+def test_patient_write_fails_closed_when_database_fails(api):
     patient_id = _patient_id()
 
     with database_fault(fail=True) as fault:
@@ -81,13 +76,12 @@ def test_known_gap_patient_write_reports_201_when_database_fails(api):
         )
 
     assert fault.faulted >= 1
-    assert response.status_code == 201
-    assert response.json()["id"] == patient_id
+    assert response.status_code == 503
     with app_session() as db:
         assert db.get(HealthcarePatientModel, patient_id) is None
 
 
-def test_known_gap_patient_list_outage_serves_unscoped_memory(api):
+def test_patient_list_outage_fails_closed_without_leaking_other_patients(api):
     own_id, other_id = _patient_id(), _patient_id()
     passenger = auth_headers("passenger@qahub.io")
     created_own = api.post("/healthcare/patients", json=_patient(own_id, "Own"), headers=passenger)
@@ -106,12 +100,11 @@ def test_known_gap_patient_list_outage_serves_unscoped_memory(api):
         outage = api.get("/healthcare/patients", headers=passenger)
 
     assert fault.faulted >= 1
-    assert outage.status_code == 200
-    outage_ids = {p["id"] for p in outage.json()}
-    assert other_id in outage_ids  # another user's patient, served from memory
+    assert outage.status_code == 503
+    assert other_id not in outage.text  # never another user's patient from memory
 
 
-def test_known_gap_subscriber_write_reports_201_when_database_fails(api):
+def test_subscriber_write_fails_closed_when_database_fails(api):
     subscriber = SubscriberFactory.build(index=random.randint(7000, 9999))
     payload = subscriber.model_dump(mode="json")
 
@@ -119,8 +112,7 @@ def test_known_gap_subscriber_write_reports_201_when_database_fails(api):
         response = api.post("/telecom/subscribers", json=payload, headers=auth_headers())
 
     assert fault.faulted >= 1
-    assert response.status_code == 201
-    assert response.json()["msisdn"] == subscriber.msisdn
+    assert response.status_code == 503
     with app_session() as db:
         stored = (
             db.query(TelecomSubscriberModel)
@@ -130,7 +122,7 @@ def test_known_gap_subscriber_write_reports_201_when_database_fails(api):
     assert stored is None
 
 
-def test_known_gap_product_catalog_outage_serves_memory_as_200(api):
+def test_product_catalog_outage_fails_closed(api):
     healthy = api.get("/ecommerce/products")
     assert healthy.status_code == 200
 
@@ -138,5 +130,4 @@ def test_known_gap_product_catalog_outage_serves_memory_as_200(api):
         outage = api.get("/ecommerce/products")
 
     assert fault.faulted >= 1
-    assert outage.status_code == 200
-    assert {p["sku"] for p in outage.json()} == {p["sku"] for p in healthy.json()}
+    assert outage.status_code == 503
