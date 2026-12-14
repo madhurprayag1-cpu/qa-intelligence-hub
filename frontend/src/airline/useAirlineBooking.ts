@@ -1,6 +1,6 @@
 import type React from "react";
 import { useEffect, useState } from "react";
-import { createBooking, fetchAirports, getBookingById, processPayment, searchFlights } from "../api";
+import { createBooking, errorMessage, fetchAirports, getBookingById, processPayment, searchFlights } from "../api";
 import type { Airport, Booking, Flight, PaymentMethod, PaymentResponse, ThreeDSStatus } from "../types";
 import { formatLocalDateOffset } from "./dates";
 
@@ -54,20 +54,21 @@ export function useAirlineBooking() {
     fetchAirports()
       .then((data) => {
         setAirports(data);
-        if (data.length > 1) {
+        const [firstAirport, secondAirport] = data;
+        if (firstAirport && secondAirport) {
           // Keep the valid default/current selection. Unconditionally resetting
           // these values when the async airport request resolves can overwrite
           // a route selected by the user while the request was in flight.
           const airportCodes = new Set(data.map((airport) => airport.code));
-          setOrigin((current) => (airportCodes.has(current) ? current : data[0].code));
+          setOrigin((current) => (airportCodes.has(current) ? current : firstAirport.code));
           setDestination((current) =>
             airportCodes.has(current)
               ? current
-              : data.find((airport) => airport.code !== DEFAULT_ORIGIN)?.code ?? data[1].code
+              : data.find((airport) => airport.code !== DEFAULT_ORIGIN)?.code ?? secondAirport.code
           );
         }
       })
-      .catch((err) => setError(err.message));
+      .catch((err: unknown) => setError(errorMessage(err, "Failed to load airports")));
 
     // Initial flight cards use the same date-scoped search path as the
     // user-facing workflow. This avoids loading a multi-year schedule just

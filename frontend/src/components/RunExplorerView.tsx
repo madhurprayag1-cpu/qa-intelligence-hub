@@ -31,7 +31,8 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
     "runs",
     (signal) => fetchQARuns(1, 50, { signal }),
     (res) => {
-      if (res.runs.length > 0) setSelectedRunId((prev) => prev ?? res.runs[0].run_id);
+      const [latestRun] = res.runs;
+      if (latestRun) setSelectedRunId((prev) => prev ?? latestRun.run_id);
     }
   );
   const runs = runsResource.data?.runs ?? [];
@@ -70,7 +71,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
         },
         { signal }
       );
-      return (res.items || (res as unknown as { tests?: typeof res.items })?.tests || []) as QATestItem[];
+      return (res.items || (res as unknown as { tests?: typeof res.items })?.tests || []);
     }
   );
   const runTests = runTestsResource.data ?? [];
@@ -168,7 +169,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
         <h3 style={{ fontSize: "14px", marginBottom: "8px", color: "var(--text-primary)" }}>
           🔍 Capability ID / Execution Search
         </h3>
-        <form onSubmit={handleCapabilitySearch} style={{ display: "flex", gap: "10px", maxWidth: "600px" }}>
+        <form onSubmit={(e) => void handleCapabilitySearch(e)} style={{ display: "flex", gap: "10px", maxWidth: "600px" }}>
           <input
             type="text"
             className="form-control"
@@ -242,7 +243,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
                       type="button"
                       className="btn btn-secondary"
                       style={{ fontSize: "11px", padding: "4px 8px" }}
-                      onClick={() => openTestEvidence(searchedCap.capability_id)}
+                      onClick={() => void openTestEvidence(searchedCap.capability_id)}
                     >
                       {hist.run_id} — <strong style={{ color: "var(--success)" }}>{hist.status}</strong>
                     </button>
@@ -252,7 +253,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
                     type="button"
                     className="btn btn-secondary"
                     style={{ fontSize: "11px", padding: "4px 8px" }}
-                    onClick={() => openTestEvidence(searchedCap.capability_id)}
+                    onClick={() => void openTestEvidence(searchedCap.capability_id)}
                   >
                     RUN-LATEST — <strong style={{ color: "var(--success)" }}>VERIFIED PASS</strong>
                   </button>
@@ -558,7 +559,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
                                 type="button"
                                 className="btn btn-secondary"
                                 style={{ padding: "3px 8px", fontSize: "11px" }}
-                                onClick={() => openTestEvidence(t.test_id || t.capability_id)}
+                                onClick={() => void openTestEvidence(t.test_id || t.capability_id)}
                                 data-testid={`view-run-evidence-${t.capability_id}`}
                               >
                                 🔍 Evidence
@@ -586,7 +587,6 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
           className="modal-overlay"
           role="dialog"
           aria-modal="true"
-          onClick={() => setActiveEvidenceModal(null)}
           style={{
             position: "fixed",
             top: 0,
@@ -602,15 +602,17 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
             backdropFilter: "blur(4px)",
           }}
         >
+          {/* Backdrop: a click outside the content closes the dialog (keyboard users use its Close button). */}
+          <div aria-hidden="true" onClick={() => setActiveEvidenceModal(null)} style={{ position: "absolute", inset: 0 }} />
           <div
             className="modal-content card"
-            onClick={(e) => e.stopPropagation()}
             style={{
               maxWidth: "800px",
               width: "100%",
               maxHeight: "90vh",
               overflowY: "auto",
               padding: "24px",
+              position: "relative",
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px" }}>

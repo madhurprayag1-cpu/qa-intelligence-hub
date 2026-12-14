@@ -381,7 +381,7 @@ export function useQaPlatform() {
     setSecurityLoading(true);
     setError(null);
     try {
-      let parsed: Record<string, unknown> = {};
+      let parsed: unknown;
       try {
         parsed = JSON.parse(securityPayloadInput);
       } catch {

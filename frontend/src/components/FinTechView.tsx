@@ -10,6 +10,7 @@ import {
   verifyFintechKYC,
 } from "../api";
 import { useLatestRequest } from "../hooks/useLatestRequest";
+import { onActivationKey } from "../utils/keyboard";
 import { formatMoney } from "../utils/money";
 import { LoadError, LoadingSkeleton } from "./DataState";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -112,6 +113,11 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
     }
   };
 
+  const selectAccount = (accId: string) => {
+    setSelectedAccountId(accId);
+    void loadTransactions(accId);
+  };
+
   const loadAccounts = async () => {
     // Show only what the API returns. If the load fails, say so instead of
     // inventing accounts in the browser.
@@ -129,12 +135,13 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
     setAccountsLoadError(null);
     setAccountsLoaded(true);
     setAccounts(accs);
-    if (accs.length > 0) {
-      const first = accs[0].account_id;
+    const [firstAccount, secondAccount] = accs;
+    if (firstAccount) {
+      const first = firstAccount.account_id;
       setSelectedAccountId(first);
       setTransferSource(first);
-      if (accs.length > 1) {
-        setTransferDest(accs[1].account_id);
+      if (secondAccount) {
+        setTransferDest(secondAccount.account_id);
       }
       await loadTransactions(first);
     }
@@ -142,7 +149,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
 
   useEffect(() => {
     let isMounted = true;
-    (async () => {
+    void (async () => {
       await Promise.resolve();
       if (isMounted) {
         await loadAccounts();
@@ -289,7 +296,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
 
       setSwiftResult(res);
       setSuccessMsg(
-        `SWIFT ISO 20022 message processed: Status ${res.status}, Amount ${swiftCurrency} ${amt}.`
+        `SWIFT ISO 20022 message processed: Status ${String(res.status)}, Amount ${swiftCurrency} ${amt}.`
       );
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "SWIFT processing failed");
@@ -345,7 +352,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={loadAccounts}
+            onClick={() => void loadAccounts()}
             data-testid="fintech-refresh-btn"
           >
             🔄 Refresh Accounts
@@ -396,7 +403,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               </div>
             </div>
 
-            <form onSubmit={handleVerifyKYC} data-testid="kyc-form">
+            <form onSubmit={(e) => void handleVerifyKYC(e)} data-testid="kyc-form">
               <div className="form-group mb-2">
                 <label htmlFor="ft-kyc-custid">Customer Identifier</label>
                 <input
@@ -514,7 +521,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               </div>
             </div>
 
-            <form onSubmit={handleExecuteTransfer} data-testid="transfer-form">
+            <form onSubmit={(e) => void handleExecuteTransfer(e)} data-testid="transfer-form">
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="ft-source-acc">Source Account (Debit)</label>
@@ -651,7 +658,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                 <LoadError
                   title="Accounts unavailable"
                   message={accountsLoadError}
-                  onRetry={loadAccounts}
+                  onRetry={() => void loadAccounts()}
                   testId="accounts-load-error"
                 />
               </div>
@@ -666,10 +673,11 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                 <div
                   key={acc.account_id}
                   className={`account-summary-card ${selectedAccountId === acc.account_id ? "selected-account" : ""}`}
-                  onClick={() => {
-                    setSelectedAccountId(acc.account_id);
-                    loadTransactions(acc.account_id);
-                  }}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={selectedAccountId === acc.account_id}
+                  onClick={() => selectAccount(acc.account_id)}
+                  onKeyDown={onActivationKey(() => selectAccount(acc.account_id))}
                   data-testid={`account-card-${acc.account_id}`}
                 >
                   <div className="account-header">
@@ -700,7 +708,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                   <LoadError
                     title="Transactions unavailable"
                     message={transactionsError}
-                    onRetry={() => loadTransactions(selectedAccountId)}
+                    onRetry={() => void loadTransactions(selectedAccountId)}
                     testId="transactions-load-error"
                   />
                 ) : transactions.length === 0 ? (
@@ -735,7 +743,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
             )}
 
             {/* Quick Create Account Form */}
-            <form onSubmit={handleCreateAccount} className="mt-4" data-testid="quick-create-account-form">
+            <form onSubmit={(e) => void handleCreateAccount(e)} className="mt-4" data-testid="quick-create-account-form">
               <h4>Open New Synthetic Account</h4>
               <div className="form-row mt-2">
                 <div className="form-group flex-1">
@@ -825,7 +833,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               </div>
             </div>
 
-            <form onSubmit={handleSwiftTransfer} data-testid="swift-form">
+            <form onSubmit={(e) => void handleSwiftTransfer(e)} data-testid="swift-form">
               <div className="form-group">
                 <label htmlFor="ft-swift-msg">Message ID</label>
                 <input
@@ -929,7 +937,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               </div>
             </div>
 
-            <form onSubmit={handleEvaluateFraud} data-testid="fraud-form">
+            <form onSubmit={(e) => void handleEvaluateFraud(e)} data-testid="fraud-form">
               <div className="form-group mb-2">
                 <label htmlFor="ft-fraud-account">Monitored Account</label>
                 <select

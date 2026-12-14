@@ -40,7 +40,7 @@ import type {
   IsUntyped,
   WithDefaults,
 } from "./apiContract";
-import { jsonResponse, stubFetch } from "./test/fetchMock";
+import { jsonResponse, requestJsonBody, stubFetch } from "./test/fetchMock";
 
 const TOKEN_KEY = "qa_auth_token";
 
@@ -260,7 +260,7 @@ describe("typed routes return the contract shape", () => {
 
 describe("request bodies keep their documented shape", () => {
   const sentBody = (fetchMock: ReturnType<typeof stubFetch>) =>
-    JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body));
+    requestJsonBody(fetchMock.mock.calls.at(-1)?.[1]);
 
   it("queryRAG sends question and query (documents is passed through as before)", async () => {
     const fetchMock = stubFetch(() => jsonResponse({ answer: "a", citations: [], groundedness_score: 1, provider: "mock" }));

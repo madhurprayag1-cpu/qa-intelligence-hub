@@ -82,8 +82,8 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
       );
       setProducts(items);
       // Preload 1 sample item into cart if empty
-      if (items.length > 0) {
-        const first = items[0];
+      const [first] = items;
+      if (first) {
         setCart((prev) =>
           prev.length > 0
             ? prev
@@ -105,9 +105,10 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
     try {
       const list = await latestOrders((signal) => fetchEcommerceOrders({ signal }));
       setOrders(list);
-      if (list.length > 0) {
-        setSelectedOrderId((prev) => prev || list[0].order_id);
-        setRmaOrderId((prev) => (prev && list.some((o) => o.order_id === prev) ? prev : list[0].order_id));
+      const [latest] = list;
+      if (latest) {
+        setSelectedOrderId((prev) => prev || latest.order_id);
+        setRmaOrderId((prev) => (prev && list.some((o) => o.order_id === prev) ? prev : latest.order_id));
       }
       setOrdersLoading(false);
     } catch (err: unknown) {
@@ -120,8 +121,8 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
   useEffect(() => {
     // Deferred one tick so the loaders' state updates run outside the effect body.
     const timer = setTimeout(() => {
-      loadProducts("", false);
-      loadOrders();
+      void loadProducts("", false);
+      void loadOrders();
     }, 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -212,7 +213,8 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
 
       // Pre-populate RMA order ID with latest order
       setRmaOrderId(res.order_id);
-      if (cart.length > 0) setRmaSku(cart[0].sku);
+      const [firstLine] = cart;
+      if (firstLine) setRmaSku(firstLine.sku);
 
       // Clear cart & refresh orders
       setCart([]);
@@ -303,8 +305,8 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => {
-              loadProducts();
-              loadOrders();
+              void loadProducts();
+              void loadOrders();
             }}
             data-testid="ecommerce-refresh-btn"
           >
@@ -351,7 +353,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                 value={selectedCategory}
                 onChange={(e) => {
                   setSelectedCategory(e.target.value);
-                  loadProducts(e.target.value, inStockOnly);
+                  void loadProducts(e.target.value, inStockOnly);
                 }}
                 data-testid="select-product-category"
               >
@@ -367,7 +369,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                   checked={inStockOnly}
                   onChange={(e) => {
                     setInStockOnly(e.target.checked);
-                    loadProducts(selectedCategory, e.target.checked);
+                    void loadProducts(selectedCategory, e.target.checked);
                   }}
                   data-testid="checkbox-in-stock-only"
                 />
@@ -382,7 +384,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               <LoadError
                 title="Products unavailable"
                 message={productsError}
-                onRetry={() => loadProducts()}
+                onRetry={() => void loadProducts()}
                 testId="products-load-error"
               />
             )}
@@ -528,7 +530,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
             <button
               type="button"
               className="btn btn-secondary btn-block mt-2"
-              onClick={handleValidateCart}
+              onClick={() => void handleValidateCart()}
               disabled={loading || cart.length === 0}
               data-testid="validate-cart-btn"
             >
@@ -580,7 +582,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               </div>
             </div>
 
-            <form onSubmit={handleCheckout} data-testid="checkout-form">
+            <form onSubmit={(e) => void handleCheckout(e)} data-testid="checkout-form">
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="ec-cust-id">Customer ID</label>
@@ -735,7 +737,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               </div>
             </div>
 
-            <form onSubmit={handleUpdateOrderStatus} data-testid="order-status-form">
+            <form onSubmit={(e) => void handleUpdateOrderStatus(e)} data-testid="order-status-form">
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="ec-select-order">Select Order</label>
@@ -746,7 +748,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                     <LoadError
                       title="Orders unavailable"
                       message={ordersError}
-                      onRetry={loadOrders}
+                      onRetry={() => void loadOrders()}
                       testId="orders-load-error"
                     />
                   )}
@@ -823,7 +825,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               </div>
             </div>
 
-            <form onSubmit={handleProcessRefund} data-testid="refund-form">
+            <form onSubmit={(e) => void handleProcessRefund(e)} data-testid="refund-form">
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="ec-rma-id">Return ID (RMA)</label>

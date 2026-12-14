@@ -25,6 +25,12 @@ interface QaPlatformViewProps {
 }
 
 /** QA Architecture & Quality Gates: catalog, explorers, AI agents, quality gate, runner, self-healing. */
+/** A run signal as text. Signals are free-form, so plain values show as-is and a missing one as 0. */
+function signalText(value: unknown): string {
+  if (typeof value === "number" || typeof value === "string" || typeof value === "boolean") return String(value);
+  return value == null ? "0" : JSON.stringify(value);
+}
+
 export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
   const { ensureLoaded } = qa;
   // The section's data is fetched the first time it opens, not on page load.
@@ -243,7 +249,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
               onClick={() => {
                 setQaSubTab("runner");
                 if (!regressionPlan) {
-                  handleCalculateImpact("PAYMENTS_3DS");
+                  void handleCalculateImpact("PAYMENTS_3DS");
                 }
               }}
               data-testid="qa-subtab-runner"
@@ -264,7 +270,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
               onClick={() => {
                 setQaSubTab("catalog");
                 if (catalogItems.length === 0) {
-                  loadCatalogData(1);
+                  void loadCatalogData(1);
                 }
               }}
               data-testid="qa-subtab-catalog"
@@ -460,7 +466,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                   </span>
                 </div>
 
-                <form onSubmit={handleRunRAG}>
+                <form onSubmit={(e) => void handleRunRAG(e)}>
                   <div style={{ display: "flex", gap: "10px", marginBottom: "12px" }}>
                     <input
                       type="text"
@@ -522,7 +528,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                   </div>
                 </div>
 
-                <form onSubmit={handleRunRCA}>
+                <form onSubmit={(e) => void handleRunRCA(e)}>
                   <div className="form-group" style={{ marginBottom: "14px" }}>
                     <label className="form-label" htmlFor="rca-log">
                       Paste System / Execution Failure Log
@@ -677,7 +683,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                   </button>
                 </div>
 
-                <form onSubmit={handleRunSecurityAudit}>
+                <form onSubmit={(e) => void handleRunSecurityAudit(e)}>
                   <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "10px", marginBottom: "12px" }}>
                     <div className="form-group" style={{ margin: 0 }}>
                       <label className="form-label" htmlFor="sec-endpoint">
@@ -937,7 +943,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={handleEvaluateGate}
+                  onClick={() => void handleEvaluateGate()}
                   disabled={gateLoading}
                   data-testid="evaluate-gate-btn"
                 >
@@ -1005,7 +1011,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                     type="button"
                     className="btn btn-secondary"
                     style={{ padding: "4px 10px", fontSize: "12px" }}
-                    onClick={refreshHistoricalRuns}
+                    onClick={() => void refreshHistoricalRuns()}
                   >
                     🔄 Refresh Runs
                   </button>
@@ -1062,10 +1068,10 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                               {r.passed_tests}/{r.total}
                             </td>
                             <td style={{ padding: "10px 14px", color: Number(r.signals?.critical_defects ?? 0) > 0 ? "var(--danger)" : "var(--text-secondary)" }}>
-                              {String(r.signals?.critical_defects ?? 0)}
+                              {signalText(r.signals?.critical_defects)}
                             </td>
                             <td style={{ padding: "10px 14px", color: Number(r.signals?.contract_failures ?? 0) > 0 ? "var(--warning)" : "var(--text-secondary)" }}>
-                              {String(r.signals?.contract_failures ?? 0)}
+                              {signalText(r.signals?.contract_failures)}
                             </td>
                             <td style={{ padding: "10px 14px" }}>
                               {r.signals?.rag_groundedness_score != null ? `${(Number(r.signals.rag_groundedness_score) * 100).toFixed(0)}%` : "N/A"}
@@ -1102,10 +1108,10 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
 
                 {/* Preset Buttons */}
                 <div style={{ marginBottom: "16px" }}>
-                  <label style={{ display: "block", fontSize: "12px", color: "var(--text-secondary)", marginBottom: "8px", fontWeight: 600 }}>
+                  <span id="impact-preset-label" style={{ display: "block", fontSize: "12px", color: "var(--text-secondary)", marginBottom: "8px", fontWeight: 600 }}>
                     Choose Simulated PR Diff Preset:
-                  </label>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                  </span>
+                  <div role="group" aria-labelledby="impact-preset-label" style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
                     {[
                       { id: "PAYMENTS_3DS", label: "💳 Payments & 3DS PR" },
                       { id: "DATABASE_SCHEMA", label: "🗄️ Database & Schema PR" },
@@ -1120,7 +1126,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                         style={{ fontSize: "12px", padding: "6px 12px" }}
                         onClick={() => {
                           setPrDiffPreset(preset.id);
-                          handleCalculateImpact(preset.id);
+                          void handleCalculateImpact(preset.id);
                         }}
                       >
                         {preset.label}
@@ -1132,20 +1138,21 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                 {/* Custom Changed Files Textarea */}
                 <div style={{ marginBottom: "16px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                    <label style={{ fontSize: "12px", color: "var(--text-secondary)", fontWeight: 600 }}>
+                    <label htmlFor="impact-custom-files" style={{ fontSize: "12px", color: "var(--text-secondary)", fontWeight: 600 }}>
                       Or Enter Custom Changed Files (one per line):
                     </label>
                     <button
                       type="button"
                       className="btn btn-secondary"
                       style={{ fontSize: "11px", padding: "2px 8px" }}
-                      onClick={() => handleCalculateImpact()}
+                      onClick={() => void handleCalculateImpact()}
                       disabled={impactLoading}
                     >
                       {impactLoading ? "Calculating..." : "🔍 Recalculate Custom Impact"}
                     </button>
                   </div>
                   <textarea
+                    id="impact-custom-files"
                     value={customDiffInput}
                     onChange={(e) => {
                       setCustomDiffInput(e.target.value);
@@ -1246,10 +1253,11 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
 
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: "16px", alignItems: "flex-end", marginBottom: "16px" }}>
                   <div>
-                    <label style={{ display: "block", fontSize: "12px", color: "var(--text-secondary)", marginBottom: "6px", fontWeight: 600 }}>
+                    <label htmlFor="test-runner-layer" style={{ display: "block", fontSize: "12px", color: "var(--text-secondary)", marginBottom: "6px", fontWeight: 600 }}>
                       Select Test Layer:
                     </label>
                     <select
+                      id="test-runner-layer"
                       value={selectedLayer}
                       onChange={(e) => setSelectedLayer(e.target.value)}
                       style={{
@@ -1291,10 +1299,11 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                   </div>
 
                   <div>
-                    <label style={{ display: "block", fontSize: "12px", color: "var(--text-secondary)", marginBottom: "6px", fontWeight: 600 }}>
+                    <label htmlFor="gate-policy-select" style={{ display: "block", fontSize: "12px", color: "var(--text-secondary)", marginBottom: "6px", fontWeight: 600 }}>
                       Target Quality Gate Policy:
                     </label>
                     <select
+                      id="gate-policy-select"
                       value={gatePolicyName}
                       onChange={(e) => setGatePolicyName(e.target.value)}
                       style={{
@@ -1317,7 +1326,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                     type="button"
                     className="btn btn-primary"
                     style={{ padding: "10px 20px", fontWeight: 700 }}
-                    onClick={handleExecuteTestRunner}
+                    onClick={() => void handleExecuteTestRunner()}
                     disabled={testRunnerLoading}
                     data-testid="run-test-suite-btn"
                   >
@@ -1419,7 +1428,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                         type="button"
                         className="btn btn-secondary"
                         style={{ borderColor: "var(--primary-hover)", color: "var(--primary-hover)", fontWeight: 700 }}
-                        onClick={handleGenerateReleaseReport}
+                        onClick={() => void handleGenerateReleaseReport()}
                         disabled={reportLoading}
                         data-testid="generate-release-report-btn"
                       >
@@ -1505,7 +1514,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                   </div>
                 </div>
 
-                <form onSubmit={handleRunSelfHeal}>
+                <form onSubmit={(e) => void handleRunSelfHeal(e)}>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "16px" }}>
                     <div className="form-group">
                       <label className="form-label" htmlFor="heal-broken-sel">
@@ -1688,7 +1697,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                   </div>
                 </div>
 
-                <form onSubmit={handleRunStressTest}>
+                <form onSubmit={(e) => void handleRunStressTest(e)}>
                   <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: "16px", marginBottom: "16px" }}>
                     <div className="form-group">
                       <label className="form-label" htmlFor="stress-endpoint">
@@ -1892,7 +1901,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      onClick={() => loadCatalogData(1)}
+                      onClick={() => void loadCatalogData(1)}
                       disabled={catalogLoading}
                     >
                       {catalogLoading ? <span className="spinner" /> : "🔄 Refresh Inventory"}
@@ -1900,7 +1909,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                     <button
                       type="button"
                       className="btn btn-primary"
-                      onClick={handleTriggerOrchestrator}
+                      onClick={() => void handleTriggerOrchestrator()}
                       disabled={orchestratorRunning}
                       data-testid="trigger-orchestrator-btn"
                       style={{ fontWeight: 700 }}
@@ -2032,15 +2041,16 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                   }}
                 >
                   <div>
-                    <label style={{ display: "block", fontSize: "11px", color: "var(--text-secondary)", marginBottom: "4px" }}>
+                    <label htmlFor="catalog-domain-filter" style={{ display: "block", fontSize: "11px", color: "var(--text-secondary)", marginBottom: "4px" }}>
                       Domain Pack:
                     </label>
                     <select
+                      id="catalog-domain-filter"
                       className="form-control"
                       value={catalogDomainFilter}
                       onChange={(e) => {
                         setCatalogDomainFilter(e.target.value);
-                        loadCatalogData(1, e.target.value, catalogLayerFilter, catalogPriorityFilter, catalogSearchFilter);
+                        void loadCatalogData(1, e.target.value, catalogLayerFilter, catalogPriorityFilter, catalogSearchFilter);
                       }}
                     >
                       <option value="all">All Domains (5 Packs + Core)</option>
@@ -2054,15 +2064,16 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                   </div>
 
                   <div>
-                    <label style={{ display: "block", fontSize: "11px", color: "var(--text-secondary)", marginBottom: "4px" }}>
+                    <label htmlFor="catalog-layer-filter" style={{ display: "block", fontSize: "11px", color: "var(--text-secondary)", marginBottom: "4px" }}>
                       Architecture Layer:
                     </label>
                     <select
+                      id="catalog-layer-filter"
                       className="form-control"
                       value={catalogLayerFilter}
                       onChange={(e) => {
                         setCatalogLayerFilter(e.target.value);
-                        loadCatalogData(1, catalogDomainFilter, e.target.value, catalogPriorityFilter, catalogSearchFilter);
+                        void loadCatalogData(1, catalogDomainFilter, e.target.value, catalogPriorityFilter, catalogSearchFilter);
                       }}
                     >
                       <option value="all">All 11 Architecture Layers</option>
@@ -2081,15 +2092,16 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                   </div>
 
                   <div>
-                    <label style={{ display: "block", fontSize: "11px", color: "var(--text-secondary)", marginBottom: "4px" }}>
+                    <label htmlFor="catalog-priority-filter" style={{ display: "block", fontSize: "11px", color: "var(--text-secondary)", marginBottom: "4px" }}>
                       Priority:
                     </label>
                     <select
+                      id="catalog-priority-filter"
                       className="form-control"
                       value={catalogPriorityFilter}
                       onChange={(e) => {
                         setCatalogPriorityFilter(e.target.value);
-                        loadCatalogData(1, catalogDomainFilter, catalogLayerFilter, e.target.value, catalogSearchFilter);
+                        void loadCatalogData(1, catalogDomainFilter, catalogLayerFilter, e.target.value, catalogSearchFilter);
                       }}
                     >
                       <option value="all">All Priorities</option>
@@ -2099,10 +2111,11 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                   </div>
 
                   <div>
-                    <label style={{ display: "block", fontSize: "11px", color: "var(--text-secondary)", marginBottom: "4px" }}>
+                    <label htmlFor="catalog-search-filter" style={{ display: "block", fontSize: "11px", color: "var(--text-secondary)", marginBottom: "4px" }}>
                       Keyword Search:
                     </label>
                     <input
+                      id="catalog-search-filter"
                       type="text"
                       className="form-control"
                       placeholder="Search ID, feature, test..."
@@ -2110,7 +2123,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                       onChange={(e) => setCatalogSearchFilter(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {
-                          loadCatalogData(1, catalogDomainFilter, catalogLayerFilter, catalogPriorityFilter, catalogSearchFilter);
+                          void loadCatalogData(1, catalogDomainFilter, catalogLayerFilter, catalogPriorityFilter, catalogSearchFilter);
                         }
                       }}
                     />
@@ -2119,7 +2132,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    onClick={() => loadCatalogData(1, catalogDomainFilter, catalogLayerFilter, catalogPriorityFilter, catalogSearchFilter)}
+                    onClick={() => void loadCatalogData(1, catalogDomainFilter, catalogLayerFilter, catalogPriorityFilter, catalogSearchFilter)}
                     style={{ padding: "8px 16px" }}
                   >
                     Filter
@@ -2203,7 +2216,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                       type="button"
                       className="btn btn-secondary"
                       disabled={catalogPage <= 1 || catalogLoading}
-                      onClick={() => loadCatalogData(catalogPage - 1)}
+                      onClick={() => void loadCatalogData(catalogPage - 1)}
                       style={{ padding: "4px 12px", fontSize: "12px" }}
                     >
                       ◀ Previous
@@ -2212,7 +2225,7 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
                       type="button"
                       className="btn btn-secondary"
                       disabled={catalogPage >= catalogTotalPages || catalogLoading}
-                      onClick={() => loadCatalogData(catalogPage + 1)}
+                      onClick={() => void loadCatalogData(catalogPage + 1)}
                       style={{ padding: "4px 12px", fontSize: "12px" }}
                     >
                       Next ▶

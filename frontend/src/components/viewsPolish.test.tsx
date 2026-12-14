@@ -7,10 +7,7 @@ import { TelecomView } from "./TelecomView";
 
 // Roadmap P3-3 polish: theme colours, plain-language help, readable defect labels.
 
-const VIEW_SOURCES = import.meta.glob("./*View.tsx", { query: "?raw", import: "default", eager: true }) as Record<
-  string,
-  string
->;
+const VIEW_SOURCES = import.meta.glob<string>("./*View.tsx", { query: "?raw", import: "default", eager: true });
 
 // Names of the telecom defects, as domains/telecom/defects.py (TELECOM_DEFECT_REGISTRY) describes them.
 const TELECOM_DEFECT_NAMES: Record<string, string> = {

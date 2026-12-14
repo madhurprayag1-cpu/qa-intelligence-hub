@@ -48,12 +48,15 @@ function getSystemTheme(): Theme {
 
 // Keyboard support for role="tablist" (WAI-ARIA tabs pattern, manual activation):
 // arrow keys move focus between tabs (wrapping), Home/End jump to the ends,
-// Enter/Space (native button behaviour) selects the focused tab.
-function handleTabListKeyDown(event: React.KeyboardEvent<HTMLElement>) {
+// Enter/Space (native button behaviour) selects the focused tab. The handler
+// sits on each focusable tab; the tablist itself stays out of the tab order.
+function handleTabKeyDown(event: React.KeyboardEvent<HTMLElement>) {
   const { key } = event;
   if (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End") return;
-  const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
-  const current = tabs.indexOf(document.activeElement as HTMLElement);
+  const tablist = event.currentTarget.closest('[role="tablist"]');
+  if (!tablist) return;
+  const tabs = Array.from(tablist.querySelectorAll<HTMLElement>('[role="tab"]'));
+  const current = tabs.indexOf(event.currentTarget);
   if (current === -1) return;
   event.preventDefault();
   let next: number;
@@ -61,7 +64,7 @@ function handleTabListKeyDown(event: React.KeyboardEvent<HTMLElement>) {
   else if (key === "ArrowLeft") next = (current - 1 + tabs.length) % tabs.length;
   else if (key === "Home") next = 0;
   else next = tabs.length - 1;
-  tabs[next].focus();
+  tabs[next]?.focus();
 }
 
 const DOMAIN_TABS: { id: SUTDomain; icon: string; label: string }[] = [
@@ -238,7 +241,6 @@ export function App() {
             role="tablist"
             aria-label="Domain Selection"
             aria-describedby="domain-selector-help"
-            onKeyDown={handleTabListKeyDown}
           >
             {DOMAIN_TABS.map((domain) => {
               const selected = activeDomain === domain.id;
@@ -247,6 +249,7 @@ export function App() {
                   key={domain.id}
                   type="button"
                   role="tab"
+                  onKeyDown={handleTabKeyDown}
                   id={`domain-tab-${domain.id}`}
                   aria-selected={selected}
                   aria-controls="domain-tabpanel"
@@ -272,12 +275,13 @@ export function App() {
         <StartHerePanel />
 
         {/* Navigation Tabs (WAI-ARIA tabs: roving tabindex, arrow keys move focus) */}
-        <div className="nav-tabs" role="tablist" aria-label="Main Navigation" onKeyDown={handleTabListKeyDown}>
+        <div className="nav-tabs" role="tablist" aria-label="Main Navigation">
           {activeDomain === "airline" ? (
             <>
               <button
                 type="button"
                 role="tab"
+                onKeyDown={handleTabKeyDown}
                 id="main-tab-flights"
                 aria-selected={activeMainTab === "flights"}
                 aria-controls="main-tabpanel"
@@ -291,6 +295,7 @@ export function App() {
               <button
                 type="button"
                 role="tab"
+                onKeyDown={handleTabKeyDown}
                 id="main-tab-manage"
                 aria-selected={activeMainTab === "manage"}
                 aria-controls="main-tabpanel"
@@ -306,6 +311,7 @@ export function App() {
             <button
               type="button"
               role="tab"
+              onKeyDown={handleTabKeyDown}
               id="main-tab-domain-workflow"
               aria-selected={activeMainTab === "domain-workflow"}
               aria-controls="main-tabpanel"
@@ -324,6 +330,7 @@ export function App() {
           <button
             type="button"
             role="tab"
+            onKeyDown={handleTabKeyDown}
             id="main-tab-qa-platform"
             aria-selected={activeMainTab === "qa-platform"}
             aria-controls="main-tabpanel"

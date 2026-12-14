@@ -115,16 +115,18 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
 
     if (pts.status === "fulfilled") {
       setPatients(pts.value);
-      if (pts.value.length > 0) {
-        setActivePatient(pts.value[0]);
-        loadObservations(pts.value[0].id);
+      const [firstPatient] = pts.value;
+      if (firstPatient) {
+        setActivePatient(firstPatient);
+        void loadObservations(firstPatient.id);
       }
     } else {
       errors.push(`Patients: ${reason(pts, "Failed to fetch healthcare patients")}`);
     }
     if (prs.status === "fulfilled") {
       setPractitioners(prs.value);
-      if (prs.value.length > 0) setSelectedPractitioner(prs.value[0].id);
+      const [firstPractitioner] = prs.value;
+      if (firstPractitioner) setSelectedPractitioner(firstPractitioner.id);
     } else {
       errors.push(`Practitioners: ${reason(prs, "Failed to fetch practitioners")}`);
     }
@@ -140,7 +142,7 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
   useEffect(() => {
     // Deferred one tick so the loader's state updates run outside the effect body.
     const timer = setTimeout(() => {
-      loadDirectory();
+      void loadDirectory();
     }, 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -187,7 +189,7 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
       setSuccessMsg(
         `Patient ${firstName} ${lastName} enrolled successfully (MRN: ${result.id}). HIPAA de-identification applied.`
       );
-      loadObservations(result.id);
+      void loadObservations(result.id);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Patient intake failed");
     } finally {
@@ -423,7 +425,7 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
               <LoadError
                 title="Some clinical data could not be loaded"
                 message={directoryErrors.join(" • ")}
-                onRetry={loadDirectory}
+                onRetry={() => void loadDirectory()}
                 testId="healthcare-load-error"
               />
             )}
@@ -437,7 +439,7 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
                     const found = patients.find((p) => p.id === e.target.value);
                     if (found) {
                       setActivePatient(found);
-                      loadObservations(found.id);
+                      void loadObservations(found.id);
                     }
                   }}
                   data-testid="select-enrolled-patient"
@@ -451,7 +453,7 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
               </div>
             )}
 
-            <form onSubmit={handlePatientIntake} data-testid="patient-intake-form">
+            <form onSubmit={(e) => void handlePatientIntake(e)} data-testid="patient-intake-form">
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="hc-first-name">First Given Name</label>
@@ -637,7 +639,7 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
               </div>
             </div>
 
-            <form onSubmit={handleRecordObservation} data-testid="observation-form">
+            <form onSubmit={(e) => void handleRecordObservation(e)} data-testid="observation-form">
               <div className="form-group">
                 <label htmlFor="hc-loinc-preset">Quick Observation Preset</label>
                 <select
@@ -722,7 +724,7 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
               <LoadError
                 title="Observations unavailable"
                 message={observationsError}
-                onRetry={() => loadObservations(activePatient.id)}
+                onRetry={() => void loadObservations(activePatient.id)}
                 testId="observations-load-error"
               />
             )}
@@ -770,7 +772,7 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
               </div>
             </div>
 
-            <form onSubmit={handleScheduleAppointment} data-testid="appointment-form">
+            <form onSubmit={(e) => void handleScheduleAppointment(e)} data-testid="appointment-form">
               <div className="form-group">
                 <label htmlFor="hc-practitioner">Select Practitioner</label>
                 <select
@@ -889,7 +891,7 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
               </div>
             </div>
 
-            <form onSubmit={handleCalculateDosage} data-testid="dosage-form">
+            <form onSubmit={(e) => void handleCalculateDosage(e)} data-testid="dosage-form">
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="hc-drug-name">Medication / Drug</label>
