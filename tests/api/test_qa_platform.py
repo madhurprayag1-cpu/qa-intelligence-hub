@@ -7,6 +7,8 @@ Adheres to AGENTS.md Sections 2, 5, 6, 11, 24:
 - Verifies /qa/reporting/release-report for AI-generated executive sign-offs
 """
 
+import secrets
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -191,6 +193,31 @@ def test_get_ai_providers_status_endpoint(client: TestClient):
     assert "openai" in data["providers"]
     assert "mock" in data["providers"]
     assert data["providers"]["mock"]["configured"] is True
+
+
+def test_ai_providers_status_never_exposes_key_material(client: TestClient, monkeypatch):
+    """The public status endpoint reports configured=True but leaks no part of any API key."""
+    # Random per run so no key-like literal is committed (gitleaks would flag it).
+    fake_keys = {
+        name: f"{name[:3].lower()}{secrets.token_hex(10)}"
+        for name in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY")
+    }
+    for name, value in fake_keys.items():
+        monkeypatch.setenv(name, value)
+
+    resp = client.get("/qa/ai/providers/status")
+    assert resp.status_code == 200
+    body = resp.text
+    data = resp.json()
+
+    for provider in ("gemini", "claude", "openai"):
+        assert data["providers"][provider]["configured"] is True
+        assert "key_preview" not in data["providers"][provider]
+
+    # No 4-character window of any key (the old first/last-4 preview size) may appear.
+    for value in fake_keys.values():
+        for i in range(len(value) - 3):
+            assert value[i : i + 4] not in body, f"key fragment {value[i:i + 4]!r} leaked"
 
 
 def test_get_qa_layers_include_all(client: TestClient):
