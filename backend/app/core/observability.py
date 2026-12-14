@@ -1,6 +1,9 @@
+import json
+import logging
+import re
+import sys
 import time
 import uuid
-import logging
 from collections import deque
 from datetime import datetime, timezone
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -8,6 +11,71 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 logger = logging.getLogger("qahub.observability")
+
+# A client-supplied request ID is echoed in headers, logs and error bodies, so
+# only short, plain IDs are kept; anything else gets a fresh generated ID.
+_REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+# Attributes every LogRecord has; anything else on a record came from ``extra``.
+_STANDARD_RECORD_ATTRS = frozenset(
+    vars(logging.LogRecord("", logging.INFO, "", 0, "", None, None))
+) | {"message", "asctime", "taskName"}
+
+
+class JsonFormatter(logging.Formatter):
+    """One JSON object per line, keeping the structured ``extra`` fields."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        entry = {
+            "timestamp": datetime.fromtimestamp(record.created, timezone.utc).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        for key, value in vars(record).items():
+            if key not in _STANDARD_RECORD_ATTRS and not key.startswith("_") and key not in entry:
+                entry[key] = value
+        if record.exc_info:
+            entry["exc_info"] = self.formatException(record.exc_info)
+        return json.dumps(entry, default=str)
+
+
+class _StderrHandler(logging.StreamHandler):
+    """Writes to the current ``sys.stderr``, even if it was swapped after setup."""
+
+    @property  # type: ignore[override]
+    def stream(self):
+        return sys.stderr
+
+    @stream.setter
+    def stream(self, _value) -> None:
+        pass
+
+
+def configure_logging(level: str = "INFO") -> logging.Handler:
+    """Install one JSON handler on the root logger (idempotent).
+
+    Without this, Python's last-resort handler drops INFO lines and every
+    structured ``extra`` field. Other handlers (uvicorn, pytest) are left alone.
+    """
+    root = logging.getLogger()
+    handler = next((h for h in root.handlers if getattr(h, "_qahub_json", False)), None)
+    if handler is None:
+        handler = _StderrHandler()
+        handler._qahub_json = True  # type: ignore[attr-defined]
+        handler.setFormatter(JsonFormatter())
+        root.addHandler(handler)
+    resolved = logging.getLevelName(level.upper()) if isinstance(level, str) else level
+    root.setLevel(resolved if isinstance(resolved, int) else logging.INFO)
+    return handler
+
+
+def resolve_request_id(*candidates: str | None) -> str:
+    """First candidate that is a plain ID (max 64 of [A-Za-z0-9._-]), else a new one."""
+    for candidate in candidates:
+        if candidate and _REQUEST_ID_PATTERN.fullmatch(candidate):
+            return candidate
+    return f"req_{uuid.uuid4().hex[:12]}"
 
 
 class RuntimeMetrics:
@@ -61,11 +129,10 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         start_time = time.perf_counter()
 
-        # Propagate upstream correlation ID or generate new unique request ID
-        request_id = (
-            request.headers.get("x-request-id")
-            or request.headers.get("x-correlation-id")
-            or f"req_{uuid.uuid4().hex[:12]}"
+        # Propagate a valid upstream correlation ID or generate a new one
+        request_id = resolve_request_id(
+            request.headers.get("x-request-id"),
+            request.headers.get("x-correlation-id"),
         )
 
         # Store on request state for downstream handlers and agent traces
@@ -83,7 +150,8 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
                     "method": request.method,
                     "path": request.url.path,
                     "duration_ms": duration_ms,
-                    "error": str(exc),
+                    # Class only: the message may hold SQL bound parameters.
+                    "error_type": type(exc).__name__,
                 },
             )
             raise exc
@@ -94,5 +162,17 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Response-Time-Ms"] = str(duration_ms)
         RuntimeMetrics.record(duration_ms, response.status_code)
+
+        # One line per request. Path only: query strings may hold personal data.
+        logger.info(
+            "request",
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.url.path,
+                "status_code": response.status_code,
+                "duration_ms": duration_ms,
+            },
+        )
 
         return response
