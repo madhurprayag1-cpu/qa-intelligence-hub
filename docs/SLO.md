@@ -18,9 +18,12 @@ Rules:
   on liveness failure would otherwise restart-loop during a DB incident.
 - **Readiness decides traffic and deploy success.** Post-deploy smoke checks
   and load balancers should use `/health/ready`.
-- **Probes set their own timeout.** The readiness query relies on the driver's
-  connect timeout; callers should use a client timeout (for example
-  `curl --max-time 10`) and treat a timeout as not ready.
+- **Bounded probe time.** PostgreSQL connects time out after
+  `DB_CONNECT_TIMEOUT_SECONDS` (default 5 s, app-wide), and the readiness
+  query runs with a transaction-scoped `statement_timeout` of
+  `HEALTH_DB_STATEMENT_TIMEOUT_MS` (default 2000 ms). Either timeout returns
+  503. Callers should still set a client timeout (for example
+  `curl --max-time 10`) to cover cold starts.
 - **No sensitive detail in responses.** A failed check returns
   `"error": "unavailable"`; only the exception type is logged server-side.
 - Responses carry `Cache-Control: no-store` so a cached "ready" cannot hide an outage.

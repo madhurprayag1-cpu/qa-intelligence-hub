@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
 
     database_url: str = "sqlite:///./qa_intelligence.db"
+    # Bound how long a PostgreSQL connect or readiness query may block, so a
+    # stalled database fails fast instead of hanging until a platform timeout.
+    db_connect_timeout_seconds: int = 5
+    health_db_statement_timeout_ms: int = 2000
 
     cors_origins: Union[List[str], str] = [
         "http://localhost:5173",

@@ -3,21 +3,48 @@
 Readiness must reflect the real database: a probe that returns "healthy"
 while the database is down hides outages from deploy checks.
 """
+from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
-from app.db.database import get_db
+from app.core.config import settings
+from app.db.database import engine_connect_args, get_db
 from app.main import app
 
 
+def _postgres_bind():
+    return SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+
+
 class _BrokenSession:
-    """Stands in for a Session whose database connection is lost."""
+    """Stands in for a PostgreSQL Session whose database connection is lost."""
+
+    def get_bind(self):
+        return _postgres_bind()
 
     def execute(self, *args, **kwargs):
         raise OperationalError(
             "SELECT 1", {}, Exception("could not connect to server at db.internal:5432")
         )
+
+    def close(self):
+        pass
+
+
+class _RecordingPostgresSession:
+    """Records statements so the readiness timeout can be asserted."""
+
+    def __init__(self):
+        self.statements = []
+
+    def get_bind(self):
+        return _postgres_bind()
+
+    def execute(self, statement, params=None):
+        self.statements.append((str(statement), params))
+        return SimpleNamespace(scalar_one=lambda: 1)
 
     def close(self):
         pass
@@ -98,3 +125,33 @@ def test_readiness_is_declared_in_openapi(client: TestClient):
 
     assert "/health/ready" in paths
     assert "503" in paths["/health/ready"]["get"]["responses"]
+
+
+def test_readiness_sets_statement_timeout_on_postgres(client: TestClient):
+    session = _RecordingPostgresSession()
+
+    def _db():
+        yield session
+
+    previous = app.dependency_overrides.get(get_db)
+    app.dependency_overrides[get_db] = _db
+    try:
+        response = client.get("/health/ready")
+    finally:
+        if previous is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = previous
+
+    assert response.status_code == 200
+    first_sql, first_params = session.statements[0]
+    assert "set_config('statement_timeout'" in first_sql
+    assert first_params == {"timeout": f"{settings.health_db_statement_timeout_ms}ms"}
+    assert session.statements[1][0] == "SELECT 1"
+
+
+def test_postgres_engine_gets_bounded_connect_timeout():
+    assert engine_connect_args("postgresql+psycopg://u@localhost/db") == {
+        "connect_timeout": settings.db_connect_timeout_seconds
+    }
+    assert engine_connect_args("sqlite:///./x.db") == {}
