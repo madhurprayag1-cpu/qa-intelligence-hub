@@ -18,6 +18,14 @@ soon as recorded spend passes the budget (overshoot at most one response).
 Token counts are character-based estimates (the providers do not all report
 usage), so treat reported cost as an estimate, not an invoice.
 
+Rate limits: free API tiers (the default is Gemini's free tier) cap requests per
+minute. ``min_seconds_between_calls`` paces calls per provider, and a call
+rejected with HTTP 429 (rate limited) or 503 (model overloaded) is retried
+``rate_limit_retries`` times after ``rate_limit_wait_seconds``. An error that
+persists ends the run as ``provider_error``. ``temperature`` sets a
+per-provider sampling temperature (Gemini 3 models are meant to run at 1.0;
+lower values can make them loop).
+
 Exit codes: 0 passed or skipped, 1 failed / budget exhausted / provider error,
 2 configuration error.
 
@@ -37,7 +45,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 import httpx
 
@@ -69,6 +77,8 @@ PROVIDER_CLASSES: Dict[str, Callable[..., AIProvider]] = {
 }
 # Providers that turn failures into answer text instead of raising.
 _ERROR_TEXT = re.compile(r"^\[(Gemini|Claude|OpenAI)[^\]]*(Error|Mock)[^\]]*\]")
+_RETRYABLE_STATUS = (429, 503)
+_RETRYABLE_TEXT = re.compile(r"^\[(Gemini|Claude|OpenAI)[^\]]*Error (429|503)\]")
 METRICS = ("groundedness", "context_relevance", "citation_accuracy", "truthful_refusal")
 
 STATUS_PASSED = "passed"
@@ -136,6 +146,10 @@ class RunSettings:
     max_output_tokens: int
     chars_per_token: float
     thresholds: Dict[str, float]
+    min_seconds_between_calls: float = 0.0
+    rate_limit_retries: int = 0
+    rate_limit_wait_seconds: float = 0.0
+    temperature: Optional[float] = None
 
 
 def load_settings(config_path: Path, env: Dict[str, str]) -> RunSettings:
@@ -168,6 +182,23 @@ def load_settings(config_path: Path, env: Dict[str, str]) -> RunSettings:
     unknown = set(thresholds) - set(METRICS) - {"min_case_pass_rate"}
     if unknown:
         raise ConfigError(f"Unknown thresholds: {sorted(unknown)}")
+    try:
+        min_interval = float(config.get("min_seconds_between_calls", {}).get(provider, 0))
+        retries = config.get("rate_limit_retries", 0)
+        retry_wait = float(config.get("rate_limit_wait_seconds", 0))
+        temperature = config.get("temperature", {}).get(provider)
+        temperature = None if temperature is None else float(temperature)
+    except (AttributeError, TypeError, ValueError) as err:
+        raise ConfigError(f"Invalid rate-limit or temperature settings in {config_path}: {err}") from err
+    if isinstance(retries, bool) or not isinstance(retries, int):
+        raise ConfigError("rate_limit_retries must be a whole number")
+    if not (0 <= min_interval <= 60 and 0 <= retries <= 5 and 0 <= retry_wait <= 120):
+        raise ConfigError(
+            "Rate-limit settings out of range: min_seconds_between_calls 0-60, "
+            "rate_limit_retries 0-5, rate_limit_wait_seconds 0-120"
+        )
+    if temperature is not None and not 0 <= temperature <= 2:
+        raise ConfigError("temperature must be between 0 and 2")
     return RunSettings(
         provider=provider,
         model=model,
@@ -179,6 +210,10 @@ def load_settings(config_path: Path, env: Dict[str, str]) -> RunSettings:
         max_output_tokens=int(config.get("max_output_tokens", 1024)),
         chars_per_token=float(config.get("chars_per_token_estimate", 3)),
         thresholds={k: float(v) for k, v in thresholds.items()},
+        min_seconds_between_calls=min_interval,
+        rate_limit_retries=retries,
+        rate_limit_wait_seconds=retry_wait,
+        temperature=temperature,
     )
 
 
@@ -191,6 +226,10 @@ class BudgetedProvider(AIProvider):
     spent_usd: float = 0.0
     calls: List[Dict[str, Any]] = field(default_factory=list)
     is_mock: bool = False
+    rate_limit_retries_used: int = 0
+    sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep
+    clock: Callable[[], float] = time.monotonic
+    _last_call_at: Optional[float] = None
 
     @property
     def model_name(self) -> str:
@@ -214,23 +253,35 @@ class BudgetedProvider(AIProvider):
                 f"Next call needs up to ${reservation:.6f}; spent ${self.spent_usd:.6f} "
                 f"of ${self.settings.budget_usd:.2f}"
             )
-        started = time.perf_counter()
-        try:
-            response = await self.inner.generate(prompt, system=system, temperature=temperature)
-        except httpx.HTTPStatusError as err:
-            detail = _http_error_detail(err.response)
-            suffix = f" ({detail})" if detail else ""
-            raise ProviderCallError(
-                f"HTTP {err.response.status_code} from {self.provider}{suffix}"
-            ) from None
-        except httpx.HTTPError as err:
-            raise ProviderCallError(f"{type(err).__name__} calling {self.provider}") from None
-        except (KeyError, IndexError, TypeError, ValueError) as err:
-            # The provider could not parse the model's response (for example a
-            # content block it does not expect). Report it instead of crashing.
-            raise ProviderCallError(
-                f"Unexpected response shape from {self.provider} ({type(err).__name__})"
-            ) from None
+        if self.settings.temperature is not None:
+            temperature = self.settings.temperature
+        for attempt in range(self.settings.rate_limit_retries + 1):
+            await self._pace()
+            started = time.perf_counter()
+            try:
+                response = await self.inner.generate(prompt, system=system, temperature=temperature)
+            except httpx.HTTPStatusError as err:
+                if err.response.status_code in _RETRYABLE_STATUS and attempt < self.settings.rate_limit_retries:
+                    await self._wait_after_rate_limit()
+                    continue
+                detail = _http_error_detail(err.response)
+                suffix = f" ({detail})" if detail else ""
+                raise ProviderCallError(
+                    f"HTTP {err.response.status_code} from {self.provider}{suffix}"
+                ) from None
+            except httpx.HTTPError as err:
+                raise ProviderCallError(f"{type(err).__name__} calling {self.provider}") from None
+            except (KeyError, IndexError, TypeError, ValueError) as err:
+                # The provider could not parse the model's response (for example a
+                # content block it does not expect). Report it instead of crashing.
+                raise ProviderCallError(
+                    f"Unexpected response shape from {self.provider} ({type(err).__name__})"
+                ) from None
+            if _RETRYABLE_TEXT.match(response.text or "") and attempt < self.settings.rate_limit_retries:
+                # Gemini returns HTTP errors as text instead of raising.
+                await self._wait_after_rate_limit()
+                continue
+            break
         latency_ms = int((time.perf_counter() - started) * 1000)
         marker = _ERROR_TEXT.match(response.text or "")
         if marker:
@@ -258,6 +309,19 @@ class BudgetedProvider(AIProvider):
                 f"${self.settings.budget_usd:.2f} budget"
             )
         return response
+
+    async def _pace(self) -> None:
+        """Keep at least min_seconds_between_calls between call starts."""
+        interval = self.settings.min_seconds_between_calls
+        if interval > 0 and self._last_call_at is not None:
+            wait = self._last_call_at + interval - self.clock()
+            if wait > 0:
+                await self.sleep(wait)
+        self._last_call_at = self.clock()
+
+    async def _wait_after_rate_limit(self) -> None:
+        self.rate_limit_retries_used += 1
+        await self.sleep(self.settings.rate_limit_wait_seconds)
 
 
 def _percentile(values: List[int], pct: float) -> Optional[int]:
@@ -344,6 +408,7 @@ async def run_live_eval(
             "cost_usd_est": round(budgeted.spent_usd, 6),
             "latency_p50_ms": _percentile(latencies, 0.5),
             "latency_p95_ms": _percentile(latencies, 0.95),
+            "rate_limit_retries": budgeted.rate_limit_retries_used,
         },
         "cases": case_reports,
     })
