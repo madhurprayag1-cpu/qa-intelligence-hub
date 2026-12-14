@@ -395,11 +395,11 @@ def test_telecom_subscriber_persistence_sim_swap_and_cdr_history(client, db_sess
     assert "sim" in get_resp.json()
     assert "********" in get_resp.json()["sim"]["imsi"]
 
-    # 3. Bob (id=201) cannot inspect Alice's subscriber line (IDOR)
+    # 3. Bob (id=201) cannot inspect Alice's subscriber line (IDOR): 404 hides it
     with authenticated(client, "qa@qahub.io"):
         idor_resp = client.get(f"/telecom/subscribers/{msisdn}")
-    assert idor_resp.status_code == 403
-    assert "IDOR protection prevented access" in idor_resp.json()["detail"]
+    assert idor_resp.status_code == 404
+    assert idor_resp.json()["detail"] == f"Subscriber {msisdn} not found"
 
     # 4. SIM Swap updates DB IMSI
     with authenticated(client, "passenger@qahub.io"):
@@ -446,7 +446,7 @@ def test_telecom_subscriber_persistence_sim_swap_and_cdr_history(client, db_sess
     # Bob attempting to view Alice's CDRs is blocked
     with authenticated(client, "qa@qahub.io"):
         cdrs_idor = client.get(f"/telecom/subscribers/{msisdn}/cdrs")
-    assert cdrs_idor.status_code == 403
+    assert cdrs_idor.status_code == 404
 
 
 # ==============================================================================
