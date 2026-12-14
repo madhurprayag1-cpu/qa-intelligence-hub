@@ -152,6 +152,8 @@ def test_llm01_api_blocks_direct_injection_and_reports_guardrail(client):
         ("123-45-6789", "[REDACTED_SSN]"),
         ("-----BEGIN RSA PRIVATE KEY-----\nMIIBfake\n-----END RSA PRIVATE KEY-----", "[REDACTED_PRIVATE_KEY]"),
     ],
+    # Named ids keep fake secrets out of test IDs, which the catalog and reports copy.
+    ids=["provider-key", "aws-key", "jwt", "card-number", "ssn", "private-key"],
 )
 def test_llm02_redaction_masks_secrets_and_pii(secret, marker):
     redacted = redact_sensitive(f"config value {secret} end")
