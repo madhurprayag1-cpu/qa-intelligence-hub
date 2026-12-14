@@ -12,6 +12,9 @@ RUN npm run build
 
 # Stage 2: Serve with Nginx Alpine
 FROM nginx:alpine
+# Pull Alpine security fixes released after the base image was built
+# (e.g. zlib, busybox), so the image scan gate stays green.
+RUN apk upgrade --no-cache
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 
