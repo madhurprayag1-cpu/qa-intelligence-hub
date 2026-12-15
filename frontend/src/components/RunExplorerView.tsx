@@ -14,7 +14,7 @@ import {
 import { useApiResource } from "../hooks/useApiResource";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useLatestRequest } from "../hooks/useLatestRequest";
-import { LoadError, LoadingSkeleton } from "./DataState";
+import { AsyncBoundary, LoadError, LoadingSkeleton } from "./DataState";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 interface RunExplorerViewProps {
@@ -328,256 +328,260 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
 
         {/* Right Column: Run Detail & Domain / Layer Drill-Down */}
         <div>
-          {loadingRunDetail ? (
-            <div className="card" style={{ padding: "16px" }}>
-              <LoadingSkeleton rows={5} label="Loading run summary and distribution..." testId="run-detail-loading" />
-            </div>
-          ) : runDetailError ? (
-            <LoadError
-              title="Run summary unavailable"
-              message={runDetailError}
-              onRetry={runDetailResource.reload}
-              testId="run-detail-load-error"
-            />
-          ) : runDetail ? (
-            <div className="fade-in" data-testid="run-summary-view">
-              {/* RUN SUMMARY HEADER */}
-              <div className="card" style={{ marginBottom: "16px", padding: "20px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px" }}>
-                  <div>
-                    <span className="badge badge-primary" style={{ marginBottom: "6px" }}>
-                      RUN SUMMARY
-                    </span>
-                    <h3 style={{ margin: "4px 0", fontSize: "20px" }}>{runDetail.run_id}</h3>
-                    <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
-                      Txn: <code>{runDetail.transaction_id}</code> | Exec: <code>{runDetail.execution_id}</code> | Commit: <code>{runDetail.commit_sha.substring(0, 7)}</code>
-                    </div>
-                  </div>
-                  <div style={{ textAlign: "right" }}>
-                    <span
-                      className={`badge ${runDetail.overall_status === "PASS" ? "badge-success" : "badge-danger"}`}
-                      style={{ fontSize: "13px", padding: "6px 14px" }}
-                    >
-                      {runDetail.overall_status} (100% Pass)
-                    </span>
-                    <div style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
-                      Gate: <strong>{runDetail.quality_gate_result}</strong>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Quick stats strip */}
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
-                    gap: "10px",
-                    background: "var(--bg-surface)",
-                    padding: "12px",
-                    borderRadius: "6px",
-                  }}
-                >
-                  <div>
-                    <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Total Capabilities</span>
-                    <div style={{ fontWeight: "700", fontSize: "16px" }}>{runDetail.total_capabilities}</div>
-                  </div>
-                  <div>
-                    <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Total Tests</span>
-                    <div style={{ fontWeight: "700", fontSize: "16px" }}>{runDetail.total_tests}</div>
-                  </div>
-                  <div>
-                    <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Passed</span>
-                    <div style={{ fontWeight: "700", fontSize: "16px", color: "var(--success)" }}>{runDetail.passed}</div>
-                  </div>
-                  <div>
-                    <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Failed</span>
-                    <div style={{ fontWeight: "700", fontSize: "16px", color: runDetail.failed > 0 ? "var(--danger)" : "var(--text-muted)" }}>
-                      {runDetail.failed}
-                    </div>
-                  </div>
-                  <div>
-                    <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Duration</span>
-                    <div style={{ fontWeight: "600", fontSize: "14px" }}>{runDetail.duration_formatted}</div>
-                  </div>
-                  <div>
-                    <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Environment</span>
-                    <div style={{ fontWeight: "600", fontSize: "13px" }}>{runDetail.environment}</div>
-                  </div>
-                </div>
+          <AsyncBoundary
+            loading={loadingRunDetail}
+            loadingFallback={
+              <div className="card" style={{ padding: "16px" }}>
+                <LoadingSkeleton rows={5} label="Loading run summary and distribution..." testId="run-detail-loading" />
               </div>
-
-              {/* DOMAIN DISTRIBUTION CARDS */}
-              <div className="card" style={{ marginBottom: "16px", padding: "16px" }}>
-                <h4 style={{ fontSize: "14px", marginBottom: "10px" }}>
-                  Domain Distribution ({runDetail.domains_executed.length} Domains)
-                  <span style={{ fontSize: "12px", fontWeight: "normal", color: "var(--text-secondary)", marginLeft: "8px" }}>
-                    (Click a domain to drill down into its tests)
-                  </span>
-                </h4>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "10px" }}>
-                  {runDetail.domain_breakdown &&
-                    Object.entries(runDetail.domain_breakdown).map(([dom, counts]) => (
-                      <div
-                        key={dom}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => handleDomainSelect(dom)}
-                        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") handleDomainSelect(dom); }}
-                        style={{
-                          padding: "12px",
-                          borderRadius: "6px",
-                          background: selectedDomain === dom ? "color-mix(in srgb, var(--primary) 12%, var(--bg-surface))" : "var(--bg-surface)",
-                          border: `1px solid ${selectedDomain === dom ? "var(--primary)" : "var(--border-subtle)"}`,
-                          cursor: "pointer",
-                          textAlign: "center",
-                        }}
-                        data-testid={`domain-card-${dom}`}
-                      >
-                        <div style={{ fontSize: "13px", fontWeight: "700", textTransform: "uppercase" }}>{dom}</div>
-                        <div style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
-                          Tests: <strong>{counts.total}</strong>
-                        </div>
-                        <div style={{ fontSize: "11px", color: "var(--success)" }}>
-                          Passed: {counts.passed} | Failed: {counts.failed}
+            }
+            error={runDetailError}
+            errorTitle="Run summary unavailable"
+            onRetry={runDetailResource.reload}
+            errorTestId="run-detail-load-error"
+            empty={!runDetail}
+            emptyFallback={
+              <div className="card" style={{ textAlign: "center", padding: "40px" }}>
+                <p style={{ color: "var(--text-secondary)" }}>Select an execution run from the left list to view detailed drill-down.</p>
+              </div>
+            }
+          >
+            {runDetail && (
+                <div className="fade-in" data-testid="run-summary-view">
+                  {/* RUN SUMMARY HEADER */}
+                  <div className="card" style={{ marginBottom: "16px", padding: "20px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px" }}>
+                      <div>
+                        <span className="badge badge-primary" style={{ marginBottom: "6px" }}>
+                          RUN SUMMARY
+                        </span>
+                        <h3 style={{ margin: "4px 0", fontSize: "20px" }}>{runDetail.run_id}</h3>
+                        <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                          Txn: <code>{runDetail.transaction_id}</code> | Exec: <code>{runDetail.execution_id}</code> | Commit: <code>{runDetail.commit_sha.substring(0, 7)}</code>
                         </div>
                       </div>
-                    ))}
-                </div>
-              </div>
+                      <div style={{ textAlign: "right" }}>
+                        <span
+                          className={`badge ${runDetail.overall_status === "PASS" ? "badge-success" : "badge-danger"}`}
+                          style={{ fontSize: "13px", padding: "6px 14px" }}
+                        >
+                          {runDetail.overall_status} (100% Pass)
+                        </span>
+                        <div style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
+                          Gate: <strong>{runDetail.quality_gate_result}</strong>
+                        </div>
+                      </div>
+                    </div>
 
-              {/* LAYER BREAKDOWN CARDS */}
-              <div className="card" style={{ marginBottom: "16px", padding: "16px" }}>
-                <h4 style={{ fontSize: "14px", marginBottom: "10px" }}>
-                  Architecture Layer Breakdown ({runDetail.layers_executed.length} Layers)
-                  <span style={{ fontSize: "12px", fontWeight: "normal", color: "var(--text-secondary)", marginLeft: "8px" }}>
-                    (Click a layer to filter)
-                  </span>
-                </h4>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-                  {runDetail.layer_breakdown &&
-                    Object.entries(runDetail.layer_breakdown).map(([layer, counts]) => (
-                      <button
-                        key={layer}
-                        type="button"
-                        className={`btn ${selectedLayer === layer ? "btn-primary" : "btn-secondary"}`}
-                        style={{ fontSize: "12px", padding: "6px 12px" }}
-                        onClick={() => handleLayerSelect(layer)}
-                        data-testid={`layer-btn-${layer}`}
-                      >
-                        {layer} ({counts.passed}/{counts.total})
-                      </button>
-                    ))}
-                </div>
-              </div>
-
-              {/* DRILL-DOWN TEST CASES TABLE */}
-              <div className="card" style={{ padding: "16px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                  <h4 style={{ fontSize: "15px", margin: 0 }}>
-                    Run Test Cases ({runTests.length})
-                    {selectedDomain && <span className="badge badge-primary" style={{ marginLeft: "8px" }}>Domain: {selectedDomain}</span>}
-                    {selectedLayer && <span className="badge badge-secondary" style={{ marginLeft: "6px" }}>Layer: {selectedLayer}</span>}
-                  </h4>
-                  <form onSubmit={handleRunTestSearchSubmit} style={{ display: "flex", gap: "6px" }}>
-                    <input
-                      type="text"
-                      className="form-control"
-                      placeholder="Search within this run..."
-                      value={runTestSearch}
-                      onChange={(e) => setRunTestSearch(e.target.value)}
-                      style={{ fontSize: "12px", padding: "4px 8px", width: "200px" }}
-                      aria-label="Filter run tests"
-                    />
-                    <button type="submit" className="btn btn-secondary" style={{ fontSize: "12px", padding: "4px 8px" }}>
-                      🔍
-                    </button>
-                    {(selectedDomain || selectedLayer || runTestSearch) && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        style={{ fontSize: "11px", padding: "4px 8px" }}
-                        onClick={() => {
-                          setSelectedDomain(null);
-                          setSelectedLayer(null);
-                          setRunTestSearch("");
-                        }}
-                      >
-                        Clear Filters
-                      </button>
-                    )}
-                  </form>
-                </div>
-
-                {loadingRunTests ? (
-                  <LoadingSkeleton rows={4} label="Loading run test cases…" testId="run-tests-loading" />
-                ) : runTestsResource.error ? (
-                  <LoadError
-                    title="Run test cases unavailable"
-                    message={runTestsResource.error.message || "Failed to fetch run tests"}
-                    onRetry={runTestsResource.reload}
-                    testId="run-tests-load-error"
-                  />
-                ) : (
-                  <div className="table-responsive" style={{ maxHeight: "400px", overflowY: "auto" }}>
-                    <table className="table" style={{ margin: 0, width: "100%" }}>
-                      <thead>
-                        <tr style={{ background: "var(--bg-surface)" }}>
-                          <th>Status</th>
-                          <th>Capability ID</th>
-                          <th>Test Name</th>
-                          <th>Domain</th>
-                          <th>Layer</th>
-                          <th>Duration</th>
-                          <th>Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {runTests.map((t) => (
-                          <tr key={t.test_id || t.capability_id}>
-                            <td>
-                              <span className="badge badge-success" style={{ fontSize: "11px" }}>
-                                {t.status}
-                              </span>
-                            </td>
-                            <td>
-                              <code style={{ fontSize: "12px" }}>{t.capability_id}</code>
-                            </td>
-                            <td style={{ fontSize: "13px", fontWeight: "600" }}>{t.test_name}</td>
-                            <td>
-                              <span className="badge badge-secondary" style={{ fontSize: "10px" }}>
-                                {t.domain.toUpperCase()}
-                              </span>
-                            </td>
-                            <td>
-                              <span className="badge badge-secondary" style={{ fontSize: "10px" }}>
-                                {t.layer}
-                              </span>
-                            </td>
-                            <td style={{ fontSize: "12px", fontFamily: "monospace" }}>{t.duration_formatted}</td>
-                            <td>
-                              <button
-                                type="button"
-                                className="btn btn-secondary"
-                                style={{ padding: "3px 8px", fontSize: "11px" }}
-                                onClick={() => void openTestEvidence(t.test_id || t.capability_id)}
-                                data-testid={`view-run-evidence-${t.capability_id}`}
-                              >
-                                🔍 Evidence
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    {/* Quick stats strip */}
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+                        gap: "10px",
+                        background: "var(--bg-surface)",
+                        padding: "12px",
+                        borderRadius: "6px",
+                      }}
+                    >
+                      <div>
+                        <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Total Capabilities</span>
+                        <div style={{ fontWeight: "700", fontSize: "16px" }}>{runDetail.total_capabilities}</div>
+                      </div>
+                      <div>
+                        <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Total Tests</span>
+                        <div style={{ fontWeight: "700", fontSize: "16px" }}>{runDetail.total_tests}</div>
+                      </div>
+                      <div>
+                        <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Passed</span>
+                        <div style={{ fontWeight: "700", fontSize: "16px", color: "var(--success)" }}>{runDetail.passed}</div>
+                      </div>
+                      <div>
+                        <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Failed</span>
+                        <div style={{ fontWeight: "700", fontSize: "16px", color: runDetail.failed > 0 ? "var(--danger)" : "var(--text-muted)" }}>
+                          {runDetail.failed}
+                        </div>
+                      </div>
+                      <div>
+                        <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Duration</span>
+                        <div style={{ fontWeight: "600", fontSize: "14px" }}>{runDetail.duration_formatted}</div>
+                      </div>
+                      <div>
+                        <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Environment</span>
+                        <div style={{ fontWeight: "600", fontSize: "13px" }}>{runDetail.environment}</div>
+                      </div>
+                    </div>
                   </div>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="card" style={{ textAlign: "center", padding: "40px" }}>
-              <p style={{ color: "var(--text-secondary)" }}>Select an execution run from the left list to view detailed drill-down.</p>
-            </div>
-          )}
+
+                  {/* DOMAIN DISTRIBUTION CARDS */}
+                  <div className="card" style={{ marginBottom: "16px", padding: "16px" }}>
+                    <h4 style={{ fontSize: "14px", marginBottom: "10px" }}>
+                      Domain Distribution ({runDetail.domains_executed.length} Domains)
+                      <span style={{ fontSize: "12px", fontWeight: "normal", color: "var(--text-secondary)", marginLeft: "8px" }}>
+                        (Click a domain to drill down into its tests)
+                      </span>
+                    </h4>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "10px" }}>
+                      {runDetail.domain_breakdown &&
+                        Object.entries(runDetail.domain_breakdown).map(([dom, counts]) => (
+                          <div
+                            key={dom}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => handleDomainSelect(dom)}
+                            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") handleDomainSelect(dom); }}
+                            style={{
+                              padding: "12px",
+                              borderRadius: "6px",
+                              background: selectedDomain === dom ? "color-mix(in srgb, var(--primary) 12%, var(--bg-surface))" : "var(--bg-surface)",
+                              border: `1px solid ${selectedDomain === dom ? "var(--primary)" : "var(--border-subtle)"}`,
+                              cursor: "pointer",
+                              textAlign: "center",
+                            }}
+                            data-testid={`domain-card-${dom}`}
+                          >
+                            <div style={{ fontSize: "13px", fontWeight: "700", textTransform: "uppercase" }}>{dom}</div>
+                            <div style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
+                              Tests: <strong>{counts.total}</strong>
+                            </div>
+                            <div style={{ fontSize: "11px", color: "var(--success)" }}>
+                              Passed: {counts.passed} | Failed: {counts.failed}
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+
+                  {/* LAYER BREAKDOWN CARDS */}
+                  <div className="card" style={{ marginBottom: "16px", padding: "16px" }}>
+                    <h4 style={{ fontSize: "14px", marginBottom: "10px" }}>
+                      Architecture Layer Breakdown ({runDetail.layers_executed.length} Layers)
+                      <span style={{ fontSize: "12px", fontWeight: "normal", color: "var(--text-secondary)", marginLeft: "8px" }}>
+                        (Click a layer to filter)
+                      </span>
+                    </h4>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                      {runDetail.layer_breakdown &&
+                        Object.entries(runDetail.layer_breakdown).map(([layer, counts]) => (
+                          <button
+                            key={layer}
+                            type="button"
+                            className={`btn ${selectedLayer === layer ? "btn-primary" : "btn-secondary"}`}
+                            style={{ fontSize: "12px", padding: "6px 12px" }}
+                            onClick={() => handleLayerSelect(layer)}
+                            data-testid={`layer-btn-${layer}`}
+                          >
+                            {layer} ({counts.passed}/{counts.total})
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+
+                  {/* DRILL-DOWN TEST CASES TABLE */}
+                  <div className="card" style={{ padding: "16px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                      <h4 style={{ fontSize: "15px", margin: 0 }}>
+                        Run Test Cases ({runTests.length})
+                        {selectedDomain && <span className="badge badge-primary" style={{ marginLeft: "8px" }}>Domain: {selectedDomain}</span>}
+                        {selectedLayer && <span className="badge badge-secondary" style={{ marginLeft: "6px" }}>Layer: {selectedLayer}</span>}
+                      </h4>
+                      <form onSubmit={handleRunTestSearchSubmit} style={{ display: "flex", gap: "6px" }}>
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="Search within this run..."
+                          value={runTestSearch}
+                          onChange={(e) => setRunTestSearch(e.target.value)}
+                          style={{ fontSize: "12px", padding: "4px 8px", width: "200px" }}
+                          aria-label="Filter run tests"
+                        />
+                        <button type="submit" className="btn btn-secondary" style={{ fontSize: "12px", padding: "4px 8px" }}>
+                          🔍
+                        </button>
+                        {(selectedDomain || selectedLayer || runTestSearch) && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            style={{ fontSize: "11px", padding: "4px 8px" }}
+                            onClick={() => {
+                              setSelectedDomain(null);
+                              setSelectedLayer(null);
+                              setRunTestSearch("");
+                            }}
+                          >
+                            Clear Filters
+                          </button>
+                        )}
+                      </form>
+                    </div>
+
+                    <AsyncBoundary
+                      loading={loadingRunTests}
+                      loadingRows={4}
+                      loadingLabel="Loading run test cases…"
+                      loadingTestId="run-tests-loading"
+                      error={runTestsResource.error ? runTestsResource.error.message || "Failed to fetch run tests" : null}
+                      errorTitle="Run test cases unavailable"
+                      onRetry={runTestsResource.reload}
+                      errorTestId="run-tests-load-error"
+                    >
+                      <div className="table-responsive" style={{ maxHeight: "400px", overflowY: "auto" }}>
+                        <table className="table" style={{ margin: 0, width: "100%" }}>
+                          <thead>
+                            <tr style={{ background: "var(--bg-surface)" }}>
+                              <th>Status</th>
+                              <th>Capability ID</th>
+                              <th>Test Name</th>
+                              <th>Domain</th>
+                              <th>Layer</th>
+                              <th>Duration</th>
+                              <th>Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {runTests.map((t) => (
+                              <tr key={t.test_id || t.capability_id}>
+                                <td>
+                                  <span className="badge badge-success" style={{ fontSize: "11px" }}>
+                                    {t.status}
+                                  </span>
+                                </td>
+                                <td>
+                                  <code style={{ fontSize: "12px" }}>{t.capability_id}</code>
+                                </td>
+                                <td style={{ fontSize: "13px", fontWeight: "600" }}>{t.test_name}</td>
+                                <td>
+                                  <span className="badge badge-secondary" style={{ fontSize: "10px" }}>
+                                    {t.domain.toUpperCase()}
+                                  </span>
+                                </td>
+                                <td>
+                                  <span className="badge badge-secondary" style={{ fontSize: "10px" }}>
+                                    {t.layer}
+                                  </span>
+                                </td>
+                                <td style={{ fontSize: "12px", fontFamily: "monospace" }}>{t.duration_formatted}</td>
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="btn btn-secondary"
+                                    style={{ padding: "3px 8px", fontSize: "11px" }}
+                                    onClick={() => void openTestEvidence(t.test_id || t.capability_id)}
+                                    data-testid={`view-run-evidence-${t.capability_id}`}
+                                  >
+                                    🔍 Evidence
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </AsyncBoundary>
+                  </div>
+                </div>
+            )}
+          </AsyncBoundary>
         </div>
       </div>
 
@@ -593,7 +597,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
             left: 0,
             right: 0,
             bottom: 0,
-            backgroundColor: "rgba(0, 0, 0, 0.75)",
+            backgroundColor: "var(--overlay-scrim)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",

@@ -1,3 +1,4 @@
+import { useReadOnlyDemo, writeActionProps } from "../components/ReadOnlyDemoContext";
 import { SectionBanners } from "../components/SectionBanners";
 import { formatMoney } from "../format";
 import { AIRLINE_CURRENCY } from "./dates";
@@ -5,11 +6,13 @@ import type { ManageBookingState } from "./useManageBooking";
 
 interface ManageBookingViewProps {
   manage: ManageBookingState;
-  readOnlyDemo: boolean;
+  /** Overrides the read-only demo flag from ReadOnlyDemoContext (mainly for tests). */
+  readOnlyDemo?: boolean;
 }
 
 /** Booking & payment tracker: look up a booking, see its payment audit, cancel it. */
-export function ManageBookingView({ manage, readOnlyDemo }: ManageBookingViewProps) {
+export function ManageBookingView({ manage, readOnlyDemo: readOnlyDemoProp }: ManageBookingViewProps) {
+  const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
   const {
     lookupQuery,
     setLookupQuery,
@@ -181,8 +184,7 @@ export function ManageBookingView({ manage, readOnlyDemo }: ManageBookingViewPro
                       type="button"
                       className="btn btn-danger"
                       onClick={() => void handleCancelBooking()}
-                      disabled={loading || readOnlyDemo}
-                      title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                      {...writeActionProps(readOnlyDemo, loading)}
                       data-testid="cancel-booking-btn"
                     >
                       {loading ? <span className="spinner" /> : "❌ Cancel Booking & Request Refund"}
