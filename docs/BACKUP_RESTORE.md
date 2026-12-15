@@ -89,7 +89,7 @@ code reading, **to be confirmed by the owner** with the section 6 counts.
 | `telecom_subscribers`, `telecom_cdrs` | Telecom API | No | Synthetic; MSISDN-shaped values. |
 | `quality_gate_runs` | `/quality-gate/evaluate`, `/qa` gate routes | **No** | Release-evidence history. Highest value: it cannot be regenerated. |
 | `requirement_traces`, `production_observations`, `production_incidents` | `/qa` lifecycle routes | **No** | Audit/evidence history. High value. |
-| `rag_document_chunks` | `ai-engine/rag.py` (`PersistentVectorIndex`) | Yes, by re-ingesting the source documents | Embeddings; can be rebuilt. |
+| `rag_document_chunks` | `RAGChunkModel` (no code writes it today) | Yes, by re-ingesting the source documents | Embeddings; can be rebuilt. |
 
 **Priority for a restore decision:** history/evidence tables first
 (`quality_gate_runs`, `requirement_traces`, `production_observations`,

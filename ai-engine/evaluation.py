@@ -243,6 +243,16 @@ _ABSTENTION_RE = re.compile(
     r"|\b(?:states|gives|lists|provides|mentions|specifies|includes|contains)\s+no\b"
     r"|\bno\s+(?:information|details?|mention|data)\b"
 )
+# Any negation word (the group plus "none", "neither", "without"): sets a clause's polarity.
+_ANY_NEGATION_RE = re.compile(
+    _NEGATION_GROUP_RE.pattern + r"|(?<![a-z0-9_])(?:none|neither|without)(?![a-z0-9_])"
+)
+# Clause boundaries inside a context sentence: a contrast word joins two claims of
+# opposite polarity ("X is included, but Y is not"), so each side is its own clause.
+_CLAUSE_SPLIT_RE = re.compile(r",?\s+(?:but|whereas|while|although|though)\s+|,\s*(?:however|yet)\s+")
+# A context clause must support at least this many of an answer sentence's terms
+# before its polarity is compared with the sentence's.
+_POLARITY_MIN_SHARED_TERMS = 2
 
 
 @dataclass
@@ -255,6 +265,7 @@ class ClaimCheck:
     unsupported_negations: list[str]
     abstention: bool
     supported: bool
+    negation_flipped: bool = False
 
 
 def split_claims(answer: str) -> list[str]:
@@ -287,6 +298,50 @@ def _negation_supported(word: str, context_norm: str) -> bool:
     return _is_supported(word, context_norm)
 
 
+def _context_clauses(context: str) -> list[str]:
+    """Normalised context clauses: sentences, split again at contrast words ("but", "whereas")."""
+    clauses = []
+    for sentence in split_claims(context):
+        for clause in _CLAUSE_SPLIT_RE.split(_normalise(sentence)):
+            if clause.strip():
+                clauses.append(clause)
+    return clauses
+
+
+def _negation_flipped(sentence_norm: str, clauses: list[str]) -> bool:
+    """True when any clause of the answer sentence has a flipped polarity (see ``_clause_flipped``)."""
+    return any(
+        _clause_flipped(part, _distinct_claim_words(part), clauses)
+        for part in _CLAUSE_SPLIT_RE.split(sentence_norm)
+        if part.strip()
+    )
+
+
+def _clause_flipped(sentence_norm: str, words: list[str], clauses: list[str]) -> bool:
+    """True when the context clauses that best support the clause all have the opposite polarity.
+
+    The best clauses are those supporting the most of the sentence's non-negation claim
+    terms (at least ``_POLARITY_MIN_SHARED_TERMS``). "Basic Economy fares are refundable"
+    is flipped against "Basic Economy fares are non-refundable"; "Roaming data is
+    included" against "Roaming data is not included"; and "SSNs must never be masked"
+    against "SSNs must be masked", even when another context sentence holds a "not".
+    A tie between a negated and a plain clause is not flagged.
+    """
+    terms = [w for w in words if w not in _NEGATION_WORDS]
+    if not terms or not clauses:
+        return False
+    shared = [sum(1 for w in terms if _claim_term_supported(w, clause)) for clause in clauses]
+    best = max(shared)
+    if best < _POLARITY_MIN_SHARED_TERMS:
+        return False
+    sentence_negated = _ANY_NEGATION_RE.search(sentence_norm) is not None
+    return all(
+        (_ANY_NEGATION_RE.search(clause) is not None) != sentence_negated
+        for clause, count in zip(clauses, shared)
+        if count == best
+    )
+
+
 def _claim_term_supported(word: str, context_norm: str) -> bool:
     if word in _NEGATION_WORDS:
         return _negation_supported(word, context_norm)
@@ -317,6 +372,7 @@ def check_claims(answer: str, context: str, sentence_threshold: float = 0.75) ->
     sentence makes a claim and is scored normally.
     """
     context_norm = _normalise(context)
+    clauses = _context_clauses(context)
     checks: list[ClaimCheck] = []
     for sentence in split_claims(answer):
         words = _distinct_claim_words(sentence)
@@ -330,6 +386,7 @@ def check_claims(answer: str, context: str, sentence_threshold: float = 0.75) ->
             continue
         supported_terms = sum(1 for w in words if _claim_term_supported(w, context_norm))
         bad_negations = [w for w in words if w in _NEGATION_WORDS and not _negation_supported(w, context_norm)]
+        flipped = not bad_negations and _negation_flipped(sentence_norm, clauses)
         coverage = supported_terms / len(words)
         checks.append(ClaimCheck(
             terms=len(words),
@@ -337,7 +394,8 @@ def check_claims(answer: str, context: str, sentence_threshold: float = 0.75) ->
             unsupported_numbers=bad_numbers,
             unsupported_negations=bad_negations,
             abstention=False,
-            supported=coverage >= sentence_threshold and not bad_numbers and not bad_negations,
+            supported=coverage >= sentence_threshold and not bad_numbers and not bad_negations and not flipped,
+            negation_flipped=flipped,
         ))
     return checks
 
@@ -353,8 +411,8 @@ def groundedness(
 
     Deterministic (no LLM judge). Each sentence is one claim; it is supported when at
     least ``sentence_threshold`` of its claim terms appear in the context and every
-    number and negation in it is found in the context (see ``check_claims``; negations
-    are checked against the whole context, not per context sentence). Sentences that
+    number and negation in it is found in the context, and its polarity matches the
+    context clauses that best support it (see ``check_claims``). Sentences that
     only say the context is silent, and state no number missing from it, are not scored. One invented sentence lowers the score by a whole
     claim, however many supported terms the rest of the answer repeats.
     """
@@ -378,6 +436,9 @@ def groundedness(
     detail = f"; numbers not in context: {', '.join(numbers)}" if numbers else ""
     if negations:
         detail += f"; negations not in context: {', '.join(negations)}"
+    flipped = sum(1 for c in scored if c.negation_flipped)
+    if flipped:
+        detail += f"; {flipped} claims with negation flipped against the context"
     if abstained:
         detail += f"; {abstained} abstention sentences not scored"
     reason = (

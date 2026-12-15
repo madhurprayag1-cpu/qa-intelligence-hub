@@ -5,9 +5,8 @@ import { FlightBookingPage } from "../pages/FlightBookingPage";
 import { HealthcarePage } from "../pages/HealthcarePage";
 import { QaValueDashboardPage } from "../pages/QaValueDashboardPage";
 
-// The theme now follows the OS colour scheme. Keep these journeys on the dark
-// theme they have always scanned; light-theme journeys are a separate follow-up
-// (some domain views still use hard-coded colours tuned for dark).
+// The theme follows the OS colour scheme. These journeys scan the dark theme;
+// the same journeys on the light theme are in light_theme_a11y.spec.ts.
 test.use({ colorScheme: "dark", reducedMotion: "reduce" });
 
 /**
