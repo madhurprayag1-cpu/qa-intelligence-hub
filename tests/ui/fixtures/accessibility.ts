@@ -5,7 +5,8 @@ import knownViolations from "./a11y-known-violations.json";
 /**
  * Accessibility scanning helpers (axe-core).
  *
- * Policy (see TEST_STRATEGY.md, "Accessibility and visual regression"):
+ * Policy (see docs/GOVERNANCE.md, "UI parallelism, accessibility and visual
+ * regression"):
  *   - Scan against WCAG 2.0/2.1 level A and AA rules.
  *   - Every violation fails the test unless it is recorded in
  *     a11y-known-violations.json for that journey. Recorded entries are real,

@@ -218,8 +218,10 @@ def test_release_promotion_gate_and_lifecycle(monkeypatch):
     monkeypatch.setenv("PRODUCTION_BASE_URL", "https://unit-test.example")
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
 
-    mgr = ReleasePromotionManager()
     with tempfile.TemporaryDirectory() as tmpdir:
+        # Write the PR manifest and report under tmpdir, never the tracked
+        # reports/ and .qa/autonomous/ files.
+        mgr = ReleasePromotionManager(output_root=Path(tmpdir))
         engine = GoalEngine(goals_dir=Path(tmpdir))
         goal = engine.create_goal_auto_001()
         graph = engine.build_task_graph_for_goal(goal)
@@ -253,4 +255,6 @@ def test_release_promotion_gate_and_lifecycle(monkeypatch):
         assert report_auto.production_smoke_results["all_passed"] is False
         assert report_auto.pr_details["status"] == "LOCAL_MANIFEST_ONLY"
         assert all(step["state"] != "PRODUCTION_READY" for step in report_auto.state_transitions)
+        assert (Path(tmpdir) / "reports" / "RELEASE_PR_PROMOTION.md").is_file()
+        assert (Path(tmpdir) / ".qa" / "autonomous" / "pr_release_manifest.json").is_file()
 

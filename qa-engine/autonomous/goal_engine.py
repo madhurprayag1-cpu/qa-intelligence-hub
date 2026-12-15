@@ -63,12 +63,19 @@ class GoalDefinition:
 class GoalEngine:
     """Manages goal persistence, lifecycle evaluation, and task decomposition."""
 
-    def __init__(self, goals_dir: Optional[Path] = None):
-        self.goals_dir = goals_dir or (_REPO_ROOT / ".qa" / "autonomous" / "goals")
+    def __init__(self, goals_dir: Optional[Path] = None, mirror_dir: Optional[Path] = None):
+        # Mirror to .qa/goals for multi-path transparency. A caller that picks
+        # its own goals_dir (tests use a temp dir) gets no repository mirror
+        # unless it passes mirror_dir, so it never rewrites tracked files.
+        if goals_dir is None:
+            goals_dir = _REPO_ROOT / ".qa" / "autonomous" / "goals"
+            if mirror_dir is None:
+                mirror_dir = _REPO_ROOT / ".qa" / "goals"
+        self.goals_dir = goals_dir
         self.goals_dir.mkdir(parents=True, exist_ok=True)
-        # Mirror to .qa/goals for multi-path transparency
-        self.mirror_dir = _REPO_ROOT / ".qa" / "goals"
-        self.mirror_dir.mkdir(parents=True, exist_ok=True)
+        self.mirror_dir = mirror_dir
+        if self.mirror_dir is not None:
+            self.mirror_dir.mkdir(parents=True, exist_ok=True)
 
     def save_goal(self, goal: GoalDefinition) -> None:
         goal.updated_at = datetime.now(timezone.utc).isoformat()
@@ -77,16 +84,17 @@ class GoalEngine:
         file_primary = self.goals_dir / f"{goal.goal_id}.json"
         file_primary.write_text(serialized, encoding="utf-8")
 
-        file_mirror = self.mirror_dir / f"{goal.goal_id}.json"
-        file_mirror.write_text(serialized, encoding="utf-8")
+        if self.mirror_dir is not None:
+            file_mirror = self.mirror_dir / f"{goal.goal_id}.json"
+            file_mirror.write_text(serialized, encoding="utf-8")
 
     def load_goal(self, goal_id: str) -> Optional[GoalDefinition]:
         file_primary = self.goals_dir / f"{goal_id}.json"
         if file_primary.exists():
             data = json.loads(file_primary.read_text(encoding="utf-8"))
             return GoalDefinition.from_dict(data)
-        file_mirror = self.mirror_dir / f"{goal_id}.json"
-        if file_mirror.exists():
+        file_mirror = self.mirror_dir / f"{goal_id}.json" if self.mirror_dir is not None else None
+        if file_mirror is not None and file_mirror.exists():
             data = json.loads(file_mirror.read_text(encoding="utf-8"))
             return GoalDefinition.from_dict(data)
         return None
