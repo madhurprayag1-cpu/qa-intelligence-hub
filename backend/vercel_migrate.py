@@ -1,45 +1,63 @@
-"""Run Alembic migrations during a Vercel build, but only for production.
+"""Guarded production database migrations, run only on request.
 
-Vercel sets ``VERCEL_ENV`` to ``production``, ``preview`` or ``development``.
-Preview builds must never migrate a database: while Preview and Production
-share one ``DATABASE_URL``, a preview build would otherwise apply unreviewed
-branch migrations to the live database.
+A merge to ``main`` no longer migrates anything: the Vercel build
+(``vercel.json`` ``buildCommand``) builds the frontend only. Production
+migrations run from the ``migrate-production`` GitHub workflow, which the
+nightly gated deploy triggers before it promotes a build.
 
-The gate fails safe: migrations run only when ``VERCEL_ENV`` is exactly
-``production`` (case and surrounding spaces ignored). An unset, empty or any
-other value skips them and logs why.
+Modes (mutually exclusive)::
 
-A production build then applies the guards below and fails the build (exit 1)
-with a clear message when one refuses:
+    python3 vercel_migrate.py            # does nothing, exit 0 (never connects)
+    python3 vercel_migrate.py --check    # read-only: report current -> head
+    python3 vercel_migrate.py --apply    # migrate to head under the guards
+
+Without a flag the script prints ``[QAH] migrations skipped: run with --apply``
+and exits 0 without connecting, so an old build command or a stray call can
+never touch a database.
+
+``--apply`` migrates only when ``VERCEL_ENV`` is exactly ``production`` (case
+and surrounding spaces ignored); an unset, empty or any other value skips and
+logs why. Preview environments must never migrate a database they may share
+with production. It then applies the guards below and exits 1 with a clear
+message when one refuses:
 
 * ``DATABASE_URL`` must be set and must point at PostgreSQL. A missing value
   or a SQLite URL is refused instead of silently migrating a throwaway file.
 * The whole upgrade runs in ONE transaction that first takes a PostgreSQL
-  transaction-level advisory lock, so two concurrent deploys cannot migrate
-  at once: the second waits, then finds the schema already at head and does
+  transaction-level advisory lock, so two concurrent runs cannot migrate at
+  once: the second waits, then finds the schema already at head and does
   nothing. A transaction-level lock also works through Neon's PgBouncer
   pooler (transaction mode), where session-level locks do not.
 * ``lock_timeout`` and ``statement_timeout`` are set for that transaction, so
-  a migration blocked by live traffic or a runaway statement fails the build
-  instead of hanging it.
-* The current database revision is read after the lock is held. The build's
-  target revision (the single Alembic head) must be the same revision or a
-  descendant of every current one. A revision this build does not know (for
+  a migration blocked by live traffic or a runaway statement fails instead of
+  hanging.
+* The current database revision is read after the lock is held. The target
+  revision (the single Alembic head) must be the same revision or a
+  descendant of every current one. A revision this code does not know (for
   example one applied by an abandoned branch or a newer deploy) is refused,
-  so an older build can never run against a newer schema or downgrade it.
+  so an older checkout can never run against a newer schema or downgrade it.
 * ``current -> target`` is logged before anything is applied. The URL is
   never logged.
+
+``--check`` needs the same PostgreSQL ``DATABASE_URL`` (it does not need
+``VERCEL_ENV``) and changes nothing: it reads ``alembic_version`` in a
+``READ ONLY`` transaction with the same timeouts, refuses an unknown or newer
+revision exactly like ``--apply`` (exit 1) and otherwise prints
+``[QAH] Database revision: <current> -> <head>`` or
+``[QAH] Database revision: <head> (up to date)`` and exits 0.
 
 The upgrade runs in-process on that locked connection (Alembic's
 ``EnvironmentContext``), equivalent to ``alembic upgrade head``; it does not
 go through ``migrations/env.py``, which opens its own connection.
 
-Usage (from ``backend/``, as ``vercel.json`` ``buildCommand`` does)::
+Run from ``backend/``, as the migrate-production workflow does::
 
-    python3 vercel_migrate.py
+    VERCEL_ENV=production DATABASE_URL=... python3 vercel_migrate.py --check
+    VERCEL_ENV=production DATABASE_URL=... python3 vercel_migrate.py --apply
 """
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 from collections.abc import Callable, Iterable, Mapping
@@ -61,12 +79,15 @@ STATEMENT_TIMEOUT = "300s"
 _LOCK_NOT_AVAILABLE = "55P03"  # PostgreSQL SQLSTATE raised when lock_timeout expires
 
 
+SKIPPED_MESSAGE = "[QAH] migrations skipped: run with --apply"
+
+
 class MigrationRefused(RuntimeError):
     """A guard refused to migrate; the message says why and what to do."""
 
 
 def should_run_migrations(env: Mapping[str, str]) -> bool:
-    """Return True only for a Vercel production build."""
+    """Return True only when ``VERCEL_ENV`` says production (the ``--apply`` gate)."""
     return env.get("VERCEL_ENV", "").strip().lower() == PRODUCTION
 
 
@@ -79,9 +100,9 @@ def resolve_database_url(env: Mapping[str, str]) -> str:
     raw = env.get("DATABASE_URL", "").strip()
     if not raw:
         raise MigrationRefused(
-            "DATABASE_URL is not set for this production build. Set it in the "
-            "Vercel project's Production environment variables; refusing to "
-            "fall back to a default database."
+            "DATABASE_URL is not set. Set it to the production PostgreSQL URL "
+            "(the migrate-production workflow passes the PRODUCTION_DATABASE_URL "
+            "secret); refusing to fall back to a default database."
         )
 
     from app.core.config import Settings
@@ -224,19 +245,106 @@ def upgrade_with_guards(
         engine.dispose()
 
 
+def check_with_guards(
+    url: str,
+    *,
+    lock_timeout: str = LOCK_TIMEOUT,
+    statement_timeout: str = STATEMENT_TIMEOUT,
+    log: Callable[[str], None] = print,
+) -> tuple[tuple[str, ...], str]:
+    """Report ``current -> target`` for ``url`` without changing anything.
+
+    Reads ``alembic_version`` in a ``READ ONLY`` transaction (PostgreSQL) that
+    is rolled back, takes no migration lock and runs no migration. Refuses an
+    unknown or newer revision exactly like :func:`upgrade_with_guards`.
+    Returns ``(current_heads, target)``.
+    """
+    from alembic.runtime.migration import MigrationContext
+    from sqlalchemy import create_engine, pool, text
+
+    _config, script = load_script_directory()
+    engine = create_engine(url, poolclass=pool.NullPool)
+    try:
+        with engine.connect() as connection:
+            connection.begin()
+            try:
+                if engine.dialect.name == "postgresql":
+                    # Must be the first statement of the transaction.
+                    connection.execute(text("SET TRANSACTION READ ONLY"))
+                    _set_local(connection, "lock_timeout", lock_timeout)
+                    _set_local(connection, "statement_timeout", statement_timeout)
+
+                current = tuple(MigrationContext.configure(connection).get_current_heads())
+                target = check_upgrade_path(script, current)
+            finally:
+                connection.rollback()
+        if current == (target,):
+            log(f"[QAH] Database revision: {target} (up to date)")
+        else:
+            log(f"[QAH] Database revision: {describe(current)} -> {target}")
+        return current, target
+    finally:
+        engine.dispose()
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="vercel_migrate.py",
+        description="Guarded production database migrations. Without a flag: do nothing.",
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--apply",
+        action="store_true",
+        help="migrate to head (only when VERCEL_ENV=production and DATABASE_URL is PostgreSQL)",
+    )
+    mode.add_argument(
+        "--check",
+        action="store_true",
+        help="read-only: print the current and target revision, change nothing",
+    )
+    return parser
+
+
 def main(
     env: Mapping[str, str] | None = None,
     migrate: Callable[[str], object] | None = None,
+    argv: list[str] | None = None,
+    check: Callable[[str], object] | None = None,
 ) -> int:
-    """Apply guarded migrations on production builds; skip and log otherwise."""
-    env = os.environ if env is None else env
-    migrate = migrate or upgrade_with_guards
+    """Run the mode ``argv`` asks for; return the process exit code.
 
+    ``argv`` is the argument list without the program name. ``None`` means no
+    arguments (the script's ``__main__`` passes ``sys.argv[1:]``), so a bare
+    call does nothing and never connects.
+    """
+    args = build_parser().parse_args([] if argv is None else argv)
+    if not (args.apply or args.check):
+        print(SKIPPED_MESSAGE, flush=True)
+        return 0
+
+    env = os.environ if env is None else env
+
+    if args.check:
+        check = check or check_with_guards
+        print("[QAH] Checking the database revision (read-only)...", flush=True)
+        try:
+            check(resolve_database_url(env))
+        except MigrationRefused as exc:
+            print(
+                f"[QAH] Refusing to check the production database: {exc}",
+                file=sys.stderr,
+                flush=True,
+            )
+            return 1
+        return 0
+
+    migrate = migrate or upgrade_with_guards
     vercel_env = env.get("VERCEL_ENV", "").strip() or "<unset>"
     if not should_run_migrations(env):
         print(
             f"[QAH] Skipping database migrations: VERCEL_ENV={vercel_env} "
-            "(migrations run only on production builds).",
+            "(migrations run only for production).",
             flush=True,
         )
         return 0
@@ -255,4 +363,4 @@ def main(
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(argv=sys.argv[1:]))

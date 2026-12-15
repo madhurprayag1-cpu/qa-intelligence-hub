@@ -1,7 +1,8 @@
 """Production migration guards in backend/vercel_migrate.py (hermetic: SQLite + fakes).
 
-A production build must fail closed without a PostgreSQL DATABASE_URL, must
-never move the schema backwards or onto a fork, and must log what it does.
+``--apply`` and ``--check`` must fail closed without a PostgreSQL DATABASE_URL,
+must never move the schema backwards or onto a fork, and must log what they
+do; ``--check`` must change nothing.
 The PostgreSQL-only behaviour (advisory lock, timeouts) is exercised against a
 real server in tests/database/test_vercel_migrate_postgres.py.
 """
@@ -19,6 +20,7 @@ from vercel_migrate import (
     STATEMENT_TIMEOUT,
     MigrationRefused,
     check_upgrade_path,
+    check_with_guards,
     load_script_directory,
     main,
     resolve_database_url,
@@ -31,8 +33,16 @@ PREVIOUS = SCRIPT.get_revision(HEAD).down_revision
 BASE = SCRIPT.get_base()
 
 
+APPLY = ["--apply"]
+CHECK = ["--check"]
+
+
 def _prod(**extra):
     return {"VERCEL_ENV": "production", **extra}
+
+
+def _never(_url):
+    pytest.fail("must not run")
 
 
 # --- fail closed on the database URL -------------------------------------------------
@@ -45,7 +55,7 @@ def _prod(**extra):
 )
 def test_production_without_database_url_fails_closed(env, capsys):
     calls = []
-    assert main(env, calls.append) == 1
+    assert main(env, calls.append, APPLY) == 1
     assert calls == []
     err = capsys.readouterr().err
     assert "Refusing to migrate the production database" in err
@@ -62,14 +72,14 @@ def test_production_without_database_url_fails_closed(env, capsys):
 )
 def test_production_refuses_non_postgres_urls(url, backend, capsys):
     calls = []
-    assert main(_prod(DATABASE_URL=url), calls.append) == 1
+    assert main(_prod(DATABASE_URL=url), calls.append, APPLY) == 1
     assert calls == []
     assert f"points at '{backend}', not PostgreSQL" in capsys.readouterr().err
 
 
 def test_invalid_url_is_refused_without_echoing_it(capsys):
     calls = []
-    assert main(_prod(DATABASE_URL="not a url s3cr3t"), calls.append) == 1
+    assert main(_prod(DATABASE_URL="not a url s3cr3t"), calls.append, APPLY) == 1
     assert calls == []
     err = capsys.readouterr().err
     assert "not a valid database URL" in err
@@ -84,14 +94,36 @@ def test_postgres_urls_are_normalised_like_the_app(raw):
     assert resolve_database_url({"DATABASE_URL": f"  {raw}  "}) == "postgresql+psycopg://u:pw@h:5432/db"
 
 
-def test_database_password_is_never_logged(capsys):
-    assert main(_prod(DATABASE_URL="postgresql://u:hunter2@h/db"), lambda _url: None) == 0
+@pytest.mark.parametrize("argv", [APPLY, CHECK], ids=["apply", "check"])
+def test_database_password_is_never_logged(argv, capsys):
+    url = "postgresql://u:hunter2@h/db"
+    assert main(_prod(DATABASE_URL=url), lambda _url: None, argv, check=lambda _url: None) == 0
     out = capsys.readouterr()
     assert "hunter2" not in out.out + out.err
 
 
-def test_preview_does_not_need_a_database_url():
-    assert main({"VERCEL_ENV": "preview"}, lambda _url: pytest.fail("must not migrate")) == 0
+def test_preview_apply_does_not_need_a_database_url():
+    assert main({"VERCEL_ENV": "preview"}, _never, APPLY) == 0
+
+
+@pytest.mark.parametrize(
+    "env",
+    [{}, {"DATABASE_URL": "   "}, {"DATABASE_URL": "sqlite:///./qa_intelligence.db"}],
+    ids=["unset", "blank", "sqlite"],
+)
+def test_check_fails_closed_without_a_postgres_url(env, capsys):
+    assert main(env, _never, CHECK, check=_never) == 1
+    assert "Refusing to check the production database" in capsys.readouterr().err
+
+
+def test_check_reports_refusal_from_the_check(capsys):
+    def refuse(_url):
+        raise MigrationRefused("the database is at revision deadbeef0000")
+
+    assert main({"DATABASE_URL": "postgresql://u:p@h/db"}, _never, CHECK, check=refuse) == 1
+    assert "Refusing to check the production database: the database is at revision deadbeef0000" in (
+        capsys.readouterr().err
+    )
 
 
 # --- forward-only upgrade path ---------------------------------------------------------
@@ -243,7 +275,58 @@ def test_main_reports_refusal_from_the_upgrade(monkeypatch, capsys):
     def refuse(_url):
         raise MigrationRefused("the database is at revision deadbeef0000")
 
-    assert main(_prod(DATABASE_URL="postgresql://u:p@h/db"), refuse) == 1
+    assert main(_prod(DATABASE_URL="postgresql://u:p@h/db"), refuse, APPLY) == 1
     assert "Refusing to migrate the production database: the database is at revision deadbeef0000" in (
         capsys.readouterr().err
     )
+
+
+# --- --check on SQLite: reports, changes nothing ---------------------------------------
+
+
+def _table_names(url):
+    engine = create_engine(url)
+    try:
+        with engine.connect() as conn:
+            return sorted(inspect(conn).get_table_names())
+    finally:
+        engine.dispose()
+
+
+def test_check_on_empty_database_reports_and_creates_nothing(sqlite_url):
+    logs = []
+    assert check_with_guards(sqlite_url, log=logs.append) == ((), HEAD)
+    assert logs == [f"[QAH] Database revision: <empty database> -> {HEAD}"]
+    assert _table_names(sqlite_url) == []
+
+
+def test_check_reports_pending_revision_and_changes_nothing(sqlite_url, monkeypatch):
+    monkeypatch.setattr(settings, "database_url", sqlite_url)  # env.py reads settings
+    command.upgrade(CONFIG, PREVIOUS)
+    tables = _table_names(sqlite_url)
+
+    logs = []
+    assert check_with_guards(sqlite_url, log=logs.append) == ((PREVIOUS,), HEAD)
+    assert logs == [f"[QAH] Database revision: {PREVIOUS} -> {HEAD}"]
+    assert _revisions(sqlite_url) == [PREVIOUS]
+    assert _table_names(sqlite_url) == tables
+
+
+def test_check_at_head_says_up_to_date(sqlite_url):
+    upgrade_with_guards(sqlite_url, log=lambda _line: None)
+    logs = []
+    assert check_with_guards(sqlite_url, log=logs.append) == ((HEAD,), HEAD)
+    assert logs == [f"[QAH] Database revision: {HEAD} (up to date)"]
+
+
+def test_check_refuses_unknown_revision_and_changes_nothing(sqlite_url):
+    engine = create_engine(sqlite_url)
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY)"))
+        conn.execute(text("INSERT INTO alembic_version VALUES ('deadbeef0000')"))
+    engine.dispose()
+
+    with pytest.raises(MigrationRefused, match="deadbeef0000, which is not an ancestor"):
+        check_with_guards(sqlite_url, log=lambda _line: None)
+    assert _revisions(sqlite_url) == ["deadbeef0000"]
+    assert _table_names(sqlite_url) == ["alembic_version"]
