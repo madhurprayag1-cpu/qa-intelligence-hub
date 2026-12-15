@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.core.auth import require_roles
 from app.core.errors import unprocessable
 from app.core.production_safety import ProductionSafetyMiddleware, is_production_runtime
@@ -152,7 +152,14 @@ class RAGQueryRequest(BaseModel):
     question: str | None = Field(default=None, max_length=MAX_QUESTION_CHARS)
     query: str | None = Field(default=None, max_length=MAX_QUESTION_CHARS)
     k: int = Field(default=3, ge=1, le=10)
-    domain: Optional[str] = Field(default=None, max_length=MAX_ID_CHARS)
+    domain: Optional[str] = Field(
+        default=None,
+        max_length=MAX_ID_CHARS,
+        description=(
+            "Domain for this request only ('all' searches every domain). "
+            "Omitted: the instance's active domain, as before."
+        ),
+    )
     min_score: float = Field(default=0.0, ge=0.0, le=1.0)
 
     @property
@@ -256,12 +263,27 @@ async def ingest_synthetic_knowledge(payload: IngestKnowledgeRequest):
     }
 
 
-@router.get("/rag/knowledge", response_model=AiKnowledgeStats)
-async def list_rag_knowledge():
+@router.get("/rag/knowledge", response_model=AiKnowledgeStats, responses={400: {"model": ErrorDetail}})
+async def list_rag_knowledge(
+    domain: Optional[str] = Query(
+        default=None,
+        max_length=MAX_ID_CHARS,
+        description=(
+            "Domain for this request only: active_domain then names it (400 if unknown). "
+            "Omitted: the instance's active domain, as before."
+        ),
+    ),
+):
     """Returns metadata and statistics on indexed knowledge sources and registered domains."""
+    try:
+        effective_domain = (
+            domain_registry.validate_domain(domain) if domain else domain_registry.get_active_domain_id()
+        )
+    except UnsupportedDomainError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     return {
         "total_chunks": _rag_pipeline.index.count(),
-        "active_domain": domain_registry.get_active_domain_id(),
+        "active_domain": effective_domain,
         "registered_domains": domain_registry.list_domain_ids(),
     }
 

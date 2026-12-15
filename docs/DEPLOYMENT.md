@@ -99,6 +99,7 @@ Deploy both the Vite React SPA frontend and the FastAPI Python serverless backen
 | `OPENAI_API_KEY` | If provider is `openai` | `sk-...` | OpenAI API key |
 | `VITE_API_BASE_URL` | No (Frontend only) | Local fallback only | Optional API base; production uses same-origin when absent |
 | `QA_DOMAIN` | No | `airline` (or `healthcare`, `fintech`, `ecommerce`, `telecom`) | Active domain pack (default: `airline`) |
+| `QA_ORCHESTRATOR_RUN_ENABLED` | No | `true` (default) or `false` | `false` turns off `POST /qa/orchestrator/run` (starts the live test orchestrator): it answers 503 and starts no run |
 | `PORT` | Auto (Render/Cloud) | `8000` | HTTP listening port for Uvicorn |
 
 > [!CAUTION]
