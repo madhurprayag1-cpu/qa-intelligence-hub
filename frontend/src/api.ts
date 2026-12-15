@@ -7,8 +7,6 @@ import type {
   Airport,
   BankAccount as BankAccountInput,
   Booking,
-  CallDetailRecord,
-  CartItem,
   CartValidationResult,
   EcommerceOrder,
   Flight,
@@ -530,19 +528,14 @@ export async function fetchAIProviders(): Promise<ApiResponse<"/ai/providers", "
 }
 
 export async function queryRAG(
-  query: string,
-  documents?: string[]
+  query: string
 ): Promise<ApiResponse<"/ai/rag/query", "post">> {
-  // `documents` is not part of RAGQueryRequest (the backend ignores it); it is
-  // kept outside the checked object so today's request body is unchanged.
-  const body = { question: query, query } satisfies WithDefaults<
-    ApiRequestBody<"/ai/rag/query", "post">,
-    "k" | "min_score"
-  >;
+  // Exactly RAGQueryRequest: no fields the backend does not define.
+  const body: WithDefaults<ApiRequestBody<"/ai/rag/query", "post">, "k" | "min_score"> = { question: query, query };
   const res = await fetch(`${API_BASE}/ai/rag/query`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...body, documents }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) {
     throw new Error(friendlyApiError(await errorDetail(res)) ?? "RAG query failed");
@@ -1053,9 +1046,15 @@ export function fetchEcommerceProducts(
   });
 }
 
+/**
+ * One cart line, exactly the backend's CartItem schema. The product name
+ * travels as `product_name`; there is no separate `name` field.
+ */
+export type CartLine = ApiSchema<"CartItem">;
+
 export function validateEcommerceCart(
   payload: {
-    items: CartItem[];
+    items: CartLine[];
     shipping_tier?: string;
     promo_code?: string;
   },
@@ -1086,7 +1085,7 @@ export type CheckoutPayload = {
   cart_id?: string;
   customer_id: string;
   customer_email: string;
-  items: CartItem[];
+  items: CartLine[];
   shipping_tier: string;
   shipping_address: Record<string, string>;
   payment_method?: string;
@@ -1197,12 +1196,18 @@ export function fetchTelecomSubscriber(
   });
 }
 
+/**
+ * One row of a subscriber's CDR history, as the backend answers it
+ * (CDRHistoryItem). It has no rating zone or billed flag: the UI must not
+ * show those for history rows.
+ */
+export type CdrHistoryItem = ApiSchema<"CDRHistoryItem">;
+
 export function fetchTelecomSubscriberCDRs(
   msisdn: string,
   options: ReadOptions = {}
-  // CallDetailRecord (types.ts) is checked against CDRHistoryItem in ContractChecks.
-): Promise<CallDetailRecord[]> {
-  return request<CallDetailRecord[]>(`/telecom/subscribers/${encodeURIComponent(msisdn)}/cdrs`, {
+): Promise<ApiResponse<"/telecom/subscribers/{msisdn}/cdrs", "get">> {
+  return request<ApiResponse<"/telecom/subscribers/{msisdn}/cdrs", "get">>(`/telecom/subscribers/${encodeURIComponent(msisdn)}/cdrs`, {
     auth: "required",
     signal: options.signal,
     errorMessage: "Failed to fetch subscriber CDRs",
@@ -1249,12 +1254,22 @@ export function executeTelecomSimSwap(
   });
 }
 
+/**
+ * A CDR to rate: the backend's CallDetailRecord (call_type and zone are its
+ * enums; the record time is `start_time`, not `created_at`). Fields with a
+ * server-side default may be left out.
+ */
+export type CdrToRate = WithDefaults<
+  ApiSchema<"CallDetailRecord">,
+  "billed" | "bytes_transferred" | "duration_seconds" | "rated_amount" | "zone"
+>;
+
 export function rateTelecomCDR(
-  // CallDetailRecord (types.ts) is checked against the contract in ContractChecks.
-  cdr: CallDetailRecord,
+  cdr: CdrToRate,
   simulateDefect?: string
 ): Promise<ApiResponse<"/telecom/cdr/rate", "post">> {
-  const body = { cdr };
+  // RateCDRRequest with the record's server-defaulted fields optional.
+  const body: Omit<ApiRequestBody<"/telecom/cdr/rate", "post">, "cdr"> & { cdr: CdrToRate } = { cdr };
   return request<ApiResponse<"/telecom/cdr/rate", "post">>("/telecom/cdr/rate", {
     method: "POST",
     auth: "required",
@@ -1435,17 +1450,8 @@ export type ContractChecks = [
   AssertContract<ContractMismatch<BankAccountInput, ApiSchema<"BankAccount">>>,
   AssertContract<ContractMismatch<ISO20022CreditTransfer, ApiSchema<"ISO20022CreditTransfer">>>,
   AssertContract<ContractMismatch<FraudEvaluationResponse, ApiSchema<"FraudEvaluationResponse">>>,
-  // Known drift: the cart sends `name`, which CartItem does not define (the
-  // backend ignores it and reads product_name).
-  AssertContract<ContractMismatch<CartItem, ApiSchema<"CartItem">, "name">>,
-  AssertContract<ContractMismatch<Omit<CheckoutPayload, "items">, ApiSchema<"CheckoutRequest">>>,
+  AssertContract<ContractMismatch<CheckoutPayload, ApiSchema<"CheckoutRequest">>>,
   // `_diagnostic_trace` only appears in simulated-defect answers, not in the contract.
   AssertContract<ContractMismatch<TelecomSubscriber, ApiSchema<"Subscriber">, "_diagnostic_trace">>,
-  // Known drift: the CDR history endpoint answers CDRHistoryItem, which has no
-  // `zone` or `billed`; the telecom view reuses CallDetailRecord for it.
-  AssertContract<ContractMismatch<CallDetailRecord, ApiSchema<"CDRHistoryItem">, "zone" | "billed">>,
-  // Known drift: the rating form sends `created_at`, which the backend's
-  // CallDetailRecord does not define (it has start_time).
-  AssertContract<ContractMismatch<CallDetailRecord, ApiSchema<"CallDetailRecord">, "created_at">>,
   AssertContract<ContractMismatch<StatusTransitionBody, ApiSchema<"StatusTransitionRequest">>>,
 ];

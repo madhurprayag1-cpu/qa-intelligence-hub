@@ -8,6 +8,8 @@ import {
   isAbortError,
   rateTelecomCDR,
   updateTelecomSubscriberStatus,
+  type CdrHistoryItem,
+  type CdrToRate,
 } from "../api";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { onActivationKey } from "../utils/keyboard";
@@ -16,11 +18,41 @@ import { useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
 import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
 import type {
-  CallDetailRecord,
   RateCDRResponse,
   TelecomPlan,
   TelecomSubscriber,
 } from "../types";
+
+// Rating-form choices. The option values are the form's own (upper case); the
+// third entry is the backend enum value sent in the CDR, so every choice is one
+// the rating engine accepts.
+const CDR_CALL_TYPE_OPTIONS = [
+  ["DATA", "5G Mobile Data (Bytes)", "data"],
+  ["VOICE", "Voice Call (Seconds)", "voice"],
+  ["SMS", "SMS Message", "sms"],
+  ["ROAMING_VOICE", "Roaming Voice Call", "roaming_voice"],
+  ["ROAMING_DATA", "Roaming Mobile Data", "roaming_data"],
+] as const satisfies ReadonlyArray<readonly [string, string, CdrToRate["call_type"]]>;
+
+const CDR_ZONE_OPTIONS = [
+  ["DOMESTIC", "Domestic", "domestic"],
+  ["INTERNATIONAL", "International", "international"],
+  ["ROAMING_ZONE_1", "Roaming Zone 1 (EU / North America)", "roaming_zone_1"],
+  ["ROAMING_ZONE_2", "Roaming Zone 2 (Rest of world)", "roaming_zone_2"],
+] as const satisfies ReadonlyArray<readonly [string, string, NonNullable<CdrToRate["zone"]>]>;
+
+/** The backend enum value for a form option value (falls back to the first option). */
+function contractValue<T extends string>(options: ReadonlyArray<readonly [string, string, T]>, formValue: string): T {
+  const match = options.find(([value]) => value === formValue) ?? options[0];
+  if (!match) throw new Error("No options configured");
+  return match[2];
+}
+
+/** History rows carry the backend's lower-case call type; data usage is shown in MB. */
+function isDataUsage(callType: string): boolean {
+  const normalized = callType.toLowerCase();
+  return normalized === "data" || normalized === "roaming_data";
+}
 
 function TelecomViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: boolean } = {}) {
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
@@ -61,7 +93,7 @@ function TelecomViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
   const [cdrZone, setCdrZone] = useState("DOMESTIC");
   const [cdrDefect, setCdrDefect] = useState<string>("");
   const [lastRatedCDR, setLastRatedCDR] = useState<RateCDRResponse | null>(null);
-  const [cdrList, setCdrList] = useState<CallDetailRecord[]>([]);
+  const [cdrList, setCdrList] = useState<CdrHistoryItem[]>([]);
 
   // Status & Feedback
   const [loading, setLoading] = useState(false);
@@ -286,12 +318,12 @@ function TelecomViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
       const dur = parseInt(cdrDurationSec, 10);
       const bytes = parseInt(cdrBytes, 10);
 
-      const cdrRecord: CallDetailRecord = {
+      const cdrRecord: CdrToRate = {
         cdr_id: `CDR-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         msisdn: activeSubscriber.msisdn,
         destination: cdrDestination,
-        call_type: cdrCallType.toLowerCase(),
-        zone: cdrZone.toLowerCase(),
+        call_type: contractValue(CDR_CALL_TYPE_OPTIONS, cdrCallType),
+        zone: contractValue(CDR_ZONE_OPTIONS, cdrZone),
         duration_seconds: isNaN(dur) ? 0 : dur,
         bytes_transferred: isNaN(bytes) ? 0 : bytes,
       };
@@ -350,7 +382,7 @@ function TelecomViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
       )}
 
       {successMsg && !error && (
-        <StatusBanner tone="success" liveRole="alert" testId="telecom-success-banner">
+        <StatusBanner tone="success" testId="telecom-success-banner">
           {successMsg}
         </StatusBanner>
       )}
@@ -739,11 +771,9 @@ function TelecomViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                     onChange={(e) => setCdrCallType(e.target.value)}
                     data-testid="select-cdr-type"
                   >
-                    <option value="DATA">5G Mobile Data (Bytes)</option>
-                    <option value="VOICE">Voice Call (Seconds)</option>
-                    <option value="SMS">SMS Message</option>
-                    <option value="ROAMING_VOICE">Roaming Voice Call</option>
-                    <option value="ROAMING_DATA">Roaming Mobile Data</option>
+                    {CDR_CALL_TYPE_OPTIONS.map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
                   </select>
                 </div>
                 <div className="form-group flex-1">
@@ -754,9 +784,9 @@ function TelecomViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                     onChange={(e) => setCdrZone(e.target.value)}
                     data-testid="select-cdr-zone"
                   >
-                    <option value="DOMESTIC">Domestic</option>
-                    <option value="INTERNATIONAL">International</option>
-                    <option value="PREMIUM">Premium Rate</option>
+                    {CDR_ZONE_OPTIONS.map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -902,11 +932,11 @@ function TelecomViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                           <td><span className="status-badge badge-active">{c.call_type}</span></td>
                           <td>{c.destination}</td>
                           <td>
-                            {c.call_type === "DATA"
+                            {isDataUsage(c.call_type)
                               ? `${(c.bytes_transferred / (1024 * 1024)).toFixed(1)} MB`
                               : `${c.duration_seconds}s`}
                           </td>
-                          <td><strong>${c.rated_amount?.toFixed(2)}</strong></td>
+                          <td><strong>${c.rated_amount.toFixed(2)}</strong></td>
                         </tr>
                       ))}
                     </tbody>
