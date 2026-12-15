@@ -25,6 +25,18 @@ production build) does the two data steps itself, on PostgreSQL only:
   destination stay in full). Idempotent; the log shows only `rows scanned` and
   `rows changed` per table, never a phone number. Masking cannot be undone.
 
+Migration `b3c4d5e6f7a8` (same deploy, right after) also fills
+`ecommerce_order_lines` for orders placed before that table existed, from
+`ecommerce_orders.items`, with the rules of `scripts/db/backfill_order_lines.py`:
+
+- **Order lines backfill**: only orders with no line rows yet (orders checkout
+  already wrote are untouched; a re-run inserts nothing); `line_no` = position
+  in the JSON list. An order whose JSON does not fit the line shape is skipped
+  whole and keeps its JSON. `ecommerce_orders` is never changed. The build log
+  shows `backfill order lines: N orders backfilled, M lines inserted, K orders
+  skipped ...` (counts only). Its downgrade does nothing. Running the script by
+  hand is now optional: its dry run re-checks and lists skipped orders by id.
+
 So after that deploy you only need this page when the log lists a constraint
 `left unvalidated`: run step 1 to see its violating rows, fix them (step 2),
 then step 3 validates the rest. The skipped UNIQUE / exclusion constraints

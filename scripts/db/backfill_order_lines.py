@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
-"""Fill ``ecommerce_order_lines`` for orders placed before the table existed.
+"""Check (and, optionally, fill) ``ecommerce_order_lines`` for older orders.
 
 Gap review S4. Migration f6a7b8c9d0e1 created ``ecommerce_order_lines`` empty;
 checkout writes the rows for new orders. Older orders keep their lines only in
 the JSON column ``ecommerce_orders.items`` (a list of
-``{sku, product_name, unit_price, quantity}``). This script copies them.
+``{sku, product_name, unit_price, quantity}``).
+
+Migration b3c4d5e6f7a8 now copies those lines automatically at the next
+production deploy, with the same rules as this script. Running this script is
+optional: use the dry run afterwards to re-check that no order is missing its
+line rows and to see, by order id, the orders whose JSON does not fit (the
+migration skips them and logs only counts). ``--apply`` still works, for a
+database still below revision b3c4d5e6f7a8.
 
 * Dry run by default: prints how many orders have no line rows yet, how many of
   those it would fill, and the orders whose JSON does not fit the line shape

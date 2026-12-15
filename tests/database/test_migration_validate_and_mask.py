@@ -207,14 +207,15 @@ def test_postgres_deploy_path_prints_counts_without_phones(scratch_url, alembic_
     if app_engine.dialect.name != "postgresql":
         assert make_url(scratch_url).get_backend_name() == "sqlite"
         return
-    from vercel_migrate import upgrade_with_guards
+    from vercel_migrate import load_script_directory, upgrade_with_guards
 
     engine = create_engine(scratch_url)
     try:
         with engine.begin() as conn:
             _seed_old_rows(conn)
         lines: list[str] = []
-        assert upgrade_with_guards(scratch_url, log=lines.append) == REVISION
+        # The deploy path always goes to head, which later revisions move past REVISION.
+        assert upgrade_with_guards(scratch_url, log=lines.append) == load_script_directory()[1].get_current_head()
         with engine.connect() as conn:
             assert _unvalidated(conn) == [BAD_CHECK]
             assert conn.execute(
