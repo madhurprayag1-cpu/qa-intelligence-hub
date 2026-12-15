@@ -3,8 +3,11 @@
 # pinned with ==, transitive dependencies included, so installs are repeatable.
 # The root requirements.txt (read by Vercel's Python runtime) must list exactly
 # the same lines: tests/unit/test_ci_hygiene.py fails CI when the two drift.
-# pytest stays here: /ai remediation runs regression pytest subprocesses
-# (qa-engine/remediation.py) and qa-engine/catalog_manager.py imports it.
+# pytest stays here: POST /qa/orchestrator/run imports it in-process
+# (qa-engine/orchestrator.py -> catalog_manager.collect_all_capabilities) and,
+# off serverless, runs pytest subprocesses, as /ai/rca/remediate does on a
+# long-lived host (Render, Docker, local). On Vercel remediation is plan-only and
+# never starts pytest (roadmap P2-12).
 # Test-only tools go in requirements-dev.txt.
 alembic==1.20.1
 annotated-doc==0.0.7

@@ -1,3 +1,4 @@
+import json
 import logging
 import secrets
 from datetime import datetime
@@ -5,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import Annotated, Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -36,6 +37,10 @@ logger = logging.getLogger("qahub.quality_gate")
 # Input caps (roadmap P2-9). Far above real use; oversized input gets 422.
 MAX_RUNS_PAGE = 200
 ShortText = Annotated[str, Field(max_length=100)]
+# Free-form metadata is stored with the audit record: cap keys and serialised size.
+# Checked by a validator, not Field(max_length=...), so the OpenAPI contract is unchanged.
+MAX_METADATA_KEYS = 50
+MAX_METADATA_CHARS = 20_000
 HISTORY_UNAVAILABLE = "Quality gate history is temporarily unavailable"
 _HISTORY_RESPONSES = {503: {"description": HISTORY_UNAVAILABLE, "model": ErrorDetail}}
 
@@ -67,6 +72,17 @@ class EvaluateQualityGateRequest(BaseModel):
     rag_truthful_refusal_score: Optional[float] = None
     flaky_tests: int = Field(default=0, ge=0)
     metadata: Optional[Dict[str, Any]] = None
+
+    @field_validator("metadata")
+    @classmethod
+    def _metadata_size(cls, value: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        if value is None:
+            return value
+        if len(value) > MAX_METADATA_KEYS:
+            raise ValueError(f"metadata must have at most {MAX_METADATA_KEYS} keys")
+        if len(json.dumps(value, default=str)) > MAX_METADATA_CHARS:
+            raise ValueError(f"metadata must be at most {MAX_METADATA_CHARS} characters when serialised")
+        return value
 
 
 def _policy_schema(policy: QualityGatePolicy) -> QualityPolicySchema:

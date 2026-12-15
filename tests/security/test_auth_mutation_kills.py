@@ -98,7 +98,9 @@ def test_token_segments_are_unpadded_base64url():
     assert len(token.split(".")[2]) == 43
 
 
-def test_token_payload_is_compact_json_with_24h_expiry(frozen_time):
+def test_token_payload_is_compact_json_with_8h_expiry_issuer_and_audience(frozen_time, monkeypatch):
+    for name in ("JWT_EXPIRY_SECONDS", "JWT_ISSUER", "JWT_AUDIENCE"):
+        monkeypatch.delenv(name, raising=False)
     token = auth.create_access_token(_user())
     raw_payload = _b64url_decode(token.split(".")[1])
     expected = {
@@ -107,7 +109,9 @@ def test_token_payload_is_compact_json_with_24h_expiry(frozen_time):
         "name": "Bob QE",
         "role": "qa_engineer",
         "iat": frozen_time,
-        "exp": frozen_time + 86400,
+        "exp": frozen_time + 8 * 3600,
+        "iss": "qa-intelligence-hub",
+        "aud": "qa-intelligence-hub-api",
     }
     assert raw_payload == json.dumps(expected, separators=(",", ":")).encode("utf-8")
 
@@ -118,12 +122,14 @@ def test_token_signature_is_hmac_sha256_over_header_and_payload():
     assert token == _signed_token(payload_segment, header_segment)
 
 
-def test_custom_claims_are_added_and_can_override_defaults(frozen_time):
-    token = auth.create_access_token(_user(), custom_claims={"tenant": "demo", "exp": frozen_time + 60})
+def test_custom_claims_are_added_but_cannot_override_reserved_claims(frozen_time):
+    """Roadmap P2-10: custom_claims used to replace exp/role; reserved claims now raise."""
+    token = auth.create_access_token(_user(), custom_claims={"tenant": "demo"})
     payload = auth.decode_access_token(token)
     assert payload["tenant"] == "demo"
-    assert payload["exp"] == frozen_time + 60
     assert payload["role"] == "qa_engineer"
+    with pytest.raises(ValueError, match="reserved"):
+        auth.create_access_token(_user(), custom_claims={"exp": frozen_time + 60})
 
 
 # --- token decoding: rejection paths -----------------------------------------
@@ -167,11 +173,19 @@ def test_decode_rejects_signed_token_without_exp_claim():
     _assert_401(exc_info, "Authentication token has expired")
 
 
+def _token_with_exp(exp: int) -> str:
+    payload = {
+        "sub": "201", "email": "qa@qahub.io", "name": "Bob QE", "role": "qa_engineer",
+        "iat": exp - 3600, "exp": exp, "iss": auth.jwt_issuer(), "aud": auth.jwt_audience(),
+    }
+    return _signed_token(_b64url(json.dumps(payload).encode("utf-8")))
+
+
 def test_token_is_valid_exactly_at_exp_and_rejected_one_second_later(frozen_time):
-    at_boundary = auth.create_access_token(_user(), custom_claims={"exp": frozen_time})
+    at_boundary = _token_with_exp(frozen_time)
     assert auth.decode_access_token(at_boundary)["exp"] == frozen_time
 
-    expired = auth.create_access_token(_user(), custom_claims={"exp": frozen_time - 1})
+    expired = _token_with_exp(frozen_time - 1)
     with pytest.raises(HTTPException) as exc_info:
         auth.decode_access_token(expired)
     _assert_401(exc_info, "Authentication token has expired")
