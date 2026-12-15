@@ -7,11 +7,13 @@ from app.db.database import get_db
 from app.models.airline import Airline
 from app.models.airport import Airport
 from app.models.flight import Flight
+from app.schemas.flight import FlightListItem
+from app.schemas.flight_search import FlightSearchResult
 
 router = APIRouter(prefix="/flights", tags=["flights"])
 
 
-@router.get("/search")
+@router.get("/search", response_model=list[FlightSearchResult])
 def search_flights_alias(
     request: Request,
     origin: str = Query(..., min_length=3, max_length=3),
@@ -23,7 +25,7 @@ def search_flights_alias(
     return search_flights(request, origin, destination, travel_date, db)
 
 
-@router.get("")
+@router.get("", response_model=list[FlightListItem])
 def list_flights(db: Session = Depends(get_db)):
     origin = aliased(Airport)
     destination = aliased(Airport)
