@@ -15,7 +15,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.database import Base
 from app.models._constraints import one_of
 
@@ -92,6 +92,15 @@ class EcomOrderModel(Base):
     tracking_number: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
+    # The order's line rows, by line_no (S4). Read-only here: checkout adds the
+    # rows itself. Orders placed before the table existed may have none yet;
+    # the router then falls back to ``items``.
+    lines: Mapped[List["EcomOrderLineModel"]] = relationship(
+        "EcomOrderLineModel",
+        order_by="EcomOrderLineModel.line_no",
+        viewonly=True,
+    )
+
 
 class EcomReturnModel(Base):
     """Persistent storage for E-Commerce Product Returns and Refunds."""
@@ -125,7 +134,8 @@ class EcomOrderLineModel(Base):
     """One line of an e-commerce order (gap review S4, migration f6a7b8c9d0e1).
 
     Checkout writes these rows in the same transaction as the order and still
-    fills ``ecommerce_orders.items`` (JSON) the same way; the API reads the JSON.
+    fills ``ecommerce_orders.items`` (JSON) the same way. Order reads use these
+    rows (``EcomOrderModel.lines``) and fall back to the JSON when an order has none.
     ``scripts/db/backfill_order_lines.py`` adds rows for orders placed before.
 
     ``sku`` has no foreign key to ``ecommerce_products``: checkout accepts a SKU
