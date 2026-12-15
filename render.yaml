@@ -18,8 +18,10 @@ services:
         generateValue: true
       - key: AI_PROVIDER
         value: gemini
-      - key: GEMINI_MODEL
-        value: gemini-1.5-flash
+      # GEMINI_MODEL is not pinned here: the backend uses the default in
+      # backend/app/core/config.py (Settings.gemini_model), so Render cannot drift
+      # from Vercel and local runs. To override it, set GEMINI_MODEL in the Render
+      # dashboard. tests/unit/test_render_blueprint.py checks this.
       - key: GEMINI_API_KEY
         sync: false
       - key: CORS_ORIGINS
