@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     qa_domain: str = DEFAULT_QA_DOMAIN
     log_level: str = "INFO"
+    # QA_ORCHESTRATOR_RUN_ENABLED=false turns off POST /qa/orchestrator/run
+    # (it starts the live test orchestrator). Default true keeps today's behaviour.
+    qa_orchestrator_run_enabled: bool = True
 
     @model_validator(mode="after")
     def normalize_settings(self) -> "Settings":
