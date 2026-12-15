@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 4202,
+    "total_capabilities": 4203,
     "by_domain": {
       "airline": 56,
       "healthcare": 79,
       "fintech": 78,
       "ecommerce": 104,
       "telecom": 61,
-      "platform": 3824
+      "platform": 3825
     },
     "by_layer": {
       "API": 410,
@@ -21,16 +21,16 @@
       "REGRESSION": 12,
       "CORE": 97,
       "SECURITY": 1406,
-      "UNIT": 1122,
+      "UNIT": 1123,
       "UI_E2E": 150
     },
     "by_priority": {
-      "HIGH": 3961,
+      "HIGH": 3962,
       "CRITICAL": 241
     },
     "by_status": {
       "VERIFIED": 659,
-      "UNVERIFIED": 3543
+      "UNVERIFIED": 3544
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-49073700476-8427393D",
@@ -50565,6 +50565,22 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/unit/test_ci_hygiene.py::test_vercel_function_bundles_qa_data_and_catalog",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_EVIDENCE_PUBLISH_PR_REG",
+      "domain": "platform",
+      "feature": "Evidence Publish Pr Regenerates The Catalog",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Evidence Publish Pr Regenerates The Catalog in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Evidence Publish Pr Regenerates The Catalog without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_ci_hygiene.py::test_evidence_publish_pr_regenerates_the_catalog",
       "current_status": "UNVERIFIED"
     },
     {
