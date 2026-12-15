@@ -6,15 +6,21 @@ with ``response_model_exclude_unset=True``, absent (not null) when the route
 does not send them.
 """
 from datetime import datetime
-from typing import Annotated, List, Optional
+from typing import Annotated, List, TypeVar, Union
 
 from pydantic import BaseModel, Field, PlainSerializer
+from pydantic.json_schema import SkipJsonSchema
 
 from domains.telecom.models import DataPlan, SubscriptionStatus
 
 # The route used to return model_dump() output, which FastAPI encoded with
 # datetime.isoformat() ("+00:00", never "Z"); keep that exact text.
 IsoDateTime = Annotated[datetime, PlainSerializer(lambda value: value.isoformat(), return_type=str, when_used="json")]
+
+_T = TypeVar("_T")
+# A key the route sends only on one branch. With response_model_exclude_unset
+# it is absent, never null, so the contract must not say "or null".
+Omittable = Union[_T, SkipJsonSchema[None]]
 
 
 class TelecomResetResult(BaseModel):
@@ -64,7 +70,7 @@ class TelecomSubscriberProfile(BaseModel):
     roaming_allowed: bool
     kyc_verified: bool
     created_at: IsoDateTime
-    diagnostic_trace: Optional[TelecomDiagnosticTrace] = Field(
+    diagnostic_trace: Omittable[TelecomDiagnosticTrace] = Field(
         default=None,
         alias="_diagnostic_trace",
         description="Present only with the DEF-TC-006 simulation.",
@@ -80,8 +86,8 @@ class TelecomSimSwapResult(BaseModel):
     """
 
     status: str
-    active_iccids: Optional[List[str]] = None
-    active_imsis: Optional[List[str]] = None
-    new_iccid: Optional[str] = None
-    old_iccid_deactivated: Optional[bool] = None
+    active_iccids: Omittable[List[str]] = None
+    active_imsis: Omittable[List[str]] = None
+    new_iccid: Omittable[str] = None
+    old_iccid_deactivated: Omittable[bool] = None
     twin_sim_active: bool

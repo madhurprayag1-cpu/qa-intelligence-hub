@@ -5,9 +5,15 @@ same order. Keys that only one branch of a route returns are optional and,
 with ``response_model_exclude_unset=True``, absent (not null) when the route
 does not send them.
 """
-from typing import Dict, Optional
+from typing import Dict, Optional, TypeVar, Union
 
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
+
+_T = TypeVar("_T")
+# A key the route sends only on one branch. With response_model_exclude_unset
+# it is absent, never null, so the contract must not say "or null".
+Omittable = Union[_T, SkipJsonSchema[None]]
 
 
 class FinTechTransaction(BaseModel):
@@ -39,8 +45,8 @@ class FinTechTransferReceipt(BaseModel):
     source_new_balance: float
     dest_new_balance: float
     status: str
-    simulated_defect: Optional[str] = None
-    persisted: Optional[bool] = None
+    simulated_defect: Omittable[str] = None
+    persisted: Omittable[bool] = None
 
 
 class FinTechSwiftReceipt(BaseModel):

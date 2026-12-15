@@ -1236,26 +1236,12 @@
             "type": "string"
           },
           "persisted": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Persisted"
+            "title": "Persisted",
+            "type": "boolean"
           },
           "simulated_defect": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simulated Defect"
+            "title": "Simulated Defect",
+            "type": "string"
           },
           "source_account_id": {
             "title": "Source Account Id",
@@ -4426,54 +4412,26 @@
         "description": "POST /telecom/subscribers/{msisdn}/sim-swap.\n\nA completed swap sends ``new_iccid`` and ``old_iccid_deactivated``; the\nDEF-TC-001 (SIM_SWAP_RACE) simulation sends ``active_iccids`` and\n``active_imsis`` instead. The other pair is absent, not null.",
         "properties": {
           "active_iccids": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Active Iccids"
+            "items": {
+              "type": "string"
+            },
+            "title": "Active Iccids",
+            "type": "array"
           },
           "active_imsis": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Active Imsis"
+            "items": {
+              "type": "string"
+            },
+            "title": "Active Imsis",
+            "type": "array"
           },
           "new_iccid": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "New Iccid"
+            "title": "New Iccid",
+            "type": "string"
           },
           "old_iccid_deactivated": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Old Iccid Deactivated"
+            "title": "Old Iccid Deactivated",
+            "type": "boolean"
           },
           "status": {
             "title": "Status",
@@ -4495,15 +4453,9 @@
         "description": "GET /telecom/subscribers/{msisdn}: the line with CPNI masking.",
         "properties": {
           "_diagnostic_trace": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TelecomDiagnosticTrace"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Present only with the DEF-TC-006 simulation."
+            "$ref": "#/components/schemas/TelecomDiagnosticTrace",
+            "description": "Present only with the DEF-TC-006 simulation.",
+            "title": "Diagnostic Trace"
           },
           "balance": {
             "title": "Balance",
