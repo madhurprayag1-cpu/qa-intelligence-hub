@@ -8,6 +8,18 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from app.core.auth import require_roles
 from app.core.errors import unprocessable
 from app.core.production_safety import ProductionSafetyMiddleware, is_production_runtime
+from app.schemas.ai import (
+    AiKnowledgeIngested,
+    AiKnowledgeStats,
+    AiMetricResult,
+    AiProvidersResponse,
+    AiRagQueryResponse,
+    AiRcaResponse,
+    AiRemediationResponse,
+    AiSecurityAuditResponse,
+    AiSecurityScanReport,
+)
+from app.schemas.common import ErrorDetail
 from pydantic import BaseModel, Field, field_validator
 
 # Ensure ai-engine and qa-engine directories are resolvable
@@ -64,6 +76,14 @@ def _provider_unavailable(exc: ProviderUnavailableError) -> HTTPException:
             headers={"Retry-After": str(AI_PROVIDER_RETRY_AFTER_SECONDS)},
         )
     return HTTPException(status_code=502, detail=AI_PROVIDER_FAILED_DETAIL)
+
+
+# Documented error answers of POST /ai/rag/query (all {"detail": "..."}).
+_RAG_QUERY_ERRORS = {
+    400: {"model": ErrorDetail, "description": "Unknown domain."},
+    502: {"model": ErrorDetail, "description": AI_PROVIDER_FAILED_DETAIL},
+    503: {"model": ErrorDetail, "description": AI_PROVIDER_BUSY_DETAIL + " Sent with Retry-After."},
+}
 
 # All /ai/* routes share one per-client budget (GET and POST): the production-safety
 # middleware only throttles POSTs, per path, so a client could otherwise spread calls
@@ -178,7 +198,7 @@ class RCARequest(BaseModel):
         return msg
 
 
-@router.get("/providers")
+@router.get("/providers", response_model=AiProvidersResponse)
 async def list_providers():
     p = get_ai_provider()
     m_name = getattr(p, "model_name", "MockAIProvider")
@@ -191,7 +211,7 @@ async def list_providers():
     }
 
 
-@router.post("/evaluate/groundedness")
+@router.post("/evaluate/groundedness", response_model=AiMetricResult)
 async def check_groundedness(payload: GroundednessRequest):
     result = groundedness(payload.answer, payload.context)
     return {
@@ -202,7 +222,12 @@ async def check_groundedness(payload: GroundednessRequest):
     }
 
 
-@router.post("/rag/knowledge", dependencies=[QA_STAFF])
+@router.post(
+    "/rag/knowledge",
+    response_model=AiKnowledgeIngested,
+    responses={400: {"model": ErrorDetail}},
+    dependencies=[QA_STAFF],
+)
 async def ingest_synthetic_knowledge(payload: IngestKnowledgeRequest):
     """
     Ingest synthetic QA knowledge dynamically into the RAG pipeline.
@@ -231,7 +256,7 @@ async def ingest_synthetic_knowledge(payload: IngestKnowledgeRequest):
     }
 
 
-@router.get("/rag/knowledge")
+@router.get("/rag/knowledge", response_model=AiKnowledgeStats)
 async def list_rag_knowledge():
     """Returns metadata and statistics on indexed knowledge sources and registered domains."""
     return {
@@ -241,7 +266,7 @@ async def list_rag_knowledge():
     }
 
 
-@router.post("/rag/query")
+@router.post("/rag/query", response_model=AiRagQueryResponse, responses=_RAG_QUERY_ERRORS)
 async def execute_rag_query(payload: RAGQueryRequest):
     try:
         q = payload.effective_question
@@ -326,7 +351,7 @@ async def execute_rag_query(payload: RAGQueryRequest):
         raise HTTPException(status_code=500, detail="RAG query failed. See server logs.")
 
 
-@router.post("/rca")
+@router.post("/rca", response_model=AiRcaResponse)
 async def diagnose_failure(payload: RCARequest):
     rca_agent = DefectRCAAgent()
     effective_component = payload.endpoint or payload.component or "payments"
@@ -385,7 +410,7 @@ class RemediateDefectRequest(BaseModel):
 
 # Plain def: remediation runs regression pytest subprocesses for seconds, which
 # on the event loop stalled every other request (found by the API fuzz gate).
-@router.post("/rca/remediate", dependencies=[QA_STAFF])
+@router.post("/rca/remediate", response_model=AiRemediationResponse, dependencies=[QA_STAFF])
 def remediate_defect_endpoint(payload: RemediateDefectRequest):
     rca_agent = DefectRCAAgent()
     res = rca_agent.remediate(
@@ -441,7 +466,7 @@ class SecurityAuditRequest(BaseModel):
         return _cap_json_size(value, "payload")
 
 
-@router.post("/security/audit", dependencies=[QA_STAFF])
+@router.post("/security/audit", response_model=AiSecurityAuditResponse, dependencies=[QA_STAFF])
 async def audit_endpoint_security(payload: SecurityAuditRequest):
     """
     Run automated DAST and payload security analysis using SecurityTestingAgent (AGENTS.md Section 6 & 21).
@@ -479,7 +504,7 @@ class SecurityScanSuiteRequest(BaseModel):
         return _cap_json_size(value, "suite")
 
 
-@router.post("/security/scan-suite", dependencies=[QA_STAFF])
+@router.post("/security/scan-suite", response_model=AiSecurityScanReport, dependencies=[QA_STAFF])
 async def run_security_scan_suite(req: SecurityScanSuiteRequest):
     """
     Run automated DAST batch scan over a suite of attack or baseline cases using SecurityTestingAgent.

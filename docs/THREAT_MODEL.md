@@ -105,7 +105,7 @@ exists but with a stated hole), **Open** (no control).
 | STRIDE | Threat | Control and evidence | Status |
 |---|---|---|---|
 | T | Prompt injection via question or RAG chunk | Guardrails in `ai-engine/llm_guardrails.py`; tests in `tests/security/test_owasp_llm_top10.py`. Owned by `security/OWASP_LLM_TOP10.md`. | Mitigated (see owner doc) |
-| I | Provider key exposed to clients | `/qa/ai/providers/status` returns only `configured: bool` (`routers/qa.py`). | Mitigated |
+| I | Provider key exposed to clients | `/qa/ai/providers/status` returns only `configured: bool` (`routers/qa/runtime.py`). | Mitigated |
 | I | Gemini key in URL | `GeminiProvider` puts the key in the `?key=` query string. A generic exception's `str(e)` is returned in `AIResponse.text`. No test shows the key reaching a client, but the key travels in a URL that proxies and error messages may record. | Partial |
 | D | Unbounded prompt cost | `max_length` caps on RAG and RCA inputs (`routers/ai.py`); 30 s `httpx` timeout | Mitigated (except groundedness inputs, TB1 D) |
 
@@ -113,7 +113,7 @@ exists but with a stated hole), **Open** (no control).
 
 | STRIDE | Threat | Control and evidence | Status |
 |---|---|---|---|
-| I | XSS steals the bearer token | Token kept in `localStorage` (readable by any script on the origin). React renders text; no `dangerouslySetInnerHTML` / `innerHTML` in `frontend/src`. **No Content-Security-Policy** is set by the API or by `vercel.json`; `index.html` loads Google Fonts CSS and has one inline script. | Partial |
+| I | XSS steals the bearer token | Token kept in `localStorage` (readable by any script on the origin). React renders text; no `dangerouslySetInnerHTML` / `innerHTML` in `frontend/src`. `vercel.json` sets a Content-Security-Policy (plus a stricter report-only policy); fonts are self-hosted, so `index.html` loads no third-party CSS, and it has one inline script. | Partial |
 | T | Clickjacking of API responses | `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` on API responses (`_secure_headers`); `test_security_headers_are_set_on_public_responses`. The static frontend served by Vercel gets none of these from the repo. | Partial |
 
 ### TB7 Source, CI and deploy

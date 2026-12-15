@@ -12,6 +12,12 @@ from sqlalchemy.orm import Session
 from app.core.auth import User, require_roles
 from app.db.database import get_db
 from app.models.quality_gate_run import QualityGateRunModel
+from app.schemas.common import ErrorDetail
+from app.schemas.quality_gate import (  # noqa: F401  (also importable from this router)
+    QualityGateOverrideResponse,
+    QualityGateResponse,
+    QualityPolicySchema,
+)
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 if str(_REPO_ROOT / "qa-engine") not in sys.path:
@@ -31,7 +37,7 @@ logger = logging.getLogger("qahub.quality_gate")
 MAX_RUNS_PAGE = 200
 ShortText = Annotated[str, Field(max_length=100)]
 HISTORY_UNAVAILABLE = "Quality gate history is temporarily unavailable"
-_HISTORY_RESPONSES = {503: {"description": HISTORY_UNAVAILABLE}}
+_HISTORY_RESPONSES = {503: {"description": HISTORY_UNAVAILABLE, "model": ErrorDetail}}
 
 
 def _history_unavailable(request: Request, action: str) -> HTTPException:
@@ -39,24 +45,6 @@ def _history_unavailable(request: Request, action: str) -> HTTPException:
     request_id = getattr(request.state, "request_id", None)
     logger.exception("Quality gate history %s failed (request_id=%s)", action, request_id)
     return HTTPException(status_code=503, detail=HISTORY_UNAVAILABLE)
-
-
-class QualityPolicySchema(BaseModel):
-    name: ShortText = "PRODUCTION_STRICT"
-    min_pass_rate: float = Field(default=1.0, ge=0.0, le=1.0)
-    max_failure_rate: float = Field(default=0.0, ge=0.0, le=1.0)
-    max_critical_defects: int = Field(default=0, ge=0)
-    min_rag_groundedness: float = Field(default=0.85, ge=0.0, le=1.0)
-    min_rag_context_relevance: float = Field(default=0.80, ge=0.0, le=1.0)
-    min_rag_citation_accuracy: float = Field(default=0.85, ge=0.0, le=1.0)
-    min_rag_truthful_refusal: float = Field(default=0.90, ge=0.0, le=1.0)
-    max_contract_failures: int = Field(default=0, ge=0)
-    max_security_vulnerabilities: int = Field(default=0, ge=0)
-    max_critical_security_vulnerabilities: int = Field(default=0, ge=0)
-    max_pci_dss_violations: int = Field(default=0, ge=0)
-    min_security_compliance_rate: float = Field(default=1.0, ge=0.0, le=1.0)
-    max_flaky_tests: int = Field(default=0, ge=0)
-    min_total_tests: int = Field(default=1, ge=0)
 
 
 class EvaluateQualityGateRequest(BaseModel):
@@ -81,22 +69,6 @@ class EvaluateQualityGateRequest(BaseModel):
     metadata: Optional[Dict[str, Any]] = None
 
 
-class QualityGateResponse(BaseModel):
-    run_id: Optional[str] = None
-    passed: bool
-    status: str
-    policy_name: str
-    pass_rate: float
-    failure_rate: float
-    total: int
-    passed_tests: int
-    failed_tests: int
-    skipped: int
-    violations: List[str]
-    signals: Dict[str, Any]
-    evaluated_at: str
-
-
 def _policy_schema(policy: QualityGatePolicy) -> QualityPolicySchema:
     """API view of a policy, read from the qa-engine dataclass the CLI gate uses."""
     return QualityPolicySchema(**{name: getattr(policy, name) for name in QualityPolicySchema.model_fields})
@@ -119,7 +91,7 @@ async def get_policies():
 @router.post(
     "/evaluate",
     response_model=QualityGateResponse,
-    responses=_HISTORY_RESPONSES,
+    responses={400: {"model": ErrorDetail}, **_HISTORY_RESPONSES},
     # Persists a gate audit record (roadmap P1-6): QA and release staff. Admin always passes.
     dependencies=[Depends(require_roles(["qa_engineer", "release_manager"]))],
 )
@@ -227,7 +199,11 @@ def list_quality_gate_runs(
     ]
 
 
-@router.get("/runs/{run_id}", response_model=QualityGateResponse, responses=_HISTORY_RESPONSES)
+@router.get(
+    "/runs/{run_id}",
+    response_model=QualityGateResponse,
+    responses={404: {"model": ErrorDetail}, **_HISTORY_RESPONSES},
+)
 def get_quality_gate_run(
     run_id: str,
     request: Request,
@@ -266,15 +242,6 @@ class OverrideQualityGateRequest(BaseModel):
     override_reason: str = Field(min_length=5, max_length=255)
     target_release: ShortText = "v1.0.0"
     approver_notes: Optional[str] = Field(default=None, max_length=2000)
-
-
-class QualityGateOverrideResponse(BaseModel):
-    approved: bool
-    override_by: str
-    override_role: str
-    target_release: str
-    reason: str
-    audit_timestamp: str
 
 
 @router.post("/override", response_model=QualityGateOverrideResponse)

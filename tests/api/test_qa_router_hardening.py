@@ -28,6 +28,8 @@ from app.db.database import Base, get_db
 from app.main import app
 from app.models.quality_gate_run import QualityGateRunModel
 from app.routers import qa as qa_router
+from app.routers.qa import _common as qa_common
+from app.routers.qa import catalog as qa_catalog
 from tests.conftest import authenticated
 
 
@@ -131,8 +133,9 @@ def missing_catalog(monkeypatch, tmp_path):
 
     monkeypatch.setattr(catalog_manager, "collect_all_capabilities", must_not_build)
     monkeypatch.setattr(catalog_manager, "generate_and_save_catalogs", must_not_build)
-    monkeypatch.setattr(qa_router, "_REPO_ROOT", tmp_path)
-    monkeypatch.setattr(qa_router, "_MASTER_CATALOG_PATH", tmp_path / "missing.json", raising=False)
+    # The catalog loader and its cache live in app.routers.qa.catalog (gap review S22).
+    monkeypatch.setattr(qa_common, "_REPO_ROOT", tmp_path)
+    monkeypatch.setattr(qa_catalog, "_MASTER_CATALOG_PATH", tmp_path / "missing.json")
     return tmp_path
 
 
@@ -156,23 +159,24 @@ def test_layers_view_falls_back_without_building_catalog(client: TestClient, mis
 def test_catalog_is_read_once_and_reloaded_when_it_changes(monkeypatch, tmp_path):
     cat = tmp_path / "master_catalog.json"
     cat.write_text(json.dumps({"summary": {"total_capabilities": 1}, "capabilities": [{"id": "A"}]}))
-    monkeypatch.setattr(qa_router, "_MASTER_CATALOG_PATH", cat)
-    monkeypatch.setattr(qa_router, "_catalog_cache", None)
+    monkeypatch.setattr(qa_catalog, "_MASTER_CATALOG_PATH", cat)
+    monkeypatch.setattr(qa_catalog, "_catalog_cache", None)
 
-    first = qa_router._load_master_catalog()
+    first = qa_catalog._load_master_catalog()
+    assert qa_router._catalog_cache[1] is first, "the package exposes the live cache"
     assert first["capabilities"] == [{"id": "A"}]
 
     def must_not_reread(*args, **kwargs):
         raise AssertionError("unchanged catalog was read again")
 
     with monkeypatch.context() as m:
-        m.setattr(qa_router.json, "load", must_not_reread)
-        assert qa_router._load_master_catalog() is first
+        m.setattr(qa_catalog.json, "load", must_not_reread)
+        assert qa_catalog._load_master_catalog() is first
 
     cat.write_text(json.dumps({"summary": {}, "capabilities": [{"id": "B"}]}))
     stat = cat.stat()
     os.utime(cat, (stat.st_atime, stat.st_mtime + 10))
-    assert qa_router._load_master_catalog()["capabilities"] == [{"id": "B"}]
+    assert qa_catalog._load_master_catalog()["capabilities"] == [{"id": "B"}]
 
 
 def test_unreadable_catalog_is_503(client: TestClient, missing_catalog):

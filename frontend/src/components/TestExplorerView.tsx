@@ -407,7 +407,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                   </td>
                   <td>
                     <span className="badge badge-secondary" style={{ fontSize: "11px" }}>
-                      {item.domain.toUpperCase()}
+                      {item.domain?.toUpperCase()}
                     </span>
                   </td>
                   <td>
@@ -620,7 +620,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                   </div>
                   <div>
                     <span style={{ fontSize: "11px", color: "var(--text-secondary)", textTransform: "uppercase" }}>Commit SHA</span>
-                    <div style={{ fontWeight: "600", fontFamily: "monospace" }}>{evidenceData.commit_sha.substring(0, 7)}</div>
+                    <div style={{ fontWeight: "600", fontFamily: "monospace" }}>{evidenceData.commit_sha?.substring(0, 7)}</div>
                   </div>
                   <div>
                     <span style={{ fontSize: "11px", color: "var(--text-secondary)", textTransform: "uppercase" }}>Environment</span>

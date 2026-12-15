@@ -4,7 +4,6 @@
 // this file. Everything else comes from the generated contract
 // (apiContract.ts), so a backend rename breaks `npm run build`.
 import type {
-  AIProviderInfo,
   Airport,
   BankAccount as BankAccountInput,
   Booking,
@@ -19,8 +18,6 @@ import type {
   ISO20022CreditTransfer,
   QaValueMetrics,
   QualityGateResponse,
-  RAGQueryResponse,
-  RCAResponse,
   RefundDisbursement,
   TelecomSubscriber,
 } from "./types";
@@ -522,9 +519,7 @@ export async function fetchQaValueMetrics(options: ReadOptions = {}): Promise<Qa
   }
   return data as QaValueMetrics;
 }
-
-// /ai/providers has no response_model yet: hand-written fallback.
-export async function fetchAIProviders(): Promise<ApiResponseOr<"/ai/providers", "get", AIProviderInfo>> {
+export async function fetchAIProviders(): Promise<ApiResponse<"/ai/providers", "get">> {
   const res = await fetch(`${API_BASE}/ai/providers`);
   if (!res.ok) throw new Error("Failed to fetch AI provider status");
   return readJson(res);
@@ -532,8 +527,7 @@ export async function fetchAIProviders(): Promise<ApiResponseOr<"/ai/providers",
 
 export async function queryRAG(
   query: string
-  // /ai/rag/query has no response_model yet: hand-written fallback.
-): Promise<ApiResponseOr<"/ai/rag/query", "post", RAGQueryResponse>> {
+): Promise<ApiResponse<"/ai/rag/query", "post">> {
   // Exactly RAGQueryRequest: no fields the backend does not define.
   const body: WithDefaults<ApiRequestBody<"/ai/rag/query", "post">, "k" | "min_score"> = { question: query, query };
   const res = await fetch(`${API_BASE}/ai/rag/query`, {
@@ -550,8 +544,7 @@ export async function queryRAG(
 export async function runRCA(
   logs: string,
   component: string = "payments"
-  // /ai/rca has no response_model yet: hand-written fallback.
-): Promise<ApiResponseOr<"/ai/rca", "post", RCAResponse>> {
+): Promise<ApiResponse<"/ai/rca", "post">> {
   const body = { error_message: logs, logs, component } satisfies ApiRequestBody<"/ai/rca", "post">;
   const res = await fetch(`${API_BASE}/ai/rca`, {
     method: "POST",
@@ -589,29 +582,11 @@ export async function fetchQualityGateRuns(
   return readJson(res);
 }
 
-// /ai/security/audit has no response_model yet: hand-written fallback.
-export type SecurityAuditResponse = {
-  run_id: string;
-  status: string;
-  report: {
-    status: string;
-    findings_count: number;
-    findings: Array<{
-      category: string;
-      severity: string;
-      description: string;
-      location: string;
-      remediation: string;
-    }>;
-    endpoint: string;
-    pci_dss_compliant: boolean;
-    sanitization_status: string;
-  };
-};
+export type SecurityAuditResponse = ApiResponse<"/ai/security/audit", "post">;
 
 export function auditSecurityPayload(
   payload: WithDefaults<ApiRequestBody<"/ai/security/audit", "post">, "method" | "role">
-): Promise<ApiResponseOr<"/ai/security/audit", "post", SecurityAuditResponse>> {
+): Promise<SecurityAuditResponse> {
   // Staff-only route (roadmap P1-6): sends the session token; a 401/403 is an
   // ApiError that the view turns into the QA engineer sign-in prompt.
   return request("/ai/security/audit", {
@@ -622,40 +597,19 @@ export function auditSecurityPayload(
   });
 }
 
-// /qa/layers has no response_model yet: hand-written fallback.
-export type QALayersResponse = {
-  total_layers: number;
-  total_tests: number;
-  layers: Array<{
-    id: string;
-    name: string;
-    path: string;
-    test_count: number;
-    description: string;
-    layer_type: string;
-  }>;
-};
+export type QALayersResponse = ApiResponse<"/qa/layers", "get">;
 
-export async function fetchQALayers(): Promise<ApiResponseOr<"/qa/layers", "get", QALayersResponse>> {
+export async function fetchQALayers(): Promise<QALayersResponse> {
   const res = await fetch(`${API_BASE}/qa/layers`);
   if (!res.ok) throw new Error("Failed to load QA layers");
   return readJson(res);
 }
 
-// /qa/regression/impact has no response_model yet: hand-written fallback.
-export type RegressionImpactResponse = {
-  changed_files: string[];
-  selected_test_files: string[];
-  selected_tags: string[];
-  pytest_command: string;
-  playwright_command: string | null;
-  reasoning: string[];
-  test_count: number;
-};
+export type RegressionImpactResponse = ApiResponse<"/qa/regression/impact", "post">;
 
 export async function calculateRegressionImpact(
   payload: ApiRequestBody<"/qa/regression/impact", "post">
-): Promise<ApiResponseOr<"/qa/regression/impact", "post", RegressionImpactResponse>> {
+): Promise<RegressionImpactResponse> {
   const res = await fetch(`${API_BASE}/qa/regression/impact`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -694,21 +648,11 @@ export function executeTestRunner(
   });
 }
 
-// /qa/reporting/release-report has no response_model yet: hand-written fallback.
-export type ReleaseReportResponse = {
-  run_id: string;
-  status: string;
-  report_markdown: string;
-  events: Array<{
-    timestamp: string;
-    event_type: string;
-    description: string;
-  }>;
-};
+export type ReleaseReportResponse = ApiResponse<"/qa/reporting/release-report", "post">;
 
 export async function generateReleaseReport(
   payload: Partial<ApiRequestBody<"/qa/reporting/release-report", "post">>
-): Promise<ApiResponseOr<"/qa/reporting/release-report", "post", ReleaseReportResponse>> {
+): Promise<ReleaseReportResponse> {
   const res = await fetch(`${API_BASE}/qa/reporting/release-report`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -720,27 +664,11 @@ export async function generateReleaseReport(
   return readJson(res);
 }
 
-// /qa/self-heal/selector has no response_model yet: hand-written fallback.
-export type SelfHealSelectorResponse = {
-  run_id: string;
-  status: string;
-  recommendation: {
-    original_selector: string;
-    failure_message: string;
-    healed_selector: string;
-    selector_type: string;
-    confidence_score: number;
-    resilience_rating: string;
-    diagnosis: string;
-    justification: string;
-    code_replacement: string;
-    alternatives: string[];
-  };
-};
+export type SelfHealSelectorResponse = ApiResponse<"/qa/self-heal/selector", "post">;
 
 export async function selfHealSelector(
   payload: WithDefaults<ApiRequestBody<"/qa/self-heal/selector", "post">, "failure_message" | "target_action">
-): Promise<ApiResponseOr<"/qa/self-heal/selector", "post", SelfHealSelectorResponse>> {
+): Promise<SelfHealSelectorResponse> {
   const res = await fetch(`${API_BASE}/qa/self-heal/selector`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -752,27 +680,11 @@ export async function selfHealSelector(
   return readJson(res);
 }
 
-// /qa/performance/stress-test has no response_model yet: hand-written fallback.
-export type StressTestResponse = {
-  total_requests: number;
-  successful_requests: number;
-  failed_requests: number;
-  duration_seconds: number;
-  requests_per_second: number;
-  p50_latency_ms: number;
-  p90_latency_ms: number;
-  p95_latency_ms: number;
-  p99_latency_ms: number;
-  min_latency_ms: number;
-  max_latency_ms: number;
-  avg_latency_ms: number;
-  status_codes: Record<string, number>;
-  error_summary: Record<string, number>;
-};
+export type StressTestResponse = ApiResponse<"/qa/performance/stress-test", "post">;
 
 export function runStressTest(
   payload: Partial<ApiRequestBody<"/qa/performance/stress-test", "post">>
-): Promise<ApiResponseOr<"/qa/performance/stress-test", "post", StressTestResponse>> {
+): Promise<StressTestResponse> {
   // Staff-only route (roadmap P1-6): sends the session token; a 401/403 is an
   // ApiError that the view turns into the QA engineer sign-in prompt.
   return request("/qa/performance/stress-test", {
@@ -783,52 +695,20 @@ export function runStressTest(
   });
 }
 
-// /qa/ai/providers/status has no response_model yet: hand-written fallback.
-export type AIProvidersStatusResponse = {
-  active_provider: string;
-  provider_abstraction_compliant: boolean;
-  current_mode: string;
-  providers: Record<
-    string,
-    {
-      configured: boolean;
-      role: string;
-    }
-  >;
-};
+export type AIProvidersStatusResponse = ApiResponse<"/qa/ai/providers/status", "get">;
 
 export async function fetchAIProvidersStatus(): Promise<
-  ApiResponseOr<"/qa/ai/providers/status", "get", AIProvidersStatusResponse>
+  AIProvidersStatusResponse
 > {
   const res = await fetch(`${API_BASE}/qa/ai/providers/status`);
   if (!res.ok) throw new Error("Failed to load AI providers status");
   return readJson(res);
 }
 
-export interface CapabilityItem {
-  id: string;
-  domain: string;
-  feature: string;
-  layer: string;
-  priority: string;
-  test_type: string;
-  description: string;
-  preconditions: string;
-  expected_result: string;
-  automation_status: string;
-  production_safe: boolean;
-  evidence_requirement: string;
-  source_test: string;
-  current_status: string;
-}
+/** One capability catalog record (GET /qa/catalog), as the contract describes it. */
+export type CapabilityItem = ApiSchema<"QaCapabilityRecord">;
 
-export interface CatalogResponse {
-  total: number;
-  page: number;
-  limit: number;
-  total_pages: number;
-  capabilities: CapabilityItem[];
-}
+export type CatalogResponse = ApiSchema<"QaCatalogPage">;
 
 export interface CatalogSummary {
   total_capabilities: number;
@@ -838,38 +718,12 @@ export interface CatalogSummary {
   active_domain: string;
 }
 
-export interface EvidenceRecord {
-  test_id: string;
-  domain: string;
-  feature: string;
-  layer: string;
-  status: string;
-  expected: string;
-  actual: string;
-  duration: number;
-  environment: string;
-  timestamp: string;
-  agent: string;
-  evidence: string;
-  failure_reason?: string | null;
-  defect_id?: string | null;
-  commit_sha?: string | null;
-}
-
-export interface EvidenceLatestResponse {
-  run_id: string;
-  total_tests: number;
-  passed_tests: number;
-  failed_tests: number;
-  skipped_tests: number;
-  pass_rate: number;
-  total_duration_sec: number;
-  timestamp: string;
-  environment: string;
-  commit_sha: string;
-  filtered_count: number;
-  records: EvidenceRecord[];
-}
+/**
+ * GET /qa/evidence/latest. Without an evidence file the answer is a
+ * placeholder, so most counts may be null; `records` stay free-form (their
+ * keys come from the evidence file, not the API).
+ */
+export type EvidenceLatestResponse = ApiSchema<"QaLatestEvidence">;
 
 export async function fetchQACatalog(params?: {
   domain?: string;
@@ -878,8 +732,7 @@ export async function fetchQACatalog(params?: {
   search?: string;
   page?: number;
   limit?: number;
-  // The /qa/* explorer routes have no response_model yet: hand-written fallbacks.
-}): Promise<ApiResponseOr<"/qa/catalog", "get", CatalogResponse>> {
+}): Promise<CatalogResponse> {
   const query = new URLSearchParams();
   if (params?.domain) query.set("domain", params.domain);
   if (params?.layer) query.set("layer", params.layer);
@@ -904,7 +757,7 @@ export async function fetchQAEvidenceLatest(params?: {
   domain?: string;
   status?: string;
   layer?: string;
-}): Promise<ApiResponseOr<"/qa/evidence/latest", "get", EvidenceLatestResponse>> {
+}): Promise<EvidenceLatestResponse> {
   const query = new URLSearchParams();
   if (params?.limit) query.set("limit", String(params.limit));
   if (params?.domain) query.set("domain", params.domain);
@@ -1436,42 +1289,19 @@ export interface QACapability {
   evidence_available?: boolean;
 }
 
-export interface QAAssertionEvidence {
-  name: string;
-  expected: string;
-  actual: string;
-  status: "PASS" | "FAIL";
-}
-
-export interface QATestEvidence {
-  test_name: string;
-  capability_id: string;
-  test_id: string;
-  domain: string;
-  layer: string;
-  feature?: string;
-  priority?: string;
-  source_file: string;
-  source_test_function: string;
-  run_id: string;
-  execution_id: string;
-  start_time: string;
-  end_time: string;
-  duration_ms: number;
-  duration_formatted: string;
-  status: string;
-  assertions: QAAssertionEvidence[];
-  http_method: string;
-  endpoint: string;
-  request_summary: string;
-  response_status: number;
-  response_validation: string;
-  expected_result: string;
-  actual_result: string;
-  defect_association: string;
-  environment: string;
-  commit_sha: string;
-  evidence_artifact_ref: string;
+// QA evidence explorer (GET /qa/tests, /qa/tests/{id}, /qa/runs): contract types.
+//
+// Known drift: the explorer views also read a few fields the backend has never
+// sent (so they are always undefined today and the views render them empty or
+// use their fallback). They stay optional here so the views render exactly as
+// before; switching the views to the contract's own fields (duration_ms,
+// source_function, evidence_artifact) is a follow-up.
+type QATestItemUiOnly = { duration_formatted?: string };
+type QATestEvidenceUiOnly = {
+  duration_formatted?: string;
+  source_test_function?: string;
+  evidence_artifact_ref?: string;
+  request_summary?: string;
   ui_evidence?: {
     browser?: string;
     viewport?: string;
@@ -1486,76 +1316,14 @@ export interface QATestEvidence {
     actual_result?: string;
     vulnerability_status?: string;
   };
-  database_evidence?: {
-    target?: string;
-    invariant?: string;
-    expected?: string;
-    actual?: string;
-    result?: string;
-  };
-}
+};
 
-export interface QATestItem {
-  capability_id: string;
-  test_id: string;
-  test_name: string;
-  domain: string;
-  layer: string;
-  feature: string;
-  priority: string;
-  status: string;
-  source_test: string;
-  duration_ms: number;
-  duration_formatted: string;
-  run_id: string;
-  execution_timestamp: string;
-  evidence_available: boolean;
-}
-
-export interface QATestListResponse {
-  total: number;
-  passed: number;
-  failed: number;
-  skipped: number;
-  blocked: number;
-  items: QATestItem[];
-  evidence_freshness?: {
-    /** "CURRENT_REVISION", "HISTORICAL_REVISION", "UNKNOWN" or a newer value. */
-    status: string;
-    snapshot_commit_sha?: string | null;
-    serving_commit_sha?: string | null;
-    snapshot_timestamp?: string | null;
-    message: string;
-  };
-}
-
-export interface QARunSummary {
-  run_id: string;
-  transaction_id: string;
-  execution_id: string;
-  commit_sha: string;
-  branch: string;
-  environment: string;
-  start_time: string;
-  end_time: string;
-  duration_seconds: number;
-  duration_formatted: string;
-  overall_status: string;
-  total_capabilities: number;
-  total_tests: number;
-  passed: number;
-  failed: number;
-  skipped: number;
-  blocked: number;
-  pass_rate: number;
-  domains_executed: string[];
-  layers_executed: string[];
-  quality_gate_result: string;
-  evidence_status: string;
-  domain_breakdown?: Record<string, { total: number; passed: number; failed: number }>;
-  layer_breakdown?: Record<string, { total: number; passed: number; failed: number }>;
-}
-
+export type QAAssertionEvidence = ApiSchema<"QaAssertion">;
+export type QATestItem = ApiSchema<"QaTestSummary"> & QATestItemUiOnly;
+export type QATestEvidence = ApiSchema<"QaTestEvidence"> & QATestEvidenceUiOnly;
+export type QATestListResponse = ApiSchema<"QaTestPage">;
+export type QARunSummary = ApiSchema<"QaRunSummary">;
+export type QARunPage = ApiSchema<"QaRunPage">;
 
 /** Keeps a stable, searchable prefix and appends the server's own detail. */
 function withContext(context: string): (detail: unknown) => string | undefined {
@@ -1602,12 +1370,11 @@ export function fetchQACapabilityDetails(
   });
 }
 
-// The /qa/* explorer routes have no response_model yet: hand-written fallbacks.
-type QATests = ApiResponseOr<"/qa/tests", "get", QATestListResponse>;
-type QATestDetails = ApiResponseOr<"/qa/tests/{test_id}", "get", QATestEvidence>;
-type QARuns = ApiResponseOr<"/qa/runs", "get", { total: number; runs: QARunSummary[] }>;
-type QARunDetails = ApiResponseOr<"/qa/runs/{run_id}", "get", QARunSummary>;
-type QARunTests = ApiResponseOr<"/qa/runs/{run_id}/tests", "get", QATestListResponse>;
+type QATests = ApiResponse<"/qa/tests", "get">;
+type QATestDetails = ApiResponse<"/qa/tests/{test_id}", "get">;
+type QARuns = ApiResponse<"/qa/runs", "get">;
+type QARunDetails = ApiResponse<"/qa/runs/{run_id}", "get">;
+type QARunTests = ApiResponse<"/qa/runs/{run_id}/tests", "get">;
 
 export function fetchQATests(params?: QAListParams, options: ReadOptions = {}): Promise<QATests> {
   return request<QATests>(`/qa/tests?${qaListQuery(params)}`, {

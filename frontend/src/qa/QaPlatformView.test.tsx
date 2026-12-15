@@ -281,3 +281,43 @@ describe("QaPlatformView load states", () => {
     expect(await screen.findByTestId("gate-history-empty")).toHaveTextContent("No previous evaluations recorded.");
   });
 });
+
+describe("QaPlatformView RAG citations", () => {
+  it("shows each citation's source: text as-is, client metadata objects as JSON", async () => {
+    const rag = {
+      question: "q",
+      answer: "Grounded answer",
+      domain: "airline",
+      citations: [
+        { chunk_id: "c-1", source: "baggage_policy.md", score: 0.9, document_id: "doc-1" },
+        { chunk_id: "c-2", source: { title: "Fees" }, score: 0.8, document_id: "doc-2" },
+      ],
+      evidence: [],
+      context_text: "",
+      similarity_scores: [0.9, 0.8],
+      groundedness_score: 0.95,
+      context_relevance_score: 1,
+      citation_accuracy_score: 1,
+      truthful_refusal_score: 1,
+      confidence: "HIGH",
+      model: "mock",
+      provider: "mock",
+      latency_ms: 1,
+      refusal: false,
+      guardrails: { question_flags: [], blocked_chunk_ids: [] },
+      evaluation: {},
+    };
+    stubQaBackend([
+      { match: (url, method) => method === "POST" && url.endsWith("/ai/rag/query"), respond: () => jsonResponse(rag) },
+    ]);
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.click(screen.getByTestId("qa-subtab-ai"));
+    await user.click(await screen.findByTestId("rag-query-btn"));
+
+    expect(await screen.findByText("Grounded answer")).toBeInTheDocument();
+    expect(screen.getByText(/baggage_policy\.md \(c-1\)/)).toBeInTheDocument();
+    expect(screen.getByText(/\{"title":"Fees"\} \(c-2\)/)).toBeInTheDocument();
+  });
+});
