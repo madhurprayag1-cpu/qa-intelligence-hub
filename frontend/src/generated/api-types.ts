@@ -2027,6 +2027,321 @@ export interface components {
          * @enum {string}
          */
         AccountType: "CHECKING" | "SAVINGS" | "ESCROW" | "INVESTMENT";
+        /** AiAgentEvent */
+        AiAgentEvent: {
+            /** Description */
+            description: string;
+            /** Time */
+            time: string;
+            /** Type */
+            type: string;
+        };
+        /** AiCitation */
+        AiCitation: {
+            /** Chunk Id */
+            chunk_id: string;
+            /** Document Id */
+            document_id: string;
+            /** Score */
+            score: number;
+            /**
+             * Source
+             * @description The chunk's source metadata (a client-supplied value), else its document_id.
+             */
+            source: unknown;
+        };
+        /**
+         * AiKnowledgeIngested
+         * @description POST /ai/rag/knowledge.
+         */
+        AiKnowledgeIngested: {
+            /** Chunks Count */
+            chunks_count: number;
+            /** Document Id */
+            document_id: string;
+            /** Domain */
+            domain: string;
+            /** Status */
+            status: string;
+            /** Total Indexed Chunks */
+            total_indexed_chunks: number;
+        };
+        /**
+         * AiKnowledgeStats
+         * @description GET /ai/rag/knowledge.
+         */
+        AiKnowledgeStats: {
+            /** Active Domain */
+            active_domain: string;
+            /** Registered Domains */
+            registered_domains: string[];
+            /** Total Chunks */
+            total_chunks: number;
+        };
+        /**
+         * AiMetricResult
+         * @description POST /ai/evaluate/groundedness.
+         */
+        AiMetricResult: {
+            /** Metric */
+            metric: string;
+            /** Passed */
+            passed: boolean;
+            /** Reason */
+            reason: string;
+            /** Score */
+            score: number;
+        };
+        /**
+         * AiProvidersResponse
+         * @description GET /ai/providers.
+         */
+        AiProvidersResponse: {
+            /** Active Provider */
+            active_provider: string;
+            /** Default Model */
+            default_model: string;
+            /** Mock Active */
+            mock_active: boolean;
+            /** Provider */
+            provider: string;
+            /** Supported Providers */
+            supported_providers: string[];
+        };
+        /** AiRagEvaluation */
+        AiRagEvaluation: {
+            /** Answer Relevance */
+            answer_relevance: number;
+            /** Citation Accuracy */
+            citation_accuracy: number;
+            /** Context Relevance */
+            context_relevance: number;
+            /** Grounded */
+            grounded: boolean;
+            /** Groundedness */
+            groundedness: number;
+            /** Truthful Refusal */
+            truthful_refusal: number;
+        };
+        /** AiRagGuardrails */
+        AiRagGuardrails: {
+            /** Blocked Chunk Ids */
+            blocked_chunk_ids: string[];
+            /** Question Flags */
+            question_flags: string[];
+        };
+        /**
+         * AiRagQueryResponse
+         * @description POST /ai/rag/query: the grounded answer, its citations and evaluation scores.
+         */
+        AiRagQueryResponse: {
+            /** Answer */
+            answer: string;
+            /** Citation Accuracy Score */
+            citation_accuracy_score: number;
+            /** Citations */
+            citations: components["schemas"]["AiCitation"][];
+            /** Confidence */
+            confidence: string;
+            /** Context Relevance Score */
+            context_relevance_score: number;
+            /** Context Text */
+            context_text: string;
+            /** Domain */
+            domain: string | null;
+            evaluation: components["schemas"]["AiRagEvaluation"];
+            /** Evidence */
+            evidence: {
+                [key: string]: unknown;
+            }[];
+            /** Groundedness Score */
+            groundedness_score: number;
+            guardrails: components["schemas"]["AiRagGuardrails"];
+            /** Latency Ms */
+            latency_ms: number;
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+            /** Question */
+            question: string;
+            /** Refusal */
+            refusal: boolean;
+            /** Similarity Scores */
+            similarity_scores: (number)[];
+            /** Truthful Refusal Score */
+            truthful_refusal_score: number;
+        };
+        /**
+         * AiRcaResponse
+         * @description POST /ai/rca.
+         */
+        AiRcaResponse: {
+            /** Affected Component */
+            affected_component: string;
+            /** Agent Id */
+            agent_id: string;
+            /** Events */
+            events: components["schemas"]["AiAgentEvent"][];
+            /** Output */
+            output: string | null;
+            /** Provider */
+            provider: string;
+            /** Recommended Fix */
+            recommended_fix: string;
+            /** Root Cause */
+            root_cause: string;
+            /** Run Id */
+            run_id: string;
+            /** Severity */
+            severity: string;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: string;
+        };
+        /** AiRegressionPlanSummary */
+        AiRegressionPlanSummary: {
+            /** Changed Files */
+            changed_files: string[];
+            /** Pytest Command */
+            pytest_command: string;
+            /** Selected Tags */
+            selected_tags: string[];
+            /** Selected Test Files */
+            selected_test_files: string[];
+        };
+        /** AiRemediationPatch */
+        AiRemediationPatch: {
+            /** Affected Endpoints */
+            affected_endpoints: string[];
+            /** Description */
+            description: string;
+            /** Diff */
+            diff: string;
+            /** Explanation */
+            explanation: string;
+            /** Original Snippet */
+            original_snippet: string;
+            /** Patched Snippet */
+            patched_snippet: string;
+            /** Target File */
+            target_file: string;
+        };
+        /**
+         * AiRemediationResponse
+         * @description POST /ai/rca/remediate.
+         */
+        AiRemediationResponse: {
+            /** Defect Id */
+            defect_id: string;
+            /** Defect Name */
+            defect_name: string;
+            /** Defect Resolved */
+            defect_resolved: boolean;
+            /** Diagnosis */
+            diagnosis: string;
+            /** Execution Time Ms */
+            execution_time_ms: number;
+            patch: components["schemas"]["AiRemediationPatch"];
+            /** Quality Gate Passed */
+            quality_gate_passed: boolean;
+            /** Regression Passed */
+            regression_passed: boolean;
+            regression_plan: components["schemas"]["AiRegressionPlanSummary"];
+            /** Resolution Details */
+            resolution_details: string;
+            /** Severity */
+            severity: string;
+            /** Status */
+            status: string;
+            /** Tests Executed */
+            tests_executed: number;
+            /** Tests Failed */
+            tests_failed: number;
+            /** Tests Passed */
+            tests_passed: number;
+            /** Violations */
+            violations: string[];
+        };
+        /**
+         * AiSecurityAuditResponse
+         * @description POST /ai/security/audit.
+         */
+        AiSecurityAuditResponse: {
+            /** Agent Id */
+            agent_id: string;
+            /** Events */
+            events: components["schemas"]["AiAgentEvent"][];
+            /**
+             * Report
+             * @description The SecurityTestingAgent's audit report.
+             */
+            report: {
+                [key: string]: unknown;
+            };
+            /** Run Id */
+            run_id: string;
+            /** Status */
+            status: string;
+        };
+        /** AiSecurityProbeResult */
+        AiSecurityProbeResult: {
+            /**
+             * Endpoint
+             * @description The probe's endpoint as sent, else '/api'.
+             */
+            endpoint: unknown;
+            /** Findings */
+            findings: {
+                [key: string]: unknown;
+            }[];
+            /** Findings Count */
+            findings_count: number;
+            /** Pci Dss Compliant */
+            pci_dss_compliant: unknown;
+            /**
+             * Probe Name
+             * @description The probe's name as sent, else 'Scan <endpoint>'.
+             */
+            probe_name: unknown;
+            /** Status */
+            status: unknown;
+        };
+        /**
+         * AiSecurityScanReport
+         * @description POST /ai/security/scan-suite: DAST batch scan metrics and findings.
+         */
+        AiSecurityScanReport: {
+            /** Compliance Rate */
+            compliance_rate: number;
+            /** Critical Vulnerabilities */
+            critical_vulnerabilities: number;
+            /** Details */
+            details: components["schemas"]["AiSecurityProbeResult"][];
+            /** Failed Scans */
+            failed_scans: number;
+            /** Findings */
+            findings: {
+                [key: string]: unknown;
+            }[];
+            /** Owasp Violations */
+            owasp_violations: number;
+            /** Passed Scans */
+            passed_scans: number;
+            /** Pci Dss Violations */
+            pci_dss_violations: number;
+            /** Scan Mode */
+            scan_mode: string;
+            /** Scanned At */
+            scanned_at: string;
+            /** Status */
+            status: string;
+            /** Total Scans */
+            total_scans: number;
+            /** Vulnerabilities Count */
+            vulnerabilities_count: number;
+        };
         /**
          * AirlineSummary
          * @description One airline in GET /airlines.
@@ -3435,6 +3750,970 @@ export interface components {
             /** Summary */
             summary: string;
         };
+        /** QaAcceptanceCriterion */
+        QaAcceptanceCriterion: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+        };
+        /** QaAgentEvent */
+        QaAgentEvent: {
+            /** Description */
+            description: string;
+            /** Event Type */
+            event_type: string;
+            /** Timestamp */
+            timestamp: string;
+        };
+        /**
+         * QaAiProvidersStatus
+         * @description GET /qa/ai/providers/status.
+         */
+        QaAiProvidersStatus: {
+            /** Active Provider */
+            active_provider: string;
+            /** Current Mode */
+            current_mode: string;
+            /** Provider Abstraction Compliant */
+            provider_abstraction_compliant: boolean;
+            providers: components["schemas"]["QaProviderConfigs"];
+        };
+        /**
+         * QaAssertion
+         * @description One expected-vs-actual check (core/evidence_explorer.py ``_generate_structured_assertions``).
+         */
+        QaAssertion: {
+            /** Actual */
+            actual: string;
+            /** Assertion Index */
+            assertion_index: number;
+            /** Expected */
+            expected: string;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @description PASS or FAIL.
+             */
+            status: string;
+        };
+        QaCapabilityDetail: unknown;
+        /**
+         * QaCapabilityRecord
+         * @description One record of tests/catalog/master_catalog.json, as stored.
+         *
+         *     The keys, in this order, are those of ``CapabilityItem`` in
+         *     qa-engine/catalog_manager.py, which writes the file. A key a newer catalog
+         *     adds is kept (after these). Not an InputOrderedModel: its custom
+         *     serializer would hide the fields from the OpenAPI contract.
+         */
+        QaCapabilityRecord: {
+            /** Automation Status */
+            automation_status: string;
+            /** Current Status */
+            current_status: string;
+            /** Description */
+            description: string;
+            /** Domain */
+            domain: string;
+            /** Evidence Requirement */
+            evidence_requirement: string;
+            /** Expected Result */
+            expected_result: string;
+            /** Feature */
+            feature: string;
+            /** Id */
+            id: string;
+            /** Layer */
+            layer: string;
+            /** Preconditions */
+            preconditions: string;
+            /** Priority */
+            priority: string;
+            /** Production Safe */
+            production_safe: boolean;
+            /** Source Test */
+            source_test: string;
+            /** Test Type */
+            test_type: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * QaCatalogPage
+         * @description GET /qa/catalog and /qa/capabilities: one page of catalog records.
+         */
+        QaCatalogPage: {
+            /**
+             * Capabilities
+             * @description Records of tests/catalog/master_catalog.json, as stored.
+             */
+            capabilities: components["schemas"]["QaCapabilityRecord"][];
+            /** Limit */
+            limit: number;
+            /** Page */
+            page: number;
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        QaCatalogSummary: unknown;
+        /** QaDomainPack */
+        QaDomainPack: {
+            /** Capabilities */
+            capabilities: string[];
+            /** Defect Count */
+            defect_count: number;
+            /** Description */
+            description: string;
+            /** Domain Id */
+            domain_id: string;
+            /** Metadata */
+            metadata: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /** Rag Sources */
+            rag_sources: string[];
+            /** Version */
+            version: string;
+        };
+        /**
+         * QaDomainReset
+         * @description POST /qa/domain/reset.
+         */
+        QaDomainReset: {
+            /** Active Domain */
+            active_domain: string;
+            /** Message */
+            message: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * QaDomainStatus
+         * @description GET /qa/domain.
+         */
+        QaDomainStatus: {
+            /** Active Domain */
+            active_domain: string;
+            active_domain_pack: components["schemas"]["QaDomainPack"] | null;
+            /** Default Domain */
+            default_domain: string;
+            /** Domains */
+            domains: components["schemas"]["QaDomainPack"][];
+            /** Registered Domains */
+            registered_domains: string[];
+            /** Runtime Override Active */
+            runtime_override_active: boolean;
+        };
+        /**
+         * QaDomainSwitched
+         * @description POST /qa/domain/switch. The switch is process-wide (roadmap P3-7).
+         */
+        QaDomainSwitched: {
+            /** Active Domain */
+            active_domain: string;
+            /** Capabilities */
+            capabilities: string[];
+            /** Message */
+            message: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * QaEngineeringPlan
+         * @description POST /qa/requirements/{requirement_id}/engineering-plan.
+         */
+        QaEngineeringPlan: {
+            /** Components */
+            components: string[];
+            /** Human Approval Boundaries */
+            human_approval_boundaries: string[];
+            /** Phases */
+            phases: components["schemas"]["QaPlanPhase"][];
+            /** Requirement Id */
+            requirement_id: string;
+            /** Risk Flags */
+            risk_flags: string[];
+            /** Status */
+            status: string;
+            traceability_chain: components["schemas"]["QaTraceabilityChain"];
+        };
+        /** QaEvidenceFreshness */
+        QaEvidenceFreshness: {
+            /** Message */
+            message: string;
+            /** Serving Commit Sha */
+            serving_commit_sha: string | null;
+            /** Snapshot Commit Sha */
+            snapshot_commit_sha: string | null;
+            /** Snapshot Timestamp */
+            snapshot_timestamp: string | null;
+            /**
+             * Status
+             * @description CURRENT_REVISION, HISTORICAL_REVISION or UNKNOWN.
+             */
+            status: string;
+        };
+        /**
+         * QaIncident
+         * @description GET /qa/production/incidents/{incident_id}.
+         */
+        QaIncident: {
+            /** Corrective Action */
+            corrective_action: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Evidence */
+            evidence: {
+                [key: string]: unknown;
+            } | null;
+            /** Incident Id */
+            incident_id: string;
+            /** Resolved At */
+            resolved_at: string | null;
+            /** Root Cause */
+            root_cause: string | null;
+            /** Severity */
+            severity: string;
+            /** Source Sha */
+            source_sha: string | null;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: string;
+        };
+        /**
+         * QaIncidentList
+         * @description GET /qa/production/incidents.
+         */
+        QaIncidentList: {
+            /** Incidents */
+            incidents: components["schemas"]["QaIncidentSummary"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * QaIncidentResolution
+         * @description POST /qa/production/incidents/{incident_id}/resolve.
+         */
+        QaIncidentResolution: {
+            /** Incident Id */
+            incident_id: string;
+            /** Resolved At */
+            resolved_at: string;
+            /** Status */
+            status: string;
+        };
+        /** QaIncidentSummary */
+        QaIncidentSummary: {
+            /** Corrective Action */
+            corrective_action: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Incident Id */
+            incident_id: string;
+            /** Resolved At */
+            resolved_at: string | null;
+            /** Root Cause */
+            root_cause: string | null;
+            /** Severity */
+            severity: string;
+            /** Source Sha */
+            source_sha: string | null;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: string;
+        };
+        /**
+         * QaLatestEvidence
+         * @description GET /qa/evidence/latest.
+         *
+         *     Without an evidence file the answer is a placeholder with only run_id,
+         *     the three counts, pass_rate, records and message; otherwise message is absent.
+         */
+        QaLatestEvidence: {
+            /** Commit Sha */
+            commit_sha?: string | null;
+            /** Environment */
+            environment?: string | null;
+            /** Failed Tests */
+            failed_tests: number | null;
+            /** Filtered Count */
+            filtered_count?: number | null;
+            /** Message */
+            message?: string | null;
+            /** Pass Rate */
+            pass_rate: number | null;
+            /** Passed Tests */
+            passed_tests: number | null;
+            /** Records */
+            records: {
+                [key: string]: unknown;
+            }[];
+            /** Run Id */
+            run_id: string | null;
+            /** Skipped Tests */
+            skipped_tests?: number | null;
+            /** Timestamp */
+            timestamp?: string | null;
+            /** Total Duration Sec */
+            total_duration_sec?: number | null;
+            /** Total Tests */
+            total_tests: number | null;
+        };
+        /**
+         * QaLayersResponse
+         * @description GET /qa/layers. ``total_capabilities`` is present only with ``include_all=true`` and a deployed catalog.
+         */
+        QaLayersResponse: {
+            /** Layers */
+            layers: components["schemas"]["QaTestLayer"][];
+            /**
+             * Total Capabilities
+             * @description Only in the catalog view (include_all=true).
+             */
+            total_capabilities?: number | null;
+            /** Total Layers */
+            total_layers: number;
+            /**
+             * Total Tests
+             * @description Sum of test_count; with include_all it counts cataloged capabilities.
+             */
+            total_tests: number;
+        };
+        /**
+         * QaLoadTestResult
+         * @description POST /qa/performance/stress-test. ``status_codes`` maps an HTTP status to its count.
+         */
+        QaLoadTestResult: {
+            /** Avg Latency Ms */
+            avg_latency_ms: number;
+            /** Duration Seconds */
+            duration_seconds: number;
+            /** Error Summary */
+            error_summary: {
+                [key: string]: number;
+            };
+            /** Failed Requests */
+            failed_requests: number;
+            /** Max Latency Ms */
+            max_latency_ms: number;
+            /** Min Latency Ms */
+            min_latency_ms: number;
+            /** P50 Latency Ms */
+            p50_latency_ms: number;
+            /** P90 Latency Ms */
+            p90_latency_ms: number;
+            /** P95 Latency Ms */
+            p95_latency_ms: number;
+            /** P99 Latency Ms */
+            p99_latency_ms: number;
+            /** Requests Per Second */
+            requests_per_second: number;
+            /** Status Codes */
+            status_codes: {
+                [key: string]: number;
+            };
+            /** Successful Requests */
+            successful_requests: number;
+            /** Total Requests */
+            total_requests: number;
+        };
+        /** QaLoopPhase */
+        QaLoopPhase: {
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /** Duration Ms */
+            duration_ms: number;
+            /** Phase Name */
+            phase_name: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * QaObservationRecorded
+         * @description POST /qa/production/observations.
+         */
+        QaObservationRecorded: {
+            /** Incident Created */
+            incident_created: boolean;
+            /** Incident Id */
+            incident_id: string | null;
+            /** Observation Id */
+            observation_id: string;
+            /** Serving Sha */
+            serving_sha: string | null;
+            /** Status */
+            status: string;
+        };
+        /**
+         * QaOrchestratorRun
+         * @description POST /qa/orchestrator/run.
+         */
+        QaOrchestratorRun: {
+            /** Defects Fixed */
+            defects_fixed: number;
+            /** Defects Found */
+            defects_found: number;
+            /** Executed Tests */
+            executed_tests: number;
+            /** Failed Tests */
+            failed_tests: number;
+            /** Overall Status */
+            overall_status: string;
+            /** Passed Tests */
+            passed_tests: number;
+            /** Phases */
+            phases: components["schemas"]["QaLoopPhase"][];
+            /** Quality Gate Status */
+            quality_gate_status: string;
+            /** Run Id */
+            run_id: string;
+            /** Security Status */
+            security_status: string;
+            /** Total Capabilities */
+            total_capabilities: number;
+            /** Total Duration Sec */
+            total_duration_sec: number;
+        };
+        /** QaPassFailCount */
+        QaPassFailCount: {
+            /** Failed */
+            failed: number;
+            /** Passed */
+            passed: number;
+            /** Total */
+            total: number;
+        };
+        /** QaPlanPhase */
+        QaPlanPhase: {
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /** Step */
+            step: number;
+        };
+        /** QaProviderConfig */
+        QaProviderConfig: {
+            /**
+             * Configured
+             * @description Whether the key is set. No part of the key is ever returned.
+             */
+            configured: boolean;
+            /** Role */
+            role: string;
+        };
+        /** QaProviderConfigs */
+        QaProviderConfigs: {
+            claude: components["schemas"]["QaProviderConfig"];
+            gemini: components["schemas"]["QaProviderConfig"];
+            mock: components["schemas"]["QaProviderConfig"];
+            openai: components["schemas"]["QaProviderConfig"];
+        };
+        /**
+         * QaRegressionImpactResponse
+         * @description POST /qa/regression/impact: the minimal test set for the changed files.
+         */
+        QaRegressionImpactResponse: {
+            /** Changed Files */
+            changed_files: string[];
+            /** Playwright Command */
+            playwright_command: string | null;
+            /** Pytest Command */
+            pytest_command: string;
+            /** Reasoning */
+            reasoning: string[];
+            /** Selected Tags */
+            selected_tags: string[];
+            /** Selected Test Files */
+            selected_test_files: string[];
+            /** Test Count */
+            test_count: number;
+        };
+        /**
+         * QaReleaseReport
+         * @description POST /qa/reporting/release-report: an advisory summary, never a release approval.
+         */
+        QaReleaseReport: {
+            /** Events */
+            events: components["schemas"]["QaAgentEvent"][];
+            /** Report Markdown */
+            report_markdown: string | null;
+            /** Run Id */
+            run_id: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * QaRequirementAnalysis
+         * @description POST /qa/requirements/analyze: the saved traceability record plus the agent run.
+         */
+        QaRequirementAnalysis: {
+            /** Acceptance Criteria */
+            acceptance_criteria: components["schemas"]["QaAcceptanceCriterion"][];
+            /** Agent Id */
+            agent_id: string;
+            /** Domain */
+            domain: string;
+            /** Events */
+            events: components["schemas"]["QaAgentEvent"][];
+            /**
+             * Impacted Components
+             * @description Null when the request named none.
+             */
+            impacted_components: string[] | null;
+            /** Persisted */
+            persisted: boolean;
+            /** Requirement */
+            requirement: string;
+            /** Requirement Id */
+            requirement_id: string;
+            /** Run Id */
+            run_id: string;
+            /** Source Sha */
+            source_sha: string | null;
+            /** Test Scenarios */
+            test_scenarios: components["schemas"]["QaTestScenario"][];
+            /** Traceability Status */
+            traceability_status: string;
+        };
+        /**
+         * QaRequirementTestPlan
+         * @description GET /qa/requirements/{requirement_id}/test-plan.
+         */
+        QaRequirementTestPlan: {
+            /** Mandatory Gate */
+            mandatory_gate: string;
+            /** Pass Rule */
+            pass_rule: string;
+            /** Required Layers */
+            required_layers: string[];
+            /** Requirement Id */
+            requirement_id: string;
+            /** Scenarios */
+            scenarios: {
+                [key: string]: unknown;
+            }[];
+            /** Total Scenarios */
+            total_scenarios: number;
+        };
+        /**
+         * QaRequirementTrace
+         * @description GET /qa/requirements/{requirement_id}. List items are stored JSON, returned as saved.
+         */
+        QaRequirementTrace: {
+            /** Acceptance Criteria */
+            acceptance_criteria: {
+                [key: string]: unknown;
+            }[];
+            /** Created At */
+            created_at: string | null;
+            /** Domain */
+            domain: string;
+            /** Engineering Plan */
+            engineering_plan: {
+                [key: string]: unknown;
+            } | null;
+            /** Impacted Components */
+            impacted_components: string[];
+            /** Requirement */
+            requirement: string;
+            /** Requirement Id */
+            requirement_id: string;
+            /** Source Sha */
+            source_sha: string | null;
+            /** Status */
+            status: string;
+            /** Test Scenarios */
+            test_scenarios: {
+                [key: string]: unknown;
+            }[];
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /**
+         * QaRunPage
+         * @description GET /qa/runs.
+         */
+        QaRunPage: {
+            /** Limit */
+            limit: number;
+            /** Page */
+            page: number;
+            /** Runs */
+            runs: components["schemas"]["QaRunSummary"][];
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** QaRunQualityGate */
+        QaRunQualityGate: {
+            /** Audit Mode */
+            audit_mode: string;
+            /** Passed */
+            passed: boolean;
+            /** Policy */
+            policy: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * QaRunSummary
+         * @description GET /qa/runs/{run_id} and each item of GET /qa/runs.
+         */
+        QaRunSummary: {
+            /** Blocked */
+            blocked: number;
+            /** Branch */
+            branch: string;
+            /** Commit Sha */
+            commit_sha: string | null;
+            /** Domain Breakdown */
+            domain_breakdown: {
+                [key: string]: components["schemas"]["QaPassFailCount"];
+            };
+            /** Domains */
+            domains: {
+                [key: string]: components["schemas"]["QaPassFailCount"];
+            };
+            /** Domains Executed */
+            domains_executed: string[];
+            /** Duration Formatted */
+            duration_formatted: string;
+            /** Duration Sec */
+            duration_sec: number;
+            /** Duration Seconds */
+            duration_seconds: number;
+            /** End Time */
+            end_time: string;
+            /** Environment */
+            environment: string | null;
+            /** Evidence Available */
+            evidence_available: boolean;
+            /** Evidence Status */
+            evidence_status: string;
+            /** Execution Id */
+            execution_id: string;
+            /** Failed */
+            failed: number;
+            /** Failed Tests */
+            failed_tests: number;
+            /** Layer Breakdown */
+            layer_breakdown: {
+                [key: string]: components["schemas"]["QaPassFailCount"];
+            };
+            /** Layers */
+            layers: {
+                [key: string]: components["schemas"]["QaPassFailCount"];
+            };
+            /** Layers Executed */
+            layers_executed: string[];
+            /** Overall Status */
+            overall_status: string;
+            /** Pass Rate */
+            pass_rate: number;
+            /** Passed */
+            passed: number;
+            /** Passed Tests */
+            passed_tests: number;
+            quality_gate: components["schemas"]["QaRunQualityGate"];
+            /** Quality Gate Result */
+            quality_gate_result: string;
+            /** Run Id */
+            run_id: string;
+            /** Skipped */
+            skipped: number;
+            /** Skipped Tests */
+            skipped_tests: number;
+            /** Start Time */
+            start_time: string;
+            /** Status */
+            status: string;
+            /** Timestamp */
+            timestamp: string;
+            /** Total Capabilities */
+            total_capabilities: number;
+            /** Total Tests */
+            total_tests: number;
+            /** Transaction Id */
+            transaction_id: string;
+        };
+        /**
+         * QaRuntimeMetrics
+         * @description GET /qa/runtime/metrics: counters of this one process instance.
+         */
+        QaRuntimeMetrics: {
+            /** Avg Latency Ms */
+            avg_latency_ms: number;
+            /** Error Rate */
+            error_rate: number;
+            /** Error Requests 5Xx */
+            error_requests_5xx: number;
+            /** Latency Sample Size */
+            latency_sample_size: number;
+            /** P95 Latency Ms */
+            p95_latency_ms: number;
+            /** Scope */
+            scope: string;
+            /** Started At */
+            started_at: string;
+            /** Total Requests */
+            total_requests: number;
+        };
+        /**
+         * QaSelfHealRecommendation
+         * @description The UIHealingAgent's verdict (ai-engine/agents.py ``heal_selector``), keys in its order.
+         */
+        QaSelfHealRecommendation: {
+            /** Alternatives */
+            alternatives: string[];
+            /** Candidates */
+            candidates: string[];
+            /** Code Replacement */
+            code_replacement: string;
+            /** Confidence Score */
+            confidence_score: number;
+            /** Diagnosis */
+            diagnosis: string;
+            /** Failure Message */
+            failure_message: string;
+            /**
+             * Healed Selector
+             * @description None unless exactly one element matched.
+             */
+            healed_selector: string | null;
+            /** Justification */
+            justification: string;
+            /** Match Count */
+            match_count: number;
+            /** Original Selector */
+            original_selector: string;
+            /** Resilience Rating */
+            resilience_rating: string;
+            /** Selector Type */
+            selector_type: string;
+            /**
+             * Status
+             * @description VERIFIED, AMBIGUOUS_MATCH or HEALING_FAILED.
+             */
+            status: string;
+            /** Verified */
+            verified: boolean;
+        };
+        /**
+         * QaSelfHealResponse
+         * @description POST /qa/self-heal/selector.
+         */
+        QaSelfHealResponse: {
+            /** @description The UIHealingAgent's verdict and candidate locators. */
+            recommendation: components["schemas"]["QaSelfHealRecommendation"];
+            /** Run Id */
+            run_id: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * QaServingRevision
+         * @description GET /qa/release/serving-revision: deployment identity for release verification.
+         */
+        QaServingRevision: {
+            /** Application Version */
+            application_version: string;
+            /** Environment */
+            environment: string;
+            /** Serving Sha */
+            serving_sha: string | null;
+            /** Status */
+            status: string;
+            /** Vercel Environment */
+            vercel_environment: string | null;
+            /** Vercel Region */
+            vercel_region: string | null;
+            /** Vercel Url */
+            vercel_url: string | null;
+        };
+        /**
+         * QaTestEvidence
+         * @description GET /qa/tests/{test_id}: one test's evidence with expected vs actual assertions.
+         */
+        QaTestEvidence: {
+            /** Actual Result */
+            actual_result: string | null;
+            /** Assertions */
+            assertions: components["schemas"]["QaAssertion"][];
+            /** Capability Id */
+            capability_id: string;
+            /** Commit Sha */
+            commit_sha: string | null;
+            /** Defect Association */
+            defect_association: string | null;
+            /** Domain */
+            domain: string;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Duration Sec */
+            duration_sec: number;
+            /** Endpoint */
+            endpoint: string | null;
+            /** Environment */
+            environment: string | null;
+            /** Evidence Artifact */
+            evidence_artifact: string;
+            /** Execution Id */
+            execution_id: string;
+            /** Expected Result */
+            expected_result: string | null;
+            /** Failure Reason */
+            failure_reason: string | null;
+            /** Feature */
+            feature: string | null;
+            /** Http Method */
+            http_method: string | null;
+            /** Layer */
+            layer: string;
+            /** Preconditions */
+            preconditions: string | null;
+            /** Priority */
+            priority: string | null;
+            /** Response Status */
+            response_status: number;
+            /** Response Validation */
+            response_validation: string;
+            /** Run Id */
+            run_id: string;
+            /** Sensitive Data Masked */
+            sensitive_data_masked: boolean;
+            /** Source File */
+            source_file: string;
+            /** Source Function */
+            source_function: string;
+            /** Status */
+            status: string;
+            /** Test Id */
+            test_id: string | null;
+            /** Test Name */
+            test_name: string | null;
+            /** Timestamp */
+            timestamp: string | null;
+        };
+        /** QaTestLayer */
+        QaTestLayer: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Layer Type */
+            layer_type: string;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Test Count */
+            test_count: number;
+        };
+        /**
+         * QaTestPage
+         * @description GET /qa/tests and /qa/runs/{run_id}/tests. ``items`` and ``tests`` hold the same page.
+         */
+        QaTestPage: {
+            /** Blocked */
+            blocked: number;
+            evidence_freshness: components["schemas"]["QaEvidenceFreshness"];
+            /** Failed */
+            failed: number;
+            /** Failed Count */
+            failed_count: number;
+            /** Items */
+            items: components["schemas"]["QaTestSummary"][];
+            /** Limit */
+            limit: number;
+            /** Page */
+            page: number;
+            /** Passed */
+            passed: number;
+            /** Passed Count */
+            passed_count: number;
+            /** Run Id */
+            run_id: string;
+            /** Skipped */
+            skipped: number;
+            /** Tests */
+            tests: components["schemas"]["QaTestSummary"][];
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** QaTestScenario */
+        QaTestScenario: {
+            /** Objective */
+            objective: string;
+            /** Required Layers */
+            required_layers: string[];
+            /** Scenario Id */
+            scenario_id: string;
+            /** Type */
+            type: string;
+        };
+        /** QaTestSummary */
+        QaTestSummary: {
+            /**
+             * Capability Id
+             * @description The catalog record's id, else CAP-<DOMAIN>-<FEATURE>.
+             */
+            capability_id: string;
+            /** Domain */
+            domain: string | null;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Duration Sec */
+            duration_sec: number;
+            /** Evidence Available */
+            evidence_available: boolean;
+            /** Feature */
+            feature: string | null;
+            /** Layer */
+            layer: string | null;
+            /** Priority */
+            priority: string | null;
+            /** Run Id */
+            run_id: string;
+            /** Source Test */
+            source_test: string | null;
+            /** Status */
+            status: string;
+            /** Test Id */
+            test_id: string | null;
+            /** Test Name */
+            test_name: string | null;
+            /** Timestamp */
+            timestamp: string | null;
+        };
+        /** QaTraceabilityChain */
+        QaTraceabilityChain: {
+            /** Acceptance Criteria Count */
+            acceptance_criteria_count: number;
+            /** Implementation Sha */
+            implementation_sha: string | null;
+            /** Requirement Id */
+            requirement_id: string;
+            /** Test Scenario Count */
+            test_scenario_count: number;
+        };
         /** QualityGateOverrideResponse */
         QualityGateOverrideResponse: {
             /** Approved */
@@ -4052,7 +5331,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AiMetricResult"];
                 };
             };
             /** @description Validation Error */
@@ -4081,7 +5360,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AiProvidersResponse"];
                 };
             };
         };
@@ -4101,7 +5380,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AiKnowledgeStats"];
                 };
             };
         };
@@ -4125,7 +5404,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AiKnowledgeIngested"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -4158,7 +5446,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AiRagQueryResponse"];
+                };
+            };
+            /** @description Unknown domain. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -4168,6 +5465,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The AI provider could not answer this request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The AI provider is temporarily unavailable. Retry later. Sent with Retry-After. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -4191,7 +5506,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AiRcaResponse"];
                 };
             };
             /** @description Validation Error */
@@ -4224,7 +5539,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AiRemediationResponse"];
                 };
             };
             /** @description Validation Error */
@@ -4257,7 +5572,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AiSecurityAuditResponse"];
                 };
             };
             /** @description Validation Error */
@@ -4290,7 +5605,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AiSecurityScanReport"];
                 };
             };
             /** @description Validation Error */
@@ -5847,7 +7162,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaAiProvidersStatus"];
                 };
             };
         };
@@ -5874,7 +7189,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaCatalogPage"];
                 };
             };
             /** @description Validation Error */
@@ -5891,7 +7206,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
             };
         };
     };
@@ -5912,7 +7229,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaCapabilityDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -5948,7 +7274,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaCatalogPage"];
                 };
             };
             /** @description Validation Error */
@@ -5965,7 +7291,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
             };
         };
     };
@@ -5984,7 +7312,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaCatalogSummary"];
                 };
             };
             /** @description Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json is not part of this deployment. */
@@ -5992,7 +7320,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
             };
         };
     };
@@ -6011,7 +7341,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaDomainStatus"];
                 };
             };
         };
@@ -6031,7 +7361,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaDomainReset"];
                 };
             };
         };
@@ -6055,7 +7385,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaDomainSwitched"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -6089,7 +7428,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaLatestEvidence"];
                 };
             };
             /** @description Validation Error */
@@ -6120,7 +7459,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaLayersResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6173,7 +7512,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaOrchestratorRun"];
                 };
             };
             /** @description Validation Error */
@@ -6206,7 +7545,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaLoadTestResult"];
                 };
             };
             /** @description Validation Error */
@@ -6238,7 +7577,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaIncidentList"];
                 };
             };
             /** @description Validation Error */
@@ -6269,7 +7608,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaIncident"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -6304,7 +7652,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaIncidentResolution"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -6337,7 +7694,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaObservationRecorded"];
                 };
             };
             /** @description Validation Error */
@@ -6370,7 +7727,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaRegressionImpactResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6399,7 +7756,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaServingRevision"];
                 };
             };
         };
@@ -6423,7 +7780,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaReleaseReport"];
                 };
             };
             /** @description Validation Error */
@@ -6456,7 +7813,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaRequirementAnalysis"];
                 };
             };
             /** @description Validation Error */
@@ -6487,7 +7844,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaRequirementTrace"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -6522,7 +7888,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaEngineeringPlan"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -6553,7 +7937,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaRequirementTestPlan"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -6585,7 +7978,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaRunPage"];
                 };
             };
             /** @description Validation Error */
@@ -6616,7 +8009,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaRunSummary"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -6654,7 +8056,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaTestPage"];
                 };
             };
             /** @description Validation Error */
@@ -6683,7 +8085,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaRuntimeMetrics"];
                 };
             };
         };
@@ -6707,7 +8109,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaSelfHealResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6777,7 +8179,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaTestPage"];
                 };
             };
             /** @description Validation Error */
@@ -6810,7 +8212,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QaTestEvidence"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -6846,6 +8257,15 @@ export interface operations {
                     "application/json": components["schemas"]["QualityGateResponse"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -6860,7 +8280,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
             };
         };
     };
@@ -6954,7 +8376,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
             };
         };
     };
@@ -6978,6 +8402,15 @@ export interface operations {
                     "application/json": components["schemas"]["QualityGateResponse"];
                 };
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -6992,7 +8425,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
             };
         };
     };

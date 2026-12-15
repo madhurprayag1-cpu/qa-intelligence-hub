@@ -357,7 +357,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
                         </span>
                         <h3 style={{ margin: "4px 0", fontSize: "20px" }}>{runDetail.run_id}</h3>
                         <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
-                          Txn: <code>{runDetail.transaction_id}</code> | Exec: <code>{runDetail.execution_id}</code> | Commit: <code>{runDetail.commit_sha.substring(0, 7)}</code>
+                          Txn: <code>{runDetail.transaction_id}</code> | Exec: <code>{runDetail.execution_id}</code> | Commit: <code>{runDetail.commit_sha?.substring(0, 7)}</code>
                         </div>
                       </div>
                       <div style={{ textAlign: "right" }}>
@@ -552,7 +552,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
                                 <td style={{ fontSize: "13px", fontWeight: "600" }}>{t.test_name}</td>
                                 <td>
                                   <span className="badge badge-secondary" style={{ fontSize: "10px" }}>
-                                    {t.domain.toUpperCase()}
+                                    {t.domain?.toUpperCase()}
                                   </span>
                                 </td>
                                 <td>

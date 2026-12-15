@@ -221,13 +221,17 @@ def test_qa_pipeline_reads_bytes_unchanged(qa_staff, raw_bodies):
         _assert_bytes_unchanged(client.post("/qa/regression/impact", json=body), raw_bodies)
     _assert_bytes_unchanged(client.post("/qa/test-runner/execute", json={"layer": "contract"}), raw_bodies)
     _assert_bytes_unchanged(client.post("/qa/reporting/release-report", json={"total_tests": 10}), raw_bodies)
-    _assert_bytes_unchanged(
-        client.post(
-            "/qa/self-heal/selector",
-            json={"broken_selector": "#buy", "dom_snippet": '<button data-testid="buy-now">Buy</button>'},
-        ),
-        raw_bodies,
-    )
+    # VERIFIED, AMBIGUOUS_MATCH (healed_selector null) and HEALING_FAILED verdicts.
+    for snippet, verdict in (
+        ('<button data-testid="buy-now">Buy</button>', "VERIFIED"),
+        ('<button data-testid="buy-now">Buy</button><button data-testid="buy-now">Buy</button>', "AMBIGUOUS_MATCH"),
+        ("<div></div>", "HEALING_FAILED"),
+    ):
+        healed = _assert_bytes_unchanged(
+            client.post("/qa/self-heal/selector", json={"broken_selector": "#buy", "dom_snippet": snippet}),
+            raw_bodies,
+        )
+        assert healed["recommendation"]["status"] == verdict
     load = _assert_bytes_unchanged(
         client.post("/qa/performance/stress-test", json={"endpoint": "/health", "total_requests": 5, "concurrency": 1}),
         raw_bodies,
@@ -300,7 +304,10 @@ def test_qa_runtime_and_domain_bytes_unchanged(qa_staff, raw_bodies):
 
 
 def test_qa_catalog_bytes_and_key_order_unchanged(client, raw_bodies):
-    _assert_bytes_unchanged(client.get("/qa/catalog", params={"limit": 5}), raw_bodies)
+    # Every catalog record (typed QaCapabilityRecord) keeps its keys and order.
+    first = _assert_bytes_unchanged(client.get("/qa/catalog", params={"limit": 200}), raw_bodies)
+    for number in range(2, first["total_pages"] + 1):
+        _assert_bytes_unchanged(client.get("/qa/catalog", params={"limit": 200, "page": number}), raw_bodies)
     page = _assert_bytes_unchanged(client.get("/qa/capabilities", params={"limit": 3, "domain": "airline"}), raw_bodies)
     summary = _assert_bytes_unchanged(client.get("/qa/catalog/summary"), raw_bodies)
     # The catalog's own summary keys come first, in the file's order.
@@ -320,6 +327,13 @@ def test_qa_evidence_explorer_bytes_unchanged(client, raw_bodies):
     tests = _assert_bytes_unchanged(client.get("/qa/tests", params={"limit": 3}), raw_bodies)
     assert tests["items"], "no evidence records to compare"
     _assert_bytes_unchanged(client.get(f"/qa/tests/{tests['items'][0]['test_id']}"), raw_bodies)
+    # One test per layer: each layer gets its own typed assertion records.
+    by_layer = {}
+    for item in _assert_bytes_unchanged(client.get("/qa/tests", params={"limit": 200}), raw_bodies)["items"]:
+        by_layer.setdefault(item["layer"], item["test_id"])
+    for test_id in by_layer.values():
+        evidence = _assert_bytes_unchanged(client.get(f"/qa/tests/{test_id}"), raw_bodies)
+        assert evidence["assertions"]
 
     runs = _assert_bytes_unchanged(client.get("/qa/runs"), raw_bodies)
     assert runs["runs"], "no evidence runs to compare"

@@ -36,6 +36,17 @@ function signalText(value: unknown): string {
   return value == null ? "0" : JSON.stringify(value);
 }
 
+/**
+ * A RAG citation's source. It is the document's own `source` metadata (any JSON
+ * a client sent when indexing it), else its document_id: text and numbers show
+ * as-is, an empty value shows nothing and anything else as JSON.
+ */
+function citationSource(value: unknown): string | number | null {
+  if (typeof value === "string" || typeof value === "number") return value;
+  if (value == null || typeof value === "boolean") return null;
+  return JSON.stringify(value);
+}
+
 /** QA Architecture & Quality Gates: catalog, explorers, AI agents, quality gate, runner, self-healing. */
 export function QaPlatformView({ qa, aiProviderStatus, readOnlyDemo: readOnlyDemoProp }: QaPlatformViewProps) {
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
@@ -502,7 +513,7 @@ export function QaPlatformView({ qa, aiProviderStatus, readOnlyDemo: readOnlyDem
                       <div className="qpv-mt4">
                         {ragResult.citations.map((c, i) => (
                           <span key={i} className="citation-chip">
-                            📄 {c.source} ({c.chunk_id})
+                            📄 {citationSource(c.source)} ({c.chunk_id})
                           </span>
                         ))}
                       </div>

@@ -337,8 +337,10 @@ describe("contract helpers", () => {
     expectTypeOf<IsUntyped<unknown>>().toEqualTypeOf<true>();
     expectTypeOf<IsUntyped<{ [key: string]: unknown }[]>>().toEqualTypeOf<true>();
     expectTypeOf<IsUntyped<{ [key: string]: ApiSchema<"DataPlan"> }>>().toEqualTypeOf<false>();
-    // /qa/tests has no response_model today: the fallback is used.
-    expectTypeOf<ApiResponseOr<"/qa/tests", "get", Fallback>>().toEqualTypeOf<Fallback>();
+    // /bookings/{booking_id} has no response_model today: the fallback is used.
+    expectTypeOf<ApiResponseOr<"/bookings/{booking_id}", "get", Fallback>>().toEqualTypeOf<Fallback>();
+    // /qa/tests is typed now: the generated type wins over the fallback.
+    expectTypeOf<ApiResponseOr<"/qa/tests", "get", Fallback>>().toEqualTypeOf<ApiSchema<"QaTestPage">>();
     // /defects is typed: the generated type wins over the fallback.
     expectTypeOf<ApiResponseOr<"/defects", "get", Fallback>>().toEqualTypeOf<ApiSchema<"DefectSummary">[]>();
   });

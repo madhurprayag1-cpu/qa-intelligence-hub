@@ -16,8 +16,10 @@ Rules that keep the bytes unchanged:
   (``GET /qa/catalog/summary`` and ``GET /qa/capabilities/{capability_id}``).
   Their models keep extra keys and the order the route built
   (``InputOrderedModel``).
-* Records read from the prebuilt catalog, evidence files or JSON columns stay
-  ``Dict[str, Any]``: their keys are data, not API.
+* Records read from evidence files or JSON columns stay ``Dict[str, Any]``:
+  their keys are data, not API. Catalog records, test assertions and the
+  self-healing verdict are typed because code writes them with fixed keys
+  (qa-engine/catalog_manager.py, core/evidence_explorer.py, ai-engine/agents.py).
 
 ``Page[T]`` (schemas/common.py) is not used: the paginated QA lists answer
 ``{total, page, limit, total_pages, <items key>}`` today and wrapping them
@@ -227,12 +229,31 @@ class QaReleaseReport(BaseModel):
     events: List[QaAgentEvent]
 
 
+class QaSelfHealRecommendation(BaseModel):
+    """The UIHealingAgent's verdict (ai-engine/agents.py ``heal_selector``), keys in its order."""
+
+    status: str = Field(description="VERIFIED, AMBIGUOUS_MATCH or HEALING_FAILED.")
+    verified: bool
+    match_count: int
+    original_selector: str
+    failure_message: str
+    healed_selector: Optional[str] = Field(description="None unless exactly one element matched.")
+    selector_type: str
+    confidence_score: Number
+    resilience_rating: str
+    diagnosis: str
+    justification: str
+    code_replacement: str
+    alternatives: List[str]
+    candidates: List[str]
+
+
 class QaSelfHealResponse(BaseModel):
     """POST /qa/self-heal/selector."""
 
     run_id: str
     status: str
-    recommendation: AnyRecord = Field(description="The UIHealingAgent's verdict and candidate locators.")
+    recommendation: QaSelfHealRecommendation = Field(description="The UIHealingAgent's verdict and candidate locators.")
 
 
 # ---------------------------------------------------------------------------
@@ -429,6 +450,33 @@ class QaOrchestratorRun(BaseModel):
 # Capability catalog
 # ---------------------------------------------------------------------------
 
+class QaCapabilityRecord(BaseModel):
+    """One record of tests/catalog/master_catalog.json, as stored.
+
+    The keys, in this order, are those of ``CapabilityItem`` in
+    qa-engine/catalog_manager.py, which writes the file. A key a newer catalog
+    adds is kept (after these). Not an InputOrderedModel: its custom
+    serializer would hide the fields from the OpenAPI contract.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str
+    domain: str
+    feature: str
+    layer: str
+    priority: str
+    test_type: str
+    description: str
+    preconditions: str
+    expected_result: str
+    automation_status: str
+    production_safe: bool
+    evidence_requirement: str
+    source_test: str
+    current_status: str
+
+
 class QaCatalogPage(BaseModel):
     """GET /qa/catalog and /qa/capabilities: one page of catalog records."""
 
@@ -436,7 +484,7 @@ class QaCatalogPage(BaseModel):
     page: int
     limit: int
     total_pages: int
-    capabilities: List[AnyRecord] = Field(description="Records of tests/catalog/master_catalog.json, as stored.")
+    capabilities: List[QaCapabilityRecord] = Field(description="Records of tests/catalog/master_catalog.json, as stored.")
 
 
 class QaCatalogSummary(InputOrderedModel):
@@ -485,7 +533,7 @@ class QaEvidenceFreshness(BaseModel):
 
 class QaTestSummary(BaseModel):
     test_id: Optional[str]
-    capability_id: Optional[str]
+    capability_id: str = Field(description="The catalog record's id, else CAP-<DOMAIN>-<FEATURE>.")
     test_name: Optional[str]
     domain: Optional[str]
     layer: Optional[str]
@@ -519,6 +567,16 @@ class QaTestPage(BaseModel):
     tests: List[QaTestSummary]
 
 
+class QaAssertion(BaseModel):
+    """One expected-vs-actual check (core/evidence_explorer.py ``_generate_structured_assertions``)."""
+
+    assertion_index: int
+    name: str
+    expected: str
+    actual: str
+    status: str = Field(description="PASS or FAIL.")
+
+
 class QaTestEvidence(BaseModel):
     """GET /qa/tests/{test_id}: one test's evidence with expected vs actual assertions."""
 
@@ -543,7 +601,7 @@ class QaTestEvidence(BaseModel):
     endpoint: Optional[str]
     response_status: int
     response_validation: str
-    assertions: List[AnyRecord]
+    assertions: List[QaAssertion]
     preconditions: Optional[str]
     expected_result: Optional[str]
     actual_result: Optional[str]

@@ -4070,15 +4070,129 @@
         "title": "QaAiProvidersStatus",
         "type": "object"
       },
+      "QaAssertion": {
+        "description": "One expected-vs-actual check (core/evidence_explorer.py ``_generate_structured_assertions``).",
+        "properties": {
+          "actual": {
+            "title": "Actual",
+            "type": "string"
+          },
+          "assertion_index": {
+            "title": "Assertion Index",
+            "type": "integer"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "description": "PASS or FAIL.",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assertion_index",
+          "name",
+          "expected",
+          "actual",
+          "status"
+        ],
+        "title": "QaAssertion",
+        "type": "object"
+      },
       "QaCapabilityDetail": {},
+      "QaCapabilityRecord": {
+        "additionalProperties": true,
+        "description": "One record of tests/catalog/master_catalog.json, as stored.\n\nThe keys, in this order, are those of ``CapabilityItem`` in\nqa-engine/catalog_manager.py, which writes the file. A key a newer catalog\nadds is kept (after these). Not an InputOrderedModel: its custom\nserializer would hide the fields from the OpenAPI contract.",
+        "properties": {
+          "automation_status": {
+            "title": "Automation Status",
+            "type": "string"
+          },
+          "current_status": {
+            "title": "Current Status",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "evidence_requirement": {
+            "title": "Evidence Requirement",
+            "type": "string"
+          },
+          "expected_result": {
+            "title": "Expected Result",
+            "type": "string"
+          },
+          "feature": {
+            "title": "Feature",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "layer": {
+            "title": "Layer",
+            "type": "string"
+          },
+          "preconditions": {
+            "title": "Preconditions",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "production_safe": {
+            "title": "Production Safe",
+            "type": "boolean"
+          },
+          "source_test": {
+            "title": "Source Test",
+            "type": "string"
+          },
+          "test_type": {
+            "title": "Test Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "domain",
+          "feature",
+          "layer",
+          "priority",
+          "test_type",
+          "description",
+          "preconditions",
+          "expected_result",
+          "automation_status",
+          "production_safe",
+          "evidence_requirement",
+          "source_test",
+          "current_status"
+        ],
+        "title": "QaCapabilityRecord",
+        "type": "object"
+      },
       "QaCatalogPage": {
         "description": "GET /qa/catalog and /qa/capabilities: one page of catalog records.",
         "properties": {
           "capabilities": {
             "description": "Records of tests/catalog/master_catalog.json, as stored.",
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/QaCapabilityRecord"
             },
             "title": "Capabilities",
             "type": "array"
@@ -5846,14 +5960,113 @@
         "title": "QaRuntimeMetrics",
         "type": "object"
       },
+      "QaSelfHealRecommendation": {
+        "description": "The UIHealingAgent's verdict (ai-engine/agents.py ``heal_selector``), keys in its order.",
+        "properties": {
+          "alternatives": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "candidates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "code_replacement": {
+            "title": "Code Replacement",
+            "type": "string"
+          },
+          "confidence_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Confidence Score"
+          },
+          "diagnosis": {
+            "title": "Diagnosis",
+            "type": "string"
+          },
+          "failure_message": {
+            "title": "Failure Message",
+            "type": "string"
+          },
+          "healed_selector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None unless exactly one element matched.",
+            "title": "Healed Selector"
+          },
+          "justification": {
+            "title": "Justification",
+            "type": "string"
+          },
+          "match_count": {
+            "title": "Match Count",
+            "type": "integer"
+          },
+          "original_selector": {
+            "title": "Original Selector",
+            "type": "string"
+          },
+          "resilience_rating": {
+            "title": "Resilience Rating",
+            "type": "string"
+          },
+          "selector_type": {
+            "title": "Selector Type",
+            "type": "string"
+          },
+          "status": {
+            "description": "VERIFIED, AMBIGUOUS_MATCH or HEALING_FAILED.",
+            "title": "Status",
+            "type": "string"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "verified",
+          "match_count",
+          "original_selector",
+          "failure_message",
+          "healed_selector",
+          "selector_type",
+          "confidence_score",
+          "resilience_rating",
+          "diagnosis",
+          "justification",
+          "code_replacement",
+          "alternatives",
+          "candidates"
+        ],
+        "title": "QaSelfHealRecommendation",
+        "type": "object"
+      },
       "QaSelfHealResponse": {
         "description": "POST /qa/self-heal/selector.",
         "properties": {
           "recommendation": {
-            "additionalProperties": true,
-            "description": "The UIHealingAgent's verdict and candidate locators.",
-            "title": "Recommendation",
-            "type": "object"
+            "$ref": "#/components/schemas/QaSelfHealRecommendation",
+            "description": "The UIHealingAgent's verdict and candidate locators."
           },
           "run_id": {
             "title": "Run Id",
@@ -5960,8 +6173,7 @@
           },
           "assertions": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/QaAssertion"
             },
             "title": "Assertions",
             "type": "array"
@@ -6363,15 +6575,9 @@
       "QaTestSummary": {
         "properties": {
           "capability_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Capability Id"
+            "description": "The catalog record's id, else CAP-<DOMAIN>-<FEATURE>.",
+            "title": "Capability Id",
+            "type": "string"
           },
           "domain": {
             "anyOf": [
