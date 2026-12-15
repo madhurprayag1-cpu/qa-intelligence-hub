@@ -156,3 +156,16 @@ def test_vercel_function_bundles_qa_data_and_catalog():
     include = VERCEL["functions"]["api/index.py"]["includeFiles"]
     for folder in (".qa", "tests/catalog"):
         assert folder in include
+
+
+def test_evidence_publish_pr_regenerates_the_catalog():
+    """P2-2: catalog statuses are computed from .qa/evidence and a new snapshot
+    adds parametrized cases, so an evidence-only PR would fail evidence-check.yml.
+    The publish workflow must regenerate tests/catalog and commit it with the
+    evidence, and its evidence-only skip must treat the catalog the same way."""
+    publish = (WORKFLOWS / "publish-test-evidence.yml").read_text(encoding="utf-8")
+    regen = publish.index("python qa-engine/catalog_manager.py\n")
+    assert regen < publish.index("python qa-engine/catalog_manager.py --check")
+    assert regen < publish.index('git add "$EVIDENCE_DIR" "$CATALOG_DIR"')
+    assert "CATALOG_DIR: tests/catalog" in publish
+    assert '-e "^$EVIDENCE_DIR/" -e "^$CATALOG_DIR/"' in publish
