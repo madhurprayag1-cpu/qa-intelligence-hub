@@ -146,12 +146,11 @@ export type AIProviderInfo = {
   mock_active: boolean;
 };
 
-export type RAGQueryResponse = {
-  answer: string;
-  citations: Array<{ chunk_id: string; source: string; score: number }>;
-  groundedness_score: number;
-  provider: string;
-};
+/**
+ * POST /ai/rag/query. A citation's `source` is the document's own `source`
+ * metadata (any JSON a client sent when indexing it), else its document_id.
+ */
+export type RAGQueryResponse = ApiSchema<"AiRagQueryResponse">;
 
 export type RCAResponse = {
   summary: string;
@@ -249,35 +248,13 @@ export type TestRunnerResult = {
   };
 };
 
-export type ReleaseReportResult = {
-  run_id: string;
-  status: string;
-  report_markdown: string;
-  events: Array<{
-    timestamp: string;
-    event_type: string;
-    description: string;
-  }>;
-};
+/** POST /qa/reporting/release-report: an advisory summary, never a release approval. */
+export type ReleaseReportResult = ApiSchema<"QaReleaseReport">;
 
-export type SelfHealRecommendation = {
-  original_selector: string;
-  failure_message: string;
-  healed_selector: string;
-  selector_type: string;
-  confidence_score: number;
-  resilience_rating: string;
-  diagnosis: string;
-  justification: string;
-  code_replacement: string;
-  alternatives: string[];
-};
+/** The UIHealingAgent's verdict in POST /qa/self-heal/selector. */
+export type SelfHealRecommendation = ApiSchema<"QaSelfHealRecommendation">;
 
-export type SelfHealResponse = {
-  run_id: string;
-  status: string;
-  recommendation: SelfHealRecommendation;
-};
+export type SelfHealResponse = ApiSchema<"QaSelfHealResponse">;
 
 export type LoadBenchmarkData = {
   total_requests: number;

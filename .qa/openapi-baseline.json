@@ -11,6 +11,872 @@
         "title": "AccountType",
         "type": "string"
       },
+      "AiAgentEvent": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "time": {
+            "title": "Time",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "description",
+          "time"
+        ],
+        "title": "AiAgentEvent",
+        "type": "object"
+      },
+      "AiCitation": {
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Score"
+          },
+          "source": {
+            "description": "The chunk's source metadata (a client-supplied value), else its document_id.",
+            "title": "Source"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "source",
+          "score",
+          "document_id"
+        ],
+        "title": "AiCitation",
+        "type": "object"
+      },
+      "AiKnowledgeIngested": {
+        "description": "POST /ai/rag/knowledge.",
+        "properties": {
+          "chunks_count": {
+            "title": "Chunks Count",
+            "type": "integer"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total_indexed_chunks": {
+            "title": "Total Indexed Chunks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "document_id",
+          "domain",
+          "chunks_count",
+          "total_indexed_chunks"
+        ],
+        "title": "AiKnowledgeIngested",
+        "type": "object"
+      },
+      "AiKnowledgeStats": {
+        "description": "GET /ai/rag/knowledge.",
+        "properties": {
+          "active_domain": {
+            "title": "Active Domain",
+            "type": "string"
+          },
+          "registered_domains": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Registered Domains",
+            "type": "array"
+          },
+          "total_chunks": {
+            "title": "Total Chunks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_chunks",
+          "active_domain",
+          "registered_domains"
+        ],
+        "title": "AiKnowledgeStats",
+        "type": "object"
+      },
+      "AiMetricResult": {
+        "description": "POST /ai/evaluate/groundedness.",
+        "properties": {
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Score"
+          }
+        },
+        "required": [
+          "metric",
+          "score",
+          "passed",
+          "reason"
+        ],
+        "title": "AiMetricResult",
+        "type": "object"
+      },
+      "AiProvidersResponse": {
+        "description": "GET /ai/providers.",
+        "properties": {
+          "active_provider": {
+            "title": "Active Provider",
+            "type": "string"
+          },
+          "default_model": {
+            "title": "Default Model",
+            "type": "string"
+          },
+          "mock_active": {
+            "title": "Mock Active",
+            "type": "boolean"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "supported_providers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Supported Providers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "provider",
+          "default_model",
+          "mock_active",
+          "active_provider",
+          "supported_providers"
+        ],
+        "title": "AiProvidersResponse",
+        "type": "object"
+      },
+      "AiRagEvaluation": {
+        "properties": {
+          "answer_relevance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Answer Relevance"
+          },
+          "citation_accuracy": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Citation Accuracy"
+          },
+          "context_relevance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Context Relevance"
+          },
+          "grounded": {
+            "title": "Grounded",
+            "type": "boolean"
+          },
+          "groundedness": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Groundedness"
+          },
+          "truthful_refusal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Truthful Refusal"
+          }
+        },
+        "required": [
+          "answer_relevance",
+          "groundedness",
+          "grounded",
+          "context_relevance",
+          "citation_accuracy",
+          "truthful_refusal"
+        ],
+        "title": "AiRagEvaluation",
+        "type": "object"
+      },
+      "AiRagGuardrails": {
+        "properties": {
+          "blocked_chunk_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blocked Chunk Ids",
+            "type": "array"
+          },
+          "question_flags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Question Flags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "question_flags",
+          "blocked_chunk_ids"
+        ],
+        "title": "AiRagGuardrails",
+        "type": "object"
+      },
+      "AiRagQueryResponse": {
+        "description": "POST /ai/rag/query: the grounded answer, its citations and evaluation scores.",
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "citation_accuracy_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Citation Accuracy Score"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/AiCitation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "string"
+          },
+          "context_relevance_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Context Relevance Score"
+          },
+          "context_text": {
+            "title": "Context Text",
+            "type": "string"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
+          "evaluation": {
+            "$ref": "#/components/schemas/AiRagEvaluation"
+          },
+          "evidence": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "groundedness_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Groundedness Score"
+          },
+          "guardrails": {
+            "$ref": "#/components/schemas/AiRagGuardrails"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "refusal": {
+            "title": "Refusal",
+            "type": "boolean"
+          },
+          "similarity_scores": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Similarity Scores",
+            "type": "array"
+          },
+          "truthful_refusal_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Truthful Refusal Score"
+          }
+        },
+        "required": [
+          "question",
+          "answer",
+          "domain",
+          "citations",
+          "evidence",
+          "context_text",
+          "similarity_scores",
+          "groundedness_score",
+          "context_relevance_score",
+          "citation_accuracy_score",
+          "truthful_refusal_score",
+          "confidence",
+          "model",
+          "provider",
+          "latency_ms",
+          "refusal",
+          "guardrails",
+          "evaluation"
+        ],
+        "title": "AiRagQueryResponse",
+        "type": "object"
+      },
+      "AiRcaResponse": {
+        "description": "POST /ai/rca.",
+        "properties": {
+          "affected_component": {
+            "title": "Affected Component",
+            "type": "string"
+          },
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AiAgentEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "recommended_fix": {
+            "title": "Recommended Fix",
+            "type": "string"
+          },
+          "root_cause": {
+            "title": "Root Cause",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "agent_id",
+          "status",
+          "summary",
+          "root_cause",
+          "severity",
+          "affected_component",
+          "recommended_fix",
+          "output",
+          "provider",
+          "events"
+        ],
+        "title": "AiRcaResponse",
+        "type": "object"
+      },
+      "AiRegressionPlanSummary": {
+        "properties": {
+          "changed_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Files",
+            "type": "array"
+          },
+          "pytest_command": {
+            "title": "Pytest Command",
+            "type": "string"
+          },
+          "selected_tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Tags",
+            "type": "array"
+          },
+          "selected_test_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Test Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "changed_files",
+          "selected_test_files",
+          "selected_tags",
+          "pytest_command"
+        ],
+        "title": "AiRegressionPlanSummary",
+        "type": "object"
+      },
+      "AiRemediationPatch": {
+        "properties": {
+          "affected_endpoints": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Endpoints",
+            "type": "array"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "diff": {
+            "title": "Diff",
+            "type": "string"
+          },
+          "explanation": {
+            "title": "Explanation",
+            "type": "string"
+          },
+          "original_snippet": {
+            "title": "Original Snippet",
+            "type": "string"
+          },
+          "patched_snippet": {
+            "title": "Patched Snippet",
+            "type": "string"
+          },
+          "target_file": {
+            "title": "Target File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_file",
+          "description",
+          "original_snippet",
+          "patched_snippet",
+          "explanation",
+          "diff",
+          "affected_endpoints"
+        ],
+        "title": "AiRemediationPatch",
+        "type": "object"
+      },
+      "AiRemediationResponse": {
+        "description": "POST /ai/rca/remediate.",
+        "properties": {
+          "defect_id": {
+            "title": "Defect Id",
+            "type": "string"
+          },
+          "defect_name": {
+            "title": "Defect Name",
+            "type": "string"
+          },
+          "defect_resolved": {
+            "title": "Defect Resolved",
+            "type": "boolean"
+          },
+          "diagnosis": {
+            "title": "Diagnosis",
+            "type": "string"
+          },
+          "execution_time_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Execution Time Ms"
+          },
+          "patch": {
+            "$ref": "#/components/schemas/AiRemediationPatch"
+          },
+          "quality_gate_passed": {
+            "title": "Quality Gate Passed",
+            "type": "boolean"
+          },
+          "regression_passed": {
+            "title": "Regression Passed",
+            "type": "boolean"
+          },
+          "regression_plan": {
+            "$ref": "#/components/schemas/AiRegressionPlanSummary"
+          },
+          "resolution_details": {
+            "title": "Resolution Details",
+            "type": "string"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tests_executed": {
+            "title": "Tests Executed",
+            "type": "integer"
+          },
+          "tests_failed": {
+            "title": "Tests Failed",
+            "type": "integer"
+          },
+          "tests_passed": {
+            "title": "Tests Passed",
+            "type": "integer"
+          },
+          "violations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Violations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "defect_id",
+          "defect_name",
+          "status",
+          "diagnosis",
+          "severity",
+          "defect_resolved",
+          "regression_passed",
+          "quality_gate_passed",
+          "patch",
+          "regression_plan",
+          "tests_executed",
+          "tests_passed",
+          "tests_failed",
+          "resolution_details",
+          "execution_time_ms",
+          "violations"
+        ],
+        "title": "AiRemediationResponse",
+        "type": "object"
+      },
+      "AiSecurityAuditResponse": {
+        "description": "POST /ai/security/audit.",
+        "properties": {
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AiAgentEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "report": {
+            "additionalProperties": true,
+            "description": "The SecurityTestingAgent's audit report.",
+            "title": "Report",
+            "type": "object"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "agent_id",
+          "status",
+          "report",
+          "events"
+        ],
+        "title": "AiSecurityAuditResponse",
+        "type": "object"
+      },
+      "AiSecurityProbeResult": {
+        "properties": {
+          "endpoint": {
+            "description": "The probe's endpoint as sent, else '/api'.",
+            "title": "Endpoint"
+          },
+          "findings": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "findings_count": {
+            "title": "Findings Count",
+            "type": "integer"
+          },
+          "pci_dss_compliant": {
+            "title": "Pci Dss Compliant"
+          },
+          "probe_name": {
+            "description": "The probe's name as sent, else 'Scan <endpoint>'.",
+            "title": "Probe Name"
+          },
+          "status": {
+            "title": "Status"
+          }
+        },
+        "required": [
+          "probe_name",
+          "endpoint",
+          "status",
+          "findings_count",
+          "pci_dss_compliant",
+          "findings"
+        ],
+        "title": "AiSecurityProbeResult",
+        "type": "object"
+      },
+      "AiSecurityScanReport": {
+        "description": "POST /ai/security/scan-suite: DAST batch scan metrics and findings.",
+        "properties": {
+          "compliance_rate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Compliance Rate"
+          },
+          "critical_vulnerabilities": {
+            "title": "Critical Vulnerabilities",
+            "type": "integer"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/AiSecurityProbeResult"
+            },
+            "title": "Details",
+            "type": "array"
+          },
+          "failed_scans": {
+            "title": "Failed Scans",
+            "type": "integer"
+          },
+          "findings": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "owasp_violations": {
+            "title": "Owasp Violations",
+            "type": "integer"
+          },
+          "passed_scans": {
+            "title": "Passed Scans",
+            "type": "integer"
+          },
+          "pci_dss_violations": {
+            "title": "Pci Dss Violations",
+            "type": "integer"
+          },
+          "scan_mode": {
+            "title": "Scan Mode",
+            "type": "string"
+          },
+          "scanned_at": {
+            "title": "Scanned At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total_scans": {
+            "title": "Total Scans",
+            "type": "integer"
+          },
+          "vulnerabilities_count": {
+            "title": "Vulnerabilities Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "total_scans",
+          "passed_scans",
+          "failed_scans",
+          "vulnerabilities_count",
+          "critical_vulnerabilities",
+          "pci_dss_violations",
+          "owasp_violations",
+          "compliance_rate",
+          "findings",
+          "details",
+          "scanned_at",
+          "scan_mode"
+        ],
+        "title": "AiSecurityScanReport",
+        "type": "object"
+      },
       "AirlineSummary": {
         "description": "One airline in GET /airlines.",
         "properties": {
@@ -3619,6 +4485,2754 @@
         "title": "ProductionObservationRequest",
         "type": "object"
       },
+      "QaAcceptanceCriterion": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "description"
+        ],
+        "title": "QaAcceptanceCriterion",
+        "type": "object"
+      },
+      "QaAgentEvent": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "event_type": {
+            "title": "Event Type",
+            "type": "string"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timestamp",
+          "event_type",
+          "description"
+        ],
+        "title": "QaAgentEvent",
+        "type": "object"
+      },
+      "QaAiProvidersStatus": {
+        "description": "GET /qa/ai/providers/status.",
+        "properties": {
+          "active_provider": {
+            "title": "Active Provider",
+            "type": "string"
+          },
+          "current_mode": {
+            "title": "Current Mode",
+            "type": "string"
+          },
+          "provider_abstraction_compliant": {
+            "title": "Provider Abstraction Compliant",
+            "type": "boolean"
+          },
+          "providers": {
+            "$ref": "#/components/schemas/QaProviderConfigs"
+          }
+        },
+        "required": [
+          "active_provider",
+          "provider_abstraction_compliant",
+          "current_mode",
+          "providers"
+        ],
+        "title": "QaAiProvidersStatus",
+        "type": "object"
+      },
+      "QaAssertion": {
+        "description": "One expected-vs-actual check (core/evidence_explorer.py ``_generate_structured_assertions``).",
+        "properties": {
+          "actual": {
+            "title": "Actual",
+            "type": "string"
+          },
+          "assertion_index": {
+            "title": "Assertion Index",
+            "type": "integer"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "description": "PASS or FAIL.",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assertion_index",
+          "name",
+          "expected",
+          "actual",
+          "status"
+        ],
+        "title": "QaAssertion",
+        "type": "object"
+      },
+      "QaCapabilityDetail": {},
+      "QaCapabilityRecord": {
+        "additionalProperties": true,
+        "description": "One record of tests/catalog/master_catalog.json, as stored.\n\nThe keys, in this order, are those of ``CapabilityItem`` in\nqa-engine/catalog_manager.py, which writes the file. A key a newer catalog\nadds is kept (after these). Not an InputOrderedModel: its custom\nserializer would hide the fields from the OpenAPI contract.",
+        "properties": {
+          "automation_status": {
+            "title": "Automation Status",
+            "type": "string"
+          },
+          "current_status": {
+            "title": "Current Status",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "evidence_requirement": {
+            "title": "Evidence Requirement",
+            "type": "string"
+          },
+          "expected_result": {
+            "title": "Expected Result",
+            "type": "string"
+          },
+          "feature": {
+            "title": "Feature",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "layer": {
+            "title": "Layer",
+            "type": "string"
+          },
+          "preconditions": {
+            "title": "Preconditions",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "production_safe": {
+            "title": "Production Safe",
+            "type": "boolean"
+          },
+          "source_test": {
+            "title": "Source Test",
+            "type": "string"
+          },
+          "test_type": {
+            "title": "Test Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "domain",
+          "feature",
+          "layer",
+          "priority",
+          "test_type",
+          "description",
+          "preconditions",
+          "expected_result",
+          "automation_status",
+          "production_safe",
+          "evidence_requirement",
+          "source_test",
+          "current_status"
+        ],
+        "title": "QaCapabilityRecord",
+        "type": "object"
+      },
+      "QaCatalogPage": {
+        "description": "GET /qa/catalog and /qa/capabilities: one page of catalog records.",
+        "properties": {
+          "capabilities": {
+            "description": "Records of tests/catalog/master_catalog.json, as stored.",
+            "items": {
+              "$ref": "#/components/schemas/QaCapabilityRecord"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "limit",
+          "total_pages",
+          "capabilities"
+        ],
+        "title": "QaCatalogPage",
+        "type": "object"
+      },
+      "QaCatalogSummary": {},
+      "QaDomainPack": {
+        "properties": {
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "defect_count": {
+            "title": "Defect Count",
+            "type": "integer"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "domain_id": {
+            "title": "Domain Id",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rag_sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rag Sources",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain_id",
+          "name",
+          "version",
+          "description",
+          "capabilities",
+          "rag_sources",
+          "defect_count",
+          "metadata"
+        ],
+        "title": "QaDomainPack",
+        "type": "object"
+      },
+      "QaDomainReset": {
+        "description": "POST /qa/domain/reset.",
+        "properties": {
+          "active_domain": {
+            "title": "Active Domain",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "active_domain",
+          "name",
+          "message"
+        ],
+        "title": "QaDomainReset",
+        "type": "object"
+      },
+      "QaDomainStatus": {
+        "description": "GET /qa/domain.",
+        "properties": {
+          "active_domain": {
+            "title": "Active Domain",
+            "type": "string"
+          },
+          "active_domain_pack": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QaDomainPack"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default_domain": {
+            "title": "Default Domain",
+            "type": "string"
+          },
+          "domains": {
+            "items": {
+              "$ref": "#/components/schemas/QaDomainPack"
+            },
+            "title": "Domains",
+            "type": "array"
+          },
+          "registered_domains": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Registered Domains",
+            "type": "array"
+          },
+          "runtime_override_active": {
+            "title": "Runtime Override Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active_domain",
+          "default_domain",
+          "registered_domains",
+          "runtime_override_active",
+          "active_domain_pack",
+          "domains"
+        ],
+        "title": "QaDomainStatus",
+        "type": "object"
+      },
+      "QaDomainSwitched": {
+        "description": "POST /qa/domain/switch. The switch is process-wide (roadmap P3-7).",
+        "properties": {
+          "active_domain": {
+            "title": "Active Domain",
+            "type": "string"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "active_domain",
+          "name",
+          "capabilities",
+          "message"
+        ],
+        "title": "QaDomainSwitched",
+        "type": "object"
+      },
+      "QaEngineeringPlan": {
+        "description": "POST /qa/requirements/{requirement_id}/engineering-plan.",
+        "properties": {
+          "components": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Components",
+            "type": "array"
+          },
+          "human_approval_boundaries": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Human Approval Boundaries",
+            "type": "array"
+          },
+          "phases": {
+            "items": {
+              "$ref": "#/components/schemas/QaPlanPhase"
+            },
+            "title": "Phases",
+            "type": "array"
+          },
+          "requirement_id": {
+            "title": "Requirement Id",
+            "type": "string"
+          },
+          "risk_flags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Risk Flags",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "traceability_chain": {
+            "$ref": "#/components/schemas/QaTraceabilityChain"
+          }
+        },
+        "required": [
+          "requirement_id",
+          "components",
+          "phases",
+          "risk_flags",
+          "human_approval_boundaries",
+          "traceability_chain",
+          "status"
+        ],
+        "title": "QaEngineeringPlan",
+        "type": "object"
+      },
+      "QaEvidenceFreshness": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "serving_commit_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serving Commit Sha"
+          },
+          "snapshot_commit_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Commit Sha"
+          },
+          "snapshot_timestamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Timestamp"
+          },
+          "status": {
+            "description": "CURRENT_REVISION, HISTORICAL_REVISION or UNKNOWN.",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "snapshot_commit_sha",
+          "serving_commit_sha",
+          "snapshot_timestamp",
+          "message"
+        ],
+        "title": "QaEvidenceFreshness",
+        "type": "object"
+      },
+      "QaIncident": {
+        "description": "GET /qa/production/incidents/{incident_id}.",
+        "properties": {
+          "corrective_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrective Action"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "incident_id": {
+            "title": "Incident Id",
+            "type": "string"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "root_cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Cause"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "source_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Sha"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "incident_id",
+          "severity",
+          "status",
+          "summary",
+          "root_cause",
+          "corrective_action",
+          "evidence",
+          "source_sha",
+          "created_at",
+          "resolved_at"
+        ],
+        "title": "QaIncident",
+        "type": "object"
+      },
+      "QaIncidentList": {
+        "description": "GET /qa/production/incidents.",
+        "properties": {
+          "incidents": {
+            "items": {
+              "$ref": "#/components/schemas/QaIncidentSummary"
+            },
+            "title": "Incidents",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "incidents"
+        ],
+        "title": "QaIncidentList",
+        "type": "object"
+      },
+      "QaIncidentResolution": {
+        "description": "POST /qa/production/incidents/{incident_id}/resolve.",
+        "properties": {
+          "incident_id": {
+            "title": "Incident Id",
+            "type": "string"
+          },
+          "resolved_at": {
+            "title": "Resolved At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "incident_id",
+          "status",
+          "resolved_at"
+        ],
+        "title": "QaIncidentResolution",
+        "type": "object"
+      },
+      "QaIncidentSummary": {
+        "properties": {
+          "corrective_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrective Action"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "incident_id": {
+            "title": "Incident Id",
+            "type": "string"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "root_cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Cause"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "source_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Sha"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "incident_id",
+          "severity",
+          "status",
+          "summary",
+          "root_cause",
+          "corrective_action",
+          "source_sha",
+          "created_at",
+          "resolved_at"
+        ],
+        "title": "QaIncidentSummary",
+        "type": "object"
+      },
+      "QaLatestEvidence": {
+        "description": "GET /qa/evidence/latest.\n\nWithout an evidence file the answer is a placeholder with only run_id,\nthe three counts, pass_rate, records and message; otherwise message is absent.",
+        "properties": {
+          "commit_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit Sha"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment"
+          },
+          "failed_tests": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Tests"
+          },
+          "filtered_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filtered Count"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "pass_rate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pass Rate"
+          },
+          "passed_tests": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed Tests"
+          },
+          "records": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Records",
+            "type": "array"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "skipped_tests": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped Tests"
+          },
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestamp"
+          },
+          "total_duration_sec": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Duration Sec"
+          },
+          "total_tests": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Tests"
+          }
+        },
+        "required": [
+          "run_id",
+          "total_tests",
+          "passed_tests",
+          "failed_tests",
+          "pass_rate",
+          "records"
+        ],
+        "title": "QaLatestEvidence",
+        "type": "object"
+      },
+      "QaLayersResponse": {
+        "description": "GET /qa/layers. ``total_capabilities`` is present only with ``include_all=true`` and a deployed catalog.",
+        "properties": {
+          "layers": {
+            "items": {
+              "$ref": "#/components/schemas/QaTestLayer"
+            },
+            "title": "Layers",
+            "type": "array"
+          },
+          "total_capabilities": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only in the catalog view (include_all=true).",
+            "title": "Total Capabilities"
+          },
+          "total_layers": {
+            "title": "Total Layers",
+            "type": "integer"
+          },
+          "total_tests": {
+            "description": "Sum of test_count; with include_all it counts cataloged capabilities.",
+            "title": "Total Tests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_layers",
+          "total_tests",
+          "layers"
+        ],
+        "title": "QaLayersResponse",
+        "type": "object"
+      },
+      "QaLoadTestResult": {
+        "description": "POST /qa/performance/stress-test. ``status_codes`` maps an HTTP status to its count.",
+        "properties": {
+          "avg_latency_ms": {
+            "title": "Avg Latency Ms",
+            "type": "number"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "number"
+          },
+          "error_summary": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Error Summary",
+            "type": "object"
+          },
+          "failed_requests": {
+            "title": "Failed Requests",
+            "type": "integer"
+          },
+          "max_latency_ms": {
+            "title": "Max Latency Ms",
+            "type": "number"
+          },
+          "min_latency_ms": {
+            "title": "Min Latency Ms",
+            "type": "number"
+          },
+          "p50_latency_ms": {
+            "title": "P50 Latency Ms",
+            "type": "number"
+          },
+          "p90_latency_ms": {
+            "title": "P90 Latency Ms",
+            "type": "number"
+          },
+          "p95_latency_ms": {
+            "title": "P95 Latency Ms",
+            "type": "number"
+          },
+          "p99_latency_ms": {
+            "title": "P99 Latency Ms",
+            "type": "number"
+          },
+          "requests_per_second": {
+            "title": "Requests Per Second",
+            "type": "number"
+          },
+          "status_codes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Status Codes",
+            "type": "object"
+          },
+          "successful_requests": {
+            "title": "Successful Requests",
+            "type": "integer"
+          },
+          "total_requests": {
+            "title": "Total Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_requests",
+          "successful_requests",
+          "failed_requests",
+          "duration_seconds",
+          "requests_per_second",
+          "p50_latency_ms",
+          "p90_latency_ms",
+          "p95_latency_ms",
+          "p99_latency_ms",
+          "min_latency_ms",
+          "max_latency_ms",
+          "avg_latency_ms",
+          "status_codes",
+          "error_summary"
+        ],
+        "title": "QaLoadTestResult",
+        "type": "object"
+      },
+      "QaLoopPhase": {
+        "properties": {
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "phase_name": {
+            "title": "Phase Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase_name",
+          "status",
+          "duration_ms",
+          "details"
+        ],
+        "title": "QaLoopPhase",
+        "type": "object"
+      },
+      "QaObservationRecorded": {
+        "description": "POST /qa/production/observations.",
+        "properties": {
+          "incident_created": {
+            "title": "Incident Created",
+            "type": "boolean"
+          },
+          "incident_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident Id"
+          },
+          "observation_id": {
+            "title": "Observation Id",
+            "type": "string"
+          },
+          "serving_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serving Sha"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "observation_id",
+          "incident_id",
+          "incident_created",
+          "serving_sha",
+          "status"
+        ],
+        "title": "QaObservationRecorded",
+        "type": "object"
+      },
+      "QaOrchestratorRun": {
+        "description": "POST /qa/orchestrator/run.",
+        "properties": {
+          "defects_fixed": {
+            "title": "Defects Fixed",
+            "type": "integer"
+          },
+          "defects_found": {
+            "title": "Defects Found",
+            "type": "integer"
+          },
+          "executed_tests": {
+            "title": "Executed Tests",
+            "type": "integer"
+          },
+          "failed_tests": {
+            "title": "Failed Tests",
+            "type": "integer"
+          },
+          "overall_status": {
+            "title": "Overall Status",
+            "type": "string"
+          },
+          "passed_tests": {
+            "title": "Passed Tests",
+            "type": "integer"
+          },
+          "phases": {
+            "items": {
+              "$ref": "#/components/schemas/QaLoopPhase"
+            },
+            "title": "Phases",
+            "type": "array"
+          },
+          "quality_gate_status": {
+            "title": "Quality Gate Status",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "security_status": {
+            "title": "Security Status",
+            "type": "string"
+          },
+          "total_capabilities": {
+            "title": "Total Capabilities",
+            "type": "integer"
+          },
+          "total_duration_sec": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Total Duration Sec"
+          }
+        },
+        "required": [
+          "run_id",
+          "overall_status",
+          "total_duration_sec",
+          "total_capabilities",
+          "executed_tests",
+          "passed_tests",
+          "failed_tests",
+          "security_status",
+          "quality_gate_status",
+          "defects_found",
+          "defects_fixed",
+          "phases"
+        ],
+        "title": "QaOrchestratorRun",
+        "type": "object"
+      },
+      "QaPassFailCount": {
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "passed",
+          "failed"
+        ],
+        "title": "QaPassFailCount",
+        "type": "object"
+      },
+      "QaPlanPhase": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "step": {
+            "title": "Step",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step",
+          "name",
+          "status"
+        ],
+        "title": "QaPlanPhase",
+        "type": "object"
+      },
+      "QaProviderConfig": {
+        "properties": {
+          "configured": {
+            "description": "Whether the key is set. No part of the key is ever returned.",
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "configured",
+          "role"
+        ],
+        "title": "QaProviderConfig",
+        "type": "object"
+      },
+      "QaProviderConfigs": {
+        "properties": {
+          "claude": {
+            "$ref": "#/components/schemas/QaProviderConfig"
+          },
+          "gemini": {
+            "$ref": "#/components/schemas/QaProviderConfig"
+          },
+          "mock": {
+            "$ref": "#/components/schemas/QaProviderConfig"
+          },
+          "openai": {
+            "$ref": "#/components/schemas/QaProviderConfig"
+          }
+        },
+        "required": [
+          "gemini",
+          "claude",
+          "openai",
+          "mock"
+        ],
+        "title": "QaProviderConfigs",
+        "type": "object"
+      },
+      "QaRegressionImpactResponse": {
+        "description": "POST /qa/regression/impact: the minimal test set for the changed files.",
+        "properties": {
+          "changed_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Files",
+            "type": "array"
+          },
+          "playwright_command": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playwright Command"
+          },
+          "pytest_command": {
+            "title": "Pytest Command",
+            "type": "string"
+          },
+          "reasoning": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasoning",
+            "type": "array"
+          },
+          "selected_tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Tags",
+            "type": "array"
+          },
+          "selected_test_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Test Files",
+            "type": "array"
+          },
+          "test_count": {
+            "title": "Test Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "changed_files",
+          "selected_test_files",
+          "selected_tags",
+          "pytest_command",
+          "playwright_command",
+          "reasoning",
+          "test_count"
+        ],
+        "title": "QaRegressionImpactResponse",
+        "type": "object"
+      },
+      "QaReleaseReport": {
+        "description": "POST /qa/reporting/release-report: an advisory summary, never a release approval.",
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/QaAgentEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "report_markdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Markdown"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "report_markdown",
+          "events"
+        ],
+        "title": "QaReleaseReport",
+        "type": "object"
+      },
+      "QaRequirementAnalysis": {
+        "description": "POST /qa/requirements/analyze: the saved traceability record plus the agent run.",
+        "properties": {
+          "acceptance_criteria": {
+            "items": {
+              "$ref": "#/components/schemas/QaAcceptanceCriterion"
+            },
+            "title": "Acceptance Criteria",
+            "type": "array"
+          },
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/QaAgentEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "impacted_components": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the request named none.",
+            "title": "Impacted Components"
+          },
+          "persisted": {
+            "title": "Persisted",
+            "type": "boolean"
+          },
+          "requirement": {
+            "title": "Requirement",
+            "type": "string"
+          },
+          "requirement_id": {
+            "title": "Requirement Id",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "source_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Sha"
+          },
+          "test_scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/QaTestScenario"
+            },
+            "title": "Test Scenarios",
+            "type": "array"
+          },
+          "traceability_status": {
+            "title": "Traceability Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requirement_id",
+          "requirement",
+          "domain",
+          "impacted_components",
+          "acceptance_criteria",
+          "test_scenarios",
+          "traceability_status",
+          "run_id",
+          "agent_id",
+          "source_sha",
+          "persisted",
+          "events"
+        ],
+        "title": "QaRequirementAnalysis",
+        "type": "object"
+      },
+      "QaRequirementTestPlan": {
+        "description": "GET /qa/requirements/{requirement_id}/test-plan.",
+        "properties": {
+          "mandatory_gate": {
+            "title": "Mandatory Gate",
+            "type": "string"
+          },
+          "pass_rule": {
+            "title": "Pass Rule",
+            "type": "string"
+          },
+          "required_layers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Layers",
+            "type": "array"
+          },
+          "requirement_id": {
+            "title": "Requirement Id",
+            "type": "string"
+          },
+          "scenarios": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          },
+          "total_scenarios": {
+            "title": "Total Scenarios",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requirement_id",
+          "total_scenarios",
+          "scenarios",
+          "required_layers",
+          "mandatory_gate",
+          "pass_rule"
+        ],
+        "title": "QaRequirementTestPlan",
+        "type": "object"
+      },
+      "QaRequirementTrace": {
+        "description": "GET /qa/requirements/{requirement_id}. List items are stored JSON, returned as saved.",
+        "properties": {
+          "acceptance_criteria": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Acceptance Criteria",
+            "type": "array"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "engineering_plan": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engineering Plan"
+          },
+          "impacted_components": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Impacted Components",
+            "type": "array"
+          },
+          "requirement": {
+            "title": "Requirement",
+            "type": "string"
+          },
+          "requirement_id": {
+            "title": "Requirement Id",
+            "type": "string"
+          },
+          "source_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Sha"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "test_scenarios": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Test Scenarios",
+            "type": "array"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "requirement_id",
+          "requirement",
+          "domain",
+          "impacted_components",
+          "acceptance_criteria",
+          "test_scenarios",
+          "engineering_plan",
+          "status",
+          "source_sha",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "QaRequirementTrace",
+        "type": "object"
+      },
+      "QaRunPage": {
+        "description": "GET /qa/runs.",
+        "properties": {
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/QaRunSummary"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "limit",
+          "total_pages",
+          "runs"
+        ],
+        "title": "QaRunPage",
+        "type": "object"
+      },
+      "QaRunQualityGate": {
+        "properties": {
+          "audit_mode": {
+            "title": "Audit Mode",
+            "type": "string"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "policy": {
+            "title": "Policy",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "policy",
+          "passed",
+          "status",
+          "audit_mode"
+        ],
+        "title": "QaRunQualityGate",
+        "type": "object"
+      },
+      "QaRunSummary": {
+        "description": "GET /qa/runs/{run_id} and each item of GET /qa/runs.",
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "integer"
+          },
+          "branch": {
+            "title": "Branch",
+            "type": "string"
+          },
+          "commit_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit Sha"
+          },
+          "domain_breakdown": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/QaPassFailCount"
+            },
+            "title": "Domain Breakdown",
+            "type": "object"
+          },
+          "domains": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/QaPassFailCount"
+            },
+            "title": "Domains",
+            "type": "object"
+          },
+          "domains_executed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Domains Executed",
+            "type": "array"
+          },
+          "duration_formatted": {
+            "title": "Duration Formatted",
+            "type": "string"
+          },
+          "duration_sec": {
+            "title": "Duration Sec",
+            "type": "number"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "number"
+          },
+          "end_time": {
+            "title": "End Time",
+            "type": "string"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment"
+          },
+          "evidence_available": {
+            "title": "Evidence Available",
+            "type": "boolean"
+          },
+          "evidence_status": {
+            "title": "Evidence Status",
+            "type": "string"
+          },
+          "execution_id": {
+            "title": "Execution Id",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "failed_tests": {
+            "title": "Failed Tests",
+            "type": "integer"
+          },
+          "layer_breakdown": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/QaPassFailCount"
+            },
+            "title": "Layer Breakdown",
+            "type": "object"
+          },
+          "layers": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/QaPassFailCount"
+            },
+            "title": "Layers",
+            "type": "object"
+          },
+          "layers_executed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Layers Executed",
+            "type": "array"
+          },
+          "overall_status": {
+            "title": "Overall Status",
+            "type": "string"
+          },
+          "pass_rate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Pass Rate"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "passed_tests": {
+            "title": "Passed Tests",
+            "type": "integer"
+          },
+          "quality_gate": {
+            "$ref": "#/components/schemas/QaRunQualityGate"
+          },
+          "quality_gate_result": {
+            "title": "Quality Gate Result",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "skipped_tests": {
+            "title": "Skipped Tests",
+            "type": "integer"
+          },
+          "start_time": {
+            "title": "Start Time",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "total_capabilities": {
+            "title": "Total Capabilities",
+            "type": "integer"
+          },
+          "total_tests": {
+            "title": "Total Tests",
+            "type": "integer"
+          },
+          "transaction_id": {
+            "title": "Transaction Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "transaction_id",
+          "execution_id",
+          "status",
+          "overall_status",
+          "environment",
+          "commit_sha",
+          "branch",
+          "timestamp",
+          "start_time",
+          "end_time",
+          "duration_sec",
+          "duration_seconds",
+          "duration_formatted",
+          "total_capabilities",
+          "total_tests",
+          "passed",
+          "failed",
+          "skipped",
+          "blocked",
+          "passed_tests",
+          "failed_tests",
+          "skipped_tests",
+          "pass_rate",
+          "domains",
+          "domain_breakdown",
+          "domains_executed",
+          "layers",
+          "layer_breakdown",
+          "layers_executed",
+          "quality_gate",
+          "quality_gate_result",
+          "evidence_status",
+          "evidence_available"
+        ],
+        "title": "QaRunSummary",
+        "type": "object"
+      },
+      "QaRuntimeMetrics": {
+        "description": "GET /qa/runtime/metrics: counters of this one process instance.",
+        "properties": {
+          "avg_latency_ms": {
+            "title": "Avg Latency Ms",
+            "type": "number"
+          },
+          "error_rate": {
+            "title": "Error Rate",
+            "type": "number"
+          },
+          "error_requests_5xx": {
+            "title": "Error Requests 5Xx",
+            "type": "integer"
+          },
+          "latency_sample_size": {
+            "title": "Latency Sample Size",
+            "type": "integer"
+          },
+          "p95_latency_ms": {
+            "title": "P95 Latency Ms",
+            "type": "number"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "total_requests": {
+            "title": "Total Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scope",
+          "started_at",
+          "total_requests",
+          "error_requests_5xx",
+          "error_rate",
+          "latency_sample_size",
+          "avg_latency_ms",
+          "p95_latency_ms"
+        ],
+        "title": "QaRuntimeMetrics",
+        "type": "object"
+      },
+      "QaSelfHealRecommendation": {
+        "description": "The UIHealingAgent's verdict (ai-engine/agents.py ``heal_selector``), keys in its order.",
+        "properties": {
+          "alternatives": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "candidates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "code_replacement": {
+            "title": "Code Replacement",
+            "type": "string"
+          },
+          "confidence_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Confidence Score"
+          },
+          "diagnosis": {
+            "title": "Diagnosis",
+            "type": "string"
+          },
+          "failure_message": {
+            "title": "Failure Message",
+            "type": "string"
+          },
+          "healed_selector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None unless exactly one element matched.",
+            "title": "Healed Selector"
+          },
+          "justification": {
+            "title": "Justification",
+            "type": "string"
+          },
+          "match_count": {
+            "title": "Match Count",
+            "type": "integer"
+          },
+          "original_selector": {
+            "title": "Original Selector",
+            "type": "string"
+          },
+          "resilience_rating": {
+            "title": "Resilience Rating",
+            "type": "string"
+          },
+          "selector_type": {
+            "title": "Selector Type",
+            "type": "string"
+          },
+          "status": {
+            "description": "VERIFIED, AMBIGUOUS_MATCH or HEALING_FAILED.",
+            "title": "Status",
+            "type": "string"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "verified",
+          "match_count",
+          "original_selector",
+          "failure_message",
+          "healed_selector",
+          "selector_type",
+          "confidence_score",
+          "resilience_rating",
+          "diagnosis",
+          "justification",
+          "code_replacement",
+          "alternatives",
+          "candidates"
+        ],
+        "title": "QaSelfHealRecommendation",
+        "type": "object"
+      },
+      "QaSelfHealResponse": {
+        "description": "POST /qa/self-heal/selector.",
+        "properties": {
+          "recommendation": {
+            "$ref": "#/components/schemas/QaSelfHealRecommendation",
+            "description": "The UIHealingAgent's verdict and candidate locators."
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "recommendation"
+        ],
+        "title": "QaSelfHealResponse",
+        "type": "object"
+      },
+      "QaServingRevision": {
+        "description": "GET /qa/release/serving-revision: deployment identity for release verification.",
+        "properties": {
+          "application_version": {
+            "title": "Application Version",
+            "type": "string"
+          },
+          "environment": {
+            "title": "Environment",
+            "type": "string"
+          },
+          "serving_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serving Sha"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "vercel_environment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vercel Environment"
+          },
+          "vercel_region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vercel Region"
+          },
+          "vercel_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vercel Url"
+          }
+        },
+        "required": [
+          "status",
+          "application_version",
+          "environment",
+          "serving_sha",
+          "vercel_environment",
+          "vercel_url",
+          "vercel_region"
+        ],
+        "title": "QaServingRevision",
+        "type": "object"
+      },
+      "QaTestEvidence": {
+        "description": "GET /qa/tests/{test_id}: one test's evidence with expected vs actual assertions.",
+        "properties": {
+          "actual_result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Result"
+          },
+          "assertions": {
+            "items": {
+              "$ref": "#/components/schemas/QaAssertion"
+            },
+            "title": "Assertions",
+            "type": "array"
+          },
+          "capability_id": {
+            "title": "Capability Id",
+            "type": "string"
+          },
+          "commit_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit Sha"
+          },
+          "defect_association": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defect Association"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "number"
+          },
+          "duration_sec": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Duration Sec"
+          },
+          "endpoint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment"
+          },
+          "evidence_artifact": {
+            "title": "Evidence Artifact",
+            "type": "string"
+          },
+          "execution_id": {
+            "title": "Execution Id",
+            "type": "string"
+          },
+          "expected_result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Result"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
+          "feature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature"
+          },
+          "http_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Method"
+          },
+          "layer": {
+            "title": "Layer",
+            "type": "string"
+          },
+          "preconditions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preconditions"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "response_status": {
+            "title": "Response Status",
+            "type": "integer"
+          },
+          "response_validation": {
+            "title": "Response Validation",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sensitive_data_masked": {
+            "title": "Sensitive Data Masked",
+            "type": "boolean"
+          },
+          "source_file": {
+            "title": "Source File",
+            "type": "string"
+          },
+          "source_function": {
+            "title": "Source Function",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "test_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Id"
+          },
+          "test_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Name"
+          },
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestamp"
+          }
+        },
+        "required": [
+          "capability_id",
+          "test_id",
+          "test_name",
+          "domain",
+          "layer",
+          "feature",
+          "priority",
+          "status",
+          "source_file",
+          "source_function",
+          "run_id",
+          "execution_id",
+          "duration_sec",
+          "duration_ms",
+          "timestamp",
+          "environment",
+          "commit_sha",
+          "http_method",
+          "endpoint",
+          "response_status",
+          "response_validation",
+          "assertions",
+          "preconditions",
+          "expected_result",
+          "actual_result",
+          "defect_association",
+          "failure_reason",
+          "evidence_artifact",
+          "sensitive_data_masked"
+        ],
+        "title": "QaTestEvidence",
+        "type": "object"
+      },
+      "QaTestLayer": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "layer_type": {
+            "title": "Layer Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "test_count": {
+            "title": "Test Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "path",
+          "test_count",
+          "description",
+          "layer_type"
+        ],
+        "title": "QaTestLayer",
+        "type": "object"
+      },
+      "QaTestPage": {
+        "description": "GET /qa/tests and /qa/runs/{run_id}/tests. ``items`` and ``tests`` hold the same page.",
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "integer"
+          },
+          "evidence_freshness": {
+            "$ref": "#/components/schemas/QaEvidenceFreshness"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "failed_count": {
+            "title": "Failed Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QaTestSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "passed_count": {
+            "title": "Passed Count",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "tests": {
+            "items": {
+              "$ref": "#/components/schemas/QaTestSummary"
+            },
+            "title": "Tests",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id",
+          "evidence_freshness",
+          "total",
+          "passed",
+          "failed",
+          "passed_count",
+          "failed_count",
+          "skipped",
+          "blocked",
+          "page",
+          "limit",
+          "total_pages",
+          "items",
+          "tests"
+        ],
+        "title": "QaTestPage",
+        "type": "object"
+      },
+      "QaTestScenario": {
+        "properties": {
+          "objective": {
+            "title": "Objective",
+            "type": "string"
+          },
+          "required_layers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Layers",
+            "type": "array"
+          },
+          "scenario_id": {
+            "title": "Scenario Id",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario_id",
+          "type",
+          "objective",
+          "required_layers"
+        ],
+        "title": "QaTestScenario",
+        "type": "object"
+      },
+      "QaTestSummary": {
+        "properties": {
+          "capability_id": {
+            "description": "The catalog record's id, else CAP-<DOMAIN>-<FEATURE>.",
+            "title": "Capability Id",
+            "type": "string"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "number"
+          },
+          "duration_sec": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Duration Sec"
+          },
+          "evidence_available": {
+            "title": "Evidence Available",
+            "type": "boolean"
+          },
+          "feature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature"
+          },
+          "layer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layer"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "source_test": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Test"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "test_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Id"
+          },
+          "test_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Name"
+          },
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestamp"
+          }
+        },
+        "required": [
+          "test_id",
+          "capability_id",
+          "test_name",
+          "domain",
+          "layer",
+          "feature",
+          "priority",
+          "status",
+          "duration_sec",
+          "duration_ms",
+          "run_id",
+          "timestamp",
+          "source_test",
+          "evidence_available"
+        ],
+        "title": "QaTestSummary",
+        "type": "object"
+      },
+      "QaTraceabilityChain": {
+        "properties": {
+          "acceptance_criteria_count": {
+            "title": "Acceptance Criteria Count",
+            "type": "integer"
+          },
+          "implementation_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Implementation Sha"
+          },
+          "requirement_id": {
+            "title": "Requirement Id",
+            "type": "string"
+          },
+          "test_scenario_count": {
+            "title": "Test Scenario Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requirement_id",
+          "acceptance_criteria_count",
+          "test_scenario_count",
+          "implementation_sha"
+        ],
+        "title": "QaTraceabilityChain",
+        "type": "object"
+      },
       "QualityGateOverrideResponse": {
         "properties": {
           "approved": {
@@ -5182,7 +8796,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AiMetricResult"
+                }
               }
             },
             "description": "Successful Response"
@@ -5211,7 +8827,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AiProvidersResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -5231,7 +8849,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AiKnowledgeStats"
+                }
               }
             },
             "description": "Successful Response"
@@ -5259,10 +8879,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AiKnowledgeIngested"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "422": {
             "content": {
@@ -5303,10 +8935,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AiRagQueryResponse"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown domain."
           },
           "422": {
             "content": {
@@ -5317,6 +8961,26 @@
               }
             },
             "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "The AI provider could not answer this request."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "The AI provider is temporarily unavailable. Retry later. Sent with Retry-After."
           }
         },
         "summary": "Execute Rag Query",
@@ -5342,7 +9006,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AiRcaResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -5381,7 +9047,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AiRemediationResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -5426,7 +9094,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AiSecurityAuditResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -5471,7 +9141,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AiSecurityScanReport"
+                }
               }
             },
             "description": "Successful Response"
@@ -8117,7 +11789,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaAiProvidersStatus"
+                }
               }
             },
             "description": "Successful Response"
@@ -8229,7 +11903,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaCatalogPage"
+                }
               }
             },
             "description": "Successful Response"
@@ -8245,6 +11921,13 @@
             "description": "Validation Error"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
             "description": "Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json is not part of this deployment."
           }
         },
@@ -8273,10 +11956,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaCapabilityDetail"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -8395,7 +12090,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaCatalogPage"
+                }
               }
             },
             "description": "Successful Response"
@@ -8411,6 +12108,13 @@
             "description": "Validation Error"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
             "description": "Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json is not part of this deployment."
           }
         },
@@ -8428,12 +12132,21 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaCatalogSummary"
+                }
               }
             },
             "description": "Successful Response"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
             "description": "Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json is not part of this deployment."
           }
         },
@@ -8451,7 +12164,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaDomainStatus"
+                }
               }
             },
             "description": "Successful Response"
@@ -8471,7 +12186,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaDomainReset"
+                }
               }
             },
             "description": "Successful Response"
@@ -8506,10 +12223,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaDomainSwitched"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "422": {
             "content": {
@@ -8606,7 +12335,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaLatestEvidence"
+                }
               }
             },
             "description": "Successful Response"
@@ -8648,7 +12379,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaLayersResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -8710,7 +12443,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaOrchestratorRun"
+                }
               }
             },
             "description": "Successful Response"
@@ -8755,7 +12490,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaLoadTestResult"
+                }
               }
             },
             "description": "Successful Response"
@@ -8820,7 +12557,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaIncidentList"
+                }
               }
             },
             "description": "Successful Response"
@@ -8865,10 +12604,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaIncident"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -8920,10 +12671,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaIncidentResolution"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -8964,7 +12727,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaObservationRecorded"
+                }
               }
             },
             "description": "Successful Response"
@@ -9009,7 +12774,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaRegressionImpactResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -9039,7 +12806,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaServingRevision"
+                }
               }
             },
             "description": "Successful Response"
@@ -9069,7 +12838,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaReleaseReport"
+                }
               }
             },
             "description": "Successful Response"
@@ -9109,7 +12880,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaRequirementAnalysis"
+                }
               }
             },
             "description": "Successful Response"
@@ -9154,10 +12927,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaRequirementTrace"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -9209,10 +12994,32 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaEngineeringPlan"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -9254,10 +13061,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaRequirementTestPlan"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -9313,7 +13132,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaRunPage"
+                }
               }
             },
             "description": "Successful Response"
@@ -9354,10 +13175,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaRunSummary"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -9486,7 +13319,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaTestPage"
+                }
               }
             },
             "description": "Successful Response"
@@ -9516,7 +13351,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaRuntimeMetrics"
+                }
               }
             },
             "description": "Successful Response"
@@ -9551,7 +13388,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaSelfHealResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -9738,7 +13577,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaTestPage"
+                }
               }
             },
             "description": "Successful Response"
@@ -9796,10 +13637,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QaTestEvidence"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -9843,6 +13696,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9854,6 +13717,13 @@
             "description": "Validation Error"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
             "description": "Quality gate history is temporarily unavailable"
           }
         },
@@ -10002,6 +13872,13 @@
             "description": "Validation Error"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
             "description": "Quality gate history is temporarily unavailable"
           }
         },
@@ -10037,6 +13914,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -10048,6 +13935,13 @@
             "description": "Validation Error"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
             "description": "Quality gate history is temporarily unavailable"
           }
         },

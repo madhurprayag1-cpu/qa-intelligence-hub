@@ -19,19 +19,20 @@ ROUTERS_DIR = Path(__file__).resolve().parents[2] / "backend" / "app" / "routers
 # Async routes that use the sync Session but also await agent calls. They are
 # rarely hit and not part of the parallel UI suite; listed explicitly so that
 # no new route can join them unnoticed.
+# Paths are relative to backend/app/routers (the QA router is a package since gap review S22).
 KNOWN_ASYNC_DB_ROUTES = {
-    ("qa.py", "analyze_requirement"),
-    ("qa.py", "record_production_observation"),
+    ("qa/lifecycle.py", "analyze_requirement"),
+    ("qa/lifecycle.py", "record_production_observation"),
 }
 
 
 def _async_routes_using_sync_session():
     offenders = set()
-    for path in sorted(ROUTERS_DIR.glob("*.py")):
+    for path in sorted(ROUTERS_DIR.rglob("*.py")):
         source = path.read_text(encoding="utf-8")
         for node in ast.walk(ast.parse(source)):
             if isinstance(node, ast.AsyncFunctionDef) and "get_db" in (ast.get_source_segment(source, node) or ""):
-                offenders.add((path.name, node.name))
+                offenders.add((path.relative_to(ROUTERS_DIR).as_posix(), node.name))
     return offenders
 
 
@@ -46,3 +47,8 @@ def test_routes_with_sync_session_do_not_run_on_event_loop():
 def test_known_exceptions_list_is_current():
     stale = KNOWN_ASYNC_DB_ROUTES - _async_routes_using_sync_session()
     assert not stale, f"Remove fixed routes from KNOWN_ASYNC_DB_ROUTES: {sorted(stale)}"
+
+
+def test_router_packages_are_scanned():
+    scanned = {path.relative_to(ROUTERS_DIR).as_posix() for path in ROUTERS_DIR.rglob("*.py")}
+    assert "qa/lifecycle.py" in scanned

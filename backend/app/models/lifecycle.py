@@ -11,7 +11,7 @@ class RequirementTraceModel(Base):
     __tablename__ = "requirement_traces"
     # Mirrors migration e1f2a3b4c5d6 (named unique constraint). c8d9e0f1a2b3
     # dropped its duplicate unique index and added the status CHECK: the two
-    # values routers/qa.py writes (ai-engine/agents.py sets the first).
+    # values routers/qa/ writes (ai-engine/agents.py sets the first).
     __table_args__ = (
         UniqueConstraint("requirement_id", name="uq_requirement_traces_requirement_id"),
         CheckConstraint(
@@ -59,7 +59,7 @@ class ProductionIncidentModel(Base):
 
     __tablename__ = "production_incidents"
     # Mirrors migration e1f2a3b4c5d6 (named unique constraint). c8d9e0f1a2b3
-    # dropped its duplicate unique index and added the status CHECK (routers/qa.py
+    # dropped its duplicate unique index and added the status CHECK (routers/qa/lifecycle.py
     # opens incidents as OPEN and resolves them as RESOLVED).
     __table_args__ = (
         UniqueConstraint("incident_id", name="uq_production_incidents_incident_id"),
