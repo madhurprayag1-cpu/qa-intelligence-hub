@@ -20,6 +20,7 @@
   "tests": [
     "tests/unit/test_quality_gate.py",
     "tests/unit/test_cli_gate.py",
+    "tests/unit/test_cli_gate_helpers.py",
     "tests/unit/test_mutation_gate.py",
     "tests/unit/test_factories_and_regression.py",
     "tests/unit/test_flaky_tests.py",

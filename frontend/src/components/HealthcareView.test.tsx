@@ -172,6 +172,33 @@ describe("HealthcareView read-only demo mode", () => {
   });
 });
 
+describe("HealthcareView defect hooks", () => {
+  // Each form offers only the defects its route really fires (backend
+  // routers/healthcare.py resolve_defect: one registry defect per header).
+  const optionValues = (testId: string) =>
+    within(screen.getByTestId(testId))
+      .getAllByRole("option")
+      .map((option) => (option as HTMLOptionElement).value);
+
+  it("offers each form only the defects that fire on its route", async () => {
+    stubHealthcare();
+
+    render(<HealthcareView />);
+    await waitFor(() => expect(screen.queryByTestId("healthcare-loading")).not.toBeInTheDocument());
+
+    expect(optionValues("select-patient-defect")).toEqual([
+      "",
+      "DEF-HC-001",
+      "PHI_EXPOSURE_UNMASKED_SSN",
+      "DEF-HC-002",
+      "FHIR_SCHEMA_VALIDATION_FAILURE",
+    ]);
+    expect(optionValues("select-appt-defect")).toEqual(["", "DEF-HC-003", "CONCURRENT_APPOINTMENT_DOUBLE_BOOKING"]);
+    expect(optionValues("select-dosage-defect")).toEqual(["", "DEF-HC-004", "CLINICAL_DOSAGE_ROUNDING_ERROR"]);
+    expect(screen.getByRole("option", { name: "FHIR_SCHEMA_VALIDATION_FAILURE (DEF-HC-002)" })).toBeInTheDocument();
+  });
+});
+
 describe("HealthcareView main actions", () => {
   it("enrols a patient with the defect header and shows the masked record", async () => {
     const created: HealthcarePatient = { ...PATIENT, id: "MRN-2", name: [{ family: "Tester", given: ["Kim"] }] };
