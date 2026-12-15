@@ -17,7 +17,7 @@ for _d in ["ai-engine", "qa-engine"]:
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from app.core.ai_provider import get_ai_provider
+from app.core.ai_provider import ProviderUnavailableError, get_ai_provider
 from agents import DefectRCAAgent, SecurityTestingAgent
 from domain_registry import domain_registry, UnsupportedDomainError
 from evaluation import (
@@ -35,6 +35,35 @@ import domains.healthcare.domain_pack  # noqa: F401
 import domains.fintech.domain_pack  # noqa: F401
 
 logger = logging.getLogger("qahub.ai")
+
+# A live AI provider that could not answer (core/ai_provider.py already applied its
+# timeouts, bounded retries and total deadline). Transient causes (timeout, transport
+# error, 429, 5xx) answer 503 with Retry-After; anything a retry will not fix (bad
+# key, other 4xx, malformed answer) answers 502. The body never carries the key, the
+# URL, the prompt or the upstream body.
+AI_PROVIDER_RETRY_AFTER_SECONDS = 5
+AI_PROVIDER_BUSY_DETAIL = "The AI provider is temporarily unavailable. Retry later."
+AI_PROVIDER_FAILED_DETAIL = "The AI provider could not answer this request."
+
+
+def _provider_unavailable(exc: ProviderUnavailableError) -> HTTPException:
+    # Only the error's own fields are logged: provider, reason code, status, attempts.
+    logger.warning(
+        "AI provider unavailable",
+        extra={
+            "provider": exc.provider,
+            "reason": exc.reason,
+            "upstream_status": exc.status_code,
+            "attempts": exc.attempts,
+        },
+    )
+    if exc.retryable:
+        return HTTPException(
+            status_code=503,
+            detail=AI_PROVIDER_BUSY_DETAIL,
+            headers={"Retry-After": str(AI_PROVIDER_RETRY_AFTER_SECONDS)},
+        )
+    return HTTPException(status_code=502, detail=AI_PROVIDER_FAILED_DETAIL)
 
 # All /ai/* routes share one per-client budget (GET and POST): the production-safety
 # middleware only throttles POSTs, per path, so a client could otherwise spread calls
@@ -289,6 +318,8 @@ async def execute_rag_query(payload: RAGQueryRequest):
         raise HTTPException(status_code=400, detail=str(exc))
     except HTTPException:
         raise
+    except ProviderUnavailableError as exc:
+        raise _provider_unavailable(exc) from None
     except Exception:
         # OWASP LLM02: log the cause server-side, never echo internals to callers.
         logger.exception("RAG query failed")

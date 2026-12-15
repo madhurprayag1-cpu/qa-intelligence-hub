@@ -5,9 +5,14 @@ import {
   fetchTelecomPlans,
   fetchTelecomSubscriber,
   fetchTelecomSubscriberCDRs,
+  isAbortError,
   rateTelecomCDR,
   updateTelecomSubscriberStatus,
 } from "../api";
+import { useLatestRequest } from "../hooks/useLatestRequest";
+import { onActivationKey } from "../utils/keyboard";
+import { LoadError, LoadingSkeleton } from "./DataState";
+import { ErrorBoundary } from "./ErrorBoundary";
 import type {
   CallDetailRecord,
   RateCDRResponse,
@@ -15,7 +20,7 @@ import type {
   TelecomSubscriber,
 } from "../types";
 
-export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
+function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
   // State: Plans & Selection
   const [plans, setPlans] = useState<TelecomPlan[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string>("PLAN-5G-UNLIMITED");
@@ -60,42 +65,55 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  // List loads: failures are shown with a retry, never turned into empty lists.
+  const [plansLoading, setPlansLoading] = useState(true);
+  const [plansError, setPlansError] = useState<string | null>(null);
+  const [cdrsLoading, setCdrsLoading] = useState(false);
+  const [cdrsError, setCdrsError] = useState<string | null>(null);
+  const latestPlans = useLatestRequest();
+  const latestCdrs = useLatestRequest();
+  const latestSubscriber = useLatestRequest();
+
   const loadPlans = async () => {
+    setPlansLoading(true);
+    setPlansError(null);
     try {
-      const p = await fetchTelecomPlans();
+      const p = await latestPlans((signal) => fetchTelecomPlans({ signal }));
       setPlans(p);
-      if (p.length > 0) {
-        setSelectedPlanId(p[0].plan_id);
+      const [firstPlan] = p;
+      if (firstPlan) {
+        setSelectedPlanId((prev) => (prev && p.some((plan) => plan.plan_id === prev) ? prev : firstPlan.plan_id));
       }
-    } catch {
-      // Hermetic fallback
+      setPlansLoading(false);
+    } catch (err: unknown) {
+      if (isAbortError(err)) return;
+      setPlansError(err instanceof Error ? err.message : "Failed to load telecom plans");
+      setPlansLoading(false);
     }
   };
 
   const loadSubscriberCDRs = async (targetMsisdn: string) => {
+    setCdrsLoading(true);
+    setCdrsError(null);
     try {
-      const cdrs = await fetchTelecomSubscriberCDRs(targetMsisdn);
+      const cdrs = await latestCdrs((signal) => fetchTelecomSubscriberCDRs(targetMsisdn, { signal }));
       setCdrList(cdrs);
-    } catch {
+      setCdrsLoading(false);
+    } catch (err: unknown) {
+      if (isAbortError(err)) return;
       setCdrList([]);
+      setCdrsError(err instanceof Error ? err.message : "Failed to fetch subscriber CDRs");
+      setCdrsLoading(false);
     }
   };
 
   useEffect(() => {
-    let isMounted = true;
-    fetchTelecomPlans()
-      .then((p) => {
-        if (!isMounted) return;
-        setPlans(p);
-        if (p.length > 0) {
-          setSelectedPlanId(p[0].plan_id);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      isMounted = false;
-    };
+    // Deferred one tick so the loader's state updates run outside the effect body.
+    const timer = setTimeout(() => {
+      void loadPlans();
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 1. Provision Subscriber Line
@@ -148,7 +166,7 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
       setSuccessMsg(
         `Subscriber line ${res.msisdn} provisioned successfully on ${res.plan.name} ($${res.balance.toFixed(2)} balance).`
       );
-      loadSubscriberCDRs(res.msisdn);
+      void loadSubscriberCDRs(res.msisdn);
     } catch (err: unknown) {
       setError(
         err instanceof Error ? err.message : "Subscriber provisioning failed"
@@ -231,8 +249,18 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
       }
 
       // Refresh subscriber
-      const updated = await fetchTelecomSubscriber(swapMsisdn).catch(() => null);
-      if (updated) setActiveSubscriber(updated);
+      try {
+        const updated = await latestSubscriber((signal) => fetchTelecomSubscriber(swapMsisdn, undefined, { signal }));
+        setActiveSubscriber(updated);
+      } catch (refreshErr: unknown) {
+        if (!isAbortError(refreshErr)) {
+          setError(
+            `SIM swap done, but the subscriber could not be reloaded: ${
+              refreshErr instanceof Error ? refreshErr.message : "unknown error"
+            }`
+          );
+        }
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "SIM swap failed");
     } finally {
@@ -277,7 +305,7 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
 
       // Refresh balance & usage history
       setActiveSubscriber((prev) => (prev ? { ...prev, balance: res.balance_remaining } : prev));
-      loadSubscriberCDRs(activeSubscriber.msisdn);
+      void loadSubscriberCDRs(activeSubscriber.msisdn);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "CDR rating failed");
     } finally {
@@ -291,7 +319,7 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
       <section className="domain-banner" data-testid="telecom-banner">
         <div className="domain-banner-header">
           <div className="domain-badge-group">
-            <span className="domain-pill" style={{ background: "rgba(139, 92, 246, 0.2)", color: "var(--info-text)", border: "1px solid rgba(139, 92, 246, 0.4)" }}>
+            <span className="domain-pill" style={{ background: "var(--info-bg)", color: "var(--info-text)", border: "1px solid var(--info-border)" }}>
               📡 TELECOM & 5G BSS/OSS SUT
             </span>
             <span className="domain-standard-tag">5G Tariffing • SIM/eSIM Swap • Rating Engine • CPNI Privacy</span>
@@ -299,7 +327,7 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={loadPlans}
+            onClick={() => void loadPlans()}
             data-testid="telecom-refresh-btn"
           >
             🔄 Reload Plans
@@ -339,12 +367,22 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               </div>
             </div>
 
+            {plansLoading && plans.length === 0 && (
+              <LoadingSkeleton rows={3} label="Loading plans…" testId="plans-loading" />
+            )}
+            {plansError && (
+              <LoadError title="Plans unavailable" message={plansError} onRetry={() => void loadPlans()} testId="plans-load-error" />
+            )}
             <div className="plan-cards-grid mt-2" data-testid="plans-list">
               {plans.map((p) => (
                 <div
                   key={p.plan_id}
                   className={`plan-card ${selectedPlanId === p.plan_id ? "selected-plan" : ""}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={selectedPlanId === p.plan_id}
                   onClick={() => setSelectedPlanId(p.plan_id)}
+                  onKeyDown={onActivationKey(() => setSelectedPlanId(p.plan_id))}
                   data-testid={`plan-card-${p.plan_id}`}
                 >
                   <div className="plan-card-top">
@@ -374,7 +412,7 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               </div>
             </div>
 
-            <form onSubmit={handleProvisionSubscriber} data-testid="provision-form">
+            <form onSubmit={(e) => void handleProvisionSubscriber(e)} data-testid="provision-form">
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="tc-msisdn">Subscriber Phone (MSISDN)</label>
@@ -463,13 +501,13 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                 <div className="patient-meta-grid mt-2">
                   <div>
                     <span className="meta-label">SIM IMSI:</span>
-                    <strong data-testid="subscriber-imsi" style={{ color: "#38bdf8" }}>
+                    <strong data-testid="subscriber-imsi" style={{ color: "var(--primary-hover)" }}>
                       {activeSubscriber.sim?.imsi || "N/A"}
                     </strong>
                   </div>
                   <div>
                     <span className="meta-label">Available Balance:</span>
-                    <strong data-testid="subscriber-balance" style={{ color: "#10b981", fontSize: "16px" }}>
+                    <strong data-testid="subscriber-balance" style={{ color: "var(--success-text)", fontSize: "16px" }}>
                       ${activeSubscriber.balance.toFixed(2)}
                     </strong>
                   </div>
@@ -534,7 +572,7 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                     DEF-TC-005: Illegal State Transition
                   </option>
                   <option value="INVALID_STATE_TRANSITION">
-                    INVALID_STATE_TRANSITION (DEF-TC-005)
+                    INVALID_STATE_TRANSITION (DEF-TC-005: Illegal State Transition; enum name, the API injects nothing)
                   </option>
                 </select>
               </div>
@@ -544,7 +582,7 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               <button
                 type="button"
                 className="btn btn-secondary flex-1"
-                onClick={handleUpdateStatus}
+                onClick={(e) => void handleUpdateStatus(e)}
                 disabled={loading || !activeSubscriber || readOnlyDemo}
                 title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
                 data-testid="submit-transition-btn"
@@ -554,7 +592,7 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               <button
                 type="button"
                 className="btn btn-secondary flex-1"
-                onClick={handleCheckCPNI}
+                onClick={() => void handleCheckCPNI()}
                 disabled={loading || !activeSubscriber}
                 data-testid="inspect-cpni-btn"
               >
@@ -577,10 +615,10 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                   DEF-TC-006: CDR PII Unmasked Log (Expose full IMSI/PUK in trace)
                 </option>
                 <option value="DEF-TC-001">
-                  DEF-TC-001: CPNI Data Leak (Unmasked IMSI & PUK in trace)
+                  DEF-TC-001: SIM Swap Race Condition (SIM swap defect, no effect on this check)
                 </option>
                 <option value="CDR_PII_UNMASKED_LOG">
-                  CDR_PII_UNMASKED_LOG (DEF-TC-006)
+                  CDR_PII_UNMASKED_LOG (DEF-TC-006: CDR PII Unmasked Log; enum name, the API injects nothing)
                 </option>
               </select>
             </div>
@@ -596,7 +634,7 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               </div>
             </div>
 
-            <form onSubmit={handleSimSwap} data-testid="sim-swap-form">
+            <form onSubmit={(e) => void handleSimSwap(e)} data-testid="sim-swap-form">
               <div className="form-group">
                 <label htmlFor="tc-swap-phone">Target Subscriber Phone</label>
                 <input
@@ -650,10 +688,10 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                     DEF-TC-001: SIM Swap Race Condition (Leaves both SIMs active simultaneously)
                   </option>
                   <option value="DEF-TC-002">
-                    DEF-TC-002: Twin-SIM Concurrency Flaw (Duplicate Activation Warning)
+                    DEF-TC-002: Fractional MB Overage Miscalculation (CDR rating defect, no effect on SIM swap)
                   </option>
                   <option value="SIM_SWAP_RACE">
-                    SIM_SWAP_RACE (DEF-TC-001)
+                    SIM_SWAP_RACE (DEF-TC-001: SIM Swap Race Condition; enum name, the API injects nothing)
                   </option>
                 </select>
               </div>
@@ -693,7 +731,7 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               </div>
             </div>
 
-            <form onSubmit={handleRateCDR} data-testid="cdr-rating-form">
+            <form onSubmit={(e) => void handleRateCDR(e)} data-testid="cdr-rating-form">
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="tc-cdr-type">Usage Event Type</label>
@@ -780,19 +818,19 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                     DEF-TC-002: Fractional MB Overage Miscalculation (Rounds up to full GB)
                   </option>
                   <option value="CDR_OVERAGE_MISCALCULATION">
-                    CDR_OVERAGE_MISCALCULATION (DEF-TC-002)
+                    CDR_OVERAGE_MISCALCULATION (DEF-TC-002: Fractional MB Overage Miscalculation; enum name, the API injects nothing)
                   </option>
                   <option value="DEF-TC-003">
                     DEF-TC-003: Unauthorized Roaming Usage Leak (Bypass check)
                   </option>
                   <option value="UNAUTHORIZED_ROAMING_LEAK">
-                    UNAUTHORIZED_ROAMING_LEAK (DEF-TC-003)
+                    UNAUTHORIZED_ROAMING_LEAK (DEF-TC-003: Unauthorized Roaming Usage Leak; enum name, the API injects nothing)
                   </option>
                   <option value="DEF-TC-004">
                     DEF-TC-004: Double Billing Duplicate CDR Race (Bypass deduplication)
                   </option>
                   <option value="DOUBLE_BILLING_CDR_RACE">
-                    DOUBLE_BILLING_CDR_RACE (DEF-TC-004)
+                    DOUBLE_BILLING_CDR_RACE (DEF-TC-004: Double Billing Duplicate CDR Race; enum name, the API injects nothing)
                   </option>
                 </select>
               </div>
@@ -822,13 +860,13 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
                 <div className="patient-meta-grid mt-2">
                   <div>
                     <span className="meta-label">Rated Charge:</span>
-                    <strong data-testid="cdr-rated-amount" style={{ fontSize: "16px", color: "#38bdf8" }}>
+                    <strong data-testid="cdr-rated-amount" style={{ fontSize: "16px", color: "var(--primary-hover)" }}>
                       ${lastRatedCDR.rated_amount.toFixed(2)}
                     </strong>
                   </div>
                   <div>
                     <span className="meta-label">Remaining Balance:</span>
-                    <strong data-testid="cdr-remaining-balance" style={{ fontSize: "16px", color: "#10b981" }}>
+                    <strong data-testid="cdr-remaining-balance" style={{ fontSize: "16px", color: "var(--success-text)" }}>
                       ${lastRatedCDR.balance_remaining.toFixed(2)}
                     </strong>
                   </div>
@@ -837,6 +875,15 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
             )}
 
             {/* Usage History Table */}
+            {cdrsLoading && <LoadingSkeleton rows={2} label="Loading usage history…" testId="cdrs-loading" />}
+            {cdrsError && activeSubscriber && (
+              <LoadError
+                title="Usage history unavailable"
+                message={cdrsError}
+                onRetry={() => void loadSubscriberCDRs(activeSubscriber.msisdn)}
+                testId="cdrs-load-error"
+              />
+            )}
             {cdrList.length > 0 && (
               <div className="mt-4" data-testid="cdr-history-table-wrapper">
                 <h4>Subscriber CDR Usage History ({cdrList.length})</h4>
@@ -874,5 +921,14 @@ export function TelecomView({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
         </div>
       </div>
     </div>
+  );
+}
+
+/** Telecom view inside its own error boundary, so a render crash stays in this tab. */
+export function TelecomView(props: { readOnlyDemo?: boolean }) {
+  return (
+    <ErrorBoundary name="Telecom">
+      <TelecomViewInner {...props} />
+    </ErrorBoundary>
   );
 }

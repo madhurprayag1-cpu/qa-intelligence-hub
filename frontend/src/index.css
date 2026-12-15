@@ -1,5 +1,6 @@
 :root,
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg-primary: #090d16;
   --bg-surface: #0f172a;
   --bg-card: #151e33;
@@ -22,6 +23,8 @@
   --danger-text: #fda4af;
   --danger-strong-text: #f87171;
   --blue-text: #60a5fa;
+  --indigo-text: #818cf8;
+  --purple-text: #a855f7;
 
   --primary: #0ea5e9;
   --primary-hover: #38bdf8;
@@ -58,6 +61,7 @@
 }
 
 [data-theme="light"] {
+  color-scheme: light;
   --bg-primary: #f8fafc;
   --bg-surface: #ffffff;
   --bg-card: #ffffff;
@@ -79,6 +83,8 @@
   --danger-text: #be123c;
   --danger-strong-text: #b91c1c;
   --blue-text: #1d4ed8;
+  --indigo-text: #4338ca;
+  --purple-text: #7e22ce;
 
   --primary: #0369a1;
   --primary-hover: #075985;
@@ -119,6 +125,29 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
+}
+
+/* Keyboard focus: always visible (WCAG 2.4.7). Mouse clicks on buttons do
+   not match :focus-visible, so they show no ring. */
+:focus-visible {
+  outline: 2px solid var(--border-highlight);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Respect the OS "reduce motion" setting (WCAG 2.3.3). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 #root {
@@ -257,7 +286,6 @@ body {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
-  outline: none;
   user-select: none;
 }
 
@@ -418,7 +446,6 @@ body {
   font-size: 14px;
   font-family: inherit;
   transition: all 0.2s ease;
-  outline: none;
 }
 
 .form-control:focus {
@@ -1131,7 +1158,6 @@ body {
   padding: 6px 14px;
   cursor: pointer;
   transition: all 0.15s ease-in-out;
-  outline: none;
 }
 
 .domain-tab-btn:hover {
@@ -1893,4 +1919,272 @@ body {
   .app-container textarea {
     max-width: 100%;
   }
+}
+
+/* ==========================================================================
+   Plain-language help, privacy notice and footer links
+   ========================================================================== */
+.domain-selector-label abbr {
+  text-decoration: underline dotted;
+  cursor: help;
+}
+
+.jargon-help {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.synthetic-data-notice {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.app-footer .footer-links {
+  margin-top: 6px;
+}
+
+.app-footer a {
+  color: var(--primary-hover);
+  font-weight: 600;
+}
+
+.footer-glossary {
+  max-width: 720px;
+  margin: 10px auto 0;
+  text-align: left;
+}
+
+.footer-glossary summary {
+  cursor: pointer;
+  text-align: center;
+}
+
+.footer-glossary dl {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+}
+
+.footer-glossary dt {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  .footer-glossary dl {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Light-theme contrast fixes (WCAG AA 4.5:1, ratios computed against the
+   light palette): the dark-theme text tints are too pale on a white page. */
+[data-theme="light"] .alert-success {
+  color: var(--success-text);
+}
+
+[data-theme="light"] .alert-info {
+  color: var(--info-text);
+}
+
+[data-theme="light"] .btn-primary {
+  background: linear-gradient(135deg, #075985 0%, #0369a1 100%);
+}
+
+[data-theme="light"] .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #0c4a6e 0%, #075985 100%);
+}
+
+/* ==========================================================================
+   Airline booking flow and booking tracker (moved from inline styles in the
+   view components; values unchanged). Flex rows and multi-column grids stay
+   inline because the mobile rules above select them by their style attribute.
+   ========================================================================== */
+.search-grid--spaced {
+  margin-bottom: 20px;
+}
+
+.search-grid--flush {
+  margin-bottom: 0px;
+}
+
+.btn-full-width {
+  width: 100%;
+}
+
+.ancillaries-card {
+  margin-top: 16px;
+  margin-bottom: 20px;
+  padding: 16px;
+  background: var(--bg-card);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.ancillaries-card-icon {
+  font-size: 18px;
+}
+
+.ancillaries-card-title {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.ancillaries-card-note {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+.text-accent-hover {
+  color: var(--accent-hover);
+}
+
+.text-primary-strong {
+  color: var(--text-primary);
+}
+
+.booking-grand-total {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--primary-hover);
+}
+
+.amount-due {
+  text-align: right;
+}
+
+.amount-due-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.amount-due-value {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--primary-hover);
+}
+
+.payment-methods-section {
+  margin-bottom: 16px;
+}
+
+.payment-details-form {
+  margin-top: 20px;
+}
+
+.payment-actions {
+  text-align: right;
+  margin-top: 24px;
+}
+
+.btn-pay {
+  min-width: 200px;
+}
+
+.receipt-title {
+  font-size: 22px;
+  margin-bottom: 4px;
+}
+
+.receipt-subtitle {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.receipt-label.text-danger,
+.receipt-value.text-danger {
+  color: var(--danger);
+}
+
+.receipt-row--total {
+  padding-top: 8px;
+}
+
+.receipt-label.receipt-total-label {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.receipt-value.receipt-total-value {
+  font-size: 20px;
+  color: var(--primary-hover);
+}
+
+.receipt-value.text-accent-hover {
+  color: var(--accent-hover);
+}
+
+.lookup-form {
+  margin-bottom: 24px;
+}
+
+.lookup-result-stack {
+  display: grid;
+  gap: 18px;
+}
+
+.lookup-result {
+  background: var(--bg-surface);
+  padding: 20px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.lookup-reference {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.lookup-status-chip {
+  margin-left: 12px;
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: var(--radius-full);
+}
+
+.lookup-flight-id {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.receipt-rows.receipt-rows--compact {
+  margin: 0 0 16px;
+}
+
+.tracker-ancillaries-card {
+  background: var(--bg-card);
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 14px;
+}
+
+.payment-audit-card {
+  background: var(--bg-card);
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+}
+
+.payment-audit-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-hover);
+  margin-bottom: 8px;
+}
+
+.payment-audit-empty {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.lookup-cancel-actions {
+  margin-top: 16px;
+  text-align: right;
 }

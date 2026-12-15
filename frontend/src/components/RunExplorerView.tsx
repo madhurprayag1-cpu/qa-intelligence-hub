@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
+  isAbortError,
   fetchQARuns,
   fetchQARunDetails,
   fetchQARunTests,
@@ -10,29 +11,71 @@ import {
   type QATestEvidence,
   type QACapability,
 } from "../api";
+import { useApiResource } from "../hooks/useApiResource";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import { useLatestRequest } from "../hooks/useLatestRequest";
+import { LoadError, LoadingSkeleton } from "./DataState";
+import { ErrorBoundary } from "./ErrorBoundary";
 
 interface RunExplorerViewProps {
   initialRunId?: string;
   onOpenTestEvidence?: (testId: string) => void;
 }
 
-export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplorerViewProps) {
-  const [runs, setRuns] = useState<QARunSummary[]>([]);
-  const [loadingRuns, setLoadingRuns] = useState<boolean>(true);
-  const [runsError, setRunsError] = useState<string | null>(null);
-
+function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerViewProps) {
   // Selected Run Detail
   const [selectedRunId, setSelectedRunId] = useState<string | null>(initialRunId || null);
-  const [runDetail, setRunDetail] = useState<QARunSummary | null>(null);
-  const [loadingRunDetail, setLoadingRunDetail] = useState<boolean>(false);
-  const [runDetailError, setRunDetailError] = useState<string | null>(null);
 
-  // Filter within selected Run
+  // All runs; picks the newest run when none is selected yet.
+  const runsResource = useApiResource<{ total: number; runs: QARunSummary[] }>(
+    "runs",
+    (signal) => fetchQARuns(1, 50, { signal }),
+    (res) => {
+      const [latestRun] = res.runs;
+      if (latestRun) setSelectedRunId((prev) => prev ?? latestRun.run_id);
+    }
+  );
+  const runs = runsResource.data?.runs ?? [];
+  const loadingRuns = runsResource.loading;
+  const runsError = runsResource.error ? runsResource.error.message || "Failed to load execution runs" : null;
+
+  // Detail of the selected run; a newer selection aborts the older request.
+  const runDetailResource = useApiResource<QARunSummary>(
+    selectedRunId ? `detail:${selectedRunId}` : null,
+    (signal) => fetchQARunDetails(selectedRunId as string, { signal })
+  );
+  const runDetail = runDetailResource.data ?? null;
+  const loadingRunDetail = runDetailResource.loading;
+  const runDetailError = runDetailResource.error
+    ? runDetailResource.error.message || `Failed to load details for run ${selectedRunId}`
+    : null;
+
+  // Filter within selected Run (search waits 300 ms after typing stops)
   const [selectedDomain, setSelectedDomain] = useState<string | null>(null);
   const [selectedLayer, setSelectedLayer] = useState<string | null>(null);
   const [runTestSearch, setRunTestSearch] = useState<string>("");
-  const [runTests, setRunTests] = useState<QATestItem[]>([]);
-  const [loadingRunTests, setLoadingRunTests] = useState<boolean>(false);
+  const debouncedRunTestSearch = useDebouncedValue(runTestSearch.trim());
+  const runTestsResource = useApiResource<QATestItem[]>(
+    selectedRunId
+      ? JSON.stringify(["tests", selectedRunId, selectedDomain, selectedLayer, debouncedRunTestSearch])
+      : null,
+    async (signal) => {
+      const res = await fetchQARunTests(
+        selectedRunId as string,
+        {
+          domain: selectedDomain || undefined,
+          layer: selectedLayer || undefined,
+          search: debouncedRunTestSearch || undefined,
+          page: 1,
+          limit: 100,
+        },
+        { signal }
+      );
+      return (res.items || (res as unknown as { tests?: typeof res.items })?.tests || []);
+    }
+  );
+  const runTests = runTestsResource.data ?? [];
+  const loadingRunTests = runTestsResource.loading;
 
   // Capability Direct Search
   const [capSearchQuery, setCapSearchQuery] = useState<string>("");
@@ -41,127 +84,26 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
   >(null);
   const [capSearchLoading, setCapSearchLoading] = useState<boolean>(false);
   const [capSearchError, setCapSearchError] = useState<string | null>(null);
+  const latestCapability = useLatestRequest();
+  const latestEvidence = useLatestRequest();
 
   // Modal Evidence state (internal if not delegating)
   const [activeEvidenceModal, setActiveEvidenceModal] = useState<QATestEvidence | null>(null);
 
-  // Load tests within run
-  const loadRunTestsList = useCallback(
-    async (
-      runId: string,
-      domain: string | null,
-      layer: string | null,
-      search: string
-    ) => {
-      setLoadingRunTests(true);
-      try {
-        const res = await fetchQARunTests(runId, {
-          domain: domain || undefined,
-          layer: layer || undefined,
-          search: search.trim() || undefined,
-          page: 1,
-          limit: 100,
-        });
-        setRunTests((res.items || (res as unknown as { tests?: typeof res.items })?.tests || []) as typeof res.items);
-      } catch {
-        setRunTests([]);
-      } finally {
-        setLoadingRunTests(false);
-      }
-    },
-    []
-  );
+  const loadAllRuns = runsResource.reload;
 
-  const loadAllRuns = useCallback(async () => {
-    setLoadingRuns(true);
-    setRunsError(null);
-    try {
-      const res = await fetchQARuns(1, 50);
-      setRuns(res.runs);
-      if (!selectedRunId && res.runs.length > 0) {
-        setSelectedRunId(res.runs[0].run_id);
-      }
-    } catch (err: unknown) {
-      setRunsError(err instanceof Error ? err.message : "Failed to load execution runs");
-    } finally {
-      setLoadingRuns(false);
-    }
-  }, [selectedRunId]);
-
-  // Load all runs on mount
-  useEffect(() => {
-    let ignore = false;
-    const fetchRuns = async () => {
-      try {
-        const res = await fetchQARuns(1, 50);
-        if (!ignore) {
-          if (!selectedRunId && res.runs.length > 0) {
-            setSelectedRunId(res.runs[0].run_id);
-          }
-          setRuns(res.runs);
-          setLoadingRuns(false);
-        }
-      } catch (err: unknown) {
-        if (!ignore) {
-          setRunsError(err instanceof Error ? err.message : "Failed to load execution runs");
-          setLoadingRuns(false);
-        }
-      }
-    };
-    fetchRuns();
-    return () => {
-      ignore = true;
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Load run detail when selectedRunId changes
-  useEffect(() => {
-    if (!selectedRunId) return;
-    let ignore = false;
-    const fetchDetail = async () => {
-      setLoadingRunDetail(true);
-      try {
-        const detail = await fetchQARunDetails(selectedRunId);
-        if (!ignore) {
-          setRunDetail(detail);
-          setLoadingRunDetail(false);
-          loadRunTestsList(selectedRunId, selectedDomain, selectedLayer, runTestSearch);
-        }
-      } catch (err: unknown) {
-        if (!ignore) {
-          setRunDetailError(err instanceof Error ? err.message : `Failed to load details for run ${selectedRunId}`);
-          setLoadingRunDetail(false);
-        }
-      }
-    };
-    fetchDetail();
-    return () => {
-      ignore = true;
-    };
-  }, [selectedRunId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Trigger test filter update
+  // Trigger test filter update (the run-tests resource reloads on change)
   const handleDomainSelect = (domain: string | null) => {
-    const nextDomain = selectedDomain === domain ? null : domain;
-    setSelectedDomain(nextDomain);
-    if (selectedRunId) {
-      loadRunTestsList(selectedRunId, nextDomain, selectedLayer, runTestSearch);
-    }
+    setSelectedDomain(selectedDomain === domain ? null : domain);
   };
 
   const handleLayerSelect = (layer: string | null) => {
-    const nextLayer = selectedLayer === layer ? null : layer;
-    setSelectedLayer(nextLayer);
-    if (selectedRunId) {
-      loadRunTestsList(selectedRunId, selectedDomain, nextLayer, runTestSearch);
-    }
+    setSelectedLayer(selectedLayer === layer ? null : layer);
   };
 
   const handleRunTestSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedRunId) {
-      loadRunTestsList(selectedRunId, selectedDomain, selectedLayer, runTestSearch);
-    }
+    runTestsResource.reload();
   };
 
   // Capability search handler
@@ -172,7 +114,7 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
     setCapSearchError(null);
     setSearchedCap(null);
     try {
-      const raw = await fetchQACapabilityDetails(capSearchQuery.trim());
+      const raw = await latestCapability((signal) => fetchQACapabilityDetails(capSearchQuery.trim(), { signal }));
       const rawAny = raw as unknown as { capability?: { id?: string; feature?: string; domain?: string; layer?: string; priority?: string; description?: string; source_test?: string; current_status?: string } };
       const normalized = {
         ...raw,
@@ -186,9 +128,10 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
         source_test: raw.source_test || rawAny.capability?.source_test || "tests/backend/",
       };
       setSearchedCap(normalized);
+      setCapSearchLoading(false);
     } catch (err: unknown) {
+      if (isAbortError(err)) return;
       setCapSearchError(err instanceof Error ? err.message : `Capability not found: ${capSearchQuery}`);
-    } finally {
       setCapSearchLoading(false);
     }
   };
@@ -199,9 +142,10 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
       return;
     }
     try {
-      const evidence = await fetchQATestDetails(testId);
+      const evidence = await latestEvidence((signal) => fetchQATestDetails(testId, { signal }));
       setActiveEvidenceModal(evidence);
     } catch (err: unknown) {
+      if (isAbortError(err)) return;
       alert(err instanceof Error ? err.message : "Evidence not found");
     }
   };
@@ -225,7 +169,7 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
         <h3 style={{ fontSize: "14px", marginBottom: "8px", color: "var(--text-primary)" }}>
           🔍 Capability ID / Execution Search
         </h3>
-        <form onSubmit={handleCapabilitySearch} style={{ display: "flex", gap: "10px", maxWidth: "600px" }}>
+        <form onSubmit={(e) => void handleCapabilitySearch(e)} style={{ display: "flex", gap: "10px", maxWidth: "600px" }}>
           <input
             type="text"
             className="form-control"
@@ -299,7 +243,7 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
                       type="button"
                       className="btn btn-secondary"
                       style={{ fontSize: "11px", padding: "4px 8px" }}
-                      onClick={() => openTestEvidence(searchedCap.capability_id)}
+                      onClick={() => void openTestEvidence(searchedCap.capability_id)}
                     >
                       {hist.run_id} — <strong style={{ color: "var(--success)" }}>{hist.status}</strong>
                     </button>
@@ -309,7 +253,7 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
                     type="button"
                     className="btn btn-secondary"
                     style={{ fontSize: "11px", padding: "4px 8px" }}
-                    onClick={() => openTestEvidence(searchedCap.capability_id)}
+                    onClick={() => void openTestEvidence(searchedCap.capability_id)}
                   >
                     RUN-LATEST — <strong style={{ color: "var(--success)" }}>VERIFIED PASS</strong>
                   </button>
@@ -336,16 +280,10 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
             </button>
           </div>
 
-          {loadingRuns && (
-            <div style={{ textAlign: "center", padding: "20px" }}>
-              <span className="spinner" />
-            </div>
-          )}
+          {loadingRuns && <LoadingSkeleton rows={4} label="Loading execution runs…" testId="runs-loading" />}
 
           {runsError && (
-            <div className="alert alert-danger" style={{ fontSize: "12px" }}>
-              {runsError}
-            </div>
+            <LoadError title="Runs unavailable" message={runsError} onRetry={loadAllRuns} testId="runs-load-error" />
           )}
 
           {!loadingRuns && (
@@ -361,7 +299,7 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
                 style={{
                   padding: "12px",
                   borderRadius: "6px",
-                  background: selectedRunId === r.run_id ? "var(--bg-active, rgba(99, 102, 241, 0.15))" : "var(--bg-surface)",
+                  background: selectedRunId === r.run_id ? "color-mix(in srgb, var(--primary) 12%, var(--bg-surface))" : "var(--bg-surface)",
                   border: `1px solid ${selectedRunId === r.run_id ? "var(--primary)" : "var(--border-subtle)"}`,
                   cursor: "pointer",
                 }}
@@ -391,12 +329,16 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
         {/* Right Column: Run Detail & Domain / Layer Drill-Down */}
         <div>
           {loadingRunDetail ? (
-            <div className="card" style={{ textAlign: "center", padding: "40px" }}>
-              <span className="spinner" />
-              <p style={{ marginTop: "12px", color: "var(--text-secondary)" }}>Loading run summary and distribution...</p>
+            <div className="card" style={{ padding: "16px" }}>
+              <LoadingSkeleton rows={5} label="Loading run summary and distribution..." testId="run-detail-loading" />
             </div>
           ) : runDetailError ? (
-            <div className="alert alert-danger">{runDetailError}</div>
+            <LoadError
+              title="Run summary unavailable"
+              message={runDetailError}
+              onRetry={runDetailResource.reload}
+              testId="run-detail-load-error"
+            />
           ) : runDetail ? (
             <div className="fade-in" data-testid="run-summary-view">
               {/* RUN SUMMARY HEADER */}
@@ -484,7 +426,7 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
                         style={{
                           padding: "12px",
                           borderRadius: "6px",
-                          background: selectedDomain === dom ? "var(--bg-active, rgba(99, 102, 241, 0.2))" : "var(--bg-surface)",
+                          background: selectedDomain === dom ? "color-mix(in srgb, var(--primary) 12%, var(--bg-surface))" : "var(--bg-surface)",
                           border: `1px solid ${selectedDomain === dom ? "var(--primary)" : "var(--border-subtle)"}`,
                           cursor: "pointer",
                           textAlign: "center",
@@ -558,7 +500,6 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
                           setSelectedDomain(null);
                           setSelectedLayer(null);
                           setRunTestSearch("");
-                          if (selectedRunId) loadRunTestsList(selectedRunId, null, null, "");
                         }}
                       >
                         Clear Filters
@@ -568,9 +509,14 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
                 </div>
 
                 {loadingRunTests ? (
-                  <div style={{ textAlign: "center", padding: "20px" }}>
-                    <span className="spinner" />
-                  </div>
+                  <LoadingSkeleton rows={4} label="Loading run test cases…" testId="run-tests-loading" />
+                ) : runTestsResource.error ? (
+                  <LoadError
+                    title="Run test cases unavailable"
+                    message={runTestsResource.error.message || "Failed to fetch run tests"}
+                    onRetry={runTestsResource.reload}
+                    testId="run-tests-load-error"
+                  />
                 ) : (
                   <div className="table-responsive" style={{ maxHeight: "400px", overflowY: "auto" }}>
                     <table className="table" style={{ margin: 0, width: "100%" }}>
@@ -613,7 +559,7 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
                                 type="button"
                                 className="btn btn-secondary"
                                 style={{ padding: "3px 8px", fontSize: "11px" }}
-                                onClick={() => openTestEvidence(t.test_id || t.capability_id)}
+                                onClick={() => void openTestEvidence(t.test_id || t.capability_id)}
                                 data-testid={`view-run-evidence-${t.capability_id}`}
                               >
                                 🔍 Evidence
@@ -641,7 +587,6 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
           className="modal-overlay"
           role="dialog"
           aria-modal="true"
-          onClick={() => setActiveEvidenceModal(null)}
           style={{
             position: "fixed",
             top: 0,
@@ -657,15 +602,17 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
             backdropFilter: "blur(4px)",
           }}
         >
+          {/* Backdrop: a click outside the content closes the dialog (keyboard users use its Close button). */}
+          <div aria-hidden="true" onClick={() => setActiveEvidenceModal(null)} style={{ position: "absolute", inset: 0 }} />
           <div
             className="modal-content card"
-            onClick={(e) => e.stopPropagation()}
             style={{
               maxWidth: "800px",
               width: "100%",
               maxHeight: "90vh",
               overflowY: "auto",
               padding: "24px",
+              position: "relative",
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px" }}>
@@ -688,7 +635,7 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
 
             <div style={{ marginBottom: "16px" }}>
               <h4 style={{ fontSize: "13px", marginBottom: "8px" }}>Source Test Specification</h4>
-              <pre style={{ background: "var(--bg-code, #0f172a)", color: "#e2e8f0", padding: "10px", borderRadius: "6px", fontSize: "11px" }}>
+              <pre style={{ background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-subtle)", padding: "10px", borderRadius: "6px", fontSize: "11px" }}>
                 {activeEvidenceModal.source_file}::{activeEvidenceModal.source_test_function}
               </pre>
             </div>
@@ -716,5 +663,14 @@ export function RunExplorerView({ initialRunId, onOpenTestEvidence }: RunExplore
         </div>
       )}
     </div>
+  );
+}
+
+/** Run Explorer inside its own error boundary, so a render crash stays in this tab. */
+export function RunExplorerView(props: RunExplorerViewProps) {
+  return (
+    <ErrorBoundary name="Run Explorer">
+      <RunExplorerViewInner {...props} />
+    </ErrorBoundary>
   );
 }

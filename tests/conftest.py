@@ -40,6 +40,12 @@ from app.db.seed_flights import FLIGHTS, generate_schedule_flights, get_id
 from tests.helpers.dates import shift_years
 
 
+# Frozen anchor of the schedule window loaded by migrations f2a3b4c5d6e7 and
+# f3b4c5d6e7f8 (tests/database/test_frozen_schedule_migrations.py keeps the
+# two in step). The window is 2024-12-14 .. 2029-12-14 on every day.
+SCHEDULE_ANCHOR = date(2026, 12, 14)
+
+
 def schedule_fixture_dates(today: date) -> list[date]:
     """Days the hermetic fixture seeds: both ends of the rolling window and a few in between.
 
@@ -97,8 +103,14 @@ def _create_seeded_sqlite_engine():
 
         # Keep the hermetic API fixture representative of the production
         # schedule model without loading the full five-year migration dataset.
+        # Days around the fixed migration anchor, plus tomorrow (searched by
+        # route coverage and performance tests) while it is inside the window.
+        fixture_dates = set(schedule_fixture_dates(SCHEDULE_ANCHOR))
+        tomorrow = date.today() + timedelta(days=1)
+        if shift_years(SCHEDULE_ANCHOR, -2) <= tomorrow <= shift_years(SCHEDULE_ANCHOR, 3):
+            fixture_dates.add(tomorrow)
         generated = []
-        for fixture_date in schedule_fixture_dates(date.today()):
+        for fixture_date in sorted(fixture_dates):
             generated.extend(generate_schedule_flights(fixture_date, fixture_date))
 
         for f in generated:

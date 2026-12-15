@@ -7,6 +7,7 @@ from app.core.auth import (
     get_current_user,
 )
 from app.core.config import settings
+from app.schemas.auth import DemoUser
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -48,7 +49,7 @@ async def login(payload: LoginRequest):
     return TokenResponse(access_token=token, token_type="bearer", user=user)
 
 
-@router.get("/demo-users")
+@router.get("/demo-users", response_model=list[DemoUser])
 async def list_demo_users():
     """List non-sensitive synthetic demo personas; credentials are never returned."""
     if settings.environment.lower() in {"production", "prod"}:

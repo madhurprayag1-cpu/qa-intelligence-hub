@@ -8,11 +8,10 @@ section below with its text kept as it was. Agent instructions stay in
 [`SYSTEM_CONTEXT.md`](../SYSTEM_CONTEXT.md) and the generated requirement
 matrix in [`COVERAGE_MATRIX.md`](../COVERAGE_MATRIX.md).
 
-Twelve of the old top-level files still exist as one-paragraph pointers to
-their section here, because the CI governance lint
-(`qa-engine/policy_lint.py`) requires those file names. Edit the policy text
-here, not in the pointer files. Dated reports that are kept only for audit
-history are in [`docs/archive/`](archive/).
+The old top-level policy files are gone; the CI governance lint
+(`qa-engine/policy_lint.py`) checks that every section listed below exists
+here and is not empty. Edit the policy text here. Dated reports that are kept
+only for audit history are in [`docs/archive/`](archive/).
 
 ## Contents
 
@@ -64,7 +63,7 @@ Use this map to route new knowledge. The named owner contains the authoritative 
 | Task-level completion checklist, handoff, task completion evidence | [`docs/TASK_COMPLETION_CHECKLIST.md`](TASK_COMPLETION_CHECKLIST.md) | It applies the gate to an individual task; it does not replace the quality gate or machine policy. |
 | Machine-readable execution/checkpoint policy and current checkpoint state | [`.qa/task-checkpoint.json`](../.qa/task-checkpoint.json) | Human-readable documents explain the process and link here; they must not claim state that disagrees with the file/evaluator. |
 | Checkpoint implementation and validation behavior | [`qa-engine/task_checkpoint.py`](../qa-engine/task_checkpoint.py) | Document behavior through the checklist/policy; code is authoritative for executable behavior. |
-| Engineering and test policies: test strategy, requirements, test data, locators, coding standards, API testing, self-healing, failure analysis, execution, reporting, security guardrails, definition of done | This file, [`docs/GOVERNANCE.md`](#qa-governance) (one section each) | The old top-level policy files are pointers kept for the CI lint; do not add policy text to them. |
+| Engineering and test policies: test strategy, requirements, test data, locators, coding standards, API testing, self-healing, failure analysis, execution, reporting, security guardrails, definition of done | This file, [`docs/GOVERNANCE.md`](#qa-governance) (one section each) | The CI lint (`qa-engine/policy_lint.py`) requires each section; do not recreate the old top-level policy files. |
 | Dated release evidence and status snapshots kept for audit history | [`docs/archive/`](archive/) | Historical only: their counts and statuses are stale. Do not update them; record current status in the owners above. |
 | Specialized reusable skill procedures | The corresponding skill file under [`.agents/skills/`](../.agents/skills/) (copied to `.claude/skills/` for Claude Code discovery; edit only the `.agents/skills/` file, then re-copy; a unit test fails on drift) | Promote generally applicable repository rules to the appropriate owner above; skills may reference those rules, not redefine them. |
 | Component-local usage or contributor notes not covered above | The existing component README or nearest appropriate owner | Keep narrowly scoped; link to the project-level owner for cross-cutting policy. |
@@ -411,7 +410,7 @@ No arbitrary shell/code from model output without validation and sandboxing. No 
 Pin or constrain dependencies where practical; scan dependencies and source; review workflow permissions; pin third-party actions to verified immutable references where the repository's policy requires it. This repository pins every GitHub Action to a full commit SHA, enforced in CI; see [docs/SUPPLY_CHAIN.md](SUPPLY_CHAIN.md). Validate input, enforce authorization server-side, and avoid leaking stack traces or sensitive fields.
 
 ### Release gates
-Fail closed on secret scanning, critical/high dependency findings according to configured policy, SAST/DAST failures, missing evidence, and tested/serving SHA mismatch. Never claim OWASP or PCI DSS compliance solely because a scanner passes; describe the actual checks and scope.
+Fail closed on secret scanning, critical/high dependency findings according to configured policy, SAST/DAST failures, missing evidence, and tested/serving SHA mismatch. Never claim OWASP or PCI DSS compliance solely because a scanner passes; describe the actual checks and scope. The OWASP ZAP API scan, its triggers and its pass/fail rules are described in [docs/DAST.md](DAST.md).
 
 ## Definition of done
 

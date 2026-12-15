@@ -2,11 +2,15 @@ import React, { useEffect, useState } from "react";
 import {
   fetchEcommerceOrders,
   fetchEcommerceProducts,
+  isAbortError,
   processEcommerceCheckout,
   processEcommerceRefund,
   updateEcommerceOrderStatus,
   validateEcommerceCart,
 } from "../api";
+import { useLatestRequest } from "../hooks/useLatestRequest";
+import { LoadError, LoadingSkeleton } from "./DataState";
+import { ErrorBoundary } from "./ErrorBoundary";
 import type {
   CartItem,
   CartTotals,
@@ -15,7 +19,7 @@ import type {
   RefundDisbursement,
 } from "../types";
 
-export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
+function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
   // State: Catalog
   const [products, setProducts] = useState<EcommerceProduct[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("");
@@ -49,7 +53,7 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
 
   // State: Returns & RMA Refunds
   const [rmaId, setRmaId] = useState("RMA-EC-1001");
-  const [rmaOrderId, setRmaOrderId] = useState("ORD-EC-1001");
+  const [rmaOrderId, setRmaOrderId] = useState("");
   const [rmaSku, setRmaSku] = useState("SKU-HEADPHONES-01");
   const [rmaAmount, setRmaAmount] = useState("79.99");
   const [rmaReason, setRmaReason] = useState("Defective audio jack");
@@ -61,63 +65,67 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const loadProducts = async () => {
+  // Catalog and order list loads: errors are shown, never turned into empty lists.
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsError, setProductsError] = useState<string | null>(null);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
+  const latestProducts = useLatestRequest();
+  const latestOrders = useLatestRequest();
+
+  const loadProducts = async (category: string = selectedCategory, stockOnly: boolean = inStockOnly) => {
+    setProductsLoading(true);
+    setProductsError(null);
     try {
-      const items = await fetchEcommerceProducts(
-        selectedCategory || undefined,
-        inStockOnly
+      const items = await latestProducts((signal) =>
+        fetchEcommerceProducts(category || undefined, stockOnly, { signal })
       );
       setProducts(items);
       // Preload 1 sample item into cart if empty
-      if (cart.length === 0 && items.length > 0) {
-        const first = items[0];
-        setCart([{ sku: first.sku, name: first.name, quantity: 1, unit_price: first.price }]);
+      const [first] = items;
+      if (first) {
+        setCart((prev) =>
+          prev.length > 0
+            ? prev
+            : [{ sku: first.sku, name: first.name, product_name: first.name, quantity: 1, unit_price: first.price }]
+        );
       }
-    } catch {
-      // Hermetic fallback
+      setProductsLoading(false);
+    } catch (err: unknown) {
+      if (isAbortError(err)) return;
+      setProducts([]);
+      setProductsError(err instanceof Error ? err.message : "Failed to fetch products");
+      setProductsLoading(false);
     }
   };
 
   const loadOrders = async () => {
+    setOrdersLoading(true);
+    setOrdersError(null);
     try {
-      const list = await fetchEcommerceOrders();
+      const list = await latestOrders((signal) => fetchEcommerceOrders({ signal }));
       setOrders(list);
-      if (list.length > 0 && !selectedOrderId) {
-        setSelectedOrderId(list[0].order_id);
-        setRmaOrderId(list[0].order_id);
+      const [latest] = list;
+      if (latest) {
+        setSelectedOrderId((prev) => prev || latest.order_id);
+        setRmaOrderId((prev) => (prev && list.some((o) => o.order_id === prev) ? prev : latest.order_id));
       }
-    } catch {
-      // Hermetic fallback
+      setOrdersLoading(false);
+    } catch (err: unknown) {
+      if (isAbortError(err)) return;
+      setOrdersError(err instanceof Error ? err.message : "Failed to fetch orders");
+      setOrdersLoading(false);
     }
   };
 
   useEffect(() => {
-    let isMounted = true;
-    fetchEcommerceProducts()
-      .then((items) => {
-        if (!isMounted) return;
-        setProducts(items);
-        if (items.length > 0) {
-          const first = items[0];
-          setCart([{ sku: first.sku, name: first.name, product_name: first.name, quantity: 1, unit_price: first.price }]);
-        }
-      })
-      .catch(() => {});
-
-    fetchEcommerceOrders()
-      .then((list) => {
-        if (!isMounted) return;
-        setOrders(list);
-        if (list.length > 0) {
-          setSelectedOrderId(list[0].order_id);
-          setRmaOrderId(list[0].order_id);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      isMounted = false;
-    };
+    // Deferred one tick so the loaders' state updates run outside the effect body.
+    const timer = setTimeout(() => {
+      void loadProducts("", false);
+      void loadOrders();
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Add product to cart
@@ -205,7 +213,8 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
 
       // Pre-populate RMA order ID with latest order
       setRmaOrderId(res.order_id);
-      if (cart.length > 0) setRmaSku(cart[0].sku);
+      const [firstLine] = cart;
+      if (firstLine) setRmaSku(firstLine.sku);
 
       // Clear cart & refresh orders
       setCart([]);
@@ -287,7 +296,7 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
       <section className="domain-banner" data-testid="ecommerce-banner">
         <div className="domain-banner-header">
           <div className="domain-badge-group">
-            <span className="domain-pill" style={{ background: "rgba(245, 158, 11, 0.2)", color: "var(--warning-text)", border: "1px solid rgba(245, 158, 11, 0.4)" }}>
+            <span className="domain-pill" style={{ background: "var(--warning-bg)", color: "var(--warning-text)", border: "1px solid var(--warning-border)" }}>
               🛒 E-COMMERCE RETAIL SUT
             </span>
             <span className="domain-standard-tag">Server-Authoritative Pricing • Atomic Inventory • Order Lifecycle • Idempotent RMA</span>
@@ -296,8 +305,8 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => {
-              loadProducts();
-              loadOrders();
+              void loadProducts();
+              void loadOrders();
             }}
             data-testid="ecommerce-refresh-btn"
           >
@@ -344,7 +353,7 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
                 value={selectedCategory}
                 onChange={(e) => {
                   setSelectedCategory(e.target.value);
-                  setTimeout(loadProducts, 50);
+                  void loadProducts(e.target.value, inStockOnly);
                 }}
                 data-testid="select-product-category"
               >
@@ -360,7 +369,7 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
                   checked={inStockOnly}
                   onChange={(e) => {
                     setInStockOnly(e.target.checked);
-                    setTimeout(loadProducts, 50);
+                    void loadProducts(selectedCategory, e.target.checked);
                   }}
                   data-testid="checkbox-in-stock-only"
                 />
@@ -368,6 +377,22 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
               </label>
             </div>
 
+            {productsLoading && products.length === 0 && (
+              <LoadingSkeleton rows={3} label="Loading products…" testId="products-loading" />
+            )}
+            {productsError && (
+              <LoadError
+                title="Products unavailable"
+                message={productsError}
+                onRetry={() => void loadProducts()}
+                testId="products-load-error"
+              />
+            )}
+            {!productsLoading && !productsError && products.length === 0 && (
+              <p className="text-secondary text-sm mt-2" data-testid="products-empty">
+                No products match these filters.
+              </p>
+            )}
             <div className="product-cards-grid mt-3" data-testid="product-list">
               {products.map((prod) => (
                 <div key={prod.sku} className="product-card" data-testid={`product-card-${prod.sku}`}>
@@ -505,7 +530,7 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
             <button
               type="button"
               className="btn btn-secondary btn-block mt-2"
-              onClick={handleValidateCart}
+              onClick={() => void handleValidateCart()}
               disabled={loading || cart.length === 0}
               data-testid="validate-cart-btn"
             >
@@ -535,7 +560,7 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
                   <hr className="divider mt-1" />
                   <div className="price-line total-line mt-1">
                     <span>Total Authoritative Amount:</span>
-                    <strong data-testid="cart-total-amount" style={{ fontSize: "18px", color: "#38bdf8" }}>
+                    <strong data-testid="cart-total-amount" style={{ fontSize: "18px", color: "var(--primary-hover)" }}>
                       ${cartTotals.total_amount.toFixed(2)}
                     </strong>
                   </div>
@@ -557,7 +582,7 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
               </div>
             </div>
 
-            <form onSubmit={handleCheckout} data-testid="checkout-form">
+            <form onSubmit={(e) => void handleCheckout(e)} data-testid="checkout-form">
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="ec-cust-id">Customer ID</label>
@@ -689,13 +714,13 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
                 <div className="patient-meta-grid mt-2">
                   <div>
                     <span className="meta-label">Authoritative Total:</span>
-                    <strong data-testid="checkout-total-amount" style={{ color: "#38bdf8" }}>
+                    <strong data-testid="checkout-total-amount" style={{ color: "var(--primary-hover)" }}>
                       ${lastOrder.total_amount.toFixed(2)}
                     </strong>
                   </div>
                   <div>
                     <span className="meta-label">Payment Authorization:</span>
-                    <span style={{ color: "#10b981" }}>SUCCESS (CAPTURED)</span>
+                    <span style={{ color: "var(--success-text)" }}>SUCCESS (CAPTURED)</span>
                   </div>
                 </div>
               </div>
@@ -712,10 +737,21 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
               </div>
             </div>
 
-            <form onSubmit={handleUpdateOrderStatus} data-testid="order-status-form">
+            <form onSubmit={(e) => void handleUpdateOrderStatus(e)} data-testid="order-status-form">
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="ec-select-order">Select Order</label>
+                  {ordersLoading && orders.length === 0 && (
+                    <LoadingSkeleton rows={1} label="Loading orders…" testId="orders-loading" />
+                  )}
+                  {ordersError && (
+                    <LoadError
+                      title="Orders unavailable"
+                      message={ordersError}
+                      onRetry={() => void loadOrders()}
+                      testId="orders-load-error"
+                    />
+                  )}
                   <select
                     id="ec-select-order"
                     value={selectedOrderId}
@@ -789,7 +825,7 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
               </div>
             </div>
 
-            <form onSubmit={handleProcessRefund} data-testid="refund-form">
+            <form onSubmit={(e) => void handleProcessRefund(e)} data-testid="refund-form">
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="ec-rma-id">Return ID (RMA)</label>
@@ -809,6 +845,7 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
                     type="text"
                     value={rmaOrderId}
                     onChange={(e) => setRmaOrderId(e.target.value)}
+                    placeholder="e.g. ORD-EC-1001"
                     required
                     data-testid="input-rma-order-id"
                   />
@@ -906,5 +943,14 @@ export function EcommerceView({ readOnlyDemo = false }: { readOnlyDemo?: boolean
         </div>
       </div>
     </div>
+  );
+}
+
+/** E-commerce view inside its own error boundary, so a render crash stays in this tab. */
+export function EcommerceView(props: { readOnlyDemo?: boolean }) {
+  return (
+    <ErrorBoundary name="E-commerce">
+      <EcommerceViewInner {...props} />
+    </ErrorBoundary>
   );
 }

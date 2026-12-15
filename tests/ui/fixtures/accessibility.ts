@@ -24,12 +24,30 @@ export function knownRulesFor(journey: string): string[] {
   return KNOWN.filter((v) => v.journey === journey).map((v) => v.rule).sort();
 }
 
+/** Wait until no CSS animation or transition is running (bounded, so a looping spinner can't hang the test). */
+export async function waitForSettledStyles(page: Page, timeoutMs = 3000): Promise<void> {
+  await page
+    .waitForFunction(
+      () =>
+        document
+          .getAnimations()
+          .every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+      undefined,
+      { timeout: timeoutMs },
+    )
+    .catch(() => undefined);
+}
+
 export async function expectNoNewA11yViolations(
   page: Page,
   testInfo: TestInfo,
   journey: string,
   options: { include?: string } = {},
 ): Promise<void> {
+  // Scan a settled page: colour contrast measured halfway through a CSS
+  // transition or fade-in (e.g. right after a theme or tab change) reports
+  // colours no user ever sees, which made the scan flaky.
+  await waitForSettledStyles(page);
   let builder = new AxeBuilder({ page }).withTags(WCAG_TAGS);
   if (options.include) builder = builder.include(options.include);
   const results = await builder.analyze();

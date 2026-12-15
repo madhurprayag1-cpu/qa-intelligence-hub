@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.database import Base
 
@@ -8,8 +8,9 @@ from app.db.database import Base
 class FinTechAccountModel(Base):
     """Persistent storage for FinTech Bank Accounts."""
     __tablename__ = "fintech_accounts"
-    # Mirrors migration d4e5f6a7b8c9 (unique IBAN plus a plain index) and
-    # a7c8d9e0f1b2 (a balance can never go below zero).
+    # Mirrors migration d4e5f6a7b8c9 (unique IBAN) and a7c8d9e0f1b2 (a balance
+    # can never go below zero). c8d9e0f1a2b3 dropped the plain iban index, an
+    # exact duplicate of the unique constraint's index.
     __table_args__ = (
         UniqueConstraint("iban", name="fintech_accounts_iban_key"),
         CheckConstraint("balance >= 0", name="ck_fintech_accounts_balance_non_negative"),
@@ -17,7 +18,7 @@ class FinTechAccountModel(Base):
 
     account_id: Mapped[str] = mapped_column(String(32), primary_key=True)
     owner_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    iban: Mapped[str] = mapped_column(String(34), index=True, nullable=False)
+    iban: Mapped[str] = mapped_column(String(34), nullable=False)
     bic_swift: Mapped[str] = mapped_column(String(11), nullable=False)
     account_holder: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -32,16 +33,23 @@ class FinTechAccountModel(Base):
 class FinTechTransactionModel(Base):
     """Persistent storage for double-entry transactions."""
     __tablename__ = "fintech_transactions"
+    # Migration c8d9e0f1a2b3: "account history, newest first" indexes (they
+    # replace the single-column account indexes, their prefixes) and CHECKs.
+    # routers/fintech.py writes only SETTLED rows; a rejected transfer is not stored.
+    __table_args__ = (
+        Index("ix_fintech_transactions_source_created_at", "source_account_id", text("created_at DESC")),
+        Index("ix_fintech_transactions_destination_created_at", "destination_account_id", text("created_at DESC")),
+        CheckConstraint("amount > 0", name="ck_fintech_transactions_amount_positive"),
+        CheckConstraint("status IN ('SETTLED')", name="ck_fintech_transactions_status"),
+    )
 
     transaction_id: Mapped[str] = mapped_column(String(32), primary_key=True)
     source_account_id: Mapped[str] = mapped_column(
         ForeignKey("fintech_accounts.account_id"),
-        index=True,
         nullable=False,
     )
     destination_account_id: Mapped[str] = mapped_column(
         ForeignKey("fintech_accounts.account_id"),
-        index=True,
         nullable=False,
     )
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
