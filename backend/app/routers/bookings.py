@@ -16,13 +16,13 @@ from sqlalchemy.orm import Session
 from app.core.ancillaries import calculate_ancillary_breakdown, get_ancillary_catalog
 from app.core.auth import User, get_current_user
 from app.core.config import settings
-from app.core.defects import DefectType, get_active_defect
+from app.domains.airline.defects import DefectType, get_active_defect
 from app.core.ownership import assert_owner_or_role
 from app.db.database import get_db
 from app.models.booking import Booking
 from app.models.flight import Flight
 from app.models.payment import Payment
-from app.schemas.booking import BookingCancelResponse, BookingCreate, BookingResponse
+from app.schemas.booking import AncillaryCatalog, BookingCancelResponse, BookingCreate, BookingResponse
 from app.schemas.common import ErrorDetail
 
 # 403, not 503: the action is turned off here; retrying later will not help.
@@ -154,7 +154,7 @@ def idempotent_create(scope: str, key: str | None, user: User, payload: BaseMode
     return response
 
 
-@router.get("/ancillaries/catalog")
+@router.get("/ancillaries/catalog", response_model=AncillaryCatalog)
 async def get_ancillaries_catalog():
     """Retrieve catalog of available ancillary options (baggage, seating, meals)."""
     return get_ancillary_catalog()
@@ -251,7 +251,7 @@ def _create_booking(payload: BookingCreate, request: Request, current_user: User
     return BookingResponse.model_validate(booking).model_dump(mode="json")
 
 
-@router.get("/{booking_id}")
+@router.get("/{booking_id}", response_model=BookingResponse)
 def get_booking_by_id(
     booking_id: int,
     request: Request,
