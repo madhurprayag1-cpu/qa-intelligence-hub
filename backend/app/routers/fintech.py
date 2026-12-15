@@ -29,6 +29,7 @@ from app.core.errors import require_finite, unprocessable
 from app.core.ownership import assert_owner_or_role, is_privileged
 from app.db.database import get_db
 from app.models.fintech import FinTechAccountModel, FinTechTransactionModel
+from app.routers._domain_common import defect_catalog
 from domains.fintech.defects import FINTECH_DEFECT_REGISTRY, FinTechDefectType
 from domains.fintech.factories import FXCalculator
 from domains.fintech.models import (
@@ -603,17 +604,4 @@ async def calculate_fx_exchange(
 @router.get("/defects")
 async def list_fintech_defects() -> List[Dict[str, Any]]:
     """Returns documentation and simulation instructions for FinTech defect scenarios."""
-    return [
-        {
-            "id": d.id,
-            "code": d.code,
-            "name": d.name,
-            "category": d.category,
-            "affected_endpoint": d.affected_endpoint,
-            "description": d.description,
-            "how_to_reproduce": d.how_to_reproduce,
-            "expected_qa_detection": d.expected_qa_detection,
-            "headers": d.headers,
-        }
-        for d in FINTECH_DEFECT_REGISTRY.values()
-    ]
+    return defect_catalog(FINTECH_DEFECT_REGISTRY)

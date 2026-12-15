@@ -8,7 +8,6 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 """
 
 import logging
-import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from decimal import Decimal
@@ -25,6 +24,7 @@ from app.core.errors import unprocessable
 from app.core.ownership import assert_owner_or_role, is_privileged
 from app.db.database import get_db
 from app.models.telecom import TelecomCDRModel, TelecomSubscriberModel
+from app.routers._domain_common import clear_stores, store_lock
 from domains.telecom.defects import TELECOM_DEFECT_REGISTRY, TelecomDefectType
 from domains.telecom.factories import PlanFactory
 from domains.telecom.models import (
@@ -43,7 +43,7 @@ from domains.telecom.models import (
 router = APIRouter(prefix="/telecom", tags=["telecom-domain"])
 
 # Serialises handlers that mutate this module's in-memory stores (see app.core.concurrency).
-_STORE_LOCK = threading.Lock()
+_STORE_LOCK = store_lock()
 
 # Hermetic in-memory store for synthetic Telecom SUT execution
 _SUBSCRIBER_STORE: Dict[str, Subscriber] = {}
@@ -53,9 +53,7 @@ _PROCESSED_CDR_KEYS: set = set()  # Deduplication cache
 
 def reset_telecom_store() -> None:
     """Resets in-memory stores for hermetic test execution."""
-    _SUBSCRIBER_STORE.clear()
-    _CDR_STORE.clear()
-    _PROCESSED_CDR_KEYS.clear()
+    clear_stores(_SUBSCRIBER_STORE, _CDR_STORE, _PROCESSED_CDR_KEYS)
 
 
 class SIMSwapRequest(BaseModel):

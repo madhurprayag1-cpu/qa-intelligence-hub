@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import User, get_current_domain_user, require_roles
 from app.core.concurrency import serialized
+from app.routers._domain_common import clear_stores, defect_catalog, store_lock
 from app.core.ownership import assert_owner_or_role, is_privileged
 from app.db.database import get_db
 from app.models.ecommerce import EcomOrderModel, EcomProductModel, EcomReturnModel
@@ -46,7 +47,7 @@ logger = logging.getLogger("qahub.ecommerce")
 router = APIRouter(prefix="/ecommerce", tags=["ecommerce-domain"])
 
 # Serialises handlers that mutate this module's in-memory stores (see app.core.concurrency).
-_STORE_LOCK = threading.Lock()
+_STORE_LOCK = store_lock()
 
 # Hermetic in-memory store for synthetic e-commerce SUT execution. PostgreSQL is
 # the source of truth for orders, returns and stock: memory is only updated after
@@ -130,10 +131,7 @@ def _product_row(product: Product) -> EcomProductModel:
 
 def reset_ecommerce_store() -> None:
     """Resets in-memory stores and seeds initial catalog for hermetic test execution."""
-    _PRODUCT_STORE.clear()
-    _ORDER_STORE.clear()
-    _REFUND_STORE.clear()
-    _PROMO_STORE.clear()
+    clear_stores(_PRODUCT_STORE, _ORDER_STORE, _REFUND_STORE, _PROMO_STORE)
 
     # Seed baseline synthetic products
     for p in ProductFactory.build_catalog():
@@ -624,17 +622,4 @@ def process_refund(
 @router.get("/defects")
 async def list_ecommerce_defects() -> List[Dict[str, Any]]:
     """Returns documentation and simulation instructions for E-Commerce defect scenarios."""
-    return [
-        {
-            "id": defect_id,
-            "code": d.code,
-            "name": d.name,
-            "category": d.category,
-            "affected_endpoint": d.affected_endpoint,
-            "description": d.description,
-            "how_to_reproduce": d.how_to_reproduce,
-            "expected_qa_detection": d.expected_qa_detection,
-            "headers": d.headers,
-        }
-        for defect_id, d in ECOMMERCE_DEFECT_REGISTRY.items()
-    ]
+    return defect_catalog(ECOMMERCE_DEFECT_REGISTRY)
