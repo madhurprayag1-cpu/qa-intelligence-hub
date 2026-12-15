@@ -21,9 +21,11 @@ if str(_REPO_ROOT / "ai-engine") not in sys.path:
 
 from agents import SecurityTestingAgent
 from app.main import app
+from tests.conftest import auth_headers
 from mcp_server import call_tool
 
-client = TestClient(app)
+# The routes under test need a QA staff token off Vercel (roadmap P1-6).
+client = TestClient(app, headers=auth_headers("qa@qahub.io"))
 
 
 @pytest.mark.anyio

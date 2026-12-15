@@ -11,7 +11,8 @@ import { useApiResource } from "../hooks/useApiResource";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { onActivationKey } from "../utils/keyboard";
-import { LoadingSkeleton } from "./DataState";
+import { AsyncBoundary, EmptyState, LoadingSkeleton } from "./DataState";
+import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 interface TestExplorerViewProps {
@@ -298,54 +299,63 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
 
       {/* Error state */}
       {error && (
-        <div className="alert alert-danger" role="alert" data-testid="test-explorer-error">
-          <span>⚠️</span>
-          <span>{error}</span>
-        </div>
+        <StatusBanner tone="danger" fade={false} testId="test-explorer-error">
+          {error}
+        </StatusBanner>
       )}
 
-      {/* Loading / empty / error states */}
-      {loading ? (
-        <div className="card" style={{ padding: "16px" }}>
-          <LoadingSkeleton rows={6} label="Loading automated test evidence records..." testId="test-explorer-loading" />
-        </div>
-      ) : error ? (
-        <div className="card" style={{ textAlign: "center", padding: "40px" }} data-testid="test-explorer-unavailable">
-          <p style={{ fontSize: "16px", color: "var(--danger)", marginBottom: "8px" }}>
-            Test evidence is temporarily unavailable.
-          </p>
-          <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "16px" }}>
-            The evidence API request failed. The UI will not report this as zero tests.
-          </p>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={testsResource.reload}
-            data-testid="test-explorer-retry"
+      {/* Loading / error / empty states (a failed load is never shown as zero tests) */}
+      <AsyncBoundary
+        loading={loading}
+        loadingFallback={
+          <div className="card" style={{ padding: "16px" }}>
+            <LoadingSkeleton rows={6} label="Loading automated test evidence records..." testId="test-explorer-loading" />
+          </div>
+        }
+        error={error}
+        errorFallback={
+          <div className="card" style={{ textAlign: "center", padding: "40px" }} data-testid="test-explorer-unavailable">
+            <p style={{ fontSize: "16px", color: "var(--danger)", marginBottom: "8px" }}>
+              Test evidence is temporarily unavailable.
+            </p>
+            <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "16px" }}>
+              The evidence API request failed. The UI will not report this as zero tests.
+            </p>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={testsResource.reload}
+              data-testid="test-explorer-retry"
+            >
+              Retry
+            </button>
+          </div>
+        }
+        empty={currentItems.length === 0}
+        emptyFallback={
+          <EmptyState
+            variant="card"
+            testId="test-empty-state"
+            action={
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setStatusFilter("ALL");
+                  setDomainFilter("");
+                  setLayerFilter("");
+                  setSearchQuery("");
+                }}
+              >
+                Reset Filters
+              </button>
+            }
           >
-            Retry
-          </button>
-        </div>
-      ) : currentItems.length === 0 ? (
-        <div className="card" style={{ textAlign: "center", padding: "40px" }} data-testid="test-empty-state">
-          <p style={{ fontSize: "16px", color: "var(--text-secondary)", marginBottom: "12px" }}>
             No verified test executions matched the selected criteria.
-          </p>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => {
-              setStatusFilter("ALL");
-              setDomainFilter("");
-              setLayerFilter("");
-              setSearchQuery("");
-            }}
-          >
-            Reset Filters
-          </button>
-        </div>
-      ) : (
-        /* Test List Table */
+          </EmptyState>
+        }
+      >
+        {/* Test List Table */}
         <div className="table-responsive card" style={{ padding: "0", overflow: "hidden" }}>
           <table className="table" data-testid="test-evidence-table" style={{ margin: "0", width: "100%" }}>
             <thead>
@@ -501,7 +511,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
             </div>
           )}
         </div>
-      )}
+      </AsyncBoundary>
 
       {/* ==================================================================== */}
       {/* OBJECTIVE 2 — INDIVIDUAL TEST DRILL-DOWN EVIDENCE MODAL / DRAWER     */}
@@ -519,7 +529,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
             left: 0,
             right: 0,
             bottom: 0,
-            backgroundColor: "rgba(0, 0, 0, 0.75)",
+            backgroundColor: "var(--overlay-scrim)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -574,10 +584,9 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
             )}
 
             {evidenceError && (
-              <div className="alert alert-danger" role="alert">
-                <span>⚠️</span>
-                <span>{evidenceError}</span>
-              </div>
+              <StatusBanner tone="danger" fade={false}>
+                {evidenceError}
+              </StatusBanner>
             )}
 
             {evidenceData && !evidenceLoading && (

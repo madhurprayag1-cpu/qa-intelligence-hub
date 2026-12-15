@@ -6,8 +6,13 @@ import { FinTechView } from "./FinTechView";
 import { TelecomView } from "./TelecomView";
 
 // Roadmap P3-3 polish: theme colours, plain-language help, readable defect labels.
+// P3-2: the modal scrim now uses --overlay-scrim too, so no view keeps a hard-coded colour.
 
-const VIEW_SOURCES = import.meta.glob<string>("./*View.tsx", { query: "?raw", import: "default", eager: true });
+const VIEW_SOURCES = import.meta.glob<string>(["./*View.tsx", "../airline/*View.tsx", "../qa/*View.tsx", "../App.tsx"], {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
 
 // Names of the telecom defects, as domains/telecom/defects.py (TELECOM_DEFECT_REGISTRY) describes them.
 const TELECOM_DEFECT_NAMES: Record<string, string> = {
@@ -28,10 +33,12 @@ describe("domain views use theme colours", () => {
     expect(Object.keys(VIEW_SOURCES).length).toBeGreaterThanOrEqual(6);
   });
 
-  it.each(Object.entries(VIEW_SOURCES))("%s has no hard-coded colours except the modal scrim", (_file, source) => {
-    const withoutScrim = source.replaceAll('"rgba(0, 0, 0, 0.75)"', "");
-    expect(withoutScrim).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    expect(withoutScrim).not.toMatch(/rgba?\(/);
+  // QaPlatformView still has hard-coded colours; it is cleaned up after PR 195.
+  const OWNED_VIEWS = Object.entries(VIEW_SOURCES).filter(([file]) => !file.endsWith("QaPlatformView.tsx"));
+
+  it.each(OWNED_VIEWS)("%s has no hard-coded colours", (_file, source) => {
+    expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(source).not.toMatch(/rgba?\(/);
   });
 });
 

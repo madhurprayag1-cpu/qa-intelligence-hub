@@ -2,6 +2,8 @@ import React, { Suspense, lazy, useEffect, useState } from "react";
 import { ensureAuthSession, fetchAIProvidersStatus, fetchHealth } from "./api";
 import type { AIProviderStatusData, HealthStatus } from "./types";
 import { StartHerePanel } from "./components/StartHerePanel";
+import { ReadOnlyDemoContext } from "./components/ReadOnlyDemoContext";
+import { StatusBanner } from "./components/SectionBanners";
 import { useAirlineBooking } from "./airline/useAirlineBooking";
 import { useManageBooking } from "./airline/useManageBooking";
 import { useQaPlatform } from "./qa/useQaPlatform";
@@ -169,7 +171,7 @@ export function App() {
       : "5G Mobile Tariff, SIM Swap & Rating Engine SUT";
 
   return (
-    <>
+    <ReadOnlyDemoContext.Provider value={readOnlyDemo}>
       {/* Header */}
       <header className="app-header">
         <div className="header-inner">
@@ -213,16 +215,15 @@ export function App() {
             </div>
             {aiProviderStatus && (
               <div
-                className="status-pill"
+                className="status-pill status-pill-ai"
                 data-testid="ai-provider-pill"
-                style={{ borderColor: "rgba(99, 102, 241, 0.4)" }}
                 title={
                   aiProviderStatus.current_mode === "LIVE_PROVIDER"
                     ? "LIVE: answers come from a real AI provider."
                     : "HERMETIC: offline mock mode. Answers come from built-in mock responses; no external AI service is called."
                 }
               >
-                <span className="status-dot online" style={{ background: "#818cf8" }} />
+                <span className="status-dot online status-dot-ai" />
                 <span>AI: {aiProviderStatus.active_provider.toUpperCase()} ({aiProviderStatus.current_mode === "LIVE_PROVIDER" ? "LIVE" : "HERMETIC"})</span>
               </div>
             )}
@@ -347,46 +348,44 @@ export function App() {
 
         {/* Read-only public demo notice */}
         {readOnlyDemo && activeTab !== "qa-platform" && (
-          <div className="alert alert-info fade-in" role="status" data-testid="readonly-demo-banner">
-            <span aria-hidden="true">ℹ️</span>
-            <span>
-              Read-only public demo: searching and browsing work, but steps that save data (bookings, payments,
-              cancellations, new records) are switched off here. The full flows run end to end in CI — see QA
-              Architecture &amp; Quality Gates → Test Explorer.
-            </span>
-          </div>
+          <StatusBanner tone="info" testId="readonly-demo-banner">
+            Read-only public demo: searching and browsing work, but steps that save data (bookings, payments,
+            cancellations, new records) are switched off here. The full flows run end to end in CI — see QA
+            Architecture &amp; Quality Gates → Test Explorer.
+          </StatusBanner>
         )}
 
         {/* Each section loads its code on first use and keeps its own banners. */}
         <Suspense fallback={null}>
           {/* TAB 1: FLIGHT BOOKING & 3DS PAYMENT */}
           {activeTab === "flights" && activeDomain === "airline" && (
-            <AirlineView booking={airlineBooking} readOnlyDemo={readOnlyDemo} onViewInTracker={openInTracker} />
+            <AirlineView booking={airlineBooking} onViewInTracker={openInTracker} />
           )}
 
           {/* TAB 2: TRACK / LOOKUP BOOKING */}
           {activeTab === "manage" && activeDomain === "airline" && (
-            <ManageBookingView manage={manageBooking} readOnlyDemo={readOnlyDemo} />
+            <ManageBookingView manage={manageBooking} />
           )}
 
           {/* DOMAIN VIEW: HEALTHCARE */}
           {activeTab !== "qa-platform" && activeDomain === "healthcare" && (
-            <HealthcareView readOnlyDemo={readOnlyDemo} />
+            <HealthcareView />
           )}
 
           {/* DOMAIN VIEW: FINTECH */}
+          {/* FinTechView still takes the flag as a prop (moves to the context after PR 195). */}
           {activeTab !== "qa-platform" && activeDomain === "fintech" && (
             <FinTechView readOnlyDemo={readOnlyDemo} />
           )}
 
           {/* DOMAIN VIEW: E-COMMERCE */}
           {activeTab !== "qa-platform" && activeDomain === "ecommerce" && (
-            <EcommerceView readOnlyDemo={readOnlyDemo} />
+            <EcommerceView />
           )}
 
           {/* DOMAIN VIEW: TELECOM */}
           {activeTab !== "qa-platform" && activeDomain === "telecom" && (
-            <TelecomView readOnlyDemo={readOnlyDemo} />
+            <TelecomView />
           )}
 
           {/* TAB 3: QA ARCHITECTURE & QUALITY GATES */}
@@ -418,7 +417,7 @@ export function App() {
           </dl>
         </details>
       </footer>
-    </>
+    </ReadOnlyDemoContext.Provider>
   );
 }
 

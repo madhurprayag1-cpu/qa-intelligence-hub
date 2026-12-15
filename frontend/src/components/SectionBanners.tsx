@@ -1,4 +1,49 @@
+import type { ReactNode } from "react";
 import { PUBLIC_DEMO_FRIENDLY_MESSAGE } from "../api";
+
+export type StatusTone = "danger" | "success" | "info" | "warning";
+export type StatusRole = "alert" | "status";
+
+const DEFAULT_ICON: Record<StatusTone, string> = {
+  danger: "⚠️",
+  success: "✅",
+  info: "ℹ️",
+  warning: "⚠️",
+};
+
+// Errors interrupt (alert); everything else is announced politely (status).
+const DEFAULT_ROLE: Record<StatusTone, StatusRole> = {
+  danger: "alert",
+  success: "status",
+  info: "status",
+  warning: "status",
+};
+
+interface StatusBannerProps {
+  tone: StatusTone;
+  children: ReactNode;
+  testId?: string;
+  /** Live-region role. Defaults to `alert` for danger and `status` otherwise; `"none"` renders no role. */
+  liveRole?: StatusRole | "none";
+  /** Decorative icon before the text (hidden from screen readers). `null` renders none. */
+  icon?: string | null;
+  /** Fade the banner in when it appears (default true). */
+  fade?: boolean;
+  className?: string;
+}
+
+/** One message banner (error, success, notice or warning) with the app's shared look. */
+export function StatusBanner({ tone, children, testId, liveRole, icon, fade = true, className }: StatusBannerProps) {
+  const role = liveRole ?? DEFAULT_ROLE[tone];
+  const resolvedIcon = icon === undefined ? DEFAULT_ICON[tone] : icon;
+  const classes = ["alert", `alert-${tone}`, fade ? "fade-in" : null, className].filter(Boolean).join(" ");
+  return (
+    <div className={classes} role={role === "none" ? undefined : role} data-testid={testId}>
+      {resolvedIcon && <span aria-hidden="true">{resolvedIcon}</span>}
+      <span>{children}</span>
+    </div>
+  );
+}
 
 interface SectionBannersProps {
   error: string | null;
@@ -16,22 +61,19 @@ export function SectionBanners({ error, successMsg, readOnlyBannerShown }: Secti
   return (
     <>
       {error && error !== PUBLIC_DEMO_FRIENDLY_MESSAGE && (
-        <div className="alert alert-danger fade-in" role="alert" data-testid="error-banner">
-          <span aria-hidden="true">⚠️</span>
-          <span>{error}</span>
-        </div>
+        <StatusBanner tone="danger" testId="error-banner">
+          {error}
+        </StatusBanner>
       )}
       {error === PUBLIC_DEMO_FRIENDLY_MESSAGE && !readOnlyBannerShown && (
-        <div className="alert alert-info fade-in" role="status" data-testid="readonly-demo-notice">
-          <span aria-hidden="true">ℹ️</span>
-          <span>{error}</span>
-        </div>
+        <StatusBanner tone="info" testId="readonly-demo-notice">
+          {error}
+        </StatusBanner>
       )}
       {successMsg && !error && (
-        <div className="alert alert-success fade-in" data-testid="success-banner">
-          <span aria-hidden="true">✅</span>
-          <span>{successMsg}</span>
-        </div>
+        <StatusBanner tone="success" liveRole="none" testId="success-banner">
+          {successMsg}
+        </StatusBanner>
       )}
     </>
   );

@@ -20,6 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from tests.conftest import auth_headers
 from agents import DefectRCAAgent
 from quality_gate import PRESET_POLICIES
 from regression_selector import select_regression_tests
@@ -33,7 +34,8 @@ from remediation import (
 )
 
 
-client = TestClient(app)
+# The routes under test need a QA staff token off Vercel (roadmap P1-6).
+client = TestClient(app, headers=auth_headers("qa@qahub.io"))
 
 
 # --- 1. Patch Synthesis Tests (DEF-001 through DEF-005) ---

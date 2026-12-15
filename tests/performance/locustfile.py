@@ -6,7 +6,10 @@ performance smoke workflow (.github/workflows/nightly-performance.yml); the
 results are checked against .qa/perf-thresholds.json by qa-engine/perf_gate.py.
 
 All data is synthetic. The passenger token comes from the server-issued
-/auth/demo-session endpoint, so no credentials are kept in this file.
+/auth/demo-session endpoint. POST /quality-gate/evaluate needs a QA or release
+staff token (roadmap P1-6), so the scenario also signs in the synthetic demo QA
+account (public demo identity from backend/app/core/auth.py; /auth/login only
+works on a local SUT and is disabled in production).
 """
 
 import random
@@ -26,6 +29,8 @@ SEEDED_ROUTES = (
 )
 SEARCH_HORIZON_DAYS = 30
 PAYMENT_METHOD = "CREDIT_CARD"
+# Synthetic demo QA account (DEMO_USERS in backend/app/core/auth.py), not a secret.
+DEMO_QA_LOGIN = {"email": "qa@qahub.io", "password": "qa123"}  # gitleaks:allow
 
 
 class AviationPassengerUser(HttpUser):
@@ -34,6 +39,7 @@ class AviationPassengerUser(HttpUser):
     def on_start(self):
         self.flight_ids: list[int] = []
         self.auth_headers: dict[str, str] = {}
+        self.staff_headers: dict[str, str] = {}
         with self.client.post(
             "/auth/demo-session", name="/auth/demo-session [POST]", catch_response=True
         ) as response:
@@ -43,6 +49,15 @@ class AviationPassengerUser(HttpUser):
                 response.success()
             else:
                 response.failure(f"Demo session failed: {response.status_code}")
+        with self.client.post(
+            "/auth/login", json=DEMO_QA_LOGIN, name="/auth/login [POST]", catch_response=True
+        ) as response:
+            if response.status_code == 200:
+                token = response.json().get("access_token")
+                self.staff_headers = {"Authorization": f"Bearer {token}"}
+                response.success()
+            else:
+                response.failure(f"QA staff login failed: {response.status_code}")
 
     @task(5)
     def search_flights(self):
@@ -131,6 +146,7 @@ class AviationPassengerUser(HttpUser):
         with self.client.post(
             "/quality-gate/evaluate",
             json=payload,
+            headers=self.staff_headers,
             name="/quality-gate/evaluate [POST]",
             catch_response=True,
         ) as response:

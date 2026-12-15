@@ -384,6 +384,270 @@
     {
       "id": "request-constraint-tightened::POST /ai/security/scan-suite::requestBody application/json.suite",
       "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "parameter-removed::GET /ecommerce/orders::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /ecommerce/orders::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /ecommerce/orders/{order_id}::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /ecommerce/orders/{order_id}::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /fintech/accounts::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /fintech/accounts::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /fintech/accounts/{account_id}::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /fintech/transactions/{account_id}::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /fintech/transactions/{account_id}::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /healthcare/appointments::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /healthcare/appointments::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /healthcare/observations::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /healthcare/observations::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /healthcare/patients::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /healthcare/patients::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /healthcare/patients/{patient_id}::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::GET /qa/production/incidents::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::GET /qa/production/incidents/{incident_id}::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::GET /qa/requirements/{requirement_id}::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::GET /qa/requirements/{requirement_id}/test-plan::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::GET /qa/runtime/metrics::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /telecom/subscribers/{msisdn}::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /telecom/subscribers/{msisdn}::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /telecom/subscribers/{msisdn}/cdrs::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /telecom/subscribers/{msisdn}/cdrs::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /ai/rag/knowledge::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /ai/rca/remediate::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /ai/security/audit::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /ai/security/scan-suite::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /ecommerce/checkout::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /ecommerce/checkout::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /ecommerce/products::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /ecommerce/refunds::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /ecommerce/refunds::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /fintech/accounts::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /fintech/accounts::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /fintech/transfers::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /fintech/transfers::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /fintech/transfers/swift::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /healthcare/appointments::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /healthcare/appointments::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /healthcare/observations::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /healthcare/observations::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /healthcare/patients::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /healthcare/patients::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/domain/reset::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/domain/switch::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/orchestrator/run::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/performance/stress-test::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/production/incidents/{incident_id}/resolve::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/production/observations::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/requirements/analyze::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/requirements/{requirement_id}/engineering-plan::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/test-runner/execute::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /quality-gate/evaluate::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/cdr/rate::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/cdr/rate::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /telecom/reset::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/subscribers::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/subscribers::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/subscribers/{msisdn}/sim-swap::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/subscribers/{msisdn}/sim-swap::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/subscribers/{msisdn}/status::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/subscribers/{msisdn}/status::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::PUT /ecommerce/orders/{order_id}/status::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::PUT /ecommerce/orders/{order_id}/status::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
     }
   ]
 }

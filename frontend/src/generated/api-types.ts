@@ -4690,8 +4690,6 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Simulate-Defect"?: string | null;
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -4752,10 +4750,7 @@ export interface operations {
                 limit?: number;
                 offset?: number;
             };
-            header?: {
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -4786,10 +4781,7 @@ export interface operations {
     get_order_ecommerce_orders__order_id__get: {
         parameters: {
             query?: never;
-            header?: {
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
-            };
+            header?: never;
             path: {
                 order_id: string;
             };
@@ -4824,8 +4816,6 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Simulate-Defect"?: string | null;
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
             };
             path: {
                 order_id: string;
@@ -4932,8 +4922,6 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Simulate-Defect"?: string | null;
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -4972,10 +4960,7 @@ export interface operations {
                 limit?: number;
                 offset?: number;
             };
-            header?: {
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -5004,10 +4989,7 @@ export interface operations {
     create_account_fintech_accounts_post: {
         parameters: {
             query?: never;
-            header?: {
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -5043,7 +5025,6 @@ export interface operations {
             header?: {
                 "X-User-Role"?: string | null;
                 "X-Simulate-Defect"?: string | null;
-                "X-User-Id"?: string | null;
             };
             path: {
                 account_id: string;
@@ -5203,10 +5184,7 @@ export interface operations {
                 limit?: number;
                 offset?: number;
             };
-            header?: {
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
-            };
+            header?: never;
             path: {
                 account_id: string;
             };
@@ -5241,8 +5219,6 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Simulate-Defect"?: string | null;
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -5420,10 +5396,7 @@ export interface operations {
                 /** @description Number of items to skip before the first returned item. */
                 offset?: number;
             };
-            header?: {
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -5454,8 +5427,6 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Simulate-Defect"?: string | null;
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -5555,10 +5526,7 @@ export interface operations {
                 /** @description Number of items to skip before the first returned item. */
                 offset?: number;
             };
-            header?: {
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -5587,10 +5555,7 @@ export interface operations {
     record_observation_healthcare_observations_post: {
         parameters: {
             query?: never;
-            header?: {
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -5632,10 +5597,7 @@ export interface operations {
                 /** @description Number of items to skip before the first returned item. */
                 offset?: number;
             };
-            header?: {
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -5666,8 +5628,6 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Simulate-Defect"?: string | null;
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -5708,7 +5668,6 @@ export interface operations {
             header?: {
                 "X-User-Role"?: string | null;
                 "X-Simulate-Defect"?: string | null;
-                "X-User-Id"?: string | null;
             };
             path: {
                 patient_id: string;
@@ -7075,8 +7034,6 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Simulate-Defect"?: string | null;
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -7152,10 +7109,7 @@ export interface operations {
     create_subscriber_telecom_subscribers_post: {
         parameters: {
             query?: never;
-            header?: {
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -7190,8 +7144,6 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Simulate-Defect"?: string | null;
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
             };
             path: {
                 msisdn: string;
@@ -7230,10 +7182,7 @@ export interface operations {
                 /** @description Number of records to skip. */
                 offset?: number;
             };
-            header?: {
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
-            };
+            header?: never;
             path: {
                 msisdn: string;
             };
@@ -7266,8 +7215,6 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Simulate-Defect"?: string | null;
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
             };
             path: {
                 msisdn: string;
@@ -7307,8 +7254,6 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Simulate-Defect"?: string | null;
-                "X-User-Role"?: string | null;
-                "X-User-Id"?: string | null;
             };
             path: {
                 msisdn: string;

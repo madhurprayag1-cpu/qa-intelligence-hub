@@ -21,13 +21,15 @@ from app.core.ai_provider import (
     OpenAIProvider,
 )
 from app.main import app
+from tests.conftest import auth_headers
 from domain_registry import DomainCapability, DomainPack, DomainRegistry
 from domains.airline.domain_pack import airline_domain_pack
 from domains.airline.knowledge import AIRLINE_KNOWLEDGE_DOCS, get_airline_knowledge_docs
 from rag import DocumentChunk, RAGPipeline, VectorIndex
 
 
-client = TestClient(app)
+# The routes under test need a QA staff token off Vercel (roadmap P1-6).
+client = TestClient(app, headers=auth_headers("qa@qahub.io"))
 
 
 # --- 1. Domain Pack Knowledge Provider Tests ---

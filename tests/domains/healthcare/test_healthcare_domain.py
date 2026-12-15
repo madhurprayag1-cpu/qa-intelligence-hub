@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from tests.conftest import auth_headers
 from app.routers.healthcare import reset_healthcare_store
 from domain_registry import DomainCapability, domain_registry
 from domains.healthcare.defects import HEALTHCARE_DEFECT_REGISTRY, HealthcareDefectType
@@ -48,7 +49,9 @@ def clean_healthcare_store():
 
 @pytest.fixture
 def client():
-    return TestClient(app)
+    # Domain routes need a bearer token off Vercel (roadmap P1-6); act as the
+    # passenger demo user, who used to be the anonymous fallback identity.
+    return TestClient(app, headers=auth_headers())
 
 
 # --- 1. Domain Pack Registration & Metadata Invariants ---

@@ -28,6 +28,14 @@ from app.db.database import Base, get_db
 from app.main import app
 from app.models.quality_gate_run import QualityGateRunModel
 from app.routers import qa as qa_router
+from tests.conftest import authenticated
+
+
+@pytest.fixture(autouse=True)
+def _qa_staff_session(client):
+    """These routes need a QA staff bearer token off Vercel (roadmap P1-6)."""
+    with authenticated(client, "qa@qahub.io"):
+        yield
 
 
 @pytest.fixture

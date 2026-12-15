@@ -24,7 +24,7 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.auth import User, get_current_domain_user
+from app.core.auth import User, get_current_domain_user, require_roles
 from app.core.errors import require_finite, unprocessable
 from app.core.ownership import assert_owner_or_role, is_privileged
 from app.db.database import get_db
@@ -456,7 +456,13 @@ def execute_transfer(
     }
 
 
-@router.post("/transfers/swift", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/transfers/swift",
+    status_code=status.HTTP_201_CREATED,
+    # The pain.001 message names IBANs, not an owned account, so there is no
+    # owner to check: limited to QA staff (roadmap P1-6). Admin always passes.
+    dependencies=[Depends(require_roles(["qa_engineer"]))],
+)
 async def submit_swift_pain001(transfer: ISO20022CreditTransfer) -> Dict[str, Any]:
     """Processes an ISO 20022 pain.001 Credit Transfer Initiation message."""
     if len(transfer.debtor_iban) < 15 or len(transfer.creditor_iban) < 15:

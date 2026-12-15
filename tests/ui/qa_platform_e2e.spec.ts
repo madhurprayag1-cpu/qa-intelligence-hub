@@ -1,10 +1,15 @@
 import { expect, test } from "@playwright/test";
+import { signInFromStaffPrompt, startQaEngineerSession } from "./fixtures/staffSession";
+
+async function openQaPlatform(page: import("@playwright/test").Page) {
+  await page.locator('[data-testid="tab-qa-platform"]').click();
+}
 
 test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
     // Switch to QA Platform Tab
-    await page.locator('[data-testid="tab-qa-platform"]').click();
+    await openQaPlatform(page);
   });
 
   test("Scenario 1: Inspect QA Architecture Overview and Platform Metrics", async ({ page }) => {
@@ -58,8 +63,11 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     // Navigate to Quality Gate subtab
     await page.locator('[data-testid="qa-subtab-gate"]').click();
 
-    // 1. Evaluate clean run -> APPROVED
+    // 1. Evaluate clean run -> APPROVED. Evaluate is a staff action (P1-6): the
+    // passenger demo session is refused, the inline prompt signs in as the demo
+    // QA engineer and re-runs the evaluation.
     await page.locator('[data-testid="evaluate-gate-btn"]').click();
+    await signInFromStaffPrompt(page, "qa-staff-signin");
     await expect(page.locator('[data-testid="gate-evaluation-result"]')).toBeVisible();
     await expect(page.locator('[data-testid="gate-evaluation-result"]')).toContainText("RELEASE APPROVED");
 
@@ -71,6 +79,10 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
   });
 
   test("Scenario 5: Interactive Regression Impact Simulator, Test Runner & Advisory Release Report", async ({ page }) => {
+    // The test runner is a staff action (P1-6): start as the demo QA engineer.
+    await startQaEngineerSession(page);
+    await openQaPlatform(page);
+
     // Navigate to Test Runner subtab
     await page.locator('[data-testid="qa-subtab-runner"]').click();
 
@@ -97,6 +109,10 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
   });
 
   test("Scenario 6: Interactive Playwright Self-Healing Studio & Stress Benchmarks", async ({ page }) => {
+    // The stress benchmark is a staff action (P1-6): start as the demo QA engineer.
+    await startQaEngineerSession(page);
+    await openQaPlatform(page);
+
     // Navigate to Self-Heal subtab
     await page.locator('[data-testid="qa-subtab-self-heal"]').click();
 

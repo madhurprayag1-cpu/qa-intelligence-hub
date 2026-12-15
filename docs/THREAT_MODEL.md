@@ -3,7 +3,7 @@
 **Scope:** the FastAPI backend (`backend/app`), its Vercel entry point (`api/index.py`),
 the React frontend's handling of tokens (`frontend/src/api.ts`), the AI provider
 calls (`backend/app/core/ai_provider.py`), and the GitHub Actions workflows.
-**Verified against:** commit `7f3ad30` (2026-12-14). Every statement below cites the
+**Verified against:** commit `7f3ad30` (2026-12-14); identity and authorization rows re-checked for roadmap P1-6 (bearer token only, staff roles) on 2026-12-15. Every statement below cites the
 code or test it was read from. This is a design review, not a penetration test.
 **Companion:** [`ASVS_MAPPING.md`](ASVS_MAPPING.md) maps the same evidence to
 OWASP ASVS 4.0.3. Route-level policy is owned by
@@ -24,7 +24,7 @@ Two runtime modes matter for every threat below:
 | Mode | How it is selected | What changes |
 |---|---|---|
 | **Protected** (public demo) | `is_production_runtime()` is true when `ENVIRONMENT` is `production`/`prod` **or** `VERCEL_ENV` is `production`/`preview` (`backend/app/core/production_safety.py`) | `ProductionSafetyMiddleware` denies all writes except an allowlist of 12 POST paths, returns 404 for sensitive GETs, strips `X-Simulate-Defect`, `X-User-Role`, `X-User-Id`, and rate-limits public POSTs. `get_current_domain_user` requires a bearer token. Startup DDL is skipped. |
-| **Local / CI** | Anything else (default `environment="development"`, `backend/app/core/config.py`) | No access policy beyond each route's own dependencies. Identity can be chosen with `X-User-Role` / `X-User-Id`. Defect injection works. |
+| **Local / CI** | Anything else (default `environment="development"`, `backend/app/core/config.py`) | No access policy beyond each route's own dependencies. Those dependencies are the same as in protected mode: every write and sensitive read needs a bearer token (401 without), staff routes need their role (403 otherwise), and `X-User-Role` / `X-User-Id` never create an identity (roadmap P1-6). `/auth/login` works with the demo accounts. Defect injection works. |
 
 Assets, highest value first: `JWT_SECRET`; AI provider keys (`GEMINI_API_KEY`,
 `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`); `DATABASE_URL`; CI secrets
@@ -37,7 +37,7 @@ bookings, payments); integrity of quality-gate history; availability of the demo
 | ID | Boundary | Crossed by |
 |---|---|---|
 | TB1 | Internet / browser to API | All HTTP calls; `CORSMiddleware` then `ProductionSafetyMiddleware` then `ObservabilityMiddleware` (outermost first, confirmed from `app.user_middleware`) |
-| TB2 | Anonymous to authenticated identity | Bearer JWT (`decode_access_token`), or in local mode the `X-User-*` headers (`get_current_domain_user`) |
+| TB2 | Anonymous to authenticated identity | Bearer JWT only (`decode_access_token` via `get_current_user` / `get_current_domain_user`), in every runtime |
 | TB3 | Role to role and owner to owner (authorization) | `require_roles`, per-router role and `owner_user_id` checks |
 | TB4 | API to database | SQLAlchemy ORM via `get_db`; `DATABASE_URL` from env |
 | TB5 | API to third-party LLM providers | `httpx` calls in `ai_provider.py`; prompts built from user text and RAG chunks |
@@ -61,7 +61,8 @@ exists but with a stated hole), **Open** (no control).
 | I | Stack traces or paths leak on startup failure | `api/index.py` returns a generic 503 with `no-store`; `test_bootstrap_failure_response_is_generic_and_non_cacheable` | Mitigated |
 | I | API schema is public | `/docs`, `/redoc`, `/openapi.json` are enabled (FastAPI defaults) and routed in `vercel.json`. Accepted for a portfolio demo; inventory test keeps every route classified (`test_openapi_routes_are_fully_classified_in_security_inventory`) | Accepted |
 | D | Flooding public POSTs or `/auth/demo-session` | 30 requests per 60 s per `client.host` + path, **per process** (`ProductionSafetyMiddleware._rate_limited`); `test_public_post_rate_limit_returns_429_and_retry_after`. Serverless instances do not share memory, GETs are not limited, and `request.client.host` may be a proxy address depending on the platform. No app-level body-size cap; `GroundednessRequest.answer/context` have no `max_length`. | Partial |
-| E | Caller sets their own role through headers | `X-User-Role` / `X-User-Id` stripped and `get_current_domain_user` requires a bearer token in protected mode; `test_production_domain_identity_cannot_be_forged_with_headers`, `test_domain_user_in_production_requires_bearer_token` | Mitigated (protected mode) |
+| E | Caller sets their own role through headers | Identity and role come only from the signed token: `get_current_domain_user` requires a bearer token in every runtime, and protected mode also strips `X-User-Role` / `X-User-Id`; `test_domain_user_outside_production_requires_bearer_token`, `test_domain_user_in_production_requires_bearer_token`, `test_production_domain_identity_cannot_be_forged_with_headers` | Mitigated |
+| T | Anonymous caller writes or reads sensitive data off Vercel (Docker, Render, local) | Every write and sensitive read has an auth dependency (roadmap P1-6); `test_p1_6_anonymous_gets_401_off_vercel` asserts an exact 401 on all 45 such routes and `test_authz_matrix` asserts every denial, with no known gaps left | Mitigated |
 
 ### TB2 Anonymous to authenticated
 
@@ -70,7 +71,7 @@ exists but with a stated hole), **Open** (no control).
 | S | Forged or tampered token | HMAC-SHA256 over header and payload, `hmac.compare_digest`, algorithm fixed server-side (header `alg` is never read), `exp` required (`decode_access_token`); `test_decode_rejects_tampered_payload`, `test_decode_rejects_signed_token_without_exp_claim`, `test_tampered_jwt_token_rejection` | Mitigated |
 | S | Weak or default signing key | In `ENVIRONMENT=production` the key must be 32+ chars and not `change-me` (`_jwt_secret`); `test_jwt_secret_production_validation`. **Gap:** this check reads only `settings.environment`, not `VERCEL_ENV`. On Vercel without `ENVIRONMENT=production`, a short `JWT_SECRET` is accepted, and an empty one falls back to a random per-process key (tokens then fail across instances). | Partial |
 | S | Guessing demo passwords | `/auth/login` returns 503 when `ENVIRONMENT` is production and is not in the public POST allowlist, so it is 403 in any protected mode. Locally the passwords are fixed strings in `DEMO_USERS`, compared in plain text, with no lockout. | Mitigated (protected mode); by design locally |
-| S | Local identity spoofing | In local mode, no token means `X-User-Role` / `X-User-Id` decide the identity (`get_current_domain_user`). This is a deliberate test hook; it must never run in a reachable non-protected deployment. | Accepted (local only) |
+| S | Local identity spoofing | Removed (roadmap P1-6): a caller without a token gets 401 in every runtime, and headers never choose the identity (`get_current_domain_user`; `test_domain_user_outside_production_requires_bearer_token`). The UI gets a passenger token from `/auth/demo-session`; staff actions need `/auth/login`, which works only locally and in CI. | Mitigated |
 | R | No record of who logged in | No authentication event logging in `routers/auth.py`. | Open |
 | I | Credentials disclosed | `/auth/demo-users` returns role, name, email only, and 404 in production; `test_demo_users_endpoint_never_exposes_credentials` | Mitigated |
 | D | Token minting flood | `/auth/demo-session` is rate-limited like other public POSTs (see TB1 D). | Partial |
@@ -81,12 +82,13 @@ exists but with a stated hole), **Open** (no control).
 | STRIDE | Threat | Control and evidence | Status |
 |---|---|---|---|
 | E | Passenger overrides the quality gate | `require_roles(["release_manager","admin"])` on `POST /quality-gate/override`; `test_rbac_passenger_cannot_override_quality_gate` | Mitigated |
+| E | Passenger (or the UI's demo session) runs a staff operation | `require_roles` on every staff route (roadmap P1-6): `qa_engineer` for resets, domain switch, orchestrator, stress test, test runner, requirements analysis, observations ingest, the 4 AI admin routes and SWIFT transfers; `qa_engineer` or `release_manager` for quality-gate evaluate and incident resolve; `admin` for product create. A passenger gets 403 (`test_authz_matrix`); the UI then offers a "Sign in as QA engineer" form instead of running the action. | Mitigated |
 | E | Admin bypass is implicit | `require_roles` always lets `admin` through even when not listed; `test_require_roles_always_allows_admin` pins this. | Accepted (documented) |
 | I | Passenger reads another user's booking or payment | Owner checks in bookings and payments; `test_idor_passenger_cannot_inspect_other_passenger_booking`, `test_passenger_cannot_create_or_read_payment_for_another_users_booking` | Mitigated |
 | I | **Full SSN returned by the patient API** | See section 4, finding F1. | Open (local/CI); blocked in protected mode |
 | I | **Patient list not scoped when the caller owns no DB rows** | See section 4, finding F2. | Open (local/CI); blocked in protected mode |
 | E | Access checks fail open on errors | Healthcare, fintech and other domain routers wrap DB reads in `except Exception: pass` and fall back to in-memory stores. In `get_patient`, if the DB lookup fails the owner check is skipped (it runs only `if db_patient`). | Open (local/CI) |
-| E | Role defaults favour access | `get_patient` defaults `X-User-Role` to `practitioner_assigned` and `get_account` (fintech) to `account_owner`; for a `passenger` user the header value, or this default, becomes the effective role for the first check. The owner check still applies when the DB row is found. | Partial |
+| E | Role defaults favour access | `get_patient` and `get_account` (fintech) still read `X-User-Role` for a `passenger` token (defaults `practitioner_assigned` / `account_owner`), but only to deny (`unauthorized`, `guest`, ...); it never grants access, and the owner check always runs after it. | Mitigated |
 
 ### TB4 API to database
 
