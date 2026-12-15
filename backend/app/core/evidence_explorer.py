@@ -456,6 +456,34 @@ def get_paginated_tests(
     }
 
 
+def _is_node_id_tail(norm_id: str, norm_query: str) -> bool:
+    """True when ``norm_query`` is the trailing part of ``norm_id`` at a node boundary.
+
+    ``tests/api/test_x.py::test_y`` (normalised ``tests.api.test_x::test_y``) is the
+    tail of ``pytest::tests.api.test_x::test_y``. A plain substring is not enough:
+    a parametrized id such as ``...::test_404[/qa/tests/no_such_test]`` contains
+    ``no_such_test`` inside its parameters, which must never count as a match.
+    """
+    if not norm_query or not norm_id.endswith(norm_query) or len(norm_id) == len(norm_query):
+        return False
+    head = norm_id[: -len(norm_query)]
+    # The query must start a whole node segment, and not inside a parameter list.
+    return (head.endswith("::") or head.endswith(".")) and "[" not in head
+
+
+def _find_record_by_test_id(records: List[Dict[str, Any]], query: str) -> Optional[Dict[str, Any]]:
+    """Exact test-id match first; else a unique node-id tail match; else None."""
+    norm_query = _normalize_key(query)
+    if not norm_query:
+        return None
+    for r in records:
+        if _normalize_key(r.get("test_id", "")) == norm_query:
+            return r
+    tails = [r for r in records if _is_node_id_tail(_normalize_key(r.get("test_id", "")), norm_query)]
+    # A short query that fits several tests is ambiguous: refuse rather than guess.
+    return tails[0] if len(tails) == 1 else None
+
+
 def get_detailed_test_evidence(test_id_or_cap_id: str, run_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """Synthesizes granular execution evidence with expected vs actual assertions."""
     actual_run_id, records = get_run_records(run_id)
@@ -476,11 +504,7 @@ def get_detailed_test_evidence(test_id_or_cap_id: str, run_id: Optional[str] = N
     
     # Check by test_id
     if not rec:
-        norm_target = _normalize_key(test_id_or_cap_id)
-        for r in records:
-            if _normalize_key(r.get("test_id", "")) == norm_target or norm_target in _normalize_key(r.get("test_id", "")):
-                rec = r
-                break
+        rec = _find_record_by_test_id(records, test_id_or_cap_id)
 
     if not rec and not cap:
         return None
