@@ -104,8 +104,12 @@ def test_flight_search_has_historical_coverage(client):
 def test_flight_search_outside_seeded_future_window_is_empty(client):
     from datetime import timedelta
 
-    today = SCHEDULE_ANCHOR
-    travel_date = shift_years(today, 3) + timedelta(days=1)
+    from app.db.seed_flights import rolling_schedule_window
+
+    # Past the end of both the frozen migration window and the rolling seed
+    # window (tomorrow .. today + ROLLING_SCHEDULE_DAYS).
+    last_seeded = max(shift_years(SCHEDULE_ANCHOR, 3), rolling_schedule_window()[1])
+    travel_date = last_seeded + timedelta(days=1)
     response = client.get(
         f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date.isoformat()}"
     )
