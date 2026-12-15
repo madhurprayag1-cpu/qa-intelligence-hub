@@ -20,8 +20,11 @@ OWNER = User(id=98101, email="hc-owner@example.test", name="HC Owner", role="pas
 STRANGER = User(id=98102, email="hc-stranger@example.test", name="HC Stranger", role="passenger")
 LONER = User(id=98103, email="hc-loner@example.test", name="HC Loner", role="passenger")
 ADMIN = auth_headers("admin@qahub.io")
-# The demo's clinician role, resolved from headers outside production.
-PRACTITIONER = {"X-User-Role": "practitioner_assigned", "X-User-Id": "98199"}
+# The demo's clinician role. Identity comes only from a signed token (roadmap
+# P1-6), never from X-User-Role / X-User-Id headers.
+PRACTITIONER = auth_headers_for_user(
+    User(id=98199, email="hc-practitioner@example.test", name="HC Practitioner", role="practitioner")
+)
 
 
 @pytest.fixture(autouse=True)
@@ -318,7 +321,7 @@ def test_admin_may_erase_but_nobody_else(client):
 
     assert client.delete(path, headers=auth_headers_for_user(STRANGER)).status_code == 404
     assert client.delete(path, headers=auth_headers("qa@qahub.io")).status_code == 404
-    assert client.delete(path, headers=PRACTITIONER).status_code == 401  # needs a bearer token
+    assert client.delete(path, headers=PRACTITIONER).status_code == 404  # a clinician may read, not erase
     assert client.delete(path).status_code == 401
     assert client.get(f"/healthcare/patients/{mrn}", headers=auth_headers_for_user(OWNER)).json()["birthDate"] == "1984-02-29"
     assert client.delete(path, headers=ADMIN).status_code == 200

@@ -9,6 +9,14 @@ Business rules pinned here:
 import pytest
 
 from domain_registry import domain_registry
+from tests.conftest import authenticated
+
+
+@pytest.fixture(autouse=True)
+def _qa_staff_session(client):
+    """These routes need a QA staff bearer token off Vercel (roadmap P1-6)."""
+    with authenticated(client, "qa@qahub.io"):
+        yield
 
 
 def _locs(response) -> list:

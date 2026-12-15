@@ -206,6 +206,27 @@ export class ApiError extends Error {
   }
 }
 
+/** Email of the seeded demo QA engineer; the sign-in form pre-fills it (never a password). */
+export const DEMO_QA_ENGINEER_EMAIL = "qa@qahub.io";
+
+/**
+ * True when a staff-only action (roadmap P1-6) was refused because the session
+ * is missing or lacks the role: 401, or 403 other than the read-only public
+ * demo block, which no sign-in can lift.
+ */
+export function isStaffAuthError(err: unknown): err is ApiError {
+  if (!(err instanceof ApiError) || err.kind !== "http") return false;
+  if (err.status === 401) return true;
+  return err.status === 403 && err.detail !== PUBLIC_DEMO_BLOCKED_DETAIL;
+}
+
+/** Plain-language reason shown when a staff action is refused for the current session. */
+export function staffSignInMessage(action: string, status: number | undefined): string {
+  return status === 401
+    ? `${action} needs a signed-in QA engineer. Sign in to continue.`
+    : `${action} is a QA staff action. The demo session is a passenger, so the server refused it (403). Sign in as a QA engineer to run it.`;
+}
+
 /** True when a request was cancelled on purpose; such errors should not be shown. */
 export function isAbortError(err: unknown): boolean {
   if (err instanceof ApiError) return err.kind === "aborted";
@@ -552,19 +573,18 @@ export async function runRCA(
   return readJson(res);
 }
 
-export async function evaluateQualityGate(
+export function evaluateQualityGate(
   payload: Partial<ApiRequestBody<"/quality-gate/evaluate", "post">>
   // QualityGateResponse (types.ts) is checked against the contract in ContractChecks.
 ): Promise<QualityGateResponse> {
-  const res = await fetch(`${API_BASE}/quality-gate/evaluate`, {
+  // Staff-only route (roadmap P1-6): sends the session token; a 401/403 is an
+  // ApiError that the view turns into the QA engineer sign-in prompt.
+  return request("/quality-gate/evaluate", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    auth: "required",
+    json: payload,
+    errorMessage: "Quality gate evaluation failed",
   });
-  if (!res.ok) {
-    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Quality gate evaluation failed");
-  }
-  return readJson(res);
 }
 
 export async function fetchQualityGateRuns(
@@ -598,18 +618,17 @@ export type SecurityAuditResponse = {
   };
 };
 
-export async function auditSecurityPayload(
+export function auditSecurityPayload(
   payload: WithDefaults<ApiRequestBody<"/ai/security/audit", "post">, "method" | "role">
 ): Promise<ApiResponseOr<"/ai/security/audit", "post", SecurityAuditResponse>> {
-  const res = await fetch(`${API_BASE}/ai/security/audit`, {
+  // Staff-only route (roadmap P1-6): sends the session token; a 401/403 is an
+  // ApiError that the view turns into the QA engineer sign-in prompt.
+  return request("/ai/security/audit", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    auth: "required",
+    json: payload,
+    errorMessage: "Security audit failed",
   });
-  if (!res.ok) {
-    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Security audit failed");
-  }
-  return readJson(res);
 }
 
 // /qa/layers has no response_model yet: hand-written fallback.
@@ -671,18 +690,17 @@ export type TestRunnerResponse = Omit<ApiResponse<"/qa/test-runner/execute", "po
   quality_gate?: TestRunnerQualityGate;
 };
 
-export async function executeTestRunner(
+export function executeTestRunner(
   payload: WithDefaults<ApiRequestBody<"/qa/test-runner/execute", "post">, "evaluate_quality_gate" | "policy_name">
 ): Promise<TestRunnerResponse> {
-  const res = await fetch(`${API_BASE}/qa/test-runner/execute`, {
+  // Staff-only route (roadmap P1-6): sends the session token; a 401/403 is an
+  // ApiError that the view turns into the QA engineer sign-in prompt.
+  return request("/qa/test-runner/execute", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    auth: "required",
+    json: payload,
+    errorMessage: "Test runner execution failed",
   });
-  if (!res.ok) {
-    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Test runner execution failed");
-  }
-  return readJson(res);
 }
 
 // /qa/reporting/release-report has no response_model yet: hand-written fallback.
@@ -761,18 +779,17 @@ export type StressTestResponse = {
   error_summary: Record<string, number>;
 };
 
-export async function runStressTest(
+export function runStressTest(
   payload: Partial<ApiRequestBody<"/qa/performance/stress-test", "post">>
 ): Promise<ApiResponseOr<"/qa/performance/stress-test", "post", StressTestResponse>> {
-  const res = await fetch(`${API_BASE}/qa/performance/stress-test`, {
+  // Staff-only route (roadmap P1-6): sends the session token; a 401/403 is an
+  // ApiError that the view turns into the QA engineer sign-in prompt.
+  return request("/qa/performance/stress-test", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    auth: "required",
+    json: payload,
+    errorMessage: "Stress test benchmark failed",
   });
-  if (!res.ok) {
-    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Stress test benchmark failed");
-  }
-  return readJson(res);
 }
 
 // /qa/ai/providers/status has no response_model yet: hand-written fallback.
@@ -940,18 +957,17 @@ export interface OrchestratorReport {
   phases: OrchestratorPhase[];
 }
 
-export async function triggerOrchestratorRun(
+export function triggerOrchestratorRun(
   payload: Partial<ApiRequestBody<"/qa/orchestrator/run", "post">>
 ): Promise<ApiResponseOr<"/qa/orchestrator/run", "post", OrchestratorReport>> {
-  const res = await fetch(`${API_BASE}/qa/orchestrator/run`, {
+  // Staff-only route (roadmap P1-6): sends the session token; a 401/403 is an
+  // ApiError that the view turns into the QA engineer sign-in prompt.
+  return request("/qa/orchestrator/run", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    auth: "required",
+    json: payload,
+    errorMessage: "Failed to trigger orchestrator run",
   });
-  if (!res.ok) {
-    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Failed to trigger orchestrator run");
-  }
-  return readJson(res);
 }
 
 // ============================================================================
@@ -1119,8 +1135,9 @@ export function executeFintechTransfer(
 }
 
 export function submitFintechSwiftTransfer(
-  // Checked against ISO20022CreditTransfer in ContractChecks.
-  payload: ISO20022CreditTransfer
+  // The generated request body: names and agent BICs are required (a payload
+  // without them is a 422). ISO20022CreditTransfer stays in ContractChecks.
+  payload: WithDefaults<ApiRequestBody<"/fintech/transfers/swift", "post">, "instructed_currency" | "purpose_code" | "remittance_info">
   // /fintech/transfers/swift answers a free-form object.
 ): Promise<ApiResponseOr<"/fintech/transfers/swift", "post", Record<string, unknown>>> {
   return request("/fintech/transfers/swift", {

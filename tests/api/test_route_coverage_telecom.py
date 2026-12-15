@@ -29,11 +29,21 @@ from app.routers.telecom import reset_telecom_store, resolve_defect
 from domains.telecom.defects import TELECOM_DEFECT_REGISTRY, TelecomDefectType
 from domains.telecom.factories import CDRFactory, SubscriberFactory
 from domains.telecom.models import SubscriptionStatus
-from tests.conftest import auth_headers, auth_headers_for_user
+from tests.conftest import auth_headers, auth_headers_for_user, authenticated
 
 RESET_BODY = {"status": "RESET", "message": "Telecom in-memory stores cleared"}
 PROD_DENIED = "This operation is disabled in the public production demo."
 UNKNOWN_MSISDN = "+19995550000"
+# POST /telecom/reset is QA-staff only (roadmap P1-6); admin always passes.
+RESET_STAFF = auth_headers("qa@qahub.io")
+
+
+@pytest.fixture(autouse=True)
+def _passenger_session(client):
+    """Telecom routes need a bearer token off Vercel (roadmap P1-6); act as the
+    passenger demo user, who used to be the anonymous fallback identity."""
+    with authenticated(client):
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -55,7 +65,7 @@ def _suspend(client, msisdn: str):
 
 
 def test_reset_returns_documented_body(client):
-    response = client.post("/telecom/reset")
+    response = client.post("/telecom/reset", headers=RESET_STAFF)
 
     assert response.status_code == 200
     assert response.json() == RESET_BODY
@@ -65,7 +75,7 @@ def test_reset_clears_provisioned_subscribers(client):
     msisdn = _provision(client, 7101)
     assert _suspend(client, msisdn).status_code == 200
 
-    assert client.post("/telecom/reset").status_code == 200
+    assert client.post("/telecom/reset", headers=RESET_STAFF).status_code == 200
 
     after = _suspend(client, msisdn)
     assert after.status_code == 404
@@ -73,11 +83,28 @@ def test_reset_clears_provisioned_subscribers(client):
 
 
 def test_reset_is_idempotent(client):
-    first = client.post("/telecom/reset")
-    second = client.post("/telecom/reset")
+    first = client.post("/telecom/reset", headers=RESET_STAFF)
+    second = client.post("/telecom/reset", headers=RESET_STAFF)
 
     assert first.status_code == second.status_code == 200
     assert first.json() == second.json() == RESET_BODY
+
+
+@pytest.mark.parametrize(
+    "headers, status",
+    [
+        pytest.param({"Authorization": ""}, 401, id="anonymous"),
+        pytest.param(auth_headers("passenger@qahub.io"), 403, id="passenger"),
+        pytest.param(auth_headers("release@qahub.io"), 403, id="release_manager"),
+    ],
+)
+def test_reset_needs_qa_staff_and_keeps_the_store_when_denied(client, headers, status):
+    msisdn = _provision(client, 7104)
+
+    denied = client.post("/telecom/reset", headers=headers)
+
+    assert denied.status_code == status, denied.text
+    assert _suspend(client, msisdn).status_code == 200
 
 
 def test_reset_rejects_get(client):
@@ -90,7 +117,7 @@ def test_reset_is_denied_in_production_and_keeps_the_store(client, monkeypatch):
     monkeypatch.setattr(settings, "environment", "production")
     ProductionSafetyMiddleware.reset_rate_limits()
     try:
-        denied = client.post("/telecom/reset")
+        denied = client.post("/telecom/reset", headers=RESET_STAFF)
     finally:
         monkeypatch.setattr(settings, "environment", "development")
         ProductionSafetyMiddleware.reset_rate_limits()

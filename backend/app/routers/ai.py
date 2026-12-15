@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from app.core.auth import require_roles
 from app.core.errors import unprocessable
 from app.core.production_safety import ProductionSafetyMiddleware, is_production_runtime
 from pydantic import BaseModel, Field, field_validator
@@ -86,6 +87,11 @@ def enforce_ai_rate_limit(request: Request) -> None:
 
 
 router = APIRouter(prefix="/ai", tags=["ai-engine"], dependencies=[Depends(enforce_ai_rate_limit)])
+
+# Roadmap P1-6: routes that change the shared RAG index or run remediation /
+# security scans need QA staff (admin always passes), so a deploy without the
+# production edge middleware is not open.
+QA_STAFF = Depends(require_roles(["qa_engineer"]))
 
 # OWASP LLM10 (unbounded consumption): cap every free-text input that reaches the
 # chunker, embedder or model. Values are sized well above real use.
@@ -196,7 +202,7 @@ async def check_groundedness(payload: GroundednessRequest):
     }
 
 
-@router.post("/rag/knowledge")
+@router.post("/rag/knowledge", dependencies=[QA_STAFF])
 async def ingest_synthetic_knowledge(payload: IngestKnowledgeRequest):
     """
     Ingest synthetic QA knowledge dynamically into the RAG pipeline.
@@ -379,7 +385,7 @@ class RemediateDefectRequest(BaseModel):
 
 # Plain def: remediation runs regression pytest subprocesses for seconds, which
 # on the event loop stalled every other request (found by the API fuzz gate).
-@router.post("/rca/remediate")
+@router.post("/rca/remediate", dependencies=[QA_STAFF])
 def remediate_defect_endpoint(payload: RemediateDefectRequest):
     rca_agent = DefectRCAAgent()
     res = rca_agent.remediate(
@@ -435,7 +441,7 @@ class SecurityAuditRequest(BaseModel):
         return _cap_json_size(value, "payload")
 
 
-@router.post("/security/audit")
+@router.post("/security/audit", dependencies=[QA_STAFF])
 async def audit_endpoint_security(payload: SecurityAuditRequest):
     """
     Run automated DAST and payload security analysis using SecurityTestingAgent (AGENTS.md Section 6 & 21).
@@ -473,7 +479,7 @@ class SecurityScanSuiteRequest(BaseModel):
         return _cap_json_size(value, "suite")
 
 
-@router.post("/security/scan-suite")
+@router.post("/security/scan-suite", dependencies=[QA_STAFF])
 async def run_security_scan_suite(req: SecurityScanSuiteRequest):
     """
     Run automated DAST batch scan over a suite of attack or baseline cases using SecurityTestingAgent.

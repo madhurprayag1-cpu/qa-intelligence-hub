@@ -12,6 +12,8 @@ import {
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { onActivationKey } from "../utils/keyboard";
 import { LoadError, LoadingSkeleton } from "./DataState";
+import { useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
+import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
 import type {
   CallDetailRecord,
@@ -20,7 +22,8 @@ import type {
   TelecomSubscriber,
 } from "../types";
 
-function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
+function TelecomViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: boolean } = {}) {
+  const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
   // State: Plans & Selection
   const [plans, setPlans] = useState<TelecomPlan[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string>("PLAN-5G-UNLIMITED");
@@ -341,17 +344,15 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
 
       {/* Global Alerts */}
       {error && (
-        <div className="alert alert-danger fade-in" role="alert" data-testid="telecom-error-banner">
-          <span>⚠️</span>
-          <span>{error}</span>
-        </div>
+        <StatusBanner tone="danger" testId="telecom-error-banner">
+          {error}
+        </StatusBanner>
       )}
 
       {successMsg && !error && (
-        <div className="alert alert-success fade-in" role="alert" data-testid="telecom-success-banner">
-          <span>✅</span>
-          <span>{successMsg}</span>
-        </div>
+        <StatusBanner tone="success" liveRole="alert" testId="telecom-success-banner">
+          {successMsg}
+        </StatusBanner>
       )}
 
       <div className="domain-grid">
@@ -479,8 +480,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               <button
                 type="submit"
                 className="btn btn-primary btn-block mt-3"
-                disabled={loading || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading)}
                 data-testid="submit-provision-btn"
               >
                 {loading ? "Activating..." : "📱 Provision Line on 5G Core"}
@@ -583,8 +583,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                 type="button"
                 className="btn btn-secondary flex-1"
                 onClick={(e) => void handleUpdateStatus(e)}
-                disabled={loading || !activeSubscriber || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading || !activeSubscriber)}
                 data-testid="submit-transition-btn"
               >
                 🔄 Apply State Transition
@@ -699,8 +698,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               <button
                 type="submit"
                 className="btn btn-secondary btn-block mt-2"
-                disabled={loading || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading)}
                 data-testid="submit-swap-btn"
               >
                 {loading ? "Swapping..." : "🔄 Execute SIM / eSIM Swap"}
@@ -838,8 +836,7 @@ function TelecomViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               <button
                 type="submit"
                 className="btn btn-primary btn-block mt-3"
-                disabled={loading || !activeSubscriber || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading || !activeSubscriber)}
                 data-testid="submit-cdr-btn"
               >
                 {loading ? "Rating..." : "⚡ Rate CDR & Bill Account"}

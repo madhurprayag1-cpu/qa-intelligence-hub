@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { signInFromStaffPrompt } from "./fixtures/staffSession";
 import { FinTechPage } from "./pages/FinTechPage";
 
 /**
@@ -194,9 +195,11 @@ test.describe("FinTech Core Banking E2E Suite", () => {
       currency: "EUR",
     });
 
-    // Either success (normal) or a validation error banner. Wait for one to
-    // appear: an instant isVisible() check raced the API response and flaked.
-    await expect(ftPage.successBanner.or(ftPage.errorBanner)).toBeVisible({ timeout: 12000 });
+    // SWIFT is a staff action (P1-6): the passenger demo session is refused and
+    // the inline prompt signs in as the demo QA engineer, then resubmits.
+    await signInFromStaffPrompt(page, "fintech-staff-signin");
+    await expect(ftPage.successBanner).toBeVisible({ timeout: 12000 });
+    await expect(page.getByTestId("swift-status")).toHaveText("ACCEPTED_SETTLEMENT_IN_PROCESS");
   });
 
   // -------------------------------------------------------------------

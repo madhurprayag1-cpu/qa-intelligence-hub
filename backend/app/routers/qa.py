@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.core.observability import RuntimeMetrics
+from app.core.auth import get_current_user, require_roles
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 if str(_REPO_ROOT / "qa-engine") not in sys.path:
@@ -56,6 +57,13 @@ from app.core.evidence_explorer import (
 
 router = APIRouter(prefix="/qa", tags=["qa-engine"])
 logger = logging.getLogger("qahub.qa")
+
+# Roadmap P1-6: every write and every sensitive read has its own auth
+# dependency, so a deploy without the production edge middleware (Docker,
+# Render) is not open. Admin always passes require_roles.
+AUTHENTICATED = Depends(get_current_user)
+QA_STAFF = Depends(require_roles(["qa_engineer"]))
+INCIDENT_RESPONDERS = Depends(require_roles(["qa_engineer", "release_manager"]))
 
 # Input caps (roadmap P2-9). Far above real use; oversized input gets 422.
 MAX_LIST_ITEMS = 200
@@ -328,7 +336,7 @@ def calculate_regression_impact(req: RegressionImpactRequest):
     }
 
 
-@router.post("/test-runner/execute", response_model=TestRunnerExecuteResponse)
+@router.post("/test-runner/execute", response_model=TestRunnerExecuteResponse, dependencies=[QA_STAFF])
 def execute_test_runner(req: TestRunnerExecuteRequest):
     """
     Simulated demo run: generates a PASSED result for every cataloged test slot in the
@@ -409,7 +417,7 @@ class RequirementAnalysisRequest(BaseModel):
     impacted_components: Optional[List[ShortText]] = Field(default=None, max_length=MAX_LIST_ITEMS)
 
 
-@router.post("/requirements/analyze")
+@router.post("/requirements/analyze", dependencies=[QA_STAFF])
 async def analyze_requirement(
     req: RequirementAnalysisRequest,
     db: Session = Depends(get_db),
@@ -473,7 +481,7 @@ class EngineeringPlanRequest(BaseModel):
     implementation_scope: Optional[List[ShortText]] = Field(default=None, max_length=MAX_LIST_ITEMS)
 
 
-@router.get("/requirements/{requirement_id}")
+@router.get("/requirements/{requirement_id}", dependencies=[AUTHENTICATED])
 def get_requirement_trace(requirement_id: str, db: Session = Depends(get_db)):
     record = db.query(RequirementTraceModel).filter_by(requirement_id=requirement_id).first()
     if not record:
@@ -493,7 +501,7 @@ def get_requirement_trace(requirement_id: str, db: Session = Depends(get_db)):
     }
 
 
-@router.post("/requirements/{requirement_id}/engineering-plan")
+@router.post("/requirements/{requirement_id}/engineering-plan", dependencies=[QA_STAFF])
 def create_engineering_plan(
     requirement_id: str,
     req: EngineeringPlanRequest,
@@ -550,7 +558,7 @@ def create_engineering_plan(
     return plan
 
 
-@router.get("/requirements/{requirement_id}/test-plan")
+@router.get("/requirements/{requirement_id}/test-plan", dependencies=[AUTHENTICATED])
 def get_requirement_test_plan(requirement_id: str, db: Session = Depends(get_db)):
     record = db.query(RequirementTraceModel).filter_by(requirement_id=requirement_id).first()
     if not record:
@@ -576,7 +584,7 @@ class ProductionObservationRequest(BaseModel):
     serving_sha: Optional[ShortText] = None
 
 
-@router.post("/production/observations")
+@router.post("/production/observations", dependencies=[QA_STAFF])
 async def record_production_observation(
     req: ProductionObservationRequest,
     db: Session = Depends(get_db),
@@ -637,7 +645,7 @@ async def record_production_observation(
     }
 
 
-@router.get("/production/incidents")
+@router.get("/production/incidents", dependencies=[AUTHENTICATED])
 def list_production_incidents(status: ShortQuery = None, limit: PageSize = 50, db: Session = Depends(get_db)):
     query = db.query(ProductionIncidentModel).order_by(ProductionIncidentModel.created_at.desc())
     if status:
@@ -662,7 +670,7 @@ def list_production_incidents(status: ShortQuery = None, limit: PageSize = 50, d
     }
 
 
-@router.get("/production/incidents/{incident_id}")
+@router.get("/production/incidents/{incident_id}", dependencies=[AUTHENTICATED])
 def get_production_incident(incident_id: str, db: Session = Depends(get_db)):
     record = db.query(ProductionIncidentModel).filter_by(incident_id=incident_id).first()
     if not record:
@@ -685,7 +693,7 @@ class ResolveIncidentRequest(BaseModel):
     corrective_action: str = Field(..., min_length=5, max_length=5000)
 
 
-@router.post("/production/incidents/{incident_id}/resolve")
+@router.post("/production/incidents/{incident_id}/resolve", dependencies=[INCIDENT_RESPONDERS])
 def resolve_production_incident(
     incident_id: str,
     req: ResolveIncidentRequest,
@@ -766,7 +774,7 @@ class PerformanceStressTestRequest(BaseModel):
     concurrency: int = Field(default=6, ge=1, le=30, description="Concurrent async virtual users")
 
 
-@router.post("/performance/stress-test")
+@router.post("/performance/stress-test", dependencies=[QA_STAFF])
 async def run_stress_test(req: PerformanceStressTestRequest):
     """Executes an async high-concurrency load test and returns statistical latency distribution and RPS."""
     from fastapi.testclient import TestClient
@@ -786,7 +794,7 @@ async def run_stress_test(req: PerformanceStressTestRequest):
     return res.to_dict()
 
 
-@router.get("/runtime/metrics")
+@router.get("/runtime/metrics", dependencies=[AUTHENTICATED])
 def get_runtime_metrics():
     """Return explicitly process-scoped runtime telemetry for diagnostics."""
     return RuntimeMetrics.snapshot()
@@ -844,7 +852,7 @@ def get_runtime_domain_status():
     }
 
 
-@router.post("/domain/switch")
+@router.post("/domain/switch", dependencies=[QA_STAFF])
 def switch_active_domain(req: SwitchDomainRequest):
     """Dynamically switches runtime QA domain via DomainRegistry without code changes."""
     try:
@@ -865,7 +873,7 @@ def switch_active_domain(req: SwitchDomainRequest):
     }
 
 
-@router.post("/domain/reset")
+@router.post("/domain/reset", dependencies=[QA_STAFF])
 def reset_active_domain():
     """Resets runtime QA domain to the environment or system default."""
     domain_registry.reset_active_domain()
@@ -1002,7 +1010,7 @@ class OrchestratorRunRequest(BaseModel):
     include_ui: bool = False
 
 
-@router.post("/orchestrator/run")
+@router.post("/orchestrator/run", dependencies=[QA_STAFF])
 def trigger_orchestrator_loop(req: OrchestratorRunRequest):
     """Triggers the Master Agent Orchestrator closed-loop cycle."""
     from orchestrator import MasterAgentOrchestrator
