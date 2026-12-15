@@ -432,6 +432,9 @@ class RemediateDefectRequest(BaseModel):
 
 # Plain def: remediation runs regression pytest subprocesses for seconds, which
 # on the event loop stalled every other request (found by the API fuzz gate).
+# On serverless (Vercel) it never starts pytest: execute_remediation_workflow
+# answers the same typed body with status PLAN_ONLY and nothing executed
+# (roadmap P2-12; see qa-engine/remediation.py is_serverless_runtime).
 @router.post("/rca/remediate", response_model=AiRemediationResponse, dependencies=[QA_STAFF])
 def remediate_defect_endpoint(payload: RemediateDefectRequest):
     rca_agent = DefectRCAAgent()
