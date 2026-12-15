@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from app.core.errors import unprocessable
 from sqlalchemy import case, select, update
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.auth import User, get_current_domain_user, require_roles
 from app.core.concurrency import serialized
@@ -419,7 +419,8 @@ def process_checkout(
                     payment_transaction_id=order.payment_transaction_id,
                 )
             )
-            # S4 dual write: the same lines as rows, in the same transaction. Reads still use the JSON.
+            # S4 dual write: the same lines as rows, in the same transaction. Reads use the rows
+            # (_order_lines) and fall back to the JSON for orders that have none.
             db.flush()
             db.add_all(
                 EcomOrderLineModel(
@@ -459,6 +460,24 @@ def process_checkout(
     }
 
 
+def _order_lines(db_order: EcomOrderModel) -> List[Dict[str, Any]]:
+    """The order's lines as checkout stored them in ``items`` (``CartItem.model_dump()``).
+
+    Read from ``ecommerce_order_lines`` (by line_no) when the order has rows there,
+    else from the JSON column (orders placed before the table, not yet backfilled).
+    The table holds all four keys checkout stores, so the shape and JSON types are
+    the same either way: ``unit_price`` a float, ``quantity`` an int. Loading the
+    rows may query the database; callers turn a SQLAlchemyError into 503.
+    """
+    rows = db_order.lines
+    if not rows:
+        return db_order.items or []
+    return [
+        {"sku": r.sku, "product_name": r.product_name, "unit_price": float(r.unit_price), "quantity": r.quantity}
+        for r in rows
+    ]
+
+
 @router.get("/orders", response_model=List[EcommerceOrderSummary], responses={503: {"model": ErrorDetail}})
 def list_orders(
     request: Request,
@@ -476,7 +495,8 @@ def list_orders(
         if not is_privileged(current_user):
             query = query.filter(EcomOrderModel.owner_user_id == current_user.id)
         db_orders = (
-            query.order_by(EcomOrderModel.created_at.desc(), EcomOrderModel.order_id)
+            query.options(selectinload(EcomOrderModel.lines))  # one query for the page's lines, no N+1
+            .order_by(EcomOrderModel.created_at.desc(), EcomOrderModel.order_id)
             .offset(offset)
             .limit(limit)
             .all()
@@ -490,7 +510,7 @@ def list_orders(
             "order_id": o.order_id,
             "status": o.status,
             "total_amount": float(o.total_amount),
-            "items": o.items or [],
+            "items": _order_lines(o),
             "owner_user_id": o.owner_user_id,
             "created_at": o.created_at.isoformat() if o.created_at else "",
         }
@@ -530,13 +550,19 @@ def get_order(
     if order:
         return order.model_dump()
 
+    try:
+        items = _order_lines(db_order)
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise _storage_unavailable(request, "get_order", exc)
+
     return {
         "order_id": db_order.order_id,
         "customer_id": db_order.customer_id,
         "customer_email": db_order.customer_email,
         "status": db_order.status,
         "total_amount": float(db_order.total_amount),
-        "items": db_order.items or [],
+        "items": items,
         "owner_user_id": db_order.owner_user_id,
         "created_at": db_order.created_at.isoformat() if db_order.created_at else "",
     }
@@ -545,10 +571,17 @@ def get_order(
 def _return_sku(request: Request, db: Session, db_order: EcomOrderModel, requested: Optional[str]) -> str:
     """The returned product's SKU, with its catalog row in the database (the return's foreign key).
 
-    Defaults to the order's first line item. 422 when the SKU is not a catalog product.
+    Defaults to the order's first line item (ecommerce_order_lines, else the JSON
+    ``items``). 422 when the SKU is not a catalog product.
     """
-    lines = db_order.items or []
-    sku = requested or next((line.get("sku") for line in lines if isinstance(line, dict) and line.get("sku")), None)
+    sku = requested
+    if not sku:
+        try:
+            lines = _order_lines(db_order)
+        except SQLAlchemyError as exc:
+            db.rollback()
+            raise _storage_unavailable(request, "process_refund", exc)
+        sku = next((line.get("sku") for line in lines if isinstance(line, dict) and line.get("sku")), None)
     if not sku:
         raise unprocessable(f"Order {db_order.order_id} has no line items: give the returned sku.", loc=("body", "sku"))
     try:
