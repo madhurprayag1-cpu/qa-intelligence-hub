@@ -13,12 +13,14 @@ from app.db import init_db
 from app.db.database import Base
 from app.db.seed import AIRLINES
 from app.db.seed_airports import AIRPORTS
-from app.db.seed_flights import FLIGHTS
+from app.db.seed_flights import FLIGHTS, ROLLING_SCHEDULE_DAYS, SCHEDULE_TEMPLATES
 from app.models.airline import Airline
 from app.models.airport import Airport
 from app.models.flight import Flight
 
 SEEDED_MODELS = (Airline, Airport, Flight)
+# FLIGHTS (October 2026) never overlap the rolling window, which starts tomorrow.
+SEEDED_FLIGHTS = len(FLIGHTS) + ROLLING_SCHEDULE_DAYS * len(SCHEDULE_TEMPLATES)
 
 
 @pytest.fixture()
@@ -46,7 +48,7 @@ def _first_seed_flight(db):
 def test_second_seed_run_inserts_nothing_and_keeps_modified_rows(session_factory):
     init_db.seed_all(session_factory)
     first = _counts(session_factory)
-    assert first == {"Airline": len(AIRLINES), "Airport": len(AIRPORTS), "Flight": len(FLIGHTS)}
+    assert first == {"Airline": len(AIRLINES), "Airport": len(AIRPORTS), "Flight": SEEDED_FLIGHTS}
 
     # Simulate live data: a booking sold seats, an admin deactivated the flight
     # and renamed an airline. None of this may be reset by the next boot.
@@ -77,7 +79,7 @@ def test_seed_only_fills_in_missing_rows(session_factory):
 
     init_db.seed_all(session_factory)
 
-    assert _counts(session_factory)["Flight"] == len(FLIGHTS)
+    assert _counts(session_factory)["Flight"] == SEEDED_FLIGHTS
 
 
 @pytest.mark.parametrize("value", ["false", "FALSE", "0", "no", "off", " False "])
@@ -89,4 +91,4 @@ def test_seed_on_start_false_skips_seeding(session_factory, value):
 @pytest.mark.parametrize("environ", [{}, {"SEED_ON_START": "true"}, {"SEED_ON_START": "1"}])
 def test_seed_on_start_defaults_to_enabled(session_factory, environ):
     assert init_db.main(environ, session_factory) is True
-    assert _counts(session_factory)["Flight"] == len(FLIGHTS)
+    assert _counts(session_factory)["Flight"] == SEEDED_FLIGHTS
