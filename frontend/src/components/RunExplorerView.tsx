@@ -16,6 +16,7 @@ import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { AsyncBoundary, LoadError, LoadingSkeleton } from "./DataState";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { formatDurationMs } from "../format";
 
 interface RunExplorerViewProps {
   initialRunId?: string;
@@ -560,7 +561,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
                                     {t.layer}
                                   </span>
                                 </td>
-                                <td style={{ fontSize: "12px", fontFamily: "monospace" }}>{t.duration_formatted}</td>
+                                <td style={{ fontSize: "12px", fontFamily: "monospace" }}>{formatDurationMs(t.duration_ms)}</td>
                                 <td>
                                   <button
                                     type="button"
@@ -640,7 +641,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
             <div style={{ marginBottom: "16px" }}>
               <h4 style={{ fontSize: "13px", marginBottom: "8px" }}>Source Test Specification</h4>
               <pre style={{ background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-subtle)", padding: "10px", borderRadius: "6px", fontSize: "11px" }}>
-                {activeEvidenceModal.source_file}::{activeEvidenceModal.source_test_function}
+                {activeEvidenceModal.source_file}::{activeEvidenceModal.source_function}
               </pre>
             </div>
 

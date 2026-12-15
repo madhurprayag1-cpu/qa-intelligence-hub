@@ -16,7 +16,6 @@ function item(id: string) {
     status: "PASSED",
     source_test: "tests/x.py",
     duration_ms: 5,
-    duration_formatted: "5ms",
     run_id: "RUN-1",
     execution_timestamp: "2026-12-01T00:00:00Z",
     evidence_available: true,
@@ -94,5 +93,68 @@ describe("TestExplorerView", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByTestId("test-row-CAP-OLD")).not.toBeInTheDocument();
     expect(screen.getByTestId("test-row-CAP-NEW")).toBeInTheDocument();
+  });
+});
+
+describe("TestExplorerView shows the contract's own fields", () => {
+  const evidence = {
+    actual_result: null,
+    assertions: [],
+    capability_id: "CAP-1",
+    commit_sha: "abcdef1234567",
+    defect_association: null,
+    domain: "airline",
+    duration_ms: 1250,
+    duration_sec: 1.25,
+    endpoint: "/flights",
+    environment: "ci",
+    evidence_artifact: "reports/evidence/CAP-1.json",
+    execution_id: "EXEC-1",
+    expected_result: null,
+    failure_reason: null,
+    feature: "search",
+    http_method: "GET",
+    layer: "API",
+    preconditions: null,
+    priority: "HIGH",
+    response_status: 200,
+    response_validation: "schema ok",
+    run_id: "RUN-1",
+    sensitive_data_masked: true,
+    source_file: "tests/api/test_flights.py",
+    source_function: "test_search_flights",
+    status: "PASS",
+    test_id: "CAP-1",
+    test_name: "Search flights",
+    timestamp: "2026-12-01T00:00:01Z",
+  };
+
+  function stubBackend() {
+    stubFetch((url) =>
+      new URL(url).pathname.endsWith("/qa/tests/CAP-1")
+        ? jsonResponse(evidence)
+        : jsonResponse({ ...list("CAP-1"), items: [{ ...item("CAP-1"), duration_ms: 1250 }] }),
+    );
+  }
+
+  it("formats a row's duration from duration_ms", async () => {
+    stubBackend();
+    render(<TestExplorerView />);
+
+    const row = await screen.findByTestId("test-row-CAP-1");
+    expect(row).toHaveTextContent("1.25 s");
+  });
+
+  it("fills the evidence modal from duration_ms, source_function, evidence_artifact and the request line", async () => {
+    stubBackend();
+    render(<TestExplorerView />);
+
+    fireEvent.click(await screen.findByTestId("view-evidence-btn-CAP-1"));
+    const modal = await screen.findByTestId("test-evidence-modal");
+
+    await waitFor(() => expect(modal).toHaveTextContent("Function: test_search_flights"));
+    expect(modal).toHaveTextContent("1.25 s");
+    expect(modal).toHaveTextContent("Artifact: reports/evidence/CAP-1.json");
+    expect(modal).toHaveTextContent("Request: GET /flights");
   });
 });

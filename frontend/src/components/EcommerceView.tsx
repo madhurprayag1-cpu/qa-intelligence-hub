@@ -57,7 +57,9 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
   // State: Returns & RMA Refunds
   const [rmaId, setRmaId] = useState("RMA-EC-1001");
   const [rmaOrderId, setRmaOrderId] = useState("");
-  const [rmaSku, setRmaSku] = useState("SKU-HEADPHONES-01");
+  // First product of the seeded catalog (domains/ecommerce/factories.py); a SKU
+  // outside the catalog is rejected by the returns endpoint.
+  const [rmaSku, setRmaSku] = useState("SKU-ECOM-1001");
   const [rmaAmount, setRmaAmount] = useState("79.99");
   const [rmaReason, setRmaReason] = useState("Defective audio jack");
   const [refundDefect, setRefundDefect] = useState<string>("");

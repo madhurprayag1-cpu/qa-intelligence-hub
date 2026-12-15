@@ -10,14 +10,6 @@ export type Airport = {
   active: boolean;
 };
 
-export type Airline = {
-  id: number;
-  code: string;
-  name: string;
-  country: string;
-  active: boolean;
-};
-
 export type Flight = {
   flight_id: number;
   flight_number: string;
@@ -29,40 +21,6 @@ export type Flight = {
   duration_minutes: number;
   available_seats: number;
   base_price: number;
-};
-
-export type FlightListItem = {
-  id: number;
-  flight_number: string;
-  airline: { code: string; name: string };
-  origin: { code: string; name: string; city: string };
-  destination: { code: string; name: string; city: string };
-  departure_time: string;
-  arrival_time: string;
-  duration_minutes: number;
-  total_seats: number;
-  available_seats: number;
-  base_price: number;
-  active: boolean;
-};
-
-export type AncillaryOption = {
-  id: string | number;
-  name: string;
-  price: number;
-  unit?: string;
-};
-
-export type AncillaryCatalog = {
-  baggage: AncillaryOption[];
-  seats: AncillaryOption[];
-  meals: AncillaryOption[];
-};
-
-export type AncillarySelection = {
-  baggage_tier: number;
-  seat_preference: string;
-  meal_preference: string;
 };
 
 export type AncillaryItem = {
@@ -254,8 +212,6 @@ export type ReleaseReportResult = ApiSchema<"QaReleaseReport">;
 /** The UIHealingAgent's verdict in POST /qa/self-heal/selector. */
 export type SelfHealRecommendation = ApiSchema<"QaSelfHealRecommendation">;
 
-export type SelfHealResponse = ApiSchema<"QaSelfHealResponse">;
-
 export type LoadBenchmarkData = {
   total_requests: number;
   successful_requests: number;
@@ -347,14 +303,6 @@ export type HealthcareAppointment = {
   }>;
 };
 
-export type PediatricDosageRequest = {
-  patient_id: string;
-  drug_name: string;
-  patient_weight_kg: number;
-  recommended_mg_per_kg: number;
-  frequency_hours: number;
-};
-
 export type PediatricDosageResponse = {
   patient_id: string;
   drug_name: string;
@@ -389,14 +337,6 @@ export type LedgerTransaction = ApiSchema<"FinTechTransaction">;
 /** The receipt of POST /fintech/transfers, as the backend contract types it. */
 export type LedgerTransferReceipt = ApiSchema<"FinTechTransferReceipt">;
 
-export type KYCVerificationRequest = {
-  customer_id: string;
-  full_name: string;
-  date_of_birth: string;
-  tax_id_masked: string;
-  monthly_income: number;
-};
-
 export type KYCVerificationResponse = {
   customer_id: string;
   full_name: string;
@@ -405,15 +345,6 @@ export type KYCVerificationResponse = {
   pep_sanctions_cleared: boolean;
   status: string;
   review_reason?: string | null;
-};
-
-export type FraudEvaluationRequest = {
-  account_id: string;
-  amount: number;
-  currency?: string;
-  origin_country: string;
-  destination_country: string;
-  transactions_in_last_minute: number;
 };
 
 export type FraudEvaluationResponse = {
@@ -512,19 +443,6 @@ export type TelecomSubscriber = {
 
 /** The answer of POST /telecom/subscribers/{msisdn}/sim-swap, as the backend contract types it. */
 export type TelecomSimSwapResult = ApiSchema<"TelecomSimSwapResult">;
-
-export type CallDetailRecord = {
-  cdr_id: string;
-  msisdn: string;
-  destination: string;
-  call_type: string;
-  zone: string;
-  duration_seconds: number;
-  bytes_transferred: number;
-  rated_amount?: number;
-  billed?: boolean;
-  created_at?: string;
-};
 
 export type RateCDRResponse = {
   cdr_id: string;

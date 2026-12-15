@@ -33,10 +33,11 @@ describe("domain views use theme colours", () => {
     expect(Object.keys(VIEW_SOURCES).length).toBeGreaterThanOrEqual(6);
   });
 
-  // QaPlatformView still has hard-coded colours; it is cleaned up after PR 195.
-  const OWNED_VIEWS = Object.entries(VIEW_SOURCES).filter(([file]) => !file.endsWith("QaPlatformView.tsx"));
+  it("includes the QA platform view", () => {
+    expect(Object.keys(VIEW_SOURCES).some((file) => file.endsWith("QaPlatformView.tsx"))).toBe(true);
+  });
 
-  it.each(OWNED_VIEWS)("%s has no hard-coded colours", (_file, source) => {
+  it.each(Object.entries(VIEW_SOURCES))("%s has no hard-coded colours", (_file, source) => {
     expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(source).not.toMatch(/rgba?\(/);
   });
@@ -75,5 +76,11 @@ describe("E-commerce returns form", () => {
     const input = await screen.findByTestId("input-rma-order-id");
     await waitFor(() => expect(input).toHaveValue(""));
     expect(input).toHaveAttribute("placeholder", "e.g. ORD-EC-1001");
+  });
+
+  it("defaults the returned SKU to a product of the seeded catalog", async () => {
+    // domains/ecommerce/factories.py ProductFactory.SAMPLE_CATALOG[0]; the backend answers 422 for an unknown SKU.
+    render(<EcommerceView />);
+    expect(await screen.findByTestId("input-rma-sku")).toHaveValue("SKU-ECOM-1001");
   });
 });

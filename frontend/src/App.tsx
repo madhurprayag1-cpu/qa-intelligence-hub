@@ -373,9 +373,8 @@ export function App() {
           )}
 
           {/* DOMAIN VIEW: FINTECH */}
-          {/* FinTechView still takes the flag as a prop (moves to the context after PR 195). */}
           {activeTab !== "qa-platform" && activeDomain === "fintech" && (
-            <FinTechView readOnlyDemo={readOnlyDemo} />
+            <FinTechView />
           )}
 
           {/* DOMAIN VIEW: E-COMMERCE */}

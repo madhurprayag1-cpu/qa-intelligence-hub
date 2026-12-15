@@ -78,3 +78,13 @@ export function formatMoney(amount: number | string | null | undefined, currency
   }
   return formatter.format(value);
 }
+
+/**
+ * A test's duration from milliseconds: "850 ms" under a second, "1.25 s" above.
+ * The evidence API sends `duration_ms`, not a formatted string.
+ */
+export function formatDurationMs(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || !Number.isFinite(ms) || ms < 0) return MISSING_VALUE;
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  return `${(ms / 1000).toFixed(2)} s`;
+}

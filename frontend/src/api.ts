@@ -571,15 +571,15 @@ export function evaluateQualityGate(
   });
 }
 
-export async function fetchQualityGateRuns(
+export function fetchQualityGateRuns(
   limit: number = 10
   // QualityGateResponse (types.ts) is checked against the contract in ContractChecks.
 ): Promise<QualityGateResponse[]> {
-  const res = await fetch(`${API_BASE}/quality-gate/runs?limit=${limit}`);
-  if (!res.ok) {
-    return [];
-  }
-  return readJson(res);
+  // An HTTP error throws (like every other fetcher) so the caller shows its
+  // error state with a retry instead of an empty history.
+  return request<QualityGateResponse[]>(`/quality-gate/runs?limit=${limit}`, {
+    errorMessage: "Failed to load quality gate history",
+  });
 }
 
 export type SecurityAuditResponse = ApiResponse<"/ai/security/audit", "post">;
@@ -1291,17 +1291,11 @@ export interface QACapability {
 
 // QA evidence explorer (GET /qa/tests, /qa/tests/{id}, /qa/runs): contract types.
 //
-// Known drift: the explorer views also read a few fields the backend has never
-// sent (so they are always undefined today and the views render them empty or
-// use their fallback). They stay optional here so the views render exactly as
-// before; switching the views to the contract's own fields (duration_ms,
-// source_function, evidence_artifact) is a follow-up.
-type QATestItemUiOnly = { duration_formatted?: string };
+// The views read the contract's own fields (duration_ms, source_function,
+// evidence_artifact, http_method + endpoint). The two optional blocks below are
+// UI evidence sections the backend does not send yet; the views show them only
+// when present.
 type QATestEvidenceUiOnly = {
-  duration_formatted?: string;
-  source_test_function?: string;
-  evidence_artifact_ref?: string;
-  request_summary?: string;
   ui_evidence?: {
     browser?: string;
     viewport?: string;
@@ -1319,7 +1313,7 @@ type QATestEvidenceUiOnly = {
 };
 
 export type QAAssertionEvidence = ApiSchema<"QaAssertion">;
-export type QATestItem = ApiSchema<"QaTestSummary"> & QATestItemUiOnly;
+export type QATestItem = ApiSchema<"QaTestSummary">;
 export type QATestEvidence = ApiSchema<"QaTestEvidence"> & QATestEvidenceUiOnly;
 export type QATestListResponse = ApiSchema<"QaTestPage">;
 export type QARunSummary = ApiSchema<"QaRunSummary">;

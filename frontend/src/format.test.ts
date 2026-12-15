@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MISSING_VALUE, formatDateTime, formatMoney, formatTime } from "./format";
+import { MISSING_VALUE, formatDateTime, formatDurationMs, formatMoney, formatTime } from "./format";
 
 describe("formatMoney", () => {
   it("uses the symbol of the currency code, not a fixed one", () => {
@@ -56,5 +56,20 @@ describe("formatDateTime / formatTime", () => {
     expect(formatDateTime("")).toBe(MISSING_VALUE);
     expect(formatDateTime("not-a-date")).toBe(MISSING_VALUE);
     expect(formatTime(null)).toBe(MISSING_VALUE);
+  });
+});
+
+describe("formatDurationMs", () => {
+  it("shows milliseconds under a second and seconds above", () => {
+    expect(formatDurationMs(5)).toBe("5 ms");
+    expect(formatDurationMs(849.6)).toBe("850 ms");
+    expect(formatDurationMs(1250)).toBe("1.25 s");
+  });
+
+  it("shows a dash for a missing or unreadable duration", () => {
+    expect(formatDurationMs(undefined)).toBe(MISSING_VALUE);
+    expect(formatDurationMs(null)).toBe(MISSING_VALUE);
+    expect(formatDurationMs(Number.NaN)).toBe(MISSING_VALUE);
+    expect(formatDurationMs(-1)).toBe(MISSING_VALUE);
   });
 });

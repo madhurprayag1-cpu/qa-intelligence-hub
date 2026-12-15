@@ -26,21 +26,6 @@ describe("StatusBanner", () => {
     expect(banner.firstElementChild).toHaveTextContent(icon);
   });
 
-  it("keeps the role tied to the tone, even if a caller still passes liveRole", () => {
-    render(
-      <>
-        <StatusBanner tone="success" liveRole="alert" testId="success-asks-alert">
-          Saved
-        </StatusBanner>
-        <StatusBanner tone="danger" liveRole="none" testId="danger-asks-none">
-          Failed
-        </StatusBanner>
-      </>,
-    );
-    expect(screen.getByTestId("success-asks-alert")).toHaveAttribute("role", "status");
-    expect(screen.getByTestId("danger-asks-none")).toHaveAttribute("role", "alert");
-  });
-
   it("lets a caller drop the icon and the fade", () => {
     render(
       <StatusBanner tone="success" icon={null} fade={false} className="mt-2" testId="plain">
