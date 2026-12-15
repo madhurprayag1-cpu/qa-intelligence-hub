@@ -26,20 +26,29 @@ describe("StatusBanner", () => {
     expect(banner.firstElementChild).toHaveTextContent(icon);
   });
 
-  it("lets a caller keep an existing role, drop the role, the icon and the fade", () => {
+  it("keeps the role tied to the tone, even if a caller still passes liveRole", () => {
     render(
       <>
-        <StatusBanner tone="success" liveRole="alert" testId="as-alert">
+        <StatusBanner tone="success" liveRole="alert" testId="success-asks-alert">
           Saved
         </StatusBanner>
-        <StatusBanner tone="success" liveRole="none" icon={null} fade={false} className="mt-2" testId="plain">
-          Saved
+        <StatusBanner tone="danger" liveRole="none" testId="danger-asks-none">
+          Failed
         </StatusBanner>
       </>,
     );
-    expect(screen.getByTestId("as-alert")).toHaveAttribute("role", "alert");
+    expect(screen.getByTestId("success-asks-alert")).toHaveAttribute("role", "status");
+    expect(screen.getByTestId("danger-asks-none")).toHaveAttribute("role", "alert");
+  });
+
+  it("lets a caller drop the icon and the fade", () => {
+    render(
+      <StatusBanner tone="success" icon={null} fade={false} className="mt-2" testId="plain">
+        Saved
+      </StatusBanner>,
+    );
     const plain = screen.getByTestId("plain");
-    expect(plain).not.toHaveAttribute("role");
+    expect(plain).toHaveAttribute("role", "status");
     expect(plain).toHaveClass("alert", "alert-success", "mt-2");
     expect(plain).not.toHaveClass("fade-in");
     expect(plain.querySelector('[aria-hidden="true"]')).toBeNull();
@@ -66,10 +75,10 @@ describe("SectionBanners", () => {
     expect(screen.queryByTestId("readonly-demo-notice")).not.toBeInTheDocument();
   });
 
-  it("keeps the success banner without a live role", () => {
+  it("announces the success banner politely (role=status), like every other success banner", () => {
     render(<SectionBanners error={null} successMsg="Booked" readOnlyBannerShown={false} />);
     const banner = screen.getByTestId("success-banner");
-    expect(banner).not.toHaveAttribute("role");
+    expect(banner).toHaveAttribute("role", "status");
     expect(banner).toHaveTextContent("Booked");
   });
 });

@@ -54,8 +54,9 @@ def test_csp_is_report_only_and_restrictive():
     assert csp["frame-ancestors"] == ["'none'"]
     assert csp["base-uri"] == ["'self'"]
     assert csp["connect-src"] == ["'self'"], "frontend calls the API same-origin via rewrites"
-    assert "https://fonts.googleapis.com" in csp["style-src"]
-    assert "https://fonts.gstatic.com" in csp["font-src"]
+    # Fonts are self-hosted under frontend/public/fonts: no third-party font CDN.
+    assert csp["style-src"] == ["'self'"]
+    assert csp["font-src"] == ["'self'"]
     for directive, sources in csp.items():
         assert "'unsafe-eval'" not in sources, directive
         assert "*" not in sources, directive
@@ -70,6 +71,19 @@ def test_csp_script_hash_matches_inline_script_in_index_html():
     for body in inline:
         digest = base64.b64encode(hashlib.sha256(body.encode()).digest()).decode()
         assert f"'sha256-{digest}'" in csp["script-src"], "update the CSP hash for the inline script"
+
+
+def test_index_html_loads_no_third_party_fonts():
+    html = (REPO_ROOT / "frontend" / "index.html").read_text()
+    assert "fonts.googleapis.com" not in html
+    assert "fonts.gstatic.com" not in html
+    fonts = REPO_ROOT / "frontend" / "public" / "fonts"
+    css = (REPO_ROOT / "frontend" / "src" / "index.css").read_text()
+    urls = re.findall(r"url\('(/fonts/[^']+)'\)", css)
+    assert len(urls) == 8, urls
+    for url in urls:
+        assert (fonts / url.removeprefix("/fonts/")).is_file(), url
+    assert sorted(p.name for p in fonts.glob("*-OFL.txt")) == ["Inter-OFL.txt", "JetBrainsMono-OFL.txt"]
 
 
 def test_existing_rewrites_kept():
