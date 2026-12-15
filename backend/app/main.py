@@ -117,9 +117,11 @@ init_sentry()
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Process start and stop hooks (replaces the deprecated @app.on_event).
 
-    Startup runs no schema DDL in any environment: Alembic owns the schema
-    (entrypoint.sh, render_start.sh and, for production builds, vercel_migrate.py run
-    ``alembic upgrade head`` before the server starts). Shutdown closes the
+    Startup runs no schema DDL in any environment: Alembic owns the schema.
+    entrypoint.sh and render_start.sh run ``alembic upgrade head`` before the
+    server starts. Vercel builds never migrate; production migrations run only
+    in the nightly gated deploy (migrate-production.yml runs
+    ``vercel_migrate.py --apply`` before promotion). Shutdown closes the
     pooled database connections so a stopping process does not leave them
     open on the server.
     """

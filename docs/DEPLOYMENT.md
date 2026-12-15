@@ -259,11 +259,14 @@ step 5.
    gh run watch "$RUN_ID" --repo "$REPO" --exit-status
    ```
 
-   The workflow checks out `$SHA`, checks again that it is green
+   The workflow must be dispatched from `main` (`--ref main`) with a SHA that
+   is on `main`. It checks out `$SHA`, checks again that it is green
    (`scripts/check_sha_green.py`), then runs `backend/vercel_migrate.py --apply`
    against the repository secret `PRODUCTION_DATABASE_URL`. Its log shows
-   `[QAH] Database revision: <current> -> <head>`; a database already at head
-   applies nothing and the run still succeeds.
+   `[QAH] Database revision: <current> -> <head>` and then
+   `[QAH] Database migrated to <head>.`; a database already at head logs
+   `[QAH] Database is already at the target revision; nothing to apply.` and
+   the run still succeeds.
    - Run succeeds: promote (step 4).
    - Run fails, is cancelled, or the secret `PRODUCTION_DATABASE_URL` is
      missing: **do not promote**. Report the run link to the owner. The
@@ -360,7 +363,7 @@ deploy in section 7, step 3, before it promotes. It is `workflow_dispatch`
 only, with two inputs:
 
 - `sha`: the full 40-character commit to migrate to (the one about to be promoted). The workflow checks it out and refuses it unless `scripts/check_sha_green.py` says it is green.
-- `mode`: `apply` (default) runs `vercel_migrate.py --apply`, which upgrades to that commit's Alembic head with all its guards (PostgreSQL only, one transaction, advisory lock, lock and statement timeouts, refuses an unknown or newer revision). `check` runs `vercel_migrate.py --check`, a read-only dry report that prints `[QAH] Database revision: <current> -> <head>` and changes nothing.
+- `mode`: `apply` (default) runs `vercel_migrate.py --apply`, which upgrades to that commit's Alembic head with all its guards (PostgreSQL only, one transaction, advisory lock, lock and statement timeouts, refuses an unknown or newer revision). `check` runs `vercel_migrate.py --check`, a read-only dry report that prints `[QAH] Database revision: <current> -> <head>` (or `[QAH] Database revision: <head> (up to date)`) and changes nothing.
 
 Run a dry report at any time:
 
