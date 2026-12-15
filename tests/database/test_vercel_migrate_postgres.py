@@ -1,8 +1,10 @@
 """Production migration guards in backend/vercel_migrate.py on real PostgreSQL.
 
 Covers what SQLite cannot: the transaction-level advisory lock that stops two
-concurrent deploys from migrating at once, and the lock_timeout /
-statement_timeout that stop a blocked migration from hanging the build.
+concurrent runs from migrating at once, the lock_timeout / statement_timeout
+that stop a blocked migration from hanging, and the CLI the migrate-production
+workflow calls: ``--apply`` migrates, ``--check`` reports in a READ ONLY
+transaction and changes nothing.
 
 Like test_migration_roundtrip.py, these create and drop a scratch database, so
 they run only against a local/CI PostgreSQL server and never in production.
@@ -20,12 +22,14 @@ from alembic import command
 from app.core.config import settings
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DBAPIError, OperationalError
 from vercel_migrate import (
     BACKEND_DIR,
     MIGRATION_LOCK_KEY,
     MigrationRefused,
+    check_with_guards,
     load_script_directory,
+    main,
     upgrade_with_guards,
 )
 
@@ -235,3 +239,123 @@ def test_upgrade_from_previous_release_succeeds_with_default_guards(at_previous_
     assert upgrade_with_guards(at_previous_release, log=logs.append) == HEAD
     assert f"[QAH] Database revision: {PREVIOUS} -> {HEAD}" in logs
     assert _revisions(at_previous_release) == [HEAD]
+
+
+# --- the CLI the migrate-production workflow runs ----------------------------------------
+
+
+def _cli(url, *args):
+    """Run ``python3 vercel_migrate.py <args>`` from backend/, as the workflow does."""
+    env = {**os.environ, "VERCEL_ENV": "production", "DATABASE_URL": url}
+    return subprocess.run(
+        [sys.executable, "vercel_migrate.py", *args],
+        cwd=BACKEND_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+
+
+def _version_rows(url):
+    """alembic_version with the row's system columns: any write changes xmin."""
+    engine = create_engine(url)
+    try:
+        with engine.connect() as conn:
+            return conn.execute(text("SELECT version_num, xmin::text FROM alembic_version")).all()
+    finally:
+        engine.dispose()
+
+
+def test_cli_apply_migrates(at_previous_release):
+    proc = _cli(at_previous_release, "--apply")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert f"[QAH] Database revision: {PREVIOUS} -> {HEAD}" in proc.stdout
+    assert f"[QAH] Database migrated to {HEAD}." in proc.stdout
+    assert _revisions(at_previous_release) == [HEAD]
+
+
+def test_cli_without_flag_leaves_a_pending_revision_alone(at_previous_release):
+    before = _version_rows(at_previous_release)
+    proc = _cli(at_previous_release)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout == "[QAH] migrations skipped: run with --apply\n"
+    assert _version_rows(at_previous_release) == before
+
+
+def test_cli_check_reports_pending_revision_and_changes_nothing(at_previous_release):
+    before = _version_rows(at_previous_release)
+    proc = _cli(at_previous_release, "--check")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert f"[QAH] Database revision: {PREVIOUS} -> {HEAD}" in proc.stdout
+    assert "migrated" not in proc.stdout
+    assert _version_rows(at_previous_release) == before
+    assert _revisions(at_previous_release) == [PREVIOUS]
+
+
+def test_cli_check_at_head_says_up_to_date(scratch_url):
+    upgrade_with_guards(scratch_url, log=_quiet)
+    before = _version_rows(scratch_url)
+    proc = _cli(scratch_url, "--check")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert f"[QAH] Database revision: {HEAD} (up to date)" in proc.stdout
+    assert _version_rows(scratch_url) == before
+
+
+def test_cli_check_on_empty_database_creates_nothing(scratch_url):
+    proc = _cli(scratch_url, "--check")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert f"[QAH] Database revision: <empty database> -> {HEAD}" in proc.stdout
+    assert _revisions(scratch_url) == []
+
+
+@pytest.fixture()
+def at_unknown_revision(scratch_url):
+    engine = create_engine(scratch_url)
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY)"))
+        conn.execute(text("INSERT INTO alembic_version VALUES ('deadbeef0000')"))
+    engine.dispose()
+    return scratch_url
+
+
+@pytest.mark.parametrize("mode", ["--check", "--apply"])
+def test_cli_refuses_unknown_revision(at_unknown_revision, mode):
+    proc = _cli(at_unknown_revision, mode)
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "deadbeef0000, which is not an ancestor" in proc.stderr
+    assert _revisions(at_unknown_revision) == ["deadbeef0000"]
+
+
+def test_check_runs_in_a_read_only_transaction(at_previous_release, monkeypatch):
+    """The connection --check reads with cannot write, even by mistake."""
+    from alembic.runtime.migration import MigrationContext
+
+    original = MigrationContext.configure
+    seen = {}
+
+    def spy(connection=None, *args, **kwargs):
+        seen["read_only"] = connection.execute(text("SHOW transaction_read_only")).scalar()
+        seen["statement_timeout"] = connection.execute(text("SHOW statement_timeout")).scalar()
+        with pytest.raises(DBAPIError) as excinfo, connection.begin_nested():
+            connection.execute(text("UPDATE alembic_version SET version_num = version_num"))
+        seen["write_error"] = excinfo.value.orig.sqlstate
+        return original(connection, *args, **kwargs)
+
+    monkeypatch.setattr(MigrationContext, "configure", spy)
+    logs = []
+    assert check_with_guards(at_previous_release, log=logs.append) == ((PREVIOUS,), HEAD)
+    assert seen == {"read_only": "on", "statement_timeout": "5min", "write_error": "25006"}
+    assert logs == [f"[QAH] Database revision: {PREVIOUS} -> {HEAD}"]
+
+
+def test_main_check_in_process(at_previous_release, capsys):
+    env = {"VERCEL_ENV": "production", "DATABASE_URL": at_previous_release}
+    assert main(env, argv=["--check"]) == 0
+    assert f"[QAH] Database revision: {PREVIOUS} -> {HEAD}" in capsys.readouterr().out
+    assert _revisions(at_previous_release) == [PREVIOUS]
+
+
+def test_check_refusal_raises_in_process(at_unknown_revision):
+    with pytest.raises(MigrationRefused, match="deadbeef0000"):
+        check_with_guards(at_unknown_revision, log=_quiet)

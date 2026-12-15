@@ -21,6 +21,14 @@ requests (those are validation runs).
 | supply-chain.yml | `supply-chain` | schedule, push to main |
 | qa-value-metrics.yml | `qa-value-metrics` | schedule |
 | publish-test-evidence.yml | `publish-test-evidence` | schedule |
+| migrate-production.yml | `migrate-production` | every run (manual dispatch from the nightly deploy, `mode=check` or `mode=apply`) |
+
+`migrate-production.yml` is dispatch-only, so its alert job runs on every
+run. A failed run opens (or comments on) the `migrate-production` issue. Any
+successful run closes an open one, including a `mode=check` run, which changes
+nothing in the database. So after a failed `mode=apply`, a passing
+`mode=check` also closes the issue: confirm the database is at head before
+promoting.
 
 Not wired: `ci.yml` (push-to-main failures show on the commit checks; not
 covered yet), `visual-baselines.yml` (pull request and manual runs only) and

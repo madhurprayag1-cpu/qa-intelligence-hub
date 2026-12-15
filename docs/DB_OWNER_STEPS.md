@@ -7,37 +7,40 @@ are skipped by their migration when old rows already break them. These steps
 finish that work. Only the owner runs them, by hand, after the deploy that
 migrated the database to head.
 
-## Now automatic at the next production deploy
+## Now automatic at the next production migration
 
-Migration `a2b3c4d5e6f7` (run by `backend/vercel_migrate.py` in the next
-production build) does the two data steps itself, on PostgreSQL only:
+Migration `a2b3c4d5e6f7` (run by `backend/vercel_migrate.py --apply` in the
+next `migrate-production` run, which the nightly 8 PM deploy starts before it
+promotes; see [DEPLOYMENT.md](DEPLOYMENT.md) section 7) does the two data
+steps itself, on PostgreSQL only:
 
 - **Validate (step 3)**: every constraint with `pg_constraint.convalidated =
   false` gets `VALIDATE CONSTRAINT` in its own SAVEPOINT. One that old rows
   break is rolled back and stays `NOT VALID` (new writes are still checked);
-  the build goes on. The build log names it and its table (never row values)
+  the run goes on. The run log names it and its table (never row values)
   and ends with `validate constraints: N validated, M left unvalidated: <names>`.
-  Only a lock or statement timeout fails the build, as for any blocked
-  migration; nothing is applied and the next deploy retries.
+  Only a lock or statement timeout fails the run, as for any blocked
+  migration; nothing is applied, the nightly deploy does not promote, and the
+  next run retries.
 - **Mask stored phones**: the same masking as
   `python scripts/db/mask_stored_phones.py --apply` (patient phone and the
   phone keys of the order shipping address; telecom MSISDN and call
   destination stay in full). Idempotent; the log shows only `rows scanned` and
   `rows changed` per table, never a phone number. Masking cannot be undone.
 
-Migration `b3c4d5e6f7a8` (same deploy, right after) also fills
+Migration `b3c4d5e6f7a8` (same run, right after) also fills
 `ecommerce_order_lines` for orders placed before that table existed, from
 `ecommerce_orders.items`, with the rules of `scripts/db/backfill_order_lines.py`:
 
 - **Order lines backfill**: only orders with no line rows yet (orders checkout
   already wrote are untouched; a re-run inserts nothing); `line_no` = position
   in the JSON list. An order whose JSON does not fit the line shape is skipped
-  whole and keeps its JSON. `ecommerce_orders` is never changed. The build log
+  whole and keeps its JSON. `ecommerce_orders` is never changed. The run log
   shows `backfill order lines: N orders backfilled, M lines inserted, K orders
   skipped ...` (counts only). Its downgrade does nothing. Running the script by
   hand is now optional: its dry run re-checks and lists skipped orders by id.
 
-So after that deploy you only need this page when the log lists a constraint
+So after that run you only need this page when the log lists a constraint
 `left unvalidated`: run step 1 to see its violating rows, fix them (step 2),
 then step 3 validates the rest. The skipped UNIQUE / exclusion constraints
 (commented blocks in step 3) and steps 4 and 5 are still manual.
