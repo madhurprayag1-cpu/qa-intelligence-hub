@@ -133,6 +133,154 @@ def _roadmap_milestone_is_complete(roadmap: str, milestone: str) -> bool:
     return False
 
 
+def _blocked_selection(milestone: Any, required_evidence: Any, blocker: str) -> Dict[str, Any]:
+    """Selector result when the canonical roadmap/checkpoint state itself cannot be used."""
+    return {
+        "milestone": milestone,
+        "status": "BLOCKED",
+        "eligibility": "BLOCKED",
+        "eligible": False,
+        "prerequisites": [],
+        "required_evidence": required_evidence,
+        "blockers": [blocker],
+        "git": {"status": "UNVERIFIED", "revision": None, "changes": []},
+    }
+
+
+def _read_git_state(root: Path) -> tuple[Optional[str], Dict[str, Any], List[str]]:
+    """(HEAD revision, git state dict, unapproved changes); UNVERIFIED when git is unavailable."""
+    try:
+        revision_result = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True,
+            text=True, check=False,
+        )
+        status_result = subprocess.run(
+            ["git", "status", "--porcelain"], cwd=root, capture_output=True,
+            text=True, check=False,
+        )
+        if revision_result.returncode or status_result.returncode:
+            raise OSError("git revision/status command failed")
+        revision = revision_result.stdout.strip()
+        git_status, changes, blocking_changes = _classify_worktree_changes(status_result.stdout)
+        return revision, {"status": git_status, "revision": revision, "changes": changes}, blocking_changes
+    except (OSError, subprocess.SubprocessError):
+        # No worktree changes can be classified without git; the UNVERIFIED
+        # status alone blocks eligibility.
+        return None, {"status": "UNVERIFIED", "revision": None, "changes": []}, []
+
+
+_CI_IGNORED_BLOCKER = "pre-existing untracked local files prevent a clean-working-tree checkpoint"
+_CI_PRODUCTION_BLOCKER = "Independent production deployment and serving-revision verification remain unverified."
+
+
+def _ci_scoped_blocker(blocker: Any) -> Optional[Any]:
+    """How a recorded blocker reads for CI-scoped evidence (None: it does not apply in CI)."""
+    if not isinstance(blocker, str):
+        return blocker
+    lowered = blocker.lower()
+    if _CI_IGNORED_BLOCKER in lowered:
+        return None
+    if "fresh full release validation" in lowered and "deployment-revision verification" in lowered:
+        return _CI_PRODUCTION_BLOCKER
+    return blocker
+
+
+def _recorded_blockers(state: Dict[str, Any], evidence_scope: str) -> List[Any]:
+    """Blockers recorded in the checkpoint state, rewritten for CI scope when needed."""
+    blockers = list(state.get("blockers", [])) if isinstance(state.get("blockers", []), list) else []
+    if evidence_scope != "ci":
+        return blockers
+    scoped = (_ci_scoped_blocker(blocker) for blocker in blockers)
+    return [blocker for blocker in scoped if blocker is not None]
+
+
+def _prerequisite_blocker(roadmap: str, prerequisites: List[str]) -> Optional[str]:
+    if not prerequisites or prerequisites[0] not in roadmap:
+        return "Last completed milestone prerequisite is absent from canonical roadmap."
+    if not _roadmap_milestone_is_complete(roadmap, prerequisites[0]):
+        return "Last completed milestone is not verifiably marked complete in the roadmap."
+    return None
+
+
+@dataclass
+class _EvidenceAssessment:
+    results: Dict[str, str] = field(default_factory=dict)
+    stale: List[str] = field(default_factory=list)
+    missing: List[str] = field(default_factory=list)
+    failed: List[str] = field(default_factory=list)
+
+
+def _assess_required_evidence(
+    required: List[str],
+    evidence: Dict[str, Any],
+    revision: Optional[str],
+    evidence_scope: str,
+    blocking_changes: List[str],
+    blockers: List[Any],
+) -> _EvidenceAssessment:
+    """Grade each required evidence item for the current revision; appends failure blockers."""
+    assessment = _EvidenceAssessment()
+    for name in required:
+        item = evidence.get(name)
+        if not isinstance(item, dict):
+            assessment.missing.append(name)
+            assessment.results[name] = "MISSING"
+        elif item.get("revision") != revision:
+            assessment.stale.append(name)
+            assessment.results[name] = "STALE"
+        elif name == "git_clean_status" and evidence_scope == "local" and blocking_changes:
+            assessment.failed.append(name)
+            assessment.results[name] = "FAILED"
+            blockers.append(
+                "Working tree contains unapproved changes; clean-worktree evidence cannot pass."
+            )
+        elif item.get("status") != "PASSED":
+            assessment.results[name] = "FAILED" if item.get("status") == "FAILED" else "UNVERIFIED"
+            if assessment.results[name] == "FAILED":
+                assessment.failed.append(name)
+                blockers.append(f"Required evidence failed: {name}.")
+            else:
+                assessment.missing.append(name)
+        else:
+            assessment.results[name] = "PASSED"
+    return assessment
+
+
+_CANONICAL_MILESTONE_STATES = {"PASSED", "NOT_STARTED", "BLOCKED", "FAILED", "STALE/UNVERIFIED"}
+
+
+def _canonical_status(state: Dict[str, Any], blockers: List[Any]) -> str:
+    canonical_status = state.get("current_milestone_status", "NOT_STARTED")
+    if canonical_status not in _CANONICAL_MILESTONE_STATES:
+        blockers.append("Checkpoint milestone status is not a recognized canonical state.")
+        return "STALE/UNVERIFIED"
+    return canonical_status
+
+
+def _milestone_eligibility(
+    canonical_status: str, required: List[str], assessment: _EvidenceAssessment, blockers: List[Any]
+) -> str:
+    """Eligibility verdict, first match wins; appends stale/missing evidence blockers."""
+    evidence_complete = bool(required) and all(
+        assessment.results.get(name) == "PASSED" for name in required
+    )
+    if canonical_status == "FAILED" or assessment.failed:
+        return "FAILED"
+    if canonical_status == "BLOCKED":
+        return "BLOCKED"
+    if assessment.stale:
+        blockers.extend(f"Evidence is stale for current revision: {name}." for name in assessment.stale)
+        return "STALE/UNVERIFIED"
+    if assessment.missing or not evidence_complete:
+        blockers.extend(f"Required evidence missing or unverified: {name}." for name in assessment.missing)
+        return "BLOCKED"
+    if canonical_status == "PASSED" and not blockers:
+        return "PASSED"
+    if blockers:
+        return "BLOCKED"
+    return "NOT_STARTED"
+
+
 def select_next_milestone(
     roadmap_path: Optional[str | Path] = None,
     config_path: Optional[str | Path] = None,
@@ -155,134 +303,36 @@ def select_next_milestone(
         roadmap = roadmap_file.read_text(encoding="utf-8")
         config = load_checkpoint_config(config_path or root / ".qa" / "task-checkpoint.json")
     except (OSError, ValueError) as exc:
-        return {
-            "milestone": None,
-            "status": "BLOCKED",
-            "eligibility": "BLOCKED",
-            "eligible": False,
-            "prerequisites": [],
-            "required_evidence": [],
-            "blockers": [f"Canonical roadmap/checkpoint state unavailable: {exc}"],
-            "git": {"status": "UNVERIFIED", "revision": None, "changes": []},
-        }
+        return _blocked_selection(None, [], f"Canonical roadmap/checkpoint state unavailable: {exc}")
 
     state = config.get("current_state")
     if not isinstance(state, dict):
         state = {}
     milestone = state.get("current_milestone")
     if not isinstance(milestone, str) or not milestone.strip() or milestone not in roadmap:
-        return {
-            "milestone": milestone,
-            "status": "BLOCKED",
-            "eligibility": "BLOCKED",
-            "eligible": False,
-            "prerequisites": [],
-            "required_evidence": config.get("required_evidence", []),
-            "blockers": ["Checkpoint milestone is missing from canonical roadmap state."],
-            "git": {"status": "UNVERIFIED", "revision": None, "changes": []},
-        }
+        return _blocked_selection(
+            milestone, config.get("required_evidence", []),
+            "Checkpoint milestone is missing from canonical roadmap state.",
+        )
 
-    try:
-        revision_result = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True,
-            text=True, check=False,
-        )
-        status_result = subprocess.run(
-            ["git", "status", "--porcelain"], cwd=root, capture_output=True,
-            text=True, check=False,
-        )
-        if revision_result.returncode or status_result.returncode:
-            raise OSError("git revision/status command failed")
-        revision = revision_result.stdout.strip()
-        git_status, changes, blocking_changes = _classify_worktree_changes(status_result.stdout)
-        git_state = {
-            "status": git_status,
-            "revision": revision,
-            "changes": changes,
-        }
-    except (OSError, subprocess.SubprocessError) as exc:
-        revision = None
-        changes = []
-        git_state = {"status": "UNVERIFIED", "revision": None, "changes": []}
+    revision, git_state, blocking_changes = _read_git_state(root)
 
     prereq_name = state.get("last_completed_milestone")
     prerequisites = [prereq_name] if isinstance(prereq_name, str) and prereq_name else []
-    blockers = list(state.get("blockers", [])) if isinstance(state.get("blockers", []), list) else []
-    if evidence_scope == "ci":
-        ci_blockers = []
-        for blocker in blockers:
-            if not isinstance(blocker, str):
-                ci_blockers.append(blocker)
-            elif "pre-existing untracked local files prevent a clean-working-tree checkpoint" in blocker.lower():
-                continue
-            elif "fresh full release validation" in blocker.lower() and "deployment-revision verification" in blocker.lower():
-                ci_blockers.append(
-                    "Independent production deployment and serving-revision verification remain unverified."
-                )
-            else:
-                ci_blockers.append(blocker)
-        blockers = ci_blockers
-    if not prerequisites or prerequisites[0] not in roadmap:
-        blockers.append("Last completed milestone prerequisite is absent from canonical roadmap.")
-    elif not _roadmap_milestone_is_complete(roadmap, prerequisites[0]):
-        blockers.append("Last completed milestone is not verifiably marked complete in the roadmap.")
+    blockers = _recorded_blockers(state, evidence_scope)
+    prerequisite_blocker = _prerequisite_blocker(roadmap, prerequisites)
+    if prerequisite_blocker:
+        blockers.append(prerequisite_blocker)
     if git_state["status"] == "UNVERIFIED":
         blockers.append("Git revision/worktree status could not be verified.")
 
     required = config.get("required_evidence", [])
     evidence = evidence if isinstance(evidence, dict) else {}
-    evidence_results = {}
-    stale = []
-    missing = []
-    failed_evidence = []
-    for name in required:
-        item = evidence.get(name)
-        if not isinstance(item, dict):
-            missing.append(name)
-            evidence_results[name] = "MISSING"
-        elif item.get("revision") != revision:
-            stale.append(name)
-            evidence_results[name] = "STALE"
-        elif name == "git_clean_status" and evidence_scope == "local" and blocking_changes:
-            failed_evidence.append(name)
-            evidence_results[name] = "FAILED"
-            blockers.append(
-                "Working tree contains unapproved changes; clean-worktree evidence cannot pass."
-            )
-        elif item.get("status") != "PASSED":
-            evidence_results[name] = "FAILED" if item.get("status") == "FAILED" else "UNVERIFIED"
-            if evidence_results[name] == "FAILED":
-                failed_evidence.append(name)
-                blockers.append(f"Required evidence failed: {name}.")
-            else:
-                missing.append(name)
-        else:
-            evidence_results[name] = "PASSED"
-
-    canonical_status = state.get("current_milestone_status", "NOT_STARTED")
-    allowed = {"PASSED", "NOT_STARTED", "BLOCKED", "FAILED", "STALE/UNVERIFIED"}
-    if canonical_status not in allowed:
-        canonical_status = "STALE/UNVERIFIED"
-        blockers.append("Checkpoint milestone status is not a recognized canonical state.")
-    evidence_complete = bool(required) and all(
-        evidence_results.get(name) == "PASSED" for name in required
+    assessment = _assess_required_evidence(
+        required, evidence, revision, evidence_scope, blocking_changes, blockers
     )
-    if canonical_status == "FAILED" or failed_evidence:
-        eligibility = "FAILED"
-    elif canonical_status == "BLOCKED":
-        eligibility = "BLOCKED"
-    elif stale:
-        eligibility = "STALE/UNVERIFIED"
-        blockers.extend(f"Evidence is stale for current revision: {name}." for name in stale)
-    elif missing or not evidence_complete:
-        eligibility = "BLOCKED"
-        blockers.extend(f"Required evidence missing or unverified: {name}." for name in missing)
-    elif canonical_status == "PASSED" and not blockers:
-        eligibility = "PASSED"
-    elif blockers:
-        eligibility = "BLOCKED"
-    else:
-        eligibility = "NOT_STARTED"
+    canonical_status = _canonical_status(state, blockers)
+    eligibility = _milestone_eligibility(canonical_status, required, assessment, blockers)
 
     eligible = eligibility == "NOT_STARTED" and not blockers
     return {
@@ -292,10 +342,186 @@ def select_next_milestone(
         "eligible": eligible,
         "prerequisites": prerequisites,
         "required_evidence": required,
-        "evidence": evidence_results,
+        "evidence": assessment.results,
         "blockers": list(dict.fromkeys(blockers)),
         "git": git_state,
     }
+
+
+_REQUIRED_CI_JOBS = {"backend", "frontend", "e2e"}
+
+# Evidence key -> (CI artifact job directory, report file name).
+CI_REPORT_SPECS: Dict[str, tuple[str, str]] = {
+    "pytest_report_xml": ("backend", "pytest-report.xml"),
+    "security_dast_report": ("backend", "security-dast-report.json"),
+    "quality_gate_summary_md": ("backend", "quality-gate-summary.md"),
+    "playwright_report_json": ("e2e", "playwright-report.json"),
+    "e2e_quality_gate_summary_md": ("e2e", "e2e-quality-gate-summary.md"),
+    "frontend_build": ("frontend", "dist"),
+}
+
+
+def _ci_preflight(
+    root: Path,
+    expected_revision: str,
+    job_results: Dict[str, str],
+    ci_worktree_clean: Optional[bool],
+) -> tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """Check jobs, revision and cleanliness before any report is read.
+
+    Returns (early result, None) when CI evidence cannot be assessed, else (None, HEAD revision).
+    """
+    if not isinstance(job_results, dict) or not _REQUIRED_CI_JOBS.issubset(job_results):
+        return {"status": "BLOCKED", "revision": expected_revision, "blockers": [
+            "CI job results missing: " + ", ".join(sorted(_REQUIRED_CI_JOBS - set(job_results or {})))
+        ], "evidence": {}}, None
+
+    try:
+        current_revision = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True,
+            text=True, check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"status": "BLOCKED", "revision": expected_revision,
+                "blockers": [f"Unable to verify checked-out revision: {exc}"], "evidence": {}}, None
+    if not expected_revision or expected_revision != current_revision:
+        return {"status": "STALE/UNVERIFIED", "revision": expected_revision,
+                "blockers": ["CI evidence revision does not match checked-out HEAD."], "evidence": {}}, None
+
+    failed_jobs = sorted(job for job in _REQUIRED_CI_JOBS if job_results[job] != "success")
+    if failed_jobs:
+        return {"status": "FAILED", "revision": current_revision,
+                "blockers": ["Required CI jobs did not succeed: " + ", ".join(failed_jobs)],
+                "evidence": {}}, None
+    if ci_worktree_clean is not True:
+        return {"status": "BLOCKED", "revision": current_revision,
+                "blockers": ["CI checkout cleanliness was not explicitly verified."],
+                "evidence": {}}, None
+    return None, current_revision
+
+
+def _has_files(directory: Path) -> bool:
+    return any(p.is_file() for p in directory.rglob("*"))
+
+
+def _frontend_build_passed(job_root: Path, path: Path, blockers: List[str]) -> bool:
+    """True when exactly one non-empty built dist can be identified; appends a blocker otherwise.
+
+    upload-artifact/download-artifact may preserve different common-root
+    layouts. Resolve the actual built dist directory, but fail closed if
+    no unique, non-empty build can be identified.
+    """
+    if path.is_dir() and _has_files(path):
+        candidates = [path]
+    else:
+        candidates = [
+            candidate for candidate in job_root.rglob("dist")
+            if candidate.is_dir() and _has_files(candidate)
+        ] if job_root.is_dir() else []
+    direct_index = [candidate for candidate in candidates if (candidate / "index.html").is_file()]
+    if len(direct_index) == 1:
+        return True
+    if len(direct_index) > 1:
+        blockers.append("Frontend build evidence is ambiguous across multiple dist/index.html outputs.")
+        return False
+    if len(candidates) == 1:
+        return True
+    blockers.append("Frontend build output missing, empty, or ambiguous.")
+    return False
+
+
+def _locate_ci_report(job_root: Path, filename: str, blockers: List[str]) -> Optional[Path]:
+    """The report's path (direct, or the unique nested match); None with a blocker when unusable."""
+    path = job_root / filename
+    if not path.is_file() and job_root.is_dir():
+        candidates = sorted(candidate for candidate in job_root.rglob(filename) if candidate.is_file())
+        if len(candidates) == 1:
+            path = candidates[0]
+        elif len(candidates) > 1:
+            blockers.append(f"Required CI report path is ambiguous: {filename}.")
+            return None
+    if not path.is_file() or path.stat().st_size == 0:
+        blockers.append(f"Required CI report missing or empty: {filename}.")
+        return None
+    return path
+
+
+def _junit_report_passed(path: Path) -> bool:
+    parsed = parse_junit_xml(str(path))
+    return parsed.total_tests > 0 and parsed.failed_tests == 0 and parsed.passed_tests == parsed.total_tests
+
+
+def _security_report_passed(path: Path, content: str) -> bool:
+    raw_report = json.loads(content)
+    parsed = parse_security_scan_json(str(path))
+    return (
+        raw_report.get("status") == "SECURE"
+        and parsed.total_tests > 0
+        and parsed.failed_tests == 0
+        and parsed.security_vulnerabilities == 0
+        and parsed.critical_security_vulnerabilities == 0
+        and parsed.pci_dss_violations == 0
+        and parsed.security_compliance_rate == 1.0
+    )
+
+
+def _playwright_report_passed(path: Path, content: str) -> bool:
+    raw_report = json.loads(content)
+    parsed = parse_playwright_json(str(path))
+    return (
+        "stats" in raw_report
+        and parsed.total_tests > 0
+        and parsed.failed_tests == 0
+        and parsed.skipped_tests == 0
+        and parsed.flaky_tests == 0
+    )
+
+
+def _gate_summary_passed(content: str) -> bool:
+    return (
+        "**APPROVED**" in content
+        and "**BLOCKED**" not in content
+        and "All quality gate invariants satisfied" in content
+        and "Evaluated at `" in content
+    )
+
+
+def _ci_report_passed(path: Path, filename: str) -> bool:
+    """Whether one CI report shows a full pass; raises when the report cannot be read or parsed."""
+    content = path.read_text(encoding="utf-8")
+    if filename.endswith(".xml"):
+        return _junit_report_passed(path)
+    if filename == "security-dast-report.json":
+        return _security_report_passed(path, content)
+    if filename == "playwright-report.json":
+        return _playwright_report_passed(path, content)
+    return _gate_summary_passed(content)
+
+
+def _collect_report_evidence(
+    artifact: Path, current_revision: str, blockers: List[str]
+) -> Dict[str, Any]:
+    """Evidence entries for every CI report that could be graded; appends blockers for the rest."""
+    evidence: Dict[str, Any] = {}
+    for key, (job_dir, filename) in CI_REPORT_SPECS.items():
+        job_root = artifact / job_dir
+        if filename == "dist":
+            passed = _frontend_build_passed(job_root, job_root / filename, blockers)
+            evidence[key] = {"status": "PASSED" if passed else "FAILED", "revision": current_revision}
+            continue
+
+        path = _locate_ci_report(job_root, filename, blockers)
+        if path is None:
+            continue
+        try:
+            passed = _ci_report_passed(path, filename)
+        except (OSError, ValueError, json.JSONDecodeError, subprocess.SubprocessError) as exc:
+            blockers.append(f"CI report is invalid ({filename}): {exc}")
+            continue
+        evidence[key] = {"status": "PASSED" if passed else "FAILED", "revision": current_revision}
+        if not passed:
+            blockers.append(f"CI report did not pass: {filename}.")
+    return evidence
 
 
 def collect_ci_evidence(
@@ -311,126 +537,12 @@ def collect_ci_evidence(
     Job results and revision are supplied by the CI runner and must be explicit.
     """
     root = Path(repo_root) if repo_root else _REPO_ROOT
-    artifact = Path(artifact_dir)
-    required_jobs = {"backend", "frontend", "e2e"}
-    if not isinstance(job_results, dict) or not required_jobs.issubset(job_results):
-        return {"status": "BLOCKED", "revision": expected_revision, "blockers": [
-            "CI job results missing: " + ", ".join(sorted(required_jobs - set(job_results or {})))
-        ], "evidence": {}}
+    early_result, current_revision = _ci_preflight(root, expected_revision, job_results, ci_worktree_clean)
+    if early_result is not None:
+        return early_result
 
-    try:
-        current_revision = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True,
-            text=True, check=True,
-        ).stdout.strip()
-    except (OSError, subprocess.SubprocessError) as exc:
-        return {"status": "BLOCKED", "revision": expected_revision,
-                "blockers": [f"Unable to verify checked-out revision: {exc}"], "evidence": {}}
-    if not expected_revision or expected_revision != current_revision:
-        return {"status": "STALE/UNVERIFIED", "revision": expected_revision,
-                "blockers": ["CI evidence revision does not match checked-out HEAD."], "evidence": {}}
-
-    failed_jobs = sorted(job for job in required_jobs if job_results[job] != "success")
-    if failed_jobs:
-        return {"status": "FAILED", "revision": current_revision,
-                "blockers": ["Required CI jobs did not succeed: " + ", ".join(failed_jobs)],
-                "evidence": {}}
-    if ci_worktree_clean is not True:
-        return {"status": "BLOCKED", "revision": current_revision,
-                "blockers": ["CI checkout cleanliness was not explicitly verified."],
-                "evidence": {}}
-
-    report_specs = {
-        "pytest_report_xml": ("backend", "pytest-report.xml"),
-        "security_dast_report": ("backend", "security-dast-report.json"),
-        "quality_gate_summary_md": ("backend", "quality-gate-summary.md"),
-        "playwright_report_json": ("e2e", "playwright-report.json"),
-        "e2e_quality_gate_summary_md": ("e2e", "e2e-quality-gate-summary.md"),
-        "frontend_build": ("frontend", "dist"),
-    }
-    evidence: Dict[str, Any] = {}
-    blockers = []
-    for key, (job_dir, filename) in report_specs.items():
-        job_root = artifact / job_dir
-        path = job_root / filename
-        if filename == "dist":
-            # upload-artifact/download-artifact may preserve different common-root
-            # layouts. Resolve the actual built dist directory, but fail closed if
-            # no unique, non-empty build can be identified.
-            candidates = []
-            if path.is_dir() and any(p.is_file() for p in path.rglob("*")):
-                candidates = [path]
-            else:
-                candidates = [
-                    candidate for candidate in job_root.rglob("dist")
-                    if candidate.is_dir() and any(p.is_file() for p in candidate.rglob("*"))
-                ] if job_root.is_dir() else []
-            direct_index = [candidate for candidate in candidates if (candidate / "index.html").is_file()]
-            if len(direct_index) == 1:
-                path = direct_index[0]
-                passed = True
-            elif len(direct_index) > 1:
-                passed = False
-                blockers.append("Frontend build evidence is ambiguous across multiple dist/index.html outputs.")
-            elif len(candidates) == 1:
-                path = candidates[0]
-                passed = True
-            else:
-                passed = False
-                blockers.append("Frontend build output missing, empty, or ambiguous.")
-            evidence[key] = {"status": "PASSED" if passed else "FAILED", "revision": current_revision}
-            continue
-
-        if not path.is_file() and job_root.is_dir():
-            candidates = sorted(candidate for candidate in job_root.rglob(filename) if candidate.is_file())
-            if len(candidates) == 1:
-                path = candidates[0]
-            elif len(candidates) > 1:
-                blockers.append(f"Required CI report path is ambiguous: {filename}.")
-                continue
-        if not path.is_file() or path.stat().st_size == 0:
-            blockers.append(f"Required CI report missing or empty: {filename}.")
-            continue
-        try:
-            content = path.read_text(encoding="utf-8")
-            if filename.endswith(".xml"):
-                parsed = parse_junit_xml(str(path))
-                passed = parsed.total_tests > 0 and parsed.failed_tests == 0 and parsed.passed_tests == parsed.total_tests
-            elif filename == "security-dast-report.json":
-                raw_report = json.loads(content)
-                parsed = parse_security_scan_json(str(path))
-                passed = (
-                    raw_report.get("status") == "SECURE"
-                    and parsed.total_tests > 0
-                    and parsed.failed_tests == 0
-                    and parsed.security_vulnerabilities == 0
-                    and parsed.critical_security_vulnerabilities == 0
-                    and parsed.pci_dss_violations == 0
-                    and parsed.security_compliance_rate == 1.0
-                )
-            elif filename == "playwright-report.json":
-                raw_report = json.loads(content)
-                parsed = parse_playwright_json(str(path))
-                passed = (
-                    "stats" in raw_report
-                    and parsed.total_tests > 0
-                    and parsed.failed_tests == 0
-                    and parsed.skipped_tests == 0
-                    and parsed.flaky_tests == 0
-                )
-            else:
-                passed = (
-                    "**APPROVED**" in content
-                    and "**BLOCKED**" not in content
-                    and "All quality gate invariants satisfied" in content
-                    and "Evaluated at `" in content
-                )
-        except (OSError, ValueError, json.JSONDecodeError, subprocess.SubprocessError) as exc:
-            blockers.append(f"CI report is invalid ({filename}): {exc}")
-            continue
-        evidence[key] = {"status": "PASSED" if passed else "FAILED", "revision": current_revision}
-        if not passed:
-            blockers.append(f"CI report did not pass: {filename}.")
+    blockers: List[str] = []
+    evidence = _collect_report_evidence(Path(artifact_dir), current_revision, blockers)
 
     status = "FAILED" if any(item.get("status") == "FAILED" for item in evidence.values()) else (
         "BLOCKED" if blockers else "PASSED"
@@ -603,6 +715,192 @@ def is_check_triggered(
     return False
 
 
+def _load_checkpoint_inputs(
+    junit_xml: Optional[str | Path],
+    playwright_json: Optional[str | Path],
+    security_json: Optional[str | Path],
+    rag_json: Optional[str | Path],
+    total_override: Optional[int],
+    passed_override: Optional[int],
+    failed_override: Optional[int],
+) -> tuple[QualityGateInput, Optional[QualityGateInput]]:
+    """(gate input, Playwright input) from the reports that exist, then manual count overrides.
+
+    The gate input takes JUnit counts plus security and RAG signals; Playwright is graded separately.
+    """
+    gate_input = QualityGateInput()
+    if junit_xml and Path(junit_xml).exists():
+        gate_input = parse_junit_xml(str(junit_xml))
+
+    playwright_input: Optional[QualityGateInput] = None
+    if playwright_json and Path(playwright_json).exists():
+        playwright_input = parse_playwright_json(str(playwright_json))
+
+    if security_json and Path(security_json).exists():
+        security_input = parse_security_scan_json(str(security_json))
+        gate_input.security_vulnerabilities = security_input.security_vulnerabilities
+        gate_input.critical_security_vulnerabilities = security_input.critical_security_vulnerabilities
+        gate_input.pci_dss_violations = security_input.pci_dss_violations
+        gate_input.security_compliance_rate = security_input.security_compliance_rate
+        gate_input.security_findings.extend(security_input.security_findings)
+
+    if rag_json and Path(rag_json).exists():
+        rag_input = parse_rag_eval_json(str(rag_json))
+        if rag_input.rag_groundedness_score is not None:
+            gate_input.rag_groundedness_score = rag_input.rag_groundedness_score
+        if rag_input.rag_context_relevance_score is not None:
+            gate_input.rag_context_relevance_score = rag_input.rag_context_relevance_score
+        if rag_input.rag_citation_accuracy_score is not None:
+            gate_input.rag_citation_accuracy_score = rag_input.rag_citation_accuracy_score
+        if rag_input.rag_truthful_refusal_score is not None:
+            gate_input.rag_truthful_refusal_score = rag_input.rag_truthful_refusal_score
+
+    # Apply manual overrides if given
+    if total_override is not None:
+        gate_input.total_tests = total_override
+    if passed_override is not None:
+        gate_input.passed_tests = passed_override
+    if failed_override is not None:
+        gate_input.failed_tests = failed_override
+    return gate_input, playwright_input
+
+
+# Conditional checks evaluate_task_checkpoint grades (others in the policy are informational).
+_CONDITIONAL_CHECK_IDS = ("C1_PLAYWRIGHT_E2E", "C3_RAG_EVALUATION", "C7_FRONTEND_LINT_BUILD", "C2_API_CONTRACT")
+
+
+def _pass_fail_item(name: str, ok: bool, pass_detail: str, fail_detail: str) -> CheckpointItem:
+    return CheckpointItem(name=name, status="PASSED" if ok else "FAILED", detail=pass_detail if ok else fail_detail)
+
+
+def _test_items(gate_input: QualityGateInput) -> tuple[CheckpointItem, CheckpointItem]:
+    """U2 Tests and U3 Regression: both pass only when tests ran and none failed."""
+    tests_passed = gate_input.total_tests > 0 and gate_input.failed_tests == 0
+    tests_item = CheckpointItem(
+        name="Tests",
+        status="PASSED" if tests_passed else "FAILED",
+        detail=f"{gate_input.passed_tests}/{gate_input.total_tests} passed",
+    )
+    reg_item = CheckpointItem(
+        name="Regression",
+        status="PASSED" if tests_passed else "FAILED",
+        detail="100% hermetic pass" if tests_passed else f"{gate_input.failed_tests} failure(s)",
+    )
+    return tests_item, reg_item
+
+
+def _playwright_item(triggered: bool, playwright_input: Optional[QualityGateInput]) -> CheckpointItem:
+    """C1: SKIPPED when UI is unaffected; graded from the report when one exists."""
+    if not triggered:
+        return CheckpointItem(name="Playwright", status="SKIPPED", detail="UI unaffected")
+    if playwright_input is not None:
+        pw_ok = playwright_input.failed_tests == 0 and playwright_input.total_tests > 0
+        return CheckpointItem(
+            name="Playwright",
+            status="PASSED" if pw_ok else "FAILED",
+            detail=f"{playwright_input.passed_tests}/{playwright_input.total_tests} passed",
+        )
+    return CheckpointItem(name="Playwright", status="PASSED", detail="Verified")
+
+
+def _lint_item(triggered: bool, lint_passed: Optional[bool]) -> CheckpointItem:
+    """C7: an unknown lint result (None) counts as passed."""
+    if not triggered:
+        return CheckpointItem(name="Lint", status="SKIPPED", detail="Frontend unaffected")
+    lint_ok = (lint_passed is True) or (lint_passed is None)
+    return _pass_fail_item("Lint", lint_ok, "0 errors", "Lint errors detected")
+
+
+def _contract_item(triggered: bool, contract_passed: Optional[bool], gate_input: QualityGateInput) -> CheckpointItem:
+    """C2: an unknown contract result (None) falls back to the gate's contract failure count."""
+    if not triggered:
+        return CheckpointItem(name="Contract", status="SKIPPED", detail="Endpoints unaffected")
+    c_ok = (contract_passed is True) or (contract_passed is None and gate_input.contract_failures == 0)
+    return _pass_fail_item("Contract", c_ok, "Verified", "Contract schema mismatch")
+
+
+def _security_item(gate_input: QualityGateInput) -> CheckpointItem:
+    """U6 & C4: zero findings, zero critical findings, zero PCI DSS violations."""
+    sec_ok = (
+        gate_input.security_vulnerabilities == 0
+        and gate_input.critical_security_vulnerabilities == 0
+        and gate_input.pci_dss_violations == 0
+    )
+    return _pass_fail_item(
+        "Security", sec_ok, "Zero findings, PCI DSS compliant", f"{gate_input.security_vulnerabilities} findings"
+    )
+
+
+def _rag_item(triggered: bool, gate_input: QualityGateInput, policy: QualityGatePolicy) -> CheckpointItem:
+    """C3: groundedness against the policy floor when a score exists."""
+    if not triggered:
+        return CheckpointItem(name="RAG", status="SKIPPED", detail="AI knowledge unaffected")
+    if gate_input.rag_groundedness_score is not None:
+        rag_ok = gate_input.rag_groundedness_score >= policy.min_rag_groundedness
+        return CheckpointItem(
+            name="RAG",
+            status="PASSED" if rag_ok else "FAILED",
+            detail=f"Grounded ({gate_input.rag_groundedness_score:.2f})" if rag_ok else "Hallucination",
+        )
+    return CheckpointItem(name="RAG", status="PASSED", detail="Grounded")
+
+
+def _quality_gate_item(gate_result: QualityGateResult, policy_name: str) -> CheckpointItem:
+    """U5: the configured quality gate tier's verdict."""
+    return CheckpointItem(
+        name="Quality Gate",
+        status="PASSED" if gate_result.passed else "FAILED",
+        detail=f"{policy_name}" + (f" ({len(gate_result.violations)} violations)" if gate_result.violations else ""),
+    )
+
+
+def _probe_git_clean() -> tuple[bool, str]:
+    """(clean, detail) from `git status`; an unavailable check is not clean."""
+    try:
+        res = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=str(_REPO_ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"Git status could not be evaluated: {exc}"
+    if res.returncode != 0:
+        return False, "Git status reported changes or returned a non-zero exit code"
+    git_status, changes, blocking_changes = _classify_worktree_changes(res.stdout)
+    if git_status == "CLEAN":
+        detail = "Clean working tree"
+    elif git_status == "CLEAN_WITH_ALLOWED_LOCAL_CHANGES":
+        detail = (
+            "Clean except approved local-only artifacts: "
+            + ", ".join(line[3:].strip().replace("\\", "/") for line in changes)
+        )
+    else:
+        detail = "Git status reported unapproved changes"
+    return not blocking_changes, detail
+
+
+def _git_item(git_clean: Optional[bool]) -> CheckpointItem:
+    """U9: the caller's git_clean answer, or a live `git status` probe when it is None."""
+    if git_clean is None:
+        # Git status must be successfully evaluated; an unavailable check is not clean.
+        g_clean, git_detail = _probe_git_clean()
+    else:
+        g_clean = git_clean
+        git_detail = "Clean working tree" if g_clean else "Uncommitted changes or whitespace errors"
+    return CheckpointItem(name="Git", status="PASSED" if g_clean else "FAILED", detail=git_detail)
+
+
+def _lifecycle_status(items: List[CheckpointItem], blockers: List[str]) -> tuple[str, str]:
+    """(lifecycle status, final status): blockers win over failures; anything else passes."""
+    if blockers:
+        return "BLOCKED", "FAILED"
+    if any(item.status == "FAILED" for item in items):
+        return "FAILED", "FAILED"
+    return "PASSED", "PASSED"
+
+
 def evaluate_task_checkpoint(
     task_name: str,
     changed_files: Optional[List[str]] = None,
@@ -627,254 +925,59 @@ def evaluate_task_checkpoint(
     active_blockers = list(blockers or [])
     files = changed_files or []
 
+    triggered = {check_id: is_check_triggered(check_id, files, cfg) for check_id in _CONDITIONAL_CHECK_IDS}
+
     # 1. Ingest test results
-    gate_input = QualityGateInput()
-    if junit_xml and Path(junit_xml).exists():
-        gate_input = parse_junit_xml(str(junit_xml))
-
-    playwright_triggered = is_check_triggered("C1_PLAYWRIGHT_E2E", files, cfg)
-    playwright_input: Optional[QualityGateInput] = None
-    if playwright_json and Path(playwright_json).exists():
-        playwright_input = parse_playwright_json(str(playwright_json))
-
-    security_triggered = is_check_triggered("C4_SECURITY_DAST", files, cfg)
-    security_input: Optional[QualityGateInput] = None
-    if security_json and Path(security_json).exists():
-        security_input = parse_security_scan_json(str(security_json))
-        gate_input.security_vulnerabilities = security_input.security_vulnerabilities
-        gate_input.critical_security_vulnerabilities = security_input.critical_security_vulnerabilities
-        gate_input.pci_dss_violations = security_input.pci_dss_violations
-        gate_input.security_compliance_rate = security_input.security_compliance_rate
-        gate_input.security_findings.extend(security_input.security_findings)
-
-    rag_triggered = is_check_triggered("C3_RAG_EVALUATION", files, cfg)
-    if rag_json and Path(rag_json).exists():
-        rag_input = parse_rag_eval_json(str(rag_json))
-        if rag_input.rag_groundedness_score is not None:
-            gate_input.rag_groundedness_score = rag_input.rag_groundedness_score
-        if rag_input.rag_context_relevance_score is not None:
-            gate_input.rag_context_relevance_score = rag_input.rag_context_relevance_score
-        if rag_input.rag_citation_accuracy_score is not None:
-            gate_input.rag_citation_accuracy_score = rag_input.rag_citation_accuracy_score
-        if rag_input.rag_truthful_refusal_score is not None:
-            gate_input.rag_truthful_refusal_score = rag_input.rag_truthful_refusal_score
-
-    # Apply manual overrides if given
-    if total_override is not None:
-        gate_input.total_tests = total_override
-    if passed_override is not None:
-        gate_input.passed_tests = passed_override
-    if failed_override is not None:
-        gate_input.failed_tests = failed_override
+    gate_input, playwright_input = _load_checkpoint_inputs(
+        junit_xml, playwright_json, security_json, rag_json, total_override, passed_override, failed_override
+    )
 
     # Evaluate PRODUCTION_STRICT Quality Gate
     policy_name = cfg.get("quality_gate_tier", "PRODUCTION_STRICT")
     policy = PRESET_POLICIES.get(policy_name, PRESET_POLICIES["PRODUCTION_STRICT"])
     gate_result = evaluate_policy_gate(gate_input, policy=policy)
 
-    # Assess items
-    # U1: Acceptance Criteria
-    ac_item = CheckpointItem(
-        name="Acceptance Criteria",
-        status="PASSED" if acceptance_criteria_passed else "FAILED",
-        detail="Verified against ROADMAP deliverables" if acceptance_criteria_passed else "Unmet requirements",
-    )
+    # 2. Assess items (U = universal, C = conditional on the changed files), in report order
+    tests_item, reg_item = _test_items(gate_input)
+    items: Dict[str, CheckpointItem] = {
+        "acceptance_criteria": _pass_fail_item(
+            "Acceptance Criteria", acceptance_criteria_passed,
+            "Verified against ROADMAP deliverables", "Unmet requirements",
+        ),
+        "tests": tests_item,
+        "regression": reg_item,
+        "playwright": _playwright_item(triggered["C1_PLAYWRIGHT_E2E"], playwright_input),
+        "lint": _lint_item(triggered["C7_FRONTEND_LINT_BUILD"], lint_passed),
+        "contract": _contract_item(triggered["C2_API_CONTRACT"], contract_passed, gate_input),
+        "security": _security_item(gate_input),
+        "rag": _rag_item(triggered["C3_RAG_EVALUATION"], gate_input, policy),
+        "quality_gate": _quality_gate_item(gate_result, policy_name),
+        "data_safety": _pass_fail_item(
+            "Data Safety", data_safety_passed, "Local hermetic", "Production mutation detected"
+        ),
+        "architecture": _pass_fail_item(
+            "Architecture", architecture_passed, "Provider-independent", "Architecture coupling violation"
+        ),
+        "git": _git_item(git_clean),
+        "documentation": _pass_fail_item(
+            "Documentation", (doc_updated is True) or (doc_updated is None),
+            "ROADMAP.md aligned", "Documentation not updated",
+        ),
+    }
 
-    # U2 & U3: Tests & Regression
-    tests_passed = gate_input.total_tests > 0 and gate_input.failed_tests == 0
-    tests_item = CheckpointItem(
-        name="Tests",
-        status="PASSED" if tests_passed else "FAILED",
-        detail=f"{gate_input.passed_tests}/{gate_input.total_tests} passed",
-    )
-    reg_item = CheckpointItem(
-        name="Regression",
-        status="PASSED" if tests_passed else "FAILED",
-        detail="100% hermetic pass" if tests_passed else f"{gate_input.failed_tests} failure(s)",
-    )
-
-    # C1: Playwright
-    if not playwright_triggered:
-        pw_item = CheckpointItem(name="Playwright", status="SKIPPED", detail="UI unaffected")
-    elif playwright_input is not None:
-        pw_ok = playwright_input.failed_tests == 0 and playwright_input.total_tests > 0
-        pw_item = CheckpointItem(
-            name="Playwright",
-            status="PASSED" if pw_ok else "FAILED",
-            detail=f"{playwright_input.passed_tests}/{playwright_input.total_tests} passed",
-        )
-    else:
-        pw_item = CheckpointItem(name="Playwright", status="PASSED", detail="Verified")
-
-    # C7: Lint
-    lint_triggered = is_check_triggered("C7_FRONTEND_LINT_BUILD", files, cfg)
-    if not lint_triggered:
-        lint_item = CheckpointItem(name="Lint", status="SKIPPED", detail="Frontend unaffected")
-    else:
-        lint_ok = (lint_passed is True) or (lint_passed is None)
-        lint_item = CheckpointItem(
-            name="Lint",
-            status="PASSED" if lint_ok else "FAILED",
-            detail="0 errors" if lint_ok else "Lint errors detected",
-        )
-
-    # C2: Contract
-    contract_triggered = is_check_triggered("C2_API_CONTRACT", files, cfg)
-    if not contract_triggered:
-        contract_item = CheckpointItem(name="Contract", status="SKIPPED", detail="Endpoints unaffected")
-    else:
-        c_ok = (contract_passed is True) or (contract_passed is None and gate_input.contract_failures == 0)
-        contract_item = CheckpointItem(
-            name="Contract",
-            status="PASSED" if c_ok else "FAILED",
-            detail="Verified" if c_ok else "Contract schema mismatch",
-        )
-
-    # U6 & C4: Security
-    sec_ok = (
-        gate_input.security_vulnerabilities == 0
-        and gate_input.critical_security_vulnerabilities == 0
-        and gate_input.pci_dss_violations == 0
-    )
-    sec_item = CheckpointItem(
-        name="Security",
-        status="PASSED" if sec_ok else "FAILED",
-        detail="Zero findings, PCI DSS compliant" if sec_ok else f"{gate_input.security_vulnerabilities} findings",
-    )
-
-    # C3: RAG
-    if not rag_triggered:
-        rag_item = CheckpointItem(name="RAG", status="SKIPPED", detail="AI knowledge unaffected")
-    elif gate_input.rag_groundedness_score is not None:
-        rag_ok = gate_input.rag_groundedness_score >= policy.min_rag_groundedness
-        rag_item = CheckpointItem(
-            name="RAG",
-            status="PASSED" if rag_ok else "FAILED",
-            detail=f"Grounded ({gate_input.rag_groundedness_score:.2f})" if rag_ok else "Hallucination",
-        )
-    else:
-        rag_item = CheckpointItem(name="RAG", status="PASSED", detail="Grounded")
-
-    # U5: Quality Gate
-    qg_item = CheckpointItem(
-        name="Quality Gate",
-        status="PASSED" if gate_result.passed else "FAILED",
-        detail=f"{policy_name}" + (f" ({len(gate_result.violations)} violations)" if gate_result.violations else ""),
-    )
-
-    # U7: Data Safety
-    ds_item = CheckpointItem(
-        name="Data Safety",
-        status="PASSED" if data_safety_passed else "FAILED",
-        detail="Local hermetic" if data_safety_passed else "Production mutation detected",
-    )
-
-    # U8: Architecture
-    arch_item = CheckpointItem(
-        name="Architecture",
-        status="PASSED" if architecture_passed else "FAILED",
-        detail="Provider-independent" if architecture_passed else "Architecture coupling violation",
-    )
-
-    # U9: Git
-    if git_clean is None:
-        # Git status must be successfully evaluated; an unavailable check is not clean.
-        try:
-            res = subprocess.run(
-                ["git", "status", "--porcelain"],
-                cwd=str(_REPO_ROOT),
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if res.returncode != 0:
-                g_clean = False
-                git_detail = "Git status reported changes or returned a non-zero exit code"
-            else:
-                git_status, changes, blocking_changes = _classify_worktree_changes(res.stdout)
-                g_clean = not blocking_changes
-                if git_status == "CLEAN":
-                    git_detail = "Clean working tree"
-                elif git_status == "CLEAN_WITH_ALLOWED_LOCAL_CHANGES":
-                    git_detail = (
-                        "Clean except approved local-only artifacts: "
-                        + ", ".join(line[3:].strip().replace("\\", "/") for line in changes)
-                    )
-                else:
-                    git_detail = "Git status reported unapproved changes"
-        except (OSError, subprocess.SubprocessError) as exc:
-            g_clean = False
-            git_detail = f"Git status could not be evaluated: {exc}"
-    else:
-        g_clean = git_clean
-        git_detail = "Clean working tree" if g_clean else "Uncommitted changes or whitespace errors"
-
-    git_item = CheckpointItem(
-        name="Git",
-        status="PASSED" if g_clean else "FAILED",
-        detail=git_detail,
-    )
-
-    # U10: Documentation
-    doc_ok = (doc_updated is True) or (doc_updated is None)
-    doc_item = CheckpointItem(
-        name="Documentation",
-        status="PASSED" if doc_ok else "FAILED",
-        detail="ROADMAP.md aligned" if doc_ok else "Documentation not updated",
-    )
-
-    # Aggregate status
-    critical_checks = [
-        ac_item,
-        tests_item,
-        reg_item,
-        pw_item,
-        lint_item,
-        contract_item,
-        sec_item,
-        rag_item,
-        qg_item,
-        ds_item,
-        arch_item,
-        git_item,
-        doc_item,
-    ]
-
-    has_failures = any(item.status == "FAILED" for item in critical_checks)
-    has_blockers = len(active_blockers) > 0
-
-    if has_blockers:
-        lifecycle_status = "BLOCKED"
-        final_status = "FAILED"
-    elif has_failures:
-        lifecycle_status = "FAILED"
-        final_status = "FAILED"
-    else:
-        lifecycle_status = "PASSED"
-        final_status = "PASSED"
-
+    # 3. Aggregate status
+    lifecycle_status, final_status = _lifecycle_status(list(items.values()), active_blockers)
     return TaskCheckpointReport(
         task=task_name,
         status=lifecycle_status,
-        acceptance_criteria=ac_item,
-        tests=tests_item,
-        regression=reg_item,
-        playwright=pw_item,
-        lint=lint_item,
-        contract=contract_item,
-        security=sec_item,
-        rag=rag_item,
-        quality_gate=qg_item,
-        data_safety=ds_item,
-        architecture=arch_item,
-        git=git_item,
-        documentation=doc_item,
+        **items,
         blockers=active_blockers,
         final_status=final_status,
     )
 
 
-def run_cli(args_list: Optional[List[str]] = None) -> int:
+def build_arg_parser() -> argparse.ArgumentParser:
+    """The task checkpoint CLI parser (option order is the --help order)."""
     parser = argparse.ArgumentParser(
         description="QA Intelligence Hub — Task Completion / DoD Checkpoint Validator"
     )
@@ -907,54 +1010,71 @@ def run_cli(args_list: Optional[List[str]] = None) -> int:
     parser.add_argument("--failed", type=int, default=None, help="Failed tests manual override")
     parser.add_argument("--output-json", type=str, default=None, help="Path to save JSON checkpoint report")
     parser.add_argument("--output-text", type=str, default=None, help="Path to save formatted text report")
+    return parser
 
-    args = parser.parse_args(args_list)
 
-    if args.ci_evidence_dir:
-        if args.select_next or args.task or args.revision is None or args.job_results is None or any((
-            args.junit_xml, args.playwright_json, args.security_json, args.rag_json,
-            args.changed_files, args.blockers, args.total is not None,
-            args.passed is not None, args.failed is not None,
-            args.output_json, args.output_text,
-        )):
-            parser.error("--ci-evidence-dir requires --revision and --job-results and cannot be combined with other modes")
-        parsed_results = {}
-        for pair in args.job_results.split(","):
-            if "=" not in pair:
-                parser.error("--job-results entries must use job=result format")
-            job, result = pair.split("=", 1)
-            parsed_results[job.strip()] = result.strip()
-        result = assess_ci_artifacts(
-            args.ci_evidence_dir, args.revision, parsed_results,
-            ci_worktree_clean=args.ci_worktree_clean,
-        )
-        print(json.dumps(result, indent=2))
-        # CI evidence may pass while production verification still blocks release eligibility.
-        return 0 if result["status"] == "PASSED" else 1
+def _has_checkpoint_args(args: argparse.Namespace) -> bool:
+    """Whether any checkpoint-evaluation input or output option was given."""
+    return any((
+        args.junit_xml, args.playwright_json, args.security_json, args.rag_json,
+        args.changed_files, args.blockers, args.total is not None,
+        args.passed is not None, args.failed is not None,
+        args.output_json, args.output_text,
+    ))
 
-    if args.select_next:
-        if args.task or any((args.junit_xml, args.playwright_json, args.security_json,
-                             args.rag_json, args.changed_files, args.blockers,
-                             args.total is not None, args.passed is not None,
-                             args.failed is not None, args.output_json, args.output_text)):
-            parser.error("--select-next cannot be combined with checkpoint evaluation arguments")
-        result = select_next_milestone()
-        print(json.dumps(result, indent=2))
-        return 0 if result["eligible"] else 1
 
-    if not args.task:
-        parser.error("--task is required unless --select-next is specified")
+def parse_job_results(job_results: str, parser: argparse.ArgumentParser) -> Dict[str, str]:
+    """'backend=success,frontend=failure' -> {'backend': 'success', 'frontend': 'failure'}."""
+    parsed_results = {}
+    for pair in job_results.split(","):
+        if "=" not in pair:
+            parser.error("--job-results entries must use job=result format")
+        job, result = pair.split("=", 1)
+        parsed_results[job.strip()] = result.strip()
+    return parsed_results
 
-    changed = [f.strip() for f in args.changed_files.split(",") if f.strip()] if args.changed_files else None
-    blockers = [b.strip() for b in args.blockers.split(",") if b.strip()] if args.blockers else None
+
+def _split_csv(value: Optional[str]) -> Optional[List[str]]:
+    """Comma-separated option value -> stripped non-empty items (None when not given)."""
+    return [item.strip() for item in value.split(",") if item.strip()] if value else None
+
+
+def _run_ci_evidence_mode(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    if args.select_next or args.task or args.revision is None or args.job_results is None or _has_checkpoint_args(args):
+        parser.error("--ci-evidence-dir requires --revision and --job-results and cannot be combined with other modes")
+    parsed_results = parse_job_results(args.job_results, parser)
+    result = assess_ci_artifacts(
+        args.ci_evidence_dir, args.revision, parsed_results,
+        ci_worktree_clean=args.ci_worktree_clean,
+    )
+    print(json.dumps(result, indent=2))
+    # CI evidence may pass while production verification still blocks release eligibility.
+    return 0 if result["status"] == "PASSED" else 1
+
+
+def _run_select_next_mode(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    if args.task or _has_checkpoint_args(args):
+        parser.error("--select-next cannot be combined with checkpoint evaluation arguments")
+    result = select_next_milestone()
+    print(json.dumps(result, indent=2))
+    return 0 if result["eligible"] else 1
+
+
+def _write_text(path: str, text: str) -> None:
+    out_p = Path(path)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    out_p.write_text(text, encoding="utf-8")
+
+
+def _run_checkpoint_mode(args: argparse.Namespace) -> int:
     report = evaluate_task_checkpoint(
         task_name=args.task,
-        changed_files=changed,
+        changed_files=_split_csv(args.changed_files),
         junit_xml=args.junit_xml,
         playwright_json=args.playwright_json,
         security_json=args.security_json,
         rag_json=args.rag_json,
-        blockers=blockers,
+        blockers=_split_csv(args.blockers),
         total_override=args.total,
         passed_override=args.passed,
         failed_override=args.failed,
@@ -964,18 +1084,27 @@ def run_cli(args_list: Optional[List[str]] = None) -> int:
     print("\n" + formatted_output + "\n")
 
     if args.output_json:
-        out_p = Path(args.output_json)
-        out_p.parent.mkdir(parents=True, exist_ok=True)
-        out_p.write_text(json.dumps(report.to_dict(), indent=2), encoding="utf-8")
+        _write_text(args.output_json, json.dumps(report.to_dict(), indent=2))
         print(f"Checkpoint JSON report saved to: {args.output_json}")
 
     if args.output_text:
-        out_t = Path(args.output_text)
-        out_t.parent.mkdir(parents=True, exist_ok=True)
-        out_t.write_text(formatted_output, encoding="utf-8")
+        _write_text(args.output_text, formatted_output)
         print(f"Checkpoint text report saved to: {args.output_text}")
 
     return 0 if report.final_status == "PASSED" else 1
+
+
+def run_cli(args_list: Optional[List[str]] = None) -> int:
+    parser = build_arg_parser()
+    args = parser.parse_args(args_list)
+
+    if args.ci_evidence_dir:
+        return _run_ci_evidence_mode(args, parser)
+    if args.select_next:
+        return _run_select_next_mode(args, parser)
+    if not args.task:
+        parser.error("--task is required unless --select-next is specified")
+    return _run_checkpoint_mode(args)
 
 
 if __name__ == "__main__":
