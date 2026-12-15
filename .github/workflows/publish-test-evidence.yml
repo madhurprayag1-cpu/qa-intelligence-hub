@@ -147,8 +147,11 @@ jobs:
             gh pr edit "$BRANCH" --title "docs: publish Test Explorer evidence for ${SHA:0:7}" --body "$BODY"
           fi
           # Events caused by this workflow's token don't start other workflows,
-          # except workflow_dispatch. Dispatch CI so the PR gets its required checks.
+          # except workflow_dispatch. Dispatch every workflow that owns a
+          # required check (CI: backend/frontend/e2e/checkpoint; Supply chain:
+          # sbom-and-scan) so the PR can satisfy branch protection.
           gh workflow run ci.yml --ref "$BRANCH"
+          gh workflow run supply-chain.yml --ref "$BRANCH"
 
   alert:
     name: Alert on failure or recovery

@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 4273,
+    "total_capabilities": 4274,
     "by_domain": {
       "airline": 56,
       "healthcare": 79,
       "fintech": 78,
       "ecommerce": 111,
       "telecom": 61,
-      "platform": 3888
+      "platform": 3889
     },
     "by_layer": {
       "API": 444,
@@ -21,16 +21,16 @@
       "REGRESSION": 12,
       "CORE": 97,
       "SECURITY": 1383,
-      "UNIT": 1152,
+      "UNIT": 1153,
       "UI_E2E": 150
     },
     "by_priority": {
-      "HIGH": 4031,
+      "HIGH": 4032,
       "CRITICAL": 242
     },
     "by_status": {
       "VERIFIED": 658,
-      "UNVERIFIED": 3615
+      "UNVERIFIED": 3616
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-49073700476-8427393D",
@@ -51237,6 +51237,22 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/unit/test_ci_hygiene.py::test_evidence_publish_pr_regenerates_the_catalog",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_BOT_PRS_DISPATCH_EVERY_",
+      "domain": "platform",
+      "feature": "Bot Prs Dispatch Every Workflow With A Required Check",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Bot Prs Dispatch Every Workflow With A Required Check in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Bot Prs Dispatch Every Workflow With A Required Check without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_ci_hygiene.py::test_bot_prs_dispatch_every_workflow_with_a_required_check",
       "current_status": "UNVERIFIED"
     },
     {
