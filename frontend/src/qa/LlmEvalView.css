@@ -1,0 +1,129 @@
+/*
+ * Live LLM evaluation panel (LlmEvalView): styles moved out of the view's
+ * inline style objects (P3-1). Every rule is scoped under .llm-eval-panel (the
+ * panel's root card), so nothing here reaches other sections. Values are the
+ * former inline values; colours use the theme variables of index.css only, so
+ * the dark and the light theme both keep working.
+ */
+
+/* Overall verdict pill: tone follows the run result. */
+.llm-eval-panel .le-verdict {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+}
+
+.llm-eval-panel .le-verdict-success {
+  color: var(--success-text);
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+}
+
+.llm-eval-panel .le-verdict-danger {
+  color: var(--danger-text);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+}
+
+.llm-eval-panel .le-verdict-warning {
+  color: var(--warning-text);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+}
+
+/* Domain, threshold and trend tables */
+.llm-eval-panel .le-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  background: var(--bg-surface);
+}
+
+.llm-eval-panel .le-cell {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.llm-eval-panel .le-head-cell {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.llm-eval-panel .le-row-head {
+  font-weight: 600;
+}
+
+.llm-eval-panel .le-result-pass {
+  color: var(--success-text);
+}
+
+.llm-eval-panel .le-result-fail {
+  color: var(--danger-text);
+}
+
+.llm-eval-panel .le-result-none {
+  color: var(--text-secondary);
+}
+
+/* Trend */
+.llm-eval-panel .le-trend-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 16px 0 8px;
+}
+
+.llm-eval-panel .le-trend-title {
+  font-size: 14px;
+  margin: 0;
+}
+
+.llm-eval-panel .le-sparkline {
+  overflow: visible;
+}
+
+/* Run metadata list */
+.llm-eval-panel .le-meta {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  font-size: 13px;
+  margin: 0 0 16px;
+}
+
+.llm-eval-panel .le-meta dt {
+  color: var(--text-secondary);
+}
+
+.llm-eval-panel .le-meta dd {
+  margin: 0;
+}
+
+.llm-eval-panel .le-mono {
+  font-family: var(--font-mono);
+}
+
+/* Configured thresholds (no results yet) */
+.llm-eval-panel .le-configured {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.llm-eval-panel .le-configured-line {
+  margin: 8px 0;
+}
+
+.llm-eval-panel .le-text-13 {
+  font-size: 13px;
+}
+
+.llm-eval-panel .le-mt-8 {
+  margin-top: 8px;
+}
+
+.llm-eval-panel .le-mt-12 {
+  margin-top: 12px;
+}

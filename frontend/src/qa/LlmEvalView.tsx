@@ -5,6 +5,7 @@ import { ErrorBoundary } from "../components/ErrorBoundary";
 import { MISSING_VALUE, formatDateTime } from "../format";
 import { useApiResource } from "../hooks/useApiResource";
 import { formatCost, formatScore } from "./llmEvalFormat";
+import "./LlmEvalView.css";
 
 /**
  * Live LLM evaluation panel (gap review S25). Shows only what the committed
@@ -27,32 +28,20 @@ function resultLabel(passed: boolean | null | undefined, gated = true): string {
   return MISSING_VALUE;
 }
 
-function resultColor(passed: boolean | null | undefined): string {
-  if (passed === true) return "var(--success-text)";
-  if (passed === false) return "var(--danger-text)";
-  return "var(--text-secondary)";
+/** Cell class for a pass / fail / not-gated result (colours live in LlmEvalView.css). */
+function resultClass(passed: boolean | null | undefined): string {
+  if (passed === true) return "le-cell le-result-pass";
+  if (passed === false) return "le-cell le-result-fail";
+  return "le-cell le-result-none";
 }
 
-const cell = { padding: "6px 8px", borderBottom: "1px solid var(--border-subtle)", textAlign: "left" as const };
-const headCell = { ...cell, color: "var(--text-secondary)", fontWeight: 600 };
-const tableStyle = { width: "100%", borderCollapse: "collapse" as const, fontSize: "12px", background: "var(--bg-surface)" };
-
 function Verdict({ status, passed }: { status: string; passed: boolean | null | undefined }) {
-  const tone = passed === true ? "success" : passed === false ? "danger" : "warning";
+  const tone = passed === true ? "le-verdict-success" : passed === false ? "le-verdict-danger" : "le-verdict-warning";
   return (
     <span
       data-testid="llm-eval-verdict"
       data-status={status}
-      style={{
-        fontSize: "12px",
-        fontWeight: 700,
-        padding: "4px 10px",
-        borderRadius: "var(--radius-full)",
-        color: `var(--${tone}-text)`,
-        background: `var(--${tone}-bg)`,
-        border: `1px solid var(--${tone}-border)`,
-        whiteSpace: "nowrap",
-      }}
+      className={`le-verdict ${tone}`}
     >
       {status.toUpperCase().replace(/_/g, " ")}
     </span>
@@ -61,13 +50,13 @@ function Verdict({ status, passed }: { status: string; passed: boolean | null | 
 
 function DomainTable({ domains }: { domains: Domain[] }) {
   return (
-    <table style={tableStyle} data-testid="llm-eval-domains" aria-label="Case pass rate per domain">
+    <table className="le-table" data-testid="llm-eval-domains" aria-label="Case pass rate per domain">
       <thead>
         <tr>
-          <th style={headCell} scope="col">Domain</th>
-          <th style={headCell} scope="col">Case pass rate</th>
-          <th style={headCell} scope="col">Threshold</th>
-          <th style={headCell} scope="col">Result</th>
+          <th className="le-cell le-head-cell" scope="col">Domain</th>
+          <th className="le-cell le-head-cell" scope="col">Case pass rate</th>
+          <th className="le-cell le-head-cell" scope="col">Threshold</th>
+          <th className="le-cell le-head-cell" scope="col">Result</th>
         </tr>
       </thead>
       <tbody>
@@ -75,15 +64,15 @@ function DomainTable({ domains }: { domains: Domain[] }) {
           const gated = d.threshold !== null && d.threshold !== undefined;
           return (
             <tr key={d.name} data-testid={`llm-eval-domain-${d.name}`}>
-              <th style={{ ...cell, fontWeight: 600 }} scope="row">{d.name}</th>
-              <td style={cell} data-testid="llm-eval-domain-rate">
+              <th className="le-cell le-row-head" scope="row">{d.name}</th>
+              <td className="le-cell" data-testid="llm-eval-domain-rate">
                 {formatScore(d.pass_rate)}
                 {d.cases !== null && d.cases !== undefined && d.passed_cases !== null && d.passed_cases !== undefined
                   ? ` (${d.passed_cases}/${d.cases})`
                   : ""}
               </td>
-              <td style={cell} data-testid="llm-eval-domain-threshold">{gated ? formatScore(d.threshold) : MISSING_VALUE}</td>
-              <td style={{ ...cell, color: resultColor(gated ? d.passed : null) }} data-testid="llm-eval-domain-result">
+              <td className="le-cell" data-testid="llm-eval-domain-threshold">{gated ? formatScore(d.threshold) : MISSING_VALUE}</td>
+              <td className={resultClass(gated ? d.passed : null)} data-testid="llm-eval-domain-result">
                 {resultLabel(d.passed, gated)}
               </td>
             </tr>
@@ -96,22 +85,22 @@ function DomainTable({ domains }: { domains: Domain[] }) {
 
 function ThresholdTable({ thresholds }: { thresholds: Threshold[] }) {
   return (
-    <table style={tableStyle} data-testid="llm-eval-thresholds" aria-label="Overall signals against thresholds">
+    <table className="le-table" data-testid="llm-eval-thresholds" aria-label="Overall signals against thresholds">
       <thead>
         <tr>
-          <th style={headCell} scope="col">Signal</th>
-          <th style={headCell} scope="col">Actual</th>
-          <th style={headCell} scope="col">Threshold</th>
-          <th style={headCell} scope="col">Result</th>
+          <th className="le-cell le-head-cell" scope="col">Signal</th>
+          <th className="le-cell le-head-cell" scope="col">Actual</th>
+          <th className="le-cell le-head-cell" scope="col">Threshold</th>
+          <th className="le-cell le-head-cell" scope="col">Result</th>
         </tr>
       </thead>
       <tbody>
         {thresholds.map((t) => (
           <tr key={t.name} data-testid={`llm-eval-threshold-${t.name}`}>
-            <th style={{ ...cell, fontWeight: 600 }} scope="row">{t.name}</th>
-            <td style={cell}>{formatScore(t.actual)}</td>
-            <td style={cell}>{formatScore(t.threshold)}</td>
-            <td style={{ ...cell, color: resultColor(t.passed) }}>{resultLabel(t.passed)}</td>
+            <th className="le-cell le-row-head" scope="row">{t.name}</th>
+            <td className="le-cell">{formatScore(t.actual)}</td>
+            <td className="le-cell">{formatScore(t.threshold)}</td>
+            <td className={resultClass(t.passed)}>{resultLabel(t.passed)}</td>
           </tr>
         ))}
       </tbody>
@@ -137,7 +126,7 @@ function TrendSparkline({ points }: { points: TrendPoint[] }) {
       role="img"
       aria-label={`Case pass rate over the last ${scored.length} scored runs`}
       data-testid="llm-eval-trend-sparkline"
-      style={{ overflow: "visible" }}
+      className="le-sparkline"
     >
       <polyline points={coords} fill="none" stroke="var(--primary)" strokeWidth={2} />
     </svg>
@@ -148,30 +137,30 @@ function TrendTable({ trend }: { trend: TrendPoint[] }) {
   const recent = trend.slice(-TREND_ROWS).reverse();
   return (
     <div data-testid="llm-eval-trend">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "16px 0 8px" }}>
-        <h3 style={{ fontSize: "14px", margin: 0 }}>
+      <div className="le-trend-head">
+        <h3 className="le-trend-title">
           Trend ({trend.length} recorded run{trend.length === 1 ? "" : "s"})
         </h3>
         <TrendSparkline points={trend} />
       </div>
-      <table style={tableStyle} aria-label="Recorded runs, newest first">
+      <table className="le-table" aria-label="Recorded runs, newest first">
         <thead>
           <tr>
-            <th style={headCell} scope="col">Run</th>
-            <th style={headCell} scope="col">Date</th>
-            <th style={headCell} scope="col">Status</th>
-            <th style={headCell} scope="col">Case pass rate</th>
-            <th style={headCell} scope="col">Est. cost</th>
+            <th className="le-cell le-head-cell" scope="col">Run</th>
+            <th className="le-cell le-head-cell" scope="col">Date</th>
+            <th className="le-cell le-head-cell" scope="col">Status</th>
+            <th className="le-cell le-head-cell" scope="col">Case pass rate</th>
+            <th className="le-cell le-head-cell" scope="col">Est. cost</th>
           </tr>
         </thead>
         <tbody>
           {recent.map((p, i) => (
             <tr key={`${p.run_id ?? "run"}-${i}`} data-testid="llm-eval-trend-row">
-              <td style={cell}>{p.run_id ?? MISSING_VALUE}</td>
-              <td style={cell}>{formatDateTime(p.evaluated_at)}</td>
-              <td style={cell}>{p.status ?? MISSING_VALUE}</td>
-              <td style={cell}>{formatScore(p.case_pass_rate)}</td>
-              <td style={cell}>{formatCost(p.cost_usd_est)}</td>
+              <td className="le-cell">{p.run_id ?? MISSING_VALUE}</td>
+              <td className="le-cell">{formatDateTime(p.evaluated_at)}</td>
+              <td className="le-cell">{p.status ?? MISSING_VALUE}</td>
+              <td className="le-cell">{formatScore(p.case_pass_rate)}</td>
+              <td className="le-cell">{formatCost(p.cost_usd_est)}</td>
             </tr>
           ))}
         </tbody>
@@ -185,13 +174,13 @@ function ConfiguredThresholds({ data }: { data: LlmEvalLatest }) {
   if (!configured) return null;
   const domains = Object.entries(configured.domain_thresholds ?? {});
   return (
-    <div data-testid="llm-eval-configured" style={{ fontSize: "13px", color: "var(--text-secondary)" }}>
-      <p style={{ margin: "8px 0" }}>
+    <div data-testid="llm-eval-configured" className="le-configured">
+      <p className="le-configured-line">
         Configured: {configured.provider ?? MISSING_VALUE} / {configured.model ?? MISSING_VALUE}, budget{" "}
         {formatCost(configured.budget_usd)} per run, minimum case pass rate {formatScore(configured.min_case_pass_rate)}.
       </p>
       {domains.length > 0 && (
-        <p style={{ margin: "8px 0" }}>
+        <p className="le-configured-line">
           Domain thresholds: {domains.map(([name, limit]) => `${name} ${formatScore(limit)}`).join(", ")}.
         </p>
       )}
@@ -207,26 +196,26 @@ function Results({ data }: { data: LlmEvalLatest }) {
     <>
       <dl
         data-testid="llm-eval-meta"
-        style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "4px 12px", fontSize: "13px", margin: "0 0 16px" }}
+        className="le-meta"
       >
-        <dt style={{ color: "var(--text-secondary)" }}>Model</dt>
-        <dd style={{ margin: 0 }} data-testid="llm-eval-model">
+        <dt>Model</dt>
+        <dd data-testid="llm-eval-model">
           {run.provider ?? MISSING_VALUE} / {run.model ?? MISSING_VALUE}
           {run.model_version_reported ? ` (reported version ${run.model_version_reported})` : ""}
         </dd>
-        <dt style={{ color: "var(--text-secondary)" }}>Run date</dt>
-        <dd style={{ margin: 0 }} data-testid="llm-eval-date">{formatDateTime(run.evaluated_at)}</dd>
-        <dt style={{ color: "var(--text-secondary)" }}>Cases</dt>
-        <dd style={{ margin: 0 }}>
+        <dt>Run date</dt>
+        <dd data-testid="llm-eval-date">{formatDateTime(run.evaluated_at)}</dd>
+        <dt>Cases</dt>
+        <dd>
           {run.passed_cases ?? MISSING_VALUE} passed of {run.evaluated_cases ?? MISSING_VALUE} evaluated (
           {run.total_cases ?? MISSING_VALUE} in the set)
         </dd>
-        <dt style={{ color: "var(--text-secondary)" }}>Prompt set</dt>
-        <dd style={{ margin: 0, fontFamily: "var(--font-mono)" }} title={run.prompt_set_hash ?? undefined}>
+        <dt>Prompt set</dt>
+        <dd className="le-mono" title={run.prompt_set_hash ?? undefined}>
           {run.prompt_set_hash ? run.prompt_set_hash.slice(0, SHORT_HASH) : MISSING_VALUE}
         </dd>
-        <dt style={{ color: "var(--text-secondary)" }}>Est. cost</dt>
-        <dd style={{ margin: 0 }} data-testid="llm-eval-cost">
+        <dt>Est. cost</dt>
+        <dd data-testid="llm-eval-cost">
           {formatCost(usage?.cost_usd_est)}
           {usage?.budget_usd !== null && usage?.budget_usd !== undefined ? ` of ${formatCost(usage.budget_usd)} budget` : ""}
           {usage?.model_calls !== null && usage?.model_calls !== undefined ? `, ${usage.model_calls} model calls` : ""}
@@ -236,12 +225,12 @@ function Results({ data }: { data: LlmEvalLatest }) {
 
       {data.domains && data.domains.length > 0 && <DomainTable domains={data.domains} />}
       {data.thresholds && data.thresholds.length > 0 && (
-        <div style={{ marginTop: "12px" }}>
+        <div className="le-mt-12">
           <ThresholdTable thresholds={data.thresholds} />
         </div>
       )}
       {data.thresholds_from === "config" && (
-        <p className="stat-detail" data-testid="llm-eval-thresholds-note" style={{ marginTop: "8px" }}>
+        <p className="stat-detail le-mt-8" data-testid="llm-eval-thresholds-note">
           Thresholds come from the current config, which may have changed since this run.
         </p>
       )}
@@ -254,7 +243,7 @@ function LlmEvalViewInner() {
   const data = resource.data;
 
   return (
-    <div className="card fade-in" data-testid="llm-eval-panel">
+    <div className="card fade-in llm-eval-panel" data-testid="llm-eval-panel">
       <div className="card-header">
         <div>
           <h2 className="card-title">Live LLM evaluation</h2>
@@ -278,7 +267,7 @@ function LlmEvalViewInner() {
         emptyFallback={
           data && (
             <>
-              <EmptyState className="stat-detail" testId="llm-eval-empty" style={{ fontSize: "13px" }}>
+              <EmptyState className="stat-detail le-text-13" testId="llm-eval-empty">
                 No results yet. {data.message}
               </EmptyState>
               <ConfiguredThresholds data={data} />
@@ -291,7 +280,7 @@ function LlmEvalViewInner() {
             <>
               <Results data={data} />
               {data.trend && data.trend.length > 0 && <TrendTable trend={data.trend} />}
-              <p className="stat-detail" data-testid="llm-eval-source" style={{ marginTop: "12px" }}>
+              <p className="stat-detail le-mt-12" data-testid="llm-eval-source">
                 Source: {[data.sources.report_file, data.sources.history_file].filter(Boolean).join(", ")}
               </p>
             </>

@@ -15,6 +15,7 @@ import { onActivationKey } from "../utils/keyboard";
 import { AsyncBoundary, EmptyState, LoadingSkeleton } from "./DataState";
 import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
+import "./TestExplorerView.css";
 
 interface TestExplorerViewProps {
   initialStatusFilter?: string;
@@ -95,74 +96,70 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
   return (
     <div className="test-explorer-container fade-in" data-testid="test-explorer-container">
       {/* Header & Source of Truth Reconciliation */}
-      <div className="card-header" style={{ marginBottom: "16px" }}>
+      <div className="card-header tx-mb-16">
         <div>
-          <h2 className="card-title" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <h2 className="card-title tx-title-row">
             <span>📋</span> Automated Test Execution Explorer
           </h2>
           <p className="card-subtitle">
             Comprehensive audit evidence cross-referenced from <code>tests/catalog/master_catalog.json</code> and live execution runs in <code>.qa/evidence/</code>.
           </p>
         </div>
-        <div style={{ textAlign: "right" }}>
-          <span className="badge badge-info" style={{ fontSize: "12px", padding: "6px 12px" }}>
+        <div className="tx-text-right">
+          <span className="badge badge-info tx-header-badge">
             Zero-Fabrication Strict Evidence
           </span>
         </div>
       </div>
 
       {/* Metrics Summary Strip */}
-      <div className="qa-grid" style={{ marginBottom: "20px" }}>
+      <div className="qa-grid tx-mb-20">
         <div
-          className={`stat-card ${statusFilter === "ALL" ? "active-stat-card" : ""}`}
+          className={`stat-card tx-clickable${statusFilter === "ALL" ? " active-stat-card" : ""}`}
           role="button"
           tabIndex={0}
           onClick={() => setStatusFilter("ALL")}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("ALL"); }}
-          style={{ cursor: "pointer" }}
         >
           <span className="stat-label">Verified Test Executions</span>
           <span className="stat-value">{testData?.total ?? "—"}</span>
           <span className="stat-detail">Latest execution evidence returned by the API</span>
         </div>
         <div
-          className={`stat-card ${statusFilter === "PASSED" ? "active-stat-card" : ""}`}
+          className={`stat-card tx-clickable${statusFilter === "PASSED" ? " active-stat-card" : ""}`}
           role="button"
           tabIndex={0}
           onClick={() => setStatusFilter("PASSED")}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("PASSED"); }}
-          style={{ cursor: "pointer" }}
         >
           <span className="stat-label">Passed Tests</span>
-          <span className="stat-value" style={{ color: "var(--success)" }}>
+          <span className="stat-value tx-text-success">
             {testData?.passed ?? "—"}
           </span>
           <span className="stat-detail">Verified PASS records from latest run</span>
         </div>
         <div
-          className={`stat-card ${statusFilter === "FAILED" ? "active-stat-card" : ""}`}
+          className={`stat-card tx-clickable${statusFilter === "FAILED" ? " active-stat-card" : ""}`}
           role="button"
           tabIndex={0}
           onClick={() => setStatusFilter("FAILED")}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("FAILED"); }}
-          style={{ cursor: "pointer" }}
         >
           <span className="stat-label">Failed Tests</span>
-          <span className="stat-value" style={{ color: (testData?.failed ?? 0) > 0 ? "var(--danger)" : "var(--text-muted)" }}>
+          <span className={`stat-value ${(testData?.failed ?? 0) > 0 ? "tx-text-danger" : "tx-text-muted"}`}>
             {testData?.failed ?? 0}
           </span>
           <span className="stat-detail">Zero Regressions in Release</span>
         </div>
         <div
-          className={`stat-card ${statusFilter === "SKIPPED" ? "active-stat-card" : ""}`}
+          className={`stat-card tx-clickable${statusFilter === "SKIPPED" ? " active-stat-card" : ""}`}
           role="button"
           tabIndex={0}
           onClick={() => setStatusFilter("SKIPPED")}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("SKIPPED"); }}
-          style={{ cursor: "pointer" }}
         >
           <span className="stat-label">Skipped / Blocked</span>
-          <span className="stat-value" style={{ color: "var(--warning)" }}>
+          <span className="stat-value tx-text-warning">
             {(testData?.skipped ?? 0) + (testData?.blocked ?? 0)}
           </span>
           <span className="stat-detail">Explicitly Controlled Status</span>
@@ -171,34 +168,28 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
 
       {testData?.evidence_freshness && testData.evidence_freshness.status !== "CURRENT_REVISION" && (
         <div
-          className="card"
+          className="card tx-freshness-warning"
           data-testid="evidence-freshness-warning"
           role="status"
-          style={{
-            marginBottom: "20px",
-            padding: "14px 16px",
-            border: "1px solid var(--warning)",
-            background: "var(--bg-surface)",
-          }}
         >
-          <strong style={{ color: "var(--warning)" }}>Historical execution snapshot — not current-revision test evidence</strong>
-          <p style={{ margin: "8px 0", color: "var(--text-secondary)", fontSize: "13px" }}>
+          <strong className="tx-text-warning">Historical execution snapshot — not current-revision test evidence</strong>
+          <p className="tx-freshness-message">
             {testData.evidence_freshness.message}
           </p>
-          <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "12px" }}>
+          <p className="tx-freshness-shas">
             Snapshot SHA: <code>{testData.evidence_freshness.snapshot_commit_sha || "unknown"}</code>
             {" · "}Serving SHA: <code>{testData.evidence_freshness.serving_commit_sha || "unknown"}</code>
             {" · "}Snapshot time: {testData.evidence_freshness.snapshot_timestamp || "unknown"}
           </p>
-          <p style={{ margin: "8px 0 0", fontSize: "12px" }}>
+          <p className="tx-freshness-note">
             Current release test results must be taken from <a href="https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions" target="_blank" rel="noreferrer">revision-bound GitHub Actions artifacts</a>.
           </p>
         </div>
       )}
 
       {/* Filter Controls Bar */}
-      <div className="card" style={{ marginBottom: "20px", padding: "16px" }}>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center", justifyContent: "space-between" }}>
+      <div className="card tx-filter-card">
+        <div className="tx-filter-top">
           {/* Status Tabs */}
           <div className="status-tabs-group" role="tablist" aria-label="Test execution status filters">
             {(["ALL", "PASSED", "FAILED", "SKIPPED", "BLOCKED"] as const).map((st) => (
@@ -207,8 +198,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                 type="button"
                 role="tab"
                 aria-selected={statusFilter === st}
-                className={`btn ${statusFilter === st ? "btn-primary" : "btn-secondary"}`}
-                style={{ fontSize: "13px", padding: "6px 14px" }}
+                className={`btn ${statusFilter === st ? "btn-primary" : "btn-secondary"} tx-btn-md`}
                 onClick={() => setStatusFilter(st)}
                 data-testid={`filter-status-${st.toLowerCase()}`}
               >
@@ -218,7 +208,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
           </div>
 
           {/* Search Input */}
-          <form onSubmit={handleSearchSubmit} style={{ display: "flex", gap: "8px", flex: "1 1 300px", maxWidth: "450px" }}>
+          <form onSubmit={handleSearchSubmit} className="tx-search-form">
             <input
               type="text"
               className="form-control"
@@ -246,13 +236,12 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
         </div>
 
         {/* Secondary Filters: Domain & Layer */}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "12px", alignItems: "center" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <label htmlFor="test-domain-filter" style={{ fontSize: "13px", color: "var(--text-secondary)" }}>Domain:</label>
+        <div className="tx-filter-row">
+          <div className="tx-filter-field">
+            <label htmlFor="test-domain-filter" className="tx-label">Domain:</label>
             <select
               id="test-domain-filter"
-              className="form-control"
-              style={{ width: "160px", padding: "6px 10px" }}
+              className="form-control tx-select-domain"
               value={domainFilter}
               onChange={(e) => setDomainFilter(e.target.value)}
               data-testid="filter-domain-select"
@@ -267,12 +256,11 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
             </select>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <label htmlFor="test-layer-filter" style={{ fontSize: "13px", color: "var(--text-secondary)" }}>Layer:</label>
+          <div className="tx-filter-field">
+            <label htmlFor="test-layer-filter" className="tx-label">Layer:</label>
             <select
               id="test-layer-filter"
-              className="form-control"
-              style={{ width: "170px", padding: "6px 10px" }}
+              className="form-control tx-select-layer"
               value={layerFilter}
               onChange={(e) => setLayerFilter(e.target.value)}
               data-testid="filter-layer-select"
@@ -292,7 +280,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
             </select>
           </div>
 
-          <div style={{ marginLeft: "auto", fontSize: "13px", color: "var(--text-secondary)" }}>
+          <div className="tx-result-count">
             Showing <strong>{currentItems.length}</strong> of <strong>{testData?.total ?? 0}</strong> verified test executions
           </div>
         </div>
@@ -309,17 +297,17 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
       <AsyncBoundary
         loading={loading}
         loadingFallback={
-          <div className="card" style={{ padding: "16px" }}>
+          <div className="card tx-pad-16">
             <LoadingSkeleton rows={6} label="Loading automated test evidence records..." testId="test-explorer-loading" />
           </div>
         }
         error={error}
         errorFallback={
-          <div className="card" style={{ textAlign: "center", padding: "40px" }} data-testid="test-explorer-unavailable">
-            <p style={{ fontSize: "16px", color: "var(--danger)", marginBottom: "8px" }}>
+          <div className="card tx-empty-card" data-testid="test-explorer-unavailable">
+            <p className="tx-error-title">
               Test evidence is temporarily unavailable.
             </p>
-            <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "16px" }}>
+            <p className="tx-error-text">
               The evidence API request failed. The UI will not report this as zero tests.
             </p>
             <button
@@ -357,10 +345,10 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
         }
       >
         {/* Test List Table */}
-        <div className="table-responsive card" style={{ padding: "0", overflow: "hidden" }}>
-          <table className="table" data-testid="test-evidence-table" style={{ margin: "0", width: "100%" }}>
+        <div className="table-responsive card tx-table-card">
+          <table className="table tx-table" data-testid="test-evidence-table">
             <thead>
-              <tr style={{ background: "var(--bg-surface)" }}>
+              <tr className="tx-table-head-row">
                 <th>Status</th>
                 <th>Capability / Test ID</th>
                 <th>Test Name / Feature</th>
@@ -377,7 +365,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                 <tr
                   key={item.test_id || item.capability_id}
                   data-testid={`test-row-${item.capability_id}`}
-                  style={{ cursor: "pointer" }}
+                  className="tx-clickable"
                   onClick={() => void handleOpenEvidence(item.test_id || item.capability_id)}
                 >
                   <td>
@@ -388,51 +376,47 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                           : item.status === "FAIL"
                           ? "badge-danger"
                           : "badge-warning"
-                      }`}
-                      style={{ fontWeight: "600", fontSize: "11px" }}
+                      } tx-status-text`}
                       data-testid={`test-status-${item.capability_id}`}
                     >
                       {item.status}
                     </span>
                   </td>
                   <td>
-                    <code style={{ fontSize: "12px", color: "var(--primary)" }}>
+                    <code className="tx-capability-id">
                       {item.capability_id || "N/A"}
                     </code>
                   </td>
                   <td>
-                    <div style={{ fontWeight: "600", fontSize: "13px" }}>{item.test_name}</div>
-                    <div style={{ fontSize: "11px", color: "var(--text-secondary)", fontFamily: "monospace" }}>
+                    <div className="tx-strong-13">{item.test_name}</div>
+                    <div className="tx-source-path">
                       {item.source_test || "N/A"}
                     </div>
                   </td>
                   <td>
-                    <span className="badge badge-secondary" style={{ fontSize: "11px" }}>
+                    <span className="badge badge-secondary tx-text-11">
                       {item.domain?.toUpperCase()}
                     </span>
                   </td>
                   <td>
-                    <span className="badge badge-secondary" style={{ fontSize: "11px" }}>
+                    <span className="badge badge-secondary tx-text-11">
                       {item.layer}
                     </span>
                   </td>
                   <td>
                     <span
-                      style={{
-                        fontSize: "11px",
-                        fontWeight: "600",
-                        color:
-                          item.priority === "CRITICAL"
-                            ? "var(--danger)"
-                            : item.priority === "HIGH"
-                            ? "var(--warning)"
-                            : "var(--text-secondary)",
-                      }}
+                      className={`tx-status-text ${
+                        item.priority === "CRITICAL"
+                          ? "tx-text-danger"
+                          : item.priority === "HIGH"
+                          ? "tx-text-warning"
+                          : "tx-text-secondary"
+                      }`}
                     >
                       {item.priority || "MEDIUM"}
                     </span>
                   </td>
-                  <td style={{ fontSize: "12px", fontFamily: "monospace" }}>
+                  <td className="tx-mono-12">
                     {formatDurationMs(item.duration_ms)}
                   </td>
                   <td>
@@ -441,7 +425,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                       <span
                         role="button"
                         tabIndex={0}
-                        style={{ fontSize: "11px", fontFamily: "monospace", color: "var(--info)" }}
+                        className="tx-mono-info"
                         onClick={(e) => {
                           e.stopPropagation();
                           onSelectRun(item.run_id);
@@ -451,7 +435,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                         {item.run_id}
                       </span>
                     ) : (
-                      <span style={{ fontSize: "11px", fontFamily: "monospace", color: "var(--info)" }}>
+                      <span className="tx-mono-info">
                         {item.run_id || "RUN-LATEST"}
                       </span>
                     )}
@@ -459,8 +443,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                   <td>
                     <button
                       type="button"
-                      className="btn btn-secondary"
-                      style={{ padding: "4px 8px", fontSize: "12px" }}
+                      className="btn btn-secondary tx-btn-sm"
                       onClick={(e) => {
                         e.stopPropagation();
                         void handleOpenEvidence(item.test_id || item.capability_id);
@@ -478,16 +461,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
 
           {/* Pagination Controls */}
           {totalPages > 1 && (
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                padding: "12px 16px",
-                borderTop: "1px solid var(--border-subtle)",
-                background: "var(--bg-surface)",
-              }}
-            >
+            <div className="tx-pagination">
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -497,7 +471,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
               >
                 ◀ Previous
               </button>
-              <span style={{ fontSize: "13px", color: "var(--text-secondary)" }}>
+              <span className="tx-label">
                 Page <strong>{currentPage}</strong> of <strong>{totalPages}</strong>
               </span>
               <button
@@ -519,68 +493,43 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
       {/* ==================================================================== */}
       {selectedTestId && (
         <div
-          className="modal-overlay"
+          className="modal-overlay tx-modal-overlay"
           role="dialog"
           aria-modal="true"
           aria-labelledby="evidence-modal-title"
           data-testid="test-evidence-modal"
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: "var(--overlay-scrim)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 1000,
-            padding: "20px",
-            backdropFilter: "blur(4px)",
-          }}
         >
           {/* Backdrop: a click outside the content closes the dialog (keyboard users use its Close button). */}
-          <div aria-hidden="true" onClick={handleCloseEvidence} style={{ position: "absolute", inset: 0 }} />
-          <div
-            className="modal-content card"
-            style={{
-              maxWidth: "850px",
-              width: "100%",
-              maxHeight: "90vh",
-              overflowY: "auto",
-              padding: "24px",
-              position: "relative",
-            }}
-          >
+          <div aria-hidden="true" onClick={handleCloseEvidence} className="tx-modal-backdrop" />
+          <div className="modal-content card tx-modal-content">
             {/* Modal Header */}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px" }}>
+            <div className="tx-modal-head">
               <div>
-                <span className="badge badge-primary" style={{ marginBottom: "6px" }}>
+                <span className="badge badge-primary tx-mb-6">
                   {evidenceData?.capability_id || selectedTestId}
                 </span>
-                <h3 id="evidence-modal-title" style={{ fontSize: "18px", margin: "4px 0" }}>
+                <h3 id="evidence-modal-title" className="tx-modal-title">
                   {evidenceData?.test_name || "Test Execution Evidence"}
                 </h3>
-                <p style={{ fontSize: "13px", color: "var(--text-secondary)", margin: 0 }}>
+                <p className="tx-modal-meta">
                   Domain: <strong>{evidenceData?.domain.toUpperCase() || "N/A"}</strong> | Layer: <strong>{evidenceData?.layer || "N/A"}</strong> | Feature: <strong>{evidenceData?.feature || "N/A"}</strong>
                 </p>
               </div>
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-secondary tx-modal-close"
                 onClick={handleCloseEvidence}
                 aria-label="Close test evidence drawer"
                 data-testid="close-evidence-modal"
-                style={{ padding: "6px 12px", fontSize: "16px", cursor: "pointer" }}
               >
                 ✕
               </button>
             </div>
 
             {evidenceLoading && (
-              <div style={{ textAlign: "center", padding: "40px" }}>
+              <div className="tx-empty-card">
                 <span className="spinner" />
-                <p style={{ marginTop: "12px", color: "var(--text-secondary)" }}>Retrieving verified test execution evidence...</p>
+                <p className="tx-loading-text">Retrieving verified test execution evidence...</p>
               </div>
             )}
 
@@ -593,55 +542,35 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
             {evidenceData && !evidenceLoading && (
               <div className="evidence-body">
                 {/* Status & Execution Banner */}
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                    gap: "12px",
-                    background: "var(--bg-surface)",
-                    padding: "16px",
-                    borderRadius: "var(--radius-md)",
-                    marginBottom: "20px",
-                    border: "1px solid var(--border-subtle)",
-                  }}
-                >
+                <div className="tx-evidence-meta-grid">
                   <div>
-                    <span style={{ fontSize: "11px", color: "var(--text-secondary)", textTransform: "uppercase" }}>Status</span>
-                    <div style={{ fontWeight: "700", color: evidenceData.status === "PASS" ? "var(--success)" : "var(--danger)" }}>
+                    <span className="tx-meta-label">Status</span>
+                    <div className={`tx-fw-700 ${evidenceData.status === "PASS" ? "tx-text-success" : "tx-text-danger"}`}>
                       {evidenceData.status === "PASS" ? "VERIFIED / PASS" : "FAILED"}
                     </div>
                   </div>
                   <div>
-                    <span style={{ fontSize: "11px", color: "var(--text-secondary)", textTransform: "uppercase" }}>Duration</span>
-                    <div style={{ fontWeight: "600", fontFamily: "monospace" }}>{formatDurationMs(evidenceData.duration_ms)}</div>
+                    <span className="tx-meta-label">Duration</span>
+                    <div className="tx-meta-mono">{formatDurationMs(evidenceData.duration_ms)}</div>
                   </div>
                   <div>
-                    <span style={{ fontSize: "11px", color: "var(--text-secondary)", textTransform: "uppercase" }}>Execution Run</span>
-                    <div style={{ fontWeight: "600", fontFamily: "monospace", color: "var(--info)" }}>{evidenceData.run_id}</div>
+                    <span className="tx-meta-label">Execution Run</span>
+                    <div className="tx-meta-mono-info">{evidenceData.run_id}</div>
                   </div>
                   <div>
-                    <span style={{ fontSize: "11px", color: "var(--text-secondary)", textTransform: "uppercase" }}>Commit SHA</span>
-                    <div style={{ fontWeight: "600", fontFamily: "monospace" }}>{evidenceData.commit_sha?.substring(0, 7)}</div>
+                    <span className="tx-meta-label">Commit SHA</span>
+                    <div className="tx-meta-mono">{evidenceData.commit_sha?.substring(0, 7)}</div>
                   </div>
                   <div>
-                    <span style={{ fontSize: "11px", color: "var(--text-secondary)", textTransform: "uppercase" }}>Environment</span>
-                    <div style={{ fontWeight: "600" }}>{evidenceData.environment}</div>
+                    <span className="tx-meta-label">Environment</span>
+                    <div className="tx-fw-600">{evidenceData.environment}</div>
                   </div>
                 </div>
 
                 {/* Source Specification */}
-                <div style={{ marginBottom: "20px" }}>
-                  <h4 style={{ fontSize: "14px", marginBottom: "8px", color: "var(--text-primary)" }}>Source Test Specification</h4>
-                  <div
-                    style={{
-                      background: "var(--bg-input)",
-                      color: "var(--text-primary)",
-                      padding: "12px",
-                      borderRadius: "6px",
-                      fontFamily: "monospace",
-                      fontSize: "12px",
-                    }}
-                  >
+                <div className="tx-mb-20">
+                  <h4 className="tx-evidence-title">Source Test Specification</h4>
+                  <div className="tx-source-block">
                     <div><strong>File:</strong> {evidenceData.source_file || "N/A"}</div>
                     <div><strong>Function:</strong> {evidenceData.source_function || "N/A"}</div>
                     <div><strong>Artifact:</strong> {evidenceData.evidence_artifact || "N/A"}</div>
@@ -650,20 +579,20 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
 
                 {/* Protocol & HTTP Contract (if applicable) */}
                 {evidenceData.endpoint && evidenceData.endpoint !== "N/A" && (
-                  <div style={{ marginBottom: "20px" }}>
-                    <h4 style={{ fontSize: "14px", marginBottom: "8px", color: "var(--text-primary)" }}>API Protocol & Contract Evidence</h4>
-                    <div style={{ background: "var(--bg-surface)", padding: "14px", borderRadius: "6px", border: "1px solid var(--border-subtle)" }}>
-                      <div style={{ display: "flex", gap: "12px", alignItems: "center", marginBottom: "8px" }}>
+                  <div className="tx-mb-20">
+                    <h4 className="tx-evidence-title">API Protocol & Contract Evidence</h4>
+                    <div className="tx-capability-box">
+                      <div className="tx-capability-head">
                         <span className="badge badge-primary">{evidenceData.http_method}</span>
-                        <code style={{ fontSize: "13px" }}>{evidenceData.endpoint}</code>
-                        <span className="badge badge-success" style={{ marginLeft: "auto" }}>
+                        <code className="tx-text-13">{evidenceData.endpoint}</code>
+                        <span className="badge badge-success tx-ml-auto">
                           HTTP {evidenceData.response_status}
                         </span>
                       </div>
-                      <div style={{ fontSize: "12px", color: "var(--text-secondary)", marginBottom: "4px" }}>
+                      <div className="tx-capability-desc">
                         <strong>Request:</strong> {[evidenceData.http_method, evidenceData.endpoint].filter(Boolean).join(" ")}
                       </div>
-                      <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                      <div className="tx-meta-text">
                         <strong>Schema Adherence:</strong> {evidenceData.response_validation}
                       </div>
                     </div>
@@ -671,20 +600,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                 )}
 
                 {/* AppSec Masking Notice */}
-                <div
-                  style={{
-                    background: "var(--info-bg)",
-                    border: "1px solid var(--info-border)",
-                    borderRadius: "6px",
-                    padding: "10px 14px",
-                    marginBottom: "20px",
-                    fontSize: "12px",
-                    color: "var(--text-secondary)",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "8px",
-                  }}
-                >
+                <div className="tx-masking-notice">
                   <span>🛡️</span>
                   <span>
                     <strong>AppSec Masking Active:</strong> All authorization bearer tokens, credentials, and customer PII are strictly redacted from evidence telemetry.
@@ -692,63 +608,37 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                 </div>
 
                 {/* Structured Assertions ("How did this test pass?") */}
-                <div style={{ marginBottom: "20px" }}>
-                  <h4 style={{ fontSize: "14px", marginBottom: "10px", color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "6px" }}>
+                <div className="tx-mb-20">
+                  <h4 className="tx-assertions-title">
                     <span>🔍</span> Verified Assertion Details ({evidenceData.assertions.length})
                   </h4>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }} data-testid="test-assertion-list">
+                  <div className="tx-assertion-list" data-testid="test-assertion-list">
                     {evidenceData.assertions.map((assertion, idx) => (
                       <div
                         key={idx}
-                        style={{
-                          background: "var(--bg-surface)",
-                          borderRadius: "6px",
-                          border: `1px solid ${assertion.status === "PASS" ? "var(--success-border)" : "var(--danger-border)"}`,
-                          padding: "12px 14px",
-                        }}
+                        className={`tx-assertion ${assertion.status === "PASS" ? "is-pass" : "is-fail"}`}
                         data-testid={`assertion-item-${idx}`}
                       >
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                          <span style={{ fontWeight: "600", fontSize: "13px" }}>
+                        <div className="tx-assertion-head">
+                          <span className="tx-strong-13">
                             Assertion {idx + 1}: {assertion.name}
                           </span>
                           <span
-                            className={`badge ${assertion.status === "PASS" ? "badge-success" : "badge-danger"}`}
-                            style={{ fontSize: "11px" }}
+                            className={`badge ${assertion.status === "PASS" ? "badge-success" : "badge-danger"} tx-text-11`}
                           >
                             {assertion.status}
                           </span>
                         </div>
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "12px" }}>
+                        <div className="tx-assertion-values">
                           <div>
-                            <div style={{ color: "var(--text-secondary)", marginBottom: "3px" }}>Expected:</div>
-                            <pre
-                              style={{
-                                background: "var(--bg-input)",
-                                color: "var(--success-text)",
-                                padding: "8px",
-                                borderRadius: "4px",
-                                margin: 0,
-                                fontSize: "11px",
-                                overflowX: "auto",
-                              }}
-                            >
+                            <div className="tx-value-label">Expected:</div>
+                            <pre className="tx-value-block">
                               {assertion.expected}
                             </pre>
                           </div>
                           <div>
-                            <div style={{ color: "var(--text-secondary)", marginBottom: "3px" }}>Actual:</div>
-                            <pre
-                              style={{
-                                background: "var(--bg-input)",
-                                color: assertion.status === "PASS" ? "var(--success-text)" : "var(--danger-text)",
-                                padding: "8px",
-                                borderRadius: "4px",
-                                margin: 0,
-                                fontSize: "11px",
-                                overflowX: "auto",
-                              }}
-                            >
+                            <div className="tx-value-label">Actual:</div>
+                            <pre className={`tx-value-block${assertion.status === "PASS" ? "" : " is-fail"}`}>
                               {assertion.actual}
                             </pre>
                           </div>
@@ -760,14 +650,14 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
 
                 {/* Specialized Layer Evidence: UI or Security if available */}
                 {evidenceData.ui_evidence && (
-                  <div style={{ marginBottom: "20px" }}>
-                    <h4 style={{ fontSize: "14px", marginBottom: "8px" }}>Playwright Browser Automation Evidence</h4>
-                    <div style={{ background: "var(--bg-surface)", padding: "12px", borderRadius: "6px", fontSize: "12px" }}>
+                  <div className="tx-mb-20">
+                    <h4 className="tx-layer-title">Playwright Browser Automation Evidence</h4>
+                    <div className="tx-layer-box">
                       <div><strong>Browser:</strong> {evidenceData.ui_evidence.browser} | <strong>Viewport:</strong> {evidenceData.ui_evidence.viewport}</div>
                       <div><strong>Page:</strong> {evidenceData.ui_evidence.page}</div>
-                      <div style={{ marginTop: "6px" }}>
+                      <div className="tx-mt-6">
                         <strong>Action Steps:</strong>
-                        <ul style={{ margin: "4px 0 0 16px", padding: 0 }}>
+                        <ul className="tx-step-list">
                           {evidenceData.ui_evidence.action_sequence?.map((act, i) => (
                             <li key={i}>{act}</li>
                           ))}
@@ -778,9 +668,9 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                 )}
 
                 {evidenceData.security_evidence && (
-                  <div style={{ marginBottom: "20px" }}>
-                    <h4 style={{ fontSize: "14px", marginBottom: "8px" }}>AppSec Verification Evidence</h4>
-                    <div style={{ background: "var(--bg-surface)", padding: "12px", borderRadius: "6px", fontSize: "12px" }}>
+                  <div className="tx-mb-20">
+                    <h4 className="tx-layer-title">AppSec Verification Evidence</h4>
+                    <div className="tx-layer-box">
                       <div><strong>Security Probe:</strong> {evidenceData.security_evidence.probe}</div>
                       <div><strong>Expected Security Behavior:</strong> {evidenceData.security_evidence.expected_behavior}</div>
                       <div><strong>Actual Result:</strong> {evidenceData.security_evidence.actual_result}</div>

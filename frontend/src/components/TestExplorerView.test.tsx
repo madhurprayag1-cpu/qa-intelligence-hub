@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { jsonResponse, requestUrl, stubFetch } from "../test/fetchMock";
+import { expectScopedViewStyles, readSource } from "../test/styleHygiene";
 import { TestExplorerView } from "./TestExplorerView";
 import { at } from "../test/at";
 
@@ -25,6 +26,38 @@ function item(id: string) {
 function list(...ids: string[]) {
   return { total: ids.length, passed: ids.length, failed: 0, skipped: 0, blocked: 0, items: ids.map(item) };
 }
+
+const evidence = {
+  actual_result: null,
+  assertions: [],
+  capability_id: "CAP-1",
+  commit_sha: "abcdef1234567",
+  defect_association: null,
+  domain: "airline",
+  duration_ms: 1250,
+  duration_sec: 1.25,
+  endpoint: "/flights",
+  environment: "ci",
+  evidence_artifact: "reports/evidence/CAP-1.json",
+  execution_id: "EXEC-1",
+  expected_result: null,
+  failure_reason: null,
+  feature: "search",
+  http_method: "GET",
+  layer: "API",
+  preconditions: null,
+  priority: "HIGH",
+  response_status: 200,
+  response_validation: "schema ok",
+  run_id: "RUN-1",
+  sensitive_data_masked: true,
+  source_file: "tests/api/test_flights.py",
+  source_function: "test_search_flights",
+  status: "PASS",
+  test_id: "CAP-1",
+  test_name: "Search flights",
+  timestamp: "2026-12-01T00:00:01Z",
+};
 
 function searchOf(url: string): string | null {
   return new URL(url).searchParams.get("search");
@@ -97,37 +130,6 @@ describe("TestExplorerView", () => {
 });
 
 describe("TestExplorerView shows the contract's own fields", () => {
-  const evidence = {
-    actual_result: null,
-    assertions: [],
-    capability_id: "CAP-1",
-    commit_sha: "abcdef1234567",
-    defect_association: null,
-    domain: "airline",
-    duration_ms: 1250,
-    duration_sec: 1.25,
-    endpoint: "/flights",
-    environment: "ci",
-    evidence_artifact: "reports/evidence/CAP-1.json",
-    execution_id: "EXEC-1",
-    expected_result: null,
-    failure_reason: null,
-    feature: "search",
-    http_method: "GET",
-    layer: "API",
-    preconditions: null,
-    priority: "HIGH",
-    response_status: 200,
-    response_validation: "schema ok",
-    run_id: "RUN-1",
-    sensitive_data_masked: true,
-    source_file: "tests/api/test_flights.py",
-    source_function: "test_search_flights",
-    status: "PASS",
-    test_id: "CAP-1",
-    test_name: "Search flights",
-    timestamp: "2026-12-01T00:00:01Z",
-  };
 
   function stubBackend() {
     stubFetch((url) =>
@@ -156,5 +158,52 @@ describe("TestExplorerView shows the contract's own fields", () => {
     expect(modal).toHaveTextContent("1.25 s");
     expect(modal).toHaveTextContent("Artifact: reports/evidence/CAP-1.json");
     expect(modal).toHaveTextContent("Request: GET /flights");
+  });
+});
+
+describe("TestExplorerView styles (P3-1)", () => {
+  it("keeps its styles in TestExplorerView.css, scoped to the view", () => {
+    expectScopedViewStyles({
+      source: readSource(import.meta.url, "./TestExplorerView.tsx"),
+      css: readSource(import.meta.url, "./TestExplorerView.css"),
+      rootClass: "test-explorer-container",
+      prefix: "tx",
+    });
+  });
+
+  it("picks state colours with classes: failed count, priority, failed assertion", async () => {
+    const assertion = (name: string, status: string) => ({
+      assertion_index: 0,
+      name,
+      status,
+      expected: "200",
+      actual: status === "PASS" ? "200" : "500",
+    });
+    stubFetch((url) =>
+      new URL(url).pathname.endsWith("/qa/tests/CAP-1")
+        ? jsonResponse({
+            ...evidence,
+            status: "FAIL",
+            assertions: [assertion("status ok", "PASS"), assertion("body ok", "FAIL")],
+          })
+        : jsonResponse({ ...list("CAP-1"), failed: 2, items: [{ ...item("CAP-1"), priority: "CRITICAL" }] }),
+    );
+    render(<TestExplorerView />);
+
+    const row = await screen.findByTestId("test-row-CAP-1");
+    expect(row).toHaveClass("tx-clickable");
+    expect(screen.getByText("CRITICAL")).toHaveClass("tx-status-text", "tx-text-danger");
+    const failedValue = screen.getByText("Failed Tests").nextElementSibling as HTMLElement;
+    expect(failedValue).toHaveTextContent("2");
+    expect(failedValue).toHaveClass("stat-value", "tx-text-danger");
+
+    fireEvent.click(await screen.findByTestId("view-evidence-btn-CAP-1"));
+    const failing = await screen.findByTestId("assertion-item-1");
+    expect(failing).toHaveClass("tx-assertion", "is-fail");
+    expect(screen.getByTestId("assertion-item-0")).toHaveClass("tx-assertion", "is-pass");
+    expect(failing.querySelectorAll("pre")[1]).toHaveClass("tx-value-block", "is-fail");
+    const statusValue = within(screen.getByTestId("test-evidence-modal")).getByText("Status").nextElementSibling;
+    expect(statusValue).toHaveTextContent("FAILED");
+    expect(statusValue).toHaveClass("tx-fw-700", "tx-text-danger");
   });
 });

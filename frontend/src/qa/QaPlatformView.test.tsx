@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -11,7 +11,11 @@ import { useQaPlatform } from "./useQaPlatform";
 
 // Read from disk: Vitest turns CSS imports (even ?raw) into empty modules.
 const fromHere = (rel: string) => decodeURIComponent(new URL(rel, import.meta.url).pathname);
-const viewSource = readFileSync(fromHere("./QaPlatformView.tsx"), "utf8");
+const shellSource = readFileSync(fromHere("./QaPlatformView.tsx"), "utf8");
+// The view's sub-tabs and cards live in ./platform/ (P3-1 split); they share QaPlatformView.css.
+const partFiles = readdirSync(fromHere("./platform/")).filter((file) => file.endsWith(".tsx"));
+const partSources = partFiles.map((file) => readFileSync(fromHere(`./platform/${file}`), "utf8"));
+const viewSource = [shellSource, ...partSources].join("\n");
 const viewCss = readFileSync(fromHere("./QaPlatformView.css"), "utf8");
 
 const READ_ONLY_TITLE = "Disabled in the read-only public demo";
@@ -100,7 +104,21 @@ describe("QaPlatformView styles", () => {
     const defined = new Set(Array.from(viewCss.matchAll(/\.(qpv-[\w-]+)/g), (m) => m[1]));
     const used = new Set(Array.from(viewSource.matchAll(/\b(qpv-[\w-]+)/g), (m) => m[1]));
     expect([...used].filter((cls) => !defined.has(cls))).toEqual([]);
-    expect(viewSource).toContain('className="fade-in qa-platform-view"');
+    expect(shellSource).toContain('className="fade-in qa-platform-view"');
+  });
+
+  it("is split into small files: a thin shell plus one file per sub-tab or card", () => {
+    const lineCount = (source: string) => source.split("\n").length;
+    expect(partFiles.length).toBeGreaterThanOrEqual(15);
+    expect(lineCount(shellSource)).toBeLessThan(200);
+    for (const [index, source] of partSources.entries()) {
+      expect(lineCount(source), partFiles[index]).toBeLessThan(250);
+    }
+    // Every sub-tab of the shell renders from its own component.
+    for (const tab of ["QaOverviewTab", "QaDefectsTab", "QaAiTab", "QaGateTab", "QaRunnerTab", "QaSelfHealTab", "QaCatalogTab"]) {
+      expect(partFiles).toContain(`${tab}.tsx`);
+      expect(shellSource).toContain(`<${tab}`);
+    }
   });
 });
 
