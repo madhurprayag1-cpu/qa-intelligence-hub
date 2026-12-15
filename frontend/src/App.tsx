@@ -78,6 +78,7 @@ const DOMAIN_TABS: { id: SUTDomain; icon: string; label: string }[] = [
 ];
 
 const REPO_URL = "https://github.com/madhurprayag1-cpu/qa-intelligence-hub";
+const FEEDBACK_URL = `${REPO_URL}/issues/new`;
 
 /**
  * The app shell: header, theme, domain and tab navigation (kept in the URL),
@@ -120,10 +121,14 @@ export function App() {
   const selectDomain = (domain: SUTDomain) =>
     navigate({ domain, tab: activeTab === "qa-platform" ? "flights" : activeTab });
 
-  // Health
-  const [health, setHealth] = useState<HealthStatus | null>(null);
+  // Health: undefined until /health answers, null when the check failed.
+  const [health, setHealth] = useState<HealthStatus | null | undefined>(undefined);
   // The public Vercel demo blocks state-changing requests (see production_safety.py).
-  const readOnlyDemo = health?.public_demo_read_only === true;
+  const readOnlyConfirmed = health?.public_demo_read_only === true;
+  // Fail-safe: steps that save data stay off until /health says the backend is writable,
+  // so forms are never briefly enabled on the public demo (gap review N8).
+  const healthUnknown = health === undefined || health === null;
+  const readOnlyDemo = readOnlyConfirmed || healthUnknown;
 
   // Live AI Provider Status (header pill)
   const [aiProviderStatus, setAiProviderStatus] = useState<AIProviderStatusData | null>(null);
@@ -346,8 +351,17 @@ export function App() {
 
         <div role="tabpanel" id="main-tabpanel" aria-labelledby={`main-tab-${activeMainTab}`}>
 
+        {/* Until /health answers (or when it fails) saving is off: say why. */}
+        {healthUnknown && activeTab !== "qa-platform" && (
+          <StatusBanner tone="info" testId="readonly-pending-banner">
+            {health === undefined
+              ? "Checking the backend… steps that save data stay switched off until it answers."
+              : "Could not reach the backend health check, so steps that save data stay switched off. Reload the page to try again."}
+          </StatusBanner>
+        )}
+
         {/* Read-only public demo notice */}
-        {readOnlyDemo && activeTab !== "qa-platform" && (
+        {readOnlyConfirmed && activeTab !== "qa-platform" && (
           <StatusBanner tone="info" testId="readonly-demo-banner">
             Read-only public demo: searching and browsing work, but steps that save data (bookings, payments,
             cancellations, new records) are switched off here. The full flows run end to end in CI — see QA
@@ -400,6 +414,10 @@ export function App() {
         <p className="footer-links">
           <a href={REPO_URL} target="_blank" rel="noopener noreferrer" data-testid="footer-github-link">
             Source code on GitHub
+          </a>
+          {" · "}
+          <a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer" data-testid="footer-feedback-link">
+            Send feedback
           </a>
         </p>
         <details className="footer-glossary" data-testid="footer-glossary">

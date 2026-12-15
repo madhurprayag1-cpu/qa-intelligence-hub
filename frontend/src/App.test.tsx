@@ -17,7 +17,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-type Route = { match: (url: string) => boolean; respond: () => Response };
+type Route = { match: (url: string) => boolean; respond: () => Response | Promise<Response> };
 
 /**
  * Stubs the backend for App's mount-time requests. Anything not routed answers
@@ -84,6 +84,60 @@ describe("App", () => {
     render(<App />);
 
     expect(await screen.findByTestId("readonly-demo-banner")).toHaveTextContent("Read-only public demo");
+  });
+
+  it("keeps steps that save data switched off until the health check answers (fail-safe)", async () => {
+    window.history.replaceState(null, "", "/?domain=healthcare");
+    let answerHealth: (response: Response) => void = () => {};
+    const healthAnswer = new Promise<Response>((resolve) => {
+      answerHealth = resolve;
+    });
+    stubBackend([{ match: (url) => url.endsWith("/health"), respond: () => healthAnswer }]);
+
+    render(<App />);
+
+    // Before /health answers: read-only, with a banner that says why.
+    const pending = await screen.findByTestId("readonly-pending-banner");
+    expect(pending).toHaveTextContent("Checking the backend");
+    const save = await screen.findByTestId("submit-patient-btn");
+    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute("title", "Disabled in the read-only public demo");
+    expect(screen.queryByTestId("readonly-demo-banner")).not.toBeInTheDocument();
+
+    act(() => answerHealth(jsonResponse({ ...HEALTHY, public_demo_read_only: false })));
+
+    expect(await screen.findByText("Backend: HEALTHY")).toBeInTheDocument();
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(screen.queryByTestId("readonly-pending-banner")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("readonly-demo-banner")).not.toBeInTheDocument();
+  });
+
+  it("keeps steps that save data switched off when the health check fails", async () => {
+    window.history.replaceState(null, "", "/?domain=healthcare");
+    stubBackend([{ match: (url) => url.endsWith("/health"), respond: () => jsonResponse({}, 503) }]);
+
+    render(<App />);
+
+    await waitFor(() =>
+      expect(screen.getByTestId("readonly-pending-banner")).toHaveTextContent("Could not reach the backend"),
+    );
+    const save = await screen.findByTestId("submit-patient-btn");
+    expect(save).toBeDisabled();
+    expect(screen.getByTestId("health-status-pill")).toHaveTextContent("Connecting...");
+  });
+
+  it("shows only the public demo banner once the health check confirms read-only", async () => {
+    stubBackend([
+      {
+        match: (url) => url.endsWith("/health"),
+        respond: () => jsonResponse({ ...HEALTHY, public_demo_read_only: true }),
+      },
+    ]);
+
+    render(<App />);
+
+    await screen.findByTestId("readonly-demo-banner");
+    expect(screen.queryByTestId("readonly-pending-banner")).not.toBeInTheDocument();
   });
 
   it("shows an error banner when airports cannot be loaded", async () => {
@@ -415,6 +469,8 @@ describe("App hands a paid booking to the tracker", () => {
     const user = userEvent.setup();
 
     render(<App />);
+    // Saving stays off until /health answers (fail-safe read-only default).
+    await screen.findByText("Backend: HEALTHY");
     await user.click(await screen.findByTestId("select-flight-9"));
     await user.click(screen.getByTestId("create-booking-btn"));
     expect(await screen.findByTestId("success-banner")).toHaveTextContent("Booking QAH-4141 confirmed!");
@@ -652,6 +708,11 @@ describe("App plain-language help and formatting", () => {
     const link = screen.getByTestId("footer-github-link");
     expect(link).toHaveAttribute("href", "https://github.com/madhurprayag1-cpu/qa-intelligence-hub");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    const feedback = screen.getByTestId("footer-feedback-link");
+    expect(feedback).toHaveTextContent("Send feedback");
+    expect(feedback).toHaveAttribute("href", "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/issues/new");
+    expect(feedback).toHaveAttribute("target", "_blank");
+    expect(feedback).toHaveAttribute("rel", "noopener noreferrer");
     const glossary = screen.getByTestId("footer-glossary");
     expect(glossary).toHaveTextContent("HERMETIC");
     expect(glossary).toHaveTextContent("pain.001.001.09");
