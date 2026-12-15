@@ -1,6 +1,6 @@
 import { fetchLlmEvalLatest } from "../api";
 import type { LlmEvalLatest } from "../api";
-import { LoadError, LoadingSkeleton } from "../components/DataState";
+import { AsyncBoundary, EmptyState } from "../components/DataState";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { MISSING_VALUE, formatDateTime } from "../format";
 import { useApiResource } from "../hooks/useApiResource";
@@ -265,37 +265,39 @@ function LlmEvalViewInner() {
         {data?.state === "results" && data.run && <Verdict status={data.run.status} passed={data.run.passed} />}
       </div>
 
-      {resource.error && (
-        <LoadError
-          title="Live LLM evaluation unavailable"
-          message={resource.error.message || "Failed to load the live LLM evaluation results"}
-          onRetry={resource.reload}
-          testId="llm-eval-error"
-        />
-      )}
-
-      {!resource.error && !data && (
-        <LoadingSkeleton rows={3} label="Loading live LLM evaluation…" testId="llm-eval-loading" />
-      )}
-
-      {!resource.error && data?.state === "no_results" && (
-        <>
-          <p className="stat-detail" data-testid="llm-eval-empty" style={{ fontSize: "13px" }}>
-            No results yet. {data.message}
-          </p>
-          <ConfiguredThresholds data={data} />
-        </>
-      )}
-
-      {!resource.error && data?.state === "results" && (
-        <>
-          <Results data={data} />
-          {data.trend && data.trend.length > 0 && <TrendTable trend={data.trend} />}
-          <p className="stat-detail" data-testid="llm-eval-source" style={{ marginTop: "12px" }}>
-            Source: {[data.sources.report_file, data.sources.history_file].filter(Boolean).join(", ")}
-          </p>
-        </>
-      )}
+      <AsyncBoundary
+        loading={!resource.error && !data}
+        loadingRows={3}
+        loadingLabel="Loading live LLM evaluation…"
+        loadingTestId="llm-eval-loading"
+        error={resource.error ? resource.error.message || "Failed to load the live LLM evaluation results" : null}
+        errorTitle="Live LLM evaluation unavailable"
+        onRetry={resource.reload}
+        errorTestId="llm-eval-error"
+        empty={data?.state === "no_results"}
+        emptyFallback={
+          data && (
+            <>
+              <EmptyState className="stat-detail" testId="llm-eval-empty" style={{ fontSize: "13px" }}>
+                No results yet. {data.message}
+              </EmptyState>
+              <ConfiguredThresholds data={data} />
+            </>
+          )
+        }
+      >
+        {() =>
+          data?.state === "results" && (
+            <>
+              <Results data={data} />
+              {data.trend && data.trend.length > 0 && <TrendTable trend={data.trend} />}
+              <p className="stat-detail" data-testid="llm-eval-source" style={{ marginTop: "12px" }}>
+                Source: {[data.sources.report_file, data.sources.history_file].filter(Boolean).join(", ")}
+              </p>
+            </>
+          )
+        }
+      </AsyncBoundary>
     </div>
   );
 }

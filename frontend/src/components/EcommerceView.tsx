@@ -9,7 +9,9 @@ import {
   validateEcommerceCart,
 } from "../api";
 import { useLatestRequest } from "../hooks/useLatestRequest";
-import { LoadError, LoadingSkeleton } from "./DataState";
+import { EmptyState, LoadError, LoadingSkeleton } from "./DataState";
+import { useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
+import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
 import type {
   CartItem,
@@ -19,7 +21,8 @@ import type {
   RefundDisbursement,
 } from "../types";
 
-function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
+function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: boolean } = {}) {
+  const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
   // State: Catalog
   const [products, setProducts] = useState<EcommerceProduct[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("");
@@ -321,17 +324,15 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
 
       {/* Global Alerts */}
       {error && (
-        <div className="alert alert-danger fade-in" role="alert" data-testid="ecommerce-error-banner">
-          <span>⚠️</span>
-          <span>{error}</span>
-        </div>
+        <StatusBanner tone="danger" testId="ecommerce-error-banner">
+          {error}
+        </StatusBanner>
       )}
 
       {successMsg && !error && (
-        <div className="alert alert-success fade-in" role="alert" data-testid="ecommerce-success-banner">
-          <span>✅</span>
-          <span>{successMsg}</span>
-        </div>
+        <StatusBanner tone="success" liveRole="alert" testId="ecommerce-success-banner">
+          {successMsg}
+        </StatusBanner>
       )}
 
       <div className="domain-grid">
@@ -389,9 +390,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               />
             )}
             {!productsLoading && !productsError && products.length === 0 && (
-              <p className="text-secondary text-sm mt-2" data-testid="products-empty">
-                No products match these filters.
-              </p>
+              <EmptyState testId="products-empty">No products match these filters.</EmptyState>
             )}
             <div className="product-cards-grid mt-3" data-testid="product-list">
               {products.map((prod) => (
@@ -438,7 +437,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
             </div>
 
             {cart.length === 0 ? (
-              <p className="text-secondary text-sm mt-2">Your cart is empty. Add items from the catalog above.</p>
+              <EmptyState>Your cart is empty. Add items from the catalog above.</EmptyState>
             ) : (
               <div className="cart-items-table mt-2">
                 <table className="data-table" data-testid="cart-items-table">
@@ -692,8 +691,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               <button
                 type="submit"
                 className="btn btn-primary btn-block mt-3"
-                disabled={loading || cart.length === 0 || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading || cart.length === 0)}
                 data-testid="submit-checkout-btn"
               >
                 {loading ? "Authorizing..." : "💳 Authorize Payment & Place Order"}
@@ -806,8 +804,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               <button
                 type="submit"
                 className="btn btn-secondary btn-block mt-2"
-                disabled={loading || !selectedOrderId || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading || !selectedOrderId)}
                 data-testid="submit-status-update-btn"
               >
                 {loading ? "Updating..." : "🔄 Transition Order Status"}
@@ -914,8 +911,7 @@ function EcommerceViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean }
               <button
                 type="submit"
                 className="btn btn-secondary btn-block mt-2"
-                disabled={loading || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading)}
                 data-testid="submit-refund-btn"
               >
                 {loading ? "Processing..." : "💸 Disburse RMA Refund"}

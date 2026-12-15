@@ -1,3 +1,4 @@
+import { useReadOnlyDemo, writeActionProps } from "../components/ReadOnlyDemoContext";
 import { SectionBanners } from "../components/SectionBanners";
 import { onActivationKey } from "../utils/keyboard";
 import { formatMoney, formatTime } from "../format";
@@ -6,13 +7,15 @@ import type { AirlineBookingState } from "./useAirlineBooking";
 
 interface AirlineViewProps {
   booking: AirlineBookingState;
-  readOnlyDemo: boolean;
+  /** Overrides the read-only demo flag from ReadOnlyDemoContext (mainly for tests). */
+  readOnlyDemo?: boolean;
   /** Opens the booking tracker with this reference filled in. */
   onViewInTracker: (reference: string) => void;
 }
 
 /** Airline booking flow: flight search, passenger details, payment with 3DS, receipt. */
-export function AirlineView({ booking, readOnlyDemo, onViewInTracker }: AirlineViewProps) {
+export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInTracker }: AirlineViewProps) {
+  const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
   const {
     airports,
     origin,
@@ -456,8 +459,7 @@ export function AirlineView({ booking, readOnlyDemo, onViewInTracker }: AirlineV
                       <button
                         type="submit"
                         className="btn btn-success"
-                        disabled={loading || readOnlyDemo}
-                        title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                        {...writeActionProps(readOnlyDemo, loading)}
                         data-testid="create-booking-btn"
                       >
                         {loading ? <span className="spinner" /> : "Confirm Booking ➔"}
@@ -724,8 +726,7 @@ export function AirlineView({ booking, readOnlyDemo, onViewInTracker }: AirlineV
                   type="button"
                   className="btn btn-primary btn-pay"
                   onClick={() => void handleProcessPayment()}
-                  disabled={loading || readOnlyDemo}
-                  title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                  {...writeActionProps(readOnlyDemo, loading)}
                   data-testid="pay-btn"
                 >
                   {loading ? <span className="spinner" /> : "Authorize & Process Payment ➔"}

@@ -12,6 +12,8 @@ import {
 } from "../api";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { LoadError, LoadingSkeleton } from "./DataState";
+import { useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
+import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
 import type {
   HealthcareAppointment,
@@ -21,7 +23,8 @@ import type {
   PediatricDosageResponse,
 } from "../types";
 
-function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
+function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: boolean } = {}) {
+  const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
   // State: Patient Intake
   const [patients, setPatients] = useState<HealthcarePatient[]>([]);
   const [activePatient, setActivePatient] = useState<HealthcarePatient | null>(null);
@@ -392,17 +395,15 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
 
       {/* Global Alert Messages */}
       {error && (
-        <div className="alert alert-danger fade-in" role="alert" data-testid="healthcare-error-banner">
-          <span>⚠️</span>
-          <span>{error}</span>
-        </div>
+        <StatusBanner tone="danger" testId="healthcare-error-banner">
+          {error}
+        </StatusBanner>
       )}
 
       {successMsg && !error && (
-        <div className="alert alert-success fade-in" role="alert" data-testid="healthcare-success-banner">
-          <span>✅</span>
-          <span>{successMsg}</span>
-        </div>
+        <StatusBanner tone="success" liveRole="alert" testId="healthcare-success-banner">
+          {successMsg}
+        </StatusBanner>
       )}
 
       {/* Main Grid: 2 Columns */}
@@ -575,8 +576,7 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
               <button
                 type="submit"
                 className="btn btn-primary btn-block"
-                disabled={loading || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading)}
                 data-testid="submit-patient-btn"
               >
                 {loading ? "Processing Intake..." : "🩺 Enrol Patient & Apply HIPAA Masking"}
@@ -708,8 +708,7 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
               <button
                 type="submit"
                 className="btn btn-secondary btn-block"
-                disabled={loading || !activePatient || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading || !activePatient)}
                 data-testid="submit-observation-btn"
               >
                 {loading ? "Recording..." : `📊 Log Observation for ${activePatient ? activePatient.id : "Patient"}`}
@@ -841,8 +840,7 @@ function HealthcareViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean 
               <button
                 type="submit"
                 className="btn btn-primary btn-block"
-                disabled={loading || !activePatient || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading || !activePatient)}
                 data-testid="submit-appointment-btn"
               >
                 {loading ? "Scheduling..." : "📅 Confirm Appointment"}

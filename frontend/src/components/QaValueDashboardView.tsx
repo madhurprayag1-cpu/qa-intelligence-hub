@@ -1,7 +1,7 @@
 import { fetchQaValueMetrics } from "../api";
 import { useApiResource } from "../hooks/useApiResource";
 import type { QaValueMetric, QaValueMetrics, QaValueSection } from "../types";
-import { LoadError, LoadingSkeleton } from "./DataState";
+import { AsyncBoundary, EmptyState } from "./DataState";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 /**
@@ -112,27 +112,27 @@ function QaValueDashboardViewInner() {
         </div>
       </div>
 
-      {state.kind === "loading" && (
-        <LoadingSkeleton rows={4} label="Loading QA value metrics…" testId="qa-value-loading" />
-      )}
-
-      {state.kind === "error" && (
-        <LoadError
-          title="QA value metrics unavailable"
-          message={state.message}
-          onRetry={metrics.reload}
-          testId="qa-value-error"
-        />
-      )}
-
-      {state.kind === "ready" && state.data.sections.length === 0 && (
-        <p className="stat-detail" data-testid="qa-value-empty">
-          No QA value metrics have been collected yet.
-        </p>
-      )}
-
-      {state.kind === "ready" &&
-        state.data.sections.map((section) => <SectionBlock key={section.id} section={section} />)}
+      <AsyncBoundary
+        loading={state.kind === "loading"}
+        loadingRows={4}
+        loadingLabel="Loading QA value metrics…"
+        loadingTestId="qa-value-loading"
+        error={state.kind === "error" ? state.message : null}
+        errorTitle="QA value metrics unavailable"
+        onRetry={metrics.reload}
+        errorTestId="qa-value-error"
+        empty={state.kind === "ready" && state.data.sections.length === 0}
+        emptyFallback={
+          <EmptyState className="stat-detail" testId="qa-value-empty">
+            No QA value metrics have been collected yet.
+          </EmptyState>
+        }
+      >
+        {() =>
+          state.kind === "ready" &&
+          state.data.sections.map((section) => <SectionBlock key={section.id} section={section} />)
+        }
+      </AsyncBoundary>
     </div>
   );
 }
