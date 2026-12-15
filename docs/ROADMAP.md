@@ -67,7 +67,7 @@ The phases below were built, and each phase's results describe its own run at th
   - [x] Dynamic domain knowledge loading and multi-domain isolation (`bootstrap_registered_domains`).
   - [x] Structured evidence separation (`evidence` list) and structured citations (`citations` objects) in RAG query responses.
   - [x] Non-fabrication guardrail: truthful refusal when evidence is unavailable or similarity is below threshold.
-  - [x] Persistent PostgreSQL RAG index (`PersistentVectorIndex` + `RAGChunkModel` Alembic migration).
+  - [x] Persistent PostgreSQL RAG index (`RAGChunkModel` Alembic migration; the unused `PersistentVectorIndex` class was removed in Dec 2026).
   - [x] AI evaluation metrics: groundedness, answer relevance, citation accuracy, retrieval recall/precision.
   - [x] Specialist agents: `DefectRCAAgent`, `RequirementAgent`, `SecurityTestingAgent`, `ReportingAgent`, `UIHealingAgent`.
   - [x] FastMCP / JSON-RPC Model Context Protocol server exposing 7 QA tools (`ai-engine/mcp_server.py`).

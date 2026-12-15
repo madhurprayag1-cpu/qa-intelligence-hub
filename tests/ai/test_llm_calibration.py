@@ -30,11 +30,12 @@ from llm_judge import (
 )
 
 # Stated agreement floors with the labels, and today's known disagreements.
-SCORER_FLOORS = {"groundedness": 0.85, "term_groundedness": 0.6}
+# groundedness rose from 0.875 to 0.9583 (23/24) when flipped negations (CAL-16/17)
+# began to be caught; the floor was raised from 0.85 to 0.95 with it.
+SCORER_FLOORS = {"groundedness": 0.95, "term_groundedness": 0.6}
 KNOWN_DISAGREEMENTS = {
-    # CAL-11: synonyms only. CAL-16/17: a dropped negation ("refundable" vs
-    # "non-refundable", "is included" vs "is not included") is not caught yet.
-    "groundedness": {"CAL-11", "CAL-16", "CAL-17"},
+    # CAL-11: synonyms only ("identity checks" for KYC).
+    "groundedness": {"CAL-11"},
     # Term overlap ignores changed numbers and negation, and scores an abstention
     # sentence as unsupported terms: it is reported, not the gated groundedness signal.
     "term_groundedness": {"CAL-11", "CAL-12", "CAL-13", "CAL-14", "CAL-15", "CAL-16", "CAL-17",
@@ -67,9 +68,9 @@ async def test_scorer_agrees_with_labels_at_or_above_stated_rate(judge):
 
 
 @pytest.mark.anyio
-async def test_claim_level_groundedness_catches_every_invented_and_changed_number_claim():
+async def test_claim_level_groundedness_catches_every_invented_changed_number_and_flipped_claim():
     result = await calibrate(scorer_judges()[0], calibration_set())
-    for category in ("number_changed", "invented_entity", "partial", "verbatim"):
+    for category in ("number_changed", "negation_flipped", "invented_entity", "partial", "verbatim"):
         assert result.by_category[category]["agreement"] == 1.0, category
 
 
