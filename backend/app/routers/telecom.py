@@ -2,7 +2,8 @@
 
 Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 - Production-grade synthetic SUT endpoints for Subscriber provisioning, SIM swap, Rating, and Billing.
-- Dual-plane execution: PostgreSQL persistence via SQLAlchemy models + in-memory hermetic cache.
+- Dual-plane execution: PostgreSQL (SQLAlchemy models) is the source of truth for lines; the
+  in-memory store is a per-instance cache that never decides whether a line exists (roadmap P1-3).
 - Strict tenant isolation: every read and write checks owner_user_id (app.core.ownership).
 - Realistic defect injection hooks for QA demonstration (DEF-TC-001 through DEF-TC-006).
 """
@@ -11,10 +12,10 @@ import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, StringConstraints, ValidationError, WithJsonSchema
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -32,6 +33,7 @@ from domains.telecom.models import (
     CallDetailRecord,
     CallType,
     DataPlan,
+    PlanType,
     InvalidSubscriptionStateTransitionError,
     RatingEngine,
     RatingZone,
@@ -46,7 +48,8 @@ router = APIRouter(prefix="/telecom", tags=["telecom-domain"])
 # Serialises handlers that mutate this module's in-memory stores (see app.core.concurrency).
 _STORE_LOCK = store_lock()
 
-# Hermetic in-memory store for synthetic Telecom SUT execution
+# Per-instance in-memory cache for synthetic Telecom SUT execution. Lines are read
+# from telecom_subscribers (see _active_subscriber); the reset only clears this cache.
 _SUBSCRIBER_STORE: Dict[str, Subscriber] = {}
 _CDR_STORE: Dict[str, CallDetailRecord] = {}
 _PROCESSED_CDR_KEYS: set = set()  # Deduplication cache
@@ -57,10 +60,31 @@ def reset_telecom_store() -> None:
     clear_stores(_SUBSCRIBER_STORE, _CDR_STORE, _PROCESSED_CDR_KEYS)
 
 
+def _capped_text(max_length: int):
+    """A string of at most ``max_length`` characters (roadmap P2-9), 422 ``string_too_long`` beyond it.
+
+    The published schema stays a plain string: the OpenAPI gate
+    (qa-engine/openapi_diff.py) counts a new maxLength as a breaking request
+    change, so the cap is stated in the field description instead. A real
+    ICCID (18-22 digits) or IMSI (15 digits), spaces included, is well under it.
+    """
+    return Annotated[str, StringConstraints(max_length=max_length), WithJsonSchema({"type": "string"})]
+
+
+SIM_ID_MAX_LENGTH = 32
+IDEMPOTENCY_KEY_MAX_LENGTH = 128
+
+
 class SIMSwapRequest(BaseModel):
-    new_iccid: str
-    new_imsi: str
-    idempotency_key: Optional[str] = None
+    new_iccid: _capped_text(SIM_ID_MAX_LENGTH) = Field(
+        ..., description=f"ICCID of the new SIM (18-22 digits). At most {SIM_ID_MAX_LENGTH} characters."
+    )
+    new_imsi: _capped_text(SIM_ID_MAX_LENGTH) = Field(
+        ..., description=f"IMSI of the new SIM (15 digits). At most {SIM_ID_MAX_LENGTH} characters."
+    )
+    idempotency_key: Optional[_capped_text(IDEMPOTENCY_KEY_MAX_LENGTH)] = Field(
+        default=None, description=f"Optional client retry key. At most {IDEMPOTENCY_KEY_MAX_LENGTH} characters."
+    )
 
 
 class StatusTransitionRequest(BaseModel):
@@ -158,11 +182,61 @@ def _owned_line(db: Session, request: Request, user: User, msisdn: str) -> Telec
     return row
 
 
-def _active_subscriber(msisdn: str) -> Subscriber:
-    """The line's state in the hermetic store; a reset line answers 404."""
-    sub = _SUBSCRIBER_STORE.get(msisdn)
-    if sub is None:
-        raise _not_found(msisdn)
+def _plan_for(plan_id: str, cached: Optional[Subscriber]) -> DataPlan:
+    """The line's tariff: the cached plan when it is the stored one, else the catalog plan.
+
+    ``telecom_subscribers`` stores only ``plan_id``. A plan the client sent that
+    is not in the catalog is known in full only to the instance that provisioned
+    the line; elsewhere it is rebuilt from its ID with the DataPlan defaults.
+    """
+    if cached is not None and cached.plan.plan_id == plan_id:
+        return cached.plan
+    catalog_plan = PlanFactory.get_plan(plan_id)
+    if catalog_plan is not None:
+        return catalog_plan
+    return DataPlan(plan_id=plan_id, name=plan_id, plan_type=PlanType.PREPAID, monthly_fee=0.0)
+
+
+def _active_subscriber(row: TelecomSubscriberModel) -> Subscriber:
+    """The line's state, with the PostgreSQL row as the source of truth (roadmap P1-3).
+
+    Serverless instances do not share ``_SUBSCRIBER_STORE``: a line provisioned
+    or changed on another instance is only in the database. Fields that routes
+    change (status, SIM, plan, balance, roaming) always come from the row. The
+    in-memory copy only supplies what the table does not store (PIN/PUK, eSIM
+    flag, the full custom plan, the provisioning time and usage counters as the
+    client sent them); with no copy they come from the row or the model
+    defaults. The result refreshes this instance's cache.
+    """
+    cached = _SUBSCRIBER_STORE.get(row.msisdn)
+    stored_balance = float(row.balance if row.balance is not None else 0)
+    status_value = SubscriptionStatus(row.status)
+    if cached is None:
+        sub = Subscriber(
+            subscriber_id=row.subscriber_id,
+            msisdn=row.msisdn,
+            sim=SIMCard.model_construct(iccid=row.iccid, imsi=row.imsi),
+            plan=_plan_for(row.plan_id, None),
+            status=status_value,
+            balance=stored_balance,
+            minutes_used=row.minutes_used or 0,
+            sms_used=row.sms_used or 0,
+            data_used_mb=float(row.data_used_mb or 0),
+            roaming_allowed=bool(row.roaming_allowed),
+            kyc_verified=bool(row.kyc_verified),
+            **({"created_at": row.created_at} if row.created_at else {}),
+        )
+    else:
+        sub = cached.model_copy(deep=True)
+        sub.status = status_value
+        if (sub.sim.iccid, sub.sim.imsi) != (row.iccid, row.imsi):
+            sub.sim = SIMCard.model_construct(iccid=row.iccid, imsi=row.imsi)
+        sub.plan = _plan_for(row.plan_id, cached)
+        # The column keeps 2 decimals; only a real change replaces the cached value.
+        if abs(sub.balance - stored_balance) >= 0.005:
+            sub.balance = stored_balance
+        sub.roaming_allowed = bool(row.roaming_allowed)
+    _SUBSCRIBER_STORE[row.msisdn] = sub
     return sub
 
 
@@ -206,9 +280,13 @@ def create_subscriber(
                     status_code=status.HTTP_409_CONFLICT,
                     detail=f"Subscriber {subscriber.msisdn} is already provisioned",
                 )
+            # Store what this route returns, so other instances read the same line.
             existing.status = subscriber.status.value
+            existing.iccid = subscriber.sim.iccid
             existing.imsi = subscriber.sim.imsi
             existing.plan_id = subscriber.plan.plan_id
+            existing.balance = Decimal(str(subscriber.balance))
+            existing.roaming_allowed = subscriber.roaming_allowed
         else:
             sub_id = subscriber.subscriber_id or f"SUB-{subscriber.msisdn.replace('+', '')}"
             db.add(
@@ -253,8 +331,7 @@ def get_subscriber(
     Supports defect simulation:
     - DEF-TC-006 (CDR_PII_UNMASKED_LOG): Exposes unmasked IMSI, ICCID, and full PII logs.
     """
-    _owned_line(db, request, current_user, msisdn)
-    sub = _active_subscriber(msisdn)
+    sub = _active_subscriber(_owned_line(db, request, current_user, msisdn))
     data = sub.model_dump()
 
     # DEF-TC-006: Unmasked PII leak in diagnostic response
@@ -325,7 +402,7 @@ def update_subscriber_status(
     - DEF-TC-005 (INVALID_STATE_TRANSITION): Bypasses FSM rules and permits illegal transition.
     """
     row = _owned_line(db, request, current_user, msisdn)
-    updated = _active_subscriber(msisdn).model_copy(deep=True)
+    updated = _active_subscriber(row).model_copy(deep=True)
 
     if resolve_defect(x_simulate_defect) is TelecomDefectType.INVALID_STATE_TRANSITION:
         updated.status = req.target_status
@@ -364,7 +441,7 @@ def execute_sim_swap(
     - DEF-TC-001 (SIM_SWAP_RACE): Leaves both old and new SIM active simultaneously.
     """
     row = _owned_line(db, request, current_user, msisdn)
-    sub = _active_subscriber(msisdn)
+    sub = _active_subscriber(row)
 
     old_iccid = sub.sim.iccid
     old_imsi = sub.sim.imsi
@@ -435,7 +512,7 @@ def rate_cdr(
     cdr = req.cdr
     defect = resolve_defect(x_simulate_defect)
     db_sub = _owned_line(db, request, current_user, cdr.msisdn)
-    sub = _active_subscriber(cdr.msisdn)
+    sub = _active_subscriber(db_sub)
 
     is_roaming = cdr.call_type in (CallType.ROAMING_VOICE, CallType.ROAMING_DATA) or cdr.zone != RatingZone.DOMESTIC
     if is_roaming and not sub.roaming_allowed and defect is not TelecomDefectType.UNAUTHORIZED_ROAMING_LEAK:

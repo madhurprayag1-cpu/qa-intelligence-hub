@@ -3,8 +3,8 @@ ownership on every route (roadmap P1-2), fail-closed storage (P1-1), defect IDs
 that match the registry (P2-1) and paged CDR history (gap review M3).
 
 Business rules pinned here:
-- reset clears the hermetic subscriber store, so lifecycle calls on a line
-  provisioned before the reset answer 404 afterwards;
+- reset clears this instance's in-memory subscriber cache; PostgreSQL is the
+  source of truth (roadmap P1-3), so a stored line still answers afterwards;
 - reset is idempotent and only accepts POST;
 - in production the reset is denied (403) and the store is left untouched;
 - status changes and SIM swaps on an unknown MSISDN answer 404, and invalid
@@ -71,15 +71,18 @@ def test_reset_returns_documented_body(client):
     assert response.json() == RESET_BODY
 
 
-def test_reset_clears_provisioned_subscribers(client):
+def test_reset_clears_the_cache_but_postgres_keeps_the_line(client):
+    """PostgreSQL is the source of truth (roadmap P1-3): the reset empties this
+    instance's in-memory cache, and the stored line is read back from the database."""
     msisdn = _provision(client, 7101)
     assert _suspend(client, msisdn).status_code == 200
 
     assert client.post("/telecom/reset", headers=RESET_STAFF).status_code == 200
+    assert telecom_router._SUBSCRIBER_STORE == {}
 
-    after = _suspend(client, msisdn)
-    assert after.status_code == 404
-    assert after.json()["detail"] == f"Subscriber {msisdn} not found"
+    after = client.post(f"/telecom/subscribers/{msisdn}/status", json={"target_status": "active"})
+    assert after.status_code == 200, after.text
+    assert after.json()["status"] == "active"
 
 
 def test_reset_is_idempotent(client):

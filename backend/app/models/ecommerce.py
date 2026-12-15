@@ -136,7 +136,8 @@ class EcomOrderLineModel(Base):
     Checkout writes these rows in the same transaction as the order and still
     fills ``ecommerce_orders.items`` (JSON) the same way. Order reads use these
     rows (``EcomOrderModel.lines``) and fall back to the JSON when an order has none.
-    ``scripts/db/backfill_order_lines.py`` adds rows for orders placed before.
+    Migration b3c4d5e6f7a8 backfills rows for orders placed before the table;
+    ``scripts/db/backfill_order_lines.py`` is the optional manual re-run.
 
     ``sku`` has no foreign key to ``ecommerce_products``: checkout accepts a SKU
     that is not in the catalog (it tracks no stock for it), so a foreign key
