@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { signInFromStaffPrompt, startQaEngineerSession } from "./fixtures/staffSession";
 
@@ -13,8 +15,10 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
   });
 
   test("Scenario 1: Inspect QA Architecture Overview and Platform Metrics", async ({ page }) => {
-    // Top stats validation (492 total capabilities across 11 layers)
-    await expect(page.locator(".stat-value").first()).toHaveText("492");
+    // Top stats validation: the count comes from the generated catalog (qa-engine/catalog_manager.py),
+    // so regenerating the catalog never needs a hand edit here.
+    const catalog = JSON.parse(readFileSync(resolve(__dirname, "../catalog/master_catalog.json"), "utf8"));
+    await expect(page.locator(".stat-value").first()).toHaveText(String(catalog.summary.total_capabilities));
     await expect(page.locator(".stat-card").nth(1)).toContainText("PASSED");
 
     // Architecture Overview verification
