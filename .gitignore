@@ -54,6 +54,8 @@ allure-report/
 .qa/*-result.txt
 .qa/*-scan.json
 .qa/evidence/RUN-*.json
+# Local orchestrator/factory evidence. Only CI writes the committed .qa/evidence/.
+.qa/local-evidence/
 .qa/autonomous/events/
 .qa/autonomous/locks/
 

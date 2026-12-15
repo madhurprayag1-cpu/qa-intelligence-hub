@@ -5,3 +5,7 @@
 3b45e4f118667cef53f8f65619b72fd10aeb230c:tests/api/test_qa_platform.py:generic-api-key:201
 # Fake provider key in the P2-5 config test, committed in 9f99823; the test now builds it at runtime.
 9f99823c00480b7b91bbe1e61fcd6b3d8dced41f:tests/unit/test_config_validation.py:generic-api-key:70
+# Fake AWS-style key from a parametrized test ID copied into the catalog in 9da4426;
+# 97a5abe gave those cases named IDs and the regenerated catalog no longer holds it.
+9da44265bb26b74b170bd1adcbfc38a553d2a7c5:tests/catalog/platform.json:aws-access-token:28306
+9da44265bb26b74b170bd1adcbfc38a553d2a7c5:tests/catalog/master_catalog.json:aws-access-token:30839

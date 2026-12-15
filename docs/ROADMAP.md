@@ -254,7 +254,7 @@ The phases below were built, and each phase's results describe its own run at th
 * **Objective**: Execute Master Autonomous Execution Contract transitioning the platform into a self-orchestrating, fully audited quality engineering system with master capability inventory, structured run evidence, and closed-loop orchestration.
 * **Prerequisites**: Phase 1B complete, Python 3.14+, Pytest 9.1+, React 19 Frontend.
 * **Implementation Tasks**:
-  - [x] **Task 11.1**: Master Capability Inventory (`qa-engine/catalog_manager.py`) extracting and classifying the historical 475-capability baseline; the current canonical catalog contains 492 capabilities across 11 architecture layers and 5 domain packs into canonical JSON catalogs (`tests/catalog/master_catalog.json`).
+  - [x] **Task 11.1**: Master Capability Inventory (`qa-engine/catalog_manager.py`) extracting and classifying the historical 475-capability baseline; the current canonical catalog contains 4202 entries (one per collected test) across 12 architecture layers and 5 domain packs + platform in canonical JSON catalogs (`tests/catalog/master_catalog.json`).
   - [x] **Task 11.2**: Structured Evidence Engine (`qa-engine/evidence_engine.py`) parsing JUnit XML and Playwright telemetry into normalized evidence records saved to `.qa/evidence/latest_evidence.json`.
   - [x] **Task 11.3**: Master Agent Orchestrator (`qa-engine/orchestrator.py`) coordinating Discovery, Planning, Test Execution, Security Audit, Auto-Repair, Evidence Collection, and PRODUCTION_STRICT Quality Gate evaluation.
   - [x] **Task 11.4**: 10-Dimensional AI/RAG Evaluation Suite (`ai-engine/rag_dataset.py`, `tests/ai/test_rag_comprehensive_audit.py`) auditing retrieval precision, context grounding, hallucination resistance, adversarial safety, and truthful refusal.
@@ -266,7 +266,7 @@ The phases below were built, and each phase's results describe its own run at th
   - Master Agent Orchestrator closed-loop evaluates to `PRODUCTION_READY` in under 18s.
   - Frontend TypeScript build compiles with zero errors or warnings.
 * **Required Tests**: `tests/api/test_qa_platform.py`, `tests/ai/test_rag_comprehensive_audit.py`, full Pytest suite (415 tests), Playwright suite (60 tests).
-* **Definition of Done**: The catalog and evidence explorer were implemented; the historical 475 count is not the current catalog size. Current catalog count is 492, while the stored 529-test CI snapshot remains historical.
+* **Definition of Done**: The catalog and evidence explorer were implemented; the historical 475 count is not the current catalog size. Current catalog count is 4202 (one entry per collected test, status computed from committed CI evidence), while the stored CI snapshot remains historical.
 * **Checkpoint**: COMPLETE.
 * **Evidence**: Phase 11 Master Autonomous Execution (Run ID: `RUN-AUTO-20261006-172244`, status: `PRODUCTION_READY`).
 
@@ -280,7 +280,7 @@ The phases below were built, and each phase's results describe its own run at th
 * **Revision-bound CI:** [GitHub Actions run #39219421663](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/39219421663) passed the required `backend`, `frontend`, `e2e`, and `checkpoint` jobs.
 * **Executed tests:** 447/447 backend Pytest tests and 82/82 Playwright E2E tests passed (529 CI test items; 100% pass rate, 0 skipped).
 * **Test Explorer (superseded December 13, 2026 — see the release status at the end of this file):** `RUN-CI-39219421663-B8405AF4` was generated from the actual JUnit XML and Playwright JSON artifacts, with 529 individual test records, durations, statuses, timestamps, evidence references, and the tested SHA. The manifest references a gzip+base64 sidecar to keep Git review practical. This snapshot records the run on `b8405af4acbbaef6d46557a349af0782538b3382`; it must not be misrepresented as execution against a later source revision.
-* **Capability inventory:** 492 capabilities across 11 layers; this is not the number of executed tests.
+* **Capability inventory:** 4202 entries across 12 layers (one per collected test); this is not the number of executed tests.
 * **AI mode (as of 2026-10-19):** Retain `HERMETIC_OFFLINE_MOCK`. Gemini, Claude, and OpenAI were unconfigured at that time. Since then, an opt-in nightly workflow (`.github/workflows/nightly-llm-eval.yml`) evaluates a live Gemini model.
 * **Security evidence:** Use the scoped DAST and deterministic RAG evidence from the CI artifact; do not claim external OWASP or PCI DSS certification.
 * **Evidence release status:** The compressed-evidence loader is merged and deployed on main revision `dda73ded3c5d156d3481603f97aabd4b421979af`; [CI run #39223713484](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/39223713484) passed the four required jobs, and the live serving revision was read-only verified.
