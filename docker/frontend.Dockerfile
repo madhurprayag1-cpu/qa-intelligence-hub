@@ -1,6 +1,6 @@
 # Stage 1: Build Vite React application
 # Node major must match CI (setup-node) and .nvmrc; tests/unit/test_runtime_versions.py checks it.
-FROM node:24-alpine AS builder
+FROM node:26-alpine AS builder
 WORKDIR /app
 
 COPY frontend/package.json frontend/package-lock.json ./
