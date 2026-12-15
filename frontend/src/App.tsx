@@ -7,7 +7,8 @@ import { StatusBanner } from "./components/SectionBanners";
 import { useAirlineBooking } from "./airline/useAirlineBooking";
 import { useManageBooking } from "./airline/useManageBooking";
 import { useQaPlatform } from "./qa/useQaPlatform";
-import { useUrlNavigation } from "./navigation";
+import { NotFoundView } from "./components/NotFoundView";
+import { isAppPath, useUrlNavigation } from "./navigation";
 import type { MainTab, SUTDomain } from "./navigation";
 
 export type { SUTDomain } from "./navigation";
@@ -86,7 +87,7 @@ const FEEDBACK_URL = `${REPO_URL}/issues/new`;
  * the shell holds one instance of each so a section keeps its place when the
  * user switches away and back.
  */
-export function App() {
+function AppShell() {
   // An explicit choice (the saved toggle) wins; otherwise follow the OS setting.
   const [savedTheme, setSavedTheme] = useState<Theme | null>(getSavedTheme);
   const [systemTheme, setSystemTheme] = useState<Theme>(getSystemTheme);
@@ -436,6 +437,17 @@ export function App() {
       </footer>
     </ReadOnlyDemoContext.Provider>
   );
+}
+
+/**
+ * The app, or NotFoundView when the page was opened at a path that is not the
+ * app's (gap review S29: no soft 200 for unknown paths). The path never changes
+ * while the app runs, since navigation only rewrites the query string.
+ */
+export function App() {
+  const { pathname } = window.location;
+  if (!isAppPath(pathname)) return <NotFoundView pathname={pathname} />;
+  return <AppShell />;
 }
 
 export default App;

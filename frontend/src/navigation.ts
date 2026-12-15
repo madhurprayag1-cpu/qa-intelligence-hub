@@ -12,6 +12,20 @@ export interface NavState {
 const DOMAINS: readonly SUTDomain[] = ["airline", "healthcare", "fintech", "ecommerce", "telecom"];
 const TABS: readonly MainTab[] = ["flights", "manage", "qa-platform"];
 
+/**
+ * The only paths that serve the app. Sections are chosen by query string
+ * (?domain=…&tab=…), never by path, so any other path is a page that does not
+ * exist. On Vercel such paths get public/404.html with status 404 (gap review
+ * S29); a dev or preview server that falls back to index.html shows
+ * NotFoundView instead of the app.
+ */
+export const APP_PATHS: readonly string[] = ["/", "/index.html"];
+
+/** True when `pathname` is one of the app's own paths (APP_PATHS). */
+export function isAppPath(pathname: string): boolean {
+  return APP_PATHS.includes(pathname);
+}
+
 /** The landing view; its values are left out of the URL so "/" stays "/". */
 export const DEFAULT_NAV: NavState = { domain: "airline", tab: "flights" };
 
