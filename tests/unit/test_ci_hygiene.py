@@ -169,3 +169,20 @@ def test_evidence_publish_pr_regenerates_the_catalog():
     assert regen < publish.index('git add "$EVIDENCE_DIR" "$CATALOG_DIR"')
     assert "CATALOG_DIR: tests/catalog" in publish
     assert '-e "^$EVIDENCE_DIR/" -e "^$CATALOG_DIR/"' in publish
+
+
+def test_bot_prs_dispatch_every_workflow_with_a_required_check():
+    """A PR branch pushed with the Actions token starts no pull_request
+    workflows, so a bot workflow dispatches them itself. Branch protection
+    requires CI (backend, frontend, e2e, checkpoint) and Supply chain
+    (sbom-and-scan); dispatching only ci.yml left evidence PR 204 blocked
+    forever on the never-reported sbom-and-scan checks."""
+    dispatchers = [
+        path
+        for path in sorted(WORKFLOWS.glob("*.yml"))
+        if 'gh workflow run ci.yml --ref "$BRANCH"' in path.read_text(encoding="utf-8")
+    ]
+    assert dispatchers, "expected at least one bot-PR workflow that dispatches CI"
+    for path in dispatchers:
+        text = path.read_text(encoding="utf-8")
+        assert 'gh workflow run supply-chain.yml --ref "$BRANCH"' in text, path.name

@@ -1,6 +1,6 @@
 {
   "domain": "platform",
-  "total_count": 3888,
+  "total_count": 3889,
   "capabilities": [
     {
       "id": "CAP-PLT-TEST_HEALTH_CHECK",
@@ -45824,6 +45824,22 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/unit/test_ci_hygiene.py::test_evidence_publish_pr_regenerates_the_catalog",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_BOT_PRS_DISPATCH_EVERY_",
+      "domain": "platform",
+      "feature": "Bot Prs Dispatch Every Workflow With A Required Check",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Bot Prs Dispatch Every Workflow With A Required Check in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Bot Prs Dispatch Every Workflow With A Required Check without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_ci_hygiene.py::test_bot_prs_dispatch_every_workflow_with_a_required_check",
       "current_status": "UNVERIFIED"
     },
     {
