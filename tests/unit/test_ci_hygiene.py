@@ -85,7 +85,9 @@ def test_ci_cancels_only_superseded_pull_request_runs():
     assert "github.run_id" in text
 
 
-@pytest.mark.parametrize("workflow", ["ci.yml", "supply-chain.yml", "uptime-probe.yml", "slack-alert.yml"])
+@pytest.mark.parametrize(
+    "workflow", ["ci.yml", "supply-chain.yml", "uptime-probe.yml", "slack-alert.yml", "migrate-production.yml"]
+)
 def test_every_job_has_a_timeout(workflow):
     text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
     for job, block in _jobs(text).items():
