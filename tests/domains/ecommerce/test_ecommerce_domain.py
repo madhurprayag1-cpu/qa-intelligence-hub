@@ -85,6 +85,7 @@ def client():
 
 # --- 1. Models & Validation Tests ---
 
+@pytest.mark.requirement("REQ-EC-DATA-001")
 def test_product_validation_and_sku():
     prod = Product(
         sku="SKU-ECOM-9999",
@@ -106,11 +107,13 @@ def test_product_validation_and_sku():
         )
 
 
+@pytest.mark.requirement("REQ-EC-DATA-001")
 def test_cart_item_line_total():
     item = CartItem(sku="SKU-ECOM-1001", product_name="Headphones", unit_price=149.99, quantity=2)
     assert item.line_total == 299.98
 
 
+@pytest.mark.requirement("REQ-EC-PRICE-001")
 def test_pricing_calculator_free_shipping():
     # Under $50 threshold: gets $4.99 standard shipping
     under_50_items = [CartItem(sku="SKU-ECOM-1003", product_name="T-Shirt", unit_price=24.99, quantity=1)]
@@ -126,6 +129,7 @@ def test_pricing_calculator_free_shipping():
     assert res2["shipping_cost"] == 0.0
 
 
+@pytest.mark.requirement("REQ-EC-PRICE-001")
 def test_pricing_calculator_promo_discount_and_cap():
     items = [CartItem(sku="SKU-ECOM-1001", product_name="Headphones", unit_price=100.0, quantity=3)]
     promo = PromoCode(code="SAVE20", discount_percent=20.0, min_spend=50.0, max_discount_amount=40.0)
@@ -136,6 +140,7 @@ def test_pricing_calculator_promo_discount_and_cap():
     assert res["total_amount"] == round(260.0 + 0.0 + (260.0 * 0.08), 2)
 
 
+@pytest.mark.requirement("REQ-EC-FSM-001")
 def test_order_state_machine_transitions():
     assert PricingCalculator.validate_transition(OrderStatus.PENDING, OrderStatus.PAYMENT_AUTHORIZED) is True
     assert PricingCalculator.validate_transition(OrderStatus.PAYMENT_AUTHORIZED, OrderStatus.PROCESSING) is True
@@ -150,6 +155,7 @@ def test_order_state_machine_transitions():
 
 # --- 2. Factory Generation Tests ---
 
+@pytest.mark.requirement("REQ-EC-DATA-001")
 def test_ecommerce_factories_deterministic_generation():
     catalog = ProductFactory.build_catalog()
     assert len(catalog) >= 8
@@ -169,6 +175,7 @@ def test_ecommerce_factories_deterministic_generation():
 
 # --- 3. REST API & Intentional Defect Injection Tests ---
 
+@pytest.mark.requirement("REQ-EC-CATALOG-001")
 def test_api_list_and_create_products(client):
     res = client.get("/ecommerce/products")
     assert res.status_code == 200
@@ -189,6 +196,7 @@ def test_api_list_and_create_products(client):
     assert create_res.json()["sku"] == "SKU-ECOM-9001"
 
 
+@pytest.mark.requirement("REQ-EC-STOCK-001", "REQ-EC-DEFECT-001")
 def test_defect_def_ec_001_overselling_race_detected(client):
     """DEF-EC-001: Verifies inventory exhaustion rejection (409) vs. negative stock when defect injected."""
     # Product with 5 in stock
@@ -233,6 +241,7 @@ def test_defect_def_ec_001_overselling_race_detected(client):
     assert p["stock_quantity"] < 0, f"Expected negative stock, got {p['stock_quantity']}"
 
 
+@pytest.mark.requirement("REQ-EC-PRICE-001", "REQ-EC-DEFECT-001")
 def test_defect_def_ec_002_promo_stacking_exploit_detected(client):
     """DEF-EC-002: Verifies single promo discount vs. 95% stacked exploit."""
     payload = {
@@ -261,6 +270,7 @@ def test_defect_def_ec_002_promo_stacking_exploit_detected(client):
     assert defect_res.json()["total_amount"] < 10.0
 
 
+@pytest.mark.requirement("REQ-EC-TAMPER-001", "REQ-EC-DEFECT-001")
 def test_defect_def_ec_003_price_tampering_injection_detected(client):
     """DEF-EC-003: Verifies server rejection of tampered item price vs. blind trust."""
     payload = {
@@ -289,6 +299,7 @@ def test_defect_def_ec_003_price_tampering_injection_detected(client):
     assert defect_res.json()["total_amount"] == 0.99
 
 
+@pytest.mark.requirement("REQ-EC-FSM-001", "REQ-EC-DEFECT-001")
 def test_defect_def_ec_004_order_state_desync_detected(client):
     """DEF-EC-004: Verifies rejection of illegal state transition vs. bypass."""
     # Create valid order
@@ -317,6 +328,7 @@ def test_defect_def_ec_004_order_state_desync_detected(client):
     assert defect_res.json()["new_status"] == "DELIVERED"
 
 
+@pytest.mark.requirement("REQ-EC-CART-001", "REQ-EC-DEFECT-001")
 def test_defect_def_ec_005_stale_cart_inventory_detected(client):
     """DEF-EC-005: Verifies cart validation on inactive product vs. stale acceptance."""
     # Deactivate product
@@ -349,6 +361,7 @@ def test_defect_def_ec_005_stale_cart_inventory_detected(client):
     assert defect_res.json()["stale_cache_drift"] is True
 
 
+@pytest.mark.requirement("REQ-EC-REFUND-001", "REQ-EC-DEFECT-001")
 def test_defect_def_ec_006_refund_double_credit_detected(client):
     """DEF-EC-006: Verifies idempotency collision rejection (409) vs. duplicate payout."""
     # Refunds must reference a real order, so create one first.
@@ -392,6 +405,7 @@ def test_defect_def_ec_006_refund_double_credit_detected(client):
 
 # --- 4. RAG Knowledge & Domain Pack Tests ---
 
+@pytest.mark.requirement("REQ-EC-RAG-001")
 def test_ecommerce_knowledge_documents():
     docs = get_ecommerce_knowledge_docs()
     assert len(docs) >= 5
@@ -400,6 +414,7 @@ def test_ecommerce_knowledge_documents():
         assert len(d["text"]) > 50
 
 
+@pytest.mark.requirement("REQ-EC-PACK-001")
 def test_ecommerce_domain_pack_metadata_and_catalog():
     assert ecommerce_domain_pack.domain_id == "ecommerce"
     assert len(ecommerce_domain_pack.defect_catalog) == 6

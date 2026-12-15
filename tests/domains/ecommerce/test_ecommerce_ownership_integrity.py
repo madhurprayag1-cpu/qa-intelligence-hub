@@ -127,6 +127,7 @@ def database_down():
 # P1-1: no fail-open fallbacks
 # --------------------------------------------------------------------------
 
+@pytest.mark.requirement("REQ-EC-AUTHZ-001")
 def test_list_orders_for_a_user_without_orders_is_empty(client):
     _order(client)  # someone else's order exists
     newcomer = User(
@@ -137,6 +138,7 @@ def test_list_orders_for_a_user_without_orders_is_empty(client):
     assert resp.json() == []
 
 
+@pytest.mark.requirement("REQ-EC-AUTHZ-001")
 def test_list_orders_returns_only_the_callers_orders(client):
     other_order = _order(client, headers=OTHER)
     own_order = _order(client)
@@ -145,12 +147,14 @@ def test_list_orders_returns_only_the_callers_orders(client):
     assert own_order not in owned
 
 
+@pytest.mark.requirement("REQ-EC-DURABLE-001")
 def test_list_orders_database_failure_is_503_not_every_order(client, database_down):
     resp = client.get("/ecommerce/orders", headers=OWNER)
     assert resp.status_code == 503
     assert "unavailable" in resp.json()["detail"]
 
 
+@pytest.mark.requirement("REQ-EC-DURABLE-001")
 def test_checkout_database_failure_is_503_and_leaves_no_order(client):
     product = _product(client, stock=5)
     before = set(ecommerce_router._ORDER_STORE)
@@ -173,6 +177,7 @@ def test_checkout_database_failure_is_503_and_leaves_no_order(client):
     assert _db_stock(product["sku"]) == 5
 
 
+@pytest.mark.requirement("REQ-EC-DURABLE-001")
 def test_refund_database_failure_is_503(client, database_down):
     resp = client.post(
         "/ecommerce/refunds",
@@ -187,6 +192,7 @@ def test_refund_database_failure_is_503(client, database_down):
 # --------------------------------------------------------------------------
 
 @pytest.mark.parametrize("caller", [OTHER, QA], ids=["other_passenger", "qa_engineer"])
+@pytest.mark.requirement("REQ-EC-AUTHZ-001")
 def test_non_owner_cannot_read_update_or_refund_an_order(client, caller):
     order_id = _order(client)
     not_found = {"detail": f"Order {order_id} not found."}
@@ -214,6 +220,7 @@ def test_non_owner_cannot_read_update_or_refund_an_order(client, caller):
     assert return_id not in ecommerce_router._REFUND_STORE
 
 
+@pytest.mark.requirement("REQ-EC-AUTHZ-001")
 def test_owner_and_admin_can_act_on_the_order(client):
     order_id = _order(client)
     assert client.get(f"/ecommerce/orders/{order_id}", headers=OWNER).status_code == 200
@@ -240,11 +247,13 @@ def test_owner_and_admin_can_act_on_the_order(client):
         {"return_id": "R" * 33, "order_id": "ORD-EC-X", "amount": 5},
     ],
 )
+@pytest.mark.requirement("REQ-EC-REFUND-001")
 def test_refund_body_is_validated(client, body):
     resp = client.post("/ecommerce/refunds", headers=OWNER, json=body)
     assert resp.status_code == 422
 
 
+@pytest.mark.requirement("REQ-EC-FSM-001")
 def test_status_body_is_validated(client):
     order_id = _order(client)
     resp = client.put(f"/ecommerce/orders/{order_id}/status", headers=OWNER, json={})
@@ -255,6 +264,7 @@ def test_status_body_is_validated(client):
 # P1-3: guarded stock decrement and IDs that survive a cold start
 # --------------------------------------------------------------------------
 
+@pytest.mark.requirement("REQ-EC-STOCK-001")
 def test_checkout_cannot_oversell_stock_sold_elsewhere(client):
     """Memory says 5 in stock, the database (another instance sold 4) says 1."""
     product = _product(client, stock=5)
@@ -271,6 +281,7 @@ def test_checkout_cannot_oversell_stock_sold_elsewhere(client):
     assert _db_stock(product["sku"]) == 1
 
 
+@pytest.mark.requirement("REQ-EC-STOCK-001")
 def test_sequential_checkouts_stop_at_zero_stock(client):
     product = _product(client, stock=2)
     results = [_checkout(client, product).status_code for _ in range(3)]
@@ -278,6 +289,7 @@ def test_sequential_checkouts_stop_at_zero_stock(client):
     assert _db_stock(product["sku"]) == 0
 
 
+@pytest.mark.requirement("REQ-EC-STOCK-001", "REQ-EC-DEFECT-001")
 def test_oversell_defect_shows_negative_stock_but_stores_zero(client):
     """DEF-EC-001 is still visible in the API; the database keeps stock >= 0 (S4 CHECK)."""
     product = _product(client, stock=1)
@@ -292,6 +304,7 @@ def test_oversell_defect_shows_negative_stock_but_stores_zero(client):
     assert again.json()["detail"] == f"Insufficient inventory for {product['sku']}: requested 1, available 0"
 
 
+@pytest.mark.requirement("REQ-EC-DURABLE-001")
 def test_order_ids_do_not_repeat_after_a_cold_start(client):
     first = _order(client)
     ecommerce_router._ORDER_STORE.clear()  # what a new serverless instance starts with
@@ -307,6 +320,7 @@ def test_order_ids_do_not_repeat_after_a_cold_start(client):
     assert client.get(f"/ecommerce/orders/{second}", headers=OTHER).status_code == 200
 
 
+@pytest.mark.requirement("REQ-EC-REFUND-001")
 def test_refund_idempotency_survives_a_cold_start(client):
     order_id = _order(client)
     body = {"return_id": f"RMA-{uuid.uuid4().hex[:12]}", "order_id": order_id, "amount": 5.0}
@@ -321,11 +335,13 @@ def test_refund_idempotency_survives_a_cold_start(client):
 # --------------------------------------------------------------------------
 
 @pytest.mark.parametrize("value", sorted(ECOMMERCE_DEFECT_REGISTRY))
+@pytest.mark.requirement("REQ-EC-DEFECT-001")
 def test_resolve_defect_accepts_registry_ids(value):
     assert ecommerce_router.resolve_defect(value) is EcommerceDefectType(value)
 
 
 @pytest.mark.parametrize("member", list(EcommerceDefectType), ids=lambda m: m.name)
+@pytest.mark.requirement("REQ-EC-DEFECT-001")
 def test_resolve_defect_accepts_the_registry_member_name(member):
     assert ecommerce_router.resolve_defect(member.name) is member
 
@@ -334,10 +350,12 @@ def test_resolve_defect_accepts_the_registry_member_name(member):
     "value",
     [None, "", "DEF-EC-007", "ORDER_STATE_MACHINE_CORRUPTION", "DUPLICATE_REFUND_RACE", "DEF-FT-001", "def-ec-004"],
 )
+@pytest.mark.requirement("REQ-EC-DEFECT-001")
 def test_resolve_defect_rejects_values_outside_the_registry(value):
     assert ecommerce_router.resolve_defect(value) is None
 
 
+@pytest.mark.requirement("REQ-EC-FSM-001", "REQ-EC-DEFECT-001")
 def test_refund_double_credit_id_does_not_bypass_the_order_state_machine(client):
     order_id = _order(client)
     resp = client.put(
@@ -348,6 +366,7 @@ def test_refund_double_credit_id_does_not_bypass_the_order_state_machine(client)
     assert resp.status_code == 422
 
 
+@pytest.mark.requirement("REQ-EC-REFUND-001", "REQ-EC-DEFECT-001")
 def test_order_state_desync_id_does_not_allow_a_double_refund(client):
     order_id = _order(client)
     body = {"return_id": f"RMA-{uuid.uuid4().hex[:12]}", "order_id": order_id, "amount": 5.0}
@@ -356,6 +375,7 @@ def test_order_state_desync_id_does_not_allow_a_double_refund(client):
     assert resp.status_code == 409
 
 
+@pytest.mark.requirement("REQ-EC-DEFECT-001")
 def test_unknown_defect_header_is_not_echoed_or_injected(client):
     product = _product(client, stock=1)
     resp = _checkout(client, product, quantity=3, defect="NOT-A-DEFECT")
@@ -366,6 +386,7 @@ def test_unknown_defect_header_is_not_echoed_or_injected(client):
 # M3: pagination
 # --------------------------------------------------------------------------
 
+@pytest.mark.requirement("REQ-EC-CATALOG-001")
 def test_products_are_paginated(client):
     everything = client.get("/ecommerce/products", params={"limit": 200}).json()
     assert len(everything) >= 3
@@ -384,10 +405,12 @@ def test_orders_are_paginated(client):
 
 @pytest.mark.parametrize("path", ["/ecommerce/products", "/ecommerce/orders"])
 @pytest.mark.parametrize("params", [{"limit": 201}, {"limit": 0}, {"offset": -1}])
+@pytest.mark.requirement("REQ-EC-CATALOG-001")
 def test_page_size_is_bounded(client, path, params):
     assert client.get(path, headers=OWNER, params=params).status_code == 422
 
 
+@pytest.mark.requirement("REQ-EC-CATALOG-001")
 def test_default_page_size_is_50():
     assert ecommerce_router.DEFAULT_PAGE_SIZE == 50
     assert ecommerce_router.MAX_PAGE_SIZE == 200
