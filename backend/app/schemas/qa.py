@@ -399,9 +399,16 @@ class QaServingRevision(BaseModel):
     status: str
     application_version: str
     environment: str
-    serving_sha: Optional[str]
+    serving_sha: Optional[str] = Field(
+        description="Validated deployed commit SHA, the same value as GET /health `revision`; "
+        '"unknown" when unset or not a commit SHA.'
+    )
     vercel_environment: Optional[str]
-    vercel_url: Optional[str]
+    vercel_url: Optional[str] = Field(
+        deprecated=True,
+        description="Deprecated: always null. The per-deployment URL is no longer exposed; "
+        "the field stays for compatibility and will be removed in a future major version.",
+    )
     vercel_region: Optional[str]
 
 

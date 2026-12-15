@@ -207,13 +207,16 @@ def test_get_ai_providers_status_endpoint(client: TestClient):
 
 def test_ai_providers_status_never_exposes_key_material(client: TestClient, monkeypatch):
     """The public status endpoint reports configured=True but leaks no part of any API key."""
+    from app.core.config import settings
+
     # Random per run so no key-like literal is committed (gitleaks would flag it).
+    # Keys come from Settings, the only source (roadmap P2-4).
     fake_keys = {
         name: f"{name[:3].lower()}{secrets.token_hex(10)}"
-        for name in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY")
+        for name in ("gemini_api_key", "anthropic_api_key", "openai_api_key")
     }
     for name, value in fake_keys.items():
-        monkeypatch.setenv(name, value)
+        monkeypatch.setattr(settings, name, value)
 
     resp = client.get("/qa/ai/providers/status")
     assert resp.status_code == 200
