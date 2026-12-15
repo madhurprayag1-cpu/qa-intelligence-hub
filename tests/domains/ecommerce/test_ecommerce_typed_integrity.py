@@ -10,7 +10,6 @@
 """
 from __future__ import annotations
 
-import asyncio
 import re
 import uuid
 from datetime import datetime, timezone
@@ -26,6 +25,7 @@ from app.db.database import get_db
 from app.main import app
 from app.models.ecommerce import EcomOrderModel, EcomReturnModel
 from app.routers import ecommerce as ecommerce_router
+from app.schemas.ecommerce import CartValidateRequest
 from domains.ecommerce.models import CartItem
 from tests.conftest import auth_headers
 
@@ -157,7 +157,7 @@ def test_every_ecommerce_route_is_typed_or_the_listed_exception():
 # P2-11: same bytes as before typing
 # --------------------------------------------------------------------------
 
-def test_cart_validate_bytes_unchanged(client):
+def test_cart_validate_bytes_unchanged(client, db_session):
     payload = {
         "items": [{"sku": "SKU-ECOM-1001", "name": "Headphones", "unit_price": 149.99, "quantity": 2}],
         "shipping_tier": "EXPEDITED",
@@ -165,7 +165,10 @@ def test_cart_validate_bytes_unchanged(client):
     }
     response = client.post("/ecommerce/cart/validate", json=payload)
     assert response.status_code == 200
-    raw = asyncio.run(ecommerce_router.validate_cart(payload, None))
+    # The handler takes a typed body since P1-2; what it returns must serialise to the same bytes.
+    raw = ecommerce_router.validate_cart(
+        CartValidateRequest.model_validate(payload), request=None, db=db_session, x_simulate_defect=None
+    )
     assert response.content == _legacy_body(raw)
 
 

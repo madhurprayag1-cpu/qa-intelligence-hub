@@ -2,7 +2,8 @@
 
 * every line of a successful checkout is a row, in the same transaction, equal
   to the JSON line (sku, name, price, quantity) and numbered from 1;
-* the JSON column and what the API returns are unchanged;
+* the JSON column is still written, unchanged, and order reads (which use the
+  rows since the reads change, with the JSON as fallback) return the same lines;
 * a checkout that fails (409 shortage) writes no order and no line;
 * deleting an order deletes its lines (ON DELETE CASCADE), and the domain
   reset only clears in-memory stores, never database orders or lines.
@@ -80,12 +81,18 @@ def test_checkout_writes_one_row_per_line_equal_to_the_json(client, db_session):
     ]
 
 
-def test_order_reads_still_return_the_json_lines(client, db_session):
+def test_order_reads_return_the_stored_lines(client, db_session):
+    """Reads use ecommerce_order_lines; for a new order they equal the JSON checkout also wrote."""
     product = _product(client, 12.5)
     order_id = _checkout(client, [(product, 1)]).json()["order_id"]
+    ecommerce_router._ORDER_STORE.pop(order_id)  # read the database, as another instance would
     detail = client.get(f"/ecommerce/orders/{order_id}", headers=OWNER)
     assert detail.status_code == 200
-    assert detail.json()["items"] == db_session.get(EcomOrderModel, order_id).items
+    from_rows = [
+        {"sku": r.sku, "product_name": r.product_name, "unit_price": float(r.unit_price), "quantity": r.quantity}
+        for r in _lines(db_session, order_id)
+    ]
+    assert detail.json()["items"] == from_rows == db_session.get(EcomOrderModel, order_id).items
     listed = {o["order_id"]: o for o in client.get("/ecommerce/orders", headers=OWNER).json()}
     assert listed[order_id]["items"] == detail.json()["items"]
 
