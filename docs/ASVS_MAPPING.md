@@ -133,7 +133,7 @@ This is a self-assessment by reading code and running tests, not a certification
 
 | ID | Lvl | Requirement (short) | Status | Evidence |
 |---|---|---|---|---|
-| 13.1.3 | L1 | No secrets or tokens in API URLs | Met | Bearer header; provider-key status returns booleans only (`routers/qa.py` `/qa/ai/providers/status`) |
+| 13.1.3 | L1 | No secrets or tokens in API URLs | Met | Bearer header; provider-key status returns booleans only (`routers/qa/runtime.py` `/qa/ai/providers/status`) |
 | 13.2.1 | L1 | Only valid HTTP methods enabled | Met | Protected mode denies `PUT/PATCH/DELETE` and non-allowlisted POSTs (`test_production_blocks_*`) |
 | 13.2.2 | L1 | JSON schema validation before processing | Partial | See 5.1.3 |
 | 13.2.3 | L1 | CSRF for cookie-based REST | N/A | No cookies |
@@ -145,7 +145,7 @@ This is a self-assessment by reading code and running tests, not a certification
 | 14.1.x | L2 | Secure, repeatable build | Partial | SHA-pinned actions, SBOM and Grype (`supply-chain.yml`); `ci.yml` jobs other than `security` have no explicit `permissions` (F11) |
 | 14.2.1 | L1 | Components up to date / scanned | Met | `pip-audit`, `npm audit --audit-level=high`, Bandit (`ci.yml`), CodeQL (`codeql.yml`) |
 | 14.2.2 | L1 | Unneeded features removed | Partial | Defect injection stripped in protected mode (`test_production_disables_intentional_defect_injection`); `/docs`, `/redoc`, `/openapi.json` stay public (intentional for the demo) |
-| 14.2.3 | L1 | SRI for third-party assets | Partial | Only Google Fonts CSS is external (`frontend/index.html`); no SRI (dynamic CSS) |
+| 14.2.3 | L1 | SRI for third-party assets | Met | No third-party assets: fonts are self-hosted in `frontend/public/fonts` and the CSP `font-src` is `'self'` |
 | 14.3.2 | L1 | Debug mode off in production | Met | FastAPI `debug` not enabled (`main.py`) |
 | 14.4.1 | L1 | Correct Content-Type on responses | Met | FastAPI JSON responses |
 | 14.4.3 | L1 | Content-Security-Policy | Not met | No CSP in `_secure_headers`, `vercel.json`, or `index.html` (F7) |

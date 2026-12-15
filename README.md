@@ -110,7 +110,7 @@ It is a portfolio project built to show Senior SDET and quality-platform archite
 | **Live LLM Evaluation (opt-in)** | Nightly RAG benchmark against a real model with a hard per-run cost budget; skips cleanly without an API key | [`docs/NIGHTLY_CHECKS.md`](docs/NIGHTLY_CHECKS.md) |
 | **Release Quality Gate** | Multi-signal evaluator with configurable policy tiers & PostgreSQL audit history | [`qa-engine/quality_gate.py`](qa-engine/quality_gate.py) |
 | **Portfolio Demo CLI** | Unified 7-module automated demonstration runner validating senior QE architecture across 5 domains | [`qa-engine/portfolio_demo.py`](qa-engine/portfolio_demo.py) |
-| **Executive Sign-Off** | AI-generated GO/NO-GO release governance report with risk analysis table | [`backend/app/routers/qa.py`](backend/app/routers/qa.py) |
+| **Executive Sign-Off** | AI-generated GO/NO-GO release governance report with risk analysis table | [`backend/app/routers/qa/pipeline.py`](backend/app/routers/qa/pipeline.py) |
 
 ---
 
