@@ -29,6 +29,13 @@ from app.core.errors import require_finite, unprocessable
 from app.core.ownership import assert_owner_or_role, is_privileged
 from app.db.database import get_db
 from app.models.fintech import FinTechAccountModel, FinTechTransactionModel
+from app.routers._domain_common import defect_catalog
+from app.schemas.fintech import (
+    FinTechDefectSummary,
+    FinTechSwiftReceipt,
+    FinTechTransaction,
+    FinTechTransferReceipt,
+)
 from domains.fintech.defects import FINTECH_DEFECT_REGISTRY, FinTechDefectType
 from domains.fintech.factories import FXCalculator
 from domains.fintech.models import (
@@ -237,7 +244,7 @@ def get_account(
     return _to_bank_account(row)
 
 
-@router.get("/transactions/{account_id}")
+@router.get("/transactions/{account_id}", response_model=List[FinTechTransaction])
 def list_transactions_for_account(
     account_id: str,
     request: Request,
@@ -307,7 +314,13 @@ def _lock_accounts(db: Session, account_ids: List[str]) -> Dict[str, FinTechAcco
     return locked
 
 
-@router.post("/transfers", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/transfers",
+    status_code=status.HTTP_201_CREATED,
+    response_model=FinTechTransferReceipt,
+    # The DEF-FT-001 simulation adds two keys; a real transfer does not send them (absent, not null).
+    response_model_exclude_unset=True,
+)
 def execute_transfer(
     payload: TransferRequest,
     request: Request,
@@ -459,6 +472,7 @@ def execute_transfer(
 @router.post(
     "/transfers/swift",
     status_code=status.HTTP_201_CREATED,
+    response_model=FinTechSwiftReceipt,
     # The pain.001 message names IBANs, not an owned account, so there is no
     # owner to check: limited to QA staff (roadmap P1-6). Admin always passes.
     dependencies=[Depends(require_roles(["qa_engineer"]))],
@@ -600,20 +614,7 @@ async def calculate_fx_exchange(
     )
 
 
-@router.get("/defects")
+@router.get("/defects", response_model=List[FinTechDefectSummary])
 async def list_fintech_defects() -> List[Dict[str, Any]]:
     """Returns documentation and simulation instructions for FinTech defect scenarios."""
-    return [
-        {
-            "id": d.id,
-            "code": d.code,
-            "name": d.name,
-            "category": d.category,
-            "affected_endpoint": d.affected_endpoint,
-            "description": d.description,
-            "how_to_reproduce": d.how_to_reproduce,
-            "expected_qa_detection": d.expected_qa_detection,
-            "headers": d.headers,
-        }
-        for d in FINTECH_DEFECT_REGISTRY.values()
-    ]
+    return defect_catalog(FINTECH_DEFECT_REGISTRY)

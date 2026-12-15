@@ -25,6 +25,7 @@ import type {
   FraudEvaluationResponse,
   KYCVerificationResponse,
   LedgerTransaction,
+  LedgerTransferReceipt,
 } from "../types";
 
 // Synthetic demo identifiers. Uses the Web Crypto API rather than Math.random so
@@ -88,7 +89,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
   const [transferDest, setTransferDest] = useState<string>("");
   const [transferAmount, setTransferAmount] = useState<string>("250.00");
   const [transferDefect, setTransferDefect] = useState<string>("");
-  const [lastTransferResult, setLastTransferResult] = useState<LedgerTransaction | null>(null);
+  const [lastTransferResult, setLastTransferResult] = useState<LedgerTransferReceipt | null>(null);
 
   // State: SWIFT / ISO 20022
   const [swiftMsgId, setSwiftMsgId] = useState("MSG-2026-PAIN001-01");
