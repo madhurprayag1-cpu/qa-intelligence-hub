@@ -766,6 +766,10 @@ def _restrict_case_patient_appointment(session):
 
 def _restrict_case_order_return(session):
     from decimal import Decimal
+    # A return references a catalog product (migration e5f6a7b8c9d0).
+    if session.get(EcomProductModel, "SKU-R") is None:
+        session.add(EcomProductModel(sku="SKU-R", name="Restrict", category="test", price=Decimal("10.00"), stock_quantity=1))
+        session.commit()
     parent = EcomOrderModel(
         order_id="ORD-RESTRICT-01", customer_id="CUST-R", customer_email="r@example.test",
         items=[{"sku": "SKU-R", "quantity": 1}], subtotal=Decimal("10.00"),

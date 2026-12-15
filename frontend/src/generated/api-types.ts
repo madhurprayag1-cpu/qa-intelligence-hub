@@ -437,7 +437,8 @@ export interface paths {
          *     Persists order to PostgreSQL with tenant isolation; stock is decremented with a guarded
          *     UPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 503 if the database fails.
          *     Supports defects:
-         *     - DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check, driving inventory negative.
+         *     - DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check; the catalog shows negative stock
+         *       (the database stores 0, which its CHECK constraint requires).
          *     - DEF-EC-002 (PROMO_STACKING_EXPLOIT): Allows double promo application resulting in negative/free total.
          *     - DEF-EC-003 (PRICE_TAMPERING_INJECTION): Accepts client-asserted total blindly without verification.
          */
@@ -2597,6 +2598,43 @@ export interface components {
             /** Unit Price */
             unit_price: number;
         };
+        /**
+         * CartTotals
+         * @description Totals computed by the pricing engine for a cart.
+         */
+        CartTotals: {
+            /** Discount Amount */
+            discount_amount: number;
+            /** Shipping Cost */
+            shipping_cost: number;
+            /** Subtotal */
+            subtotal: number;
+            /** Tax Amount */
+            tax_amount: number;
+            /** Total Amount */
+            total_amount: number;
+        };
+        /**
+         * CartValidation
+         * @description POST /ecommerce/cart/validate.
+         */
+        CartValidation: {
+            /**
+             * Applied Promo
+             * @description Code of the promo applied, or null.
+             */
+            applied_promo: string | null;
+            /** Items Count */
+            items_count: number;
+            /**
+             * Stale Cache Drift
+             * @description True when DEF-EC-005 (STALE_CART_INVENTORY) was simulated.
+             */
+            stale_cache_drift: boolean;
+            totals: components["schemas"]["CartTotals"];
+            /** Valid */
+            valid: boolean;
+        };
         /** CheckoutRequest */
         CheckoutRequest: {
             /**
@@ -2626,6 +2664,24 @@ export interface components {
             };
             /** @default STANDARD */
             shipping_tier: components["schemas"]["ShippingTier"];
+        };
+        /**
+         * CheckoutResult
+         * @description POST /ecommerce/checkout.
+         */
+        CheckoutResult: {
+            /**
+             * Defect Injected
+             * @description ID of the simulated defect (e.g. DEF-EC-001), or null.
+             */
+            defect_injected: string | null;
+            /** Order Id */
+            order_id: string;
+            /** Payment Authorized */
+            payment_authorized: boolean;
+            status: components["schemas"]["OrderStatus"];
+            /** Total Amount */
+            total_amount: number;
         };
         /**
          * Currency
@@ -2733,6 +2789,70 @@ export interface components {
              * @enum {string}
              */
             status: "up" | "down";
+        };
+        /**
+         * EcommerceOrderDetail
+         * @description GET /ecommerce/orders/{order_id}.
+         *
+         *     Two shapes, both starting with the three keys declared here:
+         *
+         *     * the instance that created the order answers the full order: ``items``,
+         *       ``status``, ``subtotal``, ``discount_amount``, ``shipping_cost``,
+         *       ``tax_amount``, ``total_amount``, ``shipping_tier``, ``shipping_address``,
+         *       ``payment_transaction_id``, ``created_at``, ``tracking_number``;
+         *     * any other instance answers the database record: ``status``,
+         *       ``total_amount``, ``items``, ``owner_user_id``, ``created_at``.
+         *
+         *     The other keys stay open (``additionalProperties``) so both shapes pass
+         *     through unchanged, in their own key order.
+         */
+        EcommerceOrderDetail: {
+            /** Customer Email */
+            customer_email: string;
+            /** Customer Id */
+            customer_id: string;
+            /** Order Id */
+            order_id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * EcommerceOrderLine
+         * @description One stored order line: the cart line as checkout saved it (``CartItem.model_dump()``).
+         */
+        EcommerceOrderLine: {
+            /** Product Name */
+            product_name: string;
+            /** Quantity */
+            quantity: number;
+            /** Sku */
+            sku: string;
+            /** Unit Price */
+            unit_price: number;
+        };
+        /**
+         * EcommerceOrderSummary
+         * @description One row of GET /ecommerce/orders, read from the database.
+         */
+        EcommerceOrderSummary: {
+            /**
+             * Created At
+             * @description ISO 8601 creation time, or an empty string when unknown.
+             */
+            created_at: string;
+            /**
+             * Items
+             * @description Order lines as stored at checkout.
+             */
+            items: components["schemas"]["EcommerceOrderLine"][];
+            /** Order Id */
+            order_id: string;
+            /** Owner User Id */
+            owner_user_id: number | null;
+            /** Status */
+            status: string;
+            /** Total Amount */
+            total_amount: number;
         };
         /** EngineeringPlanRequest */
         EngineeringPlanRequest: {
@@ -2866,6 +2986,108 @@ export interface components {
             /** Precision Verified */
             precision_verified: boolean;
             to_currency: components["schemas"]["Currency"];
+        };
+        /**
+         * FinTechDefectSummary
+         * @description One scenario in GET /fintech/defects.
+         */
+        FinTechDefectSummary: {
+            /** Affected Endpoint */
+            affected_endpoint: string;
+            /** Category */
+            category: string;
+            /** Code */
+            code: string;
+            /** Description */
+            description: string;
+            /** Expected Qa Detection */
+            expected_qa_detection: string;
+            /** Headers */
+            headers: {
+                [key: string]: string;
+            };
+            /** How To Reproduce */
+            how_to_reproduce: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * FinTechSwiftReceipt
+         * @description POST /fintech/transfers/swift: acknowledgement of an ISO 20022 pain.001 message.
+         */
+        FinTechSwiftReceipt: {
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+            /** Instruction Id */
+            instruction_id: string;
+            /** Iso Standard */
+            iso_standard: string;
+            /** Message Id */
+            message_id: string;
+            /** Status */
+            status: string;
+            /** Timestamp */
+            timestamp: string;
+        };
+        /**
+         * FinTechTransaction
+         * @description One row of GET /fintech/transactions/{account_id}, newest first.
+         */
+        FinTechTransaction: {
+            /** Amount */
+            amount: number;
+            /**
+             * Created At
+             * @description ISO 8601 time the transfer settled (UTC, no offset); empty if unknown.
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Description */
+            description: string | null;
+            /** Destination Account Id */
+            destination_account_id: string;
+            /** Source Account Id */
+            source_account_id: string;
+            /** Status */
+            status: string;
+            /** Transaction Id */
+            transaction_id: string;
+        };
+        /**
+         * FinTechTransferReceipt
+         * @description POST /fintech/transfers.
+         *
+         *     ``simulated_defect`` and ``persisted`` are sent only by the DEF-FT-001
+         *     (DOUBLE_DEBIT_RACE) simulation, which stores nothing (``persisted: false``).
+         */
+        FinTechTransferReceipt: {
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+            /** Dest New Balance */
+            dest_new_balance: number;
+            /** Destination Account Id */
+            destination_account_id: string;
+            /** Persisted */
+            persisted?: boolean;
+            /** Simulated Defect */
+            simulated_defect?: string;
+            /** Source Account Id */
+            source_account_id: string;
+            /** Source New Balance */
+            source_new_balance: number;
+            /** Status */
+            status: string;
+            /** Timestamp */
+            timestamp: string;
+            /** Transaction Id */
+            transaction_id: string;
         };
         /**
          * FlightSearchResult
@@ -3550,6 +3772,26 @@ export interface components {
             policy_name: string;
             /** Target Defect */
             target_defect?: string | null;
+        };
+        /**
+         * OrderStatus
+         * @enum {string}
+         */
+        OrderStatus: "PENDING" | "PAYMENT_AUTHORIZED" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "RETURN_REQUESTED" | "RETURNED";
+        /**
+         * OrderStatusChange
+         * @description PUT /ecommerce/orders/{order_id}/status.
+         */
+        OrderStatusChange: {
+            new_status: components["schemas"]["OrderStatus"];
+            /** Order Id */
+            order_id: string;
+            previous_status: components["schemas"]["OrderStatus"];
+            /**
+             * State Desync Injected
+             * @description True when DEF-EC-004 (ORDER_STATE_DESYNC) was simulated.
+             */
+            state_desync_injected: boolean;
         };
         /**
          * OrderStatusUpdate
@@ -4940,9 +5182,33 @@ export interface components {
             return_id: string;
             /**
              * Sku
-             * @default SKU-AUTO-RETURN
+             * @description Catalog SKU of the returned product (422 if unknown). Defaults to the order's first line item.
              */
-            sku: string;
+            sku?: string | null;
+        };
+        /**
+         * RefundDisbursement
+         * @description POST /ecommerce/refunds.
+         */
+        RefundDisbursement: {
+            /** Disbursed Amount */
+            disbursed_amount: number;
+            /**
+             * Duplicate Credit
+             * @description True when DEF-EC-006 (REFUND_DOUBLE_CREDIT) paid a return twice.
+             */
+            duplicate_credit: boolean;
+            /** Order Id */
+            order_id: string;
+            /**
+             * Processed At
+             * @description ISO 8601 UTC time of the disbursement.
+             */
+            processed_at: string;
+            /** Refund Id */
+            refund_id: string;
+            /** Return Id */
+            return_id: string;
         };
         /** RegressionImpactRequest */
         RegressionImpactRequest: {
@@ -5176,6 +5442,107 @@ export interface components {
              * @description Target domain pack identifier (e.g. airline, healthcare, fintech)
              */
             domain: string;
+        };
+        /**
+         * TelecomDiagnosticTrace
+         * @description The unmasked PII leak that only the DEF-TC-006 (CDR_PII_UNMASKED_LOG) simulation sends.
+         */
+        TelecomDiagnosticTrace: {
+            /** Cpni Violation Flag */
+            cpni_violation_flag: boolean;
+            /** Full Msisdn */
+            full_msisdn: string;
+            /** Puk Code Exposed */
+            puk_code_exposed: string;
+            /** Unmasked Iccid */
+            unmasked_iccid: string;
+            /** Unmasked Imsi */
+            unmasked_imsi: string;
+        };
+        /**
+         * TelecomResetResult
+         * @description POST /telecom/reset.
+         */
+        TelecomResetResult: {
+            /** Message */
+            message: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * TelecomSimProfile
+         * @description The SIM of GET /telecom/subscribers/{msisdn}.
+         *
+         *     ``imsi`` is masked (first 6 digits, then ``*``) and ``puk_code`` is
+         *     ``********`` unless the DEF-TC-006 simulation is on.
+         */
+        TelecomSimProfile: {
+            /** Iccid */
+            iccid: string;
+            /** Imsi */
+            imsi: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Is Esim */
+            is_esim: boolean;
+            /** Pin Code */
+            pin_code: string;
+            /** Puk Code */
+            puk_code: string;
+        };
+        /**
+         * TelecomSimSwapResult
+         * @description POST /telecom/subscribers/{msisdn}/sim-swap.
+         *
+         *     A completed swap sends ``new_iccid`` and ``old_iccid_deactivated``; the
+         *     DEF-TC-001 (SIM_SWAP_RACE) simulation sends ``active_iccids`` and
+         *     ``active_imsis`` instead. The other pair is absent, not null.
+         */
+        TelecomSimSwapResult: {
+            /** Active Iccids */
+            active_iccids?: string[];
+            /** Active Imsis */
+            active_imsis?: string[];
+            /** New Iccid */
+            new_iccid?: string;
+            /** Old Iccid Deactivated */
+            old_iccid_deactivated?: boolean;
+            /** Status */
+            status: string;
+            /** Twin Sim Active */
+            twin_sim_active: boolean;
+        };
+        /**
+         * TelecomSubscriberProfile
+         * @description GET /telecom/subscribers/{msisdn}: the line with CPNI masking.
+         */
+        TelecomSubscriberProfile: {
+            /**
+             * Diagnostic Trace
+             * @description Present only with the DEF-TC-006 simulation.
+             */
+            _diagnostic_trace?: components["schemas"]["TelecomDiagnosticTrace"];
+            /** Balance */
+            balance: number;
+            /** Created At */
+            created_at: string;
+            /** Data Used Mb */
+            data_used_mb: number;
+            /** Kyc Verified */
+            kyc_verified: boolean;
+            /** Minutes Used */
+            minutes_used: number;
+            /** Msisdn */
+            msisdn: string;
+            plan: components["schemas"]["DataPlan"];
+            /** Roaming Allowed */
+            roaming_allowed: boolean;
+            sim: components["schemas"]["TelecomSimProfile"];
+            /** Sms Used */
+            sms_used: number;
+            status: components["schemas"]["SubscriptionStatus"];
+            /** Subscriber Id */
+            subscriber_id: string;
         };
         /** TestItemResult */
         TestItemResult: {
@@ -5984,9 +6351,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CartValidation"];
                 };
             };
             /** @description Validation Error */
@@ -6021,9 +6386,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CheckoutResult"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -6033,6 +6405,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -6077,9 +6458,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["EcommerceOrderSummary"][];
                 };
             };
             /** @description Validation Error */
@@ -6089,6 +6468,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -6110,9 +6498,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["EcommerceOrderDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -6122,6 +6517,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -6149,9 +6553,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["OrderStatusChange"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -6161,6 +6572,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -6253,9 +6673,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["RefundDisbursement"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -6265,6 +6701,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -6383,9 +6828,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["FinTechDefectSummary"][];
                 };
             };
         };
@@ -6513,9 +6956,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["FinTechTransaction"][];
                 };
             };
             /** @description Validation Error */
@@ -6550,9 +6991,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["FinTechTransferReceipt"];
                 };
             };
             /** @description Validation Error */
@@ -6585,9 +7024,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["FinTechSwiftReceipt"];
                 };
             };
             /** @description Validation Error */
@@ -8534,9 +8971,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["TelecomResetResult"];
                 };
             };
         };
@@ -8593,9 +9028,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TelecomSubscriberProfile"];
                 };
             };
             /** @description Validation Error */
@@ -8668,9 +9101,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TelecomSimSwapResult"];
                 };
             };
             /** @description Validation Error */

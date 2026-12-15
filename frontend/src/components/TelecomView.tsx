@@ -20,6 +20,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import type {
   RateCDRResponse,
   TelecomPlan,
+  TelecomSimSwapResult,
   TelecomSubscriber,
 } from "../types";
 
@@ -78,12 +79,7 @@ function TelecomViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
   const [swapNewIccid, setSwapNewIccid] = useState("89014103299998510999");
   const [swapNewImsi, setSwapNewImsi] = useState("310410999999999");
   const [swapDefect, setSwapDefect] = useState<string>("");
-  const [swapResult, setSwapResult] = useState<{
-    status: string;
-    new_iccid?: string;
-    old_iccid_deactivated?: boolean;
-    twin_sim_active?: boolean;
-  } | null>(null);
+  const [swapResult, setSwapResult] = useState<TelecomSimSwapResult | null>(null);
 
   // State: CDR Generation & Rating
   const [cdrCallType, setCdrCallType] = useState("DATA");

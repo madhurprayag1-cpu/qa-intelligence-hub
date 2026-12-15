@@ -5,8 +5,8 @@
 * P1-2: only the order's owner (or admin/staff) can read it, change its status
   or refund it; everyone else gets 404. Bodies are typed (422 on bad input).
 * P1-3: stock is decremented with a guarded UPDATE, so the database never goes
-  below zero without the DEF-EC-001 defect; order and refund IDs do not repeat
-  after a cold start.
+  below zero (DEF-EC-001 shows negative stock in the API only); order and
+  refund IDs do not repeat after a cold start.
 * P2-1: each X-Simulate-Defect value turns on exactly its own registry defect.
 * M3: list endpoints are paginated (limit default 50, max 200, offset).
 """
@@ -278,11 +278,18 @@ def test_sequential_checkouts_stop_at_zero_stock(client):
     assert _db_stock(product["sku"]) == 0
 
 
-def test_oversell_defect_still_drives_stock_negative(client):
+def test_oversell_defect_shows_negative_stock_but_stores_zero(client):
+    """DEF-EC-001 is still visible in the API; the database keeps stock >= 0 (S4 CHECK)."""
     product = _product(client, stock=1)
     resp = _checkout(client, product, quantity=3, defect="DEF-EC-001")
     assert resp.status_code == 201
-    assert _db_stock(product["sku"]) == -2
+    catalog = client.get("/ecommerce/products", params={"limit": 200}).json()
+    assert next(p for p in catalog if p["sku"] == product["sku"])["stock_quantity"] == -2
+    assert _db_stock(product["sku"]) == 0
+    # A normal checkout afterwards sees the real (empty) stock.
+    again = _checkout(client, product, quantity=1)
+    assert again.status_code == 409
+    assert again.json()["detail"] == f"Insufficient inventory for {product['sku']}: requested 1, available 0"
 
 
 def test_order_ids_do_not_repeat_after_a_cold_start(client):

@@ -114,6 +114,11 @@ def graph(db_rollback_session):
         payment_transaction_id=f"TXN-CK-{tag}",
     )
     db.add(order)
+    # Returns reference a catalog product (migration e5f6a7b8c9d0).
+    product = EcomProductModel(
+        sku=f"SKU-CK-{tag}", name="Check", category="test", price=Decimal("5.00"), stock_quantity=1
+    )
+    db.add(product)
     subscriber = TelecomSubscriberModel(
         subscriber_id=f"SUB-CK-{tag}",
         msisdn=f"+4915{_digits(9)}",
@@ -137,7 +142,7 @@ def graph(db_rollback_session):
     db.add_all(accounts)
     db.flush()
     return {"db": db, "tag": tag, "flight": flight, "booking": booking, "order": order,
-            "subscriber": subscriber, "accounts": accounts}
+            "product": product, "subscriber": subscriber, "accounts": accounts}
 
 
 def _row(graph, kind: str, **overrides):
@@ -196,7 +201,7 @@ def _row(graph, kind: str, **overrides):
         "return": lambda: EcomReturnModel(
             return_id=f"RET-CK-{tag}",
             order_id=graph["order"].order_id,
-            sku="SKU-CK",
+            sku=graph["product"].sku,
             quantity=1,
             reason="check",
             refund_amount=Decimal("5.00"),
@@ -265,6 +270,7 @@ VIOLATIONS = [
     ("payment", {"authorization_status": "APPROVED"}, "ck_payments_authorization_status"),
     ("product", {"price": Decimal("-0.01")}, "ck_ecommerce_products_price_non_negative"),
     ("product", {"weight_kg": Decimal("-1")}, "ck_ecommerce_products_weight_non_negative"),
+    ("product", {"stock_quantity": -1}, "ck_ecommerce_products_stock_non_negative"),
     ("order", {"subtotal": -1}, "ck_ecommerce_orders_subtotal_non_negative"),
     ("order", {"discount_amount": -1}, "ck_ecommerce_orders_discount_non_negative"),
     ("order", {"shipping_cost": -1}, "ck_ecommerce_orders_shipping_non_negative"),
@@ -320,15 +326,11 @@ def test_values_the_code_writes_are_accepted(graph, kind, overrides):
         db.flush()
 
 
-def test_demo_defect_may_still_write_negative_stock(graph):
-    """Known gap: OVERSELLING_RACE writes negative stock on purpose, so stock has no CHECK yet.
-
-    Follow-up: routers/ecommerce.py must simulate the defect without writing
-    it (as bookings.py now does for OVERBOOKING_RACE) before a CHECK is added.
-    """
+def test_sold_out_stock_is_accepted(graph):
+    """Gap closed (S4): stock may reach 0; below 0 is refused (see the refusal cases above)."""
     db = graph["db"]
     with db.begin_nested():
-        db.add(_row(graph, "product", stock_quantity=-3))
+        db.add(_row(graph, "product", stock_quantity=0))
         db.flush()
 
 
@@ -399,7 +401,10 @@ def test_migration_conditions_match_the_models():
         }, table
     migration_names = {name for checks in migration.values() for name, _ in checks}
     older = {"ck_fintech_accounts_balance_non_negative"}  # migration a7c8d9e0f1b2
-    newer = {"ck_flights_available_seats_within_capacity"}  # migration a9b0c1d2e3f4
+    newer = {
+        "ck_flights_available_seats_within_capacity",  # migration a9b0c1d2e3f4
+        "ck_ecommerce_products_stock_non_negative",  # migration e5f6a7b8c9d0
+    }
     model_names = {name for checks in model.values() for name in checks}
     # healthcare_* models are not covered by this migration.
     assert model_names - migration_names - older - newer == set()
