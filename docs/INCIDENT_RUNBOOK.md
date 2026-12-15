@@ -94,7 +94,8 @@ Read-only steps first. Nothing here changes production.
       Vercel dashboard (project overview, Production Deployment tile).
 - [ ] **7-10 min: What changed?** Look for, in this order: a production
       deployment in the last few hours; a new Alembic migration in that
-      deployment (`backend/migrations/versions/`); a changed Vercel environment
+      deployment (`backend/migrations/versions/`) or a recent
+      `migrate-production` workflow run; a changed Vercel environment
       variable; a Neon or Vercel status incident; an AI provider outage.
 - [ ] **10-12 min: Read the evidence.** Open the failing workflow run; the
       job summary has the verdict table and the `post-deploy-smoke-evidence`
@@ -167,8 +168,8 @@ What to know:
   New pushes to `main` build but do not go live until you undo the rollback
   (5.2). Say so in the incident issue so nobody thinks a merged fix is live.
 - Only one rollback or promotion runs per project at a time.
-- The build step `backend/vercel_migrate.py` does not run on a rollback, so no
-  migration is applied or reverted.
+- No migration runs on a rollback (builds never migrate; only the
+  `migrate-production` workflow does), so no migration is applied or reverted.
 
 ### 5.2 Undo the rollback (promote a fixed deployment)
 
@@ -177,6 +178,8 @@ When the fix is merged and its production build is READY:
 - Dashboard: Production Deployment tile -> **Manage** -> select the fixed
   deployment -> **Confirm**.
 - CLI: `vercel promote <deployment-id-or-url>`, then `vercel promote status`.
+- If the fixed commit adds a migration, first run `migrate-production` for its
+  SHA and wait for success ([DEPLOYMENT.md](DEPLOYMENT.md) section 7, step 3).
 
 Promoting re-enables auto-assignment, so later pushes to `main` go live again.
 
@@ -199,8 +202,11 @@ Promoting re-enables auto-assignment, so later pushes to `main` go live again.
 
 ## 6. Database: `alembic downgrade` caveats
 
-Production builds run `alembic upgrade head` (`backend/vercel_migrate.py`,
-only when `VERCEL_ENV=production`). Nothing runs a downgrade automatically.
+Builds do not migrate. Production is upgraded only by the
+`migrate-production` workflow (`backend/vercel_migrate.py --apply`, an
+`alembic upgrade head` with guards), which the nightly 8 PM deploy runs before
+it promotes ([DEPLOYMENT.md](DEPLOYMENT.md) section 7). Nothing runs a
+downgrade automatically.
 
 Before anyone runs `alembic downgrade` against production:
 

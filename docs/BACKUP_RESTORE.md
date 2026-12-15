@@ -44,16 +44,18 @@ equivalent) and unsetting it afterwards.
   `sqlalchemy.url` from `settings.database_url`. Any `alembic` command you run
   goes to whatever `DATABASE_URL` is set in that shell. **Check it before
   every command.**
-- **Production migrations run at build time.** `vercel.json` `buildCommand`
-  runs `backend/vercel_migrate.py`, which runs `alembic upgrade head` only when
-  `VERCEL_ENV=production`. Preview builds skip migrations.
+- **Production migrations run only in the nightly deploy.** Vercel builds do
+  not migrate. The 8 PM deploy runs the `migrate-production` workflow
+  (`backend/vercel_migrate.py --apply`, an `alembic upgrade head` with guards)
+  before it promotes; see [DEPLOYMENT.md](DEPLOYMENT.md) section 7. A merge to
+  `main` never migrates production.
 - **Current Alembic head** (at the time of writing): `f3b4c5d6e7f8`
   (`repair_calendar_year_boundaries`). Always re-check with
   `alembic heads` in `backend/`; open PRs may add revisions.
 - **Data migrations exist.** `f2a3b4c5d6e7` (extend flight schedule coverage)
   and `f3b4c5d6e7f8` (repair calendar year boundaries) change rows, not only
-  schema. A restore to a point before them, followed by a production build,
-  re-applies them.
+  schema. A restore to a point before them, followed by the next
+  `migrate-production` run, re-applies them.
 - **Seeding is not restore.** `python -m app.db.init_db` (also run on every
   boot by `backend/render_start.sh` and `backend/entrypoint.sh`) upserts
   airlines, airports and flights and **resets `flights.available_seats`**
@@ -268,9 +270,10 @@ Use only after the owner decides production data must be rolled back (for
 example a bad data migration or accidental bulk delete). All steps are
 **Owner** steps; a Reviewer may check the evidence.
 
-1. **Stop new changes.** Pause production deploys (no merges to `main` that
-   would trigger a production build, which runs `alembic upgrade head`). Public
-   traffic cannot write (section 2), so no app freeze is normally needed.
+1. **Stop new changes.** Pause the nightly 8 PM deploy (its
+   `migrate-production` step runs `alembic upgrade head`) and do not run
+   `migrate-production` by hand. Public traffic cannot write (section 2), so
+   no app freeze is normally needed.
 2. **Find the target point.** Use Time Travel Assist or a drill branch
    (section 7, steps 3 to 5) to confirm the last good time. Prefer the drill
    branch: it lets you check everything before overwriting production.
@@ -293,7 +296,7 @@ example a bad data migration or accidental bulk delete). All steps are
    section 5, including `GET /health/ready`.
 7. **Schema alignment.** If the restore went back past a migration,
    `alembic_version` will be older than `alembic heads`. Only the owner decides
-   whether to let the next production build re-apply migrations; check
+   whether to let the next `migrate-production` run re-apply migrations; check
    first that each migration being re-applied is safe to re-run on this data
    (two of them change rows, see section 2).
 8. **Connection strings.** For a history restore, the connection string does

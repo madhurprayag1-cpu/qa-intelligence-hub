@@ -210,17 +210,19 @@ When demonstrating or validating the platform end-to-end, follow this structured
 
 ## 7. Promoting to production (8 PM)
 
-The 8 PM promotion runs outside this repo. It must use these two gates, in
-this order, for the exact commit it promotes. Never promote when step 2 does
-not exit 0.
+The 8 PM promotion runs outside this repo. It must run these steps, in this
+order, for the exact commit it promotes. Never promote when step 2 does not
+exit 0 or step 3 does not succeed.
 
 Merges to `main` build a Production-target deployment on Vercel, but the
 production domain is not assigned to it: it keeps serving the last promoted
-build until this 8 PM promotion. So the post-deploy smoke that Vercel's
+build until this 8 PM promotion. A merge to `main` never migrates the
+production database: builds do not run migrations. Migrations run only in
+step 3, just before the promotion. So the post-deploy smoke that Vercel's
 `deployment_status` event starts checks the production domain and only
 **warns** (revision drift) when it does not serve the merged commit; it does
 not fail on that. The revision is asserted only by the post-promotion gate in
-step 4.
+step 5.
 
 1. Pick the commit. Use the full 40-character SHA of the deployment you will
    promote (for the tip of `main`):
@@ -242,13 +244,35 @@ step 4.
    `sbom-and-scan (backend)` and `sbom-and-scan (frontend)` each have a
    completed, successful GitHub Actions check run on `$SHA` (the newest run
    of each check decides). The token needs read access to checks.
-   - Exit `0`: promote.
+   - Exit `0`: go on to step 3.
    - Exit `1`: a required check is missing, pending, skipped or failed. Do not promote; fix `main` first.
    - Exit `2`: bad SHA, missing token or a GitHub API error. Do not promote.
 
-3. Promote the deployment built from `$SHA` (outside this repo).
+3. **Before promoting: migrate the production database to that SHA.** Run the
+   `migrate-production` workflow with the same SHA and `mode=apply`, and wait
+   for it to succeed:
 
-4. **After promoting: smoke the promoted revision.** Dispatch the smoke with
+   ```bash
+   gh workflow run migrate-production.yml --repo "$REPO" --ref main -f sha="$SHA" -f mode=apply
+   sleep 5
+   RUN_ID="$(gh run list --repo "$REPO" --workflow migrate-production.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+   gh run watch "$RUN_ID" --repo "$REPO" --exit-status
+   ```
+
+   The workflow checks out `$SHA`, checks again that it is green
+   (`scripts/check_sha_green.py`), then runs `backend/vercel_migrate.py --apply`
+   against the repository secret `PRODUCTION_DATABASE_URL`. Its log shows
+   `[QAH] Database revision: <current> -> <head>`; a database already at head
+   applies nothing and the run still succeeds.
+   - Run succeeds: promote (step 4).
+   - Run fails, is cancelled, or the secret `PRODUCTION_DATABASE_URL` is
+     missing: **do not promote**. Report the run link to the owner. The
+     upgrade runs in one transaction, so a failed upgrade is rolled back and
+     the currently promoted build keeps serving on the unchanged schema.
+
+4. Promote the deployment built from `$SHA` (outside this repo).
+
+5. **After promoting: smoke the promoted revision.** Dispatch the smoke with
    the expected revision (needs a token that can write repository contents):
 
    ```bash
@@ -268,6 +292,41 @@ step 4.
    ```
 
    If it fails, roll back as described in [INCIDENT_RUNBOOK.md](INCIDENT_RUNBOOK.md).
+   A rollback changes code only; the schema stays migrated, which is safe
+   because migrations are backward compatible (see the migration policy in
+   section 8).
+
+### What the nightly deploy routine must run
+
+Stop at the first step that fails. Do not promote after a failure.
+
+```bash
+REPO=madhurprayag1-cpu/qa-intelligence-hub
+SHA="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+
+# 1. CI is green on SHA
+GITHUB_TOKEN="$(gh auth token)" python scripts/check_sha_green.py --repo "$REPO" --sha "$SHA"
+
+# 2. Migrate production to SHA, and wait for success
+gh workflow run migrate-production.yml --repo "$REPO" --ref main -f sha="$SHA" -f mode=apply
+sleep 5
+RUN_ID="$(gh run list --repo "$REPO" --workflow migrate-production.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+gh run watch "$RUN_ID" --repo "$REPO" --exit-status
+
+# 3. Promote the Vercel deployment built from SHA (outside this repo)
+
+# 4. Smoke the promoted revision
+gh api --method POST "repos/$REPO/dispatches" \
+  -f event_type=post-deploy-smoke \
+  -f "client_payload[expected_revision]=$SHA"
+sleep 5
+RUN_ID="$(gh run list --repo "$REPO" --workflow post-deploy-smoke.yml --event repository_dispatch --limit 1 --json databaseId --jq '.[0].databaseId')"
+gh run watch "$RUN_ID" --repo "$REPO" --exit-status
+```
+
+Before `gh run watch`, check that the run listed is the one just started
+(`gh run list ... --json databaseId,headSha,createdAt`), so an older run is
+never watched by mistake.
 
 ## 8. Revision-Bound Release Verification
 
@@ -291,7 +350,49 @@ A deployment marked READY by Vercel without a matching live serving revision is 
 
 ### Automated database migration policy
 
-Vercel **production** builds run `alembic upgrade head` (through `backend/vercel_migrate.py`) before building the application, so new additive lifecycle tables are present in production. Preview builds skip migrations and log why: the gate runs them only when `VERCEL_ENV` is `production` (case and surrounding spaces ignored), and skips when it is unset or anything else, so a preview build can never migrate a database it shares with production. Give Preview its own `DATABASE_URL` (a test database) in Vercel. Builds do not migrate that database, so apply migrations to it yourself with `alembic upgrade head` run from `backend/` with its `DATABASE_URL` set. Migrations must remain forward-only and backward-safe; destructive or data-loss migrations require explicit human approval before deployment. The CI backend job already applies all migrations from an empty PostgreSQL database as a required gate.
+**Builds never migrate.** Vercel builds (production and preview) only build
+the app; `vercel.json` `buildCommand` does not run `backend/vercel_migrate.py`.
+A merge to `main` therefore never changes the production database.
+
+**Production migrations run only through the `migrate-production` workflow**
+(`.github/workflows/migrate-production.yml`), started by the nightly 8 PM
+deploy in section 7, step 3, before it promotes. It is `workflow_dispatch`
+only, with two inputs:
+
+- `sha`: the full 40-character commit to migrate to (the one about to be promoted). The workflow checks it out and refuses it unless `scripts/check_sha_green.py` says it is green.
+- `mode`: `apply` (default) runs `vercel_migrate.py --apply`, which upgrades to that commit's Alembic head with all its guards (PostgreSQL only, one transaction, advisory lock, lock and statement timeouts, refuses an unknown or newer revision). `check` runs `vercel_migrate.py --check`, a read-only dry report that prints `[QAH] Database revision: <current> -> <head>` and changes nothing.
+
+Run a dry report at any time:
+
+```bash
+gh workflow run migrate-production.yml --repo madhurprayag1-cpu/qa-intelligence-hub --ref main -f sha=<SHA> -f mode=check
+```
+
+`backend/vercel_migrate.py` with no flag does nothing and prints
+`[QAH] migrations skipped: run with --apply`.
+
+**Migrations must be additive and backward compatible.** Step 3 migrates the
+database a few minutes before step 4 promotes the new code, so the currently
+promoted (older) code runs against the new schema for that time, and again
+after any code rollback. Use expand/contract: first add (new tables, new
+nullable columns or columns with defaults, `NOT VALID` constraints), ship the
+code that uses them, and remove old columns or tables only in a later release
+once no promoted code reads them. Destructive or data-loss changes (dropping or
+renaming columns or tables, type changes on existing data, deleting rows) need
+the owner's explicit approval and run as a separate, owner-approved step, not
+in the nightly run.
+
+**One-time setup (owner):** add the repository secret
+`PRODUCTION_DATABASE_URL` (GitHub -> Settings -> Secrets and variables ->
+Actions). Use the production Neon **direct** (non-pooled) connection string,
+not the `-pooler` one used by the app. Until it is set, the workflow fails with
+an error naming the secret, and the nightly deploy must not promote.
+
+Preview: give Preview its own `DATABASE_URL` (a test database) in Vercel.
+Nothing migrates it automatically, so apply migrations to it yourself with
+`alembic upgrade head` run from `backend/` with its `DATABASE_URL` set. The CI
+backend job already applies all migrations from an empty PostgreSQL database as
+a required gate.
 
 The same job also blocks on:
 

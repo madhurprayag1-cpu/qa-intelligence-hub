@@ -102,12 +102,12 @@ DB_HEALTH_DATABASE_URL=postgresql://... python scripts/db_health.py --format mar
 PostgreSQL service container:
 
 1. It migrates a scratch database to the revision before head. That is the
-   state production is in just before the next deploy.
+   state production is in just before the next `migrate-production` run.
 2. It bulk-loads tens of thousands of rows with `INSERT ... SELECT
    generate_series`: about 40,000 each in bookings, payments, CDRs,
    observations and transactions, on top of about 42,000 flights.
 3. It upgrades to head through `vercel_migrate.upgrade_with_guards`, the
-   production path, with `lock_timeout=5s` and `statement_timeout` equal to the
+   production path (what `migrate-production` runs with `--apply`), with `lock_timeout=5s` and `statement_timeout` equal to the
    budget.
 4. It asserts that the upgrade, the downgrade and the upgrade again each finish
    within the budget, and that no rows are lost.
