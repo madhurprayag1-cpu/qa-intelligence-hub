@@ -22,10 +22,10 @@ export default defineConfig({
       // Floor = today's numbers rounded down. Raise it as tests are added;
       // never lower it.
       thresholds: {
-        statements: 28,
-        branches: 18,
-        functions: 17,
-        lines: 30,
+        statements: 74,
+        branches: 66,
+        functions: 62,
+        lines: 75,
       },
     },
   },
