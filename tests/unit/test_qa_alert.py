@@ -234,3 +234,36 @@ def test_token_and_webhook_never_in_output(capsys):
     for stream in (captured.out, captured.err):
         assert TOKEN not in stream
         assert WEBHOOK not in stream
+
+
+def test_repeat_failure_comments_but_sends_no_slack(capsys):
+    # One Slack message per incident: the issue already exists, so a repeated
+    # failure only adds a GitHub comment.
+    http = FakeHttp(open_pages=[[_issue(7, f"{MARKER}\nold")]])
+    assert _run(http, env={**ENV, "SLACK_WEBHOOK_URL": WEBHOOK}) == 0
+    assert [(c["method"], c["url"]) for c in http.writes()] == [("POST", f"{API}/issues/7/comments")]
+    assert http.slack_calls() == []
+    assert "Slack skipped: issue #7 already open" in capsys.readouterr().out
+
+
+def test_one_slack_message_per_incident():
+    env = {**ENV, "SLACK_WEBHOOK_URL": WEBHOOK}
+    first = FakeHttp()
+    assert _run(first, env=env) == 0
+    (opened,) = first.slack_calls()
+    assert "failing" in opened["payload"]["text"]
+    for _ in range(3):
+        again = FakeHttp(open_pages=[[_issue(7, MARKER)]])
+        assert _run(again, env=env) == 0
+        assert again.slack_calls() == []
+    recovered = FakeHttp(open_pages=[[_issue(7, MARKER)]])
+    assert _run(recovered, status="success", env=env) == 0
+    (closed,) = recovered.slack_calls()
+    assert "recovered" in closed["payload"]["text"]
+
+
+def test_dry_run_plan_says_slack_only_for_new_issue(capsys):
+    assert _run(FakeHttp(), env={"SLACK_WEBHOOK_URL": WEBHOOK}, extra=["--dry-run"]) == 0
+    actions = json.loads(capsys.readouterr().out)["actions"]
+    assert "if open: add comment (no Slack message)" in actions
+    assert "notify Slack only if a new issue was created and Slack is configured" in actions
