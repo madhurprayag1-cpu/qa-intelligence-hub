@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { jsonResponse, requestUrl, stubFetch } from "../test/fetchMock";
+import { at } from "../test/at";
+import { jsonResponse, requestHeader, requestJsonBody, requestUrl, stubFetch } from "../test/fetchMock";
 import { FinTechView } from "./FinTechView";
 
 // Acquiring a demo session is not a domain write, so it is not counted.
@@ -137,5 +138,52 @@ describe("FinTechView accounts overview", () => {
     expect(eurBalance).not.toHaveTextContent("$");
     const usdBalance = screen.getByTestId("account-card-ACC-USD").querySelector('[data-testid="account-balance"]');
     expect(usdBalance).toHaveTextContent("$2,500.50");
+  });
+});
+
+describe("FinTechView SWIFT transfer (staff only, P1-6)", () => {
+  const QA_TOKEN = "qa-engineer-token";
+  const FORBIDDEN = { detail: "Forbidden: Insufficient privileges. Required one of: ['qa_engineer'], your role: 'passenger'" };
+
+  it("asks the passenger session to sign in as a QA engineer on 403, then submits the transfer", async () => {
+    window.localStorage.setItem("qa_auth_token", "passenger-token");
+    const fetchMock = stubFetch((url, init) => {
+      if (url.endsWith("/auth/login")) {
+        return jsonResponse({
+          access_token: QA_TOKEN,
+          token_type: "bearer",
+          user: { id: 201, email: "qa@qahub.io", name: "Bob QE", role: "qa_engineer" },
+        });
+      }
+      if (url.endsWith("/fintech/transfers/swift")) {
+        return requestHeader(init, "Authorization") === `Bearer ${QA_TOKEN}`
+          ? jsonResponse({ status: "ACCEPTED_SETTLEMENT_IN_PROCESS", iso_standard: "pain.001.001.09", instruction_id: "INST-1" }, 201)
+          : jsonResponse(FORBIDDEN, 403);
+      }
+      return jsonResponse([]);
+    });
+
+    render(<FinTechView />);
+    fireEvent.click(await screen.findByTestId("submit-swift-btn"));
+
+    expect(await screen.findByTestId("fintech-staff-signin")).toHaveAttribute("role", "alert");
+    expect(screen.getByTestId("fintech-staff-signin-message")).toHaveTextContent("SWIFT transfer");
+    expect(screen.queryByTestId("fintech-error-banner")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("swift-result-box")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId("fintech-staff-signin-password"), { target: { value: "typed-by-user" } });
+    fireEvent.click(screen.getByTestId("fintech-staff-signin-submit"));
+
+    expect(await screen.findByTestId("swift-status")).toHaveTextContent("ACCEPTED_SETTLEMENT_IN_PROCESS");
+    expect(screen.queryByTestId("fintech-staff-signin")).not.toBeInTheDocument();
+    const swiftCalls = fetchMock.mock.calls.filter(([url]) => requestUrl(url).endsWith("/fintech/transfers/swift"));
+    expect(swiftCalls).toHaveLength(2);
+    expect(requestHeader(at(swiftCalls, 1)[1], "Authorization")).toBe(`Bearer ${QA_TOKEN}`);
+    // pain.001 needs each party's name and agent BIC; without them the backend answers 422.
+    const body = requestJsonBody(at(swiftCalls, 1)[1]) as Record<string, unknown>;
+    for (const field of ["debtor_name", "debtor_agent_bic", "creditor_name", "creditor_agent_bic"]) {
+      expect(typeof body[field] === "string" && body[field] !== "", field).toBe(true);
+    }
+    expect(body.instructed_currency).toBe("USD");
   });
 });

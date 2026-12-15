@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect } from "react";
 import type { OrchestratorPhase } from "../api";
 import { SectionBanners } from "../components/SectionBanners";
+import { StaffSignIn } from "../components/StaffSignIn";
 import { displayCount } from "../displayCount";
 import { formatDateTime } from "../format";
 import type { AIProviderStatusData, SecurityAuditFinding, TestRunnerSpecResult } from "../types";
@@ -144,6 +145,14 @@ export function QaPlatformView({ qa, aiProviderStatus }: QaPlatformViewProps) {
   return (
     <>
       <SectionBanners error={qa.error} successMsg={qa.successMsg} readOnlyBannerShown={false} />
+      {qa.staffSignInPrompt && (
+        <StaffSignIn
+          message={qa.staffSignInPrompt}
+          onSignedIn={qa.handleStaffSignedIn}
+          onCancel={qa.cancelStaffSignIn}
+          testIdPrefix="qa-staff-signin"
+        />
+      )}
         <div className="fade-in">
           {/* Top Stat Banner */}
           <div className="qa-grid">
