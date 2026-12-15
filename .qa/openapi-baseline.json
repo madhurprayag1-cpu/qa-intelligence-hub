@@ -955,6 +955,92 @@
         "title": "AirportSummary",
         "type": "object"
       },
+      "AncillaryBaggageOption": {
+        "description": "One baggage option in GET /bookings/ancillaries/catalog.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "price",
+          "unit"
+        ],
+        "title": "AncillaryBaggageOption",
+        "type": "object"
+      },
+      "AncillaryCatalog": {
+        "description": "GET /bookings/ancillaries/catalog: every ancillary option and its price.",
+        "properties": {
+          "baggage": {
+            "items": {
+              "$ref": "#/components/schemas/AncillaryBaggageOption"
+            },
+            "title": "Baggage",
+            "type": "array"
+          },
+          "meals": {
+            "items": {
+              "$ref": "#/components/schemas/AncillaryOption"
+            },
+            "title": "Meals",
+            "type": "array"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/AncillaryOption"
+            },
+            "title": "Seats",
+            "type": "array"
+          }
+        },
+        "required": [
+          "baggage",
+          "seats",
+          "meals"
+        ],
+        "title": "AncillaryCatalog",
+        "type": "object"
+      },
+      "AncillaryOption": {
+        "description": "One seat or meal option in GET /bookings/ancillaries/catalog.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "price"
+        ],
+        "title": "AncillaryOption",
+        "type": "object"
+      },
       "AncillarySelection": {
         "properties": {
           "baggage_tier": {
@@ -1399,6 +1485,98 @@
         "title": "CartTotals",
         "type": "object"
       },
+      "CartValidateItem": {
+        "description": "One cart line to check. Keys other than these are ignored, as before the body was typed.",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Accepted in place of ``product_name``.",
+            "title": "Name"
+          },
+          "product_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Line label; defaults to ``name``, then to the SKU.",
+            "title": "Product Name"
+          },
+          "quantity": {
+            "description": "Quantity must be between 1 and 99",
+            "exclusiveMinimum": 0.0,
+            "maximum": 99.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "sku": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Sku",
+            "type": "string"
+          },
+          "unit_price": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 99999999.99,
+            "title": "Unit Price",
+            "type": "number"
+          }
+        },
+        "required": [
+          "sku",
+          "unit_price",
+          "quantity"
+        ],
+        "title": "CartValidateItem",
+        "type": "object"
+      },
+      "CartValidateRequest": {
+        "description": "Body of POST /ecommerce/cart/validate (roadmap P1-2: typed, was ``Dict[str, Any]``).\n\nEvery key is optional so the old answers stay: a missing or empty ``items``\nlist is 400 \"Cart cannot be empty.\", and a ``shipping_tier`` that is not a\nShippingTier value is priced as STANDARD.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CartValidateItem"
+            },
+            "maxItems": 200,
+            "title": "Items",
+            "type": "array"
+          },
+          "promo_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Promo code; an unknown code applies no discount.",
+            "title": "Promo Code"
+          },
+          "shipping_tier": {
+            "default": "STANDARD",
+            "description": "A ShippingTier value; anything else is priced as STANDARD.",
+            "maxLength": 32,
+            "title": "Shipping Tier",
+            "type": "string"
+          }
+        },
+        "title": "CartValidateRequest",
+        "type": "object"
+      },
       "CartValidation": {
         "description": "POST /ecommerce/cart/validate.",
         "properties": {
@@ -1747,6 +1925,63 @@
           "latency_ms"
         ],
         "title": "DependencyCheck",
+        "type": "object"
+      },
+      "EcommerceDefectSummary": {
+        "description": "One scenario in GET /ecommerce/defects.",
+        "properties": {
+          "affected_endpoint": {
+            "title": "Affected Endpoint",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "expected_qa_detection": {
+            "title": "Expected Qa Detection",
+            "type": "string"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Headers",
+            "type": "object"
+          },
+          "how_to_reproduce": {
+            "title": "How To Reproduce",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "category",
+          "affected_endpoint",
+          "description",
+          "how_to_reproduce",
+          "expected_qa_detection",
+          "headers"
+        ],
+        "title": "EcommerceDefectSummary",
         "type": "object"
       },
       "EcommerceOrderDetail": {
@@ -2366,6 +2601,117 @@
         "title": "FinTechTransferReceipt",
         "type": "object"
       },
+      "FlightAirlineRef": {
+        "description": "The airline of one flight in GET /flights.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "FlightAirlineRef",
+        "type": "object"
+      },
+      "FlightAirportRef": {
+        "description": "The origin or destination airport of one flight in GET /flights.",
+        "properties": {
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "city"
+        ],
+        "title": "FlightAirportRef",
+        "type": "object"
+      },
+      "FlightListItem": {
+        "description": "One active flight in GET /flights.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "airline": {
+            "$ref": "#/components/schemas/FlightAirlineRef"
+          },
+          "arrival_time": {
+            "format": "date-time",
+            "title": "Arrival Time",
+            "type": "string"
+          },
+          "available_seats": {
+            "title": "Available Seats",
+            "type": "integer"
+          },
+          "base_price": {
+            "title": "Base Price",
+            "type": "number"
+          },
+          "departure_time": {
+            "format": "date-time",
+            "title": "Departure Time",
+            "type": "string"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/FlightAirportRef"
+          },
+          "duration_minutes": {
+            "title": "Duration Minutes",
+            "type": "integer"
+          },
+          "flight_number": {
+            "title": "Flight Number",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/FlightAirportRef"
+          },
+          "total_seats": {
+            "title": "Total Seats",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "flight_number",
+          "airline",
+          "origin",
+          "destination",
+          "departure_time",
+          "arrival_time",
+          "duration_minutes",
+          "total_seats",
+          "available_seats",
+          "base_price",
+          "active"
+        ],
+        "title": "FlightListItem",
+        "type": "object"
+      },
       "FlightSearchResult": {
         "description": "One flight in GET /search/flights.",
         "properties": {
@@ -2658,6 +3004,121 @@
         "title": "HealthcareAppointment",
         "type": "object"
       },
+      "HealthcareAppointmentInput": {
+        "additionalProperties": true,
+        "description": "POST /healthcare/appointments body: a FHIR R4 Appointment.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 8601 date-time",
+            "title": "End"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The server makes a random APPT-HC-... when it is left out",
+            "title": "Id"
+          },
+          "participant": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HealthcareAppointmentParticipantInput"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Participant"
+          },
+          "resourceType": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Appointment",
+            "title": "Resourcetype"
+          },
+          "serviceType": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicetype"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 8601 date-time",
+            "title": "Start"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "HealthcareAppointmentInput",
+        "type": "object"
+      },
       "HealthcareAppointmentParticipant": {
         "properties": {
           "actor": {
@@ -2675,6 +3136,156 @@
         "title": "HealthcareAppointmentParticipant",
         "type": "object"
       },
+      "HealthcareAppointmentParticipantInput": {
+        "additionalProperties": true,
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HealthcareReferenceInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "required": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "HealthcareAppointmentParticipantInput",
+        "type": "object"
+      },
+      "HealthcareAppointmentRecord": {
+        "additionalProperties": true,
+        "description": "POST /healthcare/appointments response: the Appointment as sent, with ``id`` set.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 8601 date-time",
+            "title": "End"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "participant": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HealthcareAppointmentParticipantInput"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Participant"
+          },
+          "resourceType": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Appointment",
+            "title": "Resourcetype"
+          },
+          "serviceType": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicetype"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 8601 date-time",
+            "title": "Start"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "HealthcareAppointmentRecord",
+        "type": "object"
+      },
       "HealthcareCodeableConcept": {
         "properties": {
           "coding": {
@@ -2689,6 +3300,40 @@
           "coding"
         ],
         "title": "HealthcareCodeableConcept",
+        "type": "object"
+      },
+      "HealthcareCodeableConceptInput": {
+        "additionalProperties": true,
+        "properties": {
+          "coding": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HealthcareCodingInput"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coding"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "title": "HealthcareCodeableConceptInput",
         "type": "object"
       },
       "HealthcareCoding": {
@@ -2709,6 +3354,49 @@
         "title": "HealthcareCoding",
         "type": "object"
       },
+      "HealthcareCodingInput": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "display": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display"
+          },
+          "system": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System"
+          }
+        },
+        "title": "HealthcareCodingInput",
+        "type": "object"
+      },
       "HealthcareContactPoint": {
         "properties": {
           "system": {
@@ -2725,6 +3413,112 @@
           "value"
         ],
         "title": "HealthcareContactPoint",
+        "type": "object"
+      },
+      "HealthcareContactPointInput": {
+        "additionalProperties": true,
+        "properties": {
+          "system": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "phone, email, sms, fax, pager, url or other",
+            "title": "System"
+          },
+          "use": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Phone numbers are stored and returned masked (***-***-NNNN).",
+            "title": "Value"
+          }
+        },
+        "title": "HealthcareContactPointInput",
+        "type": "object"
+      },
+      "HealthcareHumanNameInput": {
+        "additionalProperties": true,
+        "properties": {
+          "family": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Family (last) name",
+            "title": "Family"
+          },
+          "given": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Given (first and middle) names",
+            "title": "Given"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "use": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use"
+          }
+        },
+        "title": "HealthcareHumanNameInput",
         "type": "object"
       },
       "HealthcareObservation": {
@@ -2766,6 +3560,300 @@
           "valueQuantity"
         ],
         "title": "HealthcareObservation",
+        "type": "object"
+      },
+      "HealthcareObservationInput": {
+        "additionalProperties": true,
+        "description": "POST /healthcare/observations body: a FHIR R4 Observation.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HealthcareCodeableConceptInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "component": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Component"
+          },
+          "effectiveDateTime": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 8601 date-time",
+            "title": "Effectivedatetime"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The server makes a random OBS-... when it is left out",
+            "title": "Id"
+          },
+          "interpretation": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interpretation"
+          },
+          "patient_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Deprecated alternative to subject.reference",
+            "title": "Patient Id"
+          },
+          "resourceType": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Observation",
+            "title": "Resourcetype"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HealthcareReferenceInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HealthcareQuantityInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "HealthcareObservationInput",
+        "type": "object"
+      },
+      "HealthcareObservationRecord": {
+        "additionalProperties": true,
+        "description": "POST /healthcare/observations response: the Observation as sent, with ``id`` set\n(and an empty ``valueQuantity.code`` filled from its unit).",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HealthcareCodeableConceptInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "component": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Component"
+          },
+          "effectiveDateTime": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 8601 date-time",
+            "title": "Effectivedatetime"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "interpretation": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interpretation"
+          },
+          "patient_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Deprecated alternative to subject.reference",
+            "title": "Patient Id"
+          },
+          "resourceType": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Observation",
+            "title": "Resourcetype"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HealthcareReferenceInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HealthcareQuantityInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "HealthcareObservationRecord",
         "type": "object"
       },
       "HealthcarePatient": {
@@ -2881,6 +3969,178 @@
         "title": "HealthcarePatientErasure",
         "type": "object"
       },
+      "HealthcarePatientInput": {
+        "additionalProperties": true,
+        "description": "POST /healthcare/patients body: a FHIR R4 Patient.\n\n``ssn_raw`` is masked to its last four digits and never stored or returned.",
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "birthDate": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "YYYY-MM-DD",
+            "title": "Birthdate"
+          },
+          "dob": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Deprecated alias of birthDate",
+            "title": "Dob"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "male, female, other or unknown",
+            "title": "Gender"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "MRN; the server makes a random MRN-HC-... when it is left out",
+            "title": "Id"
+          },
+          "identifier": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identifier"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HealthcareHumanNameInput"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "resourceType": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Patient",
+            "title": "Resourcetype"
+          },
+          "ssn_masked": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Masked SSN (***-**-NNNN)",
+            "title": "Ssn Masked"
+          },
+          "ssn_raw": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Raw SSN; only the masked form is stored",
+            "title": "Ssn Raw"
+          },
+          "telecom": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HealthcareContactPointInput"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telecom"
+          }
+        },
+        "title": "HealthcarePatientInput",
+        "type": "object"
+      },
       "HealthcarePatientName": {
         "properties": {
           "family": {
@@ -2900,6 +4160,156 @@
           "given"
         ],
         "title": "HealthcarePatientName",
+        "type": "object"
+      },
+      "HealthcarePatientRecord": {
+        "additionalProperties": true,
+        "description": "POST /healthcare/patients response: the Patient as sent, with ``id`` set,\n``ssn_raw`` removed, phone numbers masked and ``ssn_masked`` / ``phone_masked`` added.",
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "birthDate": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "YYYY-MM-DD",
+            "title": "Birthdate"
+          },
+          "dob": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Deprecated alias of birthDate",
+            "title": "Dob"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "male, female, other or unknown",
+            "title": "Gender"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "identifier": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identifier"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HealthcareHumanNameInput"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "phone_masked": {
+            "title": "Phone Masked",
+            "type": "string"
+          },
+          "resourceType": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Patient",
+            "title": "Resourcetype"
+          },
+          "ssn_masked": {
+            "title": "Ssn Masked",
+            "type": "string"
+          },
+          "telecom": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HealthcareContactPointInput"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telecom"
+          }
+        },
+        "required": [
+          "id",
+          "ssn_masked",
+          "phone_masked"
+        ],
+        "title": "HealthcarePatientRecord",
         "type": "object"
       },
       "HealthcarePatientSummary": {
@@ -3023,6 +4433,63 @@
         "title": "HealthcareQuantity",
         "type": "object"
       },
+      "HealthcareQuantityInput": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "system": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "title": "HealthcareQuantityInput",
+        "type": "object"
+      },
       "HealthcareReference": {
         "properties": {
           "reference": {
@@ -3034,6 +4501,38 @@
           "reference"
         ],
         "title": "HealthcareReference",
+        "type": "object"
+      },
+      "HealthcareReferenceInput": {
+        "additionalProperties": true,
+        "properties": {
+          "display": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "e.g. Patient/MRN-HC-100000",
+            "title": "Reference"
+          }
+        },
+        "title": "HealthcareReferenceInput",
         "type": "object"
       },
       "ISO20022CreditTransfer": {
@@ -6524,6 +8023,7 @@
                 "type": "null"
               }
             ],
+            "description": "Validated deployed commit SHA, the same value as GET /health `revision`; \"unknown\" when unset or not a commit SHA.",
             "title": "Serving Sha"
           },
           "status": {
@@ -6561,6 +8061,8 @@
                 "type": "null"
               }
             ],
+            "deprecated": true,
+            "description": "Deprecated: always null. The per-deployment URL is no longer exposed; the field stays for compatibility and will be removed in a future major version.",
             "title": "Vercel Url"
           }
         },
@@ -7924,13 +9426,16 @@
                 "type": "null"
               }
             ],
+            "description": "Optional client retry key. At most 128 characters.",
             "title": "Idempotency Key"
           },
           "new_iccid": {
+            "description": "ICCID of the new SIM (18-22 digits). At most 32 characters.",
             "title": "New Iccid",
             "type": "string"
           },
           "new_imsi": {
+            "description": "IMSI of the new SIM (15 digits). At most 32 characters.",
             "title": "New Imsi",
             "type": "string"
           }
@@ -9396,7 +10901,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AncillaryCatalog"
+                }
               }
             },
             "description": "Successful Response"
@@ -9473,7 +10980,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/BookingResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -9628,7 +11137,7 @@
     },
     "/ecommerce/cart/validate": {
       "post": {
-        "description": "Validates cart items and calculates subtotal, discounts, shipping, tax, and total.\nSupports defect DEF-EC-005 (STALE_CART_INVENTORY): permits stale/inactive items.",
+        "description": "Validates cart items and calculates subtotal, discounts, shipping, tax, and total.\nProducts are looked up in the database (any instance's catalog changes count). 400 for an\nempty cart or a discontinued product, 404 for an unknown SKU, 422 for a malformed item.\nSupports defect DEF-EC-005 (STALE_CART_INVENTORY): permits stale/inactive items.",
         "operationId": "validate_cart_ecommerce_cart_validate_post",
         "parameters": [
           {
@@ -9652,9 +11161,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
+                "$ref": "#/components/schemas/CartValidateRequest"
               }
             }
           },
@@ -9671,6 +11178,26 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9680,6 +11207,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "summary": "Validate Cart",
@@ -9783,8 +11320,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/EcommerceDefectSummary"
                   },
                   "title": "Response List Ecommerce Defects Ecommerce Defects Get",
                   "type": "array"
@@ -9878,7 +11414,7 @@
     },
     "/ecommerce/orders/{order_id}": {
       "get": {
-        "description": "Retrieves order details by ID. Orders of other customers answer 404 (admin/staff excepted).",
+        "description": "Retrieves order details by ID. Orders of other customers answer 404 (admin/staff excepted).\n\nThe database row decides whether the order exists and its current status and\ntracking number (another instance may have changed them). The instance that\ncreated the order answers its full cached shape with those two fields from\nthe row; any other instance answers the database record.",
         "operationId": "get_order_ecommerce_orders__order_id__get",
         "parameters": [
           {
@@ -10040,7 +11576,7 @@
     },
     "/ecommerce/products": {
       "get": {
-        "description": "Retrieves product catalog with optional category and stock filtering.\n\nStock is read from the database when the product has a row there. Paginated with limit (default 50, max 200) and offset.",
+        "description": "Retrieves product catalog with optional category and stock filtering.\n\nThe database is the source of truth: products created or changed on any\ninstance are listed with their stored name, price, stock and active flag.\nOrder: the built-in catalog and products cached here first, then the other\nstored products by SKU. Paginated with limit (default 50, max 200) and offset.",
         "operationId": "list_products_ecommerce_products_get",
         "parameters": [
           {
@@ -10839,7 +12375,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlightListItem"
+                  },
+                  "title": "Response List Flights Flights Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -10899,7 +12441,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlightSearchResult"
+                  },
+                  "title": "Response Search Flights Alias Flights Search Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -11069,9 +12617,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Appointment Data",
-                "type": "object"
+                "$ref": "#/components/schemas/HealthcareAppointmentInput"
               }
             }
           },
@@ -11082,9 +12628,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Schedule Appointment Healthcare Appointments Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/HealthcareAppointmentRecord"
                 }
               }
             },
@@ -11140,7 +12684,7 @@
     },
     "/healthcare/dosage/calculate": {
       "post": {
-        "description": "Calculates pediatric clinical medication dosage based on patient weight (kg).\nSupports defect simulation:\n- CLINICAL_DOSAGE_ROUNDING_ERROR: Injects arithmetic floor truncation defect.",
+        "description": "Calculates pediatric clinical medication dosage based on patient weight (kg).\npatient_id may be at most 64 characters and drug_name at most 200 (422 otherwise).\nSupports defect simulation:\n- CLINICAL_DOSAGE_ROUNDING_ERROR: Injects arithmetic floor truncation defect.",
         "operationId": "calculate_pediatric_dosage_healthcare_dosage_calculate_post",
         "parameters": [
           {
@@ -11204,7 +12748,7 @@
         "operationId": "list_observations_healthcare_observations_get",
         "parameters": [
           {
-            "description": "Filter by Patient reference (e.g. MRN-HC-100000)",
+            "description": "Filter by Patient reference (e.g. MRN-HC-100000), at most 128 characters (422 otherwise).",
             "in": "query",
             "name": "patient_id",
             "required": false,
@@ -11217,7 +12761,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Filter by Patient reference (e.g. MRN-HC-100000)",
+              "description": "Filter by Patient reference (e.g. MRN-HC-100000), at most 128 characters (422 otherwise).",
               "title": "Patient Id"
             }
           },
@@ -11292,9 +12836,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Observation Data",
-                "type": "object"
+                "$ref": "#/components/schemas/HealthcareObservationInput"
               }
             }
           },
@@ -11305,9 +12847,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Record Observation Healthcare Observations Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/HealthcareObservationRecord"
                 }
               }
             },
@@ -11429,9 +12969,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Patient Data",
-                "type": "object"
+                "$ref": "#/components/schemas/HealthcarePatientInput"
               }
             }
           },
@@ -11442,9 +12980,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Create Patient Healthcare Patients Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/HealthcarePatientRecord"
                 }
               }
             },
@@ -11775,7 +13311,7 @@
     },
     "/qa/ai/providers/status": {
       "get": {
-        "description": "Inspects AI model provider availability, active mode, and API key configurations.",
+        "description": "Inspects AI model provider availability, active mode, and API key configurations.\n\nSame source as the AI provider factory and GET /ai/providers: Settings\n(AI_PROVIDER, default \"mock\"). Live only when the active provider has its key.",
         "operationId": "get_ai_providers_status_qa_ai_providers_status_get",
         "responses": {
           "200": {
@@ -12718,7 +14254,7 @@
     },
     "/qa/release/serving-revision": {
       "get": {
-        "description": "Read-only deployment identity for independent production release verification.",
+        "description": "Read-only deployment identity for independent production release verification.\n\n``serving_sha`` is the validated deployed commit, the same value as the\n``revision`` of GET /health (\"unknown\" when unset or not a commit SHA).\n``vercel_url`` is deprecated and always null.",
         "operationId": "get_serving_revision_qa_release_serving_revision_get",
         "responses": {
           "200": {

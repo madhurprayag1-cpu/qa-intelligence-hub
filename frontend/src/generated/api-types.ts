@@ -413,6 +413,8 @@ export interface paths {
         /**
          * Validate Cart
          * @description Validates cart items and calculates subtotal, discounts, shipping, tax, and total.
+         *     Products are looked up in the database (any instance's catalog changes count). 400 for an
+         *     empty cart or a discontinued product, 404 for an unknown SKU, 422 for a malformed item.
          *     Supports defect DEF-EC-005 (STALE_CART_INVENTORY): permits stale/inactive items.
          */
         post: operations["validate_cart_ecommerce_cart_validate_post"];
@@ -501,6 +503,11 @@ export interface paths {
         /**
          * Get Order
          * @description Retrieves order details by ID. Orders of other customers answer 404 (admin/staff excepted).
+         *
+         *     The database row decides whether the order exists and its current status and
+         *     tracking number (another instance may have changed them). The instance that
+         *     created the order answers its full cached shape with those two fields from
+         *     the row; any other instance answers the database record.
          */
         get: operations["get_order_ecommerce_orders__order_id__get"];
         put?: never;
@@ -543,7 +550,10 @@ export interface paths {
          * List Products
          * @description Retrieves product catalog with optional category and stock filtering.
          *
-         *     Stock is read from the database when the product has a row there. Paginated with limit (default 50, max 200) and offset.
+         *     The database is the source of truth: products created or changed on any
+         *     instance are listed with their stored name, price, stock and active flag.
+         *     Order: the built-in catalog and products cached here first, then the other
+         *     stored products by SKU. Paginated with limit (default 50, max 200) and offset.
          */
         get: operations["list_products_ecommerce_products_get"];
         put?: never;
@@ -916,6 +926,7 @@ export interface paths {
         /**
          * Calculate Pediatric Dosage
          * @description Calculates pediatric clinical medication dosage based on patient weight (kg).
+         *     patient_id may be at most 64 characters and drug_name at most 200 (422 otherwise).
          *     Supports defect simulation:
          *     - CLINICAL_DOSAGE_ROUNDING_ERROR: Injects arithmetic floor truncation defect.
          */
@@ -1109,6 +1120,9 @@ export interface paths {
         /**
          * Get Ai Providers Status
          * @description Inspects AI model provider availability, active mode, and API key configurations.
+         *
+         *     Same source as the AI provider factory and GET /ai/providers: Settings
+         *     (AI_PROVIDER, default "mock"). Live only when the active provider has its key.
          */
         get: operations["get_ai_providers_status_qa_ai_providers_status_get"];
         put?: never;
@@ -1429,6 +1443,10 @@ export interface paths {
         /**
          * Get Serving Revision
          * @description Read-only deployment identity for independent production release verification.
+         *
+         *     ``serving_sha`` is the validated deployed commit, the same value as the
+         *     ``revision`` of GET /health ("unknown" when unset or not a commit SHA).
+         *     ``vercel_url`` is deprecated and always null.
          */
         get: operations["get_serving_revision_qa_release_serving_revision_get"];
         put?: never;
@@ -2344,6 +2362,44 @@ export interface components {
             /** Timezone */
             timezone: string;
         };
+        /**
+         * AncillaryBaggageOption
+         * @description One baggage option in GET /bookings/ancillaries/catalog.
+         */
+        AncillaryBaggageOption: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Price */
+            price: number;
+            /** Unit */
+            unit: string;
+        };
+        /**
+         * AncillaryCatalog
+         * @description GET /bookings/ancillaries/catalog: every ancillary option and its price.
+         */
+        AncillaryCatalog: {
+            /** Baggage */
+            baggage: components["schemas"]["AncillaryBaggageOption"][];
+            /** Meals */
+            meals: components["schemas"]["AncillaryOption"][];
+            /** Seats */
+            seats: components["schemas"]["AncillaryOption"][];
+        };
+        /**
+         * AncillaryOption
+         * @description One seat or meal option in GET /bookings/ancillaries/catalog.
+         */
+        AncillaryOption: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Price */
+            price: number;
+        };
         /** AncillarySelection */
         AncillarySelection: {
             /**
@@ -2580,6 +2636,54 @@ export interface components {
             total_amount: number;
         };
         /**
+         * CartValidateItem
+         * @description One cart line to check. Keys other than these are ignored, as before the body was typed.
+         */
+        CartValidateItem: {
+            /**
+             * Name
+             * @description Accepted in place of ``product_name``.
+             */
+            name?: string | null;
+            /**
+             * Product Name
+             * @description Line label; defaults to ``name``, then to the SKU.
+             */
+            product_name?: string | null;
+            /**
+             * Quantity
+             * @description Quantity must be between 1 and 99
+             */
+            quantity: number;
+            /** Sku */
+            sku: string;
+            /** Unit Price */
+            unit_price: number;
+        };
+        /**
+         * CartValidateRequest
+         * @description Body of POST /ecommerce/cart/validate (roadmap P1-2: typed, was ``Dict[str, Any]``).
+         *
+         *     Every key is optional so the old answers stay: a missing or empty ``items``
+         *     list is 400 "Cart cannot be empty.", and a ``shipping_tier`` that is not a
+         *     ShippingTier value is priced as STANDARD.
+         */
+        CartValidateRequest: {
+            /** Items */
+            items?: components["schemas"]["CartValidateItem"][];
+            /**
+             * Promo Code
+             * @description Promo code; an unknown code applies no discount.
+             */
+            promo_code?: string | null;
+            /**
+             * Shipping Tier
+             * @description A ShippingTier value; anything else is priced as STANDARD.
+             * @default STANDARD
+             */
+            shipping_tier: string;
+        };
+        /**
          * CartValidation
          * @description POST /ecommerce/cart/validate.
          */
@@ -2754,6 +2858,32 @@ export interface components {
              * @enum {string}
              */
             status: "up" | "down";
+        };
+        /**
+         * EcommerceDefectSummary
+         * @description One scenario in GET /ecommerce/defects.
+         */
+        EcommerceDefectSummary: {
+            /** Affected Endpoint */
+            affected_endpoint: string;
+            /** Category */
+            category: string;
+            /** Code */
+            code: string;
+            /** Description */
+            description: string;
+            /** Expected Qa Detection */
+            expected_qa_detection: string;
+            /** Headers */
+            headers: {
+                [key: string]: string;
+            };
+            /** How To Reproduce */
+            how_to_reproduce: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /**
          * EcommerceOrderDetail
@@ -3055,6 +3185,61 @@ export interface components {
             transaction_id: string;
         };
         /**
+         * FlightAirlineRef
+         * @description The airline of one flight in GET /flights.
+         */
+        FlightAirlineRef: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * FlightAirportRef
+         * @description The origin or destination airport of one flight in GET /flights.
+         */
+        FlightAirportRef: {
+            /** City */
+            city: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * FlightListItem
+         * @description One active flight in GET /flights.
+         */
+        FlightListItem: {
+            /** Active */
+            active: boolean;
+            airline: components["schemas"]["FlightAirlineRef"];
+            /**
+             * Arrival Time
+             * Format: date-time
+             */
+            arrival_time: string;
+            /** Available Seats */
+            available_seats: number;
+            /** Base Price */
+            base_price: number;
+            /**
+             * Departure Time
+             * Format: date-time
+             */
+            departure_time: string;
+            destination: components["schemas"]["FlightAirportRef"];
+            /** Duration Minutes */
+            duration_minutes: number;
+            /** Flight Number */
+            flight_number: string;
+            /** Id */
+            id: number;
+            origin: components["schemas"]["FlightAirportRef"];
+            /** Total Seats */
+            total_seats: number;
+        };
+        /**
          * FlightSearchResult
          * @description One flight in GET /search/flights.
          */
@@ -3217,16 +3402,108 @@ export interface components {
             /** Status */
             status: string;
         };
+        /**
+         * HealthcareAppointmentInput
+         * @description POST /healthcare/appointments body: a FHIR R4 Appointment.
+         */
+        HealthcareAppointmentInput: {
+            /** Description */
+            description?: string | null;
+            /**
+             * End
+             * @description ISO 8601 date-time
+             */
+            end?: string | null;
+            /**
+             * Id
+             * @description The server makes a random APPT-HC-... when it is left out
+             */
+            id?: string | null;
+            /** Participant */
+            participant?: components["schemas"]["HealthcareAppointmentParticipantInput"][] | null;
+            /**
+             * Resourcetype
+             * @description Appointment
+             */
+            resourceType?: string | null;
+            /** Servicetype */
+            serviceType?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Start
+             * @description ISO 8601 date-time
+             */
+            start?: string | null;
+            /** Status */
+            status?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** HealthcareAppointmentParticipant */
         HealthcareAppointmentParticipant: {
             actor: components["schemas"]["HealthcareReference"];
             /** Status */
             status: string;
         };
+        /** HealthcareAppointmentParticipantInput */
+        HealthcareAppointmentParticipantInput: {
+            actor?: components["schemas"]["HealthcareReferenceInput"] | null;
+            /** Required */
+            required?: string | null;
+            /** Status */
+            status?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * HealthcareAppointmentRecord
+         * @description POST /healthcare/appointments response: the Appointment as sent, with ``id`` set.
+         */
+        HealthcareAppointmentRecord: {
+            /** Description */
+            description?: string | null;
+            /**
+             * End
+             * @description ISO 8601 date-time
+             */
+            end?: string | null;
+            /** Id */
+            id: string;
+            /** Participant */
+            participant?: components["schemas"]["HealthcareAppointmentParticipantInput"][] | null;
+            /**
+             * Resourcetype
+             * @description Appointment
+             */
+            resourceType?: string | null;
+            /** Servicetype */
+            serviceType?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Start
+             * @description ISO 8601 date-time
+             */
+            start?: string | null;
+            /** Status */
+            status?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** HealthcareCodeableConcept */
         HealthcareCodeableConcept: {
             /** Coding */
             coding: components["schemas"]["HealthcareCoding"][];
+        };
+        /** HealthcareCodeableConceptInput */
+        HealthcareCodeableConceptInput: {
+            /** Coding */
+            coding?: components["schemas"]["HealthcareCodingInput"][] | null;
+            /** Text */
+            text?: string | null;
+        } & {
+            [key: string]: unknown;
         };
         /** HealthcareCoding */
         HealthcareCoding: {
@@ -3235,12 +3512,59 @@ export interface components {
             /** Display */
             display: string;
         };
+        /** HealthcareCodingInput */
+        HealthcareCodingInput: {
+            /** Code */
+            code?: string | null;
+            /** Display */
+            display?: string | null;
+            /** System */
+            system?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** HealthcareContactPoint */
         HealthcareContactPoint: {
             /** System */
             system: string;
             /** Value */
             value: string;
+        };
+        /** HealthcareContactPointInput */
+        HealthcareContactPointInput: {
+            /**
+             * System
+             * @description phone, email, sms, fax, pager, url or other
+             */
+            system?: string | null;
+            /** Use */
+            use?: string | null;
+            /**
+             * Value
+             * @description Phone numbers are stored and returned masked (***-***-NNNN).
+             */
+            value?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** HealthcareHumanNameInput */
+        HealthcareHumanNameInput: {
+            /**
+             * Family
+             * @description Family (last) name
+             */
+            family?: string | null;
+            /**
+             * Given
+             * @description Given (first and middle) names
+             */
+            given?: string[] | null;
+            /** Text */
+            text?: string | null;
+            /** Use */
+            use?: string | null;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * HealthcareObservation
@@ -3258,6 +3582,94 @@ export interface components {
             status: string;
             subject: components["schemas"]["HealthcareReference"];
             valueQuantity: components["schemas"]["HealthcareQuantity"];
+        };
+        /**
+         * HealthcareObservationInput
+         * @description POST /healthcare/observations body: a FHIR R4 Observation.
+         */
+        HealthcareObservationInput: {
+            /** Category */
+            category?: {
+                [key: string]: unknown;
+            }[] | null;
+            code?: components["schemas"]["HealthcareCodeableConceptInput"] | null;
+            /** Component */
+            component?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Effectivedatetime
+             * @description ISO 8601 date-time
+             */
+            effectiveDateTime?: string | null;
+            /**
+             * Id
+             * @description The server makes a random OBS-... when it is left out
+             */
+            id?: string | null;
+            /** Interpretation */
+            interpretation?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Patient Id
+             * @description Deprecated alternative to subject.reference
+             */
+            patient_id?: string | null;
+            /**
+             * Resourcetype
+             * @description Observation
+             */
+            resourceType?: string | null;
+            /** Status */
+            status?: string | null;
+            subject?: components["schemas"]["HealthcareReferenceInput"] | null;
+            valueQuantity?: components["schemas"]["HealthcareQuantityInput"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * HealthcareObservationRecord
+         * @description POST /healthcare/observations response: the Observation as sent, with ``id`` set
+         *     (and an empty ``valueQuantity.code`` filled from its unit).
+         */
+        HealthcareObservationRecord: {
+            /** Category */
+            category?: {
+                [key: string]: unknown;
+            }[] | null;
+            code?: components["schemas"]["HealthcareCodeableConceptInput"] | null;
+            /** Component */
+            component?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Effectivedatetime
+             * @description ISO 8601 date-time
+             */
+            effectiveDateTime?: string | null;
+            /** Id */
+            id: string;
+            /** Interpretation */
+            interpretation?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Patient Id
+             * @description Deprecated alternative to subject.reference
+             */
+            patient_id?: string | null;
+            /**
+             * Resourcetype
+             * @description Observation
+             */
+            resourceType?: string | null;
+            /** Status */
+            status?: string | null;
+            subject?: components["schemas"]["HealthcareReferenceInput"] | null;
+            valueQuantity?: components["schemas"]["HealthcareQuantityInput"] | null;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * HealthcarePatient
@@ -3297,12 +3709,120 @@ export interface components {
             /** Id */
             id: string;
         };
+        /**
+         * HealthcarePatientInput
+         * @description POST /healthcare/patients body: a FHIR R4 Patient.
+         *
+         *     ``ssn_raw`` is masked to its last four digits and never stored or returned.
+         */
+        HealthcarePatientInput: {
+            /** Active */
+            active?: boolean | null;
+            /** Address */
+            address?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Birthdate
+             * @description YYYY-MM-DD
+             */
+            birthDate?: string | null;
+            /**
+             * Dob
+             * @description Deprecated alias of birthDate
+             */
+            dob?: string | null;
+            /**
+             * Gender
+             * @description male, female, other or unknown
+             */
+            gender?: string | null;
+            /**
+             * Id
+             * @description MRN; the server makes a random MRN-HC-... when it is left out
+             */
+            id?: string | null;
+            /** Identifier */
+            identifier?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Name */
+            name?: components["schemas"]["HealthcareHumanNameInput"][] | null;
+            /**
+             * Resourcetype
+             * @description Patient
+             */
+            resourceType?: string | null;
+            /**
+             * Ssn Masked
+             * @description Masked SSN (***-**-NNNN)
+             */
+            ssn_masked?: string | null;
+            /**
+             * Ssn Raw
+             * @description Raw SSN; only the masked form is stored
+             */
+            ssn_raw?: string | null;
+            /** Telecom */
+            telecom?: components["schemas"]["HealthcareContactPointInput"][] | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** HealthcarePatientName */
         HealthcarePatientName: {
             /** Family */
             family: string;
             /** Given */
             given: string[];
+        };
+        /**
+         * HealthcarePatientRecord
+         * @description POST /healthcare/patients response: the Patient as sent, with ``id`` set,
+         *     ``ssn_raw`` removed, phone numbers masked and ``ssn_masked`` / ``phone_masked`` added.
+         */
+        HealthcarePatientRecord: {
+            /** Active */
+            active?: boolean | null;
+            /** Address */
+            address?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Birthdate
+             * @description YYYY-MM-DD
+             */
+            birthDate?: string | null;
+            /**
+             * Dob
+             * @description Deprecated alias of birthDate
+             */
+            dob?: string | null;
+            /**
+             * Gender
+             * @description male, female, other or unknown
+             */
+            gender?: string | null;
+            /** Id */
+            id: string;
+            /** Identifier */
+            identifier?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Name */
+            name?: components["schemas"]["HealthcareHumanNameInput"][] | null;
+            /** Phone Masked */
+            phone_masked: string;
+            /**
+             * Resourcetype
+             * @description Patient
+             */
+            resourceType?: string | null;
+            /** Ssn Masked */
+            ssn_masked: string;
+            /** Telecom */
+            telecom?: components["schemas"]["HealthcareContactPointInput"][] | null;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * HealthcarePatientSummary
@@ -3350,10 +3870,35 @@ export interface components {
             /** Value */
             value: number;
         };
+        /** HealthcareQuantityInput */
+        HealthcareQuantityInput: {
+            /** Code */
+            code?: string | null;
+            /** System */
+            system?: string | null;
+            /** Unit */
+            unit?: string | null;
+            /** Value */
+            value?: number | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** HealthcareReference */
         HealthcareReference: {
             /** Reference */
             reference: string;
+        };
+        /** HealthcareReferenceInput */
+        HealthcareReferenceInput: {
+            /** Display */
+            display?: string | null;
+            /**
+             * Reference
+             * @description e.g. Patient/MRN-HC-100000
+             */
+            reference?: string | null;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * ISO20022CreditTransfer
@@ -4715,7 +5260,10 @@ export interface components {
             application_version: string;
             /** Environment */
             environment: string;
-            /** Serving Sha */
+            /**
+             * Serving Sha
+             * @description Validated deployed commit SHA, the same value as GET /health `revision`; "unknown" when unset or not a commit SHA.
+             */
             serving_sha: string | null;
             /** Status */
             status: string;
@@ -4723,7 +5271,11 @@ export interface components {
             vercel_environment: string | null;
             /** Vercel Region */
             vercel_region: string | null;
-            /** Vercel Url */
+            /**
+             * Vercel Url
+             * @deprecated
+             * @description Deprecated: always null. The per-deployment URL is no longer exposed; the field stays for compatibility and will be removed in a future major version.
+             */
             vercel_url: string | null;
         };
         /**
@@ -5240,11 +5792,20 @@ export interface components {
         };
         /** SIMSwapRequest */
         SIMSwapRequest: {
-            /** Idempotency Key */
+            /**
+             * Idempotency Key
+             * @description Optional client retry key. At most 128 characters.
+             */
             idempotency_key?: string | null;
-            /** New Iccid */
+            /**
+             * New Iccid
+             * @description ICCID of the new SIM (18-22 digits). At most 32 characters.
+             */
             new_iccid: string;
-            /** New Imsi */
+            /**
+             * New Imsi
+             * @description IMSI of the new SIM (15 digits). At most 32 characters.
+             */
             new_imsi: string;
         };
         /** SecurityAuditRequest */
@@ -6142,7 +6703,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AncillaryCatalog"];
                 };
             };
         };
@@ -6195,7 +6756,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["BookingResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6311,9 +6872,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["CartValidateRequest"];
             };
         };
         responses: {
@@ -6326,6 +6885,24 @@ export interface operations {
                     "application/json": components["schemas"]["CartValidation"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -6333,6 +6910,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -6405,9 +6991,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["EcommerceDefectSummary"][];
                 };
             };
         };
@@ -7025,7 +7609,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["FlightListItem"][];
                 };
             };
         };
@@ -7049,7 +7633,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["FlightSearchResult"][];
                 };
             };
             /** @description Validation Error */
@@ -7157,9 +7741,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["HealthcareAppointmentInput"];
             };
         };
         responses: {
@@ -7169,9 +7751,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["HealthcareAppointmentRecord"];
                 };
             };
             /** @description Validation Error */
@@ -7243,7 +7823,7 @@ export interface operations {
     list_observations_healthcare_observations_get: {
         parameters: {
             query?: {
-                /** @description Filter by Patient reference (e.g. MRN-HC-100000) */
+                /** @description Filter by Patient reference (e.g. MRN-HC-100000), at most 128 characters (422 otherwise). */
                 patient_id?: string | null;
                 /** @description Maximum number of items to return (default 50, max 200). */
                 limit?: number;
@@ -7285,9 +7865,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["HealthcareObservationInput"];
             };
         };
         responses: {
@@ -7297,9 +7875,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["HealthcareObservationRecord"];
                 };
             };
             /** @description Validation Error */
@@ -7358,9 +7934,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["HealthcarePatientInput"];
             };
         };
         responses: {
@@ -7370,9 +7944,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["HealthcarePatientRecord"];
                 };
             };
             /** @description Validation Error */
