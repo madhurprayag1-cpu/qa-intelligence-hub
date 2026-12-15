@@ -401,7 +401,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
       )}
 
       {successMsg && !error && (
-        <StatusBanner tone="success" liveRole="alert" testId="healthcare-success-banner">
+        <StatusBanner tone="success" testId="healthcare-success-banner">
           {successMsg}
         </StatusBanner>
       )}

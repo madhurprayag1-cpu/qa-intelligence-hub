@@ -7,6 +7,7 @@ import {
   type QATestEvidence,
   type QATestListResponse,
 } from "../api";
+import { formatDurationMs } from "../format";
 import { useApiResource } from "../hooks/useApiResource";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useLatestRequest } from "../hooks/useLatestRequest";
@@ -432,7 +433,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                     </span>
                   </td>
                   <td style={{ fontSize: "12px", fontFamily: "monospace" }}>
-                    {item.duration_formatted || `${item.duration_ms} ms`}
+                    {formatDurationMs(item.duration_ms)}
                   </td>
                   <td>
                     {onSelectRun && item.run_id ? (
@@ -612,7 +613,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                   </div>
                   <div>
                     <span style={{ fontSize: "11px", color: "var(--text-secondary)", textTransform: "uppercase" }}>Duration</span>
-                    <div style={{ fontWeight: "600", fontFamily: "monospace" }}>{evidenceData.duration_formatted}</div>
+                    <div style={{ fontWeight: "600", fontFamily: "monospace" }}>{formatDurationMs(evidenceData.duration_ms)}</div>
                   </div>
                   <div>
                     <span style={{ fontSize: "11px", color: "var(--text-secondary)", textTransform: "uppercase" }}>Execution Run</span>
@@ -642,8 +643,8 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                     }}
                   >
                     <div><strong>File:</strong> {evidenceData.source_file || "N/A"}</div>
-                    <div><strong>Function:</strong> {evidenceData.source_test_function || "N/A"}</div>
-                    <div><strong>Artifact:</strong> {evidenceData.evidence_artifact_ref || "N/A"}</div>
+                    <div><strong>Function:</strong> {evidenceData.source_function || "N/A"}</div>
+                    <div><strong>Artifact:</strong> {evidenceData.evidence_artifact || "N/A"}</div>
                   </div>
                 </div>
 
@@ -660,7 +661,7 @@ function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: Tes
                         </span>
                       </div>
                       <div style={{ fontSize: "12px", color: "var(--text-secondary)", marginBottom: "4px" }}>
-                        <strong>Request:</strong> {evidenceData.request_summary}
+                        <strong>Request:</strong> {[evidenceData.http_method, evidenceData.endpoint].filter(Boolean).join(" ")}
                       </div>
                       <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
                         <strong>Schema Adherence:</strong> {evidenceData.response_validation}

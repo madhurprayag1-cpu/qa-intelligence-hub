@@ -6,6 +6,7 @@ import ManageBookingView from "../airline/ManageBookingView";
 import type { ManageBookingState } from "../airline/useManageBooking";
 import { jsonResponse, stubFetch } from "../test/fetchMock";
 import { EcommerceView } from "./EcommerceView";
+import { FinTechView } from "./FinTechView";
 import { HealthcareView } from "./HealthcareView";
 import {
   READ_ONLY_DEMO_TITLE,
@@ -55,6 +56,7 @@ const VIEWS: Array<{ name: string; View: ComponentType; writeButtons: string[] }
     View: HealthcareView,
     writeButtons: ["submit-patient-btn"],
   },
+  { name: "FinTech", View: FinTechView, writeButtons: ["submit-new-account-btn"] },
   { name: "E-commerce", View: EcommerceView, writeButtons: ["submit-refund-btn"] },
   { name: "Telecom", View: TelecomView, writeButtons: ["submit-provision-btn"] },
 ];
@@ -159,6 +161,16 @@ describe("App provides the read-only flag from the health check", () => {
     render(<App />);
     await screen.findByTestId("readonly-demo-banner");
     const button = await screen.findByTestId("submit-patient-btn");
+    await waitFor(() => expect(button).toBeDisabled());
+    expect(button).toHaveAttribute("title", READ_ONLY_DEMO_TITLE);
+  });
+
+  it("disables FinTech's write action from the context alone (no prop from the shell)", async () => {
+    window.history.replaceState(null, "", "/?domain=fintech");
+    stubHealth(true);
+    render(<App />);
+    await screen.findByTestId("readonly-demo-banner");
+    const button = await screen.findByTestId("submit-new-account-btn");
     await waitFor(() => expect(button).toBeDisabled());
     expect(button).toHaveAttribute("title", READ_ONLY_DEMO_TITLE);
   });

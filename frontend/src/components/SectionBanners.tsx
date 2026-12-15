@@ -25,11 +25,6 @@ interface StatusBannerProps {
   tone: StatusTone;
   children: ReactNode;
   testId?: string;
-  /**
-   * @deprecated Ignored: the live-region role follows `tone` (`alert` for
-   * danger, `status` otherwise). Kept only so existing callers still compile.
-   */
-  liveRole?: StatusRole | "none";
   /** Decorative icon before the text (hidden from screen readers). `null` renders none. */
   icon?: string | null;
   /** Fade the banner in when it appears (default true). */

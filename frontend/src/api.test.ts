@@ -248,13 +248,13 @@ describe("fetchQualityGateRuns", () => {
     const fetchMock = stubFetch(() => jsonResponse(runs));
 
     await expect(fetchQualityGateRuns(5)).resolves.toEqual(runs);
-    expect(fetchMock).toHaveBeenCalledWith(`${API_BASE}/quality-gate/runs?limit=5`);
+    expect(fetchMock).toHaveBeenCalledWith(`${API_BASE}/quality-gate/runs?limit=5`, expect.anything());
   });
 
-  it("degrades to an empty history when the request fails", async () => {
+  it("throws on an HTTP error instead of reporting an empty history", async () => {
     stubFetch(() => jsonResponse({}, 500));
 
-    await expect(fetchQualityGateRuns()).resolves.toEqual([]);
+    await expect(fetchQualityGateRuns()).rejects.toThrow("Failed to load quality gate history");
   });
 });
 

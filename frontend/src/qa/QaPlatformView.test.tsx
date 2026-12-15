@@ -257,8 +257,22 @@ describe("QaPlatformView load states", () => {
     expect(await screen.findByTestId("defect-card-SCHEMA_CONTRACT_VIOLATION")).toBeInTheDocument();
   });
 
+  it("shows an HTTP error from the quality gate history as an error, not as an empty history", async () => {
+    window.history.replaceState(null, "", "/?tab=qa-platform&subtab=gate");
+    stubQaBackend([
+      {
+        match: (url) => url.includes("/quality-gate/runs"),
+        respond: () => jsonResponse({ detail: "boom" }, 500),
+      },
+    ]);
+    render(<Harness />);
+
+    expect(await screen.findByTestId("gate-history-error")).toHaveTextContent("Audit history unavailable");
+    expect(screen.queryByTestId("gate-history-empty")).not.toBeInTheDocument();
+  });
+
   it("shows a failed quality gate history load as an error, and an empty history as empty", async () => {
-    // A network failure (fetchQualityGateRuns maps an HTTP error to an empty list itself).
+    // A network failure.
     stubQaBackend([
       {
         match: (url) => url.includes("/quality-gate/runs"),
