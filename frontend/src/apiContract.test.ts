@@ -31,6 +31,10 @@ import {
   verifyFintechKYC,
   calculatePediatricDosage,
   executeTestRunner,
+  validateEcommerceCart,
+  type CartLine,
+  type CdrHistoryItem,
+  type CdrToRate,
 } from "./api";
 import type {
   ApiResponse,
@@ -262,10 +266,12 @@ describe("request bodies keep their documented shape", () => {
   const sentBody = (fetchMock: ReturnType<typeof stubFetch>) =>
     requestJsonBody(fetchMock.mock.calls.at(-1)?.[1]);
 
-  it("queryRAG sends question and query (documents is passed through as before)", async () => {
+  it("queryRAG sends only RAGQueryRequest fields (no `documents`)", async () => {
     const fetchMock = stubFetch(() => jsonResponse({ answer: "a", citations: [], groundedness_score: 1, provider: "mock" }));
-    await queryRAG("refund policy?", ["doc-1"]);
-    expect(sentBody(fetchMock)).toEqual({ question: "refund policy?", query: "refund policy?", documents: ["doc-1"] });
+    await queryRAG("refund policy?");
+    const body = sentBody(fetchMock);
+    expect(body).toEqual({ question: "refund policy?", query: "refund policy?" });
+    expect(Object.keys(body as object).every((key) => RAG_QUERY_FIELDS.includes(key))).toBe(true);
   });
 
   it("runRCA sends error_message, logs and component", async () => {
@@ -288,7 +294,7 @@ describe("request bodies keep their documented shape", () => {
 
   it("rateTelecomCDR wraps the record as RateCDRRequest.cdr", async () => {
     const fetchMock = stubFetch(() => jsonResponse(RATED_CDR));
-    const cdr = {
+    const cdr: CdrToRate = {
       cdr_id: "CDR-1",
       msisdn: "306900000001",
       destination: "306900000002",
@@ -299,8 +305,25 @@ describe("request bodies keep their documented shape", () => {
     };
     await expect(rateTelecomCDR(cdr)).resolves.toEqual(RATED_CDR);
     expect(sentBody(fetchMock)).toEqual({ cdr });
+    // The rating request has no `created_at`: the backend's record time is start_time.
+    expect(sentBody(fetchMock)).not.toHaveProperty("cdr.created_at");
+  });
+
+  it("validateEcommerceCart sends CartItem lines without a `name` field", async () => {
+    const fetchMock = stubFetch(() =>
+      jsonResponse({ valid: true, items_count: 1, totals: { subtotal: 10, discount_amount: 0, shipping_cost: 0, tax_amount: 0, total_amount: 10 } }),
+    );
+    const line = { sku: "SKU-1", product_name: "Mug", quantity: 1, unit_price: 10 } satisfies CartLine;
+    await validateEcommerceCart({ items: [line] });
+    expect(sentBody(fetchMock)).toEqual({ items: [line] });
+    expect(sentBody(fetchMock)).not.toHaveProperty("items.0.name");
   });
 });
+
+// Field names of RAGQueryRequest; a key outside this list would be drift.
+const RAG_QUERY_FIELDS: string[] = ["domain", "k", "min_score", "query", "question"] satisfies Array<
+  keyof ApiSchema<"RAGQueryRequest">
+>;
 
 // ---------------------------------------------------------------------------
 // Type-level: the helpers catch drift (checked by tsc -b, no runtime effect)
@@ -346,5 +369,16 @@ describe("contract helpers", () => {
   it("let request bodies omit fields that have a server default", () => {
     type Body = WithDefaults<ApiSchema<"RefundCreate">, "quantity" | "reason" | "sku">;
     expectTypeOf({ return_id: "R-1", order_id: "O-1", amount: 5 }).toExtend<Body>();
+  });
+});
+
+describe("client types follow the generated contract (former drift)", () => {
+  it("has no fields the backend does not define", () => {
+    // Checked by tsc -b: each was hand-written drift before.
+    expectTypeOf<"name" extends keyof CartLine ? true : false>().toEqualTypeOf<false>();
+    expectTypeOf<"created_at" extends keyof CdrToRate ? true : false>().toEqualTypeOf<false>();
+    expectTypeOf<Extract<keyof CdrHistoryItem, "zone" | "billed">>().toEqualTypeOf<never>();
+    expectTypeOf<CdrHistoryItem>().toEqualTypeOf<ApiSchema<"CDRHistoryItem">>();
+    expectTypeOf<Parameters<typeof queryRAG>>().toEqualTypeOf<[query: string]>();
   });
 });

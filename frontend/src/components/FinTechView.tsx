@@ -17,6 +17,8 @@ import { onActivationKey } from "../utils/keyboard";
 import { formatMoney } from "../utils/money";
 import { LoadError, LoadingSkeleton } from "./DataState";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
+import { StatusBanner } from "./SectionBanners";
 import { StaffSignIn } from "./StaffSignIn";
 import type {
   BankAccount,
@@ -51,7 +53,10 @@ type SwiftCurrency = NonNullable<ApiRequestBody<"/fintech/transfers/swift", "pos
 const SWIFT_DEBTOR = { name: "Alex Vance", bic: "CHASUS33XXX" } as const;
 const SWIFT_CREDITOR = { name: "Northwind Trading Ltd", bic: "NWBKGB2LXXX" } as const;
 
-function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
+function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: boolean } = {}) {
+  // The app shell provides the read-only demo flag through ReadOnlyDemoContext;
+  // an explicit prop still wins (tests, stories).
+  const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
   // State: Accounts & Active Selection
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [accountsLoadError, setAccountsLoadError] = useState<string | null>(null);
@@ -398,17 +403,15 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
 
       {/* Global Alerts */}
       {error && (
-        <div className="alert alert-danger fade-in" role="alert" data-testid="fintech-error-banner">
-          <span>⚠️</span>
-          <span>{error}</span>
-        </div>
+        <StatusBanner tone="danger" testId="fintech-error-banner">
+          {error}
+        </StatusBanner>
       )}
 
       {successMsg && !error && (
-        <div className="alert alert-success fade-in" role="alert" data-testid="fintech-success-banner">
-          <span>✅</span>
-          <span>{successMsg}</span>
-        </div>
+        <StatusBanner tone="success" testId="fintech-success-banner">
+          {successMsg}
+        </StatusBanner>
       )}
 
       <div className="domain-grid">
@@ -619,8 +622,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               <button
                 type="submit"
                 className="btn btn-primary btn-block"
-                disabled={loading || accounts.length < 2 || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading || accounts.length < 2)}
                 data-testid="submit-transfer-btn"
               >
                 {loading ? "Settling..." : "💸 Execute Double-Entry Transfer"}
@@ -835,8 +837,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               <button
                 type="submit"
                 className="btn btn-secondary btn-block mt-2"
-                disabled={loading || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading)}
                 data-testid="submit-new-account-btn"
               >
                 + Provision New Account
@@ -923,8 +924,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
               <button
                 type="submit"
                 className="btn btn-secondary btn-block"
-                disabled={loading || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading)}
                 data-testid="submit-swift-btn"
               >
                 {loading ? "Transmitting..." : "🌐 Submit pain.001.001.09 Message"}
