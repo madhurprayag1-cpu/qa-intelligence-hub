@@ -44,8 +44,14 @@ or keys) to a JSON history file, keeps the last ``history_max_runs`` entries and
 adds a trend line (score and cost vs the previous scored run) to the summary.
 
 LLM-as-judge: when ``judge.enabled`` is true and the run completed, the same
-budgeted provider grades the synthetic calibration set (calibration_set.py) and
-the report includes the judge's agreement with the labels. Reported, not gated.
+budgeted provider grades items of the synthetic calibration set (calibration_set.py)
+and the report includes the judge's agreement with the labels over the judged
+items. Reported, not gated. ``judge.mode`` (or ``--judge-mode``) chooses how much:
+``borderline`` (default) grades only items the deterministic scorers cannot settle,
+at most ``judge.max_calls_nightly`` of them in a fixed order; ``full`` grades the
+whole set (the weekly run); ``off`` makes no judge call. A judge call still
+rate-limited (HTTP 429/503) after the retries ends the judge pass early with the
+remaining items marked skipped; it never changes the run's status.
 
 Exit codes: 0 passed or skipped, 1 failed / budget exhausted / provider error,
 2 configuration error.
@@ -89,7 +95,15 @@ from calibration_set import calibration_set  # noqa: E402
 from domain_registry import domain_registry  # noqa: E402
 from evaluation import aggregate_rag_benchmark  # noqa: E402
 from llm_guardrails import DEFAULT_RAG_SYSTEM_PROMPT  # noqa: E402
-from llm_judge import LLMJudge, calibrate  # noqa: E402
+from llm_judge import (  # noqa: E402
+    JUDGE_BORDERLINE,
+    JUDGE_FULL,
+    JUDGE_MODES,
+    JUDGE_OFF,
+    LLMJudge,
+    borderline_items,
+    summarize_verdicts,
+)
 from rag import RAGPipeline, VectorIndex  # noqa: E402
 from rag_dataset import get_evaluation_dataset  # noqa: E402
 from run_rag_benchmark import METRIC_METHODS, RETRIEVAL_K, query_case, score_case  # noqa: E402
@@ -98,6 +112,7 @@ DEFAULT_CONFIG = ROOT / ".qa" / "live-llm-eval.json"
 SUPPORTED_SCHEMA = 1
 HISTORY_SCHEMA = 1
 DEFAULT_HISTORY_MAX_RUNS = 30
+DEFAULT_JUDGE_MAX_CALLS = 5
 NOT_REPORTED = "not_reported"
 # Dataset fields a category threshold may group cases by.
 CATEGORY_GROUPS = ("domain", "dimension")
@@ -172,6 +187,10 @@ class ProviderCallError(RuntimeError):
     """A model call failed. Messages never include request URLs or keys."""
 
 
+class RateLimitedError(ProviderCallError):
+    """The provider still answered HTTP 429/503 after every retry."""
+
+
 _KEY_LIKE = re.compile(r"(sk-[A-Za-z0-9_\-]{8,}|AIza[0-9A-Za-z_\-]{20,})")
 _URL = re.compile(r"https?://\S+")
 _MAX_ERROR_DETAIL_CHARS = 200
@@ -226,6 +245,8 @@ class RunSettings:
     category_thresholds: Dict[str, Dict[str, float]] = field(default_factory=dict)
     history_max_runs: int = DEFAULT_HISTORY_MAX_RUNS
     judge_enabled: bool = False
+    judge_mode: str = JUDGE_OFF
+    judge_max_calls: int = DEFAULT_JUDGE_MAX_CALLS
 
     @property
     def seed_sent(self) -> bool:
@@ -258,7 +279,32 @@ def _load_category_thresholds(raw: Any) -> Dict[str, Dict[str, float]]:
     return result
 
 
-def load_settings(config_path: Path, env: Dict[str, str]) -> RunSettings:
+def _load_judge(raw: Any, override: Optional[str]) -> Tuple[bool, str, int]:
+    """(enabled, mode, max calls in borderline mode) from config ``judge`` and --judge-mode.
+
+    {"enabled": true} alone still works and means borderline mode. The CLI flag wins
+    over the config, in both directions: ``--judge-mode full`` runs the judge even
+    when the config disables it, ``--judge-mode off`` turns it off.
+    """
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict) or not isinstance(raw.get("enabled", False), bool):
+        raise ConfigError("judge must be an object with a true/false 'enabled'")
+    mode = raw.get("mode", JUDGE_BORDERLINE)
+    if mode not in (JUDGE_BORDERLINE, JUDGE_FULL):
+        raise ConfigError(f"judge.mode must be '{JUDGE_BORDERLINE}' or '{JUDGE_FULL}'")
+    max_calls = raw.get("max_calls_nightly", DEFAULT_JUDGE_MAX_CALLS)
+    if isinstance(max_calls, bool) or not isinstance(max_calls, int) or not 0 <= max_calls <= 50:
+        raise ConfigError("judge.max_calls_nightly must be a whole number from 0 to 50")
+    enabled = raw.get("enabled", False)
+    if override is not None:
+        if override not in JUDGE_MODES:
+            raise ConfigError(f"--judge-mode must be one of {list(JUDGE_MODES)}")
+        enabled, mode = override != JUDGE_OFF, override
+    return enabled, (mode if enabled else JUDGE_OFF), max_calls
+
+
+def load_settings(config_path: Path, env: Dict[str, str], judge_mode: Optional[str] = None) -> RunSettings:
     try:
         config = json.loads(Path(config_path).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as err:
@@ -311,9 +357,7 @@ def load_settings(config_path: Path, env: Dict[str, str]) -> RunSettings:
     history_max_runs = config.get("history_max_runs", DEFAULT_HISTORY_MAX_RUNS)
     if isinstance(history_max_runs, bool) or not isinstance(history_max_runs, int) or not 1 <= history_max_runs <= 365:
         raise ConfigError("history_max_runs must be a whole number from 1 to 365")
-    judge = config.get("judge", {})
-    if not isinstance(judge, dict) or not isinstance(judge.get("enabled", False), bool):
-        raise ConfigError("judge must be an object with a true/false 'enabled'")
+    judge_enabled, judge_mode_set, judge_max_calls = _load_judge(config.get("judge"), judge_mode)
     return RunSettings(
         provider=provider,
         model=model,
@@ -332,7 +376,9 @@ def load_settings(config_path: Path, env: Dict[str, str]) -> RunSettings:
         seed=seed,
         category_thresholds=_load_category_thresholds(config.get("category_thresholds")),
         history_max_runs=history_max_runs,
-        judge_enabled=judge.get("enabled", False),
+        judge_enabled=judge_enabled,
+        judge_mode=judge_mode_set,
+        judge_max_calls=judge_max_calls,
     )
 
 
@@ -402,7 +448,8 @@ class BudgetedProvider(AIProvider):
                     continue
                 detail = _http_error_detail(err.response)
                 suffix = f" ({detail})" if detail else ""
-                raise ProviderCallError(
+                error = RateLimitedError if err.response.status_code in _RETRYABLE_STATUS else ProviderCallError
+                raise error(
                     f"HTTP {err.response.status_code} from {self.provider}{suffix}"
                 ) from None
             except httpx.HTTPError as err:
@@ -425,7 +472,8 @@ class BudgetedProvider(AIProvider):
             # put the provider's error body after it; keep it, made safe.
             rest = _safe_detail((response.text or "")[marker.end():].lstrip(": "))
             suffix = f" {rest}" if rest else ""
-            raise ProviderCallError(
+            error = RateLimitedError if _RETRYABLE_TEXT.match(response.text or "") else ProviderCallError
+            raise error(
                 f"Provider returned an error response: {marker.group(0)}{suffix}"
             )
         version = getattr(self.inner, "reported_model_version", None)
@@ -578,7 +626,8 @@ async def run_live_eval(
     })
     if settings.judge_enabled:
         report["judge_calibration"] = judge_report or {
-            "status": "not_run", "reason": "The evaluation did not complete, so the judge was not run.",
+            "status": "not_run", "mode": settings.judge_mode,
+            "reason": "The evaluation did not complete, so the judge was not run.",
         }
     return report
 
@@ -635,19 +684,96 @@ def _threshold_failure_message(
     return "Thresholds not met: " + "; ".join(parts)
 
 
+JUDGE_STATUS_COMPLETED = "completed"
+JUDGE_STATUS_NOTHING = "no_borderline_items"
+JUDGE_STATUS_RATE_LIMITED = "rate_limited"
+
+
 async def _run_judge(budgeted: "BudgetedProvider") -> Dict[str, Any]:
-    """Grade the synthetic calibration set with the live model as an LLM judge."""
+    """Grade calibration items with the live model as an LLM judge (never gated).
+
+    Full mode grades every item; borderline mode only the items the deterministic
+    scorers cannot settle, at most ``judge_max_calls``. Agreement is computed over
+    the items actually judged. A call still rate-limited after the retries, an
+    exhausted budget or another provider error stops the judge pass: the items left
+    are recorded as skipped and the run's own status is not touched.
+    """
+    settings = budgeted.settings
+    items = calibration_set()
+    if settings.judge_mode == JUDGE_FULL:
+        selected = list(items)
+    else:
+        selected = await borderline_items(items, max_items=settings.judge_max_calls)
     calls_before, spent_before = len(budgeted.calls), budgeted.spent_usd
-    try:
-        result = (await calibrate(LLMJudge(budgeted), calibration_set())).as_dict()
-        result.update({"status": "completed", "gated": False})
-    except BudgetExhausted as err:
-        result = {"status": STATUS_BUDGET, "reason": str(err)}
-    except ProviderCallError as err:
-        result = {"status": STATUS_ERROR, "reason": str(err)}
-    result["model_calls"] = len(budgeted.calls) - calls_before
-    result["cost_usd_est"] = round(budgeted.spent_usd - spent_before, 6)
+    judge = LLMJudge(budgeted)
+    verdicts: List[Tuple[Any, str]] = []
+    skipped: List[Dict[str, str]] = []
+    status, reason = JUDGE_STATUS_COMPLETED, ""
+    for index, item in enumerate(selected):
+        try:
+            verdicts.append((item, (await judge.judge(item)).verdict))
+            continue
+        except RateLimitedError as err:
+            status, kind = JUDGE_STATUS_RATE_LIMITED, "rate_limited"
+            reason = f"{item.id}: {err} after {settings.rate_limit_retries} retries; judge pass stopped"
+        except BudgetExhausted as err:
+            status, kind, reason = STATUS_BUDGET, "budget_exhausted", str(err)
+        except ProviderCallError as err:
+            status, kind, reason = STATUS_ERROR, "provider_error", f"{item.id}: {err}"
+        skipped = [{"id": item.id, "reason": kind}] + [
+            {"id": rest.id, "reason": f"not_run_after_{kind}"} for rest in selected[index + 1:]
+        ]
+        break
+    if not selected:
+        status = JUDGE_STATUS_NOTHING
+        reason = "The deterministic scorers settle every calibration item, so no judge call was made."
+    if verdicts:
+        result = summarize_verdicts(judge.name, verdicts).as_dict()
+    else:
+        result = {
+            "judge": judge.name, "total": 0, "agreed": 0, "agreement": None, "unparseable": 0,
+            "disagreements": [], "by_category": {},
+        }
+    result.update({
+        "status": status,
+        "gated": False,
+        "mode": settings.judge_mode,
+        "max_calls": settings.judge_max_calls if settings.judge_mode == JUDGE_BORDERLINE else None,
+        "items_total": len(items),
+        "items_selected": len(selected),
+        "items_judged": len(verdicts),
+        "items_skipped": len(skipped),
+        "selected_ids": [item.id for item in selected],
+        "skipped": skipped,
+        "model_calls": len(budgeted.calls) - calls_before,
+        "cost_usd_est": round(budgeted.spent_usd - spent_before, 6),
+    })
+    if reason:
+        result["reason"] = reason
     return result
+
+
+def render_judge(judge: Dict[str, Any]) -> str:
+    """One summary line for the judge: mode, how many items were judged, agreement on those."""
+    mode = judge.get("mode", JUDGE_FULL)  # reports before judge modes graded the full set
+    status = judge.get("status")
+    judged = judge.get("items_judged", judge.get("total"))
+    total = judge.get("items_total", judge.get("total"))
+    if status == JUDGE_STATUS_NOTHING:
+        return (f"LLM judge (mode {mode}): 0 of {total} items judged, no judge call made: the "
+                "deterministic scorers settle every calibration item.")
+    if not judged:
+        return f"LLM judge (mode {mode}): {status} ({judge.get('reason', '')})."
+    line = (f"LLM judge vs synthetic calibration labels (mode {mode}, {judged} of {total} items judged): "
+            f"agreement {judge['agreement']} ({judge['agreed']}/{judged}) on the judged items, "
+            f"unparseable {judge['unparseable']}; {judge.get('model_calls')} of the model calls above, "
+            f"est. ${judge.get('cost_usd_est', 0):.4f}. Reported, not gated.")
+    if mode == JUDGE_BORDERLINE:
+        line += (" Only items the deterministic scorers cannot settle were judged, so this figure is "
+                 "not comparable with a full-pass agreement.")
+    if judge.get("items_skipped"):
+        line += f" Stopped early ({status}): {judge['items_skipped']} items skipped, not counted as disagreements."
+    return line
 
 
 def render_markdown(report: Dict[str, Any]) -> str:
@@ -687,12 +813,7 @@ def render_markdown(report: Dict[str, Any]) -> str:
         lines += ["", render_trend(trend)]
     judge = report.get("judge_calibration")
     if judge:
-        if judge.get("status") == "completed":
-            lines += ["", f"LLM judge vs synthetic calibration labels: agreement {judge['agreement']} "
-                          f"({judge['agreed']}/{judge['total']}), unparseable {judge['unparseable']}; {judge['model_calls']} "
-                          f"of the model calls above, est. ${judge['cost_usd_est']:.4f}. Reported, not gated."]
-        else:
-            lines += ["", f"LLM judge: {judge.get('status')} ({judge.get('reason', '')})."]
+        lines += ["", render_judge(judge)]
     failed_cases = [c for c in report["cases"] if not c["passed"]]
     if failed_cases:
         lines += ["", "Failed cases: " + ", ".join(c["id"] for c in failed_cases), ""]
@@ -736,6 +857,7 @@ def history_entry(report: Dict[str, Any]) -> Dict[str, Any]:
     """
     meta = report["metadata"]
     metrics = dict(report.get("metrics", {}))
+    judge = report.get("judge_calibration") or {}
     case_rate = report.get("thresholds", {}).get("case_pass_rate", {}).get("actual")
     return {
         "run_id": meta["run_id"],
@@ -758,7 +880,13 @@ def history_entry(report: Dict[str, Any]) -> Dict[str, Any]:
         },
         "cost_usd_est": report.get("usage", {}).get("cost_usd_est"),
         "model_calls": report.get("usage", {}).get("model_calls"),
-        "judge_agreement": (report.get("judge_calibration") or {}).get("agreement"),
+        # Agreement over the judged items only; a borderline run judges the hard items,
+        # so compare judge_agreement only between runs with the same judge_mode.
+        "judge_agreement": judge.get("agreement"),
+        "judge_mode": judge.get("mode"),
+        "judge_items_judged": judge.get("items_judged"),
+        "judge_items_total": judge.get("items_total"),
+        "judge_model_calls": judge.get("model_calls"),
     }
 
 
@@ -841,6 +969,12 @@ def main(argv: Optional[List[str]] = None, env: Optional[Dict[str, str]] = None)
     parser.add_argument("--output-json", default="test-results/live-llm-eval-report.json")
     parser.add_argument("--output-markdown")
     parser.add_argument(
+        "--judge-mode",
+        choices=JUDGE_MODES,
+        help="LLM judge: borderline (only items the scorers cannot settle, capped), full (whole "
+        "calibration set) or off. Overrides judge.mode / judge.enabled in the config.",
+    )
+    parser.add_argument(
         "--history",
         help="JSON history file: append this run (last history_max_runs kept) and add a trend line",
     )
@@ -848,7 +982,7 @@ def main(argv: Optional[List[str]] = None, env: Optional[Dict[str, str]] = None)
     env = dict(os.environ if env is None else env)
 
     try:
-        settings = load_settings(Path(args.config), env)
+        settings = load_settings(Path(args.config), env, judge_mode=args.judge_mode)
     except (ConfigError, KeyError) as err:
         print(f"live-llm-eval: configuration error: {err}", file=sys.stderr)
         return 2

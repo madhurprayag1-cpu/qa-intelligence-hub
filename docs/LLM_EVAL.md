@@ -10,7 +10,7 @@ What the repo measures about its LLM features, what runs where, and what is synt
 | Scorer calibration | Every CI run | No | `ai-engine/calibration_set.py`, `tests/ai/test_llm_calibration.py` |
 | Mock-vs-live parity | Every CI run | No (fake HTTP API) | `tests/ai/test_llm_calibration.py` |
 | Multi-agent handoff and tool-call harness | Every CI run | No | `ai-engine/agent_evaluation.py`, `tests/ai/test_agent_handoff_eval.py` |
-| Live LLM evaluation (+ LLM judge) | Nightly, opt-in | Yes, budgeted | `ai-engine/run_live_llm_eval.py`, `.github/workflows/nightly-llm-eval.yml` |
+| Live LLM evaluation (+ LLM judge) | Nightly, opt-in (full judge pass on Sunday) | Yes, budgeted | `ai-engine/run_live_llm_eval.py`, `.github/workflows/nightly-llm-eval.yml` |
 
 The nightly runs only on the default branch, only when the repository variable
 `LIVE_LLM_EVAL_ENABLED` is `true` (or on a manual run), and only when the provider's
@@ -84,8 +84,11 @@ summary says so.
 
 Each entry holds: run id, commit, time, status, provider, model, reported model version,
 prompt-set hash, sampling, case pass rate and metric scores, per-domain pass rates,
-estimated cost, call count and LLM-judge agreement. It never holds answers, failure
-reasons or keys.
+estimated cost, call count and the LLM judge's mode (`judge_mode`), items judged
+(`judge_items_judged` of `judge_items_total`), calls and agreement. It never holds
+answers, failure reasons or keys. Compare `judge_agreement` only between runs with the
+same `judge_mode`: a borderline run judges only the hard items, so its agreement is
+lower by design and is not comparable with a full-pass figure.
 
 The job summary has a trend line against the previous scored run (passed or failed;
 error and budget runs are kept but skipped for comparison):
@@ -123,10 +126,39 @@ negation added or dropped marks the claim unsupported. Polarity is word-based, s
 antonym ("excluded" for "not included") also reads as a flip.
 
 **Live judge.** With `judge.enabled` (on in the repo config), after a completed nightly
-run the same budgeted provider grades the calibration set as an LLM judge. The report's
-`judge_calibration` gives its agreement with the labels, per category and the ids it
-got wrong. It is reported, not gated, and it does not change the run's status (if the
-budget runs out first it reads `budget_exhausted`). It adds 24 calls to the run.
+run the same budgeted provider grades calibration items as an LLM judge. How many depends
+on the judge mode (`judge.mode` in `.qa/live-llm-eval.json`, or `--judge-mode`, which
+wins over the config):
+
+| Mode | Items judged | When |
+|---|---|---|
+| `borderline` (default) | only items the deterministic scorers cannot settle, at most `judge.max_calls_nightly` (5) | Monday to Saturday, 03:43 UTC |
+| `full` | all 24 items | Sunday, 04:13 UTC (weekly) |
+| `off` | none | manual runs only |
+
+An item is borderline when a deterministic scorer disagrees with its label (or the
+scorers disagree with each other). Today 9 of 24 items are borderline (CAL-11 to CAL-18
+and CAL-24). The order is fixed, no randomness: items the gated groundedness scorer gets
+wrong first (CAL-11), then round-robin over categories, so the nightly judges CAL-11,
+CAL-12, CAL-16, CAL-24 and CAL-13. If no item is borderline, no judge call is made and
+the report says so (`no_borderline_items`); that is not a failure. `{"enabled": true}`
+alone still works and means borderline mode.
+
+LLM-judge calls per run: before, 24 every night (168 a week). Now 5 Monday to Saturday
+and 24 on Sunday (54 a week). The main evaluation's own calls are unchanged.
+
+The report's `judge_calibration` records `mode`, `items_total`, `items_selected`,
+`items_judged`, `items_skipped` (with the ids and reasons in `skipped`) and
+`model_calls`, and gives the agreement with the labels over the judged items only, per
+category, with the ids it got wrong. The summary says "n of N items judged". It is
+reported, not gated, and it never changes the run's status. A judge call still rate
+limited (HTTP 429/503) after the retries stops the judge pass: that item is marked
+`rate_limited`, the rest `not_run_after_rate_limited`, and none counts as a
+disagreement. An exhausted budget (`budget_exhausted`) or another provider error stops
+it the same way.
+
+To run a full judge pass by hand: Actions, "Nightly Live LLM Evaluation", Run workflow,
+judge mode `full`. Locally: `python ai-engine/run_live_llm_eval.py --judge-mode full`.
 
 **Mock-vs-live parity.** A CI test runs the same evaluation code twice: once with the
 offline fake provider and once with the real Gemini provider class against a fake HTTP

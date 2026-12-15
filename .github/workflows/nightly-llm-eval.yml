@@ -14,10 +14,23 @@ name: Nightly Live LLM Evaluation
 # history (last history_max_runs runs; scores, cost, model version, prompt-set
 # hash, no answers or keys) is carried between runs in the Actions cache and
 # copied into the evidence artifact. See docs/LLM_EVAL.md.
+# LLM judge: Monday to Saturday it grades only the calibration items the
+# deterministic scorers cannot settle (judge.max_calls_nightly, 5 calls at most);
+# on Sunday it grades the whole calibration set once (--judge-mode full).
 on:
   schedule:
-    - cron: "43 3 * * *" # 03:43 UTC daily
+    - cron: "43 3 * * 1-6" # 03:43 UTC Monday-Saturday: judge borderline items only
+    - cron: "13 4 * * 0" # 04:13 UTC Sunday: full judge pass
   workflow_dispatch:
+    inputs:
+      judge_mode:
+        description: "LLM judge: borderline (few calls), full (whole calibration set) or off"
+        type: choice
+        options:
+          - borderline
+          - full
+          - "off"
+        default: borderline
 
 permissions:
   contents: read
@@ -62,8 +75,20 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          JUDGE_MODE_INPUT: ${{ inputs.judge_mode }}
+          SCHEDULE: ${{ github.event.schedule }}
         run: |
+          judge_mode=borderline
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            case "$JUDGE_MODE_INPUT" in
+              borderline|full|off) judge_mode="$JUDGE_MODE_INPUT" ;;
+            esac
+          elif [ "$SCHEDULE" = "13 4 * * 0" ]; then
+            judge_mode=full
+          fi
+          echo "LLM judge mode: $judge_mode"
           python ai-engine/run_live_llm_eval.py \
+            --judge-mode "$judge_mode" \
             --output-json llm-eval-results/live-llm-eval-report.json \
             --output-markdown llm-eval-results/live-llm-eval-summary.md \
             --history llm-eval-history/live-llm-eval-history.json

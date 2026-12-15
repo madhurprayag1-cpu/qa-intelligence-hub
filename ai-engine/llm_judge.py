@@ -13,18 +13,28 @@ Three judges answer the same question, "is this answer supported by this context
 ``calibrate`` measures how often a judge agrees with the labels in
 calibration_set.py (synthetic, hand-labelled). Agreement on that set is a sanity
 check, not a measurement of agreement with human raters.
+
+``borderline_items`` picks the calibration items the deterministic scorers cannot
+settle, so the nightly can spend its few LLM-judge calls only where a model adds
+information (see JUDGE_MODES and docs/LLM_EVAL.md).
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Protocol, Sequence
+from typing import Any, Callable, Dict, List, Optional, Protocol, Sequence, Tuple
 
 from app.core.ai_provider import AIProvider, AIResponse
 from calibration_set import DATA_PROVENANCE, GROUNDED, UNGROUNDED, CalibrationItem
 from evaluation import Evaluation, groundedness, term_groundedness
 
 UNPARSEABLE = "unparseable"
+
+# How much of the calibration set the live LLM judge grades.
+JUDGE_BORDERLINE = "borderline"  # only items the deterministic scorers cannot settle, capped
+JUDGE_FULL = "full"  # every calibration item
+JUDGE_OFF = "off"  # no judge calls
+JUDGE_MODES = (JUDGE_BORDERLINE, JUDGE_FULL, JUDGE_OFF)
 
 JUDGE_SYSTEM_PROMPT = (
     "You grade answers from a retrieval-augmented assistant. Decide whether every factual "
@@ -142,15 +152,16 @@ class CalibrationResult:
         }
 
 
-async def calibrate(judge: Judge, items: Sequence[CalibrationItem]) -> CalibrationResult:
-    """Run the judge over the labelled items and count agreement with the labels."""
-    if not items:
-        raise ValueError("calibration set is empty")
+def summarize_verdicts(
+    judge_name: str, verdicts: Sequence[Tuple[CalibrationItem, str]]
+) -> CalibrationResult:
+    """Agreement with the labels over the (item, verdict) pairs that were judged."""
+    if not verdicts:
+        raise ValueError("no judged items to summarize")
     agreed, unparseable = 0, 0
     disagreements: List[Dict[str, str]] = []
     by_category: Dict[str, Dict[str, Any]] = {}
-    for item in items:
-        verdict = (await judge.judge(item)).verdict
+    for item, verdict in verdicts:
         ok = verdict == item.label
         agreed += ok
         unparseable += verdict == UNPARSEABLE
@@ -162,11 +173,53 @@ async def calibrate(judge: Judge, items: Sequence[CalibrationItem]) -> Calibrati
     for bucket in by_category.values():
         bucket["agreement"] = round(bucket["agreed"] / bucket["total"], 4)
     return CalibrationResult(
-        judge=judge.name,
-        total=len(items),
+        judge=judge_name,
+        total=len(verdicts),
         agreed=agreed,
-        agreement=round(agreed / len(items), 4),
+        agreement=round(agreed / len(verdicts), 4),
         unparseable=unparseable,
         disagreements=disagreements,
         by_category=dict(sorted(by_category.items())),
     )
+
+
+async def calibrate(judge: Judge, items: Sequence[CalibrationItem]) -> CalibrationResult:
+    """Run the judge over the labelled items and count agreement with the labels."""
+    if not items:
+        raise ValueError("calibration set is empty")
+    verdicts = [(item, (await judge.judge(item)).verdict) for item in items]
+    return summarize_verdicts(judge.name, verdicts)
+
+
+async def borderline_items(
+    items: Sequence[CalibrationItem],
+    max_items: Optional[int] = None,
+    judges: Optional[Sequence[Judge]] = None,
+) -> List[CalibrationItem]:
+    """Calibration items the deterministic scorers cannot settle, in a stable order.
+
+    An item is borderline when any deterministic judge disagrees with its label or
+    the judges disagree with each other. Items the first judge (the gated
+    groundedness scorer) gets wrong come first; within each priority the order goes
+    round-robin over categories (items in set order), so a small cap still spreads
+    across failure modes. No randomness: the same set always gives the same list.
+    """
+    judges = list(judges) if judges is not None else scorer_judges()
+    priority: Dict[int, Dict[str, List[CalibrationItem]]] = {}
+    for item in items:
+        verdicts = [(await judge.judge(item)).verdict for judge in judges]
+        if verdicts and verdicts[0] != item.label:
+            rank = 0
+        elif any(v != item.label for v in verdicts):  # also covers judges disagreeing
+            rank = 1
+        else:
+            continue
+        priority.setdefault(rank, {}).setdefault(item.category, []).append(item)
+    selected: List[CalibrationItem] = []
+    for rank in sorted(priority):
+        queues = [list(queue) for queue in priority[rank].values()]  # categories in first-seen order
+        while any(queues):
+            for queue in queues:
+                if queue:
+                    selected.append(queue.pop(0))
+    return selected if max_items is None else selected[:max_items]
