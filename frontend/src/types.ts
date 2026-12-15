@@ -467,14 +467,6 @@ export type EcommerceProduct = {
   is_active: boolean;
 };
 
-export type CartItem = {
-  sku: string;
-  name: string;
-  product_name?: string;
-  quantity: number;
-  unit_price: number;
-};
-
 export type CartTotals = {
   subtotal: number;
   discount_amount: number;
@@ -489,19 +481,6 @@ export type CartValidationResult = {
   totals: CartTotals;
   applied_promo?: string | null;
   stale_cache_drift?: boolean;
-};
-
-export type EcommerceOrder = {
-  order_id: string;
-  customer_id?: string;
-  customer_email?: string;
-  status: string;
-  total_amount: number;
-  items: CartItem[];
-  created_at?: string;
-  tracking_number?: string;
-  shipping_tier?: string;
-  shipping_address?: Record<string, string>;
 };
 
 export type RefundDisbursement = {

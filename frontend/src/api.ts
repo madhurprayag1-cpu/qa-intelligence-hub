@@ -9,7 +9,6 @@ import type {
   BankAccount as BankAccountInput,
   Booking,
   CartValidationResult,
-  EcommerceOrder,
   Flight,
   FraudEvaluationResponse,
   HealthStatus,
@@ -1261,8 +1260,10 @@ export function processEcommerceCheckout(
   });
 }
 
-// Orders, order status and refunds answer free-form objects: hand-written fallbacks.
-type EcommerceOrders = ApiResponseOr<"/ecommerce/orders", "get", EcommerceOrder[]>;
+/** One row of GET /ecommerce/orders, exactly the backend's EcommerceOrderSummary schema. */
+export type EcommerceOrder = ApiSchema<"EcommerceOrderSummary">;
+type EcommerceOrders = ApiResponse<"/ecommerce/orders", "get">;
+// Order status and refunds keep hand-written fallbacks for ApiResponseOr.
 type OrderStatusChange = { order_id: string; previous_status: string; new_status: string; state_desync_injected?: boolean };
 type RefundResult = ApiResponseOr<"/ecommerce/refunds", "post", RefundDisbursement>;
 

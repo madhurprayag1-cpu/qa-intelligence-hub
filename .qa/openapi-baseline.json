@@ -499,6 +499,82 @@
         "title": "CartItem",
         "type": "object"
       },
+      "CartTotals": {
+        "description": "Totals computed by the pricing engine for a cart.",
+        "properties": {
+          "discount_amount": {
+            "title": "Discount Amount",
+            "type": "number"
+          },
+          "shipping_cost": {
+            "title": "Shipping Cost",
+            "type": "number"
+          },
+          "subtotal": {
+            "title": "Subtotal",
+            "type": "number"
+          },
+          "tax_amount": {
+            "title": "Tax Amount",
+            "type": "number"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "number"
+          }
+        },
+        "required": [
+          "subtotal",
+          "discount_amount",
+          "shipping_cost",
+          "tax_amount",
+          "total_amount"
+        ],
+        "title": "CartTotals",
+        "type": "object"
+      },
+      "CartValidation": {
+        "description": "POST /ecommerce/cart/validate.",
+        "properties": {
+          "applied_promo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Code of the promo applied, or null.",
+            "title": "Applied Promo"
+          },
+          "items_count": {
+            "title": "Items Count",
+            "type": "integer"
+          },
+          "stale_cache_drift": {
+            "description": "True when DEF-EC-005 (STALE_CART_INVENTORY) was simulated.",
+            "title": "Stale Cache Drift",
+            "type": "boolean"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/CartTotals"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "items_count",
+          "totals",
+          "applied_promo",
+          "stale_cache_drift"
+        ],
+        "title": "CartValidation",
+        "type": "object"
+      },
       "CheckoutRequest": {
         "properties": {
           "cart_id": {
@@ -568,6 +644,47 @@
           "items"
         ],
         "title": "CheckoutRequest",
+        "type": "object"
+      },
+      "CheckoutResult": {
+        "description": "POST /ecommerce/checkout.",
+        "properties": {
+          "defect_injected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ID of the simulated defect (e.g. DEF-EC-001), or null.",
+            "title": "Defect Injected"
+          },
+          "order_id": {
+            "title": "Order Id",
+            "type": "string"
+          },
+          "payment_authorized": {
+            "title": "Payment Authorized",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "number"
+          }
+        },
+        "required": [
+          "order_id",
+          "status",
+          "total_amount",
+          "payment_authorized",
+          "defect_injected"
+        ],
+        "title": "CheckoutResult",
         "type": "object"
       },
       "Currency": {
@@ -764,6 +881,111 @@
           "latency_ms"
         ],
         "title": "DependencyCheck",
+        "type": "object"
+      },
+      "EcommerceOrderDetail": {
+        "additionalProperties": true,
+        "description": "GET /ecommerce/orders/{order_id}.\n\nTwo shapes, both starting with the three keys declared here:\n\n* the instance that created the order answers the full order: ``items``,\n  ``status``, ``subtotal``, ``discount_amount``, ``shipping_cost``,\n  ``tax_amount``, ``total_amount``, ``shipping_tier``, ``shipping_address``,\n  ``payment_transaction_id``, ``created_at``, ``tracking_number``;\n* any other instance answers the database record: ``status``,\n  ``total_amount``, ``items``, ``owner_user_id``, ``created_at``.\n\nThe other keys stay open (``additionalProperties``) so both shapes pass\nthrough unchanged, in their own key order.",
+        "properties": {
+          "customer_email": {
+            "title": "Customer Email",
+            "type": "string"
+          },
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "string"
+          },
+          "order_id": {
+            "title": "Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_id",
+          "customer_id",
+          "customer_email"
+        ],
+        "title": "EcommerceOrderDetail",
+        "type": "object"
+      },
+      "EcommerceOrderLine": {
+        "description": "One stored order line: the cart line as checkout saved it (``CartItem.model_dump()``).",
+        "properties": {
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "unit_price": {
+            "title": "Unit Price",
+            "type": "number"
+          }
+        },
+        "required": [
+          "sku",
+          "product_name",
+          "unit_price",
+          "quantity"
+        ],
+        "title": "EcommerceOrderLine",
+        "type": "object"
+      },
+      "EcommerceOrderSummary": {
+        "description": "One row of GET /ecommerce/orders, read from the database.",
+        "properties": {
+          "created_at": {
+            "description": "ISO 8601 creation time, or an empty string when unknown.",
+            "title": "Created At",
+            "type": "string"
+          },
+          "items": {
+            "description": "Order lines as stored at checkout.",
+            "items": {
+              "$ref": "#/components/schemas/EcommerceOrderLine"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "order_id": {
+            "title": "Order Id",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner User Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "number"
+          }
+        },
+        "required": [
+          "order_id",
+          "status",
+          "total_amount",
+          "items",
+          "owner_user_id",
+          "created_at"
+        ],
+        "title": "EcommerceOrderSummary",
         "type": "object"
       },
       "EngineeringPlanRequest": {
@@ -2908,6 +3130,48 @@
         "title": "OrchestratorRunRequest",
         "type": "object"
       },
+      "OrderStatus": {
+        "enum": [
+          "PENDING",
+          "PAYMENT_AUTHORIZED",
+          "PROCESSING",
+          "SHIPPED",
+          "DELIVERED",
+          "CANCELLED",
+          "RETURN_REQUESTED",
+          "RETURNED"
+        ],
+        "title": "OrderStatus",
+        "type": "string"
+      },
+      "OrderStatusChange": {
+        "description": "PUT /ecommerce/orders/{order_id}/status.",
+        "properties": {
+          "new_status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "order_id": {
+            "title": "Order Id",
+            "type": "string"
+          },
+          "previous_status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "state_desync_injected": {
+            "description": "True when DEF-EC-004 (ORDER_STATE_DESYNC) was simulated.",
+            "title": "State Desync Injected",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "order_id",
+          "previous_status",
+          "new_status",
+          "state_desync_injected"
+        ],
+        "title": "OrderStatusChange",
+        "type": "object"
+      },
       "OrderStatusUpdate": {
         "description": "Body of PUT /ecommerce/orders/{order_id}/status.",
         "properties": {
@@ -3860,11 +4124,18 @@
             "type": "string"
           },
           "sku": {
-            "default": "SKU-AUTO-RETURN",
-            "maxLength": 32,
-            "minLength": 1,
-            "title": "Sku",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Catalog SKU of the returned product (422 if unknown). Defaults to the order's first line item.",
+            "title": "Sku"
           }
         },
         "required": [
@@ -3873,6 +4144,47 @@
           "amount"
         ],
         "title": "RefundCreate",
+        "type": "object"
+      },
+      "RefundDisbursement": {
+        "description": "POST /ecommerce/refunds.",
+        "properties": {
+          "disbursed_amount": {
+            "title": "Disbursed Amount",
+            "type": "number"
+          },
+          "duplicate_credit": {
+            "description": "True when DEF-EC-006 (REFUND_DOUBLE_CREDIT) paid a return twice.",
+            "title": "Duplicate Credit",
+            "type": "boolean"
+          },
+          "order_id": {
+            "title": "Order Id",
+            "type": "string"
+          },
+          "processed_at": {
+            "description": "ISO 8601 UTC time of the disbursement.",
+            "title": "Processed At",
+            "type": "string"
+          },
+          "refund_id": {
+            "title": "Refund Id",
+            "type": "string"
+          },
+          "return_id": {
+            "title": "Return Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "refund_id",
+          "return_id",
+          "order_id",
+          "disbursed_amount",
+          "processed_at",
+          "duplicate_credit"
+        ],
+        "title": "RefundDisbursement",
         "type": "object"
       },
       "RegressionImpactRequest": {
@@ -5699,9 +6011,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Validate Cart Ecommerce Cart Validate Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CartValidation"
                 }
               }
             },
@@ -5726,7 +6036,7 @@
     },
     "/ecommerce/checkout": {
       "post": {
-        "description": "Executes checkout: inventory deduction, price reconciliation, and order creation.\nPersists order to PostgreSQL with tenant isolation; stock is decremented with a guarded\nUPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 503 if the database fails.\nSupports defects:\n- DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check, driving inventory negative.\n- DEF-EC-002 (PROMO_STACKING_EXPLOIT): Allows double promo application resulting in negative/free total.\n- DEF-EC-003 (PRICE_TAMPERING_INJECTION): Accepts client-asserted total blindly without verification.",
+        "description": "Executes checkout: inventory deduction, price reconciliation, and order creation.\nPersists order to PostgreSQL with tenant isolation; stock is decremented with a guarded\nUPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 503 if the database fails.\nSupports defects:\n- DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check; the catalog shows negative stock\n  (the database stores 0, which its CHECK constraint requires).\n- DEF-EC-002 (PROMO_STACKING_EXPLOIT): Allows double promo application resulting in negative/free total.\n- DEF-EC-003 (PRICE_TAMPERING_INJECTION): Accepts client-asserted total blindly without verification.",
         "operationId": "process_checkout_ecommerce_checkout_post",
         "parameters": [
           {
@@ -5761,13 +6071,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Process Checkout Ecommerce Checkout Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CheckoutResult"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -5778,6 +6096,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -5853,8 +6181,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/EcommerceOrderSummary"
                   },
                   "title": "Response List Orders Ecommerce Orders Get",
                   "type": "array"
@@ -5872,6 +6199,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -5905,13 +6242,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Order Ecommerce Orders  Order Id  Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/EcommerceOrderDetail"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -5922,6 +6267,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -5981,13 +6336,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Update Order Status Ecommerce Orders  Order Id  Status Put",
-                  "type": "object"
+                  "$ref": "#/components/schemas/OrderStatusChange"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -5998,6 +6361,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -6180,13 +6553,31 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Process Refund Ecommerce Refunds Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/RefundDisbursement"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -6197,6 +6588,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [

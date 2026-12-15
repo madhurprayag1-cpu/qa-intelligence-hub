@@ -8,6 +8,7 @@ import {
   updateEcommerceOrderStatus,
   validateEcommerceCart,
   type CartLine,
+  type EcommerceOrder,
 } from "../api";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { EmptyState, LoadError, LoadingSkeleton } from "./DataState";
@@ -16,7 +17,6 @@ import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
 import type {
   CartTotals,
-  EcommerceOrder,
   EcommerceProduct,
   RefundDisbursement,
 } from "../types";

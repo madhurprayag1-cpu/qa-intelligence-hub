@@ -437,7 +437,8 @@ export interface paths {
          *     Persists order to PostgreSQL with tenant isolation; stock is decremented with a guarded
          *     UPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 503 if the database fails.
          *     Supports defects:
-         *     - DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check, driving inventory negative.
+         *     - DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check; the catalog shows negative stock
+         *       (the database stores 0, which its CHECK constraint requires).
          *     - DEF-EC-002 (PROMO_STACKING_EXPLOIT): Allows double promo application resulting in negative/free total.
          *     - DEF-EC-003 (PRICE_TAMPERING_INJECTION): Accepts client-asserted total blindly without verification.
          */
@@ -2282,6 +2283,43 @@ export interface components {
             /** Unit Price */
             unit_price: number;
         };
+        /**
+         * CartTotals
+         * @description Totals computed by the pricing engine for a cart.
+         */
+        CartTotals: {
+            /** Discount Amount */
+            discount_amount: number;
+            /** Shipping Cost */
+            shipping_cost: number;
+            /** Subtotal */
+            subtotal: number;
+            /** Tax Amount */
+            tax_amount: number;
+            /** Total Amount */
+            total_amount: number;
+        };
+        /**
+         * CartValidation
+         * @description POST /ecommerce/cart/validate.
+         */
+        CartValidation: {
+            /**
+             * Applied Promo
+             * @description Code of the promo applied, or null.
+             */
+            applied_promo: string | null;
+            /** Items Count */
+            items_count: number;
+            /**
+             * Stale Cache Drift
+             * @description True when DEF-EC-005 (STALE_CART_INVENTORY) was simulated.
+             */
+            stale_cache_drift: boolean;
+            totals: components["schemas"]["CartTotals"];
+            /** Valid */
+            valid: boolean;
+        };
         /** CheckoutRequest */
         CheckoutRequest: {
             /**
@@ -2311,6 +2349,24 @@ export interface components {
             };
             /** @default STANDARD */
             shipping_tier: components["schemas"]["ShippingTier"];
+        };
+        /**
+         * CheckoutResult
+         * @description POST /ecommerce/checkout.
+         */
+        CheckoutResult: {
+            /**
+             * Defect Injected
+             * @description ID of the simulated defect (e.g. DEF-EC-001), or null.
+             */
+            defect_injected: string | null;
+            /** Order Id */
+            order_id: string;
+            /** Payment Authorized */
+            payment_authorized: boolean;
+            status: components["schemas"]["OrderStatus"];
+            /** Total Amount */
+            total_amount: number;
         };
         /**
          * Currency
@@ -2418,6 +2474,70 @@ export interface components {
              * @enum {string}
              */
             status: "up" | "down";
+        };
+        /**
+         * EcommerceOrderDetail
+         * @description GET /ecommerce/orders/{order_id}.
+         *
+         *     Two shapes, both starting with the three keys declared here:
+         *
+         *     * the instance that created the order answers the full order: ``items``,
+         *       ``status``, ``subtotal``, ``discount_amount``, ``shipping_cost``,
+         *       ``tax_amount``, ``total_amount``, ``shipping_tier``, ``shipping_address``,
+         *       ``payment_transaction_id``, ``created_at``, ``tracking_number``;
+         *     * any other instance answers the database record: ``status``,
+         *       ``total_amount``, ``items``, ``owner_user_id``, ``created_at``.
+         *
+         *     The other keys stay open (``additionalProperties``) so both shapes pass
+         *     through unchanged, in their own key order.
+         */
+        EcommerceOrderDetail: {
+            /** Customer Email */
+            customer_email: string;
+            /** Customer Id */
+            customer_id: string;
+            /** Order Id */
+            order_id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * EcommerceOrderLine
+         * @description One stored order line: the cart line as checkout saved it (``CartItem.model_dump()``).
+         */
+        EcommerceOrderLine: {
+            /** Product Name */
+            product_name: string;
+            /** Quantity */
+            quantity: number;
+            /** Sku */
+            sku: string;
+            /** Unit Price */
+            unit_price: number;
+        };
+        /**
+         * EcommerceOrderSummary
+         * @description One row of GET /ecommerce/orders, read from the database.
+         */
+        EcommerceOrderSummary: {
+            /**
+             * Created At
+             * @description ISO 8601 creation time, or an empty string when unknown.
+             */
+            created_at: string;
+            /**
+             * Items
+             * @description Order lines as stored at checkout.
+             */
+            items: components["schemas"]["EcommerceOrderLine"][];
+            /** Order Id */
+            order_id: string;
+            /** Owner User Id */
+            owner_user_id: number | null;
+            /** Status */
+            status: string;
+            /** Total Amount */
+            total_amount: number;
         };
         /** EngineeringPlanRequest */
         EngineeringPlanRequest: {
@@ -3339,6 +3459,26 @@ export interface components {
             target_defect?: string | null;
         };
         /**
+         * OrderStatus
+         * @enum {string}
+         */
+        OrderStatus: "PENDING" | "PAYMENT_AUTHORIZED" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "RETURN_REQUESTED" | "RETURNED";
+        /**
+         * OrderStatusChange
+         * @description PUT /ecommerce/orders/{order_id}/status.
+         */
+        OrderStatusChange: {
+            new_status: components["schemas"]["OrderStatus"];
+            /** Order Id */
+            order_id: string;
+            previous_status: components["schemas"]["OrderStatus"];
+            /**
+             * State Desync Injected
+             * @description True when DEF-EC-004 (ORDER_STATE_DESYNC) was simulated.
+             */
+            state_desync_injected: boolean;
+        };
+        /**
          * OrderStatusUpdate
          * @description Body of PUT /ecommerce/orders/{order_id}/status.
          */
@@ -3763,9 +3903,33 @@ export interface components {
             return_id: string;
             /**
              * Sku
-             * @default SKU-AUTO-RETURN
+             * @description Catalog SKU of the returned product (422 if unknown). Defaults to the order's first line item.
              */
-            sku: string;
+            sku?: string | null;
+        };
+        /**
+         * RefundDisbursement
+         * @description POST /ecommerce/refunds.
+         */
+        RefundDisbursement: {
+            /** Disbursed Amount */
+            disbursed_amount: number;
+            /**
+             * Duplicate Credit
+             * @description True when DEF-EC-006 (REFUND_DOUBLE_CREDIT) paid a return twice.
+             */
+            duplicate_credit: boolean;
+            /** Order Id */
+            order_id: string;
+            /**
+             * Processed At
+             * @description ISO 8601 UTC time of the disbursement.
+             */
+            processed_at: string;
+            /** Refund Id */
+            refund_id: string;
+            /** Return Id */
+            return_id: string;
         };
         /** RegressionImpactRequest */
         RegressionImpactRequest: {
@@ -4872,9 +5036,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CartValidation"];
                 };
             };
             /** @description Validation Error */
@@ -4909,9 +5071,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CheckoutResult"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -4921,6 +5090,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -4965,9 +5143,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["EcommerceOrderSummary"][];
                 };
             };
             /** @description Validation Error */
@@ -4977,6 +5153,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -4998,9 +5183,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["EcommerceOrderDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -5010,6 +5202,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -5037,9 +5238,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["OrderStatusChange"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -5049,6 +5257,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -5141,9 +5358,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["RefundDisbursement"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -5153,6 +5386,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
