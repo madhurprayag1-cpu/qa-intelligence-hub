@@ -908,6 +908,35 @@
         "title": "EcommerceOrderDetail",
         "type": "object"
       },
+      "EcommerceOrderLine": {
+        "description": "One stored order line: the cart line as checkout saved it (``CartItem.model_dump()``).",
+        "properties": {
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "unit_price": {
+            "title": "Unit Price",
+            "type": "number"
+          }
+        },
+        "required": [
+          "sku",
+          "product_name",
+          "unit_price",
+          "quantity"
+        ],
+        "title": "EcommerceOrderLine",
+        "type": "object"
+      },
       "EcommerceOrderSummary": {
         "description": "One row of GET /ecommerce/orders, read from the database.",
         "properties": {
@@ -917,10 +946,9 @@
             "type": "string"
           },
           "items": {
-            "description": "Order lines as stored (JSON).",
+            "description": "Order lines as stored at checkout.",
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/EcommerceOrderLine"
             },
             "title": "Items",
             "type": "array"

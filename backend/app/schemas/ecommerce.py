@@ -1,11 +1,11 @@
 """Response models for the e-commerce router (roadmap P2-11).
 
 They describe exactly what the routes returned before they were typed: same
-keys, same order, same JSON types. Order lines read from the database are a
-JSON blob (``ecommerce_orders.items``) whose rows may predate today's
-``CartItem`` shape, so they stay open objects.
+keys, same order, same JSON types. Order lines read from the database
+(``ecommerce_orders.items``) are what checkout stored: ``CartItem.model_dump()``
+for each line, so ``EcommerceOrderLine`` repeats that shape in that key order.
 """
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -42,13 +42,22 @@ class CheckoutResult(BaseModel):
     defect_injected: Optional[str] = Field(description="ID of the simulated defect (e.g. DEF-EC-001), or null.")
 
 
+class EcommerceOrderLine(BaseModel):
+    """One stored order line: the cart line as checkout saved it (``CartItem.model_dump()``)."""
+
+    sku: str
+    product_name: str
+    unit_price: float
+    quantity: int
+
+
 class EcommerceOrderSummary(BaseModel):
     """One row of GET /ecommerce/orders, read from the database."""
 
     order_id: str
     status: str
     total_amount: float
-    items: List[Dict[str, Any]] = Field(description="Order lines as stored (JSON).")
+    items: List[EcommerceOrderLine] = Field(description="Order lines as stored at checkout.")
     owner_user_id: Optional[int]
     created_at: str = Field(description="ISO 8601 creation time, or an empty string when unknown.")
 

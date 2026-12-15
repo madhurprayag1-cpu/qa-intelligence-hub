@@ -26,6 +26,7 @@ from app.db.database import get_db
 from app.main import app
 from app.models.ecommerce import EcomOrderModel, EcomReturnModel
 from app.routers import ecommerce as ecommerce_router
+from domains.ecommerce.models import CartItem
 from tests.conftest import auth_headers
 
 OWNER = auth_headers("passenger@qahub.io")  # demo passenger, id 101
@@ -115,6 +116,25 @@ def test_order_detail_declares_the_shared_keys_and_stays_open():
     component = app.openapi()["components"]["schemas"]["EcommerceOrderDetail"]
     assert list(component["properties"]) == ["order_id", "customer_id", "customer_email"]
     assert component["additionalProperties"] is True
+
+
+def test_order_lines_are_typed_as_the_line_checkout_stores(client):
+    """GET /ecommerce/orders types each line with the keys CartItem.model_dump() writes, in that order."""
+    component = app.openapi()["components"]["schemas"]
+    items = component["EcommerceOrderSummary"]["properties"]["items"]
+    assert items["items"] == {"$ref": "#/components/schemas/EcommerceOrderLine"}
+    line = component["EcommerceOrderLine"]
+    stored_keys = list(CartItem(sku="SKU-X", unit_price=1.0, quantity=1).model_dump())
+    assert list(line["properties"]) == stored_keys
+    assert sorted(line["required"]) == sorted(stored_keys)
+
+    order_id, product = _order(client)
+    listed = client.get("/ecommerce/orders", headers=OWNER, params={"limit": 200})
+    assert listed.status_code == 200
+    row = next(o for o in listed.json() if o["order_id"] == order_id)
+    assert row["items"] == [
+        {"sku": product["sku"], "product_name": product["name"], "unit_price": product["price"], "quantity": 1}
+    ]
 
 
 def test_every_ecommerce_route_is_typed_or_the_listed_exception():
