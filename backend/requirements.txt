@@ -34,9 +34,11 @@ pydantic_core==2.50.5
 Pygments==2.21.0
 pytest==9.1.1
 python-dotenv==1.2.4
+sentry-sdk==2.78.0
 SQLAlchemy==2.1.1
 starlette==1.7.0
 typing-inspection==0.4.4
 typing_extensions==4.16.0
 tzdata==2026.4
+urllib3==2.8.0
 uvicorn==0.56.0
