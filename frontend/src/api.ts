@@ -427,8 +427,10 @@ export async function createBooking(
   return readJson(res);
 }
 
-// GET /bookings/{booking_id} has no response_model yet: hand-written fallback.
-export async function getBookingById(bookingId: number): Promise<ApiResponseOr<"/bookings/{booking_id}", "get", Booking>> {
+export async function getBookingById(
+  bookingId: number,
+  // Booking (types.ts) is checked against BookingResponse in ContractChecks.
+): Promise<Booking> {
   const res = await fetchWithAuthRetry(`${API_BASE}/bookings/${bookingId}`);
   if (!res.ok) {
     throw new Error(friendlyApiError(await errorDetail(res)) ?? "Booking not found");

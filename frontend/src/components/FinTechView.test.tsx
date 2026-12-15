@@ -192,7 +192,7 @@ describe("FinTechView defect hooks", () => {
   // Each form offers only the defects its route really fires (backend
   // routers/fintech.py resolve_defect: one registry defect per header).
   const optionValues = (testId: string) =>
-    Array.from((screen.getByTestId(testId) as HTMLSelectElement).options).map((option) => option.value);
+    Array.from(screen.getByTestId<HTMLSelectElement>(testId).options).map((option) => option.value);
 
   it("offers each form only the defects that fire on its route", async () => {
     stubFetch((url) => (url.endsWith("/auth/demo-session") ? jsonResponse(SESSION) : jsonResponse([])));
