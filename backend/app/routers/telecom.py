@@ -25,6 +25,7 @@ from app.core.ownership import assert_owner_or_role, is_privileged
 from app.db.database import get_db
 from app.models.telecom import TelecomCDRModel, TelecomSubscriberModel
 from app.routers._domain_common import clear_stores, store_lock
+from app.schemas.telecom import TelecomResetResult, TelecomSimSwapResult, TelecomSubscriberProfile
 from domains.telecom.defects import TELECOM_DEFECT_REGISTRY, TelecomDefectType
 from domains.telecom.factories import PlanFactory
 from domains.telecom.models import (
@@ -168,6 +169,7 @@ def _active_subscriber(msisdn: str) -> Subscriber:
 @router.post(
     "/reset",
     status_code=status.HTTP_200_OK,
+    response_model=TelecomResetResult,
     # Wipes shared synthetic state (roadmap P1-6): QA staff only. Admin always passes.
     dependencies=[Depends(require_roles(["qa_engineer"]))],
 )
@@ -232,7 +234,12 @@ def create_subscriber(
     return subscriber
 
 
-@router.get("/subscribers/{msisdn}")
+@router.get(
+    "/subscribers/{msisdn}",
+    response_model=TelecomSubscriberProfile,
+    # "_diagnostic_trace" is sent only by the DEF-TC-006 simulation (absent, not null, otherwise).
+    response_model_exclude_unset=True,
+)
 def get_subscriber(
     msisdn: str,
     request: Request,
@@ -336,7 +343,12 @@ def update_subscriber_status(
     return updated
 
 
-@router.post("/subscribers/{msisdn}/sim-swap")
+@router.post(
+    "/subscribers/{msisdn}/sim-swap",
+    response_model=TelecomSimSwapResult,
+    # A completed swap and the DEF-TC-001 simulation send different keys; the other pair is absent.
+    response_model_exclude_unset=True,
+)
 @serialized(_STORE_LOCK)
 def execute_sim_swap(
     msisdn: str,
