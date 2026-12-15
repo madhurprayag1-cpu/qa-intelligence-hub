@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "buildCommand": "cd backend && python3 vercel_migrate.py && cd ../frontend && npm ci && npm run build",
+  "buildCommand": "cd frontend && npm ci && npm run build",
   "outputDirectory": "frontend/dist",
   "ignoreCommand": "sh scripts/vercel-ignore-build.sh",
   "functions": {
