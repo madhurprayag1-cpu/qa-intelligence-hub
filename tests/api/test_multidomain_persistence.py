@@ -88,9 +88,9 @@ def test_healthcare_patient_creation_persistence_and_owner_isolation(client, db_
         admin_resp = client.get("/healthcare/patients/MRN-HC-888001")
     assert admin_resp.status_code == 200
 
-    # 6. Unauthorized role is rejected
+    # 6. A caller without a token is rejected; a role header alone is no identity (P1-6)
     unauth_resp = client.get("/healthcare/patients/MRN-HC-888001", headers={"X-User-Role": "unauthorized"})
-    assert unauth_resp.status_code == 403
+    assert unauth_resp.status_code == 401
 
 
 def test_healthcare_lookup_endpoints_and_observation_persistence(client, db_session: Session):

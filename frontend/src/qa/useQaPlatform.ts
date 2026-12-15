@@ -13,10 +13,12 @@ import {
   fetchQALayers,
   fetchQualityGateRuns,
   generateReleaseReport,
+  isStaffAuthError,
   queryRAG,
   runRCA,
   runStressTest,
   selfHealSelector,
+  staffSignInMessage,
   triggerOrchestratorRun,
 } from "../api";
 import type { CapabilityItem, CatalogSummary, EvidenceLatestResponse, OrchestratorReport } from "../api";
@@ -145,6 +147,28 @@ export function useQaPlatform() {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  // Staff-only actions (roadmap P1-6): a 401/403 opens the QA engineer sign-in
+  // prompt; after sign-in the refused action runs again.
+  const [staffSignInPrompt, setStaffSignInPrompt] = useState<string | null>(null);
+  const staffRetry = useRef<(() => Promise<void>) | null>(null);
+  const requestStaffSignIn = (err: unknown, action: string, retry: () => Promise<void>): boolean => {
+    if (!isStaffAuthError(err)) return false;
+    staffRetry.current = retry;
+    setSuccessMsg(null);
+    setStaffSignInPrompt(staffSignInMessage(action, err.status));
+    return true;
+  };
+  const handleStaffSignedIn = async () => {
+    const retry = staffRetry.current;
+    staffRetry.current = null;
+    setStaffSignInPrompt(null);
+    if (retry) await retry();
+  };
+  const cancelStaffSignIn = () => {
+    staffRetry.current = null;
+    setStaffSignInPrompt(null);
+  };
+
   // QA data loads once, the first time the section opens.
   const loadStarted = useRef(false);
   const ensureLoaded = useCallback(() => {
@@ -235,6 +259,7 @@ export function useQaPlatform() {
       setCatalogSummaryState("ok");
       setLatestEvidence(newEv);
     } catch (err: unknown) {
+      if (requestStaffSignIn(err, "Running the orchestrator", handleTriggerOrchestrator)) return;
       setError(err instanceof Error ? err.message : "Orchestrator loop failed");
     } finally {
       setOrchestratorRunning(false);
@@ -279,6 +304,7 @@ export function useQaPlatform() {
       // Refresh historical runs
       fetchQualityGateRuns().then(setHistoricalRuns).catch(() => {});
     } catch (err: unknown) {
+      if (requestStaffSignIn(err, "Running the test runner", handleExecuteTestRunner)) return;
       setError(err instanceof Error ? err.message : "Test execution failed");
     } finally {
       setTestRunnerLoading(false);
@@ -340,6 +366,7 @@ export function useQaPlatform() {
       setStressResult(resp);
       setSuccessMsg(`Stress test finished: ${resp.requests_per_second.toFixed(1)} req/s throughput.`);
     } catch (err: unknown) {
+      if (requestStaffSignIn(err, "The stress test", () => handleRunStressTest())) return;
       setError(err instanceof Error ? err.message : "Stress test failed");
     } finally {
       setStressLoading(false);
@@ -376,8 +403,8 @@ export function useQaPlatform() {
     }
   };
 
-  const handleRunSecurityAudit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleRunSecurityAudit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     setSecurityLoading(true);
     setError(null);
     try {
@@ -394,6 +421,7 @@ export function useQaPlatform() {
       });
       setSecurityAuditResult(res);
     } catch (err: unknown) {
+      if (requestStaffSignIn(err, "The security audit", () => handleRunSecurityAudit())) return;
       setError(err instanceof Error ? err.message : "Security audit failed");
     } finally {
       setSecurityLoading(false);
@@ -416,6 +444,7 @@ export function useQaPlatform() {
       setGateResult(res);
       setHistoricalRuns((prev) => [res, ...prev.filter((r) => r.run_id !== res.run_id)]);
     } catch (err: unknown) {
+      if (requestStaffSignIn(err, "Quality gate evaluation", handleEvaluateGate)) return;
       setError(err instanceof Error ? err.message : "Quality gate evaluation failed");
     } finally {
       setGateLoading(false);
@@ -525,6 +554,9 @@ export function useQaPlatform() {
     handleRunRCA,
     handleRunSecurityAudit,
     handleEvaluateGate,
+    staffSignInPrompt,
+    handleStaffSignedIn,
+    cancelStaffSignIn,
     error,
     successMsg,
     ensureLoaded,

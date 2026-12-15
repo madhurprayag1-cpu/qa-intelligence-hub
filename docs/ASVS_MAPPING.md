@@ -2,7 +2,7 @@
 
 **Target:** ASVS 4.0.3 Level 1, plus selected Level 2 items that this codebase
 already addresses or clearly misses.
-**Verified against:** commit `7f3ad30` (2026-12-14). Evidence is a file, a test, or
+**Verified against:** commit `7f3ad30` (2026-12-14); access-control rows (4.1.2, 4.1.3) re-checked for roadmap P1-6 on 2026-12-15. Evidence is a file, a test, or
 both; tests live under `tests/security/` unless a path says otherwise.
 **Companion:** [`THREAT_MODEL.md`](THREAT_MODEL.md) (STRIDE per trust boundary and
 the numbered gaps F1 to F11 referenced below).
@@ -60,8 +60,8 @@ This is a self-assessment by reading code and running tests, not a certification
 | ID | Lvl | Requirement (short) | Status | Evidence |
 |---|---|---|---|---|
 | 4.1.1 | L1 | Enforced on trusted server side | Met | Dependencies `get_current_user`, `require_roles`, `get_current_domain_user` |
-| 4.1.2 | L1 | Users cannot change attributes used by access control | Partial | Protected mode strips `X-User-Role`/`X-User-Id` and requires a token (`test_production_domain_identity_cannot_be_forged_with_headers`); locally these headers choose the identity by design |
-| 4.1.3 | L1 | Least privilege | Partial | Role checks exist, but `require_roles` always admits `admin` (`test_require_roles_always_allows_admin`) and many QA/AI routes have no auth outside protected mode |
+| 4.1.2 | L1 | Users cannot change attributes used by access control | Met | Identity and role come only from the signed bearer token in every runtime (roadmap P1-6); `get_current_domain_user` requires a token and `X-User-Role`/`X-User-Id` never create or change an identity (`test_domain_user_outside_production_requires_bearer_token`, `test_domain_user_in_production_requires_bearer_token`, `test_production_domain_identity_cannot_be_forged_with_headers`). Two read routes (`GET /fintech/accounts/{id}`, `GET /healthcare/patients/{id}`) still read `X-User-Role` for a passenger, but only to deny; the owner check always applies |
+| 4.1.3 | L1 | Least privilege | Partial | Every write and sensitive read needs a token (401 without; `test_p1_6_anonymous_gets_401_off_vercel` over all 45 P1-6 routes, `test_authz_matrix`). Staff roles: `qa_engineer` for resets, domain switch, orchestrator, stress test, test runner, requirements analysis, observations ingest, 4 AI admin routes and SWIFT transfers; `qa_engineer` or `release_manager` for quality-gate evaluate and incident resolve; `admin` for product create. Partial because `require_roles` always admits `admin` (`test_require_roles_always_allows_admin`) and the demo accounts share known passwords (local/CI only) |
 | 4.1.5 | L1 | Access control fails securely, including on exceptions | Not met | `except Exception: pass` before owner checks; `get_patient` skips the owner check when the DB lookup fails; list endpoints fall back to unscoped in-memory stores (F2, F8) |
 | 4.2.1 | L1 | Protection against IDOR | Partial | Met for bookings and payments (`test_idor_passenger_cannot_inspect_other_passenger_booking`, `tests/security/test_booking_owner_isolation.py`). Not met for `GET /healthcare/patients` fallback (F2). Healthcare reads are 404 in protected mode (`test_sensitive_record_reads_are_not_public`) |
 | 4.2.2 | L1 | CSRF protection | Met | Bearer token in header, no cookies, `allow_credentials=False` (`main.py`) |

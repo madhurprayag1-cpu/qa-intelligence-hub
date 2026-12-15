@@ -3,7 +3,15 @@ import {
   API_BASE,
   PUBLIC_DEMO_BLOCKED_DETAIL,
   PUBLIC_DEMO_FRIENDLY_MESSAGE,
+  ApiError,
+  auditSecurityPayload,
   createHealthcarePatient,
+  evaluateQualityGate,
+  executeTestRunner,
+  isStaffAuthError,
+  runStressTest,
+  staffSignInMessage,
+  triggerOrchestratorRun,
   fetchHealth,
   fetchQACatalog,
   fetchQaValueMetrics,
@@ -289,5 +297,49 @@ describe("createHealthcarePatient", () => {
     stubFetch(() => jsonResponse({ detail: [{ msg: "birth_date is required" }] }, 422));
 
     await expect(createHealthcarePatient({})).rejects.toThrow("birth_date is required");
+  });
+});
+
+describe("staff-only QA actions (roadmap P1-6)", () => {
+  const staffCalls: Array<[string, () => Promise<unknown>]> = [
+    ["/quality-gate/evaluate", () => evaluateQualityGate({ policy_name: "PRODUCTION_STRICT" })],
+    ["/ai/security/audit", () => auditSecurityPayload({ endpoint: "/bookings", payload: {} })],
+    ["/qa/test-runner/execute", () => executeTestRunner({ layer: "api" })],
+    ["/qa/performance/stress-test", () => runStressTest({ endpoint: "/health" })],
+    ["/qa/orchestrator/run", () => triggerOrchestratorRun({ include_ui: false })],
+  ];
+
+  it.each(staffCalls)("%s sends the session bearer token", async (path, call) => {
+    window.localStorage.setItem(TOKEN_KEY, "staff-token");
+    const fetchMock = stubFetch(() => jsonResponse({}));
+
+    await call();
+
+    const [url, init] = at(fetchMock.mock.calls, fetchMock.mock.calls.length - 1);
+    expect(requestUrl(url)).toBe(`${API_BASE}${path}`);
+    expect(requestHeader(init, "Authorization")).toBe("Bearer staff-token");
+  });
+
+  it.each(staffCalls)("%s turns a 403 into an ApiError that asks for a staff sign-in", async (_path, call) => {
+    window.localStorage.setItem(TOKEN_KEY, "passenger-token");
+    stubFetch(() => jsonResponse({ detail: "Forbidden: Insufficient privileges." }, 403));
+
+    const err: unknown = await call().catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect(isStaffAuthError(err)).toBe(true);
+  });
+
+  it("does not ask for a sign-in for the read-only public demo block or other failures", () => {
+    expect(isStaffAuthError(new ApiError("http", "x", { status: 403, detail: PUBLIC_DEMO_BLOCKED_DETAIL }))).toBe(false);
+    expect(isStaffAuthError(new ApiError("http", "x", { status: 500 }))).toBe(false);
+    expect(isStaffAuthError(new ApiError("timeout", "x"))).toBe(false);
+    expect(isStaffAuthError(new Error("plain"))).toBe(false);
+    expect(isStaffAuthError(new ApiError("http", "x", { status: 401 }))).toBe(true);
+  });
+
+  it("explains 401 and 403 in plain words", () => {
+    expect(staffSignInMessage("Quality gate evaluation", 401)).toContain("needs a signed-in QA engineer");
+    expect(staffSignInMessage("Quality gate evaluation", 403)).toContain("passenger");
   });
 });

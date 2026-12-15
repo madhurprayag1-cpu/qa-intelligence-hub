@@ -6,14 +6,18 @@ import {
   fetchFintechAccounts,
   fetchFintechTransactions,
   isAbortError,
+  isStaffAuthError,
+  staffSignInMessage,
   submitFintechSwiftTransfer,
   verifyFintechKYC,
 } from "../api";
+import type { ApiRequestBody } from "../apiContract";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { onActivationKey } from "../utils/keyboard";
 import { formatMoney } from "../utils/money";
 import { LoadError, LoadingSkeleton } from "./DataState";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { StaffSignIn } from "./StaffSignIn";
 import type {
   BankAccount,
   FraudEvaluationResponse,
@@ -40,6 +44,12 @@ const FINTECH_GLOSSARY: ReadonlyArray<readonly [string, string]> = [
   ["IBAN", "International Bank Account Number: the standard way to write a bank account number for cross-border payments."],
   ["2FA", "Two-factor authentication: a second check, such as a one-time code, before a risky payment goes through."],
 ];
+
+// Synthetic parties of the demo pain.001 message; pain.001 requires each
+// party's name and its bank's BIC next to the IBANs entered in the form.
+type SwiftCurrency = NonNullable<ApiRequestBody<"/fintech/transfers/swift", "post">["instructed_currency"]>;
+const SWIFT_DEBTOR = { name: "Alex Vance", bic: "CHASUS33XXX" } as const;
+const SWIFT_CREDITOR = { name: "Northwind Trading Ltd", bic: "NWBKGB2LXXX" } as const;
 
 function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
   // State: Accounts & Active Selection
@@ -80,8 +90,10 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
   const [debtorIban, setDebtorIban] = useState("US89370400440532013000");
   const [creditorIban, setCreditorIban] = useState("GB29NWBK60161331926819");
   const [swiftAmount, setSwiftAmount] = useState("15000.00");
-  const [swiftCurrency, setSwiftCurrency] = useState("USD");
+  const [swiftCurrency, setSwiftCurrency] = useState<SwiftCurrency>("USD");
   const [swiftResult, setSwiftResult] = useState<Record<string, unknown> | null>(null);
+  // SWIFT is staff-only (roadmap P1-6): a 401/403 shows the QA engineer sign-in.
+  const [swiftSignInPrompt, setSwiftSignInPrompt] = useState<string | null>(null);
 
   // State: Fraud Engine
   const [fraudAccountId, setFraudAccountId] = useState("ACC-FT-001");
@@ -275,10 +287,11 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
   };
 
   // 4. Submit SWIFT pain.001 Transfer
-  const handleSwiftTransfer = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSwiftTransfer = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     setError(null);
     setSuccessMsg(null);
+    setSwiftSignInPrompt(null);
     setLoading(true);
 
     try {
@@ -288,8 +301,12 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
       const res = await submitFintechSwiftTransfer({
         message_id: swiftMsgId,
         instruction_id: `INST-${Date.now()}`,
+        debtor_name: SWIFT_DEBTOR.name,
         debtor_iban: debtorIban,
+        debtor_agent_bic: SWIFT_DEBTOR.bic,
+        creditor_name: SWIFT_CREDITOR.name,
         creditor_iban: creditorIban,
+        creditor_agent_bic: SWIFT_CREDITOR.bic,
         instructed_amount: amt,
         instructed_currency: swiftCurrency,
       });
@@ -299,6 +316,10 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
         `SWIFT ISO 20022 message processed: Status ${String(res.status)}, Amount ${swiftCurrency} ${amt}.`
       );
     } catch (err: unknown) {
+      if (isStaffAuthError(err)) {
+        setSwiftSignInPrompt(staffSignInMessage("A SWIFT transfer", err.status));
+        return;
+      }
       setError(err instanceof Error ? err.message : "SWIFT processing failed");
     } finally {
       setLoading(false);
@@ -889,7 +910,7 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                   <select
                     id="ft-swift-currency"
                     value={swiftCurrency}
-                    onChange={(e) => setSwiftCurrency(e.target.value)}
+                    onChange={(e) => setSwiftCurrency(e.target.value as SwiftCurrency)}
                     data-testid="select-swift-currency"
                   >
                     <option value="USD">USD - US Dollar</option>
@@ -909,6 +930,21 @@ function FinTechViewInner({ readOnlyDemo = false }: { readOnlyDemo?: boolean } =
                 {loading ? "Transmitting..." : "🌐 Submit pain.001.001.09 Message"}
               </button>
             </form>
+
+            {swiftSignInPrompt && (
+              <div className="mt-4">
+                <StaffSignIn
+                  message={swiftSignInPrompt}
+                  onSignedIn={async () => {
+                    await handleSwiftTransfer();
+                    // The session is now the QA engineer: show that user's accounts.
+                    void loadAccounts();
+                  }}
+                  onCancel={() => setSwiftSignInPrompt(null)}
+                  testIdPrefix="fintech-staff-signin"
+                />
+              </div>
+            )}
 
             {swiftResult && (
               <div className="status-box mt-4" data-testid="swift-result-box">

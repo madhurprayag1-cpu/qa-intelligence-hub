@@ -116,7 +116,13 @@ async def get_policies():
     return {key: _policy_schema(p) for key, p in PRESET_POLICIES.items()}
 
 
-@router.post("/evaluate", response_model=QualityGateResponse, responses=_HISTORY_RESPONSES)
+@router.post(
+    "/evaluate",
+    response_model=QualityGateResponse,
+    responses=_HISTORY_RESPONSES,
+    # Persists a gate audit record (roadmap P1-6): QA and release staff. Admin always passes.
+    dependencies=[Depends(require_roles(["qa_engineer", "release_manager"]))],
+)
 def evaluate_gate_endpoint(
     payload: EvaluateQualityGateRequest,
     request: Request,

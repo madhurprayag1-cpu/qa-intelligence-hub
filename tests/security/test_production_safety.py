@@ -88,11 +88,9 @@ def test_cdr_rating_is_not_publicly_allowlisted_or_executable(client, production
 def test_production_domain_identity_cannot_be_forged_with_headers(production_mode):
     with pytest.raises(HTTPException) as exc:
         asyncio.run(
-            get_current_domain_user(
-                credentials=None,
-                x_user_role="admin",
-                x_user_id="1",
-            )
+            # The dependency takes no X-User-Role / X-User-Id input at all
+            # (roadmap P1-6), so a forged header cannot reach it.
+            get_current_domain_user(credentials=None)
         )
     assert exc.value.status_code == 401
 

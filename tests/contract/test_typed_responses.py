@@ -231,7 +231,7 @@ def test_healthcare_patient_reads_bytes_unchanged(client, db_session, healthcare
 
     # A clinician sees every patient without the owner-only keys: absent, not null.
     clinician = User(id=96999, email="typed-clinician@example.test", name="Clinician", role="practitioner")
-    clinician_headers = {"X-User-Role": "practitioner_assigned", "X-User-Id": "96999"}
+    clinician_headers = auth_headers_for_user(clinician)
     clinician_list = client.get("/healthcare/patients", params={"limit": 200}, headers=clinician_headers)
     assert clinician_list.status_code == 200
     ours = [row for row in clinician_list.json() if row["id"] == rec.mrn]

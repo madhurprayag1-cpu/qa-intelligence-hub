@@ -27,6 +27,7 @@ if str(_REPO_ROOT / "qa-engine") not in sys.path:
 
 from agents import SecurityTestingAgent
 from app.main import app
+from tests.conftest import auth_headers
 from cli_gate import generate_pr_markdown_report, run_cli
 from quality_gate import (
     PRESET_POLICIES,
@@ -42,7 +43,8 @@ from security_scanner import (
     save_scan_report,
 )
 
-client = TestClient(app)
+# The routes under test need a QA staff token off Vercel (roadmap P1-6).
+client = TestClient(app, headers=auth_headers("qa@qahub.io"))
 
 
 # --- 1. SecurityTestingAgent Batch & Convenience Methods ---

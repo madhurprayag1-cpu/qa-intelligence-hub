@@ -11,9 +11,17 @@ Business rules pinned here:
 - resolving an incident needs a corrective action of at least 5 characters.
 """
 import pytest
+from tests.conftest import authenticated
 
 UNKNOWN_REQ = "REQ-S7-UNKNOWN-0001"
 UNKNOWN_INCIDENT = "INC-S7-UNKNOWN-0001"
+
+
+@pytest.fixture(autouse=True)
+def _qa_staff_session(client):
+    """These routes need a QA staff bearer token off Vercel (roadmap P1-6)."""
+    with authenticated(client, "qa@qahub.io"):
+        yield
 
 
 @pytest.mark.parametrize(

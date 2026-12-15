@@ -12,8 +12,18 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from domains.fintech.factories import AccountFactory
+from tests.conftest import auth_headers, authenticated
 
 MISSING_ACCOUNT = "ACC-DOES-NOT-EXIST"
+
+
+@pytest.fixture(autouse=True)
+def _passenger_session(client):
+    """Fintech routes need a bearer token off Vercel (roadmap P1-6); act as the
+    passenger demo user, who used to be the anonymous fallback identity."""
+    with authenticated(client):
+        yield
+
 
 def _open_account(client, index: int, balance: float = 500.0) -> str:
     account = AccountFactory.build(balance=balance, index=index)
@@ -75,7 +85,7 @@ def test_transfer_with_missing_parameters_or_non_positive_amount_is_422(client, 
 @pytest.mark.parametrize("amount", ["abc", None, "NaN", "Infinity", "10.005", 1e20, True, [10]])
 def test_transfer_with_malformed_amount_is_422(amount):
     """A malformed amount is a validation error (422), never a 500 (was a known gap)."""
-    client = TestClient(app, raise_server_exceptions=False)
+    client = TestClient(app, raise_server_exceptions=False, headers=auth_headers())
 
     response = client.post(
         "/fintech/transfers",
