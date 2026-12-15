@@ -11,8 +11,10 @@ const DEFAULT_ICON: Record<StatusTone, string> = {
   warning: "⚠️",
 };
 
-// Errors interrupt (alert); everything else is announced politely (status).
-const DEFAULT_ROLE: Record<StatusTone, StatusRole> = {
+// Errors interrupt (alert); success, info and warning messages are announced
+// politely (status). The role always follows the tone, so every banner of the
+// same kind behaves the same for screen-reader users.
+const ROLE_BY_TONE: Record<StatusTone, StatusRole> = {
   danger: "alert",
   success: "status",
   info: "status",
@@ -23,7 +25,10 @@ interface StatusBannerProps {
   tone: StatusTone;
   children: ReactNode;
   testId?: string;
-  /** Live-region role. Defaults to `alert` for danger and `status` otherwise; `"none"` renders no role. */
+  /**
+   * @deprecated Ignored: the live-region role follows `tone` (`alert` for
+   * danger, `status` otherwise). Kept only so existing callers still compile.
+   */
   liveRole?: StatusRole | "none";
   /** Decorative icon before the text (hidden from screen readers). `null` renders none. */
   icon?: string | null;
@@ -33,12 +38,12 @@ interface StatusBannerProps {
 }
 
 /** One message banner (error, success, notice or warning) with the app's shared look. */
-export function StatusBanner({ tone, children, testId, liveRole, icon, fade = true, className }: StatusBannerProps) {
-  const role = liveRole ?? DEFAULT_ROLE[tone];
+export function StatusBanner({ tone, children, testId, icon, fade = true, className }: StatusBannerProps) {
+  const role = ROLE_BY_TONE[tone];
   const resolvedIcon = icon === undefined ? DEFAULT_ICON[tone] : icon;
   const classes = ["alert", `alert-${tone}`, fade ? "fade-in" : null, className].filter(Boolean).join(" ");
   return (
-    <div className={classes} role={role === "none" ? undefined : role} data-testid={testId}>
+    <div className={classes} role={role} data-testid={testId}>
       {resolvedIcon && <span aria-hidden="true">{resolvedIcon}</span>}
       <span>{children}</span>
     </div>
@@ -71,7 +76,7 @@ export function SectionBanners({ error, successMsg, readOnlyBannerShown }: Secti
         </StatusBanner>
       )}
       {successMsg && !error && (
-        <StatusBanner tone="success" liveRole="none" testId="success-banner">
+        <StatusBanner tone="success" testId="success-banner">
           {successMsg}
         </StatusBanner>
       )}

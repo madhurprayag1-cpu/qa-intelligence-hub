@@ -7,6 +7,7 @@ import {
   processEcommerceRefund,
   updateEcommerceOrderStatus,
   validateEcommerceCart,
+  type CartLine,
 } from "../api";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { EmptyState, LoadError, LoadingSkeleton } from "./DataState";
@@ -14,7 +15,6 @@ import { useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
 import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
 import type {
-  CartItem,
   CartTotals,
   EcommerceOrder,
   EcommerceProduct,
@@ -29,7 +29,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
   const [inStockOnly, setInStockOnly] = useState(false);
 
   // State: Cart
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cart, setCart] = useState<CartLine[]>([]);
   const [shippingTier, setShippingTier] = useState<string>("STANDARD");
   const [promoCode, setPromoCode] = useState<string>("");
   const [cartTotals, setCartTotals] = useState<CartTotals | null>(null);
@@ -90,7 +90,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
         setCart((prev) =>
           prev.length > 0
             ? prev
-            : [{ sku: first.sku, name: first.name, product_name: first.name, quantity: 1, unit_price: first.price }]
+            : [{ sku: first.sku, product_name: first.name, quantity: 1, unit_price: first.price }]
         );
       }
       setProductsLoading(false);
@@ -140,7 +140,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
           item.sku === product.sku ? { ...item, quantity: item.quantity + 1 } : item
         );
       }
-      return [...prev, { sku: product.sku, name: product.name, product_name: product.name, quantity: 1, unit_price: product.price }];
+      return [...prev, { sku: product.sku, product_name: product.name, quantity: 1, unit_price: product.price }];
     });
     setSuccessMsg(`Added ${product.name} to cart.`);
   };
@@ -330,7 +330,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
       )}
 
       {successMsg && !error && (
-        <StatusBanner tone="success" liveRole="alert" testId="ecommerce-success-banner">
+        <StatusBanner tone="success" testId="ecommerce-success-banner">
           {successMsg}
         </StatusBanner>
       )}
@@ -454,7 +454,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
                     {cart.map((item) => (
                       <tr key={item.sku} data-testid={`cart-row-${item.sku}`}>
                         <td>
-                          <strong>{item.name}</strong>
+                          <strong>{item.product_name}</strong>
                           <div className="text-xs text-secondary">{item.sku}</div>
                         </td>
                         <td>${item.unit_price.toFixed(2)}</td>
