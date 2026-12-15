@@ -9,7 +9,8 @@ import { QaValueDashboardPage } from "../pages/QaValueDashboardPage";
  *   running in parallel (orders, accounts, patients) cannot change them.
  * - Values that change by date or run (dates, prices, health status) are masked.
  * - Baselines are Linux/Chromium images generated in CI by the
- *   "Visual baselines" workflow; see TEST_STRATEGY.md for how to update them.
+ *   "Visual baselines" workflow; see docs/GOVERNANCE.md, "UI parallelism,
+ *   accessibility and visual regression", for how to update them.
  * - Tolerance is set once in playwright.config.ts (expect.toHaveScreenshot).
  */
 test.use({ colorScheme: "light", viewport: { width: 1280, height: 900 } });
