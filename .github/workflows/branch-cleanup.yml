@@ -9,6 +9,9 @@ name: Branch cleanup
 #   Backstop for the repo setting "Automatically delete head branches".
 # - sweep: daily and on demand, delete fully merged branches older than
 #   MIN_AGE_DAYS (leftovers pushed without a PR, or merged under another name).
+# - alert: a failed daily or manual main sweep opens one `branch-cleanup` issue
+#   (shared alert job, docs/ALERTING.md); the next good sweep closes it.
+#   after-merge runs are pull request events and never alert.
 on:
   pull_request:
     types: [closed]
@@ -79,3 +82,21 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         # DRY_RUN is unquoted on purpose: empty means "no flag".
         run: python qa-engine/branch_cleanup.py --no-fetch --min-age-days "$MIN_AGE_DAYS" $DRY_RUN
+
+  alert:
+    name: Alert on failure or recovery
+    needs: sweep
+    # Daily and manual main sweeps only; after-merge runs are PR events.
+    if: >-
+      always() && needs.sweep.result != 'skipped' &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/slack-alert.yml
+    with:
+      source: branch-cleanup
+      title: Daily branch cleanup sweep failing
+      result: ${{ needs.sweep.result }}
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

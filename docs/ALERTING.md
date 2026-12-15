@@ -22,6 +22,11 @@ requests (those are validation runs).
 | qa-value-metrics.yml | `qa-value-metrics` | schedule |
 | publish-test-evidence.yml | `publish-test-evidence` | schedule |
 | migrate-production.yml | `migrate-production` | every run (manual dispatch from the nightly deploy, `mode=check` or `mode=apply`) |
+| uptime-probe.yml | `uptime-probe` | schedule (every 10 min), manual main runs |
+| db-health.yml | `db-health` | schedule, manual main runs |
+| dast-zap.yml | `dast-zap` | weekly schedule, manual main runs (not pull requests) |
+| nightly-cross-browser.yml | `nightly-cross-browser` | schedule, manual main runs; one issue for the whole browser/phone matrix |
+| branch-cleanup.yml | `branch-cleanup` | daily sweep, manual main sweeps (not the after-merge pull request runs) |
 
 `migrate-production.yml` is dispatch-only, so its alert job runs on every
 run. A failed run opens (or comments on) the `migrate-production` issue. Any
@@ -30,9 +35,19 @@ nothing in the database. So after a failed `mode=apply`, a passing
 `mode=check` also closes the issue: confirm the database is at head before
 promoting.
 
-Not wired: `ci.yml` (push-to-main failures show on the commit checks; not
-covered yet), `visual-baselines.yml` (pull request and manual runs only) and
-`branch-cleanup.yml` (housekeeping, not a quality signal).
+Every scheduled workflow has this alert job, except `slo-report.yml` (a
+read-only weekly report; the uptime probe it reads alerts on its own).
+`tests/unit/test_scheduled_workflow_alerts.py` fails if a scheduled workflow
+has no alert job, if the job could fire on pull requests, if two workflows
+share a source, or if this table misses one.
+
+Not wired: `slo-report.yml` (see above), `ci.yml` (push-to-main failures show
+on the commit checks; not covered yet) and `visual-baselines.yml` (pull
+request and manual runs only).
+
+Slack stays quiet by design: it posts only when an issue opens (first
+failure) or closes (recovery), never for every failed run, so adding a
+workflow here adds at most two messages per incident.
 
 To add a workflow, give it a final job like this:
 

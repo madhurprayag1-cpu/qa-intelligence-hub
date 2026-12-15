@@ -11,8 +11,12 @@ name: DAST (OWASP ZAP)
 # and must not be made a required status check until the first findings are
 # triaged.
 #
-# Not to be confused with ci.yml's "Run Automated DAST Security Scan" step,
-# which only pattern-matches payload strings and sends no HTTP request.
+# Not to be confused with ci.yml's "Payload pattern check" step, which only
+# pattern-matches payload strings and sends no HTTP request.
+#
+# Alerts (docs/ALERTING.md): weekly and manual main runs end with the shared
+# alert job, which opens one `dast-zap` issue on failure and closes it on the
+# next pass (Slack only when it opens or closes). Pull requests never alert.
 on:
   pull_request:
     paths:
@@ -184,6 +188,9 @@ jobs:
           ] + [f"| {pid} | {name.replace('|', '/')} | {desc} | {n} | {v} |" for _, pid, name, desc, n, v in rows]
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               summary.write("\n".join(lines) + "\n")
+          # Same table for the alert issue (zap-dast-report artifact).
+          with open(os.path.join(os.environ["REPORT_DIR"], "gate-summary.md"), "w", encoding="utf-8") as gate:
+              gate.write("\n".join(lines) + "\n")
           if blocking:
               raise SystemExit(f"{blocking} blocking ZAP alert type(s); see the job summary and the zap-dast-report artifact.")
           PY
@@ -201,3 +208,23 @@ jobs:
           path: test-results/zap/
           if-no-files-found: warn
           retention-days: 14
+
+  alert:
+    name: Alert on failure or recovery
+    needs: zap-api-scan
+    # Weekly and manual main runs only; pull requests are validation runs.
+    if: >-
+      always() && needs.zap-api-scan.result != 'skipped' &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/slack-alert.yml
+    with:
+      source: dast-zap
+      title: Weekly OWASP ZAP scan failing
+      result: ${{ needs.zap-api-scan.result }}
+      evidence-artifact: zap-dast-report
+      summary-file: gate-summary.md
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

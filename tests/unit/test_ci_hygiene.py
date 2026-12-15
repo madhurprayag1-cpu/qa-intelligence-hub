@@ -86,7 +86,9 @@ def test_ci_cancels_only_superseded_pull_request_runs():
 
 
 @pytest.mark.parametrize(
-    "workflow", ["ci.yml", "supply-chain.yml", "uptime-probe.yml", "slack-alert.yml", "migrate-production.yml"]
+    "workflow",
+    ["ci.yml", "supply-chain.yml", "uptime-probe.yml", "slack-alert.yml", "migrate-production.yml",
+     "branch-cleanup.yml"],
 )
 def test_every_job_has_a_timeout(workflow):
     text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
@@ -108,6 +110,26 @@ def test_ci_security_tools_are_pinned_not_upgraded():
     assert "pip install -r backend/requirements-security.txt" in security
     pins = {line.split("==")[0] for line in _requirement_lines(REPO_ROOT / "backend" / "requirements-security.txt")}
     assert {"bandit", "pip-audit", "pip-licenses"} <= pins
+
+
+def _step_names(workflow_text: str) -> list[str]:
+    return re.findall(r"^      - name: (.+)$", workflow_text, re.M)
+
+
+def test_ci_has_no_step_that_claims_to_be_dast():
+    """M5: ci.yml's security_scanner.py step sends no HTTP request; it only
+    regex-matches fixed payload strings. The real DAST is dast-zap.yml."""
+    names = _step_names(CI)
+    claims = [n for n in names if re.search(r"\bdast\b", n, re.I) and "not DAST" not in n]
+    assert not claims, claims
+    step = CI.split("python qa-engine/security_scanner.py --mode gate", 1)[0].rsplit("- name: ", 1)[1]
+    assert step.startswith("Payload pattern check (not DAST"), step
+    assert "dast-zap.yml" in step
+    # The release gate still reads the scanner's report.
+    assert "--security-json test-results/security-dast-report.json" in CI
+    zap = (WORKFLOWS / "dast-zap.yml").read_text(encoding="utf-8")
+    assert "zaproxy/action-api-scan@" in zap
+    assert "Run Automated DAST Security Scan" not in zap
 
 
 def test_ci_checks_runtime_dependency_licences():
@@ -188,3 +210,62 @@ def test_bot_prs_dispatch_every_workflow_with_a_required_check():
     for path in dispatchers:
         text = path.read_text(encoding="utf-8")
         assert 'gh workflow run supply-chain.yml --ref "$BRANCH"' in text, path.name
+
+
+# --- Playwright projects (gap review S9) ---------------------------------------
+
+PLAYWRIGHT_CONFIG = (REPO_ROOT / "playwright.config.ts").read_text(encoding="utf-8")
+NIGHTLY = (WORKFLOWS / "nightly-cross-browser.yml").read_text(encoding="utf-8")
+# Playwright project -> browser binary the nightly job installs for it.
+NIGHTLY_PROJECTS = {
+    "firefox": "firefox",
+    "webkit": "webkit",
+    "mobile-chrome": "chromium",
+    "mobile-safari": "webkit",
+}
+
+
+def test_phone_projects_use_real_device_descriptors():
+    for project, device in (("mobile-chrome", "Pixel 7"), ("mobile-safari", "iPhone 14")):
+        block = PLAYWRIGHT_CONFIG.split(f'name: "{project}"', 1)[1].split("}", 1)[0]
+        assert f'devices["{device}"]' in block, project
+        # Visual baselines exist for desktop Linux/Chromium only.
+        assert 'testIgnore: "**/visual/**"' in PLAYWRIGHT_CONFIG.split(f'name: "{project}"', 1)[1].split("},", 2)[1] \
+            or 'testIgnore: "**/visual/**"' in block
+
+
+def test_extra_projects_exist_only_when_pw_all_browsers_is_set():
+    """PR CI runs `npm run test:e2e` with no --project, so every project that is
+    always defined runs on every PR. Only chromium may be always defined."""
+    always, gated = PLAYWRIGHT_CONFIG.split('process.env.PW_ALL_BROWSERS === "1"', 1)
+    projects = always.split("projects: [", 1)[1]
+    assert re.findall(r'name: "([^"]+)"', projects) == ["chromium"]
+    gated = gated.split(": []", 1)[0]
+    assert sorted(re.findall(r'name: "([^"]+)"', gated)) == sorted(NIGHTLY_PROJECTS)
+
+
+@pytest.mark.parametrize("workflow", sorted(p.name for p in WORKFLOWS.glob("*.yml")))
+def test_only_the_nightly_job_enables_extra_projects(workflow):
+    text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
+    if workflow == "nightly-cross-browser.yml":
+        assert 'PW_ALL_BROWSERS: "1"' in text
+    else:
+        assert "PW_ALL_BROWSERS" not in text, workflow
+        assert "--project=mobile" not in text and "--project mobile" not in text
+
+
+def test_pr_e2e_job_runs_chromium_only():
+    e2e = _jobs(CI)["e2e"]
+    assert "npx playwright install --with-deps chromium" in e2e
+    assert "npm run test:e2e -- --fail-on-flaky-tests" in e2e
+    assert "--project" not in e2e
+
+
+def test_nightly_matrix_runs_every_extra_project_with_its_browser():
+    matrix = NIGHTLY.split("matrix:", 1)[1].split("    env:", 1)[0]
+    pairs = dict(re.findall(r"- project: (\S+)\n\s+browser: (\S+)", matrix))
+    assert pairs == NIGHTLY_PROJECTS
+    assert 'npx playwright install --with-deps "${{ matrix.browser }}"' in NIGHTLY
+    assert 'npx playwright test --project="${{ matrix.project }}"' in NIGHTLY
+    # Two projects share webkit: artifact names must be per project.
+    assert "name: nightly-e2e-${{ matrix.project }}" in NIGHTLY
