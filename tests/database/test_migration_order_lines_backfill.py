@@ -33,9 +33,13 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.orm import sessionmaker
 
 from app.core.config import settings
-from app.db.database import engine
+from app.db.database import engine, get_db
+from app.main import app
+from app.routers import ecommerce as ecommerce_router
+from tests.conftest import auth_headers
 from tests.database.test_migration_roundtrip import MIGRATIONS_DIR, _scratch_database_allowed
 from tests.database.test_order_lines_migration_backfill import (
     GOOD,
@@ -153,6 +157,48 @@ def test_upgrade_backfills_old_orders_and_keeps_dual_written_ones(before_backfil
     logged = caplog.text + capsys.readouterr().out
     assert SUMMARY in logged and "1 orders with an empty item list" in logged
     _assert_no_customer_data(logged)
+
+
+def test_backfilled_old_order_reads_the_same_items_through_the_api(client, before_backfill, alembic_config):
+    """GET /ecommerce/orders/{id} (#241's read path) answers a backfilled old order from its new rows,
+    with the same items as its JSON, as it did from the JSON before the backfill."""
+    order_id = "ORD-OLD-1"
+    scratch = create_engine(before_backfill)
+    session = sessionmaker(bind=scratch)
+
+    def scratch_db():
+        db = session()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    def get_items() -> list[dict]:
+        ecommerce_router._ORDER_STORE.pop(order_id, None)  # answer from the database, not memory
+        resp = client.get(f"/ecommerce/orders/{order_id}", headers=auth_headers("admin@qahub.io"))
+        assert resp.status_code == 200, resp.text
+        return resp.json()["items"]
+
+    previous = app.dependency_overrides.get(get_db)
+    app.dependency_overrides[get_db] = scratch_db
+    try:
+        assert _query(before_backfill, f"SELECT COUNT(*) FROM {TABLE} WHERE order_id = '{order_id}'") == [(0,)]
+        from_json = get_items()  # no rows yet: the JSON fallback
+
+        command.upgrade(alembic_config, REVISION)
+
+        assert _query(before_backfill, f"SELECT COUNT(*) FROM {TABLE} WHERE order_id = '{order_id}'") == [(2,)]
+        from_rows = get_items()
+    finally:
+        if previous is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = previous
+        scratch.dispose()
+
+    assert from_json == ORDERS[order_id]
+    assert from_rows == ORDERS[order_id]  # same skus, names, prices, quantities, in JSON order
+    assert all(isinstance(line["unit_price"], float) for line in from_rows)  # rows answer floats, as checkout stores
 
 
 def test_rerun_and_downgrade_round_trip_change_nothing(before_backfill, alembic_config, caplog):

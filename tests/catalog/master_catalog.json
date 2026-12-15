@@ -1,21 +1,21 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 4345,
+    "total_capabilities": 4346,
     "by_domain": {
       "airline": 56,
       "healthcare": 79,
       "fintech": 78,
       "ecommerce": 119,
       "telecom": 61,
-      "platform": 3952
+      "platform": 3953
     },
     "by_layer": {
       "API": 452,
       "AGENTS": 46,
       "AI_RAG": 447,
       "CONTRACT": 150,
-      "DATABASE": 238,
+      "DATABASE": 239,
       "DOMAIN_PACK": 165,
       "PERFORMANCE": 45,
       "REGRESSION": 12,
@@ -25,12 +25,12 @@
       "UI_E2E": 150
     },
     "by_priority": {
-      "HIGH": 4102,
+      "HIGH": 4103,
       "CRITICAL": 243
     },
     "by_status": {
       "VERIFIED": 658,
-      "UNVERIFIED": 3687
+      "UNVERIFIED": 3688
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-49073700476-8427393D",
@@ -19685,6 +19685,22 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/database/test_migration_order_lines_backfill.py::test_upgrade_backfills_old_orders_and_keeps_dual_written_ones",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_BACKFILLED_OLD_ORDER_RE",
+      "domain": "platform",
+      "feature": "Backfilled Old Order Reads The Same Items Through The Api",
+      "layer": "DATABASE",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Backfilled Old Order Reads The Same Items Through The Api in PLATFORM domain under DATABASE layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Backfilled Old Order Reads The Same Items Through The Api without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/database/test_migration_order_lines_backfill.py::test_backfilled_old_order_reads_the_same_items_through_the_api",
       "current_status": "UNVERIFIED"
     },
     {
