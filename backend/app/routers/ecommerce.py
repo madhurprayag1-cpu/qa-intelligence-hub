@@ -24,6 +24,7 @@ from app.core.auth import User, get_current_domain_user, require_roles
 from app.core.concurrency import serialized
 from app.routers._domain_common import clear_stores, defect_catalog, store_lock
 from app.core.ownership import assert_owner_or_role, is_privileged
+from app.core.phone_masking import mask_phone_fields
 from app.db.database import get_db
 from app.models.ecommerce import EcomOrderModel, EcomProductModel, EcomReturnModel
 from app.schemas.common import ErrorDetail
@@ -414,7 +415,7 @@ def process_checkout(
                     tax_amount=Decimal(str(tax)),
                     total_amount=Decimal(str(total_amount)),
                     shipping_tier=checkout_req.shipping_tier.value if hasattr(checkout_req.shipping_tier, "value") else str(checkout_req.shipping_tier),
-                    shipping_address=dict(checkout_req.shipping_address) if checkout_req.shipping_address else {},
+                    shipping_address=mask_phone_fields(checkout_req.shipping_address),  # stored copy: phones masked
                     payment_transaction_id=order.payment_transaction_id,
                 )
             )
