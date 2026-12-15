@@ -1,5 +1,8 @@
-from collections.abc import AsyncIterator
+import math
+import os
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -35,6 +38,79 @@ from app.routers import (
     telecom,
 )
 
+
+# --- Optional error tracking (Sentry) ----------------------------------------
+# Off unless SENTRY_DSN is set (docs/OBSERVABILITY_SETUP.md). No PII leaves the
+# process: send_default_pii=False, no request bodies or local variables are
+# captured, and _sentry_before_send strips what could still carry secrets.
+_SENSITIVE_HEADERS = frozenset(
+    {"authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key"}
+)
+
+
+def _strip_query(url: Any) -> Any:
+    return url.split("?", 1)[0] if isinstance(url, str) else url
+
+
+def _sentry_before_send(event: dict[str, Any], _hint: Any) -> dict[str, Any]:
+    """Drop request bodies, cookies, auth headers and query strings from an event."""
+    request = event.get("request")
+    if isinstance(request, dict):
+        for key in ("data", "cookies", "query_string"):
+            request.pop(key, None)
+        request["url"] = _strip_query(request.get("url"))
+        if request["url"] is None:
+            request.pop("url")
+        headers = request.get("headers")
+        if isinstance(headers, dict):
+            request["headers"] = {
+                name: value
+                for name, value in headers.items()
+                if name.lower() not in _SENSITIVE_HEADERS
+            }
+    breadcrumbs = event.get("breadcrumbs")
+    values = breadcrumbs.get("values") if isinstance(breadcrumbs, dict) else breadcrumbs
+    if isinstance(values, list):
+        for crumb in values:
+            data = crumb.get("data") if isinstance(crumb, dict) else None
+            if isinstance(data, dict) and "url" in data:
+                data["url"] = _strip_query(data["url"])
+    return event
+
+
+def _traces_sample_rate(raw: str | None) -> float:
+    """SENTRY_TRACES_SAMPLE_RATE as a float in [0, 1]; 0 when unset or invalid."""
+    try:
+        rate = float(raw) if raw else 0.0
+    except ValueError:
+        return 0.0
+    if math.isnan(rate):
+        return 0.0
+    return min(max(rate, 0.0), 1.0)
+
+
+def init_sentry(env: Mapping[str, str] = os.environ) -> bool:
+    """Initialise sentry-sdk only when SENTRY_DSN is set. Returns True if it did."""
+    dsn = (env.get("SENTRY_DSN") or "").strip()
+    if not dsn:
+        return False
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=dsn,
+        environment=env.get("VERCEL_ENV") or env.get("ENVIRONMENT") or "development",
+        release=env.get("VERCEL_GIT_COMMIT_SHA") or None,
+        send_default_pii=False,
+        max_request_body_size="never",
+        include_local_variables=False,
+        traces_sample_rate=_traces_sample_rate(env.get("SENTRY_TRACES_SAMPLE_RATE")),
+        before_send=_sentry_before_send,
+    )
+    return True
+
+
+# Before the app is built, so Sentry's FastAPI/Starlette integrations hook in.
+init_sentry()
 
 
 @asynccontextmanager
