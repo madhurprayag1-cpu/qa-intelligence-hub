@@ -1,7 +1,7 @@
 import re
 from pathlib import Path
 from typing import List, Optional, Union
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -50,6 +50,13 @@ class Settings(BaseSettings):
     # stalled database fails fast instead of hanging until a platform timeout.
     db_connect_timeout_seconds: int = 5
     health_db_statement_timeout_ms: int = 2000
+    # Per-transaction PostgreSQL guards for the app engine (roadmap P2-8),
+    # applied with SET LOCAL at the start of every transaction so they also
+    # work through Neon's PgBouncer pooler (transaction mode), which rejects
+    # the startup "options" parameter. 0 turns a guard off. Not used by
+    # migrations (backend/vercel_migrate.py sets its own) or SQLite.
+    db_statement_timeout_ms: int = Field(default=15000, ge=0)
+    db_idle_in_transaction_timeout_ms: int = Field(default=30000, ge=0)
 
     cors_origins: Union[List[str], str] = [
         "http://localhost:5173",

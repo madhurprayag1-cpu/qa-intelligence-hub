@@ -15,10 +15,10 @@ Known gaps (today's behaviour, asserted so a fix must flip the test):
   a database outage on a business endpoint answers 500 INTERNAL_SERVER_ERROR
   with no Retry-After, so clients cannot tell a transient outage from a bug.
   Only ``/health/ready`` reports 503.
-- KG-RES-02 ``test_known_gap_business_requests_set_no_statement_timeout``:
-  business requests set no statement timeout (only ``/health/ready`` does), so
-  a stalled query holds the request and a pooled connection for as long as
-  the database takes.
+- KG-RES-02 is fixed (roadmap P2-8): on PostgreSQL every app transaction now
+  starts with ``statement_timeout`` and ``idle_in_transaction_session_timeout``
+  (app.db.database.install_transaction_timeouts); see
+  ``test_business_requests_set_a_statement_timeout``.
 """
 from __future__ import annotations
 
@@ -219,15 +219,16 @@ def test_known_gap_database_outage_is_500_not_retryable_503(api, bookable_flight
         assert "retry-after" not in response.headers
 
 
-def test_known_gap_business_requests_set_no_statement_timeout(api):
-    """KG-RES-02: only /health/ready bounds its query; business requests do not."""
+def test_business_requests_set_a_statement_timeout(api):
+    """KG-RES-02 fixed (P2-8): business transactions start with the engine's timeouts on PostgreSQL."""
+    with app_session() as db:
+        on_postgres = db.get_bind().dialect.name == "postgresql"
     with database_fault(delay_seconds=SLOW_QUERY_SECONDS, when=SEARCH_STATEMENT) as fault:
-        started = time.perf_counter()
         response = api.get(SEARCH_URL)
-        elapsed = time.perf_counter() - started
 
     assert response.status_code == 200
-    # The request waited for the whole stall instead of failing fast...
-    assert elapsed >= SLOW_QUERY_SECONDS
-    # ...because nothing bounded it.
-    assert not any("statement_timeout" in s.lower() for s in fault.statements)
+    bounded = [s for s in fault.statements if "set_config('statement_timeout'" in s]
+    # SQLite (offline runs) has no statement timeout to set.
+    assert bool(bounded) == on_postgres
+    if on_postgres:
+        assert all("idle_in_transaction_session_timeout" in s for s in bounded)

@@ -1,8 +1,8 @@
 import os
 from collections.abc import Mapping
 
-from sqlalchemy import create_engine
-from sqlalchemy.engine import make_url
+from sqlalchemy import create_engine, event
+from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from sqlalchemy.pool import NullPool
 
@@ -69,7 +69,53 @@ def engine_kwargs(database_url: str, env: Mapping[str, str] | None = None) -> di
     return kwargs
 
 
+def transaction_timeouts(database_url: str) -> dict[str, str]:
+    """PostgreSQL settings every app transaction starts with (roadmap P2-8).
+
+    ``statement_timeout`` stops a runaway query; ``idle_in_transaction_session_timeout``
+    ends a session that holds a transaction (and its row locks) open while doing
+    nothing. Both come from settings (DB_STATEMENT_TIMEOUT_MS,
+    DB_IDLE_IN_TRANSACTION_TIMEOUT_MS); 0 turns one off. Empty for SQLite.
+    """
+    if not database_url.startswith("postgresql"):
+        return {}
+    timeouts = {}
+    if settings.db_statement_timeout_ms > 0:
+        timeouts["statement_timeout"] = f"{int(settings.db_statement_timeout_ms)}ms"
+    if settings.db_idle_in_transaction_timeout_ms > 0:
+        timeouts["idle_in_transaction_session_timeout"] = f"{int(settings.db_idle_in_transaction_timeout_ms)}ms"
+    return timeouts
+
+
+def install_transaction_timeouts(target: Engine, timeouts: Mapping[str, str]) -> None:
+    """Apply ``timeouts`` with SET LOCAL semantics at the start of each transaction.
+
+    Why per transaction and not per connection: Neon's pooled URL goes through
+    PgBouncer in transaction mode. It rejects the libpq startup ``options``
+    parameter, and a session-level ``SET`` would stick to whichever server
+    connection PgBouncer hands out next, leaking into other clients.
+    ``set_config(name, value, true)`` is transaction-scoped: it lasts exactly
+    as long as the transaction PgBouncer pins to one server connection, and
+    plain PostgreSQL treats it the same way. One round trip per transaction.
+
+    Listens on this engine only, so other engines (Alembic's in
+    migrations/env.py, vercel_migrate.py, the scripts) keep their own settings.
+    A later ``set_config(..., true)`` in the same transaction (GET /health)
+    still overrides these.
+    """
+    if not timeouts:
+        return
+    statement = "SELECT " + ", ".join(
+        f"set_config('{name}', '{value}', true)" for name, value in timeouts.items()
+    )
+
+    @event.listens_for(target, "begin")
+    def _set_transaction_timeouts(conn) -> None:
+        conn.exec_driver_sql(statement)
+
+
 engine = create_engine(settings.database_url, **engine_kwargs(settings.database_url))
+install_transaction_timeouts(engine, transaction_timeouts(settings.database_url))
 
 SessionLocal = sessionmaker(
     bind=engine,

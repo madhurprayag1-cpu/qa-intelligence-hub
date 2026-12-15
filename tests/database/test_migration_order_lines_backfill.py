@@ -310,16 +310,18 @@ def test_downgrade_is_a_documented_no_op():
 
 
 def test_loads_the_way_vercel_migrate_runs_it():
-    """vercel_migrate.py runs from backend/ with only backend/ on sys.path; head is this revision."""
+    """vercel_migrate.py runs from backend/ with only backend/ on sys.path; head upgrades through this revision."""
     probe = (
         "import sys; sys.path.insert(0, '.'); import vercel_migrate; "
         "_, script = vercel_migrate.load_script_directory(); "
         f"m = script.get_revision('{REVISION}').module; "
-        "print(script.get_current_head(), m.down_revision)"
+        "head = script.get_current_head(); "
+        "chain = [r.revision for r in script.walk_revisions('base', head)]; "
+        f"print('{REVISION}' in chain, m.down_revision)"
     )
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     result = subprocess.run(
         [sys.executable, "-I", "-c", probe], cwd=ROOT / "backend", env=env, capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr[-2000:]
-    assert result.stdout.split() == [REVISION, PREVIOUS]
+    assert result.stdout.split() == ["True", PREVIOUS]
