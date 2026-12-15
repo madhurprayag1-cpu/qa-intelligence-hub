@@ -44,6 +44,9 @@ VALIDATE = SQL_DIR / "validate_constraints.sql"
 ROLE = SQL_DIR / "db_health_role.sql"
 DOC = ROOT / "docs" / "DB_OWNER_STEPS.md"
 PASSWORD_PLACEHOLDER = "<CHOOSE_A_PASSWORD>"
+# Migration a2b3c4d5e6f7 validates the NOT VALID constraints at deploy; the pack's
+# database tests run on the schema just before it, where all of them are NOT VALID.
+BEFORE_AUTO_VALIDATE = "f6a7b8c9d0e1"
 SKIPPABLE = (
     "uq_flights_flight_number_departure_time",
     "ex_healthcare_appointments_practitioner_no_overlap",
@@ -216,7 +219,9 @@ if _scratch_database_allowed():
 
     @pytest.fixture(scope="module")
     def seeded_template():
-        """A database migrated to head and seeded the way CI and production are."""
+        """A database seeded the way CI and production are, migrated to the release
+        before a2b3c4d5e6f7: that migration validates every constraint it can at
+        deploy, and this pack is for the ones it leaves NOT VALID (old bad rows)."""
         assert _scratch_database_allowed(), "refusing to create a scratch database on a non-local server"
         name = f"{make_url(settings.database_url).database}_ownertpl_{uuid.uuid4().hex[:8]}"
         admin = _admin()
@@ -227,7 +232,7 @@ if _scratch_database_allowed():
             config.set_main_option("script_location", str(MIGRATIONS_DIR))
             with pytest.MonkeyPatch.context() as mp:
                 mp.setattr(settings, "database_url", _url(name))  # migrations/env.py reads settings
-                command.upgrade(config, "head")
+                command.upgrade(config, BEFORE_AUTO_VALIDATE)
             env = {**os.environ, "DATABASE_URL": _url(name)}
             for seed in ("app.db.seed", "app.db.seed_airports", "app.db.seed_flights"):
                 subprocess.run(

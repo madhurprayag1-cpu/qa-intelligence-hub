@@ -5,7 +5,30 @@ rows. New writes are already checked; old rows are not, until the constraints
 are validated. Two UNIQUE keys and the healthcare no-double-booking constraint
 are skipped by their migration when old rows already break them. These steps
 finish that work. Only the owner runs them, by hand, after the deploy that
-migrated the database to head. No CI job or deploy runs them.
+migrated the database to head.
+
+## Now automatic at the next production deploy
+
+Migration `a2b3c4d5e6f7` (run by `backend/vercel_migrate.py` in the next
+production build) does the two data steps itself, on PostgreSQL only:
+
+- **Validate (step 3)**: every constraint with `pg_constraint.convalidated =
+  false` gets `VALIDATE CONSTRAINT` in its own SAVEPOINT. One that old rows
+  break is rolled back and stays `NOT VALID` (new writes are still checked);
+  the build goes on. The build log names it and its table (never row values)
+  and ends with `validate constraints: N validated, M left unvalidated: <names>`.
+  Only a lock or statement timeout fails the build, as for any blocked
+  migration; nothing is applied and the next deploy retries.
+- **Mask stored phones**: the same masking as
+  `python scripts/db/mask_stored_phones.py --apply` (patient phone and the
+  phone keys of the order shipping address; telecom MSISDN and call
+  destination stay in full). Idempotent; the log shows only `rows scanned` and
+  `rows changed` per table, never a phone number. Masking cannot be undone.
+
+So after that deploy you only need this page when the log lists a constraint
+`left unvalidated`: run step 1 to see its violating rows, fix them (step 2),
+then step 3 validates the rest. The skipped UNIQUE / exclusion constraints
+(commented blocks in step 3) and steps 4 and 5 are still manual.
 
 All files are generated or tested against a freshly migrated and seeded
 database in `tests/database/test_owner_sql_pack.py`. Regenerate the two

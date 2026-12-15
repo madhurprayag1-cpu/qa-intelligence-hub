@@ -86,6 +86,8 @@ Deploy both the Vite React SPA frontend and the FastAPI Python serverless backen
    - `VITE_API_BASE_URL` = optional; in production the frontend resolves to the same-origin Vercel host when this variable is absent
 4. Click **Deploy**. Vercel compiles both the frontend into `frontend/dist` and the Python serverless function at `api/index.py`.
 
+**Only production builds run on Vercel.** The Ignored Build Step ([`scripts/vercel-ignore-build.sh`](../scripts/vercel-ignore-build.sh), `ignoreCommand` in `vercel.json`) builds when `VERCEL_ENV` is `production` (case and spaces ignored) and skips every `preview` build, pull requests and dependabot branches alike, with the log line `ignore-build: preview build of <branch> skipped`. GitHub CI still tests every pull request. A missing or any other `VERCEL_ENV` value builds, so a production deploy is never skipped by mistake. This keeps the Hobby plan's build count to one per `main` deploy.
+
 ---
 
 ## 4. Environment Variables Reference

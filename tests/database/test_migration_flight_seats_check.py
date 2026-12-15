@@ -132,15 +132,17 @@ def test_upgrade_downgrade_round_trip_and_new_rows_are_checked(scratch_url, alem
         scratch.dispose()
 
 
-def test_constraint_is_installed_not_valid_on_the_test_database(db_rollback_session):
+def test_constraint_is_installed_and_validated_at_head_on_the_test_database(db_rollback_session):
+    """Added NOT VALID by this revision (see the round-trip test above); migration
+    a2b3c4d5e6f7 validates it on the clean test database."""
     db = db_rollback_session
     if db.bind.dialect.name == "postgresql":
         row = db.execute(
             text("SELECT convalidated, pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = :name"),
             {"name": NAME},
         ).one()
-        assert row[0] is False
-        assert "NOT VALID" in row[1]
+        assert row[0] is True
+        assert "NOT VALID" not in row[1]
     else:
         ddl = db.execute(text("SELECT sql FROM sqlite_master WHERE name = 'flights'")).scalar_one()
         assert NAME in ddl
