@@ -122,6 +122,9 @@ python -m pytest tests/unit/test_deploy_smoke.py tests/unit/test_deploy_smoke_ro
 
 - Scheduled runs and manual runs without `expected_revision` only warn when
   production lags `main` (revision drift); they do not fail on it.
+- Runs triggered by `deployment_status` only warn (they do not fail) when
+  production still serves an older build than the deployment's SHA; failures
+  come from the scheduled and dispatched runs.
 - The promotion itself, and running the two gate steps at 8 PM, happen
   outside this repo. The repo cannot force that process to run them.
 - Read-only by design: it does not exercise booking or payment journeys.

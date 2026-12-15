@@ -157,11 +157,13 @@ def test_repository_config_enables_the_judge_in_the_nightly():
 
 @pytest.mark.anyio
 async def test_live_run_reports_judge_agreement_without_gating(tmp_path):
-    report = await live.run_live_eval(_settings(tmp_path), OfflineFakeProvider())
+    settings = _settings(tmp_path, judge={"enabled": True, "mode": "full"})
+    report = await live.run_live_eval(settings, OfflineFakeProvider())
     judge = report["judge_calibration"]
     assert report["status"] == "passed"
     assert judge["status"] == "completed" and judge["gated"] is False
-    assert judge["total"] == len(calibration_set()) == judge["model_calls"]
+    assert judge["mode"] == "full"
+    assert judge["total"] == judge["items_judged"] == len(calibration_set()) == judge["model_calls"]
     assert judge["agreement"] >= SCORER_FLOORS["groundedness"]
     assert "LLM judge vs synthetic calibration labels" in live.render_markdown(report)
 
