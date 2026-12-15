@@ -1,7 +1,19 @@
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Dict, List
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, JSON, Numeric, String, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    JSON,
+    Numeric,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.database import Base
 from app.models._constraints import one_of
@@ -25,12 +37,13 @@ RETURN_STATUSES = ("REQUESTED", "ITEM_INSPECTED", "REFUND_PROCESSED", "REJECTED"
 class EcomProductModel(Base):
     """Persistent storage for E-Commerce Product Catalog."""
     __tablename__ = "ecommerce_products"
-    # CHECKs from migration c8d9e0f1a2b3 (NOT VALID on PostgreSQL). stock_quantity
-    # has no ">= 0" CHECK on purpose: the OVERSELLING_RACE demo defect writes
-    # negative stock (see the migration docstring).
+    # CHECKs from migrations c8d9e0f1a2b3 and e5f6a7b8c9d0 (NOT VALID on
+    # PostgreSQL). The OVERSELLING_RACE demo defect no longer writes negative
+    # stock: routers/ecommerce.py shows it in the API only.
     __table_args__ = (
         CheckConstraint("price >= 0", name="ck_ecommerce_products_price_non_negative"),
         CheckConstraint("weight_kg >= 0", name="ck_ecommerce_products_weight_non_negative"),
+        CheckConstraint("stock_quantity >= 0", name="ck_ecommerce_products_stock_non_negative"),
     )
 
     sku: Mapped[str] = mapped_column(String(32), primary_key=True)
@@ -56,6 +69,9 @@ class EcomOrderModel(Base):
         CheckConstraint("tax_amount >= 0", name="ck_ecommerce_orders_tax_non_negative"),
         CheckConstraint("total_amount >= 0", name="ck_ecommerce_orders_total_non_negative"),
         CheckConstraint(one_of("status", ORDER_STATUSES), name="ck_ecommerce_orders_status"),
+        # Migration e5f6a7b8c9d0 (skipped with a warning on a database that
+        # already holds duplicates; see its docstring).
+        UniqueConstraint("payment_transaction_id", name="uq_ecommerce_orders_payment_transaction_id"),
     )
 
     order_id: Mapped[str] = mapped_column(String(32), primary_key=True)
@@ -92,7 +108,11 @@ class EcomReturnModel(Base):
         index=True,
         nullable=False,
     )
-    sku: Mapped[str] = mapped_column(String(32), nullable=False)
+    # Migration e5f6a7b8c9d0 (NOT VALID on PostgreSQL): a return names a real product.
+    sku: Mapped[str] = mapped_column(
+        ForeignKey("ecommerce_products.sku", name="fk_ecommerce_returns_sku_products", ondelete="RESTRICT"),
+        nullable=False,
+    )
     quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     reason: Mapped[str] = mapped_column(String(255), nullable=False)
     refund_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
