@@ -1,5 +1,5 @@
 import type React from "react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
   auditSecurityPayload,
   calculateRegressionImpact,
@@ -23,6 +23,8 @@ import {
 } from "../api";
 import type { CapabilityItem, CatalogSummary, EvidenceLatestResponse, OrchestratorReport } from "../api";
 import type { LoadState } from "../displayCount";
+import { useUrlQaSubTab } from "../navigation";
+import type { QaSubTab } from "../navigation";
 import type {
   AIProviderInfo,
   DefectSummary,
@@ -38,17 +40,7 @@ import type {
   TestRunnerResult,
 } from "../types";
 
-export type QaSubTab =
-  | "overview"
-  | "tests"
-  | "runs"
-  | "defects"
-  | "ai"
-  | "gate"
-  | "runner"
-  | "self-heal"
-  | "catalog"
-  | "value";
+export type { QaSubTab } from "../navigation";
 
 /**
  * State of the QA Architecture & Quality Gates section with its own error and
@@ -56,8 +48,8 @@ export type QaSubTab =
  * (ensureLoaded), not on the first page load.
  */
 export function useQaPlatform() {
-  // QA Platform subtab & capabilities
-  const [qaSubTab, setQaSubTab] = useState<QaSubTab>("overview");
+  // QA Platform subtab (kept in the URL: ?tab=qa-platform&subtab=…) & capabilities
+  const { subTab: qaSubTab, setSubTab: setQaSubTab, syncToUrl: syncQaSubTabToUrl } = useUrlQaSubTab();
   const [selectedExplorerRunId, setSelectedExplorerRunId] = useState<string | undefined>(undefined);
   const [defectsList, setDefectsList] = useState<DefectSummary[]>([]);
   const [defectsState, setDefectsState] = useState<LoadState>("loading");
@@ -112,6 +104,7 @@ export function useQaPlatform() {
   const [gateResult, setGateResult] = useState<QualityGateResponse | null>(null);
   const [gateLoading, setGateLoading] = useState(false);
   const [historicalRuns, setHistoricalRuns] = useState<QualityGateResponse[]>([]);
+  const [historicalRunsState, setHistoricalRunsState] = useState<LoadState>("loading");
 
   // Test Runner & Regression Simulator state
   const [qaLayers, setQaLayers] = useState<QALayerMeta[]>([]);
@@ -169,18 +162,35 @@ export function useQaPlatform() {
     setStaffSignInPrompt(null);
   };
 
-  // QA data loads once, the first time the section opens.
-  const loadStarted = useRef(false);
-  const ensureLoaded = useCallback(() => {
-    if (loadStarted.current) return;
-    loadStarted.current = true;
-
+  const loadDefects = useCallback(() => {
+    setDefectsState("loading");
     fetchDefects()
       .then((data) => {
         setDefectsList(data);
         setDefectsState("ok");
       })
       .catch(() => setDefectsState("error"));
+  }, []);
+
+  // A failed load shows an error with a retry, never an empty history.
+  const loadHistoricalRuns = useCallback(
+    () =>
+      fetchQualityGateRuns()
+        .then((runs) => {
+          setHistoricalRuns(runs);
+          setHistoricalRunsState("ok");
+        })
+        .catch(() => setHistoricalRunsState("error")),
+    []
+  );
+
+  // QA data loads once, the first time the section opens.
+  const loadStarted = useRef(false);
+  const ensureLoaded = useCallback(() => {
+    if (loadStarted.current) return;
+    loadStarted.current = true;
+
+    loadDefects();
 
     fetchAIProviders()
       .then((data) => {
@@ -189,9 +199,7 @@ export function useQaPlatform() {
       })
       .catch(() => setAiInfoState("error"));
 
-    fetchQualityGateRuns()
-      .then(setHistoricalRuns)
-      .catch(() => {});
+    void loadHistoricalRuns();
 
     fetchQALayers()
       .then((data) => setQaLayers(data.layers))
@@ -211,7 +219,7 @@ export function useQaPlatform() {
     fetchQAEvidenceLatest()
       .then(setLatestEvidence)
       .catch(() => {});
-  }, []);
+  }, [loadDefects, loadHistoricalRuns]);
 
   const loadCatalogData = async (
     page = 1,
@@ -302,7 +310,7 @@ export function useQaPlatform() {
       setTestRunnerResult(res);
       setSuccessMsg(`Test execution complete: ${res.passed_tests}/${res.total_tests} passed in ${res.duration_ms}ms.`);
       // Refresh historical runs
-      fetchQualityGateRuns().then(setHistoricalRuns).catch(() => {});
+      void loadHistoricalRuns();
     } catch (err: unknown) {
       if (requestStaffSignIn(err, "Running the test runner", handleExecuteTestRunner)) return;
       setError(err instanceof Error ? err.message : "Test execution failed");
@@ -451,15 +459,36 @@ export function useQaPlatform() {
     }
   };
 
-  const refreshHistoricalRuns = () => fetchQualityGateRuns().then(setHistoricalRuns);
+  const refreshHistoricalRuns = loadHistoricalRuns;
+
+  // The Test Runner and Capability Catalog sub-tabs load their data when they
+  // open, whether by a click, from the URL or with Back/Forward. The loaders
+  // read this render's state; they are refreshed before any effect runs.
+  const subTabLoaders = useRef<Partial<Record<QaSubTab, () => void>>>({});
+  useLayoutEffect(() => {
+    subTabLoaders.current = {
+      runner: () => {
+        if (!regressionPlan && !impactLoading) void handleCalculateImpact("PAYMENTS_3DS");
+      },
+      catalog: () => {
+        if (catalogItems.length === 0 && !catalogLoading) void loadCatalogData(1);
+      },
+    };
+  });
+  const ensureSubTabData = useCallback((tab: QaSubTab) => {
+    subTabLoaders.current[tab]?.();
+  }, []);
 
   return {
     qaSubTab,
     setQaSubTab,
+    syncQaSubTabToUrl,
+    ensureSubTabData,
     selectedExplorerRunId,
     setSelectedExplorerRunId,
     defectsList,
     defectsState,
+    retryDefects: loadDefects,
     aiInfo,
     aiInfoState,
     catalogSummary,
@@ -513,6 +542,7 @@ export function useQaPlatform() {
     gateResult,
     gateLoading,
     historicalRuns,
+    historicalRunsState,
     refreshHistoricalRuns,
     qaLayers,
     selectedLayer,
