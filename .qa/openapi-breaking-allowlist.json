@@ -648,6 +648,14 @@
     {
       "id": "parameter-removed::PUT /ecommerce/orders/{order_id}/status::parameter header:X-User-Role",
       "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "path-removed::POST /qa/domain/reset::operation",
+      "reason": "P3-7 remove the global domain switch: approved by the owner (Madhur) on 2026-12-15 07:06 UTC (\"Remove it\"). The override was process-wide, so one caller changed every other caller's default domain; callers pass `domain` per request instead. The web UI never called these routes."
+    },
+    {
+      "id": "path-removed::POST /qa/domain/switch::operation",
+      "reason": "P3-7 remove the global domain switch: approved by the owner (Madhur) on 2026-12-15 07:06 UTC (\"Remove it\"). The override was process-wide, so one caller changed every other caller's default domain; callers pass `domain` per request instead. The web UI never called these routes."
     }
   ]
 }

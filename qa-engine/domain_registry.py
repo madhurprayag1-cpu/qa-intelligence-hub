@@ -79,7 +79,6 @@ class DomainRegistry:
     def __init__(self, default_domain: str = "airline"):
         self._registry: Dict[str, DomainPack] = {}
         self._default_domain = default_domain.strip().lower()
-        self._runtime_override: Optional[str] = None
 
     def register(self, pack: DomainPack) -> None:
         """Dynamically registers a domain pack into the platform."""
@@ -119,33 +118,23 @@ class DomainRegistry:
             )
         return norm
 
-    def set_active_domain(self, domain_id: str) -> str:
-        """Explicitly sets the active runtime domain. Validates domain or raises UnsupportedDomainError."""
-        validated = self.validate_domain(domain_id)
-        self._runtime_override = validated
-        return validated
-
-    def reset_active_domain(self) -> None:
-        """Clears runtime domain override, returning to environment/default domain resolution."""
-        self._runtime_override = None
-
     def get_active_domain_id(self, strict: bool = False) -> str:
         """
-        Determines active domain:
-        1. Explicit runtime override (via set_active_domain)
-        2. QA_DOMAIN environment variable
-        3. Default domain ('airline')
+        Determines the instance's default active domain:
+        1. QA_DOMAIN environment variable
+        2. Default domain ('airline')
+
+        There is no process-wide runtime override (roadmap P3-7 removed it):
+        callers that need another domain pass it per request.
 
         If strict=True and configured domain is unsupported, raises UnsupportedDomainError.
         If strict=False, falls back to default domain.
         """
-        candidate = self._runtime_override
-        if candidate is None:
-            raw_env = os.environ.get("QA_DOMAIN")
-            if raw_env is not None and raw_env.strip():
-                candidate = raw_env.strip().lower()
-            else:
-                candidate = self._default_domain
+        raw_env = os.environ.get("QA_DOMAIN")
+        if raw_env is not None and raw_env.strip():
+            candidate = raw_env.strip().lower()
+        else:
+            candidate = self._default_domain
 
         if candidate in self._registry:
             return candidate
@@ -188,7 +177,6 @@ class DomainRegistry:
                 for c in (active.capabilities if active else [])
             ],
             "active_defect_count": len(active.defect_catalog) if active else 0,
-            "runtime_override_active": self._runtime_override is not None,
         }
 
     def auto_discover(self) -> None:

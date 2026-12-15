@@ -4764,35 +4764,6 @@
         "title": "QaDomainPack",
         "type": "object"
       },
-      "QaDomainReset": {
-        "description": "POST /qa/domain/reset.",
-        "properties": {
-          "active_domain": {
-            "title": "Active Domain",
-            "type": "string"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status",
-          "active_domain",
-          "name",
-          "message"
-        ],
-        "title": "QaDomainReset",
-        "type": "object"
-      },
       "QaDomainStatus": {
         "description": "GET /qa/domain.",
         "properties": {
@@ -4829,6 +4800,7 @@
             "type": "array"
           },
           "runtime_override_active": {
+            "description": "Always false: the process-wide runtime switch was removed (roadmap P3-7).",
             "title": "Runtime Override Active",
             "type": "boolean"
           }
@@ -4842,43 +4814,6 @@
           "domains"
         ],
         "title": "QaDomainStatus",
-        "type": "object"
-      },
-      "QaDomainSwitched": {
-        "description": "POST /qa/domain/switch. The switch is process-wide (roadmap P3-7).",
-        "properties": {
-          "active_domain": {
-            "title": "Active Domain",
-            "type": "string"
-          },
-          "capabilities": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Capabilities",
-            "type": "array"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status",
-          "active_domain",
-          "name",
-          "capabilities",
-          "message"
-        ],
-        "title": "QaDomainSwitched",
         "type": "object"
       },
       "QaEngineeringPlan": {
@@ -8227,21 +8162,6 @@
         ],
         "title": "SubscriptionStatus",
         "type": "string"
-      },
-      "SwitchDomainRequest": {
-        "properties": {
-          "domain": {
-            "description": "Target domain pack identifier (e.g. airline, healthcare, fintech)",
-            "maxLength": 100,
-            "title": "Domain",
-            "type": "string"
-          }
-        },
-        "required": [
-          "domain"
-        ],
-        "title": "SwitchDomainRequest",
-        "type": "object"
       },
       "TelecomDiagnosticTrace": {
         "description": "The unmasked PII leak that only the DEF-TC-006 (CDR_PII_UNMASKED_LOG) simulation sends.",
@@ -12200,7 +12120,7 @@
     },
     "/qa/domain": {
       "get": {
-        "description": "Inspects the active runtime QA domain, default fallback, and registered domain packs.",
+        "description": "Inspects the instance's default QA domain (QA_DOMAIN or the built-in default) and registered domain packs.\n\nThere is no runtime switch (roadmap P3-7 removed POST /qa/domain/switch and\n/qa/domain/reset): callers pass ``domain`` per request instead.",
         "operationId": "get_runtime_domain_status_qa_domain_get",
         "responses": {
           "200": {
@@ -12215,92 +12135,6 @@
           }
         },
         "summary": "Get Runtime Domain Status",
-        "tags": [
-          "qa-engine"
-        ]
-      }
-    },
-    "/qa/domain/reset": {
-      "post": {
-        "deprecated": true,
-        "description": "Resets runtime QA domain to the environment or system default.\n\nDeprecated (roadmap P3-7) together with POST /qa/domain/switch: pass\n``domain`` per request instead. This route will be removed after owner\napproval.",
-        "operationId": "reset_active_domain_qa_domain_reset_post",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QaDomainReset"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Reset Active Domain",
-        "tags": [
-          "qa-engine"
-        ]
-      }
-    },
-    "/qa/domain/switch": {
-      "post": {
-        "deprecated": true,
-        "description": "Dynamically switches runtime QA domain via DomainRegistry without code changes.\n\nDeprecated (roadmap P3-7): the switch is process-global, so it changes the\ndefault domain for every other caller on this instance. Pass ``domain`` per\nrequest to /ai/rag/query and /ai/rag/knowledge instead. This route will be\nremoved after owner approval.",
-        "operationId": "switch_active_domain_qa_domain_switch_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SwitchDomainRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QaDomainSwitched"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDetail"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Switch Active Domain",
         "tags": [
           "qa-engine"
         ]

@@ -11,9 +11,9 @@ middleware's 404 {"detail": "Not found"}; for owned records also any 404
 (hiding a record from a non-owner is a valid denial). Anything else counts as
 allowed. Requests stay hermetic: routes that do not act on an owned record get
 a body of the wrong JSON type, so validation rejects them after the auth
-dependencies ran and before the handler body can change state. The two
-body-less reset routes (POST /telecom/reset, POST /qa/domain/reset) would wipe
-shared state, so their reset functions are replaced with no-ops for this test.
+dependencies ran and before the handler body can change state. The body-less
+reset route (POST /telecom/reset) would wipe shared state, so its reset
+function is replaced with a no-op for this test.
 
 Allowed cases must also not be a server error, 405 or 429: an allowed call that
 crashes is not evidence the authorization layer let it through correctly.
@@ -379,12 +379,9 @@ RESET_CALLS: list[str] = []
 
 @pytest.fixture
 def no_shared_state_resets(monkeypatch):
-    """The reset routes run their handlers without a body; keep shared state intact."""
+    """The reset route runs its handler without a body; keep shared state intact."""
     RESET_CALLS.clear()
     monkeypatch.setattr(telecom_router, "reset_telecom_store", lambda: RESET_CALLS.append("telecom"))
-    monkeypatch.setattr(
-        qa_router.domain_registry, "reset_active_domain", lambda: RESET_CALLS.append("domain")
-    )
     yield RESET_CALLS
 
 
@@ -530,10 +527,10 @@ def test_authz_matrix(anonymous_client, runtime_mode, no_shared_state_resets, mo
 
 @pytest.mark.parametrize(
     "path, stub",
-    [("/telecom/reset", "telecom"), ("/qa/domain/reset", "domain")],
+    [("/telecom/reset", "telecom")],
 )
 def test_matrix_reset_probes_are_stubbed(anonymous_client, runtime_mode, no_shared_state_resets, path, stub):
-    """The matrix calls the reset routes; they must hit the no-op stubs, not real state."""
+    """The matrix calls the reset route; it must hit the no-op stub, not real state."""
     runtime_mode("app")
     marker = SubscriberFactory.build(_SEQ_BASE - 1, status=SubscriptionStatus.ACTIVE)
     telecom_router._SUBSCRIBER_STORE[marker.msisdn] = marker
@@ -562,8 +559,6 @@ P1_6_FIXED_ROUTES = (
     "POST /ai/security/scan-suite",
     "POST /ecommerce/products",
     "POST /fintech/transfers/swift",
-    "POST /qa/domain/reset",
-    "POST /qa/domain/switch",
     "POST /qa/orchestrator/run",
     "POST /qa/performance/stress-test",
     "POST /qa/production/incidents/{incident_id}/resolve",
@@ -600,7 +595,7 @@ P1_6_FIXED_ROUTES = (
 
 
 def test_p1_6_routes_are_all_known():
-    assert len(P1_6_FIXED_ROUTES) == len(set(P1_6_FIXED_ROUTES)) == 45
+    assert len(P1_6_FIXED_ROUTES) == len(set(P1_6_FIXED_ROUTES)) == 43
     assert set(P1_6_FIXED_ROUTES) <= set(POLICY) & set(OPERATIONS)
 
 

@@ -9,7 +9,8 @@ Adheres strictly to AGENTS.md Sections 1-4, 5, 8, 10, 11, 18, and 37:
 6. Runtime/domain isolation (zero cross-domain leakage across factories, defects, RAG sources)
 7. Regression-selector behavior (attaches active_domain and supports domain scoping)
 8. RAG/domain scoping (RAG queries and knowledge ingestion partition by active domain)
-9. API domain lifecycle (GET /qa/domain, POST /qa/domain/switch, POST /qa/domain/reset)
+9. API domain status (GET /qa/domain) and per-request domain selection; the
+   process-wide switch/reset routes were removed (roadmap P3-7)
 """
 
 import os
@@ -27,17 +28,14 @@ from regression_selector import select_regression_tests
 
 @pytest.fixture(autouse=True)
 def reset_domain_state(monkeypatch):
-    """Ensures each test starts and ends with clean domain registry state."""
-    domain_registry.reset_active_domain()
+    """Ensures each test starts and ends without a QA_DOMAIN override."""
     monkeypatch.delenv("QA_DOMAIN", raising=False)
     yield
-    domain_registry.reset_active_domain()
     monkeypatch.delenv("QA_DOMAIN", raising=False)
 
 
 @pytest.fixture
 def client():
-    # Domain switch/reset are QA-staff only off Vercel (roadmap P1-6).
     return TestClient(app, headers=auth_headers("qa@qahub.io"))
 
 
@@ -48,7 +46,6 @@ def client():
 def test_default_domain_behavior(monkeypatch):
     """Verify that when QA_DOMAIN is unset, the platform seamlessly defaults to 'airline'."""
     monkeypatch.delenv("QA_DOMAIN", raising=False)
-    domain_registry.reset_active_domain()
 
     assert domain_registry.get_active_domain_id() == "airline"
     active_pack = domain_registry.get_active_domain()
@@ -64,7 +61,6 @@ def test_default_domain_behavior(monkeypatch):
     assert "fintech" in summary["registered_domains"]
     assert "ecommerce" in summary["registered_domains"]
     assert "telecom" in summary["registered_domains"]
-    assert summary["runtime_override_active"] is False
 
     # Default factories resolve airline factories
     factories = get_domain_factories()
@@ -214,25 +210,20 @@ def test_invalid_domain_handling(monkeypatch, client):
     with pytest.raises(UnsupportedDomainError):
         domain_registry.validate_domain("")
 
-    # 3. set_active_domain raises UnsupportedDomainError on invalid domain
-    with pytest.raises(UnsupportedDomainError):
-        domain_registry.set_active_domain("invalid_domain")
-
-    # 4. Strict mode get_active_domain_id raises UnsupportedDomainError
+    # 3. Strict mode get_active_domain_id raises UnsupportedDomainError
     monkeypatch.setenv("QA_DOMAIN", "invalid_domain")
     with pytest.raises(UnsupportedDomainError):
         domain_registry.get_active_domain_id(strict=True)
 
-    # 5. Non-strict mode gracefully falls back to default domain
+    # 4. Non-strict mode gracefully falls back to default domain
     assert domain_registry.get_active_domain_id(strict=False) == "airline"
 
-    # 6. API POST /qa/domain/switch returns HTTP 400 for unknown domain
-    res = client.post("/qa/domain/switch", json={"domain": "unsupported_xyz"})
+    # 5. API GET /ai/rag/knowledge returns HTTP 400 for an unknown per-request domain
+    res = client.get("/ai/rag/knowledge", params={"domain": "unsupported_xyz"})
     assert res.status_code == 400
-    err = res.json()
-    assert "unsupported_xyz" in err["detail"]
+    assert "unsupported_xyz" in res.json()["detail"]
 
-    # 7. API POST /ai/rag/query returns HTTP 400 for unknown domain
+    # 6. API POST /ai/rag/query returns HTTP 400 for unknown domain
     rag_res = client.post(
         "/ai/rag/query",
         json={"question": "What is the policy?", "domain": "unknown_industry"},
@@ -425,12 +416,11 @@ async def test_rag_domain_scoping(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# 9. API Domain Lifecycle (GET, POST switch, POST reset)
+# 9. API Domain Status and Per-Request Selection
 # ---------------------------------------------------------------------------
 
-def test_api_domain_switch_and_reset_lifecycle(client):
-    """Verify full HTTP API lifecycle across all five production domain packs."""
-    # 1. Initial status: airline
+def test_api_domain_status_and_per_request_selection(client):
+    """GET /qa/domain reports the instance default; each request picks its own domain."""
     res = client.get("/qa/domain")
     assert res.status_code == 200
     data = res.json()
@@ -438,39 +428,10 @@ def test_api_domain_switch_and_reset_lifecycle(client):
     assert data["runtime_override_active"] is False
     assert len(data["registered_domains"]) >= 5
 
-    # 2. Switch to healthcare
-    switch_res = client.post("/qa/domain/switch", json={"domain": "healthcare"})
-    assert switch_res.status_code == 200
-    assert switch_res.json()["active_domain"] == "healthcare"
+    for domain_id in ("healthcare", "fintech", "ecommerce", "telecom"):
+        knowledge = client.get("/ai/rag/knowledge", params={"domain": domain_id})
+        assert knowledge.status_code == 200
+        assert knowledge.json()["active_domain"] == domain_id
 
-    # 3. Switch to fintech
-    switch_res2 = client.post("/qa/domain/switch", json={"domain": "fintech"})
-    assert switch_res2.status_code == 200
-    assert switch_res2.json()["active_domain"] == "fintech"
-
-    # 4. Switch to ecommerce
-    switch_res3 = client.post("/qa/domain/switch", json={"domain": "ecommerce"})
-    assert switch_res3.status_code == 200
-    assert switch_res3.json()["active_domain"] == "ecommerce"
-
-    # 5. Switch to telecom
-    switch_res4 = client.post("/qa/domain/switch", json={"domain": "telecom"})
-    assert switch_res4.status_code == 200
-    assert switch_res4.json()["active_domain"] == "telecom"
-
-    status_res = client.get("/qa/domain")
-    assert status_res.status_code == 200
-    assert status_res.json()["active_domain"] == "telecom"
-    assert status_res.json()["runtime_override_active"] is True
-
-    # 6. Reset back to default
-    reset_res = client.post("/qa/domain/reset")
-    assert reset_res.status_code == 200
-    reset_data = reset_res.json()
-    assert reset_data["status"] == "RESET"
-    assert reset_data["active_domain"] == "airline"
-
-    # 7. Confirm GET reflects reset state
-    final_res = client.get("/qa/domain")
-    assert final_res.json()["active_domain"] == "airline"
-    assert final_res.json()["runtime_override_active"] is False
+    # No request changed the instance default.
+    assert client.get("/qa/domain").json()["active_domain"] == "airline"

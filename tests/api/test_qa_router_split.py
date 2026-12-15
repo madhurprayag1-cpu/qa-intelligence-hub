@@ -14,7 +14,8 @@ from fastapi.routing import APIRoute
 from app.main import app
 from app.routers import qa
 
-# Every /qa operation before the split (the llm-eval routes belong to their own router).
+# Every /qa operation before the split (the llm-eval routes belong to their own router),
+# minus POST /qa/domain/switch and /qa/domain/reset, removed by roadmap P3-7.
 QA_OPERATIONS = {
     ("get", "/qa/ai/providers/status", "get_ai_providers_status_qa_ai_providers_status_get"),
     ("get", "/qa/capabilities", "list_capabilities_qa_capabilities_get"),
@@ -22,8 +23,6 @@ QA_OPERATIONS = {
     ("get", "/qa/catalog", "get_capability_catalog_qa_catalog_get"),
     ("get", "/qa/catalog/summary", "get_catalog_summary_qa_catalog_summary_get"),
     ("get", "/qa/domain", "get_runtime_domain_status_qa_domain_get"),
-    ("post", "/qa/domain/reset", "reset_active_domain_qa_domain_reset_post"),
-    ("post", "/qa/domain/switch", "switch_active_domain_qa_domain_switch_post"),
     ("get", "/qa/evidence/latest", "get_latest_evidence_qa_evidence_latest_get"),
     ("get", "/qa/layers", "get_test_layers_qa_layers_get"),
     ("post", "/qa/orchestrator/run", "trigger_orchestrator_loop_qa_orchestrator_run_post"),
@@ -57,12 +56,12 @@ OLD_MODULE_NAMES = [
     "json", "os", "RegressionImpactRequest", "TestItemResult", "TestRunnerExecuteRequest", "TestRunnerExecuteResponse",
     "GenerateReleaseReportRequest", "RequirementAnalysisRequest", "EngineeringPlanRequest",
     "ProductionObservationRequest", "ResolveIncidentRequest", "SelfHealSelectorRequest",
-    "PerformanceStressTestRequest", "SwitchDomainRequest", "OrchestratorRunRequest",
+    "PerformanceStressTestRequest", "OrchestratorRunRequest",
     "get_test_layers", "calculate_regression_impact", "execute_test_runner", "analyze_requirement",
     "get_requirement_trace", "create_engineering_plan", "get_requirement_test_plan", "record_production_observation",
     "list_production_incidents", "get_production_incident", "resolve_production_incident", "generate_release_report",
     "self_heal_selector", "run_stress_test", "get_runtime_metrics", "get_ai_providers_status",
-    "get_runtime_domain_status", "switch_active_domain", "reset_active_domain", "get_capability_catalog",
+    "get_runtime_domain_status", "get_capability_catalog",
     "get_catalog_summary", "get_latest_evidence", "trigger_orchestrator_loop", "list_capabilities",
     "get_capability_details", "list_tests", "get_test_details", "list_runs", "get_run_details", "get_run_tests",
     "get_serving_revision",
@@ -114,7 +113,7 @@ def test_handlers_and_shared_state_live_in_one_place():
     from app.routers.qa import catalog, pipeline, runtime
 
     assert qa.get_test_layers is pipeline.get_test_layers
-    assert qa.switch_active_domain is runtime.switch_active_domain
+    assert qa.get_runtime_domain_status is runtime.get_runtime_domain_status
     assert qa._load_master_catalog is catalog._load_master_catalog
     assert qa._catalog_cache is catalog._catalog_cache
 

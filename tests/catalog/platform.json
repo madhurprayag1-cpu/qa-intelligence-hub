@@ -1,6 +1,6 @@
 {
   "domain": "platform",
-  "total_count": 3894,
+  "total_count": 3877,
   "capabilities": [
     {
       "id": "CAP-PLT-TEST_HEALTH_CHECK",
@@ -9507,19 +9507,195 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_KNOWN_GAP_DOMAIN_SWITCH",
+      "id": "CAP-PLT-TEST_REMOVED_DOMAIN_ROUTES_A",
       "domain": "platform",
-      "feature": "Known Gap Domain Switch Changes Other Callers Defaults",
+      "feature": "Removed Domain Routes Answer 404 Or 405",
       "layer": "API",
       "priority": "HIGH",
       "test_type": "FUNCTIONAL",
-      "description": "Verification of Known Gap Domain Switch Changes Other Callers Defaults in PLATFORM domain under API layer.",
+      "description": "Verification of Removed Domain Routes Answer 404 Or 405 in PLATFORM domain under API layer.",
       "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Known Gap Domain Switch Changes Other Callers Defaults without unhandled exceptions.",
+      "expected_result": "Test assertion succeeds verifying Removed Domain Routes Answer 404 Or 405 without unhandled exceptions.",
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/api/test_qa_domain_switch_known_gap.py::test_known_gap_domain_switch_changes_other_callers_defaults",
+      "source_test": "tests/api/test_qa_domain_switch_removed.py::test_removed_domain_routes_answer_404_or_405[None-/qa/domain/switch]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REMOVED_DOMAIN_ROUTES_A_1",
+      "domain": "platform",
+      "feature": "Removed Domain Routes Answer 404 Or 405",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Removed Domain Routes Answer 404 Or 405 in PLATFORM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Removed Domain Routes Answer 404 Or 405 without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_qa_domain_switch_removed.py::test_removed_domain_routes_answer_404_or_405[None-/qa/domain/reset]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REMOVED_DOMAIN_ROUTES_A_2",
+      "domain": "platform",
+      "feature": "Removed Domain Routes Answer 404 Or 405",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Removed Domain Routes Answer 404 Or 405 in PLATFORM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Removed Domain Routes Answer 404 Or 405 without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_qa_domain_switch_removed.py::test_removed_domain_routes_answer_404_or_405[passenger@qahub.io-/qa/domain/switch]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REMOVED_DOMAIN_ROUTES_A_3",
+      "domain": "platform",
+      "feature": "Removed Domain Routes Answer 404 Or 405",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Removed Domain Routes Answer 404 Or 405 in PLATFORM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Removed Domain Routes Answer 404 Or 405 without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_qa_domain_switch_removed.py::test_removed_domain_routes_answer_404_or_405[passenger@qahub.io-/qa/domain/reset]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REMOVED_DOMAIN_ROUTES_A_4",
+      "domain": "platform",
+      "feature": "Removed Domain Routes Answer 404 Or 405",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Removed Domain Routes Answer 404 Or 405 in PLATFORM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Removed Domain Routes Answer 404 Or 405 without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_qa_domain_switch_removed.py::test_removed_domain_routes_answer_404_or_405[qa@qahub.io-/qa/domain/switch]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REMOVED_DOMAIN_ROUTES_A_5",
+      "domain": "platform",
+      "feature": "Removed Domain Routes Answer 404 Or 405",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Removed Domain Routes Answer 404 Or 405 in PLATFORM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Removed Domain Routes Answer 404 Or 405 without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_qa_domain_switch_removed.py::test_removed_domain_routes_answer_404_or_405[qa@qahub.io-/qa/domain/reset]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REMOVED_DOMAIN_ROUTES_A_6",
+      "domain": "platform",
+      "feature": "Removed Domain Routes Answer 404 Or 405",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Removed Domain Routes Answer 404 Or 405 in PLATFORM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Removed Domain Routes Answer 404 Or 405 without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_qa_domain_switch_removed.py::test_removed_domain_routes_answer_404_or_405[admin@qahub.io-/qa/domain/switch]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REMOVED_DOMAIN_ROUTES_A_7",
+      "domain": "platform",
+      "feature": "Removed Domain Routes Answer 404 Or 405",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Removed Domain Routes Answer 404 Or 405 in PLATFORM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Removed Domain Routes Answer 404 Or 405 without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_qa_domain_switch_removed.py::test_removed_domain_routes_answer_404_or_405[admin@qahub.io-/qa/domain/reset]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REMOVED_DOMAIN_ROUTES_A_8",
+      "domain": "platform",
+      "feature": "Removed Domain Routes Are Not In Openapi",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Removed Domain Routes Are Not In Openapi in PLATFORM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Removed Domain Routes Are Not In Openapi without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_qa_domain_switch_removed.py::test_removed_domain_routes_are_not_in_openapi",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REGISTRY_HAS_NO_RUNTIME",
+      "domain": "platform",
+      "feature": "Registry Has No Runtime Override",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Registry Has No Runtime Override in PLATFORM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Registry Has No Runtime Override without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_qa_domain_switch_removed.py::test_registry_has_no_runtime_override",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_DOMAIN_STATUS_REPORTS_T",
+      "domain": "platform",
+      "feature": "Domain Status Reports The Instance Default",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Domain Status Reports The Instance Default in PLATFORM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Domain Status Reports The Instance Default without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_qa_domain_switch_removed.py::test_domain_status_reports_the_instance_default",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_PER_REQUEST_DOMAIN_STIL",
+      "domain": "platform",
+      "feature": "Per Request Domain Still Works And Changes No Other Caller",
+      "layer": "API",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Per Request Domain Still Works And Changes No Other Caller in PLATFORM domain under API layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Per Request Domain Still Works And Changes No Other Caller without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/api/test_qa_domain_switch_removed.py::test_per_request_domain_still_works_and_changes_no_other_caller",
       "current_status": "UNVERIFIED"
     },
     {
@@ -10339,22 +10515,6 @@
       "current_status": "UNVERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_FREE_TEXT_INPUTS_HAVE_M_8",
-      "domain": "platform",
-      "feature": "Free Text Inputs Have Max Length",
-      "layer": "API",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Free Text Inputs Have Max Length in PLATFORM domain under API layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Free Text Inputs Have Max Length without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/api/test_qa_router_hardening.py::test_free_text_inputs_have_max_length[/qa/domain/switch-payload8]",
-      "current_status": "UNVERIFIED"
-    },
-    {
       "id": "CAP-PLT-TEST_QA_OPERATIONS_ARE_UNCHA",
       "domain": "platform",
       "feature": "Qa Operations Are Unchanged By The Split",
@@ -10803,35 +10963,19 @@
       "current_status": "UNVERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_PER_REQUEST_DOMAIN_WINS",
+      "id": "CAP-PLT-TEST_PER_REQUEST_DOMAIN_IS_D",
       "domain": "platform",
-      "feature": "Per Request Domain Wins Over A Switched Instance Domain",
+      "feature": "Per Request Domain Is Documented As Optional",
       "layer": "API",
       "priority": "HIGH",
       "test_type": "FUNCTIONAL",
-      "description": "Verification of Per Request Domain Wins Over A Switched Instance Domain in PLATFORM domain under API layer.",
+      "description": "Verification of Per Request Domain Is Documented As Optional in PLATFORM domain under API layer.",
       "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Per Request Domain Wins Over A Switched Instance Domain without unhandled exceptions.",
+      "expected_result": "Test assertion succeeds verifying Per Request Domain Is Documented As Optional without unhandled exceptions.",
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/api/test_rag_per_request_domain.py::test_per_request_domain_wins_over_a_switched_instance_domain",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_DOMAIN_SWITCH_AND_RESET",
-      "domain": "platform",
-      "feature": "Domain Switch And Reset Are Marked Deprecated In Openapi",
-      "layer": "API",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Domain Switch And Reset Are Marked Deprecated In Openapi in PLATFORM domain under API layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Domain Switch And Reset Are Marked Deprecated In Openapi without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/api/test_rag_per_request_domain.py::test_domain_switch_and_reset_are_marked_deprecated_in_openapi",
+      "source_test": "tests/api/test_rag_per_request_domain.py::test_per_request_domain_is_documented_as_optional",
       "current_status": "UNVERIFIED"
     },
     {
@@ -12783,7 +12927,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/qa/domain/switch-QaDomainSwitched]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/catalog-QaCatalogPage]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -12799,7 +12943,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/qa/domain/reset-QaDomainReset]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/catalog/summary-QaCatalogSummary]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -12815,7 +12959,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/catalog-QaCatalogPage]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/evidence/latest-QaLatestEvidence]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -12831,7 +12975,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/catalog/summary-QaCatalogSummary]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/qa/orchestrator/run-QaOrchestratorRun]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -12847,7 +12991,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/evidence/latest-QaLatestEvidence]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/capabilities-QaCatalogPage]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -12863,7 +13007,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/qa/orchestrator/run-QaOrchestratorRun]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/capabilities/{capability_id}-QaCapabilityDetail]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -12879,7 +13023,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/capabilities-QaCatalogPage]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/tests-QaTestPage]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -12895,7 +13039,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/capabilities/{capability_id}-QaCapabilityDetail]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/tests/{test_id}-QaTestEvidence]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -12911,7 +13055,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/tests-QaTestPage]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/runs-QaRunPage]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -12927,7 +13071,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/tests/{test_id}-QaTestEvidence]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/runs/{run_id}-QaRunSummary]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -12943,7 +13087,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/runs-QaRunPage]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/runs/{run_id}/tests-QaTestPage]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -12959,7 +13103,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/runs/{run_id}-QaRunSummary]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/release/serving-revision-QaServingRevision]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -12975,7 +13119,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/runs/{run_id}/tests-QaTestPage]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/ai/providers-AiProvidersResponse]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -12991,7 +13135,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/qa/release/serving-revision-QaServingRevision]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/ai/evaluate/groundedness-AiMetricResult]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13007,7 +13151,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/ai/providers-AiProvidersResponse]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/ai/rag/knowledge-AiKnowledgeIngested]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13023,7 +13167,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/ai/evaluate/groundedness-AiMetricResult]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/ai/rag/knowledge-AiKnowledgeStats]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13039,7 +13183,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/ai/rag/knowledge-AiKnowledgeIngested]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/ai/rag/query-AiRagQueryResponse]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13055,7 +13199,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/ai/rag/knowledge-AiKnowledgeStats]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/ai/rca-AiRcaResponse]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13071,7 +13215,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/ai/rag/query-AiRagQueryResponse]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/ai/rca/remediate-AiRemediationResponse]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13087,7 +13231,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/ai/rca-AiRcaResponse]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/ai/security/audit-AiSecurityAuditResponse]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13103,7 +13247,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/ai/rca/remediate-AiRemediationResponse]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/ai/security/scan-suite-AiSecurityScanReport]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13119,7 +13263,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/ai/security/audit-AiSecurityAuditResponse]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/quality-gate/evaluate-QualityGateResponse]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13135,43 +13279,11 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/ai/security/scan-suite-AiSecurityScanReport]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_TYPED_ROUTE_SUCCESS_RES_61",
-      "domain": "platform",
-      "feature": "Typed Route Success Response References Its Model",
-      "layer": "CONTRACT",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Typed Route Success Response References Its Model in PLATFORM domain under CONTRACT layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Typed Route Success Response References Its Model without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[post-/quality-gate/evaluate-QualityGateResponse]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_TYPED_ROUTE_SUCCESS_RES_62",
-      "domain": "platform",
-      "feature": "Typed Route Success Response References Its Model",
-      "layer": "CONTRACT",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Typed Route Success Response References Its Model in PLATFORM domain under CONTRACT layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Typed Route Success Response References Its Model without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_typed_route_success_response_references_its_model[get-/quality-gate/runs/{run_id}-QualityGateResponse]",
       "current_status": "UNVERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_TYPED_ROUTE_SUCCESS_RES_63",
+      "id": "CAP-PLT-TEST_TYPED_ROUTE_SUCCESS_RES_61",
       "domain": "platform",
       "feature": "Typed Route Success Response References Its Model",
       "layer": "CONTRACT",
@@ -13343,7 +13455,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[post-/qa/domain/switch-400]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[get-/qa/catalog-503]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13359,7 +13471,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[get-/qa/catalog-503]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[get-/qa/catalog/summary-503]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13375,7 +13487,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[get-/qa/catalog/summary-503]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[get-/qa/capabilities-503]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13391,7 +13503,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[get-/qa/capabilities-503]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[get-/qa/capabilities/{capability_id}-404]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13407,7 +13519,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[get-/qa/capabilities/{capability_id}-404]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[get-/qa/tests/{test_id}-404]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13423,7 +13535,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[get-/qa/tests/{test_id}-404]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[get-/qa/runs/{run_id}-404]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13439,7 +13551,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[get-/qa/runs/{run_id}-404]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[post-/ai/rag/knowledge-400]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13455,7 +13567,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[post-/ai/rag/knowledge-400]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[post-/ai/rag/query-400]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13471,7 +13583,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[post-/ai/rag/query-400]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[post-/ai/rag/query-502]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13487,7 +13599,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[post-/ai/rag/query-502]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[post-/ai/rag/query-503]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13503,7 +13615,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[post-/ai/rag/query-503]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[post-/quality-gate/evaluate-400]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13519,7 +13631,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[post-/quality-gate/evaluate-400]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[post-/quality-gate/evaluate-503]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13535,7 +13647,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[post-/quality-gate/evaluate-503]",
+      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[get-/quality-gate/runs-503]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -13551,27 +13663,11 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[get-/quality-gate/runs-503]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_DOCUMENTED_ERRORS_USE_E_20",
-      "domain": "platform",
-      "feature": "Documented Errors Use Error Detail",
-      "layer": "CONTRACT",
-      "priority": "HIGH",
-      "test_type": "NEGATIVE",
-      "description": "Verification of Documented Errors Use Error Detail in PLATFORM domain under CONTRACT layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Documented Errors Use Error Detail without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/contract/test_typed_responses_qa_ai_gate.py::test_documented_errors_use_error_detail[get-/quality-gate/runs/{run_id}-404]",
       "current_status": "UNVERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_DOCUMENTED_ERRORS_USE_E_21",
+      "id": "CAP-PLT-TEST_DOCUMENTED_ERRORS_USE_E_20",
       "domain": "platform",
       "feature": "Documented Errors Use Error Detail",
       "layer": "CONTRACT",
@@ -17299,20 +17395,20 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_API_DOMAIN_SWITCH_AND_R",
+      "id": "CAP-PLT-TEST_API_DOMAIN_STATUS_AND_P",
       "domain": "platform",
-      "feature": "Api Domain Switch And Reset Lifecycle",
+      "feature": "Api Domain Status And Per Request Selection",
       "layer": "DOMAIN_PACK",
       "priority": "HIGH",
       "test_type": "FUNCTIONAL",
-      "description": "Verification of Api Domain Switch And Reset Lifecycle in PLATFORM domain under DOMAIN_PACK layer.",
+      "description": "Verification of Api Domain Status And Per Request Selection in PLATFORM domain under DOMAIN_PACK layer.",
       "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Api Domain Switch And Reset Lifecycle without unhandled exceptions.",
+      "expected_result": "Test assertion succeeds verifying Api Domain Status And Per Request Selection without unhandled exceptions.",
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/domains/test_domain_switching.py::test_api_domain_switch_and_reset_lifecycle",
-      "current_status": "VERIFIED"
+      "source_test": "tests/domains/test_domain_switching.py::test_api_domain_status_and_per_request_selection",
+      "current_status": "UNVERIFIED"
     },
     {
       "id": "CAP-PLT-TEST_LOAD_GENERATOR_STATISTI",
@@ -26335,7 +26431,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/domain/reset|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/orchestrator/run|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26351,7 +26447,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/domain/reset|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/orchestrator/run|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26367,7 +26463,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/domain/reset|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/orchestrator/run|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26383,7 +26479,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/domain/reset|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/orchestrator/run|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26399,7 +26495,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/domain/reset|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/orchestrator/run|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26415,7 +26511,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/domain/switch|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/performance/stress-test|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26431,7 +26527,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/domain/switch|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/performance/stress-test|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26447,7 +26543,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/domain/switch|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/performance/stress-test|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26463,7 +26559,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/domain/switch|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/performance/stress-test|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26479,7 +26575,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/domain/switch|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/performance/stress-test|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26495,7 +26591,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/orchestrator/run|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/incidents/{incident_id}/resolve|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26511,7 +26607,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/orchestrator/run|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/incidents/{incident_id}/resolve|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26527,7 +26623,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/orchestrator/run|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/incidents/{incident_id}/resolve|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26543,7 +26639,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/orchestrator/run|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/incidents/{incident_id}/resolve|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26559,7 +26655,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/orchestrator/run|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/incidents/{incident_id}/resolve|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26575,7 +26671,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/performance/stress-test|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/observations|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26591,7 +26687,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/performance/stress-test|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/observations|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26607,7 +26703,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/performance/stress-test|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/observations|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26623,7 +26719,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/performance/stress-test|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/observations|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26639,7 +26735,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/performance/stress-test|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/observations|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26655,7 +26751,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/incidents/{incident_id}/resolve|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/regression/impact|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26671,7 +26767,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/incidents/{incident_id}/resolve|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/regression/impact|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26687,7 +26783,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/incidents/{incident_id}/resolve|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/regression/impact|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26703,7 +26799,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/incidents/{incident_id}/resolve|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/regression/impact|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26719,7 +26815,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/incidents/{incident_id}/resolve|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/regression/impact|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26735,7 +26831,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/observations|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/reporting/release-report|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26751,7 +26847,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/observations|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/reporting/release-report|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26767,7 +26863,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/observations|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/reporting/release-report|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26783,7 +26879,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/observations|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/reporting/release-report|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26799,7 +26895,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/production/observations|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/reporting/release-report|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26815,7 +26911,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/regression/impact|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/analyze|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26831,7 +26927,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/regression/impact|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/analyze|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26847,7 +26943,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/regression/impact|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/analyze|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26863,7 +26959,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/regression/impact|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/analyze|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26879,7 +26975,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/regression/impact|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/analyze|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26895,7 +26991,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/reporting/release-report|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/{requirement_id}/engineering-plan|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26911,7 +27007,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/reporting/release-report|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/{requirement_id}/engineering-plan|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26927,7 +27023,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/reporting/release-report|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/{requirement_id}/engineering-plan|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26943,7 +27039,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/reporting/release-report|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/{requirement_id}/engineering-plan|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26959,7 +27055,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/reporting/release-report|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/{requirement_id}/engineering-plan|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26975,7 +27071,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/analyze|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/self-heal/selector|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -26991,7 +27087,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/analyze|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/self-heal/selector|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27007,7 +27103,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/analyze|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/self-heal/selector|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27023,7 +27119,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/analyze|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/self-heal/selector|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27039,7 +27135,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/analyze|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/self-heal/selector|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27055,7 +27151,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/{requirement_id}/engineering-plan|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/test-runner/execute|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27071,7 +27167,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/{requirement_id}/engineering-plan|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/test-runner/execute|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27087,7 +27183,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/{requirement_id}/engineering-plan|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/test-runner/execute|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27103,7 +27199,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/{requirement_id}/engineering-plan|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/test-runner/execute|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27119,7 +27215,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/requirements/{requirement_id}/engineering-plan|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/test-runner/execute|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27135,7 +27231,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/self-heal/selector|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/evaluate|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27151,7 +27247,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/self-heal/selector|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/evaluate|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27167,7 +27263,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/self-heal/selector|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/evaluate|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27183,7 +27279,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/self-heal/selector|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/evaluate|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27199,7 +27295,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/self-heal/selector|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/evaluate|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27215,7 +27311,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/test-runner/execute|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/override|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27231,7 +27327,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/test-runner/execute|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/override|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27247,7 +27343,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/test-runner/execute|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/override|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27263,7 +27359,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/test-runner/execute|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/override|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27279,7 +27375,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /qa/test-runner/execute|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/override|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27295,7 +27391,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/evaluate|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/cdr/rate|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27311,7 +27407,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/evaluate|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/cdr/rate|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27327,7 +27423,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/evaluate|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/cdr/rate|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27343,7 +27439,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/evaluate|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/cdr/rate|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27359,7 +27455,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/evaluate|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/cdr/rate|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27375,7 +27471,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/override|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/reset|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27391,7 +27487,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/override|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/reset|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27407,7 +27503,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/override|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/reset|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27423,7 +27519,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/override|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/reset|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27439,7 +27535,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /quality-gate/override|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/reset|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27455,7 +27551,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/cdr/rate|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27471,7 +27567,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/cdr/rate|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27487,7 +27583,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/cdr/rate|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27503,7 +27599,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/cdr/rate|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27519,7 +27615,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/cdr/rate|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27535,7 +27631,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/reset|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/sim-swap|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27551,7 +27647,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/reset|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/sim-swap|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27567,7 +27663,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/reset|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/sim-swap|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27583,7 +27679,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/reset|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/sim-swap|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27599,7 +27695,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/reset|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/sim-swap|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27615,7 +27711,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/status|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27631,7 +27727,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/status|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27647,7 +27743,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/status|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -27663,171 +27759,11 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers|release_manager]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_EDGE_POST__214",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers|admin]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_EDGE_POST__215",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/sim-swap|anonymous]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_EDGE_POST__216",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/sim-swap|passenger]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_EDGE_POST__217",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/sim-swap|qa_engineer]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_EDGE_POST__218",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/sim-swap|release_manager]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_EDGE_POST__219",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/sim-swap|admin]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_EDGE_POST__220",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/status|anonymous]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_EDGE_POST__221",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/status|passenger]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_EDGE_POST__222",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/status|qa_engineer]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_EDGE_POST__223",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[edge|POST /telecom/subscribers/{msisdn}/status|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_EDGE_POST__224",
+      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_EDGE_POST__214",
       "domain": "platform",
       "feature": "Authz Matrix",
       "layer": "SECURITY",
@@ -34927,7 +34863,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/domain/reset|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/orchestrator/run|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -34943,7 +34879,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/domain/reset|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/orchestrator/run|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -34959,7 +34895,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/domain/reset|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/orchestrator/run|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -34975,7 +34911,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/domain/reset|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/orchestrator/run|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -34991,7 +34927,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/domain/reset|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/orchestrator/run|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35007,7 +34943,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/domain/switch|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/performance/stress-test|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35023,7 +34959,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/domain/switch|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/performance/stress-test|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35039,7 +34975,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/domain/switch|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/performance/stress-test|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35055,7 +34991,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/domain/switch|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/performance/stress-test|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35071,7 +35007,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/domain/switch|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/performance/stress-test|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35087,7 +35023,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/orchestrator/run|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/incidents/{incident_id}/resolve|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35103,7 +35039,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/orchestrator/run|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/incidents/{incident_id}/resolve|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35119,7 +35055,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/orchestrator/run|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/incidents/{incident_id}/resolve|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35135,7 +35071,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/orchestrator/run|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/incidents/{incident_id}/resolve|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35151,7 +35087,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/orchestrator/run|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/incidents/{incident_id}/resolve|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35167,7 +35103,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/performance/stress-test|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/observations|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35183,7 +35119,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/performance/stress-test|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/observations|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35199,7 +35135,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/performance/stress-test|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/observations|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35215,7 +35151,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/performance/stress-test|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/observations|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35231,7 +35167,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/performance/stress-test|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/observations|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35247,7 +35183,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/incidents/{incident_id}/resolve|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/regression/impact|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35263,7 +35199,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/incidents/{incident_id}/resolve|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/regression/impact|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35279,7 +35215,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/incidents/{incident_id}/resolve|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/regression/impact|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35295,7 +35231,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/incidents/{incident_id}/resolve|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/regression/impact|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35311,7 +35247,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/incidents/{incident_id}/resolve|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/regression/impact|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35327,7 +35263,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/observations|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/reporting/release-report|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35343,7 +35279,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/observations|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/reporting/release-report|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35359,7 +35295,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/observations|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/reporting/release-report|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35375,7 +35311,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/observations|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/reporting/release-report|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35391,7 +35327,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/production/observations|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/reporting/release-report|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35407,7 +35343,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/regression/impact|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/analyze|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35423,7 +35359,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/regression/impact|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/analyze|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35439,7 +35375,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/regression/impact|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/analyze|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35455,7 +35391,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/regression/impact|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/analyze|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35471,7 +35407,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/regression/impact|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/analyze|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35487,7 +35423,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/reporting/release-report|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/{requirement_id}/engineering-plan|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35503,7 +35439,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/reporting/release-report|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/{requirement_id}/engineering-plan|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35519,7 +35455,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/reporting/release-report|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/{requirement_id}/engineering-plan|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35535,7 +35471,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/reporting/release-report|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/{requirement_id}/engineering-plan|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35551,7 +35487,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/reporting/release-report|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/{requirement_id}/engineering-plan|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35567,7 +35503,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/analyze|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/self-heal/selector|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35583,7 +35519,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/analyze|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/self-heal/selector|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35599,7 +35535,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/analyze|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/self-heal/selector|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35615,7 +35551,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/analyze|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/self-heal/selector|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35631,7 +35567,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/analyze|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/self-heal/selector|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35647,7 +35583,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/{requirement_id}/engineering-plan|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/test-runner/execute|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35663,7 +35599,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/{requirement_id}/engineering-plan|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/test-runner/execute|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35679,7 +35615,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/{requirement_id}/engineering-plan|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/test-runner/execute|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35695,7 +35631,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/{requirement_id}/engineering-plan|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/test-runner/execute|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35711,7 +35647,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/requirements/{requirement_id}/engineering-plan|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/test-runner/execute|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35727,7 +35663,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/self-heal/selector|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/evaluate|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35743,7 +35679,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/self-heal/selector|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/evaluate|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35759,7 +35695,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/self-heal/selector|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/evaluate|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35775,7 +35711,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/self-heal/selector|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/evaluate|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35791,7 +35727,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/self-heal/selector|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/evaluate|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35807,7 +35743,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/test-runner/execute|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/override|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35823,7 +35759,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/test-runner/execute|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/override|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35839,7 +35775,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/test-runner/execute|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/override|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35855,7 +35791,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/test-runner/execute|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/override|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35871,7 +35807,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /qa/test-runner/execute|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/override|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35887,7 +35823,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/evaluate|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/cdr/rate|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35903,7 +35839,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/evaluate|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/cdr/rate|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35919,7 +35855,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/evaluate|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/cdr/rate|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35935,7 +35871,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/evaluate|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/cdr/rate|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35951,7 +35887,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/evaluate|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/cdr/rate|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35967,7 +35903,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/override|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/cdr/rate|other_passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35983,7 +35919,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/override|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/reset|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -35999,7 +35935,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/override|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/reset|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36015,7 +35951,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/override|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/reset|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36031,7 +35967,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /quality-gate/override|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/reset|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36047,7 +35983,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/cdr/rate|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/reset|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36063,7 +35999,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/cdr/rate|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36079,7 +36015,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/cdr/rate|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36095,7 +36031,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/cdr/rate|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36111,7 +36047,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/cdr/rate|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36127,7 +36063,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/cdr/rate|other_passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36143,7 +36079,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/reset|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/sim-swap|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36159,7 +36095,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/reset|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/sim-swap|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36175,7 +36111,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/reset|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/sim-swap|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36191,7 +36127,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/reset|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/sim-swap|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36207,7 +36143,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/reset|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/sim-swap|admin]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36223,7 +36159,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers|anonymous]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/sim-swap|other_passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36239,7 +36175,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers|passenger]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/status|anonymous]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36255,7 +36191,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers|qa_engineer]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/status|passenger]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36271,7 +36207,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers|release_manager]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/status|qa_engineer]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36287,7 +36223,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers|admin]",
+      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/status|release_manager]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36303,171 +36239,11 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/sim-swap|anonymous]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_APP_POST___223",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/sim-swap|passenger]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_APP_POST___224",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/sim-swap|qa_engineer]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_APP_POST___225",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/sim-swap|release_manager]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_APP_POST___226",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/sim-swap|admin]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_APP_POST___227",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/sim-swap|other_passenger]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_APP_POST___228",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/status|anonymous]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_APP_POST___229",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/status|passenger]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_APP_POST___230",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/status|qa_engineer]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_APP_POST___231",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/status|release_manager]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_APP_POST___232",
-      "domain": "platform",
-      "feature": "Authz Matrix",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Authz Matrix in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Authz Matrix without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/security/test_authz_matrix.py::test_authz_matrix[app|POST /telecom/subscribers/{msisdn}/status|admin]",
       "current_status": "UNVERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_APP_POST___233",
+      "id": "CAP-PLT-TEST_AUTHZ_MATRIX_APP_POST___223",
       "domain": "platform",
       "feature": "Authz Matrix",
       "layer": "SECURITY",
@@ -36592,22 +36368,6 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/security/test_authz_matrix.py::test_matrix_reset_probes_are_stubbed[/telecom/reset-telecom]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_MATRIX_RESET_PROBES_ARE_1",
-      "domain": "platform",
-      "feature": "Matrix Reset Probes Are Stubbed",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of Matrix Reset Probes Are Stubbed in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Matrix Reset Probes Are Stubbed without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_matrix_reset_probes_are_stubbed[/qa/domain/reset-domain]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36815,7 +36575,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/domain/reset]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/orchestrator/run]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36831,7 +36591,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/domain/switch]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/performance/stress-test]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36847,7 +36607,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/orchestrator/run]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/production/incidents/{incident_id}/resolve]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36863,7 +36623,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/performance/stress-test]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/production/observations]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36879,7 +36639,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/production/incidents/{incident_id}/resolve]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/requirements/analyze]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36895,7 +36655,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/production/observations]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/requirements/{requirement_id}/engineering-plan]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36911,7 +36671,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/requirements/analyze]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/test-runner/execute]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36927,7 +36687,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/requirements/{requirement_id}/engineering-plan]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /quality-gate/evaluate]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36943,7 +36703,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /qa/test-runner/execute]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /telecom/reset]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36959,7 +36719,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /quality-gate/evaluate]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /ecommerce/orders]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36975,7 +36735,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /telecom/reset]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /ecommerce/orders/{order_id}]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -36991,7 +36751,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /ecommerce/orders]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /fintech/accounts]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37007,7 +36767,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /ecommerce/orders/{order_id}]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /fintech/accounts/{account_id}]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37023,7 +36783,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /fintech/accounts]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /fintech/transactions/{account_id}]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37039,7 +36799,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /fintech/accounts/{account_id}]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /healthcare/appointments]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37055,7 +36815,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /fintech/transactions/{account_id}]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /healthcare/observations]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37071,7 +36831,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /healthcare/appointments]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /healthcare/patients]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37087,7 +36847,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /healthcare/observations]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /healthcare/patients/{patient_id}]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37103,7 +36863,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /healthcare/patients]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /telecom/subscribers/{msisdn}]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37119,7 +36879,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /healthcare/patients/{patient_id}]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /telecom/subscribers/{msisdn}/cdrs]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37135,7 +36895,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /telecom/subscribers/{msisdn}]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /ecommerce/checkout]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37151,7 +36911,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[GET /telecom/subscribers/{msisdn}/cdrs]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /ecommerce/refunds]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37167,7 +36927,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /ecommerce/checkout]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /fintech/accounts]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37183,7 +36943,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /ecommerce/refunds]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /fintech/transfers]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37199,7 +36959,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /fintech/accounts]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /healthcare/appointments]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37215,7 +36975,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /fintech/transfers]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /healthcare/observations]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37231,7 +36991,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /healthcare/appointments]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /healthcare/patients]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37247,7 +37007,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /healthcare/observations]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /telecom/cdr/rate]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37263,7 +37023,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /healthcare/patients]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /telecom/subscribers]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37279,7 +37039,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /telecom/cdr/rate]",
+      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /telecom/subscribers/{msisdn}/sim-swap]",
       "current_status": "UNVERIFIED"
     },
     {
@@ -37295,43 +37055,11 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /telecom/subscribers]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_P1_6_ANONYMOUS_GETS_401_42",
-      "domain": "platform",
-      "feature": "P1 6 Anonymous Gets 401 Off Vercel",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of P1 6 Anonymous Gets 401 Off Vercel in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying P1 6 Anonymous Gets 401 Off Vercel without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /telecom/subscribers/{msisdn}/sim-swap]",
-      "current_status": "UNVERIFIED"
-    },
-    {
-      "id": "CAP-PLT-TEST_P1_6_ANONYMOUS_GETS_401_43",
-      "domain": "platform",
-      "feature": "P1 6 Anonymous Gets 401 Off Vercel",
-      "layer": "SECURITY",
-      "priority": "HIGH",
-      "test_type": "FUNCTIONAL",
-      "description": "Verification of P1 6 Anonymous Gets 401 Off Vercel in PLATFORM domain under SECURITY layer.",
-      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying P1 6 Anonymous Gets 401 Off Vercel without unhandled exceptions.",
-      "automation_status": "AUTOMATED",
-      "production_safe": true,
-      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/security/test_authz_matrix.py::test_p1_6_anonymous_gets_401_off_vercel[POST /telecom/subscribers/{msisdn}/status]",
       "current_status": "UNVERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_P1_6_ANONYMOUS_GETS_401_44",
+      "id": "CAP-PLT-TEST_P1_6_ANONYMOUS_GETS_401_42",
       "domain": "platform",
       "feature": "P1 6 Anonymous Gets 401 Off Vercel",
       "layer": "SECURITY",

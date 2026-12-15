@@ -1212,62 +1212,14 @@ export interface paths {
         };
         /**
          * Get Runtime Domain Status
-         * @description Inspects the active runtime QA domain, default fallback, and registered domain packs.
+         * @description Inspects the instance's default QA domain (QA_DOMAIN or the built-in default) and registered domain packs.
+         *
+         *     There is no runtime switch (roadmap P3-7 removed POST /qa/domain/switch and
+         *     /qa/domain/reset): callers pass ``domain`` per request instead.
          */
         get: operations["get_runtime_domain_status_qa_domain_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/qa/domain/reset": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Reset Active Domain
-         * @deprecated
-         * @description Resets runtime QA domain to the environment or system default.
-         *
-         *     Deprecated (roadmap P3-7) together with POST /qa/domain/switch: pass
-         *     ``domain`` per request instead. This route will be removed after owner
-         *     approval.
-         */
-        post: operations["reset_active_domain_qa_domain_reset_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/qa/domain/switch": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Switch Active Domain
-         * @deprecated
-         * @description Dynamically switches runtime QA domain via DomainRegistry without code changes.
-         *
-         *     Deprecated (roadmap P3-7): the switch is process-global, so it changes the
-         *     default domain for every other caller on this instance. Pass ``domain`` per
-         *     request to /ai/rag/query and /ai/rag/knowledge instead. This route will be
-         *     removed after owner approval.
-         */
-        post: operations["switch_active_domain_qa_domain_switch_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4137,20 +4089,6 @@ export interface components {
             version: string;
         };
         /**
-         * QaDomainReset
-         * @description POST /qa/domain/reset.
-         */
-        QaDomainReset: {
-            /** Active Domain */
-            active_domain: string;
-            /** Message */
-            message: string;
-            /** Name */
-            name: string;
-            /** Status */
-            status: string;
-        };
-        /**
          * QaDomainStatus
          * @description GET /qa/domain.
          */
@@ -4164,24 +4102,11 @@ export interface components {
             domains: components["schemas"]["QaDomainPack"][];
             /** Registered Domains */
             registered_domains: string[];
-            /** Runtime Override Active */
+            /**
+             * Runtime Override Active
+             * @description Always false: the process-wide runtime switch was removed (roadmap P3-7).
+             */
             runtime_override_active: boolean;
-        };
-        /**
-         * QaDomainSwitched
-         * @description POST /qa/domain/switch. The switch is process-wide (roadmap P3-7).
-         */
-        QaDomainSwitched: {
-            /** Active Domain */
-            active_domain: string;
-            /** Capabilities */
-            capabilities: string[];
-            /** Message */
-            message: string;
-            /** Name */
-            name: string;
-            /** Status */
-            status: string;
         };
         /**
          * QaEngineeringPlan
@@ -5451,14 +5376,6 @@ export interface components {
          * @enum {string}
          */
         SubscriptionStatus: "pending_activation" | "active" | "suspended" | "barred" | "cancelled" | "terminated";
-        /** SwitchDomainRequest */
-        SwitchDomainRequest: {
-            /**
-             * Domain
-             * @description Target domain pack identifier (e.g. airline, healthcare, fintech)
-             */
-            domain: string;
-        };
         /**
          * TelecomDiagnosticTrace
          * @description The unmasked PII leak that only the DEF-TC-006 (CDR_PII_UNMASKED_LOG) simulation sends.
@@ -7816,68 +7733,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QaDomainStatus"];
-                };
-            };
-        };
-    };
-    reset_active_domain_qa_domain_reset_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QaDomainReset"];
-                };
-            };
-        };
-    };
-    switch_active_domain_qa_domain_switch_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SwitchDomainRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QaDomainSwitched"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -18,7 +18,7 @@ Two modes are checked:
   - PUBLIC: anyone, anonymous included.
   - AUTHENTICATED: any valid bearer token; anonymous is denied.
   - ROLES: only the listed roles (admin always passes, as in require_roles).
-    Staff-only operations (resets, domain switch, test/orchestrator/stress
+    Staff-only operations (resets, test/orchestrator/stress
     runs, observation ingest, AI index/scan/remediation, SWIFT transfers)
     allow qa_engineer; quality-gate evaluate and incident resolve also allow
     release_manager; product catalog writes are admin only (roadmap P1-6).
@@ -138,8 +138,6 @@ POLICY: dict[str, Rule] = {
     "GET /qa/runtime/metrics": authenticated(SENSITIVE_READ),
     "GET /qa/ai/providers/status": public(PUBLIC_READ),
     "GET /qa/domain": public(PUBLIC_READ),
-    "POST /qa/domain/switch": roles(PRIVILEGED, "qa_engineer"),
-    "POST /qa/domain/reset": roles(PRIVILEGED, "qa_engineer"),
     "GET /qa/catalog": public(PUBLIC_READ),
     "GET /qa/catalog/summary": public(PUBLIC_READ),
     "GET /qa/evidence/latest": public(PUBLIC_READ),
