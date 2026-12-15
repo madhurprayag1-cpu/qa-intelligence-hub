@@ -23,6 +23,10 @@ from app.models.booking import Booking
 from app.models.flight import Flight
 from app.models.payment import Payment
 from app.schemas.booking import BookingCancelResponse, BookingCreate, BookingResponse
+from app.schemas.common import ErrorDetail
+
+# 403, not 503: the action is turned off here; retrying later will not help.
+_TURNED_OFF_RESPONSES = {403: {"model": ErrorDetail, "description": "Turned off on this deployment (not a temporary outage)."}}
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 
@@ -156,7 +160,7 @@ async def get_ancillaries_catalog():
     return get_ancillary_catalog()
 
 
-@router.post("", response_model=BookingResponse, status_code=201)
+@router.post("", response_model=BookingResponse, status_code=201, responses=_TURNED_OFF_RESPONSES)
 def create_booking(
     payload: BookingCreate,
     request: Request,
@@ -169,7 +173,7 @@ def create_booking(
 ):
     """Book seats on a flight. Send an Idempotency-Key header to make client retries safe."""
     if settings.environment.lower() in {"production", "prod"} and current_user.email != "passenger@qahub.io":
-        raise HTTPException(status_code=503, detail="Booking is disabled until production authentication is configured")
+        raise HTTPException(status_code=403, detail="Booking is disabled until production authentication is configured")
     return idempotent_create(
         "POST /bookings", idempotency_key, current_user, payload,
         lambda: _create_booking(payload, request, current_user, db),

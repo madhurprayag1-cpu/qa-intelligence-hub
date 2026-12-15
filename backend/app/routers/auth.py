@@ -8,6 +8,10 @@ from app.core.auth import (
 )
 from app.core.config import settings
 from app.schemas.auth import DemoUser
+from app.schemas.common import ErrorDetail
+
+# 403, not 503: the action is turned off here; retrying later will not help.
+_TURNED_OFF_RESPONSES = {403: {"model": ErrorDetail, "description": "Turned off on this deployment (not a temporary outage)."}}
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -23,11 +27,11 @@ class TokenResponse(BaseModel):
     user: User
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=TokenResponse, responses=_TURNED_OFF_RESPONSES)
 async def login(payload: LoginRequest):
     """Authenticate with email and password, issuing a JWT access token."""
     if settings.environment.lower() in {"production", "prod"}:
-        raise HTTPException(status_code=503, detail="Demo authentication is disabled in production")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Demo authentication is disabled in production")
     email_clean = payload.email.lower()
     user_record = DEMO_USERS.get(email_clean)
 
