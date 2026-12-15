@@ -56,20 +56,19 @@ TYPED_ROUTES = [
     ("get", "/healthcare/practitioners", "200", "HealthcarePractitioner", True),
     ("get", "/healthcare/observations", "200", "HealthcareObservation", True),
     ("get", "/healthcare/appointments", "200", "HealthcareAppointment", True),
+    ("post", "/healthcare/patients", "201", "HealthcarePatientRecord", False),
+    ("post", "/healthcare/observations", "201", "HealthcareObservationRecord", False),
+    ("post", "/healthcare/appointments", "201", "HealthcareAppointmentRecord", False),
     ("post", "/healthcare/dosage/calculate", "200", "PediatricDosageResponse", False),
     ("get", "/healthcare/defects", "200", "DefectSummary", True),
     ("post", "/payments", "201", "PaymentResponse", False),
     ("get", "/payments/{booking_id}", "200", "PaymentResponse", False),
 ]
 
-# Routes of these routers that stay untyped, with the reason. They echo the
-# client's own FHIR resource back, including any extra keys it sent, so a
-# closed model would drop keys clients get today.
-KNOWN_UNTYPED = {
-    ("post", "/healthcare/patients"): "echoes the client's FHIR Patient with any extra keys",
-    ("post", "/healthcare/observations"): "echoes the client's FHIR Observation with any extra keys",
-    ("post", "/healthcare/appointments"): "echoes the client's FHIR Appointment with any extra keys",
-}
+# Routes of these routers that stay untyped, with the reason. None are left:
+# the healthcare POST routes now declare open record models (roadmap P2-11)
+# that keep the extra FHIR keys clients send.
+KNOWN_UNTYPED: dict = {}
 
 ROUTER_PREFIXES = ("/airlines", "/airports", "/auth/", "/defects", "/search/", "/health", "/payments")
 

@@ -3,8 +3,11 @@
 Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 - Production-grade synthetic SUT endpoints for HL7 FHIR R4 Patient, Observation, and Appointment resources.
 - Safe Harbor de-identification, clinical validation, and pediatric dosage calculation.
-- PostgreSQL (SQLAlchemy) is the source of truth for every read; the in-memory
-  lists only back ID generation.
+- PostgreSQL (SQLAlchemy) is the source of truth for every read. IDs the server
+  makes are random and checked against the database (roadmap P1-3), so a cold
+  start never reuses one; the in-memory lists only keep the recent write echoes.
+- POST bodies are typed FHIR-shaped models with input caps, and the three POST
+  routes declare their response models (roadmap P1-2, P2-9, P2-11).
 - Times are kept twice: the text the client sent (returned unchanged) and a UTC
   timestamp (roadmap P2-7). Practitioner double-booking is refused by the
   router and, on PostgreSQL, by an exclusion constraint, so two app instances
@@ -15,9 +18,13 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 - Database errors on reads answer 503 and are logged; they never fall back to
   an unscoped in-memory list (roadmap P1-1).
 - Realistic defect injection hooks for QA demonstration (DEF-HC-001 through DEF-HC-006).
+  resolve_defect() maps the X-Simulate-Defect header to exactly one registry
+  defect, so each code fires the defect GET /healthcare/defects documents for
+  it and no other (roadmap P2-1).
 """
 
 import logging
+import secrets
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
@@ -40,10 +47,18 @@ from app.routers._domain_common import clear_stores, defect_catalog, store_lock
 from app.schemas.common import ErrorDetail
 from app.schemas.defect import DefectSummary
 from app.schemas.healthcare import (
+    ID_MAX_LENGTH,
+    REFERENCE_MAX_LENGTH,
     HealthcareAppointment,
+    HealthcareAppointmentInput,
+    HealthcareAppointmentRecord,
     HealthcareObservation,
+    HealthcareObservationInput,
+    HealthcareObservationRecord,
     HealthcarePatient,
     HealthcarePatientErasure,
+    HealthcarePatientInput,
+    HealthcarePatientRecord,
     HealthcarePatientSummary,
     HealthcarePractitioner,
 )
@@ -92,6 +107,54 @@ EXCLUSION_VIOLATION = "23P01"
 LIST_LIMIT_DEFAULT = 50
 LIST_LIMIT_MAX = 200
 DB_UNAVAILABLE_DETAIL = "Healthcare records are temporarily unavailable. Retry later."
+
+# Server-made IDs: prefix + 12 random hex digits (roadmap P1-3).
+PATIENT_ID_PREFIX = "MRN-HC-"
+OBSERVATION_ID_PREFIX = "OBS-"
+APPOINTMENT_ID_PREFIX = "APPT-HC-"
+_NEW_ID_ATTEMPTS = 5
+
+# Dosage request texts are only echoed, never stored; capped in the handler (P2-9)
+# so the shared PediatricDosageRequest schema stays as it is.
+DOSAGE_TEXT_CAPS = {"patient_id": ID_MAX_LENGTH, "drug_name": 200}
+
+# registry code (DEF-HC-001 ...) -> defect type
+_DEFECT_BY_CODE: Dict[str, HealthcareDefectType] = {
+    definition.code: HealthcareDefectType(key) for key, definition in HEALTHCARE_DEFECT_REGISTRY.items()
+}
+
+
+def resolve_defect(header_value: Optional[str]) -> Optional[HealthcareDefectType]:
+    """Map an X-Simulate-Defect header to the one Healthcare registry defect it names (roadmap P2-1).
+
+    Accepts a HEALTHCARE_DEFECT_REGISTRY key (``CLINICAL_DOSAGE_ROUNDING_ERROR``)
+    or that entry's own code (``DEF-HC-004``). Anything else, including other
+    domains' codes, injects nothing.
+    """
+    if not header_value:
+        return None
+    value = header_value.strip()
+    if value in HEALTHCARE_DEFECT_REGISTRY:
+        return HealthcareDefectType(value)
+    return _DEFECT_BY_CODE.get(value)
+
+
+def _random_id(prefix: str) -> str:
+    return f"{prefix}{secrets.token_hex(6).upper()}"
+
+
+def _new_id(db: Session, model: Any, prefix: str) -> str:
+    """A random ID (prefix + 12 hex digits) that no row of ``model`` has yet.
+
+    IDs used to be len(in-memory store) + 1, which repeats after every cold
+    start and on every other instance (roadmap P1-3). Random IDs do not; the
+    database check makes a collision impossible rather than only unlikely.
+    """
+    for _ in range(_NEW_ID_ATTEMPTS):
+        candidate = _random_id(prefix)
+        if db.get(model, candidate) is None:
+            return candidate
+    raise RuntimeError(f"could not make a free {prefix} ID after {_NEW_ID_ATTEMPTS} attempts")
 
 
 def parse_utc_instant(value: Any) -> Optional[datetime]:
@@ -161,6 +224,13 @@ def _get_patient_row(db: Session, request: Request, patient_id: str) -> Optional
         return db.get(HealthcarePatientModel, patient_id)
     except SQLAlchemyError:
         raise _db_unavailable(request, "patient lookup", db)
+
+
+def _new_id_or_503(db: Session, request: Request, model: Any, prefix: str) -> str:
+    try:
+        return _new_id(db, model, prefix)
+    except SQLAlchemyError:
+        raise _db_unavailable(request, "id lookup", db)
 
 
 def _patient_not_found(patient_id: str) -> str:
@@ -258,10 +328,16 @@ def _appointment_resource(a: HealthcareAppointmentModel) -> Dict[str, Any]:
     }
 
 
-@router.post("/patients", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/patients",
+    status_code=status.HTTP_201_CREATED,
+    response_model=HealthcarePatientRecord,
+    # The echo carries only the keys the client sent (plus id, ssn_masked, phone_masked).
+    response_model_exclude_unset=True,
+)
 @serialized(_STORE_LOCK)
 def create_patient(
-    patient_data: Dict[str, Any],
+    patient_body: HealthcarePatientInput,
     request: Request,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -276,19 +352,12 @@ def create_patient(
     - FHIR_SCHEMA_VALIDATION_FAILURE: Bypasses schema validation, permitting invalid/empty names.
     - PHI_EXPOSURE_UNMASKED_SSN: Leaks unmasked 9-digit SSN in the response.
     """
-    is_schema_defect = x_simulate_defect in (
-        HealthcareDefectType.FHIR_SCHEMA_VALIDATION_FAILURE.value,
-        "FHIR_SCHEMA_VALIDATION_FAILURE",
-        "DEF-HC-002",
-        "DEF-HC-005",
-    )
-    is_phi_defect = x_simulate_defect in (
-        HealthcareDefectType.PHI_EXPOSURE_UNMASKED_SSN.value,
-        "PHI_EXPOSURE_UNMASKED_SSN",
-        "DEF-HC-001",
-    )
+    defect = resolve_defect(x_simulate_defect)
+    is_schema_defect = defect is HealthcareDefectType.FHIR_SCHEMA_VALIDATION_FAILURE
+    is_phi_defect = defect is HealthcareDefectType.PHI_EXPOSURE_UNMASKED_SSN
 
-    patient_id = patient_data.get("id") or f"MRN-HC-{len(_PATIENT_STORE) + 1:06d}"
+    patient_data: Dict[str, Any] = patient_body.model_dump(exclude_unset=True)
+    patient_id = patient_data.get("id") or _new_id_or_503(db, request, HealthcarePatientModel, PATIENT_ID_PREFIX)
     stored = dict(patient_data)
     stored["id"] = patient_id
     raw_ssn = stored.pop("ssn_raw", None)
@@ -422,7 +491,7 @@ def get_patient(
     if db_patient is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_patient_not_found(patient_id))
 
-    is_idor_defect = x_simulate_defect == HealthcareDefectType.IDOR_PATIENT_RECORD_ACCESS.value
+    is_idor_defect = resolve_defect(x_simulate_defect) is HealthcareDefectType.IDOR_PATIENT_RECORD_ACCESS
 
     if not is_idor_defect:
         effective_role = current_user.role if current_user.role != "passenger" else x_user_role
@@ -489,10 +558,15 @@ async def list_practitioners() -> List[Dict[str, Any]]:
     return SYNTHETIC_PRACTITIONERS
 
 
-@router.post("/observations", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/observations",
+    status_code=status.HTTP_201_CREATED,
+    response_model=HealthcareObservationRecord,
+    response_model_exclude_unset=True,
+)
 @serialized(_STORE_LOCK)
 def record_observation(
-    observation_data: Dict[str, Any],
+    observation_body: HealthcareObservationInput,
     request: Request,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -503,7 +577,10 @@ def record_observation(
     patient's owner, an admin or a clinician may record it (404 otherwise). An
     unknown patient MRN creates a placeholder patient owned by the caller.
     """
-    obs_id = observation_data.get("id") or f"OBS-{len(_OBSERVATION_STORE) + 1:06d}"
+    observation_data: Dict[str, Any] = observation_body.model_dump(exclude_unset=True)
+    obs_id = observation_data.get("id") or _new_id_or_503(
+        db, request, HealthcareObservationModel, OBSERVATION_ID_PREFIX
+    )
     stored = dict(observation_data)
     stored["id"] = obs_id
     if "valueQuantity" in stored and isinstance(stored["valueQuantity"], dict):
@@ -574,7 +651,13 @@ def record_observation(
 @router.get("/observations", response_model=List[HealthcareObservation])
 def list_observations(
     request: Request,
-    patient_id: Optional[str] = Query(default=None, description="Filter by Patient reference (e.g. MRN-HC-100000)"),
+    patient_id: Optional[str] = Query(
+        default=None,
+        description=(
+            "Filter by Patient reference (e.g. MRN-HC-100000), "
+            f"at most {REFERENCE_MAX_LENGTH} characters (422 otherwise)."
+        ),
+    ),
     limit: int = _limit_param(),
     offset: int = _offset_param(),
     current_user: User = Depends(get_current_domain_user),
@@ -587,6 +670,12 @@ def list_observations(
     clinician or admin sees every observation; anyone else only those of
     patients they own.
     """
+    if patient_id is not None and len(patient_id) > REFERENCE_MAX_LENGTH:
+        raise unprocessable(
+            f"patient_id must be at most {REFERENCE_MAX_LENGTH} characters.",
+            loc=("query", "patient_id"),
+            error_type="string_too_long",
+        )
     try:
         query = db.query(HealthcareObservationModel)
         if patient_id:
@@ -654,10 +743,15 @@ def _is_overlap_violation(exc: IntegrityError) -> bool:
     return (getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)) == EXCLUSION_VIOLATION
 
 
-@router.post("/appointments", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/appointments",
+    status_code=status.HTTP_201_CREATED,
+    response_model=HealthcareAppointmentRecord,
+    response_model_exclude_unset=True,
+)
 @serialized(_STORE_LOCK)
 def schedule_appointment(
-    appointment_data: Dict[str, Any],
+    appointment_body: HealthcareAppointmentInput,
     request: Request,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
@@ -670,7 +764,10 @@ def schedule_appointment(
     Supports defect simulation:
     - CONCURRENT_APPOINTMENT_DOUBLE_BOOKING: Bypasses calendar conflict check, permitting double booking.
     """
-    appt_id = appointment_data.get("id") or f"APPT-HC-{len(_APPOINTMENT_STORE) + 1:06d}"
+    appointment_data: Dict[str, Any] = appointment_body.model_dump(exclude_unset=True)
+    appt_id = appointment_data.get("id") or _new_id_or_503(
+        db, request, HealthcareAppointmentModel, APPOINTMENT_ID_PREFIX
+    )
     stored = dict(appointment_data)
     stored["id"] = appt_id
 
@@ -711,11 +808,8 @@ def schedule_appointment(
     if patient is not None:
         _assert_patient_access(current_user, patient)
 
-    is_double_booking_defect = x_simulate_defect in (
-        HealthcareDefectType.CONCURRENT_APPOINTMENT_DOUBLE_BOOKING.value,
-        "CONCURRENT_APPOINTMENT_DOUBLE_BOOKING",
-        "DEF-HC-003",
-        "DEF-HC-004",
+    is_double_booking_defect = (
+        resolve_defect(x_simulate_defect) is HealthcareDefectType.CONCURRENT_APPOINTMENT_DOUBLE_BOOKING
     )
 
     # Fast path: refuse a slot that overlaps a committed booking of the same
@@ -816,15 +910,18 @@ async def calculate_pediatric_dosage(
 ) -> PediatricDosageResponse:
     """
     Calculates pediatric clinical medication dosage based on patient weight (kg).
+    patient_id may be at most 64 characters and drug_name at most 200 (422 otherwise).
     Supports defect simulation:
     - CLINICAL_DOSAGE_ROUNDING_ERROR: Injects arithmetic floor truncation defect.
     """
-    is_rounding_defect = x_simulate_defect in (
-        HealthcareDefectType.CLINICAL_DOSAGE_ROUNDING_ERROR.value,
-        "CLINICAL_DOSAGE_ROUNDING_ERROR",
-        "DEF-HC-004",
-        "DEF-HC-003",
-    )
+    for field_name, max_length in DOSAGE_TEXT_CAPS.items():
+        if len(getattr(request, field_name)) > max_length:
+            raise unprocessable(
+                f"{field_name} must be at most {max_length} characters.",
+                loc=("body", field_name),
+                error_type="string_too_long",
+            )
+    is_rounding_defect = resolve_defect(x_simulate_defect) is HealthcareDefectType.CLINICAL_DOSAGE_ROUNDING_ERROR
     res = ClinicalDosageCalculator.calculate(
         weight_kg=request.patient_weight_kg,
         mg_per_kg=request.recommended_mg_per_kg,
