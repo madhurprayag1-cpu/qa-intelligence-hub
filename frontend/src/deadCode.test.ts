@@ -16,6 +16,11 @@ function sourcesUnder(dir: string): string[] {
 // A compile-time check: `tsc -b` fails if a hand-written type drifts from the contract. Nothing imports it.
 const COMPILE_TIME_ONLY = new Set(["ContractChecks"]);
 
+/** Escapes every regular-expression metacharacter (backslash included) in an identifier. */
+function escapeRegExp(text: string): string {
+  return text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+}
+
 describe("api.ts exports", () => {
   const apiSource = readFileSync(fromHere("./api.ts"), "utf8");
   const exported = Array.from(
@@ -34,7 +39,7 @@ describe("api.ts exports", () => {
 
   it("exports only what another frontend file or a UI test uses", () => {
     const unused = exported.filter(
-      (name) => !COMPILE_TIME_ONLY.has(name) && !new RegExp(`\\b${name.replace(/\$/g, "\\$")}\\b`).test(otherSources),
+      (name) => !COMPILE_TIME_ONLY.has(name) && !new RegExp(`\\b${escapeRegExp(name)}\\b`).test(otherSources),
     );
     expect(unused).toEqual([]);
   });

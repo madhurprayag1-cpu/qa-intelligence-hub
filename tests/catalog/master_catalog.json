@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 4721,
+    "total_capabilities": 4725,
     "by_domain": {
       "airline": 68,
       "healthcare": 133,
       "fintech": 99,
       "ecommerce": 140,
       "telecom": 76,
-      "platform": 4205
+      "platform": 4209
     },
     "by_layer": {
       "API": 532,
@@ -20,17 +20,17 @@
       "PERFORMANCE": 45,
       "REGRESSION": 12,
       "CORE": 97,
-      "SECURITY": 1431,
+      "SECURITY": 1435,
       "UNIT": 1284,
       "UI_E2E": 151
     },
     "by_priority": {
-      "HIGH": 4431,
+      "HIGH": 4435,
       "CRITICAL": 290
     },
     "by_status": {
       "VERIFIED": 658,
-      "UNVERIFIED": 4063
+      "UNVERIFIED": 4067
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-49073700476-8427393D",
@@ -48133,6 +48133,70 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/security/test_jwt_hardening.py::test_legacy_token_without_iat_is_rejected",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_LEGACY_TOKEN_WITH_ZERO_",
+      "domain": "platform",
+      "feature": "Legacy Token With Zero Lifetime Is Rejected",
+      "layer": "SECURITY",
+      "priority": "HIGH",
+      "test_type": "NEGATIVE",
+      "description": "Verification of Legacy Token With Zero Lifetime Is Rejected in PLATFORM domain under SECURITY layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Legacy Token With Zero Lifetime Is Rejected without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/security/test_jwt_hardening.py::test_legacy_token_with_zero_lifetime_is_rejected",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_LEGACY_TOKEN_WITH_A_ONE",
+      "domain": "platform",
+      "feature": "Legacy Token With A One Second Lifetime Still Works",
+      "layer": "SECURITY",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Legacy Token With A One Second Lifetime Still Works in PLATFORM domain under SECURITY layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Legacy Token With A One Second Lifetime Still Works without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/security/test_jwt_hardening.py::test_legacy_token_with_a_one_second_lifetime_still_works",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_LEGACY_TOKEN_WITH_BOOLE",
+      "domain": "platform",
+      "feature": "Legacy Token With Boolean Iat Is Rejected",
+      "layer": "SECURITY",
+      "priority": "HIGH",
+      "test_type": "NEGATIVE",
+      "description": "Verification of Legacy Token With Boolean Iat Is Rejected in PLATFORM domain under SECURITY layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Legacy Token With Boolean Iat Is Rejected without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/security/test_jwt_hardening.py::test_legacy_token_with_boolean_iat_is_rejected",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_PAYLOAD_THAT_IS_NOT_A_J",
+      "domain": "platform",
+      "feature": "Payload That Is Not A Json Object Is Rejected",
+      "layer": "SECURITY",
+      "priority": "HIGH",
+      "test_type": "NEGATIVE",
+      "description": "Verification of Payload That Is Not A Json Object Is Rejected in PLATFORM domain under SECURITY layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Payload That Is Not A Json Object Is Rejected without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/security/test_jwt_hardening.py::test_payload_that_is_not_a_json_object_is_rejected",
       "current_status": "UNVERIFIED"
     },
     {

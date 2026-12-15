@@ -170,6 +170,32 @@ def test_legacy_token_without_iat_is_rejected(frozen_time):
     assert _rejected(token).detail == "Invalid token issuer or audience"
 
 
+def test_legacy_token_with_zero_lifetime_is_rejected(frozen_time):
+    token = _sign(_legacy_claims(iat=FROZEN_NOW, exp=FROZEN_NOW))
+    assert _rejected(token).detail == "Invalid token issuer or audience"
+
+
+def test_legacy_token_with_a_one_second_lifetime_still_works(frozen_time):
+    payload = auth.decode_access_token(_sign(_legacy_claims(iat=FROZEN_NOW, exp=FROZEN_NOW + 1)))
+    assert payload["sub"] == "101"
+
+
+def test_legacy_token_with_boolean_iat_is_rejected(monkeypatch):
+    # A small clock keeps exp - True inside the legacy 24 h window, so only the
+    # bool check stands between this token and the legacy grace path.
+    monkeypatch.setattr(time, "time", lambda: 100.0)
+    token = _sign(_legacy_claims(iat=True, exp=200))
+    assert _rejected(token).detail == "Invalid token issuer or audience"
+
+
+def test_payload_that_is_not_a_json_object_is_rejected(frozen_time):
+    header_segment = _b64url(json.dumps(HS256_HEADER, separators=(",", ":")).encode())
+    payload_segment = _b64url(b"[1, 2, 3]")
+    signing_input = f"{header_segment}.{payload_segment}".encode()
+    signature = _b64url(hmac.new(auth.JWT_SECRET.encode(), signing_input, hashlib.sha256).digest())
+    assert _rejected(f"{header_segment}.{payload_segment}.{signature}").detail == "Invalid token payload"
+
+
 def test_legacy_grace_can_be_switched_off(monkeypatch, frozen_time):
     monkeypatch.setenv("JWT_ACCEPT_LEGACY_TOKENS", "false")
     assert _rejected(_sign(_legacy_claims())).detail == "Invalid token issuer or audience"
