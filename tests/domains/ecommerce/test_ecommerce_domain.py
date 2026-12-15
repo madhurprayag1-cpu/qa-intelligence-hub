@@ -10,10 +10,15 @@ Verifies:
 - Regression impact pattern registration.
 """
 
+from decimal import Decimal
+
 import pytest
 from fastapi.testclient import TestClient
 
+from app.db.database import get_db
 from app.main import app
+from tests.conftest import auth_headers
+from app.models.ecommerce import EcomProductModel
 from app.routers.ecommerce import reset_ecommerce_store
 from domains.ecommerce.defects import ECOMMERCE_DEFECT_REGISTRY, EcommerceDefectType
 from domains.ecommerce.domain_pack import ecommerce_domain_pack
@@ -37,18 +42,45 @@ from domains.ecommerce.models import (
 )
 from domains.ecommerce.regression_map import ECOMMERCE_REGRESSION_PATTERNS
 
+# Product catalog writes are admin only (roadmap P1-6).
+CATALOG_ADMIN = auth_headers("admin@qahub.io")
+
+
+def _restock_db_catalog() -> None:
+    """Put the seeded catalog's stock and price back in the database.
+
+    Stock is enforced in the database (guarded decrement), so a test that
+    drains or oversells a product must not leave it drained for the next test.
+    """
+    db_gen = app.dependency_overrides.get(get_db, get_db)()
+    db = next(db_gen)
+    try:
+        for product in ProductFactory.build_catalog():
+            row = db.get(EcomProductModel, product.sku)
+            if row is not None:
+                row.stock_quantity = product.stock_quantity
+                row.price = Decimal(str(product.price))
+                row.is_active = product.is_active
+        db.commit()
+    finally:
+        db_gen.close()
+
 
 @pytest.fixture(autouse=True)
 def setup_ecommerce_test():
-    """Resets in-memory SUT store before each test."""
+    """Resets the in-memory SUT store and the catalog's DB stock before and after each test."""
     reset_ecommerce_store()
+    _restock_db_catalog()
     yield
     reset_ecommerce_store()
+    _restock_db_catalog()
 
 
 @pytest.fixture
 def client():
-    return TestClient(app)
+    # Domain routes need a bearer token off Vercel (roadmap P1-6); act as the
+    # passenger demo user, who used to be the anonymous fallback identity.
+    return TestClient(app, headers=auth_headers())
 
 
 # --- 1. Models & Validation Tests ---
@@ -152,7 +184,7 @@ def test_api_list_and_create_products(client):
         "weight_kg": 0.3,
         "is_active": True,
     }
-    create_res = client.post("/ecommerce/products", json=new_prod)
+    create_res = client.post("/ecommerce/products", headers=CATALOG_ADMIN, json=new_prod)
     assert create_res.status_code == 201
     assert create_res.json()["sku"] == "SKU-ECOM-9001"
 
@@ -161,7 +193,7 @@ def test_defect_def_ec_001_overselling_race_detected(client):
     """DEF-EC-001: Verifies inventory exhaustion rejection (409) vs. negative stock when defect injected."""
     # Product with 5 in stock
     prod_sku = "SKU-ECOM-1001"
-    client.post("/ecommerce/products", json={
+    client.post("/ecommerce/products", headers=CATALOG_ADMIN, json={
         "sku": prod_sku,
         "name": "Limited Stock Item",
         "category": "ELECTRONICS",
@@ -288,7 +320,7 @@ def test_defect_def_ec_004_order_state_desync_detected(client):
 def test_defect_def_ec_005_stale_cart_inventory_detected(client):
     """DEF-EC-005: Verifies cart validation on inactive product vs. stale acceptance."""
     # Deactivate product
-    client.post("/ecommerce/products", json={
+    client.post("/ecommerce/products", headers=CATALOG_ADMIN, json={
         "sku": "SKU-ECOM-DISCONTINUED",
         "name": "Discontinued Gadget",
         "category": "ELECTRONICS",
@@ -334,7 +366,7 @@ def test_defect_def_ec_006_refund_double_credit_detected(client):
     order_id = checkout_res.json()["order_id"]
 
     refund_payload = {
-        "return_id": "RET-IDEM-001",
+        "return_id": f"RET-IDEM-{order_id[-12:]}",
         "order_id": order_id,
         "amount": 75.0,
     }

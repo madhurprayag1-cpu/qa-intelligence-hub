@@ -7,14 +7,14 @@ Reads one CI run's pytest JUnit XML and Playwright JSON report, then:
    message with volatile values removed + the product-code frame that raised
    it), so one broken endpoint that fails twelve tests shows up once;
 3. suggests a category for each cluster using the classes in
-   ``FAILURE_ANALYSIS.md``: product, automation, data, environment, timing or
-   inconclusive;
+   docs/GOVERNANCE.md, "Failure analysis and root cause": product,
+   automation, data, environment, timing or inconclusive;
 4. links the evidence: Playwright trace/screenshot paths inside the run's
    ``ci-evidence-e2e`` artifact, request IDs found in the error text, and the
    run URL.
 
 The category is a deterministic, rule-based *hint* with the rule that fired
-and a confidence. It is not a root cause: FAILURE_ANALYSIS.md requires
+and a confidence. It is not a root cause: the failure-analysis policy requires
 evidence and reproduction before a verdict. No AI provider is called.
 
 The report is informational. ``main`` always exits 0 so triage can never fail
@@ -388,7 +388,7 @@ def build_report(failures: List[Failure], *, revision: str = "", run_url: str = 
         "clusters": clusters,
         "by_category": {k: v for k, v in by_category.items() if v},
         "warnings": warnings or [],
-        "method": "Rule-based signature clustering; categories are hints, not root causes (FAILURE_ANALYSIS.md).",
+        "method": "Rule-based signature clustering; categories are hints, not root causes (docs/GOVERNANCE.md, failure analysis).",
     }
 
 

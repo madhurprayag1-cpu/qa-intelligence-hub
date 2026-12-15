@@ -3,25 +3,48 @@
 Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 - Production-grade synthetic SUT endpoints for HL7 FHIR R4 Patient, Observation, and Appointment resources.
 - Safe Harbor de-identification, clinical validation, and pediatric dosage calculation.
-- Dual-plane execution: PostgreSQL persistence via SQLAlchemy models + in-memory hermetic cache.
-- Strict tenant isolation with owner_user_id enforcing IDOR boundaries.
+- PostgreSQL (SQLAlchemy) is the source of truth for every read; the in-memory
+  lists only back ID generation.
+- Times are kept twice: the text the client sent (returned unchanged) and a UTC
+  timestamp (roadmap P2-7). Practitioner double-booking is refused by the
+  router and, on PostgreSQL, by an exclusion constraint, so two app instances
+  racing for one slot cannot both win (gap review S3): the loser gets 409.
+- Tenant isolation with owner_user_id (roadmap P1-2): a caller reads or changes a
+  patient's records only if they own the patient, or they are an admin or a
+  clinician (practitioner role). Records of other users answer 404.
+- Database errors on reads answer 503 and are logged; they never fall back to
+  an unscoped in-memory list (roadmap P1-1).
 - Realistic defect injection hooks for QA demonstration (DEF-HC-001 through DEF-HC-006).
 """
 
-import threading
-from datetime import datetime
+import logging
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from sqlalchemy import select
+from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.auth import User, get_current_domain_user
+from app.core.auth import User, get_current_domain_user, get_current_user
 from app.core.concurrency import serialized
 from app.core.errors import require_finite, unprocessable
+from app.core.ownership import assert_owner_or_role, is_privileged
 from app.db.database import get_db
 from app.models.healthcare import (
     HealthcareAppointmentModel,
     HealthcareObservationModel,
     HealthcarePatientModel,
+)
+from app.routers._domain_common import clear_stores, defect_catalog, store_lock
+from app.schemas.common import ErrorDetail
+from app.schemas.defect import DefectSummary
+from app.schemas.healthcare import (
+    HealthcareAppointment,
+    HealthcareObservation,
+    HealthcarePatient,
+    HealthcarePatientErasure,
+    HealthcarePatientSummary,
+    HealthcarePractitioner,
 )
 from domains.healthcare.defects import HEALTHCARE_DEFECT_REGISTRY, HealthcareDefectType
 from domains.healthcare.factories import ClinicalDosageCalculator
@@ -35,9 +58,10 @@ from domains.healthcare.models import (
 )
 
 router = APIRouter(prefix="/healthcare", tags=["healthcare-domain"])
+logger = logging.getLogger("qahub.healthcare")
 
 # Serialises handlers that mutate this module's in-memory stores (see app.core.concurrency).
-_STORE_LOCK = threading.Lock()
+_STORE_LOCK = store_lock()
 
 # Hermetic in-memory store for synthetic healthcare SUT execution
 _PATIENT_STORE: Dict[str, Dict[str, Any]] = {}
@@ -51,25 +75,202 @@ SYNTHETIC_PRACTITIONERS = [
     {"id": "Practitioner/DR-GOMEZ-04", "name": "Dr. Carlos Gomez, MD", "specialty": "Neurology"},
 ]
 
+# Roles that may read and change any patient's clinical records (admin always may).
+# "practitioner" is the demo's assigned-clinician role (X-User-Role: practitioner_assigned).
+CLINICAL_ROLES = frozenset({"practitioner", "practitioner_assigned"})
+# Roles that are refused a patient record outright (403), before any ownership check.
+DENIED_ROLES = frozenset({"unauthorized", "passenger", "guest"})
+
+# Appointment statuses that free the practitioner's slot. Keep in step with the
+# WHERE clause of the exclusion constraint (migration d1e2f3a4b5c6).
+FREE_SLOT_STATUSES = ("cancelled", "entered-in-error")
+DEFAULT_PRACTITIONER_REF = "Practitioner/DR-CHEN-01"
+# SQLSTATE exclusion_violation: the practitioner overlap constraint refused a row.
+EXCLUSION_VIOLATION = "23P01"
+
+LIST_LIMIT_DEFAULT = 50
+LIST_LIMIT_MAX = 200
+DB_UNAVAILABLE_DETAIL = "Healthcare records are temporarily unavailable. Retry later."
+
+
+def parse_utc_instant(value: Any) -> Optional[datetime]:
+    """Reads an ISO 8601 date/time as an aware UTC datetime; None if it is not one.
+
+    A time without an offset is read as UTC. The migration's backfill reads the
+    old text columns the same way.
+    """
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip())
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
 
 def reset_healthcare_store() -> None:
     """Resets in-memory stores for hermetic test execution."""
-    _PATIENT_STORE.clear()
-    _OBSERVATION_STORE.clear()
-    _APPOINTMENT_STORE.clear()
+    clear_stores(_PATIENT_STORE, _OBSERVATION_STORE, _APPOINTMENT_STORE)
+
+
+def _limit_param() -> Any:
+    return Query(
+        default=LIST_LIMIT_DEFAULT,
+        ge=1,
+        le=LIST_LIMIT_MAX,
+        description=f"Maximum number of items to return (default {LIST_LIMIT_DEFAULT}, max {LIST_LIMIT_MAX}).",
+    )
+
+
+def _offset_param() -> Any:
+    return Query(default=0, ge=0, description="Number of items to skip before the first returned item.")
+
+
+def _db_unavailable(request: Request, action: str, db: Session) -> HTTPException:
+    """Logs a database failure with the request ID and returns the 503 to raise."""
+    try:
+        db.rollback()
+    except SQLAlchemyError:
+        pass
+    logger.error(
+        "healthcare %s failed: database error",
+        action,
+        exc_info=True,
+        extra={"request_id": getattr(request.state, "request_id", None), "path": request.url.path},
+    )
+    return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=DB_UNAVAILABLE_DETAIL)
+
+
+def _commit(db: Session, request: Request, action: str) -> None:
+    """Commits a write. Value and constraint errors go to the app-wide 422/409
+    handlers; any other database error is a 503, never a silent success."""
+    try:
+        db.commit()
+    except (DataError, IntegrityError):
+        db.rollback()
+        raise
+    except SQLAlchemyError:
+        raise _db_unavailable(request, action, db)
+
+
+def _get_patient_row(db: Session, request: Request, patient_id: str) -> Optional[HealthcarePatientModel]:
+    try:
+        return db.get(HealthcarePatientModel, patient_id)
+    except SQLAlchemyError:
+        raise _db_unavailable(request, "patient lookup", db)
+
+
+def _patient_not_found(patient_id: str) -> str:
+    return f"Patient with MRN '{patient_id}' not found."
+
+
+def _assert_patient_access(user: User, patient: HealthcarePatientModel) -> None:
+    """404 unless the caller owns the patient, is an admin or is a clinician."""
+    assert_owner_or_role(
+        user,
+        patient.owner_user_id,
+        privileged_roles=CLINICAL_ROLES,
+        not_found_detail=_patient_not_found(patient.id),
+    )
+
+
+def _owned_patient_ids(user: User):
+    return select(HealthcarePatientModel.id).where(HealthcarePatientModel.owner_user_id == user.id)
+
+
+def _patient_ref(reference: Any) -> str:
+    return str(reference or "").replace("Patient/", "", 1)
+
+
+def _patient_list_item(patient: HealthcarePatientModel, full_detail: bool) -> Dict[str, Any]:
+    """One row of GET /healthcare/patients.
+
+    Every viewer gets what the patient picker needs (MRN, name, gender, status).
+    Birth date, masked phone and owner id go only to the patient's owner and to
+    admins. Email is never sent in the list.
+    """
+    item: Dict[str, Any] = {
+        "id": patient.id,
+        "mrn": patient.id,
+        "first_name": patient.given_names[0] if patient.given_names else "",
+        "last_name": patient.family_name,
+        "gender": patient.gender,
+        "status": "active" if patient.active else "inactive",
+    }
+    if full_detail:
+        item["dob"] = patient.birth_date
+        item["phone"] = HIPAAMasker.mask_phone(patient.phone_masked) if patient.phone_masked else None
+        item["owner_user_id"] = patient.owner_user_id
+    return item
+
+
+def _patient_resource(patient: HealthcarePatientModel) -> Dict[str, Any]:
+    """GET /healthcare/patients/{id}: FHIR Patient for the owner, an admin or a clinician.
+
+    The SSN is only ever returned masked to its last four digits (***-**-NNNN);
+    the raw SSN is never stored or returned.
+    """
+    telecom: List[Dict[str, str]] = []
+    if patient.phone_masked:
+        telecom.append({"system": "phone", "value": HIPAAMasker.mask_phone(patient.phone_masked)})
+    if patient.email:
+        telecom.append({"system": "email", "value": patient.email})
+    return {
+        "resourceType": "Patient",
+        "id": patient.id,
+        "active": patient.active,
+        "name": [{"family": patient.family_name, "given": list(patient.given_names or [])}],
+        "gender": patient.gender,
+        "birthDate": patient.birth_date,
+        "telecom": telecom,
+        "ssn_masked": HIPAAMasker.mask_ssn(patient.ssn_masked) if patient.ssn_masked else None,
+        "phone_masked": HIPAAMasker.mask_phone(patient.phone_masked) if patient.phone_masked else None,
+        "owner_user_id": patient.owner_user_id,
+    }
+
+
+def _observation_resource(o: HealthcareObservationModel) -> Dict[str, Any]:
+    return {
+        "resourceType": "Observation",
+        "id": o.id,
+        "status": o.status,
+        "code": {"coding": [{"code": o.loinc_code, "display": o.display_name}]},
+        "subject": {"reference": f"Patient/{o.patient_id}"},
+        "effectiveDateTime": o.effective_date_time,
+        "valueQuantity": {"value": float(o.value_quantity) if o.value_quantity else 0.0, "unit": o.unit},
+    }
+
+
+def _appointment_resource(a: HealthcareAppointmentModel) -> Dict[str, Any]:
+    return {
+        "resourceType": "Appointment",
+        "id": a.id,
+        "status": a.status,
+        "start": a.start_time,
+        "end": a.end_time,
+        "participant": [
+            {"actor": {"reference": f"Patient/{a.patient_id}"}, "status": "accepted"},
+            {"actor": {"reference": a.practitioner_ref}, "status": "accepted"},
+        ],
+    }
 
 
 @router.post("/patients", status_code=status.HTTP_201_CREATED)
 @serialized(_STORE_LOCK)
 def create_patient(
     patient_data: Dict[str, Any],
+    request: Request,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
     x_simulate_defect: Optional[str] = Header(default=None, alias="X-Simulate-Defect"),
 ) -> Dict[str, Any]:
     """
     Ingests and validates a synthetic HL7 FHIR Release 4 Patient resource.
-    Persists to PostgreSQL with tenant isolation (owner_user_id).
+    Persists to PostgreSQL with tenant isolation (owner_user_id). Updating an
+    existing MRN needs its owner, an admin or a clinician (404 otherwise).
+    A raw SSN (ssn_raw) is masked to its last four digits and never stored or returned.
     Supports defect simulation:
     - FHIR_SCHEMA_VALIDATION_FAILURE: Bypasses schema validation, permitting invalid/empty names.
     - PHI_EXPOSURE_UNMASKED_SSN: Leaks unmasked 9-digit SSN in the response.
@@ -89,6 +290,7 @@ def create_patient(
     patient_id = patient_data.get("id") or f"MRN-HC-{len(_PATIENT_STORE) + 1:06d}"
     stored = dict(patient_data)
     stored["id"] = patient_id
+    raw_ssn = stored.pop("ssn_raw", None)
 
     # Contract Schema Validation
     if not is_schema_defect:
@@ -97,172 +299,187 @@ def create_patient(
         except Exception as exc:
             raise unprocessable(f"FHIR R4 Patient Contract Validation Failure: {exc}")
 
-    # HIPAA Safe Harbor Masking
-    if is_phi_defect:
-        stored["ssn_masked"] = patient_data.get("ssn_raw") or "123-45-6789"
-    else:
-        raw_ssn = patient_data.get("ssn_raw") or patient_data.get("ssn_masked")
-        stored["ssn_masked"] = HIPAAMasker.mask_ssn(raw_ssn)
+    # HIPAA Safe Harbor Masking. The database only ever holds the masked SSN.
+    masked_ssn = HIPAAMasker.mask_ssn(raw_ssn or patient_data.get("ssn_masked"))
+    stored["ssn_masked"] = (raw_ssn or "123-45-6789") if is_phi_defect else masked_ssn
 
     raw_phone = None
-    for tc in stored.get("telecom", []):
+    email = None
+    telecom = []
+    for tc in stored.get("telecom") or []:
+        if not isinstance(tc, dict):
+            continue
+        tc = dict(tc)
         if tc.get("system") == "phone":
             raw_phone = tc.get("value")
             tc["value"] = HIPAAMasker.mask_phone(raw_phone)
-    if raw_phone:
-        stored["phone_masked"] = HIPAAMasker.mask_phone(raw_phone)
-    else:
-        stored["phone_masked"] = "***-***-0000"
+        elif tc.get("system") == "email":
+            email = tc.get("value")
+        telecom.append(tc)
+    if "telecom" in stored:
+        stored["telecom"] = telecom
+    stored["phone_masked"] = HIPAAMasker.mask_phone(raw_phone)
 
-    _PATIENT_STORE[patient_id] = stored
+    existing = _get_patient_row(db, request, patient_id)
+    if existing is not None:
+        _assert_patient_access(current_user, existing)
 
     # Database Persistence
-    try:
-        names = patient_data.get("name", [])
-        family_name = "Patient"
-        given_names = ["Synthetic"]
-        if names and isinstance(names, list) and len(names) > 0:
-            family_name = names[0].get("family") or "Patient"
-            given_names = names[0].get("given") or ["Synthetic"]
+    names = patient_data.get("name") or []
+    first_name = names[0] if isinstance(names, list) and names and isinstance(names[0], dict) else {}
+    family_name = first_name.get("family") or "Patient"
+    given_names = first_name.get("given") or ["Synthetic"]
+    birth_date = patient_data.get("birthDate") or patient_data.get("dob") or "1980-01-01"
+    gender = patient_data.get("gender") or "unknown"
+    phone_masked = HIPAAMasker.mask_phone(raw_phone) if raw_phone else None
 
-        birth_date = patient_data.get("birthDate") or patient_data.get("dob") or "1980-01-01"
-        gender = patient_data.get("gender") or "unknown"
-        phone = None
-        email = None
-        for tc in patient_data.get("telecom", []):
-            if tc.get("system") == "phone":
-                phone = tc.get("value")
-            elif tc.get("system") == "email":
-                email = tc.get("value")
-
-        existing = db.get(HealthcarePatientModel, patient_id)
-        if existing:
-            existing.family_name = family_name
-            existing.given_names = given_names
-            existing.birth_date = birth_date
-            existing.gender = gender
-            existing.phone_masked = phone
-            existing.email = email
-            existing.ssn_masked = stored.get("ssn_masked")
-            existing.active = True
-        else:
-            db_patient = HealthcarePatientModel(
+    if existing is not None:
+        existing.family_name = family_name
+        existing.given_names = given_names
+        existing.birth_date = birth_date
+        existing.gender = gender
+        existing.phone_masked = phone_masked
+        existing.email = email
+        existing.ssn_masked = masked_ssn
+        existing.active = True
+    else:
+        db.add(
+            HealthcarePatientModel(
                 id=patient_id,
                 owner_user_id=current_user.id,
                 family_name=family_name,
                 given_names=given_names,
                 gender=gender,
                 birth_date=birth_date,
-                ssn_masked=stored.get("ssn_masked"),
-                phone_masked=phone,
+                ssn_masked=masked_ssn,
+                phone_masked=phone_masked,
                 email=email,
                 active=True,
             )
-            db.add(db_patient)
-        db.commit()
-    except Exception:
-        db.rollback()
+        )
+    _commit(db, request, "patient write")
 
+    _PATIENT_STORE[patient_id] = stored
     return stored
 
 
-@router.get("/patients")
+@router.get(
+    "/patients",
+    response_model=List[HealthcarePatientSummary],
+    # Owner-only keys (dob, phone, owner_user_id) stay absent for other viewers.
+    response_model_exclude_unset=True,
+)
 def list_patients(
+    request: Request,
+    limit: int = _limit_param(),
+    offset: int = _offset_param(),
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[Dict[str, Any]]:
-    """Lists patients scoped to clinician role or patient owner."""
+    """Lists patients, ordered by MRN and paginated (limit/offset).
+
+    A clinician or admin sees every patient; anyone else sees only patients they
+    own. Each row carries MRN, name, gender and status; birth date, masked phone
+    and owner id are added only for the patient's owner and for admins. Email is
+    never listed. Fetch GET /healthcare/patients/{patient_id} for the full record.
+    """
     try:
-        if current_user.role in {"admin", "practitioner", "practitioner_assigned"}:
-            db_patients = db.query(HealthcarePatientModel).all()
-        else:
-            db_patients = (
-                db.query(HealthcarePatientModel)
-                .filter(HealthcarePatientModel.owner_user_id == current_user.id)
-                .all()
-            )
-        if db_patients:
-            return [
-                {
-                    "id": p.id,
-                    "mrn": p.id,
-                    "first_name": p.given_names[0] if p.given_names else "Synthetic",
-                    "last_name": p.family_name,
-                    "dob": p.birth_date,
-                    "gender": p.gender,
-                    "status": "active" if p.active else "inactive",
-                    "phone": p.phone_masked,
-                    "email": p.email,
-                    "owner_user_id": p.owner_user_id,
-                }
-                for p in db_patients
-            ]
-    except Exception:
-        pass
+        query = db.query(HealthcarePatientModel)
+        if not is_privileged(current_user, CLINICAL_ROLES):
+            query = query.filter(HealthcarePatientModel.owner_user_id == current_user.id)
+        patients = query.order_by(HealthcarePatientModel.id).offset(offset).limit(limit).all()
+    except SQLAlchemyError:
+        raise _db_unavailable(request, "patient list", db)
 
-    return list(_PATIENT_STORE.values())
+    is_admin = current_user.role == "admin"
+    return [
+        _patient_list_item(p, full_detail=is_admin or p.owner_user_id == current_user.id)
+        for p in patients
+    ]
 
 
-@router.get("/patients/{patient_id}")
+@router.get("/patients/{patient_id}", response_model=HealthcarePatient, responses={404: {"model": ErrorDetail}})
 def get_patient(
     patient_id: str,
+    request: Request,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
     x_user_role: Optional[str] = Header(default="practitioner_assigned", alias="X-User-Role"),
     x_simulate_defect: Optional[str] = Header(default=None, alias="X-Simulate-Defect"),
 ) -> Dict[str, Any]:
     """
-    Retrieves synthetic patient record with HIPAA-compliant masking.
+    Retrieves a synthetic patient record with HIPAA-compliant masking, for the
+    patient's owner, an admin or a clinician (404 for anyone else). The SSN is
+    returned masked to its last four digits only.
     Supports defect simulation:
     - IDOR_PATIENT_RECORD_ACCESS: Permits access to unauthorized roles.
     """
-    patient = _PATIENT_STORE.get(patient_id)
-    db_patient = None
-    try:
-        db_patient = db.get(HealthcarePatientModel, patient_id)
-    except Exception:
-        pass
-
-    if not patient and not db_patient:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Patient with MRN '{patient_id}' not found.",
-        )
+    db_patient = _get_patient_row(db, request, patient_id)
+    if db_patient is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_patient_not_found(patient_id))
 
     is_idor_defect = x_simulate_defect == HealthcareDefectType.IDOR_PATIENT_RECORD_ACCESS.value
 
-    # Role check
     if not is_idor_defect:
         effective_role = current_user.role if current_user.role != "passenger" else x_user_role
-        if effective_role in ["unauthorized", "passenger", "guest"]:
+        if effective_role in DENIED_ROLES:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access Denied: Clinician not authorized for requested patient medical record.",
             )
+        _assert_patient_access(current_user, db_patient)
 
-        # IDOR tenant isolation check
-        if db_patient and current_user.role not in {"admin", "practitioner", "practitioner_assigned"}:
-            if db_patient.owner_user_id != current_user.id:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Forbidden: IDOR protection prevented access to another patient's medical record.",
-                )
+    return _patient_resource(db_patient)
 
-    if patient:
-        return patient
 
+@router.delete("/patients/{patient_id}/personal-data", response_model=HealthcarePatientErasure)
+@serialized(_STORE_LOCK)
+def erase_patient_personal_data(
+    patient_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    """
+    Erases the personal data of one patient record (right to erasure).
+
+    Only the patient's owner or an admin may call it, with a bearer token (404
+    for anyone else). Name, birth date, email, phone, SSN and gender are blanked
+    on that one record; the MRN and the clinical observations and appointments
+    linked to it are kept. Calling it again is harmless.
+    """
+    patient = _get_patient_row(db, request, patient_id)
+    if patient is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_patient_not_found(patient_id))
+    assert_owner_or_role(
+        current_user,
+        patient.owner_user_id,
+        privileged_roles=(),
+        not_found_detail=_patient_not_found(patient_id),
+    )
+
+    patient.family_name = ""
+    patient.given_names = []
+    patient.birth_date = ""
+    patient.gender = "unknown"
+    patient.email = None
+    patient.phone_masked = None
+    patient.ssn_masked = None
+    _commit(db, request, "personal data erase")
+    _PATIENT_STORE.pop(patient_id, None)
+    logger.info(
+        "healthcare patient personal data erased",
+        # The patient ID is left out on purpose: erase logs must not carry patient identifiers.
+        extra={"request_id": getattr(request.state, "request_id", None)},
+    )
     return {
-        "resourceType": "Patient",
-        "id": db_patient.id,
-        "active": db_patient.active,
-        "name": [{"family": db_patient.family_name, "given": db_patient.given_names}],
-        "gender": db_patient.gender,
-        "birthDate": db_patient.birth_date,
-        "owner_user_id": db_patient.owner_user_id,
+        "id": patient_id,
+        "erased_fields": ["name", "birthDate", "gender", "email", "phone", "ssn"],
+        "erased_at": datetime.utcnow().isoformat() + "Z",
     }
 
 
-@router.get("/practitioners")
+@router.get("/practitioners", response_model=List[HealthcarePractitioner])
 async def list_practitioners() -> List[Dict[str, Any]]:
     """Returns catalog of available clinical practitioners for scheduling."""
     return SYNTHETIC_PRACTITIONERS
@@ -272,12 +489,15 @@ async def list_practitioners() -> List[Dict[str, Any]]:
 @serialized(_STORE_LOCK)
 def record_observation(
     observation_data: Dict[str, Any],
+    request: Request,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
     """
     Records and validates an HL7 FHIR Release 4 Observation (e.g. vital signs, labs).
-    Persists to PostgreSQL with patient foreign key and tenant isolation.
+    Persists to PostgreSQL with patient foreign key and tenant isolation: only the
+    patient's owner, an admin or a clinician may record it (404 otherwise). An
+    unknown patient MRN creates a placeholder patient owned by the caller.
     """
     obs_id = observation_data.get("id") or f"OBS-{len(_OBSERVATION_STORE) + 1:06d}"
     stored = dict(observation_data)
@@ -293,110 +513,156 @@ def record_observation(
     except Exception as exc:
         raise unprocessable(f"FHIR R4 Observation Contract Validation Failure: {exc}")
 
-    _OBSERVATION_STORE.append(stored)
-
-    # Persistence to DB
-    try:
-        subj = observation_data.get("subject", {})
-        patient_ref = subj.get("reference", "").replace("Patient/", "") if subj else ""
-        if not patient_ref:
-            patient_ref = observation_data.get("patient_id", "")
-
-        # Ensure parent patient exists in DB for foreign key constraint
-        if patient_ref and not db.get(HealthcarePatientModel, patient_ref):
-            synth_parent = HealthcarePatientModel(
-                id=patient_ref,
-                owner_user_id=current_user.id,
-                family_name="Patient",
-                given_names=["Auto"],
-                gender="unknown",
-                birth_date="1990-01-01",
-            )
-            db.add(synth_parent)
-            db.flush()
-
-        coding = observation_data.get("code", {}).get("coding", [{}])[0]
-        val_q = observation_data.get("valueQuantity", {})
-
-        db_obs = HealthcareObservationModel(
-            id=obs_id,
-            patient_id=patient_ref,
-            loinc_code=coding.get("code", "LOINC-UNK"),
-            display_name=coding.get("display", "Clinical Observation"),
-            value_quantity=float(val_q.get("value", 0.0)),
-            unit=val_q.get("unit", ""),
-            status=observation_data.get("status", "final"),
-            effective_date_time=observation_data.get("effectiveDateTime", datetime.utcnow().isoformat()),
+    subj = observation_data.get("subject") or {}
+    patient_ref = _patient_ref(subj.get("reference")) or _patient_ref(observation_data.get("patient_id"))
+    if not patient_ref:
+        raise unprocessable(
+            "FHIR R4 Observation Contract Validation Failure: subject.reference must name a Patient",
+            loc=("body", "subject", "reference"),
         )
-        db.add(db_obs)
-        db.commit()
-    except Exception:
-        db.rollback()
 
+    patient = _get_patient_row(db, request, patient_ref)
+    if patient is not None:
+        _assert_patient_access(current_user, patient)
+
+    effective_text = observation_data.get("effectiveDateTime", datetime.utcnow().isoformat())
+    codings = (observation_data.get("code") or {}).get("coding") or [{}]
+    coding = codings[0] if isinstance(codings[0], dict) else {}
+    val_q = observation_data.get("valueQuantity") or {}
+
+    try:
+        if patient is None:
+            db.add(
+                HealthcarePatientModel(
+                    id=patient_ref,
+                    owner_user_id=current_user.id,
+                    family_name="Patient",
+                    given_names=["Auto"],
+                    gender="unknown",
+                    birth_date="1990-01-01",
+                )
+            )
+            db.flush()
+        db.add(
+            HealthcareObservationModel(
+                id=obs_id,
+                patient_id=patient_ref,
+                loinc_code=coding.get("code", "LOINC-UNK"),
+                display_name=coding.get("display", "Clinical Observation"),
+                value_quantity=float(val_q.get("value") or 0.0),
+                unit=val_q.get("unit", ""),
+                status=observation_data.get("status", "final"),
+                effective_date_time=effective_text,
+                effective_at=parse_utc_instant(effective_text),
+            )
+        )
+    except (DataError, IntegrityError):
+        db.rollback()
+        raise
+    except SQLAlchemyError:
+        raise _db_unavailable(request, "observation write", db)
+    _commit(db, request, "observation write")
+
+    _OBSERVATION_STORE.append(stored)
     return stored
 
 
-@router.get("/observations")
+@router.get("/observations", response_model=List[HealthcareObservation])
 def list_observations(
+    request: Request,
     patient_id: Optional[str] = Query(default=None, description="Filter by Patient reference (e.g. MRN-HC-100000)"),
+    limit: int = _limit_param(),
+    offset: int = _offset_param(),
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[Dict[str, Any]]:
-    """Lists recorded clinical observations, optionally filtered by patient with tenant checks."""
+    """Lists clinical observations, paginated (limit/offset).
+
+    With patient_id: that patient's observations, for its owner, an admin or a
+    clinician (404 for anyone else or an unknown patient). Without patient_id: a
+    clinician or admin sees every observation; anyone else only those of
+    patients they own.
+    """
     try:
         query = db.query(HealthcareObservationModel)
         if patient_id:
-            target_id = patient_id.replace("Patient/", "")
+            target_id = _patient_ref(patient_id)
+            patient = db.get(HealthcarePatientModel, target_id)
+            if patient is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_patient_not_found(target_id))
+            _assert_patient_access(current_user, patient)
             query = query.filter(HealthcareObservationModel.patient_id == target_id)
-            if current_user.role not in {"admin", "practitioner", "practitioner_assigned"}:
-                patient = db.get(HealthcarePatientModel, target_id)
-                if patient and patient.owner_user_id != current_user.id:
-                    raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="Forbidden: IDOR protection prevented access to another patient's observations.",
-                    )
+        elif not is_privileged(current_user, CLINICAL_ROLES):
+            query = query.filter(
+                HealthcareObservationModel.patient_id.in_(_owned_patient_ids(current_user))
+            )
+        observations = (
+            query.order_by(HealthcareObservationModel.effective_at.asc().nulls_last(), HealthcareObservationModel.id)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+    except SQLAlchemyError:
+        raise _db_unavailable(request, "observation list", db)
+    return [_observation_resource(o) for o in observations]
 
-        db_obs = query.all()
-        if db_obs:
-            return [
-                {
-                    "resourceType": "Observation",
-                    "id": o.id,
-                    "status": o.status,
-                    "code": {"coding": [{"code": o.loinc_code, "display": o.display_name}]},
-                    "subject": {"reference": f"Patient/{o.patient_id}"},
-                    "effectiveDateTime": o.effective_date_time,
-                    "valueQuantity": {"value": float(o.value_quantity) if o.value_quantity else 0.0, "unit": o.unit},
-                }
-                for o in db_obs
-            ]
-    except HTTPException:
-        raise
-    except Exception:
-        pass
 
-    if not patient_id:
-        return _OBSERVATION_STORE
+def _find_practitioner_clash(
+    db: Session, request: Request, practitioner_ref: str, start_at: datetime, end_at: datetime
+) -> Optional[HealthcareAppointmentModel]:
+    """An active booking of the practitioner whose [start, end) overlaps the given one."""
+    if end_at <= start_at:
+        return None  # an empty range overlaps nothing (same rule as tstzrange)
+    try:
+        return (
+            db.query(HealthcareAppointmentModel)
+            .filter(
+                HealthcareAppointmentModel.practitioner_ref == practitioner_ref,
+                HealthcareAppointmentModel.status.notin_(FREE_SLOT_STATUSES),
+                HealthcareAppointmentModel.start_at < end_at,
+                HealthcareAppointmentModel.end_at > start_at,
+            )
+            .order_by(HealthcareAppointmentModel.start_at, HealthcareAppointmentModel.id)
+            .first()
+        )
+    except SQLAlchemyError:
+        raise _db_unavailable(request, "appointment conflict check", db)
 
-    target_ref = f"Patient/{patient_id}"
-    return [
-        obs for obs in _OBSERVATION_STORE
-        if obs.get("subject", {}).get("reference") == target_ref
-        or obs.get("subject", {}).get("reference") == patient_id
-    ]
+
+def _practitioner_conflict(
+    practitioner_ref: str, clash: Optional[HealthcareAppointmentModel]
+) -> HTTPException:
+    if clash is None:
+        detail = (
+            f"Practitioner calendar conflict: Practitioner '{practitioner_ref}' "
+            "is already booked in this time slot."
+        )
+    else:
+        detail = (
+            f"Practitioner calendar conflict: Practitioner '{practitioner_ref}' "
+            f"is already booked between {clash.start_time} and {clash.end_time}."
+        )
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+
+def _is_overlap_violation(exc: IntegrityError) -> bool:
+    orig = exc.orig
+    return (getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)) == EXCLUSION_VIOLATION
 
 
 @router.post("/appointments", status_code=status.HTTP_201_CREATED)
 @serialized(_STORE_LOCK)
 def schedule_appointment(
     appointment_data: Dict[str, Any],
+    request: Request,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
     x_simulate_defect: Optional[str] = Header(default=None, alias="X-Simulate-Defect"),
 ) -> Dict[str, Any]:
     """
     Schedules an outpatient appointment with practitioner concurrency checks.
-    Persists to PostgreSQL with tenant isolation.
+    Persists to PostgreSQL with tenant isolation: only the patient's owner, an
+    admin or a clinician may book for a patient (404 otherwise).
     Supports defect simulation:
     - CONCURRENT_APPOINTMENT_DOUBLE_BOOKING: Bypasses calendar conflict check, permitting double booking.
     """
@@ -411,14 +677,35 @@ def schedule_appointment(
 
     new_start = appointment_data.get("start")
     new_end = appointment_data.get("end")
+    start_at = parse_utc_instant(new_start)
+    end_at = parse_utc_instant(new_end)
+    if start_at is None or end_at is None:
+        raise unprocessable(
+            "FHIR R4 Appointment Contract Validation Failure: start and end must be ISO 8601 date-times",
+            loc=("body", "start" if start_at is None else "end"),
+        )
+    if end_at < start_at:
+        raise unprocessable(
+            "FHIR R4 Appointment Contract Validation Failure: end must not be before start",
+            loc=("body", "end"),
+        )
 
-    # Extract practitioner reference
+    # Extract practitioner and patient references
     practitioner_ref = None
+    patient_ref = None
     for p in appointment_data.get("participant", []):
-        actor_ref = p.get("actor", {}).get("reference", "")
-        if "Practitioner" in actor_ref:
+        actor_ref = (p.get("actor") or {}).get("reference", "")
+        if practitioner_ref is None and "Practitioner" in actor_ref:
             practitioner_ref = actor_ref
-            break
+        if patient_ref is None and "Patient" in actor_ref:
+            patient_ref = _patient_ref(actor_ref)
+    if not patient_ref:
+        patient_ref = f"MRN-HC-{current_user.id}"
+    practitioner_ref = practitioner_ref or DEFAULT_PRACTITIONER_REF
+
+    patient = _get_patient_row(db, request, patient_ref)
+    if patient is not None:
+        _assert_patient_access(current_user, patient)
 
     is_double_booking_defect = x_simulate_defect in (
         HealthcareDefectType.CONCURRENT_APPOINTMENT_DOUBLE_BOOKING.value,
@@ -427,62 +714,16 @@ def schedule_appointment(
         "DEF-HC-004",
     )
 
-    # Concurrency verification: check for overlapping appointments for the same practitioner
-    if not is_double_booking_defect and practitioner_ref and new_start and new_end:
-        for existing in _APPOINTMENT_STORE:
-            if existing.get("status") in ["cancelled", "entered-in-error"]:
-                continue
-            for ep in existing.get("participant", []):
-                if ep.get("actor", {}).get("reference") == practitioner_ref:
-                    if not (new_end <= existing["start"] or new_start >= existing["end"]):
-                        raise HTTPException(
-                            status_code=status.HTTP_409_CONFLICT,
-                            detail=(
-                                f"Practitioner calendar conflict: Practitioner '{practitioner_ref}' "
-                                f"is already booked between {existing['start']} and {existing['end']}."
-                            ),
-                        )
-        try:
-            db_clash = (
-                db.query(HealthcareAppointmentModel)
-                .filter(
-                    HealthcareAppointmentModel.practitioner_ref == practitioner_ref,
-                    HealthcareAppointmentModel.status != "cancelled",
-                    HealthcareAppointmentModel.start_time < new_end,
-                    HealthcareAppointmentModel.end_time > new_start,
-                )
-                .first()
-            )
-            if db_clash:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=(
-                        f"Practitioner calendar conflict: Practitioner '{practitioner_ref}' "
-                        f"is already booked between {db_clash.start_time} and {db_clash.end_time}."
-                    ),
-                )
-        except HTTPException:
-            raise
-        except Exception:
-            pass
+    # Fast path: refuse a slot that overlaps a committed booking of the same
+    # practitioner. Two instances can both pass this read; on PostgreSQL the
+    # exclusion constraint then refuses the second insert (handled below).
+    if not is_double_booking_defect:
+        db_clash = _find_practitioner_clash(db, request, practitioner_ref, start_at, end_at)
+        if db_clash is not None:
+            raise _practitioner_conflict(practitioner_ref, db_clash)
 
-    appt_id = appointment_data.get("id") or f"APPT-HC-{len(_APPOINTMENT_STORE) + 1:06d}"
-    stored = dict(appointment_data)
-    stored["id"] = appt_id
-    _APPOINTMENT_STORE.append(stored)
-
-    # Persistence to DB
     try:
-        patient_ref = None
-        for p in appointment_data.get("participant", []):
-            actor_ref = p.get("actor", {}).get("reference", "")
-            if "Patient" in actor_ref:
-                patient_ref = actor_ref.replace("Patient/", "")
-                break
-        if not patient_ref:
-            patient_ref = f"MRN-HC-{current_user.id}"
-
-        if not db.get(HealthcarePatientModel, patient_ref):
+        if patient is None:
             db.add(
                 HealthcarePatientModel(
                     id=patient_ref,
@@ -494,61 +735,74 @@ def schedule_appointment(
                 )
             )
             db.flush()
-
-        db_appt = HealthcareAppointmentModel(
-            id=appt_id,
-            patient_id=patient_ref,
-            practitioner_ref=practitioner_ref or "Practitioner/DR-CHEN-01",
-            service_type="General Practice",
-            start_time=new_start or datetime.utcnow().isoformat(),
-            end_time=new_end or datetime.utcnow().isoformat(),
-            status="booked",
+        db.add(
+            HealthcareAppointmentModel(
+                id=appt_id,
+                patient_id=patient_ref,
+                practitioner_ref=practitioner_ref,
+                service_type="General Practice",
+                start_time=new_start,
+                end_time=new_end,
+                start_at=start_at,
+                end_at=end_at,
+                status="booked",
+            )
         )
-        db.add(db_appt)
         db.commit()
-    except Exception:
+    except IntegrityError as exc:
         db.rollback()
+        if not _is_overlap_violation(exc):
+            raise
+        if is_double_booking_defect:
+            # The simulated defect skips the router's check, but the database
+            # still refuses the overlapping row: nothing is stored.
+            logger.warning(
+                "healthcare simulated double booking refused by the database; not stored",
+                extra={"request_id": getattr(request.state, "request_id", None)},
+            )
+            _APPOINTMENT_STORE.append(stored)
+            return stored
+        raise _practitioner_conflict(
+            practitioner_ref, _find_practitioner_clash(db, request, practitioner_ref, start_at, end_at)
+        )
+    except DataError:
+        db.rollback()
+        raise
+    except SQLAlchemyError:
+        raise _db_unavailable(request, "appointment write", db)
 
+    _APPOINTMENT_STORE.append(stored)
     return stored
 
 
-@router.get("/appointments")
+@router.get("/appointments", response_model=List[HealthcareAppointment])
 def list_appointments(
+    request: Request,
+    limit: int = _limit_param(),
+    offset: int = _offset_param(),
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[Dict[str, Any]]:
-    """Lists scheduled clinical appointments."""
-    try:
-        if current_user.role in {"admin", "practitioner", "practitioner_assigned"}:
-            db_appts = db.query(HealthcareAppointmentModel).all()
-        else:
-            patient_ids = [
-                p.id for p in db.query(HealthcarePatientModel).filter(HealthcarePatientModel.owner_user_id == current_user.id).all()
-            ]
-            db_appts = (
-                db.query(HealthcareAppointmentModel)
-                .filter(HealthcareAppointmentModel.patient_id.in_(patient_ids))
-                .all()
-            )
-        if db_appts:
-            return [
-                {
-                    "resourceType": "Appointment",
-                    "id": a.id,
-                    "status": a.status,
-                    "start": a.start_time,
-                    "end": a.end_time,
-                    "participant": [
-                        {"actor": {"reference": f"Patient/{a.patient_id}"}, "status": "accepted"},
-                        {"actor": {"reference": a.practitioner_ref}, "status": "accepted"},
-                    ],
-                }
-                for a in db_appts
-            ]
-    except Exception:
-        pass
+    """Lists clinical appointments, ordered by start time and paginated (limit/offset).
 
-    return _APPOINTMENT_STORE
+    A clinician or admin sees every appointment; anyone else only appointments
+    of patients they own (an empty list if they own none).
+    """
+    try:
+        query = db.query(HealthcareAppointmentModel)
+        if not is_privileged(current_user, CLINICAL_ROLES):
+            query = query.filter(
+                HealthcareAppointmentModel.patient_id.in_(_owned_patient_ids(current_user))
+            )
+        appointments = (
+            query.order_by(HealthcareAppointmentModel.start_at.asc().nulls_last(), HealthcareAppointmentModel.id)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+    except SQLAlchemyError:
+        raise _db_unavailable(request, "appointment list", db)
+    return [_appointment_resource(a) for a in appointments]
 
 
 @router.post("/dosage/calculate", response_model=PediatricDosageResponse)
@@ -594,19 +848,7 @@ async def calculate_pediatric_dosage(
     )
 
 
-@router.get("/defects")
+@router.get("/defects", response_model=List[DefectSummary])
 async def list_healthcare_defects() -> List[Dict[str, Any]]:
     """Returns documentation and simulation instructions for Healthcare defect scenarios."""
-    return [
-        {
-            "id": d.id,
-            "name": d.name,
-            "category": d.category,
-            "affected_endpoint": d.affected_endpoint,
-            "description": d.description,
-            "how_to_reproduce": d.how_to_reproduce,
-            "expected_qa_detection": d.expected_qa_detection,
-            "headers": d.headers,
-        }
-        for d in HEALTHCARE_DEFECT_REGISTRY.values()
-    ]
+    return defect_catalog(HEALTHCARE_DEFECT_REGISTRY, include_code=False)

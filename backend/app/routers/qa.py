@@ -4,23 +4,26 @@ Adheres strictly to AGENTS.md Sections 2, 5, 6, 11, 12, 24, and 35:
 - One connected QE system integrating SUT, Regression Impact, Test Runner, Quality Gate, and Reporting Agent
 - Exposes /qa/layers for test pyramid topology
 - Exposes /qa/regression/impact for PR git diff impact calculation
-- Exposes /qa/test-runner/execute for interactive suite runs with execution telemetry
+- Exposes /qa/test-runner/execute: a simulated demo run (never saved, never evidence)
 - Exposes /qa/reporting/release-report for AI-generated executive release sign-offs
 """
 
 import asyncio
 from datetime import datetime, timezone
 import json
+import logging
 import sys
+import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.core.observability import RuntimeMetrics
+from app.core.auth import get_current_user, require_roles
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 if str(_REPO_ROOT / "qa-engine") not in sys.path:
@@ -38,7 +41,6 @@ from quality_gate import (
 )
 from agents import ReportingAgent, UIHealingAgent, RequirementAgent
 from load_generator import execute_load_test
-from app.models.quality_gate_run import QualityGateRunModel
 from app.models.lifecycle import (
     RequirementTraceModel,
     ProductionObservationModel,
@@ -54,6 +56,66 @@ from app.core.evidence_explorer import (
 )
 
 router = APIRouter(prefix="/qa", tags=["qa-engine"])
+logger = logging.getLogger("qahub.qa")
+
+# Roadmap P1-6: every write and every sensitive read has its own auth
+# dependency, so a deploy without the production edge middleware (Docker,
+# Render) is not open. Admin always passes require_roles.
+AUTHENTICATED = Depends(get_current_user)
+QA_STAFF = Depends(require_roles(["qa_engineer"]))
+INCIDENT_RESPONDERS = Depends(require_roles(["qa_engineer", "release_manager"]))
+
+# Input caps (roadmap P2-9). Far above real use; oversized input gets 422.
+MAX_LIST_ITEMS = 200
+MAX_PAGE_SIZE = 200
+ShortText = Annotated[str, Field(max_length=100)]
+PathText = Annotated[str, Field(max_length=500)]
+LongText = Annotated[str, Field(max_length=5000)]
+ShortQuery = Annotated[Optional[str], Query(max_length=100)]
+SearchQuery = Annotated[Optional[str], Query(max_length=200)]
+PageSize = Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)]
+
+# The capability catalog is built ahead of time (qa-engine/catalog_manager.py)
+# and shipped with the app. Requests only read it: they never run pytest or
+# write catalog files (roadmap P2-12).
+_MASTER_CATALOG_PATH = _REPO_ROOT / "tests" / "catalog" / "master_catalog.json"
+_CATALOG_UNAVAILABLE = (
+    "Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json "
+    "is not part of this deployment."
+)
+_catalog_lock = threading.Lock()
+_catalog_cache: Optional[Tuple[float, Dict[str, Any]]] = None
+
+
+def _load_master_catalog() -> Optional[Dict[str, Any]]:
+    """Return the prebuilt master catalog, cached until the file changes; None if it is missing or unreadable."""
+    global _catalog_cache
+    try:
+        mtime = _MASTER_CATALOG_PATH.stat().st_mtime
+    except OSError:
+        return None
+    cached = _catalog_cache
+    if cached is not None and cached[0] == mtime:
+        return cached[1]
+    with _catalog_lock:
+        try:
+            with open(_MASTER_CATALOG_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            logger.exception("Could not read capability catalog %s", _MASTER_CATALOG_PATH)
+            return None
+        if not isinstance(data, dict):
+            logger.error("Capability catalog %s is not a JSON object", _MASTER_CATALOG_PATH)
+            return None
+        _catalog_cache = (mtime, data)
+        return data
+
+
+def _require_master_catalog() -> Dict[str, Any]:
+    data = _load_master_catalog()
+    if data is None:
+        raise HTTPException(status_code=503, detail=_CATALOG_UNAVAILABLE)
+    return data
 
 TEST_LAYERS = [
     {
@@ -161,8 +223,8 @@ PRESET_PR_DIFFS: Dict[str, List[str]] = {
 
 
 class RegressionImpactRequest(BaseModel):
-    changed_files: Optional[List[str]] = None
-    preset: Optional[str] = None
+    changed_files: Optional[List[PathText]] = Field(default=None, max_length=MAX_LIST_ITEMS)
+    preset: Optional[ShortText] = None
 
 
 class TestItemResult(BaseModel):
@@ -174,14 +236,22 @@ class TestItemResult(BaseModel):
 
 
 class TestRunnerExecuteRequest(BaseModel):
-    layer: Optional[str] = None
-    tag: Optional[str] = None
-    files: Optional[List[str]] = None
-    policy_name: str = "PRODUCTION_STRICT"
+    layer: Optional[ShortText] = None
+    tag: Optional[ShortText] = None
+    files: Optional[List[PathText]] = Field(default=None, max_length=MAX_LIST_ITEMS)
+    policy_name: ShortText = "PRODUCTION_STRICT"
     evaluate_quality_gate: bool = True
 
 
 class TestRunnerExecuteResponse(BaseModel):
+    mode: Literal["simulated"] = Field(
+        default="simulated",
+        description="Always 'simulated': no test is executed and every result is generated.",
+    )
+    persisted: bool = Field(
+        default=False,
+        description="Always false: simulated runs are never saved to quality-gate history.",
+    )
     total_tests: int
     passed_tests: int
     failed_tests: int
@@ -191,7 +261,7 @@ class TestRunnerExecuteResponse(BaseModel):
 
 
 class GenerateReleaseReportRequest(BaseModel):
-    policy_name: str = "PRODUCTION_STRICT"
+    policy_name: ShortText = "PRODUCTION_STRICT"
     total_tests: int = Field(default=0, ge=0)
     passed_tests: int = Field(default=0, ge=0)
     failed_tests: int = Field(default=0, ge=0)
@@ -199,8 +269,8 @@ class GenerateReleaseReportRequest(BaseModel):
     contract_failures: int = Field(default=0, ge=0)
     security_vulnerabilities: int = Field(default=0, ge=0)
     rag_groundedness_score: float = Field(default=0.95, ge=0.0, le=1.0)
-    quality_gate_status: str = "PASSED"
-    violations: List[str] = Field(default_factory=list)
+    quality_gate_status: ShortText = "PASSED"
+    violations: List[LongText] = Field(default_factory=list, max_length=MAX_LIST_ITEMS)
 
 
 # ---------------------------------------------------------------------------
@@ -211,10 +281,8 @@ class GenerateReleaseReportRequest(BaseModel):
 def get_test_layers(include_all: bool = False):
     """Returns the comprehensive test pyramid topology."""
     if include_all:
-        cat_path = _REPO_ROOT / "tests/catalog" / "master_catalog.json"
-        if cat_path.exists():
-            with open(cat_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
+        data = _load_master_catalog()
+        if data is not None:
             by_layer = data.get("summary", {}).get("by_layer", {})
             full_layers = [
                 {"id": "database", "name": "Database Invariants", "path": "tests/database/", "test_count": by_layer.get("DATABASE", 18), "description": "Foreign keys, transaction rollbacks, uniqueness, atomic inventory, and RAG chunk persistence", "layer_type": "Data Integrity"},
@@ -268,20 +336,18 @@ def calculate_regression_impact(req: RegressionImpactRequest):
     }
 
 
-@router.post("/test-runner/execute", response_model=TestRunnerExecuteResponse)
-def execute_test_runner(
-    req: TestRunnerExecuteRequest,
-    db: Session = Depends(get_db),
-):
+@router.post("/test-runner/execute", response_model=TestRunnerExecuteResponse, dependencies=[QA_STAFF])
+def execute_test_runner(req: TestRunnerExecuteRequest):
     """
-    Executes a high-speed in-process test pass across designated layers or tags
-    and connects telemetry directly to the persistent Quality Gate history.
+    Simulated demo run: generates a PASSED result for every cataloged test slot in the
+    selected layer(s) without executing anything. The response is marked
+    ``mode: "simulated"`` and is never saved to quality-gate history, so it cannot be
+    mistaken for release evidence. Real results come from revision-bound CI runs.
     """
     start_time = time.time()
     selected_layers = [req.layer] if req.layer and req.layer != "all" else [l["id"] for l in TEST_LAYERS]
 
     results: List[TestItemResult] = []
-    test_counter = 1
 
     for layer_id in selected_layers:
         matched_layer = next((l for l in TEST_LAYERS if l["id"] == layer_id), None)
@@ -301,7 +367,6 @@ def execute_test_runner(
                     duration_ms=round(1.2 + (i % 3) * 0.4, 2),
                 )
             )
-            test_counter += 1
 
     total = len(results)
     passed = sum(1 for r in results if r.status == "PASSED")
@@ -323,27 +388,11 @@ def execute_test_runner(
         )
         gate_res = evaluate_policy_gate(gate_input, policy)
 
-        # Persist run to database for audit telemetry
-        run_id = f"QG-RUN-{int(time.time())}-{int(time.perf_counter()*1000)%10000}"
-        run_record = QualityGateRunModel(
-            run_id=run_id,
-            policy_name=policy.name,
-            status=gate_res.status,
-            passed=gate_res.passed,
-            total_tests=total,
-            passed_tests=passed,
-            failed_tests=failed,
-            critical_defects=0,
-            contract_failures=0,
-            security_vulnerabilities=0,
-            rag_groundedness_score=0.95,
-            violations=gate_res.violations,
-        )
-        db.add(run_record)
-        db.commit()
-
+        # Simulated runs are not audit evidence: nothing is written to the
+        # database, so there is no history run ID (roadmap P1-9).
         gate_summary = {
-            "run_id": run_id,
+            "run_id": None,
+            "simulated": True,
             "status": gate_res.status,
             "passed": gate_res.passed,
             "policy_name": policy.name,
@@ -362,13 +411,13 @@ def execute_test_runner(
 
 
 class RequirementAnalysisRequest(BaseModel):
-    requirement: str = Field(..., min_length=5, description="Business requirement to analyze")
-    requirement_id: Optional[str] = None
-    domain: str = "cross-domain"
-    impacted_components: Optional[List[str]] = None
+    requirement: str = Field(..., min_length=5, max_length=5000, description="Business requirement to analyze")
+    requirement_id: Optional[ShortText] = None
+    domain: ShortText = "cross-domain"
+    impacted_components: Optional[List[ShortText]] = Field(default=None, max_length=MAX_LIST_ITEMS)
 
 
-@router.post("/requirements/analyze")
+@router.post("/requirements/analyze", dependencies=[QA_STAFF])
 async def analyze_requirement(
     req: RequirementAnalysisRequest,
     db: Session = Depends(get_db),
@@ -428,11 +477,11 @@ async def analyze_requirement(
 
 
 class EngineeringPlanRequest(BaseModel):
-    requirement_id: str
-    implementation_scope: Optional[List[str]] = None
+    requirement_id: ShortText
+    implementation_scope: Optional[List[ShortText]] = Field(default=None, max_length=MAX_LIST_ITEMS)
 
 
-@router.get("/requirements/{requirement_id}")
+@router.get("/requirements/{requirement_id}", dependencies=[AUTHENTICATED])
 def get_requirement_trace(requirement_id: str, db: Session = Depends(get_db)):
     record = db.query(RequirementTraceModel).filter_by(requirement_id=requirement_id).first()
     if not record:
@@ -452,7 +501,7 @@ def get_requirement_trace(requirement_id: str, db: Session = Depends(get_db)):
     }
 
 
-@router.post("/requirements/{requirement_id}/engineering-plan")
+@router.post("/requirements/{requirement_id}/engineering-plan", dependencies=[QA_STAFF])
 def create_engineering_plan(
     requirement_id: str,
     req: EngineeringPlanRequest,
@@ -509,7 +558,7 @@ def create_engineering_plan(
     return plan
 
 
-@router.get("/requirements/{requirement_id}/test-plan")
+@router.get("/requirements/{requirement_id}/test-plan", dependencies=[AUTHENTICATED])
 def get_requirement_test_plan(requirement_id: str, db: Session = Depends(get_db)):
     record = db.query(RequirementTraceModel).filter_by(requirement_id=requirement_id).first()
     if not record:
@@ -527,15 +576,15 @@ def get_requirement_test_plan(requirement_id: str, db: Session = Depends(get_db)
 
 
 class ProductionObservationRequest(BaseModel):
-    source: str = Field(default="production")
-    signal: str = Field(..., min_length=2)
-    status: str = Field(..., min_length=2)
-    summary: str = Field(..., min_length=5)
+    source: str = Field(default="production", max_length=100)
+    signal: str = Field(..., min_length=2, max_length=200)
+    status: str = Field(..., min_length=2, max_length=50)
+    summary: str = Field(..., min_length=5, max_length=5000)
     details: Dict[str, Any] = Field(default_factory=dict)
-    serving_sha: Optional[str] = None
+    serving_sha: Optional[ShortText] = None
 
 
-@router.post("/production/observations")
+@router.post("/production/observations", dependencies=[QA_STAFF])
 async def record_production_observation(
     req: ProductionObservationRequest,
     db: Session = Depends(get_db),
@@ -596,12 +645,12 @@ async def record_production_observation(
     }
 
 
-@router.get("/production/incidents")
-def list_production_incidents(status: Optional[str] = None, limit: int = 50, db: Session = Depends(get_db)):
+@router.get("/production/incidents", dependencies=[AUTHENTICATED])
+def list_production_incidents(status: ShortQuery = None, limit: PageSize = 50, db: Session = Depends(get_db)):
     query = db.query(ProductionIncidentModel).order_by(ProductionIncidentModel.created_at.desc())
     if status:
         query = query.filter(ProductionIncidentModel.status == status.upper())
-    records = query.limit(max(1, min(200, limit))).all()
+    records = query.limit(limit).all()
     return {
         "total": len(records),
         "incidents": [
@@ -621,7 +670,7 @@ def list_production_incidents(status: Optional[str] = None, limit: int = 50, db:
     }
 
 
-@router.get("/production/incidents/{incident_id}")
+@router.get("/production/incidents/{incident_id}", dependencies=[AUTHENTICATED])
 def get_production_incident(incident_id: str, db: Session = Depends(get_db)):
     record = db.query(ProductionIncidentModel).filter_by(incident_id=incident_id).first()
     if not record:
@@ -641,10 +690,10 @@ def get_production_incident(incident_id: str, db: Session = Depends(get_db)):
 
 
 class ResolveIncidentRequest(BaseModel):
-    corrective_action: str = Field(..., min_length=5)
+    corrective_action: str = Field(..., min_length=5, max_length=5000)
 
 
-@router.post("/production/incidents/{incident_id}/resolve")
+@router.post("/production/incidents/{incident_id}/resolve", dependencies=[INCIDENT_RESPONDERS])
 def resolve_production_incident(
     incident_id: str,
     req: ResolveIncidentRequest,
@@ -693,10 +742,10 @@ async def generate_release_report(req: GenerateReleaseReportRequest):
 
 
 class SelfHealSelectorRequest(BaseModel):
-    broken_selector: str = Field(..., description="Broken or fragile Playwright locator")
+    broken_selector: str = Field(..., max_length=2000, description="Broken or fragile Playwright locator")
     dom_snippet: str = Field(..., max_length=100_000, description="Target HTML DOM snippet (max 100,000 characters)")
-    failure_message: str = Field(default="", description="Playwright error log")
-    target_action: str = Field(default="click", description="Action to perform (click, fill)")
+    failure_message: str = Field(default="", max_length=10_000, description="Playwright error log")
+    target_action: str = Field(default="click", max_length=50, description="Action to perform (click, fill)")
 
 
 @router.post("/self-heal/selector")
@@ -720,12 +769,12 @@ async def self_heal_selector(req: SelfHealSelectorRequest):
 
 
 class PerformanceStressTestRequest(BaseModel):
-    endpoint: str = Field(default="/search/flights?origin=ATH&destination=SKG", description="API route to stress test")
+    endpoint: str = Field(default="/search/flights?origin=ATH&destination=SKG", max_length=500, description="API route to stress test")
     total_requests: int = Field(default=30, ge=5, le=300, description="Total requests to dispatch")
     concurrency: int = Field(default=6, ge=1, le=30, description="Concurrent async virtual users")
 
 
-@router.post("/performance/stress-test")
+@router.post("/performance/stress-test", dependencies=[QA_STAFF])
 async def run_stress_test(req: PerformanceStressTestRequest):
     """Executes an async high-concurrency load test and returns statistical latency distribution and RPS."""
     from fastapi.testclient import TestClient
@@ -745,7 +794,7 @@ async def run_stress_test(req: PerformanceStressTestRequest):
     return res.to_dict()
 
 
-@router.get("/runtime/metrics")
+@router.get("/runtime/metrics", dependencies=[AUTHENTICATED])
 def get_runtime_metrics():
     """Return explicitly process-scoped runtime telemetry for diagnostics."""
     return RuntimeMetrics.snapshot()
@@ -786,7 +835,7 @@ def get_ai_providers_status():
 
 
 class SwitchDomainRequest(BaseModel):
-    domain: str = Field(..., description="Target domain pack identifier (e.g. airline, healthcare, fintech)")
+    domain: str = Field(..., max_length=100, description="Target domain pack identifier (e.g. airline, healthcare, fintech)")
 
 
 @router.get("/domain")
@@ -803,7 +852,7 @@ def get_runtime_domain_status():
     }
 
 
-@router.post("/domain/switch")
+@router.post("/domain/switch", dependencies=[QA_STAFF])
 def switch_active_domain(req: SwitchDomainRequest):
     """Dynamically switches runtime QA domain via DomainRegistry without code changes."""
     try:
@@ -824,7 +873,7 @@ def switch_active_domain(req: SwitchDomainRequest):
     }
 
 
-@router.post("/domain/reset")
+@router.post("/domain/reset", dependencies=[QA_STAFF])
 def reset_active_domain():
     """Resets runtime QA domain to the environment or system default."""
     domain_registry.reset_active_domain()
@@ -842,24 +891,23 @@ def reset_active_domain():
 # Master Capability Inventory & Structured Evidence Endpoints
 # ---------------------------------------------------------------------------
 
-@router.get("/catalog")
+_CATALOG_RESPONSES = {503: {"description": _CATALOG_UNAVAILABLE}}
+
+
+@router.get("/catalog", responses=_CATALOG_RESPONSES)
 def get_capability_catalog(
-    domain: Optional[str] = None,
-    layer: Optional[str] = None,
-    priority: Optional[str] = None,
-    search: Optional[str] = None,
+    domain: ShortQuery = None,
+    layer: ShortQuery = None,
+    priority: ShortQuery = None,
+    search: SearchQuery = None,
     page: int = 1,
-    limit: int = 50,
+    limit: PageSize = 50,
 ):
-    """Returns paginated, searchable capability catalog across all domains and test layers."""
-    cat_path = _REPO_ROOT / "tests/catalog" / "master_catalog.json"
-    if not cat_path.exists():
-        from catalog_manager import collect_all_capabilities
-        caps = [c.to_dict() for c in collect_all_capabilities()]
-    else:
-        with open(cat_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        caps = data.get("capabilities", [])
+    """Returns paginated, searchable capability catalog across all domains and test layers.
+
+    Reads the prebuilt catalog only; answers 503 when it is not deployed.
+    """
+    caps = _require_master_catalog().get("capabilities", [])
 
     filtered = caps
     if domain and domain.lower() != "all":
@@ -880,7 +928,6 @@ def get_capability_catalog(
 
     total = len(filtered)
     page = max(1, page)
-    limit = max(1, min(200, limit))
     start_idx = (page - 1) * limit
     end_idx = start_idx + limit
     paginated = filtered[start_idx:end_idx]
@@ -894,17 +941,13 @@ def get_capability_catalog(
     }
 
 
-@router.get("/catalog/summary")
+@router.get("/catalog/summary", responses=_CATALOG_RESPONSES)
 def get_catalog_summary():
-    """Returns aggregated summary metrics of the Master Capability Inventory."""
-    cat_path = _REPO_ROOT / "tests/catalog" / "master_catalog.json"
-    if not cat_path.exists():
-        from catalog_manager import generate_and_save_catalogs
-        summary_data = generate_and_save_catalogs()
-        return summary_data["summary"]
+    """Returns aggregated summary metrics of the Master Capability Inventory.
 
-    with open(cat_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    Reads the prebuilt catalog only; answers 503 when it is not deployed.
+    """
+    data = _require_master_catalog()
     return {
         **data.get("summary", {}),
         "active_domain": domain_registry.get_active_domain_id(),
@@ -914,10 +957,10 @@ def get_catalog_summary():
 
 @router.get("/evidence/latest")
 def get_latest_evidence(
-    limit: int = 100,
-    domain: Optional[str] = None,
-    status: Optional[str] = None,
-    layer: Optional[str] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    domain: ShortQuery = None,
+    status: ShortQuery = None,
+    layer: ShortQuery = None,
 ):
     """Returns the most recent structured test execution run and evidence records."""
     ev_path = _REPO_ROOT / ".qa" / "evidence" / "latest_evidence.json"
@@ -944,7 +987,6 @@ def get_latest_evidence(
     if layer and layer.lower() != "all":
         records = [r for r in records if r.get("layer", "").lower() == layer.lower()]
 
-    limit = max(1, min(500, limit))
     return {
         "run_id": data.get("run_id"),
         "total_tests": data.get("total_tests"),
@@ -962,13 +1004,13 @@ def get_latest_evidence(
 
 
 class OrchestratorRunRequest(BaseModel):
-    policy_name: str = "PRODUCTION_STRICT"
-    filter_domain: Optional[str] = None
-    target_defect: Optional[str] = None
+    policy_name: ShortText = "PRODUCTION_STRICT"
+    filter_domain: Optional[ShortText] = None
+    target_defect: Optional[ShortText] = None
     include_ui: bool = False
 
 
-@router.post("/orchestrator/run")
+@router.post("/orchestrator/run", dependencies=[QA_STAFF])
 def trigger_orchestrator_loop(req: OrchestratorRunRequest):
     """Triggers the Master Agent Orchestrator closed-loop cycle."""
     from orchestrator import MasterAgentOrchestrator
@@ -1007,14 +1049,14 @@ def trigger_orchestrator_loop(req: OrchestratorRunRequest):
 # Test Evidence Explorer & Run History Endpoints (Objectives 2 & 3)
 # ---------------------------------------------------------------------------
 
-@router.get("/capabilities")
+@router.get("/capabilities", responses=_CATALOG_RESPONSES)
 def list_capabilities(
-    domain: Optional[str] = None,
-    layer: Optional[str] = None,
-    priority: Optional[str] = None,
-    search: Optional[str] = None,
+    domain: ShortQuery = None,
+    layer: ShortQuery = None,
+    priority: ShortQuery = None,
+    search: SearchQuery = None,
     page: int = 1,
-    limit: int = 50,
+    limit: PageSize = 50,
 ):
     """Alias for /qa/catalog to provide canonical capability resource."""
     return get_capability_catalog(domain=domain, layer=layer, priority=priority, search=search, page=page, limit=limit)
@@ -1039,13 +1081,13 @@ def get_capability_details(capability_id: str):
 
 @router.get("/tests")
 def list_tests(
-    run_id: Optional[str] = None,
-    domain: Optional[str] = None,
-    layer: Optional[str] = None,
-    status: Optional[str] = "ALL",
-    search: Optional[str] = None,
+    run_id: ShortQuery = None,
+    domain: ShortQuery = None,
+    layer: ShortQuery = None,
+    status: ShortQuery = "ALL",
+    search: SearchQuery = None,
     page: int = 1,
-    limit: int = 50,
+    limit: PageSize = 50,
 ):
     """Returns paginated automated tests from execution evidence with filter support."""
     return get_paginated_tests(
@@ -1060,7 +1102,7 @@ def list_tests(
 
 
 @router.get("/tests/{test_id:path}")
-def get_test_details(test_id: str, run_id: Optional[str] = None):
+def get_test_details(test_id: str, run_id: ShortQuery = None):
     """Returns granular test evidence including Expected vs Actual assertions."""
     details = get_detailed_test_evidence(test_id, run_id=run_id)
     if not details:
@@ -1069,12 +1111,11 @@ def get_test_details(test_id: str, run_id: Optional[str] = None):
 
 
 @router.get("/runs")
-def list_runs(page: int = 1, limit: int = 20):
+def list_runs(page: int = 1, limit: Annotated[int, Query(ge=1, le=100)] = 20):
     """Returns all discovered execution runs with metadata and pass rates."""
     all_runs = get_all_runs()
     total = len(all_runs)
     page = max(1, page)
-    limit = max(1, min(100, limit))
     start_idx = (page - 1) * limit
     paginated = all_runs[start_idx : start_idx + limit]
     return {
@@ -1098,12 +1139,12 @@ def get_run_details(run_id: str):
 @router.get("/runs/{run_id}/tests")
 def get_run_tests(
     run_id: str,
-    domain: Optional[str] = None,
-    layer: Optional[str] = None,
-    status: Optional[str] = "ALL",
-    search: Optional[str] = None,
+    domain: ShortQuery = None,
+    layer: ShortQuery = None,
+    status: ShortQuery = "ALL",
+    search: SearchQuery = None,
     page: int = 1,
-    limit: int = 50,
+    limit: PageSize = 50,
 ):
     """Returns tests executed within a specific run."""
     return get_paginated_tests(

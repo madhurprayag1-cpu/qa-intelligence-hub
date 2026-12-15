@@ -67,7 +67,7 @@ The phases below were built, and each phase's results describe its own run at th
   - [x] Dynamic domain knowledge loading and multi-domain isolation (`bootstrap_registered_domains`).
   - [x] Structured evidence separation (`evidence` list) and structured citations (`citations` objects) in RAG query responses.
   - [x] Non-fabrication guardrail: truthful refusal when evidence is unavailable or similarity is below threshold.
-  - [x] Persistent PostgreSQL RAG index (`PersistentVectorIndex` + `RAGChunkModel` Alembic migration).
+  - [x] Persistent PostgreSQL RAG index (`RAGChunkModel` Alembic migration; the unused `PersistentVectorIndex` class was removed in Dec 2026).
   - [x] AI evaluation metrics: groundedness, answer relevance, citation accuracy, retrieval recall/precision.
   - [x] Specialist agents: `DefectRCAAgent`, `RequirementAgent`, `SecurityTestingAgent`, `ReportingAgent`, `UIHealingAgent`.
   - [x] FastMCP / JSON-RPC Model Context Protocol server exposing 7 QA tools (`ai-engine/mcp_server.py`).
@@ -357,7 +357,7 @@ progression, and long-term direction. Engineering behavior and architectural
 constraints remain governed by [`AGENTS.md`](../AGENTS.md); execution and
 fail-closed quality/evidence/security/release requirements by
 [`QUALITY_GATE.md`](../QUALITY_GATE.md); documentation ownership by
-[`DOCUMENTATION_GOVERNANCE.md`](../DOCUMENTATION_GOVERNANCE.md); the AI-assisted
+[`docs/GOVERNANCE.md`](GOVERNANCE.md#documentation-governance); the AI-assisted
 task workflow by [`docs/AI_WORKFLOW.md`](AI_WORKFLOW.md); deployment procedures
 by [`docs/DEPLOYMENT.md`](DEPLOYMENT.md); and executable checkpoint policy by
 [`.qa/task-checkpoint.json`](../.qa/task-checkpoint.json) and

@@ -1,3 +1,5 @@
+import type { ApiSchema } from "./apiContract";
+
 export type Airport = {
   id: number;
   code: string;
@@ -320,14 +322,14 @@ export type HealthcarePatient = {
   name?: Array<{ family: string; given: string[] }>;
   gender: string;
   birthDate?: string;
-  dob?: string;
-  phone?: string;
+  dob?: string | null;
+  phone?: string | null;
   phone_masked?: string;
   email?: string;
   telecom?: Array<{ system: string; value: string }>;
   ssn_masked?: string;
   ssn_raw?: string;
-  owner_user_id?: number;
+  owner_user_id?: number | null;
 };
 
 export type HealthcarePractitioner = {
@@ -352,7 +354,7 @@ export type HealthcareObservation = {
   effectiveDateTime?: string;
   valueQuantity?: {
     value: number;
-    unit: string;
+    unit: string | null;
   };
 };
 
@@ -404,19 +406,11 @@ export type BankAccount = {
   is_active: boolean;
 };
 
-export type LedgerTransaction = {
-  transaction_id: string;
-  timestamp?: string;
-  created_at?: string;
-  source_account_id: string;
-  destination_account_id: string;
-  amount: number;
-  currency: string;
-  description?: string;
-  source_new_balance?: number;
-  dest_new_balance?: number;
-  status: string;
-};
+/** One row of GET /fintech/transactions/{account_id}, as the backend contract types it. */
+export type LedgerTransaction = ApiSchema<"FinTechTransaction">;
+
+/** The receipt of POST /fintech/transfers, as the backend contract types it. */
+export type LedgerTransferReceipt = ApiSchema<"FinTechTransferReceipt">;
 
 export type KYCVerificationRequest = {
   customer_id: string;
@@ -473,14 +467,6 @@ export type EcommerceProduct = {
   is_active: boolean;
 };
 
-export type CartItem = {
-  sku: string;
-  name: string;
-  product_name?: string;
-  quantity: number;
-  unit_price: number;
-};
-
 export type CartTotals = {
   subtotal: number;
   discount_amount: number;
@@ -495,19 +481,6 @@ export type CartValidationResult = {
   totals: CartTotals;
   applied_promo?: string | null;
   stale_cache_drift?: boolean;
-};
-
-export type EcommerceOrder = {
-  order_id: string;
-  customer_id?: string;
-  customer_email?: string;
-  status: string;
-  total_amount: number;
-  items: CartItem[];
-  created_at?: string;
-  tracking_number?: string;
-  shipping_tier?: string;
-  shipping_address?: Record<string, string>;
 };
 
 export type RefundDisbursement = {
@@ -556,8 +529,12 @@ export type TelecomSubscriber = {
   roaming_allowed: boolean;
   kyc_verified?: boolean;
   created_at?: string;
-  _diagnostic_trace?: Record<string, unknown>;
+  /** Sent only by GET /telecom/subscribers/{msisdn} under the DEF-TC-006 simulation. */
+  _diagnostic_trace?: ApiSchema<"TelecomDiagnosticTrace">;
 };
+
+/** The answer of POST /telecom/subscribers/{msisdn}/sim-swap, as the backend contract types it. */
+export type TelecomSimSwapResult = ApiSchema<"TelecomSimSwapResult">;
 
 export type CallDetailRecord = {
   cdr_id: string;

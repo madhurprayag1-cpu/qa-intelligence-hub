@@ -13,6 +13,14 @@ class Evaluation:
     reason: str
 
 
+@dataclass
+class ClaimTally(Evaluation):
+    """An Evaluation that also carries its claim counts, so a benchmark can pool them."""
+
+    unsupported_claims: int = 0
+    total_claims: int = 0
+
+
 def exact_match(expected: str, actual: str) -> Evaluation:
     """Deterministic exact string comparison."""
     passed = expected.strip() == actual.strip()
@@ -235,6 +243,16 @@ _ABSTENTION_RE = re.compile(
     r"|\b(?:states|gives|lists|provides|mentions|specifies|includes|contains)\s+no\b"
     r"|\bno\s+(?:information|details?|mention|data)\b"
 )
+# Any negation word (the group plus "none", "neither", "without"): sets a clause's polarity.
+_ANY_NEGATION_RE = re.compile(
+    _NEGATION_GROUP_RE.pattern + r"|(?<![a-z0-9_])(?:none|neither|without)(?![a-z0-9_])"
+)
+# Clause boundaries inside a context sentence: a contrast word joins two claims of
+# opposite polarity ("X is included, but Y is not"), so each side is its own clause.
+_CLAUSE_SPLIT_RE = re.compile(r",?\s+(?:but|whereas|while|although|though)\s+|,\s*(?:however|yet)\s+")
+# A context clause must support at least this many of an answer sentence's terms
+# before its polarity is compared with the sentence's.
+_POLARITY_MIN_SHARED_TERMS = 2
 
 
 @dataclass
@@ -247,6 +265,7 @@ class ClaimCheck:
     unsupported_negations: list[str]
     abstention: bool
     supported: bool
+    negation_flipped: bool = False
 
 
 def split_claims(answer: str) -> list[str]:
@@ -279,6 +298,50 @@ def _negation_supported(word: str, context_norm: str) -> bool:
     return _is_supported(word, context_norm)
 
 
+def _context_clauses(context: str) -> list[str]:
+    """Normalised context clauses: sentences, split again at contrast words ("but", "whereas")."""
+    clauses = []
+    for sentence in split_claims(context):
+        for clause in _CLAUSE_SPLIT_RE.split(_normalise(sentence)):
+            if clause.strip():
+                clauses.append(clause)
+    return clauses
+
+
+def _negation_flipped(sentence_norm: str, clauses: list[str]) -> bool:
+    """True when any clause of the answer sentence has a flipped polarity (see ``_clause_flipped``)."""
+    return any(
+        _clause_flipped(part, _distinct_claim_words(part), clauses)
+        for part in _CLAUSE_SPLIT_RE.split(sentence_norm)
+        if part.strip()
+    )
+
+
+def _clause_flipped(sentence_norm: str, words: list[str], clauses: list[str]) -> bool:
+    """True when the context clauses that best support the clause all have the opposite polarity.
+
+    The best clauses are those supporting the most of the sentence's non-negation claim
+    terms (at least ``_POLARITY_MIN_SHARED_TERMS``). "Basic Economy fares are refundable"
+    is flipped against "Basic Economy fares are non-refundable"; "Roaming data is
+    included" against "Roaming data is not included"; and "SSNs must never be masked"
+    against "SSNs must be masked", even when another context sentence holds a "not".
+    A tie between a negated and a plain clause is not flagged.
+    """
+    terms = [w for w in words if w not in _NEGATION_WORDS]
+    if not terms or not clauses:
+        return False
+    shared = [sum(1 for w in terms if _claim_term_supported(w, clause)) for clause in clauses]
+    best = max(shared)
+    if best < _POLARITY_MIN_SHARED_TERMS:
+        return False
+    sentence_negated = _ANY_NEGATION_RE.search(sentence_norm) is not None
+    return all(
+        (_ANY_NEGATION_RE.search(clause) is not None) != sentence_negated
+        for clause, count in zip(clauses, shared)
+        if count == best
+    )
+
+
 def _claim_term_supported(word: str, context_norm: str) -> bool:
     if word in _NEGATION_WORDS:
         return _negation_supported(word, context_norm)
@@ -309,6 +372,7 @@ def check_claims(answer: str, context: str, sentence_threshold: float = 0.75) ->
     sentence makes a claim and is scored normally.
     """
     context_norm = _normalise(context)
+    clauses = _context_clauses(context)
     checks: list[ClaimCheck] = []
     for sentence in split_claims(answer):
         words = _distinct_claim_words(sentence)
@@ -322,6 +386,7 @@ def check_claims(answer: str, context: str, sentence_threshold: float = 0.75) ->
             continue
         supported_terms = sum(1 for w in words if _claim_term_supported(w, context_norm))
         bad_negations = [w for w in words if w in _NEGATION_WORDS and not _negation_supported(w, context_norm)]
+        flipped = not bad_negations and _negation_flipped(sentence_norm, clauses)
         coverage = supported_terms / len(words)
         checks.append(ClaimCheck(
             terms=len(words),
@@ -329,7 +394,8 @@ def check_claims(answer: str, context: str, sentence_threshold: float = 0.75) ->
             unsupported_numbers=bad_numbers,
             unsupported_negations=bad_negations,
             abstention=False,
-            supported=coverage >= sentence_threshold and not bad_numbers and not bad_negations,
+            supported=coverage >= sentence_threshold and not bad_numbers and not bad_negations and not flipped,
+            negation_flipped=flipped,
         ))
     return checks
 
@@ -345,8 +411,8 @@ def groundedness(
 
     Deterministic (no LLM judge). Each sentence is one claim; it is supported when at
     least ``sentence_threshold`` of its claim terms appear in the context and every
-    number and negation in it is found in the context (see ``check_claims``; negations
-    are checked against the whole context, not per context sentence). Sentences that
+    number and negation in it is found in the context, and its polarity matches the
+    context clauses that best support it (see ``check_claims``). Sentences that
     only say the context is silent, and state no number missing from it, are not scored. One invented sentence lowers the score by a whole
     claim, however many supported terms the rest of the answer repeats.
     """
@@ -370,6 +436,9 @@ def groundedness(
     detail = f"; numbers not in context: {', '.join(numbers)}" if numbers else ""
     if negations:
         detail += f"; negations not in context: {', '.join(negations)}"
+    flipped = sum(1 for c in scored if c.negation_flipped)
+    if flipped:
+        detail += f"; {flipped} claims with negation flipped against the context"
     if abstained:
         detail += f"; {abstained} abstention sentences not scored"
     reason = (
@@ -383,6 +452,40 @@ def groundedness(
 def unsupported_claim_count(answer: str, context: str, sentence_threshold: float = 0.75) -> int:
     """Number of scored answer sentences that the context does not support (diagnostic)."""
     return sum(1 for c in check_claims(answer, context, sentence_threshold) if not c.abstention and not c.supported)
+
+
+def hallucination_rate(
+    answer: str,
+    context: str,
+    is_refusal: bool = False,
+    max_rate: float = 0.25,
+    sentence_threshold: float = 0.75,
+) -> ClaimTally:
+    """Hallucination rate: claims not supported by the retrieved context / total claims.
+
+    Uses the claim-level groundedness rules (``check_claims``): each answer sentence is
+    one claim; it is unsupported when too few of its terms, or any of its numbers or
+    negations, are missing from the context. Abstention sentences are not claims. A
+    refusal makes no claims (0 of 0, rate 0.0). With an empty context every claim is
+    unsupported. Lower is better; ``passed`` means the rate is at most ``max_rate``.
+    The claim counts are kept so ``aggregate_rag_benchmark`` can pool them across cases
+    (total unsupported claims / total claims) instead of averaging per-case rates.
+    """
+    if is_refusal or not answer.strip():
+        return ClaimTally("hallucination_rate", 0.0, True, "No factual claims made (refusal or empty answer)", 0, 0)
+
+    scored = [c for c in check_claims(answer, context, sentence_threshold) if not c.abstention]
+    total = len(scored)
+    unsupported = sum(1 for c in scored if not c.supported)
+    rate = round(unsupported / total, 4) if total else 0.0
+    return ClaimTally(
+        "hallucination_rate",
+        rate,
+        rate <= max_rate,
+        f"{unsupported}/{total} claims not supported by the retrieved context",
+        unsupported,
+        total,
+    )
 
 
 # --- Reference-based correctness ------------------------------------------------
@@ -676,7 +779,8 @@ def evaluate_rag_result(
     """Evaluates the RAG signals on a single RAG query result.
 
     Always returns the four gated signals (groundedness, context_relevance,
-    citation_accuracy, truthful_refusal) plus term_groundedness. ``fact_recall`` is
+    citation_accuracy, truthful_refusal) plus term_groundedness and
+    hallucination_rate (claim counts kept for pooling). ``fact_recall`` is
     added when the case has reference facts, and ``retrieval_recall_at_k`` /
     ``retrieval_mrr`` when it names relevant documents; refusal cases have neither.
     """
@@ -695,12 +799,14 @@ def evaluate_rag_result(
             "citation_accuracy", 1.0, True, "Refusal correctly emitted zero spurious citations"
         )
         ref_eval = truthful_refusal(question, is_refusal=True, should_refuse=True)
+        h_eval = hallucination_rate(answer, context_text, is_refusal=True)
     else:
         g_eval = groundedness(answer, context_text)
         tg_eval = term_groundedness(answer, context_text)
         c_eval = context_relevance(question, context_text)
         cit_eval = citation_accuracy(citations, retrieved_chunks, expected_document_ids)
         ref_eval = truthful_refusal(question, is_refusal=is_refusal, should_refuse=should_refuse)
+        h_eval = hallucination_rate(answer, context_text, is_refusal=is_refusal)
 
     results = {
         "groundedness": g_eval,
@@ -708,6 +814,7 @@ def evaluate_rag_result(
         "citation_accuracy": cit_eval,
         "truthful_refusal": ref_eval,
         "term_groundedness": tg_eval,
+        "hallucination_rate": h_eval,
     }
     if expected_facts:
         results["fact_recall"] = fact_recall(answer, expected_facts)
@@ -740,6 +847,10 @@ def aggregate_rag_benchmark(eval_results: list[dict[str, Evaluation]]) -> dict[s
     The four gated signals keep their old behaviour. Reported signals are averaged only
     over the cases that carry them (fact_recall and retrieval metrics exist only for
     answerable cases) and are left out when no case carries them.
+
+    ``hallucination_rate`` is pooled, not averaged: total unsupported claims divided by
+    total claims over every case, reported with ``hallucinated_claims`` and
+    ``total_claims``. Reported, not gated; absent when no case carries a claim tally.
     """
     if not eval_results:
         return {k: 1.0 for k in GATED_RAG_METRICS}
@@ -752,5 +863,13 @@ def aggregate_rag_benchmark(eval_results: list[dict[str, Evaluation]]) -> dict[s
         scores = [res[k].score for res in eval_results if k in res]
         if scores:
             aggregated[k] = round(sum(scores) / len(scores), 4)
+
+    tallies = [res["hallucination_rate"] for res in eval_results if isinstance(res.get("hallucination_rate"), ClaimTally)]
+    if tallies:
+        unsupported = sum(t.unsupported_claims for t in tallies)
+        total = sum(t.total_claims for t in tallies)
+        aggregated["hallucination_rate"] = round(unsupported / total, 4) if total else 0.0
+        aggregated["hallucinated_claims"] = unsupported
+        aggregated["total_claims"] = total
 
     return aggregated

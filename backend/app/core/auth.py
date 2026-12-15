@@ -6,16 +6,22 @@ import os
 import secrets
 import time
 from typing import Any, Dict, List, Optional
-from fastapi import Depends, Header, HTTPException, Security, status
+from fastapi import Depends, HTTPException, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 from app.core.config import settings
 from app.core.production_safety import is_production_runtime
 
+# Example values from docs/.env.example; never valid in production.
+_PLACEHOLDER_JWT_SECRETS = frozenset({"change-me", "replace-with-at-least-32-random-characters"})
+
+
 def _jwt_secret() -> str:
     configured = os.getenv("JWT_SECRET", settings.jwt_secret)
-    if settings.environment.lower() in {"production", "prod"}:
-        if len(configured) < 32 or configured == "change-me":
+    # Same fail-closed detection as the edge middleware: a deploy without the
+    # expected env markers must not start with a guessable or ephemeral secret.
+    if is_production_runtime():
+        if len(configured) < 32 or configured in _PLACEHOLDER_JWT_SECRETS:
             raise RuntimeError("JWT_SECRET must contain at least 32 characters in production")
         return configured
     # Local-only ephemeral fallback; configure JWT_SECRET for stable development tokens.
@@ -182,50 +188,15 @@ async def get_current_user(
 
 async def get_current_domain_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security_bearer),
-    x_user_role: Optional[str] = Header(default=None, alias="X-User-Role"),
-    x_user_id: Optional[str] = Header(default=None, alias="X-User-Id"),
 ) -> User:
     """
-    Resolves the active user context for multi-domain SUT operations:
-    1. If Bearer token is provided: decodes and verifies token. (Raises 401 if invalid/expired).
-    2. If no Bearer token and X-User-Role in {'unauthorized', 'guest', 'foreign_user'}: returns synthetic unauthorized identity.
-    3. If no Bearer token: defaults to standard synthetic demo identity (passenger@qahub.io, id=101)
-       for backwards compatibility with hermetic/in-memory test executions.
+    Resolves the caller of a multi-domain SUT operation (fintech, ecommerce,
+    telecom, healthcare). A valid bearer token is required in every runtime
+    (roadmap P1-6): a caller without one gets the same 401 as get_current_user.
+    Caller-supplied X-User-Role / X-User-Id headers never create or change an
+    identity; the demo UI gets a token from POST /auth/demo-session first.
     """
-    if credentials and credentials.credentials:
-        payload = decode_access_token(credentials.credentials)
-        return _user_from_payload(payload)
-
-    # Production must never infer identity or privilege from caller-controlled
-    # X-User-Role / X-User-Id headers. Local hermetic tests retain the synthetic
-    # identity fallback below.
-    if is_production_runtime():
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing Authorization Bearer token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    if x_user_role in {"unauthorized", "guest", "foreign_user"}:
-        return User(
-            id=9999,
-            email=f"{x_user_role}@qahub.io",
-            name=f"Demo {x_user_role.capitalize()}",
-            role=x_user_role,
-        )
-
-    demo_rec = DEMO_USERS["passenger@qahub.io"]
-    user_id = int(x_user_id) if x_user_id and x_user_id.isdigit() else demo_rec["id"]
-    role = x_user_role if x_user_role and x_user_role not in {"account_owner", "practitioner_assigned"} else demo_rec["role"]
-    if x_user_role == "practitioner_assigned":
-        role = "practitioner"
-
-    return User(
-        id=user_id,
-        email=demo_rec["email"],
-        name=demo_rec["name"],
-        role=role,
-    )
+    return await get_current_user(credentials)
 
 
 def _user_from_payload(payload: Dict[str, Any]) -> User:

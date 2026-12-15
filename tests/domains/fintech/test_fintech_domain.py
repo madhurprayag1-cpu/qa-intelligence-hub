@@ -18,7 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.routers.fintech import reset_fintech_store
+from tests.conftest import auth_headers
 from domain_registry import DomainCapability, domain_registry
 from domains.fintech.defects import FINTECH_DEFECT_REGISTRY, FinTechDefectType
 from domains.fintech.domain_pack import fintech_domain_pack
@@ -43,17 +43,11 @@ from domains.fintech.models import (
 from regression_selector import select_regression_tests
 
 
-@pytest.fixture(autouse=True)
-def clean_fintech_store():
-    """Ensures clean in-memory state for every test."""
-    reset_fintech_store()
-    yield
-    reset_fintech_store()
-
-
 @pytest.fixture
 def client():
-    return TestClient(app)
+    # Domain routes need a bearer token off Vercel (roadmap P1-6); act as the
+    # passenger demo user, who used to be the anonymous fallback identity.
+    return TestClient(app, headers=auth_headers())
 
 
 # --- 1. Domain Pack Registration & Metadata Invariants ---
@@ -320,7 +314,12 @@ def test_fintech_api_swift_pain001(client: TestClient):
     creditor = AccountFactory.build(index=41)
     pain001 = TransferFactory.build_iso20022_pain001(debtor, creditor, amount=8500.0)
 
-    resp = client.post("/fintech/transfers/swift", json=pain001.model_dump())
+    resp = client.post(
+        "/fintech/transfers/swift",
+        # SWIFT pain.001 submission is QA-staff only (roadmap P1-6).
+        headers=auth_headers("qa@qahub.io"),
+        json=pain001.model_dump(),
+    )
     assert resp.status_code == 201
     data = resp.json()
     assert data["status"] == "ACCEPTED_SETTLEMENT_IN_PROCESS"

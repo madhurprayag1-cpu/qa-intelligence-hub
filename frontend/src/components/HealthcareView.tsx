@@ -6,9 +6,15 @@ import {
   fetchHealthcareObservations,
   fetchHealthcarePatients,
   fetchHealthcarePractitioners,
+  isAbortError,
   recordHealthcareObservation,
   scheduleHealthcareAppointment,
 } from "../api";
+import { useLatestRequest } from "../hooks/useLatestRequest";
+import { LoadError, LoadingSkeleton } from "./DataState";
+import { useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
+import { StatusBanner } from "./SectionBanners";
+import { ErrorBoundary } from "./ErrorBoundary";
 import type {
   HealthcareAppointment,
   HealthcareObservation,
@@ -17,7 +23,8 @@ import type {
   PediatricDosageResponse,
 } from "../types";
 
-export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolean } = {}) {
+function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: boolean } = {}) {
+  const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
   // State: Patient Intake
   const [patients, setPatients] = useState<HealthcarePatient[]>([]);
   const [activePatient, setActivePatient] = useState<HealthcarePatient | null>(null);
@@ -58,45 +65,90 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  // List loads: failures are shown with a retry, never turned into empty lists.
+  const [directoryLoading, setDirectoryLoading] = useState(true);
+  const [directoryErrors, setDirectoryErrors] = useState<string[]>([]);
+  const [observationsLoading, setObservationsLoading] = useState(false);
+  const [observationsError, setObservationsError] = useState<string | null>(null);
+  const latestDirectory = useLatestRequest();
+  const latestPatients = useLatestRequest();
+  const latestAppointments = useLatestRequest();
+  const latestObservations = useLatestRequest();
+
   const loadObservations = async (patientId: string) => {
+    setObservationsLoading(true);
+    setObservationsError(null);
     try {
-      const obs = await fetchHealthcareObservations(patientId);
+      const obs = await latestObservations((signal) => fetchHealthcareObservations(patientId, { signal }));
       setObservations(obs);
-    } catch {
+      setObservationsLoading(false);
+    } catch (err: unknown) {
+      if (isAbortError(err)) return;
       setObservations([]);
+      setObservationsError(err instanceof Error ? err.message : "Failed to fetch observations");
+      setObservationsLoading(false);
     }
   };
 
-  // Load initial patients, practitioners, and appointments
-  useEffect(() => {
-    let isMounted = true;
-    Promise.all([
-      fetchHealthcarePatients().catch(() => []),
-      fetchHealthcarePractitioners().catch(() => []),
-      fetchHealthcareAppointments().catch(() => []),
-    ]).then(([pts, prs, appts]) => {
-      if (!isMounted) return;
-      setPatients(pts);
-      if (pts.length > 0) {
-        setActivePatient(pts[0]);
-        fetchHealthcareObservations(pts[0].id)
-          .then((obs) => {
-            if (isMounted) setObservations(obs);
-          })
-          .catch(() => {
-            if (isMounted) setObservations([]);
-          });
-      }
-      setPractitioners(prs);
-      if (prs.length > 0) {
-        setSelectedPractitioner(prs[0].id);
-      }
-      setAppointments(appts);
-    });
+  // Load patients, practitioners and appointments; each list fails on its own.
+  const loadDirectory = async () => {
+    setDirectoryLoading(true);
+    setDirectoryErrors([]);
+    let results: [
+      PromiseSettledResult<HealthcarePatient[]>,
+      PromiseSettledResult<HealthcarePractitioner[]>,
+      PromiseSettledResult<HealthcareAppointment[]>,
+    ];
+    try {
+      results = await latestDirectory((signal) =>
+        Promise.allSettled([
+          fetchHealthcarePatients({ signal }),
+          fetchHealthcarePractitioners({ signal }),
+          fetchHealthcareAppointments({ signal }),
+        ])
+      );
+    } catch (err: unknown) {
+      if (isAbortError(err)) return;
+      throw err;
+    }
+    const [pts, prs, appts] = results;
+    const errors: string[] = [];
+    const reason = (r: PromiseRejectedResult, fallback: string) =>
+      r.reason instanceof Error ? r.reason.message : fallback;
 
-    return () => {
-      isMounted = false;
-    };
+    if (pts.status === "fulfilled") {
+      setPatients(pts.value);
+      const [firstPatient] = pts.value;
+      if (firstPatient) {
+        setActivePatient(firstPatient);
+        void loadObservations(firstPatient.id);
+      }
+    } else {
+      errors.push(`Patients: ${reason(pts, "Failed to fetch healthcare patients")}`);
+    }
+    if (prs.status === "fulfilled") {
+      setPractitioners(prs.value);
+      const [firstPractitioner] = prs.value;
+      if (firstPractitioner) setSelectedPractitioner(firstPractitioner.id);
+    } else {
+      errors.push(`Practitioners: ${reason(prs, "Failed to fetch practitioners")}`);
+    }
+    if (appts.status === "fulfilled") {
+      setAppointments(appts.value);
+    } else {
+      errors.push(`Appointments: ${reason(appts, "Failed to fetch appointments")}`);
+    }
+    setDirectoryErrors(errors);
+    setDirectoryLoading(false);
+  };
+
+  useEffect(() => {
+    // Deferred one tick so the loader's state updates run outside the effect body.
+    const timer = setTimeout(() => {
+      void loadDirectory();
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 1. Patient Intake Submission
@@ -125,12 +177,22 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
       );
 
       setActivePatient(result);
-      const updatedList = await fetchHealthcarePatients().catch(() => [result]);
-      setPatients(updatedList);
+      setPatients((prev) => [...prev.filter((p) => p.id !== result.id), result]);
+      try {
+        const updatedList = await latestPatients((signal) => fetchHealthcarePatients({ signal }));
+        setPatients(updatedList);
+      } catch (refreshErr: unknown) {
+        if (!isAbortError(refreshErr)) {
+          setDirectoryErrors((prev) => [
+            ...prev,
+            `Patients: ${refreshErr instanceof Error ? refreshErr.message : "Failed to refresh patients"}`,
+          ]);
+        }
+      }
       setSuccessMsg(
         `Patient ${firstName} ${lastName} enrolled successfully (MRN: ${result.id}). HIPAA de-identification applied.`
       );
-      loadObservations(result.id);
+      void loadObservations(result.id);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Patient intake failed");
     } finally {
@@ -233,8 +295,18 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
       } else {
         setSuccessMsg(`Appointment ${res.id} scheduled with ${selectedPractitioner}.`);
       }
-      const appts = await fetchHealthcareAppointments().catch(() => [res]);
-      setAppointments(appts);
+      setAppointments((prev) => [...prev.filter((a) => a.id !== res.id), res]);
+      try {
+        const appts = await latestAppointments((signal) => fetchHealthcareAppointments({ signal }));
+        setAppointments(appts);
+      } catch (refreshErr: unknown) {
+        if (!isAbortError(refreshErr)) {
+          setDirectoryErrors((prev) => [
+            ...prev,
+            `Appointments: ${refreshErr instanceof Error ? refreshErr.message : "Failed to refresh appointments"}`,
+          ]);
+        }
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Appointment scheduling failed");
     } finally {
@@ -300,7 +372,7 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
       <section className="domain-banner" data-testid="healthcare-banner">
         <div className="domain-banner-header">
           <div className="domain-badge-group">
-            <span className="domain-pill" style={{ background: "rgba(16, 185, 129, 0.2)", color: "var(--success-text)", border: "1px solid rgba(16, 185, 129, 0.4)" }}>
+            <span className="domain-pill" style={{ background: "var(--success-bg)", color: "var(--success-text)", border: "1px solid var(--success-border)" }}>
               🏥 HEALTHCARE DOMAIN SUT
             </span>
             <span className="domain-standard-tag">HL7 FHIR R4 • HIPAA Safe Harbor • Clinical Precision</span>
@@ -323,17 +395,15 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
 
       {/* Global Alert Messages */}
       {error && (
-        <div className="alert alert-danger fade-in" role="alert" data-testid="healthcare-error-banner">
-          <span>⚠️</span>
-          <span>{error}</span>
-        </div>
+        <StatusBanner tone="danger" testId="healthcare-error-banner">
+          {error}
+        </StatusBanner>
       )}
 
       {successMsg && !error && (
-        <div className="alert alert-success fade-in" role="alert" data-testid="healthcare-success-banner">
-          <span>✅</span>
-          <span>{successMsg}</span>
-        </div>
+        <StatusBanner tone="success" liveRole="alert" testId="healthcare-success-banner">
+          {successMsg}
+        </StatusBanner>
       )}
 
       {/* Main Grid: 2 Columns */}
@@ -349,6 +419,17 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
               </div>
             </div>
 
+            {directoryLoading && (
+              <LoadingSkeleton rows={2} label="Loading clinical records…" testId="healthcare-loading" />
+            )}
+            {directoryErrors.length > 0 && (
+              <LoadError
+                title="Some clinical data could not be loaded"
+                message={directoryErrors.join(" • ")}
+                onRetry={() => void loadDirectory()}
+                testId="healthcare-load-error"
+              />
+            )}
             {patients.length > 0 && (
               <div className="form-group mb-3">
                 <label htmlFor="hc-switch-patient">Switch Active Enrolled Patient ({patients.length} available)</label>
@@ -359,7 +440,7 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
                     const found = patients.find((p) => p.id === e.target.value);
                     if (found) {
                       setActivePatient(found);
-                      loadObservations(found.id);
+                      void loadObservations(found.id);
                     }
                   }}
                   data-testid="select-enrolled-patient"
@@ -373,7 +454,7 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
               </div>
             )}
 
-            <form onSubmit={handlePatientIntake} data-testid="patient-intake-form">
+            <form onSubmit={(e) => void handlePatientIntake(e)} data-testid="patient-intake-form">
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="hc-first-name">First Given Name</label>
@@ -495,8 +576,7 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
               <button
                 type="submit"
                 className="btn btn-primary btn-block"
-                disabled={loading || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading)}
                 data-testid="submit-patient-btn"
               >
                 {loading ? "Processing Intake..." : "🩺 Enrol Patient & Apply HIPAA Masking"}
@@ -534,7 +614,7 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
                   </div>
                   <div>
                     <span className="meta-label">Masked SSN:</span>
-                    <strong data-testid="patient-ssn-masked" style={{ color: activePatient.ssn_masked?.includes("***") ? "#38bdf8" : "#f43f5e" }}>
+                    <strong data-testid="patient-ssn-masked" style={{ color: activePatient.ssn_masked?.includes("***") ? "var(--primary-hover)" : "var(--danger-strong-text)" }}>
                       {activePatient.ssn_masked || "N/A"}
                     </strong>
                   </div>
@@ -559,7 +639,7 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
               </div>
             </div>
 
-            <form onSubmit={handleRecordObservation} data-testid="observation-form">
+            <form onSubmit={(e) => void handleRecordObservation(e)} data-testid="observation-form">
               <div className="form-group">
                 <label htmlFor="hc-loinc-preset">Quick Observation Preset</label>
                 <select
@@ -628,8 +708,7 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
               <button
                 type="submit"
                 className="btn btn-secondary btn-block"
-                disabled={loading || !activePatient || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading || !activePatient)}
                 data-testid="submit-observation-btn"
               >
                 {loading ? "Recording..." : `📊 Log Observation for ${activePatient ? activePatient.id : "Patient"}`}
@@ -637,6 +716,17 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
             </form>
 
             {/* Observations List */}
+            {observationsLoading && (
+              <LoadingSkeleton rows={2} label="Loading observations…" testId="observations-loading" />
+            )}
+            {observationsError && activePatient && (
+              <LoadError
+                title="Observations unavailable"
+                message={observationsError}
+                onRetry={() => void loadObservations(activePatient.id)}
+                testId="observations-load-error"
+              />
+            )}
             {observations.length > 0 && (
               <div className="mt-4" data-testid="observations-table-wrapper">
                 <h4>Recorded FHIR Observations ({observations.length})</h4>
@@ -681,7 +771,7 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
               </div>
             </div>
 
-            <form onSubmit={handleScheduleAppointment} data-testid="appointment-form">
+            <form onSubmit={(e) => void handleScheduleAppointment(e)} data-testid="appointment-form">
               <div className="form-group">
                 <label htmlFor="hc-practitioner">Select Practitioner</label>
                 <select
@@ -750,8 +840,7 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
               <button
                 type="submit"
                 className="btn btn-primary btn-block"
-                disabled={loading || !activePatient || readOnlyDemo}
-                title={readOnlyDemo ? "Disabled in the read-only public demo" : undefined}
+                {...writeActionProps(readOnlyDemo, loading || !activePatient)}
                 data-testid="submit-appointment-btn"
               >
                 {loading ? "Scheduling..." : "📅 Confirm Appointment"}
@@ -800,7 +889,7 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
               </div>
             </div>
 
-            <form onSubmit={handleCalculateDosage} data-testid="dosage-form">
+            <form onSubmit={(e) => void handleCalculateDosage(e)} data-testid="dosage-form">
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="hc-drug-name">Medication / Drug</label>
@@ -907,13 +996,13 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
                 <div className="patient-meta-grid mt-2">
                   <div>
                     <span className="meta-label">Single Dose:</span>
-                    <strong data-testid="dosage-single-dose" style={{ fontSize: "16px", color: "#38bdf8" }}>
+                    <strong data-testid="dosage-single-dose" style={{ fontSize: "16px", color: "var(--primary-hover)" }}>
                       {dosageResult.single_dose_mg} mg
                     </strong>
                   </div>
                   <div>
                     <span className="meta-label">Daily Total:</span>
-                    <strong data-testid="dosage-daily-total" style={{ fontSize: "16px", color: "#10b981" }}>
+                    <strong data-testid="dosage-daily-total" style={{ fontSize: "16px", color: "var(--success-text)" }}>
                       {dosageResult.daily_total_mg} mg/day
                     </strong>
                   </div>
@@ -937,5 +1026,14 @@ export function HealthcareView({ readOnlyDemo = false }: { readOnlyDemo?: boolea
         </div>
       </div>
     </div>
+  );
+}
+
+/** Healthcare view inside its own error boundary, so a render crash stays in this tab. */
+export function HealthcareView(props: { readOnlyDemo?: boolean }) {
+  return (
+    <ErrorBoundary name="Healthcare">
+      <HealthcareViewInner {...props} />
+    </ErrorBoundary>
   );
 }

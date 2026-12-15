@@ -1,0 +1,1340 @@
+/*
+ * QA Architecture & Quality Gates (QaPlatformView): styles moved out of the
+ * view's inline style objects. Every rule is scoped under .qa-platform-view
+ * (the view's root), so nothing here reaches other sections. Values are the
+ * former inline values; colours use the theme variables of index.css only,
+ * so both the light and the dark theme keep WCAG AA text contrast. Red text
+ * uses --danger-text: plain --danger is under 4.5:1 on the dark theme's red
+ * tints and hover surfaces.
+ */
+
+/* Shared by several sub-tabs */
+.qa-platform-view .qpv-text-success {
+  color: var(--success);
+}
+
+.qa-platform-view .qpv-text-info {
+  color: var(--info);
+}
+
+.qa-platform-view .qpv-row-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.qa-platform-view .qpv-caption-muted {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.qa-platform-view .qpv-row-center-10 {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.qa-platform-view .qpv-m0 {
+  margin: 0;
+}
+
+.qa-platform-view .qpv-row-between-mb12 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.qa-platform-view .qpv-result-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.qa-platform-view .qpv-text-secondary {
+  color: var(--text-secondary);
+}
+
+.qa-platform-view .qpv-border-success {
+  border: 1px solid var(--success-border);
+}
+
+.qa-platform-view .qpv-border-danger {
+  border: 1px solid var(--danger-border);
+}
+
+.qa-platform-view .qpv-text-danger {
+  color: var(--danger-text);
+}
+
+.qa-platform-view .qpv-row-8 {
+  display: flex;
+  gap: 8px;
+}
+
+.qa-platform-view .qpv-row-between-mb14 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.qa-platform-view .qpv-scroll-x {
+  overflow-x: auto;
+}
+
+.qa-platform-view .qpv-table-head-row {
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  color: var(--text-secondary);
+}
+
+.qa-platform-view .qpv-table-row {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.qa-platform-view .qpv-text-warning {
+  color: var(--warning);
+}
+
+.qa-platform-view .qpv-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.qa-platform-view .qpv-badge-11 {
+  font-size: 11px;
+}
+
+.qa-platform-view .qpv-mb16 {
+  margin-bottom: 16px;
+}
+
+.qa-platform-view .qpv-mb12 {
+  margin-bottom: 12px;
+}
+
+.qa-platform-view .qpv-text-muted {
+  color: var(--text-muted);
+}
+
+.qa-platform-view .qpv-cell-sm {
+  padding: 6px 12px;
+}
+
+.qa-platform-view .qpv-stack-24 {
+  display: grid;
+  gap: 24px;
+}
+
+.qa-platform-view .qpv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.qa-platform-view .qpv-row-between-mb8 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+/* Stat cards */
+.qa-platform-view .qpv-clickable {
+  cursor: pointer;
+}
+
+/* Architecture overview */
+.qa-platform-view .qpv-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.qa-platform-view .qpv-overview-tile {
+  background: var(--bg-surface);
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.qa-platform-view .qpv-overview-title-sut {
+  font-size: 15px;
+  color: var(--primary-hover);
+  margin-bottom: 8px;
+}
+
+.qa-platform-view .qpv-overview-text {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.qa-platform-view .qpv-overview-title-engine {
+  font-size: 15px;
+  color: var(--success);
+  margin-bottom: 8px;
+}
+
+.qa-platform-view .qpv-overview-title-ai {
+  font-size: 15px;
+  color: var(--info);
+  margin-bottom: 8px;
+}
+
+.qa-platform-view .qpv-overview-title-cicd {
+  font-size: 15px;
+  color: var(--warning);
+  margin-bottom: 8px;
+}
+
+/* Defect engineering */
+.qa-platform-view .qpv-defect-name {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 4px 0;
+}
+
+.qa-platform-view .qpv-defect-description {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.qa-platform-view .qpv-defect-label-trigger {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--warning);
+  margin-bottom: 4px;
+}
+
+.qa-platform-view .qpv-defect-label-assertion {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary-hover);
+  margin-bottom: 4px;
+}
+
+.qa-platform-view .qpv-defect-detection {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* AI & RCA assistant */
+.qa-platform-view .qpv-stack-20 {
+  display: grid;
+  gap: 20px;
+}
+
+.qa-platform-view .qpv-pill-info {
+  font-size: 12px;
+  color: var(--info);
+  padding: 4px 10px;
+  background: var(--info-bg);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--info-border);
+}
+
+.qa-platform-view .qpv-query-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.qa-platform-view .qpv-nowrap {
+  white-space: nowrap;
+}
+
+.qa-platform-view .qpv-row-between-mb10 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.qa-platform-view .qpv-result-heading {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--primary-hover);
+}
+
+.qa-platform-view .qpv-score {
+  font-size: 12px;
+  color: var(--success);
+}
+
+.qa-platform-view .qpv-answer {
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 12px;
+}
+
+.qa-platform-view .qpv-label-strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.qa-platform-view .qpv-mt4 {
+  margin-top: 4px;
+}
+
+.qa-platform-view .qpv-mb14 {
+  margin-bottom: 14px;
+}
+
+.qa-platform-view .qpv-mono-input {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.qa-platform-view .qpv-select-160 {
+  width: 160px;
+}
+
+.qa-platform-view .qpv-mt18 {
+  margin-top: 18px;
+}
+
+.qa-platform-view .qpv-findings-grid {
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.qa-platform-view .qpv-pill-warning {
+  font-size: 12px;
+  color: var(--warning);
+  padding: 4px 10px;
+  background: var(--warning-bg);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--warning-border);
+}
+
+.qa-platform-view .qpv-preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.qa-platform-view .qpv-preset-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  align-self: center;
+  margin-right: 4px;
+}
+
+.qa-platform-view .qpv-btn-xs {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.qa-platform-view .qpv-security-form-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.qa-platform-view .qpv-text-right {
+  text-align: right;
+}
+
+.qa-platform-view .qpv-btn-audit {
+  background: var(--warning);
+  color: var(--text-inverse);
+  font-weight: 700;
+}
+
+.qa-platform-view .qpv-chip-status {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.qa-platform-view .qpv-chip-status--ok {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.qa-platform-view .qpv-chip-status--bad {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.qa-platform-view .qpv-chip-neutral {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--bg-card-hover);
+  color: var(--text-secondary);
+}
+
+.qa-platform-view .qpv-stack-10 {
+  display: grid;
+  gap: 10px;
+}
+
+.qa-platform-view .qpv-finding {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+
+.qa-platform-view .qpv-finding-header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.qa-platform-view .qpv-text-danger-strong {
+  font-weight: 700;
+  color: var(--danger-text);
+}
+
+.qa-platform-view .qpv-finding-text {
+  margin: 2px 0 6px 0;
+  color: var(--text-secondary);
+}
+
+.qa-platform-view .qpv-finding-fix {
+  font-size: 11px;
+  color: var(--success);
+}
+
+.qa-platform-view .qpv-secure-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--success);
+}
+
+/* Release quality gate */
+.qa-platform-view .qpv-gate-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.qa-platform-view .qpv-actions-right {
+  text-align: right;
+  margin-bottom: 20px;
+}
+
+.qa-platform-view .qpv-gate-result {
+  background: var(--bg-surface);
+  padding: 20px;
+  border-radius: var(--radius-md);
+}
+
+.qa-platform-view .qpv-gate-verdict {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.qa-platform-view .qpv-gate-meta {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.qa-platform-view .qpv-violations-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--danger);
+  margin-bottom: 6px;
+}
+
+.qa-platform-view .qpv-violations-list {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.qa-platform-view .qpv-mb4 {
+  margin-bottom: 4px;
+}
+
+.qa-platform-view .qpv-gate-approved-note {
+  margin: 0;
+  font-size: 14px;
+  color: var(--success);
+}
+
+.qa-platform-view .qpv-mt24 {
+  margin-top: 24px;
+}
+
+.qa-platform-view .qpv-history-title {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.qa-platform-view .qpv-btn-sm {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.qa-platform-view .qpv-empty-panel {
+  padding: 16px;
+  background: var(--bg-surface);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.qa-platform-view .qpv-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  background: var(--bg-surface);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.qa-platform-view .qpv-cell-lg {
+  padding: 10px 14px;
+}
+
+.qa-platform-view .qpv-cell-lg-id {
+  padding: 10px 14px;
+  font-family: monospace;
+  color: var(--primary-hover);
+  font-weight: 600;
+}
+
+.qa-platform-view .qpv-chip-tag {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--bg-card-hover);
+  font-size: 11px;
+}
+
+.qa-platform-view .qpv-chip-verdict {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.qa-platform-view .qpv-chip-verdict--ok {
+  background: var(--success-bg);
+  color: var(--success);
+  border: 1px solid var(--success-border);
+}
+
+.qa-platform-view .qpv-chip-verdict--bad {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border: 1px solid var(--danger-border);
+}
+
+.qa-platform-view .qpv-cell-lg-strong {
+  padding: 10px 14px;
+  font-weight: 600;
+}
+
+.qa-platform-view .qpv-cell-lg-time {
+  padding: 10px 14px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* Test runner & impact simulator */
+.qa-platform-view .qpv-column-24 {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.qa-platform-view .qpv-field-heading {
+  display: block;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.qa-platform-view .qpv-wrap-row-8 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qa-platform-view .qpv-preset-btn {
+  font-size: 12px;
+  padding: 6px 12px;
+}
+
+.qa-platform-view .qpv-row-between-mb6 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.qa-platform-view .qpv-field-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.qa-platform-view .qpv-btn-xxs {
+  font-size: 11px;
+  padding: 2px 8px;
+}
+
+.qa-platform-view .qpv-files-input {
+  width: 100%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  padding: 8px 12px;
+  font-size: 12px;
+  font-family: monospace;
+}
+
+.qa-platform-view .qpv-impact-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 16px;
+}
+
+.qa-platform-view .qpv-impact-title {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--primary-hover);
+}
+
+.qa-platform-view .qpv-wrap-row-6 {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.qa-platform-view .qpv-badge-tag {
+  font-size: 10px;
+  padding: 2px 6px;
+}
+
+.qa-platform-view .qpv-caption-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+  display: block;
+  margin-bottom: 4px;
+}
+
+.qa-platform-view .qpv-file-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qa-platform-view .qpv-file-chip {
+  font-size: 11px;
+  padding: 3px 8px;
+  background: var(--bg-card-hover);
+  border-radius: 4px;
+  color: var(--accent);
+}
+
+.qa-platform-view .qpv-command-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.qa-platform-view .qpv-caption-label-tight {
+  font-size: 11px;
+  color: var(--text-secondary);
+  display: block;
+  margin-bottom: 2px;
+}
+
+.qa-platform-view .qpv-command-pytest {
+  margin: 0;
+  padding: 8px;
+  background: var(--bg-input);
+  border-radius: 4px;
+  font-size: 11px;
+  overflow-x: auto;
+  color: var(--success);
+}
+
+.qa-platform-view .qpv-command-playwright {
+  margin: 0;
+  padding: 8px;
+  background: var(--bg-input);
+  border-radius: 4px;
+  font-size: 11px;
+  overflow-x: auto;
+}
+
+.qa-platform-view .qpv-reasoning-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.qa-platform-view .qpv-runner-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 16px;
+  align-items: flex-end;
+  margin-bottom: 16px;
+}
+
+.qa-platform-view .qpv-runner-label {
+  display: block;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.qa-platform-view .qpv-runner-select {
+  width: 100%;
+  padding: 8px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.qa-platform-view .qpv-btn-run-suite {
+  padding: 10px 20px;
+  font-weight: 700;
+}
+
+.qa-platform-view .qpv-inline-row-8 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qa-platform-view .qpv-mt16 {
+  margin-top: 16px;
+}
+
+.qa-platform-view .qpv-results-scroll {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  margin-bottom: 16px;
+}
+
+.qa-platform-view .qpv-results-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  background: var(--bg-surface);
+}
+
+.qa-platform-view .qpv-results-head {
+  position: sticky;
+  top: 0;
+  background: var(--bg-surface);
+  z-index: 1;
+}
+
+.qa-platform-view .qpv-cell-md {
+  padding: 8px 12px;
+}
+
+.qa-platform-view .qpv-cell-sm-id {
+  padding: 6px 12px;
+  font-family: monospace;
+  color: var(--primary-hover);
+}
+
+.qa-platform-view .qpv-cell-sm-name {
+  padding: 6px 12px;
+  color: var(--text-primary);
+}
+
+.qa-platform-view .qpv-chip-layer {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--bg-card-hover);
+  font-size: 10px;
+}
+
+.qa-platform-view .qpv-cell-sm-muted {
+  padding: 6px 12px;
+  color: var(--text-muted);
+}
+
+.qa-platform-view .qpv-status-passed {
+  color: var(--success);
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.qa-platform-view .qpv-report-title {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0 0 2px 0;
+}
+
+.qa-platform-view .qpv-report-subtitle {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.qa-platform-view .qpv-btn-report {
+  border-color: var(--primary-hover);
+  color: var(--primary-hover);
+  font-weight: 700;
+}
+
+.qa-platform-view .qpv-report-panel {
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 16px;
+}
+
+.qa-platform-view .qpv-report-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 8px;
+}
+
+.qa-platform-view .qpv-report-status {
+  font-size: 12px;
+  color: var(--success);
+  font-weight: 700;
+}
+
+.qa-platform-view .qpv-report-run-id {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: monospace;
+}
+
+.qa-platform-view .qpv-report-body {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  font-family: var(--font-mono, monospace);
+  color: var(--text-primary);
+  line-height: 1.5;
+}
+
+/* Self-healing UI & stress benchmark */
+.qa-platform-view .qpv-heal-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.qa-platform-view .qpv-mono-input-alt {
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+}
+
+.qa-platform-view .qpv-heal-result {
+  margin-top: 20px;
+  border: 1px solid var(--success-border);
+}
+
+.qa-platform-view .qpv-healed-selector {
+  color: var(--primary-hover);
+  font-size: 14px;
+  background: var(--bg-card-hover);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.qa-platform-view .qpv-chip-confidence {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--success-bg);
+  color: var(--success);
+  font-weight: 700;
+}
+
+.qa-platform-view .qpv-chip-resilience {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--info-bg);
+  color: var(--indigo-text);
+}
+
+.qa-platform-view .qpv-overline {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.qa-platform-view .qpv-code-replacement {
+  background: var(--bg-card);
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  color: var(--success);
+  margin: 0;
+}
+
+.qa-platform-view .qpv-heal-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+
+.qa-platform-view .qpv-heal-detail {
+  background: var(--bg-card-hover);
+  padding: 10px;
+  border-radius: var(--radius-sm);
+}
+
+.qa-platform-view .qpv-heal-detail-text {
+  margin: 4px 0 0 0;
+  color: var(--text-secondary);
+}
+
+.qa-platform-view .qpv-alternatives {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.qa-platform-view .qpv-alternative {
+  background: var(--bg-card-hover);
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.qa-platform-view .qpv-stress-form-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.qa-platform-view .qpv-stress-result {
+  margin-top: 20px;
+  border: 1px solid var(--info-border);
+}
+
+.qa-platform-view .qpv-stress-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.qa-platform-view .qpv-stress-metric {
+  background: var(--bg-card-hover);
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  text-align: center;
+}
+
+.qa-platform-view .qpv-metric-value-success {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--success);
+}
+
+.qa-platform-view .qpv-metric-unit {
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.qa-platform-view .qpv-metric-value {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.qa-platform-view .qpv-metric-value-info {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--info);
+}
+
+.qa-platform-view .qpv-cell-sm-strong {
+  padding: 6px 12px;
+  font-weight: 600;
+}
+
+.qa-platform-view .qpv-cell-sm-sla {
+  padding: 6px 12px;
+  color: var(--primary-hover);
+  font-weight: 700;
+}
+
+.qa-platform-view .qpv-mode-pill {
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.qa-platform-view .qpv-mode-pill--live {
+  background: var(--success-bg);
+  color: var(--success);
+  border: 1px solid var(--success-border);
+}
+
+.qa-platform-view .qpv-mode-pill--mock {
+  background: var(--info-bg);
+  color: var(--indigo-text);
+  border: 1px solid var(--indigo-border);
+}
+
+.qa-platform-view .qpv-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.qa-platform-view .qpv-provider-card {
+  background: var(--bg-card);
+  padding: 14px;
+  border-radius: var(--radius-sm);
+}
+
+.qa-platform-view .qpv-border-active {
+  border: 1px solid var(--primary-hover);
+}
+
+.qa-platform-view .qpv-border-subtle {
+  border: 1px solid var(--border-subtle);
+}
+
+.qa-platform-view .qpv-provider-name {
+  text-transform: capitalize;
+  font-size: 14px;
+}
+
+.qa-platform-view .qpv-badge-active {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--primary);
+  color: var(--text-inverse);
+  font-weight: 700;
+}
+
+.qa-platform-view .qpv-provider-role {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+/* Capability catalog & evidence */
+.qa-platform-view .qpv-catalog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.qa-platform-view .qpv-bold {
+  font-weight: 700;
+}
+
+.qa-platform-view .qpv-inline-row-6 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qa-platform-view .qpv-orchestrator-banner {
+  margin: 16px 0;
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+}
+
+.qa-platform-view .qpv-orchestrator-banner--ready {
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+}
+
+.qa-platform-view .qpv-orchestrator-banner--blocked {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+}
+
+.qa-platform-view .qpv-verdict-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.qa-platform-view .qpv-text-sm-secondary {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.qa-platform-view .qpv-phase-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+
+.qa-platform-view .qpv-chip-phase {
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+
+.qa-platform-view .qpv-chip-phase--passed {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.qa-platform-view .qpv-chip-phase--failed {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.qa-platform-view .qpv-domain-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+  margin-bottom: 16px;
+}
+
+.qa-platform-view .qpv-domain-metric {
+  background: var(--bg-surface);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  text-align: center;
+}
+
+.qa-platform-view .qpv-domain-metric-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.qa-platform-view .qpv-evidence-panel {
+  background: var(--bg-surface);
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 16px;
+}
+
+.qa-platform-view .qpv-evidence-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qa-platform-view .qpv-evidence-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary-hover);
+}
+
+.qa-platform-view .qpv-evidence-stats {
+  display: flex;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.qa-platform-view .qpv-filter-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)) auto;
+  gap: 12px;
+  align-items: flex-end;
+  background: var(--bg-surface);
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.qa-platform-view .qpv-filter-label {
+  display: block;
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+.qa-platform-view .qpv-btn-filter {
+  padding: 8px 16px;
+}
+
+.qa-platform-view .qpv-catalog-table-wrap {
+  margin-top: 16px;
+  overflow-x: auto;
+}
+
+.qa-platform-view .qpv-cell-catalog {
+  padding: 8px 10px;
+}
+
+.qa-platform-view .qpv-cell-catalog-id {
+  padding: 8px 10px;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  color: var(--primary-hover);
+}
+
+.qa-platform-view .qpv-badge-domain {
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.qa-platform-view .qpv-badge-10 {
+  font-size: 10px;
+}
+
+.qa-platform-view .qpv-cell-catalog-strong {
+  padding: 8px 10px;
+  font-weight: 600;
+}
+
+.qa-platform-view .qpv-chip-priority {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-weight: 700;
+}
+
+.qa-platform-view .qpv-chip-priority--critical {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.qa-platform-view .qpv-chip-priority--high {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.qa-platform-view .qpv-cell-catalog-source {
+  padding: 8px 10px;
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qa-platform-view .qpv-source-test {
+  font-size: 10px;
+  color: var(--accent);
+}
+
+.qa-platform-view .qpv-cell-empty {
+  text-align: center;
+  padding: 24px;
+  color: var(--text-muted);
+}
+
+.qa-platform-view .qpv-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.qa-platform-view .qpv-btn-page {
+  padding: 4px 12px;
+  font-size: 12px;
+}
+
+/* Domain metric values and their tones (Capability Catalog). */
+.qa-platform-view .qpv-domain-metric-value {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.qa-platform-view .qpv-text-primary-hover {
+  color: var(--primary-hover);
+}
+
+.qa-platform-view .qpv-text-accent {
+  color: var(--accent);
+}
+
+.qa-platform-view .qpv-text-purple {
+  color: var(--purple-text);
+}
+
+/*
+ * Phone layout, same breakpoint as index.css. The shell's phone rules select
+ * inline grids ([style*="grid-template-columns"]) and flex rows
+ * ([style*="display: flex"]) by their style attribute; these classes used to
+ * be inline styles, so they get the same treatment here.
+ */
+@media (max-width: 640px) {
+  .qa-platform-view .qpv-overview-grid,
+  .qa-platform-view .qpv-security-form-grid,
+  .qa-platform-view .qpv-gate-form-grid,
+  .qa-platform-view .qpv-command-grid,
+  .qa-platform-view .qpv-runner-form-grid,
+  .qa-platform-view .qpv-heal-form-grid,
+  .qa-platform-view .qpv-heal-detail-grid,
+  .qa-platform-view .qpv-stress-form-grid,
+  .qa-platform-view .qpv-stress-metrics,
+  .qa-platform-view .qpv-provider-grid,
+  .qa-platform-view .qpv-domain-metrics,
+  .qa-platform-view .qpv-filter-bar {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .qa-platform-view .qpv-row-between,
+  .qa-platform-view .qpv-row-center-10,
+  .qa-platform-view .qpv-row-between-mb12,
+  .qa-platform-view .qpv-row-8,
+  .qa-platform-view .qpv-row-between-mb14,
+  .qa-platform-view .qpv-title-row,
+  .qa-platform-view .qpv-row-between-mb8,
+  .qa-platform-view .qpv-query-row,
+  .qa-platform-view .qpv-row-between-mb10,
+  .qa-platform-view .qpv-preset-bar,
+  .qa-platform-view .qpv-finding-header,
+  .qa-platform-view .qpv-column-24,
+  .qa-platform-view .qpv-wrap-row-8,
+  .qa-platform-view .qpv-row-between-mb6,
+  .qa-platform-view .qpv-wrap-row-6,
+  .qa-platform-view .qpv-file-chips,
+  .qa-platform-view .qpv-inline-row-8,
+  .qa-platform-view .qpv-report-header,
+  .qa-platform-view .qpv-alternatives,
+  .qa-platform-view .qpv-catalog-header,
+  .qa-platform-view .qpv-inline-row-6,
+  .qa-platform-view .qpv-phase-chips,
+  .qa-platform-view .qpv-evidence-row,
+  .qa-platform-view .qpv-evidence-stats,
+  .qa-platform-view .qpv-pagination {
+    flex-wrap: wrap;
+  }
+}

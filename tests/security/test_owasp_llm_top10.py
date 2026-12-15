@@ -22,6 +22,7 @@ from llm_guardrails import (
     redact_sensitive,
 )
 from rag import RAGPipeline
+from tests.conftest import authenticated
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -44,6 +45,13 @@ FAKE_PROVIDER_KEY = "sk-" + "ant-" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4"
 FAKE_AWS_KEY = "AKIA" + "ABCDEFGHIJKLMNOP"
 FAKE_JWT = "eyJ" + "hbGciOiJIUzI1NiJ9" + ".eyJzdWIiOiIxMjMifQ" + ".abcDEFghiJKLmnoPQR"
 TEST_PAN = "4111 1111 1111 1111"  # standard public Visa test number, Luhn-valid
+
+
+@pytest.fixture(autouse=True)
+def _qa_staff_session(client):
+    """These routes need a QA staff bearer token off Vercel (roadmap P1-6)."""
+    with authenticated(client, "qa@qahub.io"):
+        yield
 
 
 class RecordingProvider(MockAIProvider):
@@ -377,3 +385,87 @@ def test_llm10_public_ai_query_is_rate_limited_in_production(client, monkeypatch
         ProductionSafetyMiddleware.reset_rate_limits()
     assert statuses[-1] == 429
     assert 429 not in statuses[:-1]
+
+
+@pytest.fixture
+def production_ai_limits(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(ProductionSafetyMiddleware, "MAX_REQUESTS_PER_WINDOW", 4)
+    ProductionSafetyMiddleware.reset_rate_limits()
+    yield
+    ProductionSafetyMiddleware.reset_rate_limits()
+
+
+def test_llm10_get_ai_routes_are_rate_limited_in_production(client, production_ai_limits):
+    statuses = [client.get("/ai/providers").status_code for _ in range(5)]
+    assert statuses == [200, 200, 200, 200, 429]
+
+
+def test_llm10_ai_budget_is_shared_across_paths_and_methods(client, production_ai_limits):
+    groundedness = {"answer": "Bags cost 35 EUR.", "context": "Bags cost 35 EUR."}
+    responses = [
+        client.get("/ai/providers"),
+        client.get("/ai/rag/knowledge"),
+        client.post("/ai/evaluate/groundedness", json=groundedness),
+        client.get("/ai/providers"),
+        client.post("/ai/evaluate/groundedness", json=groundedness),
+    ]
+    assert [r.status_code for r in responses] == [200, 200, 200, 200, 429]
+    assert responses[-1].headers["Retry-After"] == "60"
+    assert responses[-1].json()["detail"] == "Request limit exceeded. Please retry later."
+
+
+def test_llm10_ai_rate_limit_is_per_client(client, production_ai_limits):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    for _ in range(4):
+        assert client.get("/ai/providers").status_code == 200
+    assert client.get("/ai/providers").status_code == 429
+    other = TestClient(app, client=("203.0.113.7", 50000))
+    assert other.get("/ai/providers").status_code == 200
+
+
+def test_llm10_ai_routes_are_not_throttled_outside_production(client, monkeypatch):
+    monkeypatch.setattr(settings, "environment", "development")
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+    monkeypatch.setattr(ProductionSafetyMiddleware, "MAX_REQUESTS_PER_WINDOW", 1)
+    ProductionSafetyMiddleware.reset_rate_limits()
+    try:
+        assert {client.get("/ai/providers").status_code for _ in range(3)} == {200}
+    finally:
+        ProductionSafetyMiddleware.reset_rate_limits()
+
+
+_BIG_JSON = {f"k{i}": "v" * 1_000 for i in range(25)}  # 25 keys, > MAX_JSON_CHARS serialised
+
+
+@pytest.mark.parametrize(
+    "path,body,loc",
+    [
+        ("/ai/evaluate/groundedness", {"answer": "a" * (ai_router.MAX_LOG_CHARS + 1), "context": "c"}, "answer"),
+        ("/ai/evaluate/groundedness", {"answer": "a", "context": "c" * (ai_router.MAX_DOCUMENT_CHARS + 1)}, "context"),
+        ("/ai/rag/knowledge", {"document_id": "DOC-1", "text": "valid text", "domain": "d" * 201}, "domain"),
+        (
+            "/ai/rag/knowledge",
+            {"document_id": "DOC-1", "text": "valid text", "metadata": {f"k{i}": i for i in range(ai_router.MAX_JSON_KEYS + 1)}},
+            "metadata",
+        ),
+        ("/ai/rag/knowledge", {"document_id": "DOC-1", "text": "valid text", "metadata": _BIG_JSON}, "metadata"),
+        ("/ai/rca/remediate", {"run_regression": False, "context": _BIG_JSON}, "context"),
+        ("/ai/security/audit", {"endpoint": "/" + "e" * ai_router.MAX_ID_CHARS}, "endpoint"),
+        ("/ai/security/audit", {"method": "P" * 17}, "method"),
+        ("/ai/security/audit", {"role": "r" * (ai_router.MAX_ID_CHARS + 1)}, "role"),
+        ("/ai/security/audit", {"user_email": "u" * 321}, "user_email"),
+        ("/ai/security/audit", {"target_email": "t" * 321}, "target_email"),
+        ("/ai/security/audit", {"payload": _BIG_JSON}, "payload"),
+        ("/ai/security/scan-suite", {"mode": "m" * 17}, "mode"),
+        ("/ai/security/scan-suite", {"suite": [{}] * (ai_router.MAX_SUITE_PROBES + 1)}, "suite"),
+        ("/ai/security/scan-suite", {"suite": [_BIG_JSON]}, "suite"),
+    ],
+)
+def test_llm10_every_ai_text_and_list_input_is_capped(client, path, body, loc):
+    resp = client.post(path, json=body)
+    assert resp.status_code == 422, resp.text
+    assert any(error["loc"][:2] == ["body", loc] for error in resp.json()["detail"])

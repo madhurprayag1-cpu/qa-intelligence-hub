@@ -87,7 +87,11 @@ class FinalReleaseReport:
 class ReleasePromotionManager:
     """Evaluates release promotion criteria and enforces repository release governance."""
 
-    def __init__(self):
+    def __init__(self, output_root: Optional[Path] = None):
+        # Where promote_pull_request writes reports/RELEASE_PR_PROMOTION.md and
+        # .qa/autonomous/pr_release_manifest.json. Defaults to the repository;
+        # tests pass a temp dir so the suite never rewrites tracked files.
+        self.output_root = output_root or _REPO_ROOT
         self.smoke_endpoints = [
             "/health",
             "/docs",
@@ -284,7 +288,7 @@ class ReleasePromotionManager:
         }
 
         # Write PR markdown report to reports/
-        reports_dir = _REPO_ROOT / "reports"
+        reports_dir = self.output_root / "reports"
         reports_dir.mkdir(parents=True, exist_ok=True)
         pr_md_path = reports_dir / "RELEASE_PR_PROMOTION.md"
 
@@ -328,7 +332,7 @@ class ReleasePromotionManager:
         pr_md_path.write_text(md_content, encoding="utf-8")
 
         # Save manifest
-        manifest_path = _REPO_ROOT / ".qa" / "autonomous" / "pr_release_manifest.json"
+        manifest_path = self.output_root / ".qa" / "autonomous" / "pr_release_manifest.json"
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
         manifest_path.write_text(json.dumps(pr_manifest, indent=2), encoding="utf-8")
 

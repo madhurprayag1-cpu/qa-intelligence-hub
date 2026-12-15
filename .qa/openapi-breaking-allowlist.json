@@ -48,6 +48,606 @@
     {
       "id": "request-constraint-tightened::POST /ai/rca/remediate::requestBody application/json.policy_name",
       "reason": "OWASP LLM10 (unbounded consumption): cap free-text AI inputs. Limits are far above real use (UI and tests send < 1 KB); oversized input now gets 422 instead of unbounded chunking/model cost. See docs/security/OWASP_LLM_TOP10.md."
+    },
+    {
+      "id": "request-property-became-required::POST /ecommerce/refunds::requestBody application/json.amount",
+      "reason": "Typed request bodies replace raw dicts on E-commerce refund and order-status routes. The handler already rejected requests without these fields; the schema now says so and FastAPI returns 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-property-became-required::POST /ecommerce/refunds::requestBody application/json.order_id",
+      "reason": "Typed request bodies replace raw dicts on E-commerce refund and order-status routes. The handler already rejected requests without these fields; the schema now says so and FastAPI returns 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-property-became-required::POST /ecommerce/refunds::requestBody application/json.return_id",
+      "reason": "Typed request bodies replace raw dicts on E-commerce refund and order-status routes. The handler already rejected requests without these fields; the schema now says so and FastAPI returns 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-property-became-required::PUT /ecommerce/orders/{order_id}/status::requestBody application/json.status",
+      "reason": "Typed request bodies replace raw dicts on E-commerce refund and order-status routes. The handler already rejected requests without these fields; the schema now says so and FastAPI returns 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/capabilities::parameter query:domain",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/capabilities::parameter query:layer",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/capabilities::parameter query:limit",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/capabilities::parameter query:priority",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/capabilities::parameter query:search",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/catalog::parameter query:domain",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/catalog::parameter query:layer",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/catalog::parameter query:limit",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/catalog::parameter query:priority",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/catalog::parameter query:search",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/evidence/latest::parameter query:domain",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/evidence/latest::parameter query:layer",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/evidence/latest::parameter query:limit",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/evidence/latest::parameter query:status",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/production/incidents::parameter query:limit",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/production/incidents::parameter query:status",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/runs::parameter query:limit",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/runs/{run_id}/tests::parameter query:domain",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/runs/{run_id}/tests::parameter query:layer",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/runs/{run_id}/tests::parameter query:limit",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/runs/{run_id}/tests::parameter query:search",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/runs/{run_id}/tests::parameter query:status",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/tests::parameter query:domain",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/tests::parameter query:layer",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/tests::parameter query:limit",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/tests::parameter query:run_id",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/tests::parameter query:search",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/tests::parameter query:status",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /qa/tests/{test_id}::parameter query:run_id",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /quality-gate/runs::parameter query:limit",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::GET /quality-gate/runs::parameter query:policy",
+      "reason": "P2-9 input caps on QA/quality-gate list parameters: page size gets ge=1 and the upper bound the handler already clamped to (200; 100 for /qa/runs; 500 for /qa/evidence/latest) and filter strings a max length. The frontend sends at most limit=100 and short filters; out-of-range values now get 422 instead of being silently clamped or accepted unbounded."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/domain/switch::requestBody application/json.domain",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/orchestrator/run::requestBody application/json.filter_domain",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/orchestrator/run::requestBody application/json.policy_name",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/orchestrator/run::requestBody application/json.target_defect",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/performance/stress-test::requestBody application/json.endpoint",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/production/incidents/{incident_id}/resolve::requestBody application/json.corrective_action",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/production/observations::requestBody application/json.serving_sha",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/production/observations::requestBody application/json.signal",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/production/observations::requestBody application/json.source",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/production/observations::requestBody application/json.status",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/production/observations::requestBody application/json.summary",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/regression/impact::requestBody application/json.changed_files",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/regression/impact::requestBody application/json.changed_files[]",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/regression/impact::requestBody application/json.preset",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/reporting/release-report::requestBody application/json.policy_name",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/reporting/release-report::requestBody application/json.quality_gate_status",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/reporting/release-report::requestBody application/json.violations",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/reporting/release-report::requestBody application/json.violations[]",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/requirements/analyze::requestBody application/json.domain",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/requirements/analyze::requestBody application/json.impacted_components",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/requirements/analyze::requestBody application/json.impacted_components[]",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/requirements/analyze::requestBody application/json.requirement",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/requirements/analyze::requestBody application/json.requirement_id",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/requirements/{requirement_id}/engineering-plan::requestBody application/json.implementation_scope",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/requirements/{requirement_id}/engineering-plan::requestBody application/json.implementation_scope[]",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/requirements/{requirement_id}/engineering-plan::requestBody application/json.requirement_id",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/self-heal/selector::requestBody application/json.broken_selector",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/self-heal/selector::requestBody application/json.failure_message",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/self-heal/selector::requestBody application/json.target_action",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/test-runner/execute::requestBody application/json.files",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/test-runner/execute::requestBody application/json.files[]",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/test-runner/execute::requestBody application/json.layer",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/test-runner/execute::requestBody application/json.policy_name",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /qa/test-runner/execute::requestBody application/json.tag",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /quality-gate/evaluate::requestBody application/json.custom_policy.name",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /quality-gate/evaluate::requestBody application/json.policy_name",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /quality-gate/evaluate::requestBody application/json.security_findings",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /quality-gate/override::requestBody application/json.approver_notes",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /quality-gate/override::requestBody application/json.target_release",
+      "reason": "P2-9 input caps on QA/quality-gate request bodies: identifiers <= 100 chars, free text <= 5000 (self-heal error log 10000), lists <= 200 items (security_findings 1000). Far above what the UI and tests send; oversized input now gets 422 instead of unbounded processing or storage."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/evaluate/groundedness::requestBody application/json.answer",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/evaluate/groundedness::requestBody application/json.context",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/rag/knowledge::requestBody application/json.domain",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/security/audit::requestBody application/json.endpoint",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/security/audit::requestBody application/json.method",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/security/audit::requestBody application/json.role",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/security/audit::requestBody application/json.target_email",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/security/audit::requestBody application/json.user_email",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/security/scan-suite::requestBody application/json.mode",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "request-constraint-tightened::POST /ai/security/scan-suite::requestBody application/json.suite",
+      "reason": "OWASP LLM10 input caps on /ai/* request fields; the frontend and tests send far less. Oversized input now gets 422. Approved by the owner (Madhur) on 2026-12-14."
+    },
+    {
+      "id": "parameter-removed::GET /ecommerce/orders::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /ecommerce/orders::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /ecommerce/orders/{order_id}::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /ecommerce/orders/{order_id}::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /fintech/accounts::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /fintech/accounts::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /fintech/accounts/{account_id}::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /fintech/transactions/{account_id}::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /fintech/transactions/{account_id}::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /healthcare/appointments::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /healthcare/appointments::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /healthcare/observations::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /healthcare/observations::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /healthcare/patients::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /healthcare/patients::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /healthcare/patients/{patient_id}::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::GET /qa/production/incidents::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::GET /qa/production/incidents/{incident_id}::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::GET /qa/requirements/{requirement_id}::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::GET /qa/requirements/{requirement_id}/test-plan::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::GET /qa/runtime/metrics::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /telecom/subscribers/{msisdn}::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /telecom/subscribers/{msisdn}::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /telecom/subscribers/{msisdn}/cdrs::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::GET /telecom/subscribers/{msisdn}/cdrs::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /ai/rag/knowledge::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /ai/rca/remediate::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /ai/security/audit::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /ai/security/scan-suite::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /ecommerce/checkout::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /ecommerce/checkout::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /ecommerce/products::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /ecommerce/refunds::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /ecommerce/refunds::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /fintech/accounts::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /fintech/accounts::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /fintech/transfers::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /fintech/transfers::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /fintech/transfers/swift::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /healthcare/appointments::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /healthcare/appointments::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /healthcare/observations::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /healthcare/observations::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /healthcare/patients::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /healthcare/patients::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/domain/reset::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/domain/switch::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/orchestrator/run::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/performance/stress-test::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/production/incidents/{incident_id}/resolve::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/production/observations::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/requirements/analyze::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/requirements/{requirement_id}/engineering-plan::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /qa/test-runner/execute::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /quality-gate/evaluate::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/cdr/rate::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/cdr/rate::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "security-added::POST /telecom/reset::security",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/subscribers::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/subscribers::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/subscribers/{msisdn}/sim-swap::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/subscribers/{msisdn}/sim-swap::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/subscribers/{msisdn}/status::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::POST /telecom/subscribers/{msisdn}/status::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::PUT /ecommerce/orders/{order_id}/status::parameter header:X-User-Id",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
+    },
+    {
+      "id": "parameter-removed::PUT /ecommerce/orders/{order_id}/status::parameter header:X-User-Role",
+      "reason": "P1-6 auth on every write and sensitive read: approved by the owner (Madhur) on 2026-12-15. security-added: callers now need a bearer token (401 without one); header-removed: X-User-Id/X-User-Role no longer create an identity. The web UI and tests were updated to send a demo token; no other consumers exist."
     }
   ]
 }

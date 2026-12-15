@@ -23,6 +23,11 @@ RUN ln -s /app/qa-engine /qa-engine && \
     chmod +x /app/entrypoint.sh
 
 ENV PYTHONPATH=/app:/app/qa-engine:/app/ai-engine
+# Fail closed: a container started from this image is a production deploy
+# (read-only public demo policy, JWT_SECRET of 32+ characters required) unless
+# the runtime explicitly sets ENVIRONMENT=development, as the local compose
+# files do.
+ENV ENVIRONMENT=production
 EXPOSE 8000
 
 ENTRYPOINT ["/app/entrypoint.sh"]

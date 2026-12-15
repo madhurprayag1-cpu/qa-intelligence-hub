@@ -1,0 +1,179 @@
+name: Load Stress / Soak / Cold Start
+
+# Manual load runs beyond the nightly smoke (gap review S8): stress (ramp until
+# p95 or error rate breaks, report the knee), soak (steady load, p95 drift and
+# error rate) and a cold-start probe (first request after idle). Runner:
+# tests/performance/stress_soak.py; thresholds: the stress, soak and
+# cold-start profiles in .qa/perf-thresholds.json; guide: docs/PERFORMANCE.md.
+#
+# Safety: workflow_dispatch only; read-only GETs to an allowlist of routes;
+# remote hosts must match .qa/deploy-smoke.json allowed_host_patterns; the
+# production host is refused unless confirm_production is the exact hostname.
+on:
+  workflow_dispatch:
+    inputs:
+      target_base_url:
+        description: "Base URL to load. 'local' = SUT started in this job on an ephemeral Postgres. Remote: https URL of this project's Vercel host (preview URLs answer 401 behind Deployment Protection)."
+        required: true
+        default: "local"
+      profile:
+        description: "Profile in .qa/perf-thresholds.json"
+        required: true
+        default: "stress"
+        type: choice
+        options: [stress, soak, cold-start]
+      duration_s:
+        description: "Seconds. stress: per ramp step; soak: total steady time; cold-start: idle wait before the probe. Empty = profile default."
+        required: false
+        default: ""
+      confirm_production:
+        description: "Only to target production: type the production hostname exactly. Leave empty otherwise."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-stress-soak
+  cancel-in-progress: false
+
+jobs:
+  load:
+    name: ${{ inputs.profile }} run
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      PROFILE: ${{ inputs.profile }}
+      TARGET_INPUT: ${{ inputs.target_base_url }}
+      DURATION_INPUT: ${{ inputs.duration_s }}
+      CONFIRM_PRODUCTION: ${{ inputs.confirm_production }}
+      PRODUCTION_URL: ${{ vars.SMOKE_PRODUCTION_URL || 'https://qa-intelligence-hub-flax.vercel.app' }}
+      # Longest plan the runner accepts; keeps the run inside timeout-minutes.
+      MAX_TOTAL_S: "6000"
+      PYTHONPATH: .:backend:qa-engine:ai-engine
+      # Throwaway per-run credentials for the ephemeral service container.
+      DATABASE_URL: postgresql+psycopg://qa_load:load-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/qa_intelligence
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: qa_intelligence
+          POSTGRES_USER: qa_load
+          POSTGRES_PASSWORD: load-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Resolve target and guard production
+        id: target
+        run: |
+          set -euo pipefail
+          host_of() { python3 -c 'import sys, urllib.parse; print((urllib.parse.urlsplit(sys.argv[1]).hostname or "").lower())' "$1"; }
+          production_host="$(host_of "$PRODUCTION_URL")"
+          if [ "$TARGET_INPUT" = "local" ]; then
+            url="http://127.0.0.1:8000"; local=true
+          else
+            url="$TARGET_INPUT"; local=false
+          fi
+          allow=false
+          if [ "$(host_of "$url")" = "$production_host" ]; then
+            if [ "$CONFIRM_PRODUCTION" != "$production_host" ]; then
+              echo "::error::Refusing to load the production host $production_host: set confirm_production to that exact hostname."
+              exit 1
+            fi
+            allow=true
+            echo "::warning::Production run confirmed for $production_host (read-only GETs)."
+          fi
+          if [ -n "$DURATION_INPUT" ] && ! [[ "$DURATION_INPUT" =~ ^[0-9]{1,5}$ ]]; then
+            echo "::error::duration_s must be a whole number of seconds"
+            exit 1
+          fi
+          {
+            echo "url=$url"
+            echo "local=$local"
+            echo "allow_production=$allow"
+            echo "production_host=$production_host"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Validate profile, target and plan (sends nothing)
+        env:
+          TARGET_URL: ${{ steps.target.outputs.url }}
+          ALLOW_PRODUCTION: ${{ steps.target.outputs.allow_production }}
+          PRODUCTION_HOST: ${{ steps.target.outputs.production_host }}
+        run: |
+          set -euo pipefail
+          args=(run --profile "$PROFILE" --base-url "$TARGET_URL" --production-host "$PRODUCTION_HOST" --max-total-s "$MAX_TOTAL_S")
+          if [ -n "$DURATION_INPUT" ]; then args+=(--duration-s "$DURATION_INPUT"); fi
+          if [ "$ALLOW_PRODUCTION" = "true" ]; then args+=(--allow-production); fi
+          python tests/performance/stress_soak.py "${args[@]}" --dry-run
+
+      - name: Install dependencies
+        env:
+          LOCAL_SUT: ${{ steps.target.outputs.local }}
+        run: |
+          if [ "$LOCAL_SUT" = "true" ]; then
+            python -m pip install -r backend/requirements.txt
+          else
+            python -m pip install "$(grep -E '^httpx==' backend/requirements.txt)"
+          fi
+
+      - name: Migrate, seed and start local SUT
+        if: ${{ steps.target.outputs.local == 'true' }}
+        run: |
+          set -euo pipefail
+          (cd backend && alembic upgrade head && python -m app.db.seed \
+            && python -m app.db.seed_airports && python -m app.db.seed_flights)
+          mkdir -p load-results
+          nohup uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 \
+            > load-results/sut.log 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8000/health > /dev/null && exit 0
+            sleep 1
+          done
+          echo "::error::SUT did not become healthy in 60s"
+          cat load-results/sut.log
+          exit 1
+
+      - name: Run load profile
+        env:
+          TARGET_URL: ${{ steps.target.outputs.url }}
+          ALLOW_PRODUCTION: ${{ steps.target.outputs.allow_production }}
+          PRODUCTION_HOST: ${{ steps.target.outputs.production_host }}
+        run: |
+          set -euo pipefail
+          mkdir -p load-results
+          args=(run --profile "$PROFILE" --base-url "$TARGET_URL" --production-host "$PRODUCTION_HOST" --max-total-s "$MAX_TOTAL_S"
+                --output-json "load-results/$PROFILE-report.json" --output-markdown "load-results/$PROFILE-summary.md")
+          if [ -n "$DURATION_INPUT" ]; then args+=(--duration-s "$DURATION_INPUT"); fi
+          if [ "$ALLOW_PRODUCTION" = "true" ]; then args+=(--allow-production); fi
+          python tests/performance/stress_soak.py "${args[@]}"
+
+      - name: Publish job summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f "load-results/$PROFILE-summary.md" ]; then
+            cat "load-results/$PROFILE-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## Load $PROFILE: NO RESULTS (see job log)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload load evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: load-${{ inputs.profile }}-evidence
+          path: load-results/
+          if-no-files-found: warn
+          retention-days: 30

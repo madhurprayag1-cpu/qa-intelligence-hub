@@ -397,7 +397,7 @@ def test_quality_gate_run_persistence_and_telemetry(db_session):
     run = QualityGateRunModel(
         run_id="QG-RUN-TEST-001",
         policy_name="PRODUCTION_STRICT",
-        status="BLOCKED",
+        status="FAILED",  # qa-engine writes only PASSED or FAILED (ck_quality_gate_runs_status)
         passed=False,
         total_tests=100,
         passed_tests=92,
@@ -419,7 +419,7 @@ def test_quality_gate_run_persistence_and_telemetry(db_session):
         select(QualityGateRunModel).where(QualityGateRunModel.run_id == "QG-RUN-TEST-001")
     ).scalar_one()
 
-    assert retrieved.status == "BLOCKED"
+    assert retrieved.status == "FAILED"
     assert retrieved.passed is False
     assert len(retrieved.violations) == 3
     assert "Critical defects" in retrieved.violations[1]
@@ -766,6 +766,10 @@ def _restrict_case_patient_appointment(session):
 
 def _restrict_case_order_return(session):
     from decimal import Decimal
+    # A return references a catalog product (migration e5f6a7b8c9d0).
+    if session.get(EcomProductModel, "SKU-R") is None:
+        session.add(EcomProductModel(sku="SKU-R", name="Restrict", category="test", price=Decimal("10.00"), stock_quantity=1))
+        session.commit()
     parent = EcomOrderModel(
         order_id="ORD-RESTRICT-01", customer_id="CUST-R", customer_email="r@example.test",
         items=[{"sku": "SKU-R", "quantity": 1}], subtotal=Decimal("10.00"),

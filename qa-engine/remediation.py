@@ -96,7 +96,7 @@ SYNTHETIC_DEFECT_PATCHES: Dict[str, SyntheticCodePatch] = {
         target_file="backend/app/routers/bookings.py",
         category="Concurrency & Integrity",
         description="Prevent overbooking race condition by strictly validating available seats before confirming booking.",
-        original_snippet="flight.available_seats -= payload.seats  # Unchecked allocation driving seats negative",
+        original_snippet="flight.available_seats -= payload.seats  # Unchecked allocation (overbooking)",
         patched_snippet="if flight.available_seats < payload.seats:\n    raise HTTPException(status_code=409, detail='Insufficient seat availability')\nflight.available_seats -= payload.seats",
         explanation="Adds pre-condition validation asserting available_seats >= requested seats to prevent negative inventory.",
         affected_endpoints=["POST /bookings"],

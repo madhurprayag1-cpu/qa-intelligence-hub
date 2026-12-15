@@ -1954,7 +1954,7 @@ the app. Work so the task finishes without them.
   rebase PRs that conflict.
 - Merge unattended only low-risk changes: dependency patch/minor updates, docs,
   and CI/config changes that keep or add validation. Risky changes need a
-  recorded human approval before merge, per DEFINITION_OF_DONE.md: application
+  recorded human approval before merge, per docs/GOVERNANCE.md (Definition of done): application
   behaviour, database migrations, security controls, auth, major framework
   upgrades, and any change that removes, skips or weakens a test, required
   check, quality-gate threshold or branch protection. Open the PR, report it
@@ -1989,7 +1989,7 @@ the app. Work so the task finishes without them.
 - Locator recovery may propose candidates only; require uniqueness, semantic equivalence, regression validation, and review before source changes.
 - Failure analysis must distinguish product, automation, data, environment, and inconclusive outcomes; report evidence and uncertainty.
 - Release reports must state the tested revision and actual job outcomes. Missing, stale, or revision-mismatched evidence must not be treated as a pass.
-- Follow SYSTEM_CONTEXT.md, TEST_STRATEGY.md, SECURITY_GUARDRAILS.md, EXECUTION_POLICY.md, and DEFINITION_OF_DONE.md for detailed policies.
+- Follow SYSTEM_CONTEXT.md and docs/GOVERNANCE.md (test strategy, security guardrails, execution policy, definition of done and the other merged policies) for detailed policies.
 
 ## Response style
 - Answers must be fact-driven, short, precise and to the point.

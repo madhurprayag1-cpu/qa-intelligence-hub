@@ -38,9 +38,12 @@ def test_passenger_cannot_read_or_cancel_booking_owned_by_another_identity(clien
         by_reference = client.get(f"/bookings/reference/{booking['reference']}")
         cancellation = client.post(f"/bookings/{booking['id']}/cancel")
 
-    assert by_id.status_code == 403
-    assert by_reference.status_code == 403
-    assert cancellation.status_code == 403
+    assert by_id.status_code == 404
+    assert by_id.json()["detail"] == "Booking not found"
+    assert by_reference.status_code == 404
+    assert by_reference.json()["detail"] == "Booking not found"
+    assert cancellation.status_code == 404
+    assert cancellation.json()["detail"] == "Booking not found"
 
 @pytest.mark.requirement("REQ-AUTHZ-001")
 def test_passenger_cannot_create_or_read_payment_for_another_users_booking(client: TestClient):
@@ -61,8 +64,10 @@ def test_passenger_cannot_create_or_read_payment_for_another_users_booking(clien
         )
         payment_read = client.get(f"/payments/{booking['id']}")
 
-    assert payment_create.status_code == 403
-    assert payment_read.status_code == 403
+    assert payment_create.status_code == 404
+    assert payment_create.json()["detail"] == "Booking not found"
+    assert payment_read.status_code == 404
+    assert payment_read.json()["detail"] == "Booking not found"
 
 
 @pytest.mark.requirement("REQ-AUTHZ-002")

@@ -6,8 +6,10 @@ from sqlalchemy.pool import StaticPool
 
 from app.db.database import Base, get_db
 from app.main import app
+from tests.conftest import auth_headers
 
-client = TestClient(app)
+# The routes under test need a QA staff token off Vercel (roadmap P1-6).
+client = TestClient(app, headers=auth_headers("qa@qahub.io"))
 
 
 @pytest.fixture(autouse=True)

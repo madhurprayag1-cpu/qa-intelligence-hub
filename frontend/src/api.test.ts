@@ -3,7 +3,15 @@ import {
   API_BASE,
   PUBLIC_DEMO_BLOCKED_DETAIL,
   PUBLIC_DEMO_FRIENDLY_MESSAGE,
+  ApiError,
+  auditSecurityPayload,
   createHealthcarePatient,
+  evaluateQualityGate,
+  executeTestRunner,
+  isStaffAuthError,
+  runStressTest,
+  staffSignInMessage,
+  triggerOrchestratorRun,
   fetchHealth,
   fetchQACatalog,
   fetchQaValueMetrics,
@@ -14,7 +22,9 @@ import {
   logout,
   searchFlights,
 } from "./api";
-import { jsonResponse, requestHeader, stubFetch, textResponse } from "./test/fetchMock";
+import type { ApiResponse } from "./apiContract";
+import { jsonResponse, requestHeader, requestJsonBody, requestUrl, stubFetch, textResponse } from "./test/fetchMock";
+import { at } from "./test/at";
 
 const TOKEN_KEY = "qa_auth_token";
 
@@ -80,7 +90,7 @@ describe("searchFlights", () => {
 
     await searchFlights("ATH", "SKG");
 
-    expect(fetchMock.mock.calls[0][0]).toBe(`${API_BASE}/search/flights?origin=ATH&destination=SKG`);
+    expect(at(fetchMock.mock.calls, 0)[0]).toBe(`${API_BASE}/search/flights?origin=ATH&destination=SKG`);
   });
 
   it("surfaces the backend error detail", async () => {
@@ -99,14 +109,15 @@ describe("searchFlights", () => {
 describe("login", () => {
   it("posts the credentials and stores the returned token", async () => {
     const user = { id: 1, email: "qa@example.com", name: "QA", role: "tester" };
-    const fetchMock = stubFetch(() => jsonResponse({ access_token: "tok-123", user }));
+    const token = { access_token: "tok-123", token_type: "bearer", user } satisfies ApiResponse<"/auth/login", "post">;
+    const fetchMock = stubFetch(() => jsonResponse(token));
 
     await expect(login("qa@example.com", "secret")).resolves.toEqual(user);
 
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = at(fetchMock.mock.calls, 0);
     expect(url).toBe(`${API_BASE}/auth/login`);
     expect(init?.method).toBe("POST");
-    expect(JSON.parse(String(init?.body))).toEqual({ email: "qa@example.com", password: "secret" });
+    expect(requestJsonBody(init)).toEqual({ email: "qa@example.com", password: "secret" });
     expect(window.localStorage.getItem(TOKEN_KEY)).toBe("tok-123");
   });
 
@@ -135,7 +146,7 @@ describe("fetchWithAuthRetry", () => {
 
     expect(res.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(requestHeader(fetchMock.mock.calls[0][1], "Authorization")).toBe("Bearer stored-token");
+    expect(requestHeader(at(fetchMock.mock.calls, 0)[1], "Authorization")).toBe("Bearer stored-token");
   });
 
   it("acquires a demo session first when no token exists", async () => {
@@ -148,7 +159,7 @@ describe("fetchWithAuthRetry", () => {
     await fetchWithAuthRetry(url);
 
     expect(fetchMock.mock.calls.map(([u]) => u)).toEqual([`${API_BASE}/auth/demo-session`, url]);
-    expect(requestHeader(fetchMock.mock.calls[1][1], "Authorization")).toBe("Bearer demo-token");
+    expect(requestHeader(at(fetchMock.mock.calls, 1)[1], "Authorization")).toBe("Bearer demo-token");
   });
 
   it("refreshes the demo session and retries once after a 401", async () => {
@@ -167,9 +178,9 @@ describe("fetchWithAuthRetry", () => {
     expect(res.status).toBe(200);
     const bookingRequests = fetchMock.mock.calls.filter(([u]) => u === url);
     expect(bookingRequests).toHaveLength(2);
-    expect(requestHeader(bookingRequests[0][1], "Authorization")).toBe("Bearer expired-token");
-    expect(requestHeader(bookingRequests[1][1], "Authorization")).toBe("Bearer fresh-token");
-    expect(requestHeader(bookingRequests[1][1], "Accept")).toBe("application/json");
+    expect(requestHeader(at(bookingRequests, 0)[1], "Authorization")).toBe("Bearer expired-token");
+    expect(requestHeader(at(bookingRequests, 1)[1], "Authorization")).toBe("Bearer fresh-token");
+    expect(requestHeader(at(bookingRequests, 1)[1], "Accept")).toBe("application/json");
     expect(window.localStorage.getItem(TOKEN_KEY)).toBe("fresh-token");
   });
 });
@@ -189,7 +200,7 @@ describe("fetchQaValueMetrics", () => {
 
     await expect(fetchQaValueMetrics()).resolves.toEqual(metrics);
 
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = at(fetchMock.mock.calls, 0);
     expect(url).toBe(`${import.meta.env.BASE_URL}qa-value-metrics.json`);
     expect(init?.cache).toBe("no-cache");
   });
@@ -217,9 +228,26 @@ describe("fetchQaValueMetrics", () => {
 
 describe("fetchQualityGateRuns", () => {
   it("requests the given limit", async () => {
-    const fetchMock = stubFetch(() => jsonResponse([{ run_id: "r1" }]));
+    const runs = [
+      {
+        run_id: "r1",
+        passed: true,
+        status: "PASSED",
+        policy_name: "PRODUCTION_STRICT",
+        pass_rate: 100,
+        failure_rate: 0,
+        total: 10,
+        passed_tests: 10,
+        failed_tests: 0,
+        skipped: 0,
+        violations: [],
+        signals: {},
+        evaluated_at: "2026-12-14T09:00:00Z",
+      },
+    ] satisfies ApiResponse<"/quality-gate/runs", "get">;
+    const fetchMock = stubFetch(() => jsonResponse(runs));
 
-    await expect(fetchQualityGateRuns(5)).resolves.toEqual([{ run_id: "r1" }]);
+    await expect(fetchQualityGateRuns(5)).resolves.toEqual(runs);
     expect(fetchMock).toHaveBeenCalledWith(`${API_BASE}/quality-gate/runs?limit=5`);
   });
 
@@ -238,8 +266,8 @@ describe("fetchQACatalog", () => {
 
     await fetchQACatalog({ domain: "airline", search: "3ds payment", page: 2, limit: 25 });
 
-    const [requestedUrl] = fetchMock.mock.calls[0];
-    const [path, query] = String(requestedUrl).split("?");
+    const [requestedUrl] = at(fetchMock.mock.calls, 0);
+    const [path, query] = requestUrl(requestedUrl).split("?");
     expect(path).toBe(`${API_BASE}/qa/catalog`);
     expect(Object.fromEntries(new URLSearchParams(query))).toEqual({
       domain: "airline",
@@ -257,7 +285,7 @@ describe("createHealthcarePatient", () => {
 
     await createHealthcarePatient({ name: "Test Patient" }, "HC-DEF-001");
 
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = at(fetchMock.mock.calls, 0);
     expect(url).toBe(`${API_BASE}/healthcare/patients`);
     expect(init?.method).toBe("POST");
     expect(requestHeader(init, "Authorization")).toBe("Bearer clinician-token");
@@ -269,5 +297,49 @@ describe("createHealthcarePatient", () => {
     stubFetch(() => jsonResponse({ detail: [{ msg: "birth_date is required" }] }, 422));
 
     await expect(createHealthcarePatient({})).rejects.toThrow("birth_date is required");
+  });
+});
+
+describe("staff-only QA actions (roadmap P1-6)", () => {
+  const staffCalls: Array<[string, () => Promise<unknown>]> = [
+    ["/quality-gate/evaluate", () => evaluateQualityGate({ policy_name: "PRODUCTION_STRICT" })],
+    ["/ai/security/audit", () => auditSecurityPayload({ endpoint: "/bookings", payload: {} })],
+    ["/qa/test-runner/execute", () => executeTestRunner({ layer: "api" })],
+    ["/qa/performance/stress-test", () => runStressTest({ endpoint: "/health" })],
+    ["/qa/orchestrator/run", () => triggerOrchestratorRun({ include_ui: false })],
+  ];
+
+  it.each(staffCalls)("%s sends the session bearer token", async (path, call) => {
+    window.localStorage.setItem(TOKEN_KEY, "staff-token");
+    const fetchMock = stubFetch(() => jsonResponse({}));
+
+    await call();
+
+    const [url, init] = at(fetchMock.mock.calls, fetchMock.mock.calls.length - 1);
+    expect(requestUrl(url)).toBe(`${API_BASE}${path}`);
+    expect(requestHeader(init, "Authorization")).toBe("Bearer staff-token");
+  });
+
+  it.each(staffCalls)("%s turns a 403 into an ApiError that asks for a staff sign-in", async (_path, call) => {
+    window.localStorage.setItem(TOKEN_KEY, "passenger-token");
+    stubFetch(() => jsonResponse({ detail: "Forbidden: Insufficient privileges." }, 403));
+
+    const err: unknown = await call().catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect(isStaffAuthError(err)).toBe(true);
+  });
+
+  it("does not ask for a sign-in for the read-only public demo block or other failures", () => {
+    expect(isStaffAuthError(new ApiError("http", "x", { status: 403, detail: PUBLIC_DEMO_BLOCKED_DETAIL }))).toBe(false);
+    expect(isStaffAuthError(new ApiError("http", "x", { status: 500 }))).toBe(false);
+    expect(isStaffAuthError(new ApiError("timeout", "x"))).toBe(false);
+    expect(isStaffAuthError(new Error("plain"))).toBe(false);
+    expect(isStaffAuthError(new ApiError("http", "x", { status: 401 }))).toBe(true);
+  });
+
+  it("explains 401 and 403 in plain words", () => {
+    expect(staffSignInMessage("Quality gate evaluation", 401)).toContain("needs a signed-in QA engineer");
+    expect(staffSignInMessage("Quality gate evaluation", 403)).toContain("passenger");
   });
 });

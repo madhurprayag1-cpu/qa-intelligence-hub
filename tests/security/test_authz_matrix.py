@@ -297,6 +297,9 @@ OWNED_RECORD_REQUESTS: dict[str, Callable[[TestClient], Request]] = {
     },
     "GET /payments/{booking_id}": lambda c: {"path": f"/payments/{_paid_booking(c)['id']}"},
     "GET /healthcare/patients/{patient_id}": lambda c: {"path": f"/healthcare/patients/{_patient(c)}"},
+    "DELETE /healthcare/patients/{patient_id}/personal-data": lambda c: {
+        "path": f"/healthcare/patients/{_patient(c)}/personal-data"
+    },
     "GET /healthcare/observations": lambda c: {
         "path": "/healthcare/observations",
         "params": {"patient_id": _patient(c)},
@@ -462,12 +465,14 @@ def test_known_gaps_count_is_pinned():
     counts: dict[str, int] = {}
     for gap in KNOWN_GAPS.values():
         counts[gap] = counts.get(gap, 0) + 1
-    assert counts == EXPECTED_KNOWN_GAP_COUNTS, (
+    # A roadmap item pinned at 0 is fully fixed and has no entries.
+    expected = {gap: n for gap, n in EXPECTED_KNOWN_GAP_COUNTS.items() if n}
+    assert counts == expected, (
         f"KNOWN_GAPS per roadmap item is {counts}, expected {EXPECTED_KNOWN_GAP_COUNTS}. "
         "Deleted fixed gaps? Lower EXPECTED_KNOWN_GAP_COUNTS. A new gap needs a roadmap "
         "item and review, not a silent entry."
     )
-    assert len(KNOWN_GAPS) == sum(EXPECTED_KNOWN_GAP_COUNTS.values()) == 76
+    assert len(KNOWN_GAPS) == sum(EXPECTED_KNOWN_GAP_COUNTS.values())
     assert len(list(_known_gap_cases())) == len(KNOWN_GAPS), "every known gap must run as a case"
 
 
@@ -487,18 +492,24 @@ def _call(client, runtime_mode, mode: str, route_key: str, identity: str):
     return rule, response, detail
 
 
-@pytest.mark.parametrize("mode, route_key, identity", list(_known_gap_cases()))
-def test_authz_known_gap(anonymous_client, runtime_mode, no_shared_state_resets, mode, route_key, identity):
-    """Passes while the gap is open (caller NOT denied); fails once it is fixed."""
-    rule, response, detail = _call(anonymous_client, runtime_mode, mode, route_key, identity)
-    gap = KNOWN_GAPS[(mode, route_key, identity)]
-    assert not expected_allowed(mode, rule, identity)
-    assert not _denied(mode, rule, response), (
-        f"{known_gap_id(mode, route_key, identity)} looks FIXED: the call is now denied - {detail}. "
-        f"Delete ({mode!r}, {route_key!r}, {identity!r}) from KNOWN_GAPS in "
-        "tests/security/authz_matrix_policy.py (roadmap " + gap + f": {GAP_REASONS[gap]}) and lower "
-        "EXPECTED_KNOWN_GAP_COUNTS; test_authz_matrix will then assert the denial."
-    )
+_KNOWN_GAP_CASES = list(_known_gap_cases())
+
+# pytest reports an empty parametrize as skipped, and the release gate counts
+# skips as not passed, so the known-gap test exists only while a gap is open.
+if _KNOWN_GAP_CASES:
+
+    @pytest.mark.parametrize("mode, route_key, identity", _KNOWN_GAP_CASES)
+    def test_authz_known_gap(anonymous_client, runtime_mode, no_shared_state_resets, mode, route_key, identity):
+        """Passes while the gap is open (caller NOT denied); fails once it is fixed."""
+        rule, response, detail = _call(anonymous_client, runtime_mode, mode, route_key, identity)
+        gap = KNOWN_GAPS[(mode, route_key, identity)]
+        assert not expected_allowed(mode, rule, identity)
+        assert not _denied(mode, rule, response), (
+            f"{known_gap_id(mode, route_key, identity)} looks FIXED: the call is now denied - {detail}. "
+            f"Delete ({mode!r}, {route_key!r}, {identity!r}) from KNOWN_GAPS in "
+            "tests/security/authz_matrix_policy.py (roadmap " + gap + f": {GAP_REASONS[gap]}) and lower "
+            "EXPECTED_KNOWN_GAP_COUNTS; test_authz_matrix will then assert the denial."
+        )
 
 
 @pytest.mark.parametrize("mode, route_key, identity", list(_cases()))
@@ -535,3 +546,77 @@ def test_matrix_reset_probes_are_stubbed(anonymous_client, runtime_mode, no_shar
         assert qa_router.domain_registry.get_active_domain_id() == active_domain
     finally:
         telecom_router._SUBSCRIBER_STORE.pop(marker.msisdn, None)
+
+
+# Roadmap P1-6: the routes that used to answer an anonymous caller off Vercel
+# (no auth dependency, or get_current_domain_user's demo-user fallback).
+P1_6_FIXED_ROUTES = (
+    "GET /qa/production/incidents",
+    "GET /qa/production/incidents/{incident_id}",
+    "GET /qa/requirements/{requirement_id}",
+    "GET /qa/requirements/{requirement_id}/test-plan",
+    "GET /qa/runtime/metrics",
+    "POST /ai/rag/knowledge",
+    "POST /ai/rca/remediate",
+    "POST /ai/security/audit",
+    "POST /ai/security/scan-suite",
+    "POST /ecommerce/products",
+    "POST /fintech/transfers/swift",
+    "POST /qa/domain/reset",
+    "POST /qa/domain/switch",
+    "POST /qa/orchestrator/run",
+    "POST /qa/performance/stress-test",
+    "POST /qa/production/incidents/{incident_id}/resolve",
+    "POST /qa/production/observations",
+    "POST /qa/requirements/analyze",
+    "POST /qa/requirements/{requirement_id}/engineering-plan",
+    "POST /qa/test-runner/execute",
+    "POST /quality-gate/evaluate",
+    "POST /telecom/reset",
+    "GET /ecommerce/orders",
+    "GET /ecommerce/orders/{order_id}",
+    "GET /fintech/accounts",
+    "GET /fintech/accounts/{account_id}",
+    "GET /fintech/transactions/{account_id}",
+    "GET /healthcare/appointments",
+    "GET /healthcare/observations",
+    "GET /healthcare/patients",
+    "GET /healthcare/patients/{patient_id}",
+    "GET /telecom/subscribers/{msisdn}",
+    "GET /telecom/subscribers/{msisdn}/cdrs",
+    "POST /ecommerce/checkout",
+    "POST /ecommerce/refunds",
+    "POST /fintech/accounts",
+    "POST /fintech/transfers",
+    "POST /healthcare/appointments",
+    "POST /healthcare/observations",
+    "POST /healthcare/patients",
+    "POST /telecom/cdr/rate",
+    "POST /telecom/subscribers",
+    "POST /telecom/subscribers/{msisdn}/sim-swap",
+    "POST /telecom/subscribers/{msisdn}/status",
+    "PUT /ecommerce/orders/{order_id}/status",
+)
+
+
+def test_p1_6_routes_are_all_known():
+    assert len(P1_6_FIXED_ROUTES) == len(set(P1_6_FIXED_ROUTES)) == 45
+    assert set(P1_6_FIXED_ROUTES) <= set(POLICY) & set(OPERATIONS)
+
+
+@pytest.mark.parametrize("route_key", P1_6_FIXED_ROUTES)
+def test_p1_6_anonymous_gets_401_off_vercel(anonymous_client, runtime_mode, no_shared_state_resets, route_key):
+    """Off Vercel the app itself answers 401 with the API's usual body, even
+    when the caller sends forged X-User-Role / X-User-Id headers."""
+    runtime_mode("app")
+    method = route_key.split(" ", 1)[0]
+    request = _probe_request(OPERATIONS[route_key])
+    response = anonymous_client.request(
+        method,
+        request["path"],
+        headers={"X-User-Role": "admin", "X-User-Id": "101"},
+        json=request.get("json"),
+    )
+    assert response.status_code == 401, f"{route_key}: {response.status_code} {response.text[:200]}"
+    assert response.json() == {"detail": "Missing Authorization Bearer token"}
+    assert response.headers.get("WWW-Authenticate") == "Bearer"

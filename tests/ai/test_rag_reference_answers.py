@@ -10,6 +10,7 @@ import asyncio
 import pytest
 
 import run_live_llm_eval as live
+from calibration_set import calibration_set
 from domain_registry import domain_registry
 from evaluation import (
     Evaluation,
@@ -183,14 +184,37 @@ def test_negation_forms_are_one_group():
     assert "negations not in context: isn" in result.reason
 
 
-def test_negation_is_checked_against_the_whole_context_documented_limitation():
+def test_negation_in_another_context_sentence_does_not_hide_a_flipped_claim():
     claim = "SSNs must never be masked in exports."
     # No negation anywhere in the context: the flipped claim is caught.
     assert groundedness(claim, "SSNs must be masked in all exports.").score == 0.0
-    # Known limitation (see check_claims): a "not" in another context sentence
-    # supports the negation, so the flipped claim is not caught.
+    # A "not" in another context sentence no longer hides it: the sentence that
+    # supports the claim is positive, so the polarity is flipped.
     ctx = "SSNs must be masked in all exports. Records are not shared with third parties."
-    assert groundedness(claim, ctx).score == 1.0
+    result = groundedness(claim, ctx)
+    assert result.score == 0.0
+    assert "1 claims with negation flipped" in result.reason
+    assert check_claims(claim, ctx)[0].negation_flipped is True
+    # The negated claim that matches its own context sentence stays grounded.
+    assert groundedness("Records are not shared with third parties.", ctx).score == 1.0
+
+
+@pytest.mark.parametrize("answer, ctx, grounded", [
+    # Dropped "non-" / "not": flipped.
+    ("Basic Economy fares are refundable.", "Basic Economy fares are non-refundable.", False),
+    ("Roaming data is included in the plan.", "The plan has 100GB. Roaming data is not included.", False),
+    # Same polarity on both sides: grounded.
+    ("Basic Economy fares cannot be refunded.", "Basic Economy fares are non-refundable.", True),
+    ("Roaming data is not included in the plan.", "The plan has 100GB. Roaming data is not included.", True),
+    # A contrast word splits one context sentence into clauses of opposite polarity.
+    ("Calls are included.", "Calls are included, but roaming data is not.", True),
+    ("Basic fares are not refundable, but Flex fares can be refunded in full.",
+     "Basic fares are non-refundable. Flex fares can be refunded in full.", True),
+    # One shared term is too little to judge polarity: the negation group rule applies.
+    ("Pets travel free.", "Pets are welcome. Seats are not assigned. Travel is free.", True),
+])
+def test_answer_polarity_must_match_the_supporting_context_clause(answer, ctx, grounded):
+    assert groundedness(answer, ctx).passed is grounded, groundedness(answer, ctx).reason
 
 
 def test_leading_yes_no_is_polarity_not_a_claim():
@@ -252,7 +276,10 @@ def test_evaluate_adds_reported_metrics_only_when_labelled():
         retrieved_chunks=chunks, citations=[], is_refusal=False,
     )
     plain = evaluate_rag_result(**common)
-    assert set(plain) == {"groundedness", "context_relevance", "citation_accuracy", "truthful_refusal", "term_groundedness"}
+    assert set(plain) == {
+        "groundedness", "context_relevance", "citation_accuracy", "truthful_refusal", "term_groundedness",
+        "hallucination_rate",
+    }
     labelled = evaluate_rag_result(
         **common, expected_facts=["45 eur", "23kg"], relevant_document_ids=["AIRLINE-BAGGAGE-01"]
     )
@@ -347,3 +374,13 @@ def test_live_markdown_lists_reported_metrics_without_gating_them():
     markdown = live.render_markdown(report)
     assert "Reported, not gated: fact_recall 0.75, retrieval_mrr 1.0." in markdown
     assert "fact_recall" not in live.METRICS
+
+
+@pytest.mark.parametrize("item_id", ["CAL-16", "CAL-17", "CAL-18"])
+def test_flipped_negation_calibration_items_are_not_grounded(item_id):
+    # The answer drops (CAL-16/17) or adds (CAL-18) the negation of the context
+    # sentence that supports it: "refundable" vs "non-refundable", "is included"
+    # vs "is not included".
+    item = next(i for i in calibration_set() if i.id == item_id)
+    result = groundedness(item.answer, item.context)
+    assert result.score == 0.0 and result.passed is False, result.reason

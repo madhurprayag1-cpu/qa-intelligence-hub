@@ -2,6 +2,9 @@ services:
   - type: web
     name: qa-intelligence-hub-backend
     runtime: python
+    # Python version comes from .python-version at the repo root (3.13, same as CI).
+    # Do not set PYTHON_VERSION here: Render needs a full patch version there and it
+    # would override the file. tests/unit/test_runtime_versions.py checks this.
     buildCommand: "pip install -r backend/requirements.txt"
     startCommand: "sh backend/render_start.sh"
     envVars:

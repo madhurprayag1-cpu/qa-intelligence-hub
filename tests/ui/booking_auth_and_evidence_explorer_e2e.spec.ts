@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
 
+// TEST 14 starts from the dark theme; with nothing saved the theme follows the
+// OS colour scheme, so emulate a dark OS setting.
+test.use({ colorScheme: "dark" });
+
 test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");

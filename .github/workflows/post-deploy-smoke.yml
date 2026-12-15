@@ -3,8 +3,17 @@ name: Post-Deploy Smoke
 # Synthetic smoke checks against the DEPLOYED app (qa-engine/deploy_smoke.py,
 # checks in .qa/deploy-smoke.json). PR CI tests a local build; this checks that
 # what Vercel actually serves is healthy: API health, SPA shell and bundles,
-# SPA deep links, a database-backed endpoint and the OpenAPI contract.
-# Every check is a read-only GET. This workflow never triggers a deployment.
+# SPA deep links, one read-only API route per domain (airline, fintech,
+# healthcare, telecom, ecommerce), the latest QA evidence and the OpenAPI
+# contract. Every check is a read-only GET. This workflow never triggers a
+# deployment.
+#
+# Promotion gate (docs/DEPLOYMENT.md, "Promoting to production"): after the
+# 8 PM promotion, dispatch this workflow with the promoted SHA
+# (repository_dispatch `post-deploy-smoke`, client_payload.expected_revision,
+# or workflow_dispatch input expected_revision). The smoke then waits (bounded)
+# until production serves that SHA, runs the checks only after that, and fails
+# if the build that answered the checks is not the expected one.
 on:
   # Vercel's GitHub integration posts a deployment status when a deploy ends.
   # Only successful Production deployments are checked (see the job's `if`).
@@ -19,6 +28,11 @@ on:
       - ".qa/deploy-smoke.json"
       - "qa-engine/deploy_smoke.py"
       - "qa-engine/qa_alert.py"
+  # Sent by the 8 PM promotion process after it promotes a deployment:
+  #   event_type post-deploy-smoke, client_payload.expected_revision = full SHA.
+  # Always checks the production domain; runs the workflow from the default branch.
+  repository_dispatch:
+    types: [post-deploy-smoke]
   workflow_dispatch:
     inputs:
       url:
@@ -31,12 +45,18 @@ on:
         default: "production"
         type: choice
         options: [production, preview]
+      expected_revision:
+        description: "Commit SHA (7-40 hex) the target must serve; the run waits for it and fails otherwise. Empty = no assertion."
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
+# A promotion run (expected revision) gets its own group, so a scheduled or
+# manual run on the same ref never cancels the gate for a promoted SHA.
 concurrency:
-  group: post-deploy-smoke-${{ github.event.deployment.id || github.ref }}
+  group: post-deploy-smoke-${{ github.event.deployment.id || github.event.client_payload.expected_revision || inputs.expected_revision || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -51,6 +71,9 @@ jobs:
        github.event.deployment.environment == 'Production')
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      # Validated SHA (or empty); the alert job uses this, never the raw payload.
+      expected_revision: ${{ steps.target.outputs.expected_revision }}
     env:
       # The stable production domain. It is not covered by Deployment
       # Protection, and it is a fixed value, never a URL from the event payload.
@@ -59,6 +82,8 @@ jobs:
       DEPLOY_SHA: ${{ github.event.deployment.sha }}
       INPUT_URL: ${{ inputs.url }}
       INPUT_PROFILE: ${{ inputs.profile }}
+      INPUT_EXPECTED_REVISION: ${{ inputs.expected_revision }}
+      DISPATCH_EXPECTED_REVISION: ${{ github.event.client_payload.expected_revision }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -76,13 +101,33 @@ jobs:
             revision="$DEPLOY_SHA"
             # Fail if the production domain does not serve this deployment.
             expected="$DEPLOY_SHA"; warn=""
+          elif [ "$EVENT_NAME" = "repository_dispatch" ]; then
+            # Post-promotion gate: the production domain must serve exactly
+            # this commit. A full SHA is required, so the gate cannot pass on
+            # a prefix that also matches another commit.
+            expected="$(printf '%s' "$DISPATCH_EXPECTED_REVISION" | tr 'A-F' 'a-f')"
+            if ! printf '%s' "$expected" | grep -Eqx '[0-9a-f]{40}'; then
+              echo "::error::repository_dispatch needs client_payload.expected_revision = a full 40-character commit SHA"
+              exit 1
+            fi
+            environment="production"; profile=production; url="$PRODUCTION_URL"
+            revision="$expected"; warn=""
           elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             environment="manual"; profile="${INPUT_PROFILE:-production}"
             url="${INPUT_URL:-$PRODUCTION_URL}"
-            # A manual or scheduled run has no deployment SHA.
-            revision="unknown"; expected=""
-            # Production lagging main is reported as drift, never a failure.
-            if [ -z "$INPUT_URL" ]; then warn="$GITHUB_SHA"; else warn=""; fi
+            expected="$(printf '%s' "$INPUT_EXPECTED_REVISION" | tr 'A-F' 'a-f')"
+            if [ -n "$expected" ]; then
+              if ! printf '%s' "$expected" | grep -Eqx '[0-9a-f]{7,40}'; then
+                echo "::error::expected_revision must be a 7-40 character hex commit SHA"
+                exit 1
+              fi
+              revision="$expected"; warn=""
+            else
+              # No expected revision: the run has no deployment SHA.
+              revision="unknown"
+              # Production lagging main is reported as drift, never a failure.
+              if [ -z "$INPUT_URL" ]; then warn="$GITHUB_SHA"; else warn=""; fi
+            fi
           else
             environment="production"; profile=production; url="$PRODUCTION_URL"
             revision="unknown"; expected=""
@@ -98,7 +143,7 @@ jobs:
             echo "expected_revision=$expected"
             echo "warn_revision=$warn"
           } >> "$GITHUB_OUTPUT"
-          echo "Target: $url (profile $profile, environment $environment, revision $revision)"
+          echo "Target: $url (profile $profile, environment $environment, revision $revision, expected ${expected:-none})"
 
       - name: Run smoke checks
         env:
@@ -138,6 +183,7 @@ jobs:
     needs: smoke
     # Production signals only: never for pull requests (validation runs),
     # skipped preview deployments, or manual runs against a custom URL.
+    # Promotion gates (repository_dispatch) always alert.
     if: >-
       always() && needs.smoke.result != 'skipped' &&
       github.event_name != 'pull_request' &&
@@ -154,6 +200,6 @@ jobs:
       result: ${{ needs.smoke.result }}
       evidence-artifact: post-deploy-smoke-evidence
       summary-file: deploy-smoke.md
-      revision: ${{ github.event.deployment.sha || github.sha }}
+      revision: ${{ needs.smoke.outputs.expected_revision || github.event.deployment.sha || github.sha }}
     secrets:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

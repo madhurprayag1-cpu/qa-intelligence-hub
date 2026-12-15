@@ -11,6 +11,84 @@
         "title": "AccountType",
         "type": "string"
       },
+      "AirlineSummary": {
+        "description": "One airline in GET /airlines.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "country",
+          "active"
+        ],
+        "title": "AirlineSummary",
+        "type": "object"
+      },
+      "AirportSummary": {
+        "description": "One airport in GET /airports.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "city",
+          "country",
+          "timezone",
+          "active"
+        ],
+        "title": "AirportSummary",
+        "type": "object"
+      },
       "AncillarySelection": {
         "properties": {
           "baggage_tier": {
@@ -258,6 +336,54 @@
         "title": "BookingResponse",
         "type": "object"
       },
+      "CDRHistoryItem": {
+        "properties": {
+          "bytes_transferred": {
+            "title": "Bytes Transferred",
+            "type": "integer"
+          },
+          "call_type": {
+            "title": "Call Type",
+            "type": "string"
+          },
+          "cdr_id": {
+            "title": "Cdr Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "destination": {
+            "title": "Destination",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "integer"
+          },
+          "msisdn": {
+            "title": "Msisdn",
+            "type": "string"
+          },
+          "rated_amount": {
+            "title": "Rated Amount",
+            "type": "number"
+          }
+        },
+        "required": [
+          "cdr_id",
+          "msisdn",
+          "call_type",
+          "destination",
+          "duration_seconds",
+          "bytes_transferred",
+          "rated_amount",
+          "created_at"
+        ],
+        "title": "CDRHistoryItem",
+        "type": "object"
+      },
       "CallDetailRecord": {
         "description": "Call Detail Record (CDR) capturing a single network usage session.",
         "properties": {
@@ -373,6 +499,82 @@
         "title": "CartItem",
         "type": "object"
       },
+      "CartTotals": {
+        "description": "Totals computed by the pricing engine for a cart.",
+        "properties": {
+          "discount_amount": {
+            "title": "Discount Amount",
+            "type": "number"
+          },
+          "shipping_cost": {
+            "title": "Shipping Cost",
+            "type": "number"
+          },
+          "subtotal": {
+            "title": "Subtotal",
+            "type": "number"
+          },
+          "tax_amount": {
+            "title": "Tax Amount",
+            "type": "number"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "number"
+          }
+        },
+        "required": [
+          "subtotal",
+          "discount_amount",
+          "shipping_cost",
+          "tax_amount",
+          "total_amount"
+        ],
+        "title": "CartTotals",
+        "type": "object"
+      },
+      "CartValidation": {
+        "description": "POST /ecommerce/cart/validate.",
+        "properties": {
+          "applied_promo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Code of the promo applied, or null.",
+            "title": "Applied Promo"
+          },
+          "items_count": {
+            "title": "Items Count",
+            "type": "integer"
+          },
+          "stale_cache_drift": {
+            "description": "True when DEF-EC-005 (STALE_CART_INVENTORY) was simulated.",
+            "title": "Stale Cache Drift",
+            "type": "boolean"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/CartTotals"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "items_count",
+          "totals",
+          "applied_promo",
+          "stale_cache_drift"
+        ],
+        "title": "CartValidation",
+        "type": "object"
+      },
       "CheckoutRequest": {
         "properties": {
           "cart_id": {
@@ -442,6 +644,47 @@
           "items"
         ],
         "title": "CheckoutRequest",
+        "type": "object"
+      },
+      "CheckoutResult": {
+        "description": "POST /ecommerce/checkout.",
+        "properties": {
+          "defect_injected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ID of the simulated defect (e.g. DEF-EC-001), or null.",
+            "title": "Defect Injected"
+          },
+          "order_id": {
+            "title": "Order Id",
+            "type": "string"
+          },
+          "payment_authorized": {
+            "title": "Payment Authorized",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "number"
+          }
+        },
+        "required": [
+          "order_id",
+          "status",
+          "total_amount",
+          "payment_authorized",
+          "defect_injected"
+        ],
+        "title": "CheckoutResult",
         "type": "object"
       },
       "Currency": {
@@ -532,6 +775,7 @@
         "type": "object"
       },
       "DefectSummary": {
+        "description": "Documentation of one intentionally engineered defect scenario.",
         "properties": {
           "affected_endpoint": {
             "title": "Affected Endpoint",
@@ -582,6 +826,30 @@
         "title": "DefectSummary",
         "type": "object"
       },
+      "DemoUser": {
+        "description": "A synthetic demo persona in GET /auth/demo-users. Credentials are never included.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "name",
+          "email"
+        ],
+        "title": "DemoUser",
+        "type": "object"
+      },
       "DependencyCheck": {
         "properties": {
           "error": {
@@ -615,14 +883,121 @@
         "title": "DependencyCheck",
         "type": "object"
       },
+      "EcommerceOrderDetail": {
+        "additionalProperties": true,
+        "description": "GET /ecommerce/orders/{order_id}.\n\nTwo shapes, both starting with the three keys declared here:\n\n* the instance that created the order answers the full order: ``items``,\n  ``status``, ``subtotal``, ``discount_amount``, ``shipping_cost``,\n  ``tax_amount``, ``total_amount``, ``shipping_tier``, ``shipping_address``,\n  ``payment_transaction_id``, ``created_at``, ``tracking_number``;\n* any other instance answers the database record: ``status``,\n  ``total_amount``, ``items``, ``owner_user_id``, ``created_at``.\n\nThe other keys stay open (``additionalProperties``) so both shapes pass\nthrough unchanged, in their own key order.",
+        "properties": {
+          "customer_email": {
+            "title": "Customer Email",
+            "type": "string"
+          },
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "string"
+          },
+          "order_id": {
+            "title": "Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_id",
+          "customer_id",
+          "customer_email"
+        ],
+        "title": "EcommerceOrderDetail",
+        "type": "object"
+      },
+      "EcommerceOrderLine": {
+        "description": "One stored order line: the cart line as checkout saved it (``CartItem.model_dump()``).",
+        "properties": {
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "unit_price": {
+            "title": "Unit Price",
+            "type": "number"
+          }
+        },
+        "required": [
+          "sku",
+          "product_name",
+          "unit_price",
+          "quantity"
+        ],
+        "title": "EcommerceOrderLine",
+        "type": "object"
+      },
+      "EcommerceOrderSummary": {
+        "description": "One row of GET /ecommerce/orders, read from the database.",
+        "properties": {
+          "created_at": {
+            "description": "ISO 8601 creation time, or an empty string when unknown.",
+            "title": "Created At",
+            "type": "string"
+          },
+          "items": {
+            "description": "Order lines as stored at checkout.",
+            "items": {
+              "$ref": "#/components/schemas/EcommerceOrderLine"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "order_id": {
+            "title": "Order Id",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner User Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "number"
+          }
+        },
+        "required": [
+          "order_id",
+          "status",
+          "total_amount",
+          "items",
+          "owner_user_id",
+          "created_at"
+        ],
+        "title": "EcommerceOrderSummary",
+        "type": "object"
+      },
       "EngineeringPlanRequest": {
         "properties": {
           "implementation_scope": {
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 100,
                   "type": "string"
                 },
+                "maxItems": 200,
                 "type": "array"
               },
               {
@@ -632,6 +1007,7 @@
             "title": "Implementation Scope"
           },
           "requirement_id": {
+            "maxLength": 100,
             "title": "Requirement Id",
             "type": "string"
           }
@@ -640,6 +1016,21 @@
           "requirement_id"
         ],
         "title": "EngineeringPlanRequest",
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "description": "Body of an ``HTTPException`` raised by a route (``{\"detail\": \"...\"}``).",
+        "properties": {
+          "detail": {
+            "description": "Human-readable reason for the error.",
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorDetail",
         "type": "object"
       },
       "EvaluateQualityGateRequest": {
@@ -711,6 +1102,7 @@
           "policy_name": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -782,6 +1174,7 @@
                   "additionalProperties": true,
                   "type": "object"
                 },
+                "maxItems": 1000,
                 "type": "array"
               },
               {
@@ -885,6 +1278,287 @@
           "precision_verified"
         ],
         "title": "FXExchangeResponse",
+        "type": "object"
+      },
+      "FinTechDefectSummary": {
+        "description": "One scenario in GET /fintech/defects.",
+        "properties": {
+          "affected_endpoint": {
+            "title": "Affected Endpoint",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "expected_qa_detection": {
+            "title": "Expected Qa Detection",
+            "type": "string"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Headers",
+            "type": "object"
+          },
+          "how_to_reproduce": {
+            "title": "How To Reproduce",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "category",
+          "affected_endpoint",
+          "description",
+          "how_to_reproduce",
+          "expected_qa_detection",
+          "headers"
+        ],
+        "title": "FinTechDefectSummary",
+        "type": "object"
+      },
+      "FinTechSwiftReceipt": {
+        "description": "POST /fintech/transfers/swift: acknowledgement of an ISO 20022 pain.001 message.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "instruction_id": {
+            "title": "Instruction Id",
+            "type": "string"
+          },
+          "iso_standard": {
+            "title": "Iso Standard",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "instruction_id",
+          "status",
+          "iso_standard",
+          "amount",
+          "currency",
+          "timestamp"
+        ],
+        "title": "FinTechSwiftReceipt",
+        "type": "object"
+      },
+      "FinTechTransaction": {
+        "description": "One row of GET /fintech/transactions/{account_id}, newest first.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "created_at": {
+            "description": "ISO 8601 time the transfer settled (UTC, no offset); empty if unknown.",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "destination_account_id": {
+            "title": "Destination Account Id",
+            "type": "string"
+          },
+          "source_account_id": {
+            "title": "Source Account Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "transaction_id": {
+            "title": "Transaction Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transaction_id",
+          "source_account_id",
+          "destination_account_id",
+          "amount",
+          "currency",
+          "description",
+          "status",
+          "created_at"
+        ],
+        "title": "FinTechTransaction",
+        "type": "object"
+      },
+      "FinTechTransferReceipt": {
+        "description": "POST /fintech/transfers.\n\n``simulated_defect`` and ``persisted`` are sent only by the DEF-FT-001\n(DOUBLE_DEBIT_RACE) simulation, which stores nothing (``persisted: false``).",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "dest_new_balance": {
+            "title": "Dest New Balance",
+            "type": "number"
+          },
+          "destination_account_id": {
+            "title": "Destination Account Id",
+            "type": "string"
+          },
+          "persisted": {
+            "title": "Persisted",
+            "type": "boolean"
+          },
+          "simulated_defect": {
+            "title": "Simulated Defect",
+            "type": "string"
+          },
+          "source_account_id": {
+            "title": "Source Account Id",
+            "type": "string"
+          },
+          "source_new_balance": {
+            "title": "Source New Balance",
+            "type": "number"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "transaction_id": {
+            "title": "Transaction Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transaction_id",
+          "timestamp",
+          "source_account_id",
+          "destination_account_id",
+          "amount",
+          "currency",
+          "source_new_balance",
+          "dest_new_balance",
+          "status"
+        ],
+        "title": "FinTechTransferReceipt",
+        "type": "object"
+      },
+      "FlightSearchResult": {
+        "description": "One flight in GET /search/flights.",
+        "properties": {
+          "airline": {
+            "title": "Airline",
+            "type": "string"
+          },
+          "arrival_time": {
+            "format": "date-time",
+            "title": "Arrival Time",
+            "type": "string"
+          },
+          "available_seats": {
+            "title": "Available Seats",
+            "type": "integer"
+          },
+          "base_price": {
+            "title": "Base Price",
+            "type": "number"
+          },
+          "departure_time": {
+            "format": "date-time",
+            "title": "Departure Time",
+            "type": "string"
+          },
+          "destination": {
+            "title": "Destination",
+            "type": "string"
+          },
+          "duration_minutes": {
+            "title": "Duration Minutes",
+            "type": "integer"
+          },
+          "flight_id": {
+            "title": "Flight Id",
+            "type": "integer"
+          },
+          "flight_number": {
+            "title": "Flight Number",
+            "type": "string"
+          },
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "flight_id",
+          "flight_number",
+          "airline",
+          "origin",
+          "destination",
+          "departure_time",
+          "arrival_time",
+          "duration_minutes",
+          "available_seats",
+          "base_price"
+        ],
+        "title": "FlightSearchResult",
         "type": "object"
       },
       "FraudEvaluationRequest": {
@@ -999,11 +1673,13 @@
           },
           "policy_name": {
             "default": "PRODUCTION_STRICT",
+            "maxLength": 100,
             "title": "Policy Name",
             "type": "string"
           },
           "quality_gate_status": {
             "default": "PASSED",
+            "maxLength": 100,
             "title": "Quality Gate Status",
             "type": "string"
           },
@@ -1028,8 +1704,10 @@
           },
           "violations": {
             "items": {
+              "maxLength": 5000,
               "type": "string"
             },
+            "maxItems": 200,
             "title": "Violations",
             "type": "array"
           }
@@ -1040,11 +1718,13 @@
       "GroundednessRequest": {
         "properties": {
           "answer": {
+            "maxLength": 20000,
             "minLength": 1,
             "title": "Answer",
             "type": "string"
           },
           "context": {
+            "maxLength": 100000,
             "minLength": 1,
             "title": "Context",
             "type": "string"
@@ -1068,6 +1748,426 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthcareAppointment": {
+        "description": "One FHIR R4 Appointment in GET /healthcare/appointments.\n\n``start`` and ``end`` are the date-time texts the client sent, unchanged.",
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "participant": {
+            "items": {
+              "$ref": "#/components/schemas/HealthcareAppointmentParticipant"
+            },
+            "title": "Participant",
+            "type": "array"
+          },
+          "resourceType": {
+            "title": "Resourcetype",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceType",
+          "id",
+          "status",
+          "start",
+          "end",
+          "participant"
+        ],
+        "title": "HealthcareAppointment",
+        "type": "object"
+      },
+      "HealthcareAppointmentParticipant": {
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/HealthcareReference"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "status"
+        ],
+        "title": "HealthcareAppointmentParticipant",
+        "type": "object"
+      },
+      "HealthcareCodeableConcept": {
+        "properties": {
+          "coding": {
+            "items": {
+              "$ref": "#/components/schemas/HealthcareCoding"
+            },
+            "title": "Coding",
+            "type": "array"
+          }
+        },
+        "required": [
+          "coding"
+        ],
+        "title": "HealthcareCodeableConcept",
+        "type": "object"
+      },
+      "HealthcareCoding": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "display": {
+            "title": "Display",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "display"
+        ],
+        "title": "HealthcareCoding",
+        "type": "object"
+      },
+      "HealthcareContactPoint": {
+        "properties": {
+          "system": {
+            "title": "System",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "system",
+          "value"
+        ],
+        "title": "HealthcareContactPoint",
+        "type": "object"
+      },
+      "HealthcareObservation": {
+        "description": "One FHIR R4 Observation in GET /healthcare/observations.",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/HealthcareCodeableConcept"
+          },
+          "effectiveDateTime": {
+            "title": "Effectivedatetime",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "resourceType": {
+            "title": "Resourcetype",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/HealthcareReference"
+          },
+          "valueQuantity": {
+            "$ref": "#/components/schemas/HealthcareQuantity"
+          }
+        },
+        "required": [
+          "resourceType",
+          "id",
+          "status",
+          "code",
+          "subject",
+          "effectiveDateTime",
+          "valueQuantity"
+        ],
+        "title": "HealthcareObservation",
+        "type": "object"
+      },
+      "HealthcarePatient": {
+        "description": "GET /healthcare/patients/{patient_id}: a FHIR R4 Patient with masked identifiers.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "birthDate": {
+            "title": "Birthdate",
+            "type": "string"
+          },
+          "gender": {
+            "title": "Gender",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "items": {
+              "$ref": "#/components/schemas/HealthcarePatientName"
+            },
+            "title": "Name",
+            "type": "array"
+          },
+          "owner_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner User Id"
+          },
+          "phone_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Masked"
+          },
+          "resourceType": {
+            "title": "Resourcetype",
+            "type": "string"
+          },
+          "ssn_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ssn Masked"
+          },
+          "telecom": {
+            "items": {
+              "$ref": "#/components/schemas/HealthcareContactPoint"
+            },
+            "title": "Telecom",
+            "type": "array"
+          }
+        },
+        "required": [
+          "resourceType",
+          "id",
+          "active",
+          "name",
+          "gender",
+          "birthDate",
+          "telecom",
+          "ssn_masked",
+          "phone_masked",
+          "owner_user_id"
+        ],
+        "title": "HealthcarePatient",
+        "type": "object"
+      },
+      "HealthcarePatientErasure": {
+        "description": "DELETE /healthcare/patients/{patient_id}/personal-data.",
+        "properties": {
+          "erased_at": {
+            "title": "Erased At",
+            "type": "string"
+          },
+          "erased_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Erased Fields",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "erased_fields",
+          "erased_at"
+        ],
+        "title": "HealthcarePatientErasure",
+        "type": "object"
+      },
+      "HealthcarePatientName": {
+        "properties": {
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "given": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Given",
+            "type": "array"
+          }
+        },
+        "required": [
+          "family",
+          "given"
+        ],
+        "title": "HealthcarePatientName",
+        "type": "object"
+      },
+      "HealthcarePatientSummary": {
+        "description": "One row of GET /healthcare/patients.\n\n``dob``, ``phone`` and ``owner_user_id`` are present only for the patient's\nowner and for admins; for anyone else the keys are absent (not null).",
+        "properties": {
+          "dob": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dob"
+          },
+          "first_name": {
+            "title": "First Name",
+            "type": "string"
+          },
+          "gender": {
+            "title": "Gender",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_name": {
+            "title": "Last Name",
+            "type": "string"
+          },
+          "mrn": {
+            "title": "Mrn",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner User Id"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "mrn",
+          "first_name",
+          "last_name",
+          "gender",
+          "status"
+        ],
+        "title": "HealthcarePatientSummary",
+        "type": "object"
+      },
+      "HealthcarePractitioner": {
+        "description": "One synthetic practitioner in GET /healthcare/practitioners.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "specialty": {
+            "title": "Specialty",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "specialty"
+        ],
+        "title": "HealthcarePractitioner",
+        "type": "object"
+      },
+      "HealthcareQuantity": {
+        "properties": {
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "unit"
+        ],
+        "title": "HealthcareQuantity",
+        "type": "object"
+      },
+      "HealthcareReference": {
+        "properties": {
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference"
+        ],
+        "title": "HealthcareReference",
         "type": "object"
       },
       "ISO20022CreditTransfer": {
@@ -1160,6 +2260,7 @@
           "domain": {
             "anyOf": [
               {
+                "maxLength": 200,
                 "type": "string"
               },
               {
@@ -1173,6 +2274,7 @@
             "anyOf": [
               {
                 "additionalProperties": true,
+                "maxProperties": 50,
                 "type": "object"
               },
               {
@@ -1306,6 +2408,668 @@
         "title": "KYCVerificationResponse",
         "type": "object"
       },
+      "LivenessResponse": {
+        "description": "GET /health: the process is up. No dependency is checked.",
+        "properties": {
+          "environment": {
+            "title": "Environment",
+            "type": "string"
+          },
+          "public_demo_read_only": {
+            "description": "True on the public demo, where state-changing requests are blocked.",
+            "title": "Public Demo Read Only",
+            "type": "boolean"
+          },
+          "revision": {
+            "description": "Deployed git commit SHA, or \"unknown\".",
+            "title": "Revision",
+            "type": "string"
+          },
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "service",
+          "version",
+          "environment",
+          "public_demo_read_only",
+          "revision"
+        ],
+        "title": "LivenessResponse",
+        "type": "object"
+      },
+      "LlmEvalConfigured": {
+        "description": "What the committed config asks for. Not a result.",
+        "properties": {
+          "budget_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hard spend cap per run, in USD.",
+            "title": "Budget Usd"
+          },
+          "domain_thresholds": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Minimum case pass rate per dataset domain.",
+            "title": "Domain Thresholds",
+            "type": "object"
+          },
+          "min_case_pass_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Case Pass Rate"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Default model of the default provider.",
+            "title": "Model"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          }
+        },
+        "title": "LlmEvalConfigured",
+        "type": "object"
+      },
+      "LlmEvalDomain": {
+        "description": "Case pass rate of one dataset domain. threshold null means reported, not gated.",
+        "properties": {
+          "cases": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cases"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pass_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pass Rate"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed"
+          },
+          "passed_cases": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed Cases"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "LlmEvalDomain",
+        "type": "object"
+      },
+      "LlmEvalLatestResponse": {
+        "description": "Latest committed live-LLM evaluation, or an explicit \"no results yet\".",
+        "properties": {
+          "configured": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LlmEvalConfigured"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_is_estimate": {
+            "default": true,
+            "description": "Token counts and cost are character-based estimates.",
+            "title": "Cost Is Estimate",
+            "type": "boolean"
+          },
+          "domains": {
+            "items": {
+              "$ref": "#/components/schemas/LlmEvalDomain"
+            },
+            "title": "Domains",
+            "type": "array"
+          },
+          "message": {
+            "description": "One plain sentence on what this answer is based on.",
+            "title": "Message",
+            "type": "string"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LlmEvalRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sources": {
+            "$ref": "#/components/schemas/LlmEvalSources"
+          },
+          "state": {
+            "description": "results: a committed report or history was read. no_results: none is committed yet.",
+            "enum": [
+              "results",
+              "no_results"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "thresholds": {
+            "items": {
+              "$ref": "#/components/schemas/LlmEvalThreshold"
+            },
+            "title": "Thresholds",
+            "type": "array"
+          },
+          "thresholds_from": {
+            "anyOf": [
+              {
+                "enum": [
+                  "report",
+                  "config"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the thresholds below come from: the run's own report, or (history only) the committed config, which may have changed since the run.",
+            "title": "Thresholds From"
+          },
+          "trend": {
+            "description": "Runs from the committed history file, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/LlmEvalTrendPoint"
+            },
+            "title": "Trend",
+            "type": "array"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LlmEvalUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "message",
+          "sources"
+        ],
+        "title": "LlmEvalLatestResponse",
+        "type": "object"
+      },
+      "LlmEvalRun": {
+        "description": "Identity and outcome of the latest recorded run.",
+        "properties": {
+          "evaluated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 8601 time the run finished.",
+            "title": "Evaluated At"
+          },
+          "evaluated_cases": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluated Cases"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "model_version_reported": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Model version the provider reported in its responses.",
+            "title": "Model Version Reported"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when every threshold was met; null when the run was skipped or the status is unknown.",
+            "title": "Passed"
+          },
+          "passed_cases": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed Cases"
+          },
+          "prompt_set_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hash of the cases, system prompt and retrieval k the model was asked.",
+            "title": "Prompt Set Hash"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Commit SHA the run evaluated.",
+            "title": "Revision"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "status": {
+            "description": "Runner status: passed, failed, skipped, budget_exhausted or provider_error.",
+            "title": "Status",
+            "type": "string"
+          },
+          "total_cases": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Cases"
+          }
+        },
+        "required": [
+          "status",
+          "passed"
+        ],
+        "title": "LlmEvalRun",
+        "type": "object"
+      },
+      "LlmEvalSources": {
+        "description": "Repository files the answer was read from (paths relative to the repo root).",
+        "properties": {
+          "config_file": {
+            "description": "The evaluation config (thresholds, budget, default model).",
+            "title": "Config File",
+            "type": "string"
+          },
+          "history_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The bounded run history, when one is committed.",
+            "title": "History File"
+          },
+          "report_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest run report, when one is committed.",
+            "title": "Report File"
+          }
+        },
+        "required": [
+          "config_file",
+          "report_file",
+          "history_file"
+        ],
+        "title": "LlmEvalSources",
+        "type": "object"
+      },
+      "LlmEvalThreshold": {
+        "description": "One overall gated signal: actual score against its minimum.",
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "LlmEvalThreshold",
+        "type": "object"
+      },
+      "LlmEvalTrendPoint": {
+        "description": "One run from the history file, oldest first.",
+        "properties": {
+          "case_pass_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Pass Rate"
+          },
+          "cost_usd_est": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd Est"
+          },
+          "evaluated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluated At"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "model_version_reported": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version Reported"
+          },
+          "prompt_set_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Set Hash"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "LlmEvalTrendPoint",
+        "type": "object"
+      },
+      "LlmEvalUsage": {
+        "description": "Model calls and estimated tokens and cost of the latest run.",
+        "properties": {
+          "budget_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Usd"
+          },
+          "cost_usd_est": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estimated cost in USD, not an invoice.",
+            "title": "Cost Usd Est"
+          },
+          "input_tokens_est": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens Est"
+          },
+          "model_calls": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Calls"
+          },
+          "output_tokens_est": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens Est"
+          }
+        },
+        "title": "LlmEvalUsage",
+        "type": "object"
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -1330,6 +3094,7 @@
           "filter_domain": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -1345,12 +3110,14 @@
           },
           "policy_name": {
             "default": "PRODUCTION_STRICT",
+            "maxLength": 100,
             "title": "Policy Name",
             "type": "string"
           },
           "target_defect": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -1363,11 +3130,71 @@
         "title": "OrchestratorRunRequest",
         "type": "object"
       },
+      "OrderStatus": {
+        "enum": [
+          "PENDING",
+          "PAYMENT_AUTHORIZED",
+          "PROCESSING",
+          "SHIPPED",
+          "DELIVERED",
+          "CANCELLED",
+          "RETURN_REQUESTED",
+          "RETURNED"
+        ],
+        "title": "OrderStatus",
+        "type": "string"
+      },
+      "OrderStatusChange": {
+        "description": "PUT /ecommerce/orders/{order_id}/status.",
+        "properties": {
+          "new_status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "order_id": {
+            "title": "Order Id",
+            "type": "string"
+          },
+          "previous_status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "state_desync_injected": {
+            "description": "True when DEF-EC-004 (ORDER_STATE_DESYNC) was simulated.",
+            "title": "State Desync Injected",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "order_id",
+          "previous_status",
+          "new_status",
+          "state_desync_injected"
+        ],
+        "title": "OrderStatusChange",
+        "type": "object"
+      },
+      "OrderStatusUpdate": {
+        "description": "Body of PUT /ecommerce/orders/{order_id}/status.",
+        "properties": {
+          "status": {
+            "description": "Target OrderStatus value (PAID is an alias of PAYMENT_AUTHORIZED).",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "OrderStatusUpdate",
+        "type": "object"
+      },
       "OverrideQualityGateRequest": {
         "properties": {
           "approver_notes": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -1384,6 +3211,7 @@
           },
           "target_release": {
             "default": "v1.0.0",
+            "maxLength": 100,
             "title": "Target Release",
             "type": "string"
           }
@@ -1649,6 +3477,7 @@
           "endpoint": {
             "default": "/search/flights?origin=ATH&destination=SKG",
             "description": "API route to stress test",
+            "maxLength": 500,
             "title": "Endpoint",
             "type": "string"
           },
@@ -1748,6 +3577,7 @@
           "serving_sha": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -1757,21 +3587,25 @@
             "title": "Serving Sha"
           },
           "signal": {
+            "maxLength": 200,
             "minLength": 2,
             "title": "Signal",
             "type": "string"
           },
           "source": {
             "default": "production",
+            "maxLength": 100,
             "title": "Source",
             "type": "string"
           },
           "status": {
+            "maxLength": 50,
             "minLength": 2,
             "title": "Status",
             "type": "string"
           },
           "summary": {
+            "maxLength": 5000,
             "minLength": 5,
             "title": "Summary",
             "type": "string"
@@ -2001,6 +3835,7 @@
           },
           "name": {
             "default": "PRODUCTION_STRICT",
+            "maxLength": 100,
             "title": "Name",
             "type": "string"
           }
@@ -2253,14 +4088,115 @@
         "title": "ReadinessResponse",
         "type": "object"
       },
+      "RefundCreate": {
+        "description": "Body of POST /ecommerce/refunds.",
+        "properties": {
+          "amount": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 99999999.99,
+            "title": "Amount",
+            "type": "number"
+          },
+          "order_id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Order Id",
+            "type": "string"
+          },
+          "quantity": {
+            "default": 1,
+            "maximum": 1000000.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "Customer Return",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "return_id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Return Id",
+            "type": "string"
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Catalog SKU of the returned product (422 if unknown). Defaults to the order's first line item.",
+            "title": "Sku"
+          }
+        },
+        "required": [
+          "return_id",
+          "order_id",
+          "amount"
+        ],
+        "title": "RefundCreate",
+        "type": "object"
+      },
+      "RefundDisbursement": {
+        "description": "POST /ecommerce/refunds.",
+        "properties": {
+          "disbursed_amount": {
+            "title": "Disbursed Amount",
+            "type": "number"
+          },
+          "duplicate_credit": {
+            "description": "True when DEF-EC-006 (REFUND_DOUBLE_CREDIT) paid a return twice.",
+            "title": "Duplicate Credit",
+            "type": "boolean"
+          },
+          "order_id": {
+            "title": "Order Id",
+            "type": "string"
+          },
+          "processed_at": {
+            "description": "ISO 8601 UTC time of the disbursement.",
+            "title": "Processed At",
+            "type": "string"
+          },
+          "refund_id": {
+            "title": "Refund Id",
+            "type": "string"
+          },
+          "return_id": {
+            "title": "Return Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "refund_id",
+          "return_id",
+          "order_id",
+          "disbursed_amount",
+          "processed_at",
+          "duplicate_credit"
+        ],
+        "title": "RefundDisbursement",
+        "type": "object"
+      },
       "RegressionImpactRequest": {
         "properties": {
           "changed_files": {
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 500,
                   "type": "string"
                 },
+                "maxItems": 200,
                 "type": "array"
               },
               {
@@ -2272,6 +4208,7 @@
           "preset": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2290,6 +4227,7 @@
             "anyOf": [
               {
                 "additionalProperties": true,
+                "maxProperties": 50,
                 "type": "object"
               },
               {
@@ -2323,6 +4261,7 @@
         "properties": {
           "domain": {
             "default": "cross-domain",
+            "maxLength": 100,
             "title": "Domain",
             "type": "string"
           },
@@ -2330,8 +4269,10 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 100,
                   "type": "string"
                 },
+                "maxItems": 200,
                 "type": "array"
               },
               {
@@ -2342,6 +4283,7 @@
           },
           "requirement": {
             "description": "Business requirement to analyze",
+            "maxLength": 5000,
             "minLength": 5,
             "title": "Requirement",
             "type": "string"
@@ -2349,6 +4291,7 @@
           "requirement_id": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2367,6 +4310,7 @@
       "ResolveIncidentRequest": {
         "properties": {
           "corrective_action": {
+            "maxLength": 5000,
             "minLength": 5,
             "title": "Corrective Action",
             "type": "string"
@@ -2452,11 +4396,13 @@
         "properties": {
           "endpoint": {
             "default": "/api",
+            "maxLength": 200,
             "title": "Endpoint",
             "type": "string"
           },
           "method": {
             "default": "POST",
+            "maxLength": 16,
             "title": "Method",
             "type": "string"
           },
@@ -2465,12 +4411,14 @@
           },
           "role": {
             "default": "passenger",
+            "maxLength": 200,
             "title": "Role",
             "type": "string"
           },
           "target_email": {
             "anyOf": [
               {
+                "maxLength": 320,
                 "type": "string"
               },
               {
@@ -2482,6 +4430,7 @@
           "user_email": {
             "anyOf": [
               {
+                "maxLength": 320,
                 "type": "string"
               },
               {
@@ -2498,6 +4447,7 @@
         "properties": {
           "mode": {
             "default": "gate",
+            "maxLength": 16,
             "title": "Mode",
             "type": "string"
           },
@@ -2508,6 +4458,7 @@
                   "additionalProperties": true,
                   "type": "object"
                 },
+                "maxItems": 50,
                 "type": "array"
               },
               {
@@ -2524,6 +4475,7 @@
         "properties": {
           "broken_selector": {
             "description": "Broken or fragile Playwright locator",
+            "maxLength": 2000,
             "title": "Broken Selector",
             "type": "string"
           },
@@ -2536,12 +4488,14 @@
           "failure_message": {
             "default": "",
             "description": "Playwright error log",
+            "maxLength": 10000,
             "title": "Failure Message",
             "type": "string"
           },
           "target_action": {
             "default": "click",
             "description": "Action to perform (click, fill)",
+            "maxLength": 50,
             "title": "Target Action",
             "type": "string"
           }
@@ -2663,6 +4617,7 @@
         "properties": {
           "domain": {
             "description": "Target domain pack identifier (e.g. airline, healthcare, fintech)",
+            "maxLength": 100,
             "title": "Domain",
             "type": "string"
           }
@@ -2671,6 +4626,210 @@
           "domain"
         ],
         "title": "SwitchDomainRequest",
+        "type": "object"
+      },
+      "TelecomDiagnosticTrace": {
+        "description": "The unmasked PII leak that only the DEF-TC-006 (CDR_PII_UNMASKED_LOG) simulation sends.",
+        "properties": {
+          "cpni_violation_flag": {
+            "title": "Cpni Violation Flag",
+            "type": "boolean"
+          },
+          "full_msisdn": {
+            "title": "Full Msisdn",
+            "type": "string"
+          },
+          "puk_code_exposed": {
+            "title": "Puk Code Exposed",
+            "type": "string"
+          },
+          "unmasked_iccid": {
+            "title": "Unmasked Iccid",
+            "type": "string"
+          },
+          "unmasked_imsi": {
+            "title": "Unmasked Imsi",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unmasked_imsi",
+          "unmasked_iccid",
+          "full_msisdn",
+          "puk_code_exposed",
+          "cpni_violation_flag"
+        ],
+        "title": "TelecomDiagnosticTrace",
+        "type": "object"
+      },
+      "TelecomResetResult": {
+        "description": "POST /telecom/reset.",
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "message"
+        ],
+        "title": "TelecomResetResult",
+        "type": "object"
+      },
+      "TelecomSimProfile": {
+        "description": "The SIM of GET /telecom/subscribers/{msisdn}.\n\n``imsi`` is masked (first 6 digits, then ``*``) and ``puk_code`` is\n``********`` unless the DEF-TC-006 simulation is on.",
+        "properties": {
+          "iccid": {
+            "title": "Iccid",
+            "type": "string"
+          },
+          "imsi": {
+            "title": "Imsi",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_esim": {
+            "title": "Is Esim",
+            "type": "boolean"
+          },
+          "pin_code": {
+            "title": "Pin Code",
+            "type": "string"
+          },
+          "puk_code": {
+            "title": "Puk Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "iccid",
+          "imsi",
+          "is_esim",
+          "is_active",
+          "pin_code",
+          "puk_code"
+        ],
+        "title": "TelecomSimProfile",
+        "type": "object"
+      },
+      "TelecomSimSwapResult": {
+        "description": "POST /telecom/subscribers/{msisdn}/sim-swap.\n\nA completed swap sends ``new_iccid`` and ``old_iccid_deactivated``; the\nDEF-TC-001 (SIM_SWAP_RACE) simulation sends ``active_iccids`` and\n``active_imsis`` instead. The other pair is absent, not null.",
+        "properties": {
+          "active_iccids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Active Iccids",
+            "type": "array"
+          },
+          "active_imsis": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Active Imsis",
+            "type": "array"
+          },
+          "new_iccid": {
+            "title": "New Iccid",
+            "type": "string"
+          },
+          "old_iccid_deactivated": {
+            "title": "Old Iccid Deactivated",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "twin_sim_active": {
+            "title": "Twin Sim Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "twin_sim_active"
+        ],
+        "title": "TelecomSimSwapResult",
+        "type": "object"
+      },
+      "TelecomSubscriberProfile": {
+        "description": "GET /telecom/subscribers/{msisdn}: the line with CPNI masking.",
+        "properties": {
+          "_diagnostic_trace": {
+            "$ref": "#/components/schemas/TelecomDiagnosticTrace",
+            "description": "Present only with the DEF-TC-006 simulation.",
+            "title": "Diagnostic Trace"
+          },
+          "balance": {
+            "title": "Balance",
+            "type": "number"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "data_used_mb": {
+            "title": "Data Used Mb",
+            "type": "number"
+          },
+          "kyc_verified": {
+            "title": "Kyc Verified",
+            "type": "boolean"
+          },
+          "minutes_used": {
+            "title": "Minutes Used",
+            "type": "integer"
+          },
+          "msisdn": {
+            "title": "Msisdn",
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/DataPlan"
+          },
+          "roaming_allowed": {
+            "title": "Roaming Allowed",
+            "type": "boolean"
+          },
+          "sim": {
+            "$ref": "#/components/schemas/TelecomSimProfile"
+          },
+          "sms_used": {
+            "title": "Sms Used",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SubscriptionStatus"
+          },
+          "subscriber_id": {
+            "title": "Subscriber Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subscriber_id",
+          "msisdn",
+          "sim",
+          "plan",
+          "status",
+          "balance",
+          "minutes_used",
+          "sms_used",
+          "data_used_mb",
+          "roaming_allowed",
+          "kyc_verified",
+          "created_at"
+        ],
+        "title": "TelecomSubscriberProfile",
         "type": "object"
       },
       "TestItemResult": {
@@ -2717,8 +4876,10 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 500,
                   "type": "string"
                 },
+                "maxItems": 200,
                 "type": "array"
               },
               {
@@ -2730,6 +4891,7 @@
           "layer": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2740,12 +4902,14 @@
           },
           "policy_name": {
             "default": "PRODUCTION_STRICT",
+            "maxLength": 100,
             "title": "Policy Name",
             "type": "string"
           },
           "tag": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2768,9 +4932,22 @@
             "title": "Failed Tests",
             "type": "integer"
           },
+          "mode": {
+            "const": "simulated",
+            "default": "simulated",
+            "description": "Always 'simulated': no test is executed and every result is generated.",
+            "title": "Mode",
+            "type": "string"
+          },
           "passed_tests": {
             "title": "Passed Tests",
             "type": "integer"
+          },
+          "persisted": {
+            "default": false,
+            "description": "Always false: simulated runs are never saved to quality-gate history.",
+            "title": "Persisted",
+            "type": "boolean"
           },
           "quality_gate": {
             "anyOf": [
@@ -2838,6 +5015,76 @@
           "user"
         ],
         "title": "TokenResponse",
+        "type": "object"
+      },
+      "TransferRequest": {
+        "description": "Body of POST /fintech/transfers.\n\nFields are optional at the schema level so that a missing field gets the\nsame 422 message as a non-positive amount. ``amount`` is a Decimal with at\nmost 2 decimal places and 12 whole digits (the ledger's NUMERIC(14, 2)), so\na malformed, NaN, infinite or oversized amount answers 422.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Positive amount in the source account's currency.",
+            "title": "Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "maxLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "destination_account_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Account Id"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "source_account_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Account Id"
+          }
+        },
+        "title": "TransferRequest",
         "type": "object"
       },
       "User": {
@@ -3028,6 +5275,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Ingest Synthetic Knowledge",
         "tags": [
           "ai-engine"
@@ -3145,6 +5397,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Remediate Defect Endpoint",
         "tags": [
           "ai-engine"
@@ -3185,6 +5442,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Audit Endpoint Security",
         "tags": [
           "ai-engine"
@@ -3225,6 +5487,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Run Security Scan Suite",
         "tags": [
           "ai-engine"
@@ -3238,7 +5505,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AirlineSummary"
+                  },
+                  "title": "Response List Airlines Airlines Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -3257,7 +5530,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AirportSummary"
+                  },
+                  "title": "Response List Airports Airports Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -3299,7 +5578,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DemoUser"
+                  },
+                  "title": "Response List Demo Users Auth Demo Users Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -3660,6 +5945,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -3716,9 +6011,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Validate Cart Ecommerce Cart Validate Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CartValidation"
                 }
               }
             },
@@ -3743,7 +6036,7 @@
     },
     "/ecommerce/checkout": {
       "post": {
-        "description": "Executes checkout: inventory deduction, price reconciliation, and order creation.\nPersists order to PostgreSQL with tenant isolation.\nSupports defects:\n- DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check, driving inventory negative.\n- DEF-EC-002 (PROMO_STACKING_EXPLOIT): Allows double promo application resulting in negative/free total.\n- DEF-EC-003 (PRICE_TAMPERING_INJECTION): Accepts client-asserted total blindly without verification.",
+        "description": "Executes checkout: inventory deduction, price reconciliation, and order creation.\nPersists order to PostgreSQL with tenant isolation; stock is decremented with a guarded\nUPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 503 if the database fails.\nSupports defects:\n- DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check; the catalog shows negative stock\n  (the database stores 0, which its CHECK constraint requires).\n- DEF-EC-002 (PROMO_STACKING_EXPLOIT): Allows double promo application resulting in negative/free total.\n- DEF-EC-003 (PRICE_TAMPERING_INJECTION): Accepts client-asserted total blindly without verification.",
         "operationId": "process_checkout_ecommerce_checkout_post",
         "parameters": [
           {
@@ -3760,38 +6053,6 @@
                 }
               ],
               "title": "X-Simulate-Defect"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Role",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
             }
           }
         ],
@@ -3810,13 +6071,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Process Checkout Ecommerce Checkout Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CheckoutResult"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -3827,6 +6096,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3869,39 +6148,30 @@
     },
     "/ecommerce/orders": {
       "get": {
-        "description": "Lists orders belonging to the authenticated customer.",
+        "description": "Lists orders belonging to the authenticated customer (admin/staff see all), newest first.\n\nPaginated with limit (default 50, max 200) and offset. No orders gives []; a database failure gives 503.",
         "operationId": "list_orders_ecommerce_orders_get",
         "parameters": [
           {
-            "in": "header",
-            "name": "X-User-Role",
+            "in": "query",
+            "name": "limit",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
             }
           },
           {
-            "in": "header",
-            "name": "X-User-Id",
+            "in": "query",
+            "name": "offset",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],
@@ -3911,8 +6181,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/EcommerceOrderSummary"
                   },
                   "title": "Response List Orders Ecommerce Orders Get",
                   "type": "array"
@@ -3930,6 +6199,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3945,7 +6224,7 @@
     },
     "/ecommerce/orders/{order_id}": {
       "get": {
-        "description": "Retrieves order details by ID with IDOR tenant verification.",
+        "description": "Retrieves order details by ID. Orders of other customers answer 404 (admin/staff excepted).",
         "operationId": "get_order_ecommerce_orders__order_id__get",
         "parameters": [
           {
@@ -3956,38 +6235,6 @@
               "title": "Order Id",
               "type": "string"
             }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Role",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
-            }
           }
         ],
         "responses": {
@@ -3995,13 +6242,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Order Ecommerce Orders  Order Id  Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/EcommerceOrderDetail"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -4012,6 +6267,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -4027,7 +6292,7 @@
     },
     "/ecommerce/orders/{order_id}/status": {
       "put": {
-        "description": "Transitions order state per strict state machine.\nSupports defect DEF-EC-004 (ORDER_STATE_DESYNC): allows illegal status jumps.",
+        "description": "Transitions order state per strict state machine. Only the order's owner or admin/staff (404 otherwise).\nSupports defect DEF-EC-004 (ORDER_STATE_DESYNC): allows illegal status jumps.",
         "operationId": "update_order_status_ecommerce_orders__order_id__status_put",
         "parameters": [
           {
@@ -4054,49 +6319,13 @@
               ],
               "title": "X-Simulate-Defect"
             }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Role",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
-            }
           }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "title": "Payload",
-                "type": "object"
+                "$ref": "#/components/schemas/OrderStatusUpdate"
               }
             }
           },
@@ -4107,13 +6336,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Update Order Status Ecommerce Orders  Order Id  Status Put",
-                  "type": "object"
+                  "$ref": "#/components/schemas/OrderStatusChange"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -4124,6 +6361,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -4139,7 +6386,7 @@
     },
     "/ecommerce/products": {
       "get": {
-        "description": "Retrieves product catalog with optional category and stock filtering.",
+        "description": "Retrieves product catalog with optional category and stock filtering.\n\nStock is read from the database when the product has a row there. Paginated with limit (default 50, max 200) and offset.",
         "operationId": "list_products_ecommerce_products_get",
         "parameters": [
           {
@@ -4166,6 +6413,29 @@
               "default": false,
               "title": "In Stock Only",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],
@@ -4235,6 +6505,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Create Product",
         "tags": [
           "ecommerce-domain"
@@ -4243,7 +6518,7 @@
     },
     "/ecommerce/refunds": {
       "post": {
-        "description": "Processes product returns and disburses refunds.\nPersists return record to PostgreSQL with tenant isolation.\nSupports defect DEF-EC-006 (REFUND_DOUBLE_CREDIT): allows duplicate payouts on identical return_id.",
+        "description": "Processes product returns and disburses refunds for an order the caller owns (admin/staff excepted; 404 otherwise).\nPersists return record to PostgreSQL with tenant isolation.\nSupports defect DEF-EC-006 (REFUND_DOUBLE_CREDIT): allows duplicate payouts on identical return_id.",
         "operationId": "process_refund_ecommerce_refunds_post",
         "parameters": [
           {
@@ -4261,47 +6536,13 @@
               ],
               "title": "X-Simulate-Defect"
             }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Role",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
-            }
           }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
+                "$ref": "#/components/schemas/RefundCreate"
               }
             }
           },
@@ -4312,13 +6553,31 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Process Refund Ecommerce Refunds Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/RefundDisbursement"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -4329,6 +6588,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -4344,39 +6613,30 @@
     },
     "/fintech/accounts": {
       "get": {
-        "description": "Lists accounts owned by the authenticated customer.",
+        "description": "Lists the caller's accounts, newest first (admin and staff see all). No accounts gives [].",
         "operationId": "list_accounts_fintech_accounts_get",
         "parameters": [
           {
-            "in": "header",
-            "name": "X-User-Role",
+            "in": "query",
+            "name": "limit",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
             }
           },
           {
-            "in": "header",
-            "name": "X-User-Id",
+            "in": "query",
+            "name": "offset",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],
@@ -4417,42 +6677,8 @@
         ]
       },
       "post": {
-        "description": "Creates a new synthetic bank account and persists to PostgreSQL with tenant isolation.",
+        "description": "Creates a bank account owned by the caller. An existing account ID or IBAN answers 409.",
         "operationId": "create_account_fintech_accounts_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-User-Role",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
-            }
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4498,7 +6724,7 @@
     },
     "/fintech/accounts/{account_id}": {
       "get": {
-        "description": "Retrieves account details and available balance.\nSupports defect simulation:\n- IDOR_ACCOUNT_STATEMENT_ACCESS: Bypasses account authorization checks.",
+        "description": "Retrieves account details and available balance. Another customer's account answers 404.\nSupports defect simulation:\n- IDOR_ACCOUNT_STATEMENT_ACCESS: Bypasses account authorization checks.",
         "operationId": "get_account_fintech_accounts__account_id__get",
         "parameters": [
           {
@@ -4523,6 +6749,7 @@
                   "type": "null"
                 }
               ],
+              "default": "account_owner",
               "title": "X-User-Role"
             }
           },
@@ -4540,22 +6767,6 @@
                 }
               ],
               "title": "X-Simulate-Defect"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
             }
           }
         ],
@@ -4602,8 +6813,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/FinTechDefectSummary"
                   },
                   "title": "Response List Fintech Defects Fintech Defects Get",
                   "type": "array"
@@ -4783,7 +6993,7 @@
     },
     "/fintech/transactions/{account_id}": {
       "get": {
-        "description": "Retrieves transaction history for an account statement with IDOR verification.",
+        "description": "Transaction history of one account, newest first. Another customer's or a missing account answers 404.",
         "operationId": "list_transactions_for_account_fintech_transactions__account_id__get",
         "parameters": [
           {
@@ -4796,35 +7006,26 @@
             }
           },
           {
-            "in": "header",
-            "name": "X-User-Role",
+            "in": "query",
+            "name": "limit",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
             }
           },
           {
-            "in": "header",
-            "name": "X-User-Id",
+            "in": "query",
+            "name": "offset",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],
@@ -4834,8 +7035,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/FinTechTransaction"
                   },
                   "title": "Response List Transactions For Account Fintech Transactions  Account Id  Get",
                   "type": "array"
@@ -4868,7 +7068,7 @@
     },
     "/fintech/transfers": {
       "post": {
-        "description": "Executes an atomic double-entry fund transfer between two accounts.\nPersists ledger mutations to PostgreSQL.\nSupports defect simulation:\n- DOUBLE_DEBIT_RACE: Bypasses balance locking, debiting double the amount and driving balance negative.\n- KYC_TIER_LIMIT_BYPASS: Permits transfer amounts exceeding customer KYC daily limit.",
+        "description": "Executes an atomic double-entry fund transfer between two accounts.\nThe caller must own the source account (admin and staff may move any);\nthe database is the only ledger and both accounts are locked while it changes.\nSupports defect simulation:\n- DOUBLE_DEBIT_RACE: Reports a double debit that drives the balance negative.\n  Simulated only: nothing is written, because the ledger's CHECK (balance >= 0) refuses it.\n- KYC_TIER_LIMIT_BYPASS: Permits transfer amounts exceeding customer KYC daily limit.",
         "operationId": "execute_transfer_fintech_transfers_post",
         "parameters": [
           {
@@ -4886,47 +7086,13 @@
               ],
               "title": "X-Simulate-Defect"
             }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Role",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
-            }
           }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
+                "$ref": "#/components/schemas/TransferRequest"
               }
             }
           },
@@ -4937,9 +7103,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Execute Transfer Fintech Transfers Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/FinTechTransferReceipt"
                 }
               }
             },
@@ -4986,9 +7150,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Submit Swift Pain001 Fintech Transfers Swift Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/FinTechSwiftReceipt"
                 }
               }
             },
@@ -5005,6 +7167,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Submit Swift Pain001",
         "tags": [
           "fintech-domain"
@@ -5108,7 +7275,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/LivenessResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -5154,39 +7323,34 @@
     },
     "/healthcare/appointments": {
       "get": {
-        "description": "Lists scheduled clinical appointments.",
+        "description": "Lists clinical appointments, ordered by start time and paginated (limit/offset).\n\nA clinician or admin sees every appointment; anyone else only appointments\nof patients they own (an empty list if they own none).",
         "operationId": "list_appointments_healthcare_appointments_get",
         "parameters": [
           {
-            "in": "header",
-            "name": "X-User-Role",
+            "description": "Maximum number of items to return (default 50, max 200).",
+            "in": "query",
+            "name": "limit",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
+              "default": 50,
+              "description": "Maximum number of items to return (default 50, max 200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
             }
           },
           {
-            "in": "header",
-            "name": "X-User-Id",
+            "description": "Number of items to skip before the first returned item.",
+            "in": "query",
+            "name": "offset",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
+              "default": 0,
+              "description": "Number of items to skip before the first returned item.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],
@@ -5196,8 +7360,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/HealthcareAppointment"
                   },
                   "title": "Response List Appointments Healthcare Appointments Get",
                   "type": "array"
@@ -5228,7 +7391,7 @@
         ]
       },
       "post": {
-        "description": "Schedules an outpatient appointment with practitioner concurrency checks.\nPersists to PostgreSQL with tenant isolation.\nSupports defect simulation:\n- CONCURRENT_APPOINTMENT_DOUBLE_BOOKING: Bypasses calendar conflict check, permitting double booking.",
+        "description": "Schedules an outpatient appointment with practitioner concurrency checks.\nPersists to PostgreSQL with tenant isolation: only the patient's owner, an\nadmin or a clinician may book for a patient (404 otherwise).\nSupports defect simulation:\n- CONCURRENT_APPOINTMENT_DOUBLE_BOOKING: Bypasses calendar conflict check, permitting double booking.",
         "operationId": "schedule_appointment_healthcare_appointments_post",
         "parameters": [
           {
@@ -5245,38 +7408,6 @@
                 }
               ],
               "title": "X-Simulate-Defect"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Role",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
             }
           }
         ],
@@ -5337,8 +7468,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/DefectSummary"
                   },
                   "title": "Response List Healthcare Defects Healthcare Defects Get",
                   "type": "array"
@@ -5416,7 +7546,7 @@
     },
     "/healthcare/observations": {
       "get": {
-        "description": "Lists recorded clinical observations, optionally filtered by patient with tenant checks.",
+        "description": "Lists clinical observations, paginated (limit/offset).\n\nWith patient_id: that patient's observations, for its owner, an admin or a\nclinician (404 for anyone else or an unknown patient). Without patient_id: a\nclinician or admin sees every observation; anyone else only those of\npatients they own.",
         "operationId": "list_observations_healthcare_observations_get",
         "parameters": [
           {
@@ -5438,35 +7568,30 @@
             }
           },
           {
-            "in": "header",
-            "name": "X-User-Role",
+            "description": "Maximum number of items to return (default 50, max 200).",
+            "in": "query",
+            "name": "limit",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
+              "default": 50,
+              "description": "Maximum number of items to return (default 50, max 200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
             }
           },
           {
-            "in": "header",
-            "name": "X-User-Id",
+            "description": "Number of items to skip before the first returned item.",
+            "in": "query",
+            "name": "offset",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
+              "default": 0,
+              "description": "Number of items to skip before the first returned item.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],
@@ -5476,8 +7601,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/HealthcareObservation"
                   },
                   "title": "Response List Observations Healthcare Observations Get",
                   "type": "array"
@@ -5508,42 +7632,8 @@
         ]
       },
       "post": {
-        "description": "Records and validates an HL7 FHIR Release 4 Observation (e.g. vital signs, labs).\nPersists to PostgreSQL with patient foreign key and tenant isolation.",
+        "description": "Records and validates an HL7 FHIR Release 4 Observation (e.g. vital signs, labs).\nPersists to PostgreSQL with patient foreign key and tenant isolation: only the\npatient's owner, an admin or a clinician may record it (404 otherwise). An\nunknown patient MRN creates a placeholder patient owned by the caller.",
         "operationId": "record_observation_healthcare_observations_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-User-Role",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
-            }
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -5593,39 +7683,34 @@
     },
     "/healthcare/patients": {
       "get": {
-        "description": "Lists patients scoped to clinician role or patient owner.",
+        "description": "Lists patients, ordered by MRN and paginated (limit/offset).\n\nA clinician or admin sees every patient; anyone else sees only patients they\nown. Each row carries MRN, name, gender and status; birth date, masked phone\nand owner id are added only for the patient's owner and for admins. Email is\nnever listed. Fetch GET /healthcare/patients/{patient_id} for the full record.",
         "operationId": "list_patients_healthcare_patients_get",
         "parameters": [
           {
-            "in": "header",
-            "name": "X-User-Role",
+            "description": "Maximum number of items to return (default 50, max 200).",
+            "in": "query",
+            "name": "limit",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
+              "default": 50,
+              "description": "Maximum number of items to return (default 50, max 200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
             }
           },
           {
-            "in": "header",
-            "name": "X-User-Id",
+            "description": "Number of items to skip before the first returned item.",
+            "in": "query",
+            "name": "offset",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
+              "default": 0,
+              "description": "Number of items to skip before the first returned item.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],
@@ -5635,8 +7720,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/HealthcarePatientSummary"
                   },
                   "title": "Response List Patients Healthcare Patients Get",
                   "type": "array"
@@ -5667,7 +7751,7 @@
         ]
       },
       "post": {
-        "description": "Ingests and validates a synthetic HL7 FHIR Release 4 Patient resource.\nPersists to PostgreSQL with tenant isolation (owner_user_id).\nSupports defect simulation:\n- FHIR_SCHEMA_VALIDATION_FAILURE: Bypasses schema validation, permitting invalid/empty names.\n- PHI_EXPOSURE_UNMASKED_SSN: Leaks unmasked 9-digit SSN in the response.",
+        "description": "Ingests and validates a synthetic HL7 FHIR Release 4 Patient resource.\nPersists to PostgreSQL with tenant isolation (owner_user_id). Updating an\nexisting MRN needs its owner, an admin or a clinician (404 otherwise).\nA raw SSN (ssn_raw) is masked to its last four digits and never stored or returned.\nSupports defect simulation:\n- FHIR_SCHEMA_VALIDATION_FAILURE: Bypasses schema validation, permitting invalid/empty names.\n- PHI_EXPOSURE_UNMASKED_SSN: Leaks unmasked 9-digit SSN in the response.",
         "operationId": "create_patient_healthcare_patients_post",
         "parameters": [
           {
@@ -5684,38 +7768,6 @@
                 }
               ],
               "title": "X-Simulate-Defect"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Role",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
             }
           }
         ],
@@ -5768,7 +7820,7 @@
     },
     "/healthcare/patients/{patient_id}": {
       "get": {
-        "description": "Retrieves synthetic patient record with HIPAA-compliant masking.\nSupports defect simulation:\n- IDOR_PATIENT_RECORD_ACCESS: Permits access to unauthorized roles.",
+        "description": "Retrieves a synthetic patient record with HIPAA-compliant masking, for the\npatient's owner, an admin or a clinician (404 for anyone else). The SSN is\nreturned masked to its last four digits only.\nSupports defect simulation:\n- IDOR_PATIENT_RECORD_ACCESS: Permits access to unauthorized roles.",
         "operationId": "get_patient_healthcare_patients__patient_id__get",
         "parameters": [
           {
@@ -5793,6 +7845,7 @@
                   "type": "null"
                 }
               ],
+              "default": "practitioner_assigned",
               "title": "X-User-Role"
             }
           },
@@ -5811,22 +7864,6 @@
               ],
               "title": "X-Simulate-Defect"
             }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
-            }
           }
         ],
         "responses": {
@@ -5834,13 +7871,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Patient Healthcare Patients  Patient Id  Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/HealthcarePatient"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -5864,6 +7909,54 @@
         ]
       }
     },
+    "/healthcare/patients/{patient_id}/personal-data": {
+      "delete": {
+        "description": "Erases the personal data of one patient record (right to erasure).\n\nOnly the patient's owner or an admin may call it, with a bearer token (404\nfor anyone else). Name, birth date, email, phone, SSN and gender are blanked\non that one record; the MRN and the clinical observations and appointments\nlinked to it are kept. Calling it again is harmless.",
+        "operationId": "erase_patient_personal_data_healthcare_patients__patient_id__personal_data_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthcarePatientErasure"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Erase Patient Personal Data",
+        "tags": [
+          "healthcare-domain"
+        ]
+      }
+    },
     "/healthcare/practitioners": {
       "get": {
         "description": "Returns catalog of available clinical practitioners for scheduling.",
@@ -5874,8 +7967,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/HealthcarePractitioner"
                   },
                   "title": "Response List Practitioners Healthcare Practitioners Get",
                   "type": "array"
@@ -5985,6 +8077,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6039,6 +8141,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6055,6 +8158,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6071,6 +8175,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6087,6 +8192,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 {
@@ -6112,6 +8218,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -6135,6 +8243,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json is not part of this deployment."
           }
         },
         "summary": "List Capabilities",
@@ -6186,7 +8297,7 @@
     },
     "/qa/catalog": {
       "get": {
-        "description": "Returns paginated, searchable capability catalog across all domains and test layers.",
+        "description": "Returns paginated, searchable capability catalog across all domains and test layers.\n\nReads the prebuilt catalog only; answers 503 when it is not deployed.",
         "operationId": "get_capability_catalog_qa_catalog_get",
         "parameters": [
           {
@@ -6196,6 +8307,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6212,6 +8324,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6228,6 +8341,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6244,6 +8358,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 {
@@ -6269,6 +8384,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -6292,6 +8409,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json is not part of this deployment."
           }
         },
         "summary": "Get Capability Catalog",
@@ -6302,7 +8422,7 @@
     },
     "/qa/catalog/summary": {
       "get": {
-        "description": "Returns aggregated summary metrics of the Master Capability Inventory.",
+        "description": "Returns aggregated summary metrics of the Master Capability Inventory.\n\nReads the prebuilt catalog only; answers 503 when it is not deployed.",
         "operationId": "get_catalog_summary_qa_catalog_summary_get",
         "responses": {
           "200": {
@@ -6312,6 +8432,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "description": "Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json is not part of this deployment."
           }
         },
         "summary": "Get Catalog Summary",
@@ -6354,6 +8477,11 @@
             "description": "Successful Response"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Reset Active Domain",
         "tags": [
           "qa-engine"
@@ -6394,6 +8522,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Switch Active Domain",
         "tags": [
           "qa-engine"
@@ -6411,6 +8544,8 @@
             "required": false,
             "schema": {
               "default": 100,
+              "maximum": 500,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -6422,6 +8557,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6438,6 +8574,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6454,6 +8591,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6532,6 +8670,28 @@
         ]
       }
     },
+    "/qa/llm-eval/latest": {
+      "get": {
+        "description": "Latest committed live-LLM evaluation: scores vs thresholds, model, cost and trend.\n\nRead-only. Answers 200 with ``state: \"no_results\"`` when no run report or\nhistory is committed (the nightly workflow keeps them in its artifact).",
+        "operationId": "get_latest_llm_eval_qa_llm_eval_latest_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmEvalLatestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Latest Llm Eval",
+        "tags": [
+          "qa"
+        ]
+      }
+    },
     "/qa/orchestrator/run": {
       "post": {
         "description": "Triggers the Master Agent Orchestrator closed-loop cycle.",
@@ -6566,6 +8726,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Trigger Orchestrator Loop",
         "tags": [
           "qa-engine"
@@ -6606,6 +8771,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Run Stress Test",
         "tags": [
           "qa-engine"
@@ -6623,6 +8793,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -6638,6 +8809,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -6663,6 +8836,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Production Incidents",
         "tags": [
           "qa-engine"
@@ -6703,6 +8881,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Production Incident",
         "tags": [
           "qa-engine"
@@ -6753,6 +8936,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Resolve Production Incident",
         "tags": [
           "qa-engine"
@@ -6792,6 +8980,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Record Production Observation",
         "tags": [
           "qa-engine"
@@ -6932,6 +9125,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Analyze Requirement",
         "tags": [
           "qa-engine"
@@ -6972,6 +9170,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Requirement Trace",
         "tags": [
           "qa-engine"
@@ -7022,6 +9225,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Create Engineering Plan",
         "tags": [
           "qa-engine"
@@ -7062,6 +9270,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Requirement Test Plan",
         "tags": [
           "qa-engine"
@@ -7089,6 +9302,8 @@
             "required": false,
             "schema": {
               "default": 20,
+              "maximum": 100,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -7182,6 +9397,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7198,6 +9414,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7214,6 +9431,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7231,6 +9449,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 {
@@ -7256,6 +9475,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -7301,6 +9522,11 @@
             "description": "Successful Response"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Runtime Metrics",
         "tags": [
           "qa-engine"
@@ -7349,7 +9575,7 @@
     },
     "/qa/test-runner/execute": {
       "post": {
-        "description": "Executes a high-speed in-process test pass across designated layers or tags\nand connects telemetry directly to the persistent Quality Gate history.",
+        "description": "Simulated demo run: generates a PASSED result for every cataloged test slot in the\nselected layer(s) without executing anything. The response is marked\n``mode: \"simulated\"`` and is never saved to quality-gate history, so it cannot be\nmistaken for release evidence. Real results come from revision-bound CI runs.",
         "operationId": "execute_test_runner_qa_test_runner_execute_post",
         "requestBody": {
           "content": {
@@ -7383,6 +9609,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Execute Test Runner",
         "tags": [
           "qa-engine"
@@ -7401,6 +9632,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7417,6 +9649,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7433,6 +9666,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7449,6 +9683,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7466,6 +9701,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 {
@@ -7491,6 +9727,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -7543,6 +9781,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7581,7 +9820,7 @@
     },
     "/quality-gate/evaluate": {
       "post": {
-        "description": "Evaluate release quality gate against specified policy and test execution signals.\nPersists evaluation audit trail into PostgreSQL for historical trend tracking.",
+        "description": "Evaluate release quality gate against specified policy and test execution signals.\nPersists evaluation audit trail into PostgreSQL for historical trend tracking.\nAnswers 503 when the audit record cannot be saved, so no run ID is returned for an unsaved run.",
         "operationId": "evaluate_gate_endpoint_quality_gate_evaluate_post",
         "requestBody": {
           "content": {
@@ -7613,8 +9852,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Quality gate history is temporarily unavailable"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Evaluate Gate Endpoint",
         "tags": [
           "quality-gate"
@@ -7705,6 +9952,8 @@
             "required": false,
             "schema": {
               "default": 20,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -7716,6 +9965,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -7750,6 +10000,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Quality gate history is temporarily unavailable"
           }
         },
         "summary": "List Quality Gate Runs",
@@ -7793,6 +10046,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Quality gate history is temporarily unavailable"
           }
         },
         "summary": "Get Quality Gate Run",
@@ -7849,7 +10105,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlightSearchResult"
+                  },
+                  "title": "Response Search Flights Search Flights Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -7873,7 +10135,7 @@
     },
     "/telecom/cdr/rate": {
       "post": {
-        "description": "Rates and bills a Call Detail Record against subscriber account.\nPersists CDR and updates usage counters in PostgreSQL.\nSupports defect simulation:\n- DEF-TC-002: Rounds fractional MB up to full GBs, massively inflating charges.\n- DEF-TC-003: Bypasses roaming authorization check for non-roaming subscriber.\n- DEF-TC-004: Skips idempotency deduplication check, allowing duplicate billing.",
+        "description": "Rates and bills a Call Detail Record against a line the caller owns.\nPersists CDR and updates usage counters in PostgreSQL.\nSupports defect simulation:\n- DEF-TC-002: Rounds fractional MB up to full GBs, massively inflating charges.\n- DEF-TC-003: Bypasses roaming authorization check for non-roaming subscriber.\n- DEF-TC-004: Skips idempotency deduplication check, allowing duplicate billing.",
         "operationId": "rate_cdr_telecom_cdr_rate_post",
         "parameters": [
           {
@@ -7890,38 +10152,6 @@
                 }
               ],
               "title": "X-Simulate-Defect"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Role",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
             }
           }
         ],
@@ -8002,17 +10232,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Reset Store Telecom Reset Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/TelecomResetResult"
                 }
               }
             },
             "description": "Successful Response"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Reset Store",
         "tags": [
           "telecom-domain"
@@ -8021,42 +10252,8 @@
     },
     "/telecom/subscribers": {
       "post": {
-        "description": "Provisions a new synthetic subscriber line and persists to PostgreSQL with tenant isolation.",
+        "description": "Provisions a new synthetic subscriber line and persists to PostgreSQL with tenant isolation.\n\nRe-provisioning an MSISDN is allowed for its owner (and admin); another\ncaller gets 409. A storage failure answers 503 and stores nothing.",
         "operationId": "create_subscriber_telecom_subscribers_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-User-Role",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
-            }
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -8102,7 +10299,7 @@
     },
     "/telecom/subscribers/{msisdn}": {
       "get": {
-        "description": "Retrieves subscriber profile with CPNI privacy masking and IDOR check.\nSupports defect simulation:\n- DEF-TC-006 (CDR_PII_UNMASKED_LOG): Exposes unmasked IMSI, ICCID, and full PII logs.",
+        "description": "Retrieves subscriber profile with CPNI privacy masking and an ownership check.\nAn unknown line, or another user's line, answers 404.\nSupports defect simulation:\n- DEF-TC-006 (CDR_PII_UNMASKED_LOG): Exposes unmasked IMSI, ICCID, and full PII logs.",
         "operationId": "get_subscriber_telecom_subscribers__msisdn__get",
         "parameters": [
           {
@@ -8129,38 +10326,6 @@
               ],
               "title": "X-Simulate-Defect"
             }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Role",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
-            }
           }
         ],
         "responses": {
@@ -8168,9 +10333,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Subscriber Telecom Subscribers  Msisdn  Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/TelecomSubscriberProfile"
                 }
               }
             },
@@ -8200,7 +10363,7 @@
     },
     "/telecom/subscribers/{msisdn}/cdrs": {
       "get": {
-        "description": "Retrieves call detail records (CDRs) for subscriber line with IDOR verification.",
+        "description": "Retrieves one page of call detail records (CDRs) for a line the caller owns, newest first.",
         "operationId": "list_subscriber_cdrs_telecom_subscribers__msisdn__cdrs_get",
         "parameters": [
           {
@@ -8213,35 +10376,30 @@
             }
           },
           {
-            "in": "header",
-            "name": "X-User-Role",
+            "description": "Page size (max 200).",
+            "in": "query",
+            "name": "limit",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
+              "default": 50,
+              "description": "Page size (max 200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
             }
           },
           {
-            "in": "header",
-            "name": "X-User-Id",
+            "description": "Number of records to skip.",
+            "in": "query",
+            "name": "offset",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
+              "default": 0,
+              "description": "Number of records to skip.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],
@@ -8251,8 +10409,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/CDRHistoryItem"
                   },
                   "title": "Response List Subscriber Cdrs Telecom Subscribers  Msisdn  Cdrs Get",
                   "type": "array"
@@ -8285,7 +10442,7 @@
     },
     "/telecom/subscribers/{msisdn}/sim-swap": {
       "post": {
-        "description": "Executes a SIM swap for an existing subscriber.\nSupports defect simulation:\n- DEF-TC-001 (SIM_SWAP_RACE): Leaves both old and new SIM active simultaneously.",
+        "description": "Executes a SIM swap for a line the caller owns.\nSupports defect simulation:\n- DEF-TC-001 (SIM_SWAP_RACE): Leaves both old and new SIM active simultaneously.",
         "operationId": "execute_sim_swap_telecom_subscribers__msisdn__sim_swap_post",
         "parameters": [
           {
@@ -8312,38 +10469,6 @@
               ],
               "title": "X-Simulate-Defect"
             }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Role",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
-            }
           }
         ],
         "requestBody": {
@@ -8361,9 +10486,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Execute Sim Swap Telecom Subscribers  Msisdn  Sim Swap Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/TelecomSimSwapResult"
                 }
               }
             },
@@ -8393,7 +10516,7 @@
     },
     "/telecom/subscribers/{msisdn}/status": {
       "post": {
-        "description": "Executes subscriber lifecycle status transition.\nSupports defect simulation:\n- DEF-TC-005 (INVALID_STATE_TRANSITION): Bypasses FSM rules and permits illegal transition.",
+        "description": "Executes subscriber lifecycle status transition on a line the caller owns.\nSupports defect simulation:\n- DEF-TC-005 (INVALID_STATE_TRANSITION): Bypasses FSM rules and permits illegal transition.",
         "operationId": "update_subscriber_status_telecom_subscribers__msisdn__status_post",
         "parameters": [
           {
@@ -8419,38 +10542,6 @@
                 }
               ],
               "title": "X-Simulate-Defect"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Role",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Role"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-User-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-User-Id"
             }
           }
         ],

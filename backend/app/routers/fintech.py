@@ -2,24 +2,40 @@
 
 Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 - Production-grade synthetic SUT endpoints for Bank Accounts, Double-Entry Transfers, ISO 20022 SWIFT, KYC/AML, and Fraud Detection.
-- Dual-plane execution: PostgreSQL persistence via SQLAlchemy models + in-memory hermetic cache.
-- Strict tenant isolation with owner_user_id enforcing IDOR boundaries.
+- The database (PostgreSQL in deployments) is the only store for accounts and
+  transactions. A database failure answers 503; it never falls back to other
+  customers' data (roadmap P1-1).
+- Every account read and write checks ownership with app.core.ownership: a
+  record the caller does not own answers 404, exactly like a missing one (P1-2).
+- Transfers lock both accounts (SELECT ... FOR UPDATE, in account-id order) and
+  use Decimal amounts, so concurrent transfers cannot overdraw or create money (P1-3).
 - Realistic defect injection hooks for QA demonstration (DEF-FT-001 through DEF-FT-006).
 """
 
-import threading
+import logging
+import secrets
 from datetime import datetime
 from decimal import Decimal
-import secrets
 from typing import Any, Dict, List, Literal, Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import or_, select, update
+from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.auth import User, get_current_domain_user
-from app.core.concurrency import serialized
+from app.core.auth import User, get_current_domain_user, require_roles
 from app.core.errors import require_finite, unprocessable
+from app.core.ownership import assert_owner_or_role, is_privileged
 from app.db.database import get_db
 from app.models.fintech import FinTechAccountModel, FinTechTransactionModel
+from app.routers._domain_common import defect_catalog
+from app.schemas.fintech import (
+    FinTechDefectSummary,
+    FinTechSwiftReceipt,
+    FinTechTransaction,
+    FinTechTransferReceipt,
+)
 from domains.fintech.defects import FINTECH_DEFECT_REGISTRY, FinTechDefectType
 from domains.fintech.factories import FXCalculator
 from domains.fintech.models import (
@@ -34,171 +50,180 @@ from domains.fintech.models import (
     KYCTier,
     KYCVerificationRequest,
     KYCVerificationResponse,
-    LedgerEntry,
-    LedgerTransaction,
 )
 
 router = APIRouter(prefix="/fintech", tags=["fintech-domain"])
+logger = logging.getLogger("qahub.fintech")
 
-# Serialises handlers that mutate this module's in-memory stores (see app.core.concurrency).
-_STORE_LOCK = threading.Lock()
+# Pagination for list endpoints (gap review M3).
+LIST_DEFAULT_LIMIT = 50
+LIST_MAX_LIMIT = 200
 
-# Hermetic in-memory store for synthetic FinTech SUT execution
-_ACCOUNT_STORE: Dict[str, BankAccount] = {}
-_TRANSACTION_STORE: List[Dict[str, Any]] = []
+DB_UNAVAILABLE_DETAIL = (
+    "The FinTech data store is unavailable. Nothing was changed; retry later "
+    "and quote the request ID if it persists."
+)
+INVALID_TRANSFER_MSG = "Invalid transfer parameters: source, destination, and positive amount required."
+
+# Daily transfer limit per KYC tier; None means no limit.
+_KYC_TIER_LIMITS: Dict[str, Optional[Decimal]] = {
+    KYCTier.TIER_1_BASIC.value: Decimal("1000.00"),
+    KYCTier.TIER_2_VERIFIED.value: Decimal("25000.00"),
+    KYCTier.TIER_3_ENHANCED.value: None,
+}
+_DEFAULT_KYC_LIMIT = Decimal("1000.00")
 
 
-def reset_fintech_store() -> None:
-    """Resets in-memory stores and seeds baseline synthetic accounts for hermetic test execution."""
-    _ACCOUNT_STORE.clear()
-    _TRANSACTION_STORE.clear()
+class TransferRequest(BaseModel):
+    """Body of POST /fintech/transfers.
 
-    # Seed baseline synthetic accounts
-    acc1 = BankAccount(
-        account_id="ACC-FT-001",
-        account_holder="Alex Vance",
-        email="alex.vance@example.org",
-        iban="US89370400440532013000",
-        bic_swift="CHASUS33XXX",
-        currency=Currency.USD,
-        balance=10000.0,
-        account_type=AccountType.CHECKING,
-        kyc_tier=KYCTier.TIER_2_VERIFIED,
-        is_active=True,
+    Fields are optional at the schema level so that a missing field gets the
+    same 422 message as a non-positive amount. ``amount`` is a Decimal with at
+    most 2 decimal places and 12 whole digits (the ledger's NUMERIC(14, 2)), so
+    a malformed, NaN, infinite or oversized amount answers 422.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    source_account_id: Optional[str] = Field(default=None, max_length=32)
+    destination_account_id: Optional[str] = Field(default=None, max_length=32)
+    amount: Optional[Decimal] = Field(
+        default=None,
+        max_digits=14,
+        decimal_places=2,
+        allow_inf_nan=False,
+        description="Positive amount in the source account's currency.",
     )
-    acc2 = BankAccount(
-        account_id="ACC-FT-002",
-        account_holder="Morgan Stanley Corp",
-        email="treasury@morgan.example",
-        iban="US99370400440532019999",
-        bic_swift="CITIUS33XXX",
-        currency=Currency.USD,
-        balance=25000.0,
-        account_type=AccountType.ESCROW,
-        kyc_tier=KYCTier.TIER_3_ENHANCED,
-        is_active=True,
+    currency: Optional[str] = Field(default=None, max_length=3)
+    reference: Optional[str] = Field(default=None, max_length=64)
+
+
+def _db_unavailable(db: Session, request: Request, action: str, exc: SQLAlchemyError) -> HTTPException:
+    """Roll back, log the failure with the request ID and return a 503 to raise."""
+    try:
+        db.rollback()
+    except SQLAlchemyError:  # the connection may already be gone
+        logger.warning("FinTech rollback after a database error also failed")
+    logger.error(
+        "FinTech %s failed: database error",
+        action,
+        exc_info=(type(exc), exc, exc.__traceback__),
+        extra={
+            "request_id": getattr(request.state, "request_id", None),
+            "path": request.url.path,
+            "error": type(exc).__name__,
+        },
     )
-    _ACCOUNT_STORE[acc1.account_id] = acc1
-    _ACCOUNT_STORE[acc2.account_id] = acc2
+    return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=DB_UNAVAILABLE_DETAIL)
 
 
-# Seed baseline accounts on module load
-reset_fintech_store()
+def _enum_or(enum_cls, value: str, default):
+    try:
+        return enum_cls(value)
+    except ValueError:
+        return default
+
+
+def _to_bank_account(row: FinTechAccountModel) -> BankAccount:
+    return BankAccount(
+        account_id=row.account_id,
+        account_holder=row.account_holder,
+        email=row.email,
+        iban=row.iban,
+        bic_swift=row.bic_swift,
+        currency=Currency(row.currency),
+        balance=float(row.balance),
+        account_type=_enum_or(AccountType, row.account_type, AccountType.CHECKING),
+        kyc_tier=_enum_or(KYCTier, row.kyc_tier, KYCTier.TIER_1_BASIC),
+        is_active=row.is_active,
+    )
 
 
 @router.post("/accounts", status_code=status.HTTP_201_CREATED, response_model=BankAccount)
-@serialized(_STORE_LOCK)
 def create_account(
     account: BankAccount,
+    request: Request,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> BankAccount:
-    """Creates a new synthetic bank account and persists to PostgreSQL with tenant isolation."""
-    _ACCOUNT_STORE[account.account_id] = account
-
-    # DB Persistence
+    """Creates a bank account owned by the caller. An existing account ID or IBAN answers 409."""
     try:
-        existing = db.get(FinTechAccountModel, account.account_id)
-        if existing:
-            existing.balance = Decimal(str(account.balance))
-            existing.is_active = account.is_active
-        else:
-            db_acc = FinTechAccountModel(
-                account_id=account.account_id,
-                owner_user_id=current_user.id,
-                iban=account.iban,
-                bic_swift=account.bic_swift,
-                account_holder=account.account_holder,
-                email=account.email,
-                account_type=account.account_type.value if hasattr(account.account_type, "value") else str(account.account_type),
-                currency=account.currency.value if hasattr(account.currency, "value") else str(account.currency),
-                balance=Decimal(str(account.balance)),
-                kyc_tier=account.kyc_tier.value if hasattr(account.kyc_tier, "value") else str(account.kyc_tier),
-                is_active=account.is_active,
+        if db.get(FinTechAccountModel, account.account_id) is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Bank account '{account.account_id}' already exists.",
             )
-            db.add(db_acc)
+        row = FinTechAccountModel(
+            account_id=account.account_id,
+            owner_user_id=current_user.id,
+            iban=account.iban,
+            bic_swift=account.bic_swift,
+            account_holder=account.account_holder,
+            email=account.email,
+            account_type=account.account_type.value,
+            currency=account.currency.value,
+            balance=Decimal(str(account.balance)),
+            kyc_tier=account.kyc_tier.value,
+            is_active=account.is_active,
+        )
+        db.add(row)
         db.commit()
-    except Exception:
+        db.refresh(row)
+        return _to_bank_account(row)
+    except (DataError, IntegrityError):
+        # A duplicate IBAN or a value the column cannot hold: the global
+        # handlers answer 409 / 422. Nothing was stored.
         db.rollback()
-
-    return account
+        raise
+    except SQLAlchemyError as exc:
+        raise _db_unavailable(db, request, "account creation", exc) from exc
 
 
 @router.get("/accounts", response_model=List[BankAccount])
 def list_accounts(
+    request: Request,
+    limit: int = Query(default=LIST_DEFAULT_LIMIT, ge=1, le=LIST_MAX_LIMIT),
+    offset: int = Query(default=0, ge=0),
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[BankAccount]:
-    """Lists accounts owned by the authenticated customer."""
+    """Lists the caller's accounts, newest first (admin and staff see all). No accounts gives []."""
+    stmt = select(FinTechAccountModel)
+    if not is_privileged(current_user):
+        stmt = stmt.where(FinTechAccountModel.owner_user_id == current_user.id)
+    stmt = (
+        stmt.order_by(FinTechAccountModel.created_at.desc(), FinTechAccountModel.account_id)
+        .limit(limit)
+        .offset(offset)
+    )
     try:
-        if current_user.role in {"admin", "staff"}:
-            db_accounts = db.query(FinTechAccountModel).all()
-        else:
-            db_accounts = (
-                db.query(FinTechAccountModel)
-                .filter(FinTechAccountModel.owner_user_id == current_user.id)
-                .all()
-            )
-        if db_accounts:
-            results = []
-            for a in db_accounts:
-                mem = _ACCOUNT_STORE.get(a.account_id)
-                if mem:
-                    results.append(mem)
-                else:
-                    results.append(
-                        BankAccount(
-                            account_id=a.account_id,
-                            account_holder=a.account_holder,
-                            email=a.email,
-                            iban=a.iban,
-                            bic_swift=a.bic_swift,
-                            currency=Currency(a.currency),
-                            balance=float(a.balance),
-                            account_type=AccountType(a.account_type) if a.account_type in [t.value for t in AccountType] else AccountType.CHECKING,
-                            kyc_tier=KYCTier(a.kyc_tier) if a.kyc_tier in [t.value for t in KYCTier] else KYCTier.TIER_1_BASIC,
-                            is_active=a.is_active,
-                        )
-                    )
-            return results
-    except Exception:
-        pass
-
-    return list(_ACCOUNT_STORE.values())
+        rows = db.execute(stmt).scalars().all()
+    except SQLAlchemyError as exc:
+        raise _db_unavailable(db, request, "account listing", exc) from exc
+    return [_to_bank_account(row) for row in rows]
 
 
 @router.get("/accounts/{account_id}", response_model=BankAccount)
 def get_account(
     account_id: str,
+    request: Request,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
     x_user_role: Optional[str] = Header(default="account_owner", alias="X-User-Role"),
     x_simulate_defect: Optional[str] = Header(default=None, alias="X-Simulate-Defect"),
 ) -> BankAccount:
     """
-    Retrieves account details and available balance.
+    Retrieves account details and available balance. Another customer's account answers 404.
     Supports defect simulation:
     - IDOR_ACCOUNT_STATEMENT_ACCESS: Bypasses account authorization checks.
     """
-    account = _ACCOUNT_STORE.get(account_id)
-    db_acc = None
-    try:
-        db_acc = db.get(FinTechAccountModel, account_id)
-    except Exception:
-        pass
-
-    if not account and not db_acc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Bank account '{account_id}' not found.",
-        )
-
     is_idor_defect = x_simulate_defect in (
         FinTechDefectType.IDOR_ACCOUNT_STATEMENT_ACCESS.value,
         "IDOR_ACCOUNT_STATEMENT_ACCESS",
         "IDOR_STATEMENT_LEAK",
         "DEF-FT-006",
     )
+    not_found = f"Bank account '{account_id}' not found."
     if not is_idor_defect:
         effective_role = current_user.role if current_user.role != "passenger" else x_user_role
         if effective_role in ["unauthorized", "guest", "foreign_user"]:
@@ -207,142 +232,119 @@ def get_account(
                 detail="Access Denied: User not authorized to view requested bank account statement.",
             )
 
-        # IDOR tenant boundary enforcement
-        if db_acc and current_user.role not in {"admin", "staff"}:
-            if db_acc.owner_user_id != current_user.id:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Forbidden: IDOR protection prevented access to another customer's bank account.",
-                )
+    try:
+        row = db.get(FinTechAccountModel, account_id)
+    except SQLAlchemyError as exc:
+        raise _db_unavailable(db, request, "account lookup", exc) from exc
 
-    if account:
-        return account
-
-    return BankAccount(
-        account_id=db_acc.account_id,
-        account_holder=db_acc.account_holder,
-        email=db_acc.email,
-        iban=db_acc.iban,
-        bic_swift=db_acc.bic_swift,
-        currency=Currency(db_acc.currency),
-        balance=float(db_acc.balance),
-        account_type=AccountType(db_acc.account_type) if db_acc.account_type in [t.value for t in AccountType] else AccountType.CHECKING,
-        kyc_tier=KYCTier(db_acc.kyc_tier) if db_acc.kyc_tier in [t.value for t in KYCTier] else KYCTier.TIER_1_BASIC,
-        is_active=db_acc.is_active,
-    )
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=not_found)
+    if not is_idor_defect:
+        assert_owner_or_role(current_user, row.owner_user_id, not_found_detail=not_found)
+    return _to_bank_account(row)
 
 
-@router.get("/transactions/{account_id}")
+@router.get("/transactions/{account_id}", response_model=List[FinTechTransaction])
 def list_transactions_for_account(
     account_id: str,
+    request: Request,
+    limit: int = Query(default=LIST_DEFAULT_LIMIT, ge=1, le=LIST_MAX_LIMIT),
+    offset: int = Query(default=0, ge=0),
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[Dict[str, Any]]:
-    """Retrieves transaction history for an account statement with IDOR verification."""
+    """Transaction history of one account, newest first. Another customer's or a missing account answers 404."""
     try:
-        db_acc = db.get(FinTechAccountModel, account_id)
-        if db_acc and current_user.role not in {"admin", "staff"}:
-            if db_acc.owner_user_id != current_user.id:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Forbidden: IDOR protection prevented access to another account's transactions.",
-                )
-
-        db_txns = (
-            db.query(FinTechTransactionModel)
-            .filter(
-                (FinTechTransactionModel.source_account_id == account_id)
-                | (FinTechTransactionModel.destination_account_id == account_id)
-            )
-            .order_by(FinTechTransactionModel.created_at.desc())
-            .all()
+        row = db.get(FinTechAccountModel, account_id)
+        assert_owner_or_role(
+            current_user,
+            row.owner_user_id if row is not None else None,
+            not_found_detail=f"Bank account '{account_id}' not found.",
         )
-        if db_txns:
-            return [
-                {
-                    "transaction_id": t.transaction_id,
-                    "source_account_id": t.source_account_id,
-                    "destination_account_id": t.destination_account_id,
-                    "amount": float(t.amount),
-                    "currency": t.currency,
-                    "description": t.description,
-                    "status": t.status,
-                    "created_at": t.created_at.isoformat() if t.created_at else "",
-                }
-                for t in db_txns
-            ]
-    except HTTPException:
-        raise
-    except Exception:
-        pass
+        if row is None:  # admin/staff asking for an unknown account
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Bank account '{account_id}' not found.")
+        txns = db.execute(
+            select(FinTechTransactionModel)
+            .where(
+                or_(
+                    FinTechTransactionModel.source_account_id == account_id,
+                    FinTechTransactionModel.destination_account_id == account_id,
+                )
+            )
+            .order_by(FinTechTransactionModel.created_at.desc(), FinTechTransactionModel.transaction_id)
+            .limit(limit)
+            .offset(offset)
+        ).scalars().all()
+    except SQLAlchemyError as exc:
+        raise _db_unavailable(db, request, "transaction listing", exc) from exc
 
     return [
-        t for t in _TRANSACTION_STORE
-        if t.get("source_account_id") == account_id or t.get("destination_account_id") == account_id
+        {
+            "transaction_id": t.transaction_id,
+            "source_account_id": t.source_account_id,
+            "destination_account_id": t.destination_account_id,
+            "amount": float(t.amount),
+            "currency": t.currency,
+            "description": t.description,
+            "status": t.status,
+            "created_at": t.created_at.isoformat() if t.created_at else "",
+        }
+        for t in txns
     ]
 
 
-@router.post("/transfers", status_code=status.HTTP_201_CREATED)
-@serialized(_STORE_LOCK)
+def _lock_accounts(db: Session, account_ids: List[str]) -> Dict[str, FinTechAccountModel]:
+    """Locks the accounts one by one in account-id order (SELECT ... FOR UPDATE).
+
+    A fixed order means two transfers between the same pair of accounts, in
+    either direction, can never deadlock. ``populate_existing`` re-reads the
+    row after the lock is granted, so the balance is the committed one.
+    SQLite ignores FOR UPDATE; its single writer serialises transfers instead.
+    """
+    locked: Dict[str, FinTechAccountModel] = {}
+    for account_id in sorted(set(account_ids)):
+        row = db.execute(
+            select(FinTechAccountModel)
+            .where(FinTechAccountModel.account_id == account_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if row is not None:
+            locked[account_id] = row
+    return locked
+
+
+@router.post(
+    "/transfers",
+    status_code=status.HTTP_201_CREATED,
+    response_model=FinTechTransferReceipt,
+    # The DEF-FT-001 simulation adds two keys; a real transfer does not send them (absent, not null).
+    response_model_exclude_unset=True,
+)
 def execute_transfer(
-    payload: Dict[str, Any],
+    payload: TransferRequest,
+    request: Request,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
     x_simulate_defect: Optional[str] = Header(default=None, alias="X-Simulate-Defect"),
 ) -> Dict[str, Any]:
     """
     Executes an atomic double-entry fund transfer between two accounts.
-    Persists ledger mutations to PostgreSQL.
+    The caller must own the source account (admin and staff may move any);
+    the database is the only ledger and both accounts are locked while it changes.
     Supports defect simulation:
-    - DOUBLE_DEBIT_RACE: Bypasses balance locking, debiting double the amount and driving balance negative.
+    - DOUBLE_DEBIT_RACE: Reports a double debit that drives the balance negative.
+      Simulated only: nothing is written, because the ledger's CHECK (balance >= 0) refuses it.
     - KYC_TIER_LIMIT_BYPASS: Permits transfer amounts exceeding customer KYC daily limit.
     """
-    src_id = payload.get("source_account_id")
-    dst_id = payload.get("destination_account_id")
-    amount = float(payload.get("amount", 0.0))
+    src_id = payload.source_account_id
+    dst_id = payload.destination_account_id
+    amount = payload.amount
 
-    if not src_id or not dst_id or amount <= 0:
-        raise unprocessable("Invalid transfer parameters: source, destination, and positive amount required.")
-
-    source = _ACCOUNT_STORE.get(src_id)
-    dest = _ACCOUNT_STORE.get(dst_id)
-
-    if not source:
-        db_src = db.get(FinTechAccountModel, src_id)
-        if db_src:
-            source = BankAccount(
-                account_id=db_src.account_id,
-                account_holder=db_src.account_holder,
-                email=db_src.email,
-                iban=db_src.iban,
-                bic_swift=db_src.bic_swift,
-                currency=Currency(db_src.currency),
-                balance=float(db_src.balance),
-                account_type=AccountType.CHECKING,
-                kyc_tier=KYCTier(db_src.kyc_tier) if db_src.kyc_tier in [t.value for t in KYCTier] else KYCTier.TIER_1_BASIC,
-            )
-            _ACCOUNT_STORE[src_id] = source
-
-    if not dest:
-        db_dst = db.get(FinTechAccountModel, dst_id)
-        if db_dst:
-            dest = BankAccount(
-                account_id=db_dst.account_id,
-                account_holder=db_dst.account_holder,
-                email=db_dst.email,
-                iban=db_dst.iban,
-                bic_swift=db_dst.bic_swift,
-                currency=Currency(db_dst.currency),
-                balance=float(db_dst.balance),
-                account_type=AccountType.CHECKING,
-                kyc_tier=KYCTier(db_dst.kyc_tier) if db_dst.kyc_tier in [t.value for t in KYCTier] else KYCTier.TIER_1_BASIC,
-            )
-            _ACCOUNT_STORE[dst_id] = dest
-
-    if not source:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Source account '{src_id}' not found.")
-    if not dest:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Destination account '{dst_id}' not found.")
+    if not src_id or not dst_id or amount is None or amount <= 0:
+        raise unprocessable(INVALID_TRANSFER_MSG)
+    if src_id == dst_id:
+        raise unprocessable("Source and destination accounts must be different.")
 
     is_kyc_defect = x_simulate_defect in (
         FinTechDefectType.KYC_TIER_LIMIT_BYPASS.value,
@@ -355,77 +357,126 @@ def execute_transfer(
         "DEF-FT-001",
     )
 
-    # KYC Tier Limit Verification
-    tier_limits = {
-        KYCTier.TIER_1_BASIC: 1000.0,
-        KYCTier.TIER_2_VERIFIED: 25000.0,
-        KYCTier.TIER_3_ENHANCED: float("inf"),
-    }
-    max_limit = tier_limits.get(source.kyc_tier, 1000.0)
-
-    if not is_kyc_defect and amount > max_limit:
-        raise unprocessable(
-            f"Transfer amount ${amount:.2f} exceeds KYC daily limit of ${max_limit:.2f} for tier '{source.kyc_tier.value}'.",
-            loc=("body", "amount"),
-        )
-
-    # Balance Verification
-    if not is_double_debit_defect and source.balance < amount:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Insufficient funds: available balance ${source.balance:.2f} is less than transfer amount ${amount:.2f}.",
-        )
-
-    # Execute Ledger Mutation in-memory
-    if is_double_debit_defect:
-        source.balance -= (amount * 2)
-        dest.balance += amount
-    else:
-        source.balance -= amount
-        dest.balance += amount
-
-    txn_id = f"TXN-{secrets.token_hex(4).upper()}"
-    txn_record = {
-        "transaction_id": txn_id,
-        "timestamp": datetime.utcnow().isoformat() + "Z",
-        "source_account_id": src_id,
-        "destination_account_id": dst_id,
-        "amount": amount,
-        "currency": source.currency.value,
-        "source_new_balance": source.balance,
-        "dest_new_balance": dest.balance,
-        "status": "SETTLED",
-    }
-    _TRANSACTION_STORE.append(txn_record)
-
-    # DB Persistence
     try:
-        db_src = db.get(FinTechAccountModel, src_id)
-        db_dst = db.get(FinTechAccountModel, dst_id)
-        if db_src:
-            db_src.balance = Decimal(str(source.balance))
-        if db_dst:
-            db_dst.balance = Decimal(str(dest.balance))
+        try:
+            accounts = _lock_accounts(db, [src_id, dst_id])
+            source = accounts.get(src_id)
+            source_missing = f"Source account '{src_id}' not found."
+            if source is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=source_missing)
+            assert_owner_or_role(current_user, source.owner_user_id, not_found_detail=source_missing)
+            dest = accounts.get(dst_id)
+            if dest is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Destination account '{dst_id}' not found.",
+                )
 
-        if db_src and db_dst:
-            db_txn = FinTechTransactionModel(
+            max_limit = _KYC_TIER_LIMITS.get(source.kyc_tier, _DEFAULT_KYC_LIMIT)
+            if not is_kyc_defect and max_limit is not None and amount > max_limit:
+                raise unprocessable(
+                    f"Transfer amount ${amount:.2f} exceeds KYC daily limit of ${max_limit:.2f} "
+                    f"for tier '{source.kyc_tier}'.",
+                    loc=("body", "amount"),
+                )
+
+            source_balance = Decimal(source.balance)
+            dest_balance = Decimal(dest.balance)
+            currency = source.currency
+            if not is_double_debit_defect and source_balance < amount:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        f"Insufficient funds: available balance ${source_balance:.2f} is less than "
+                        f"transfer amount ${amount:.2f}."
+                    ),
+                )
+        except HTTPException:
+            db.rollback()  # release the row locks; nothing was written
+            raise
+
+        now = datetime.utcnow()
+        txn_id = f"TXN-{secrets.token_hex(8).upper()}"
+        record = {
+            "transaction_id": txn_id,
+            "timestamp": now.isoformat() + "Z",
+            "source_account_id": src_id,
+            "destination_account_id": dst_id,
+            "amount": float(amount),
+            "currency": currency,
+        }
+
+        if is_double_debit_defect:
+            # DEF-FT-001: report what a lost-update race would do. The ledger
+            # refuses a negative balance, so the simulation is never persisted.
+            db.rollback()
+            return {
+                **record,
+                "source_new_balance": float(source_balance - amount * 2),
+                "dest_new_balance": float(dest_balance + amount),
+                "status": "SETTLED",
+                "simulated_defect": "DEF-FT-001",
+                "persisted": False,
+            }
+
+        # Relative, guarded updates: even where FOR UPDATE is not available
+        # (SQLite) the debit only happens if the balance still covers it at the
+        # moment of the write, so a lost update cannot overdraw or create money.
+        source_new = db.execute(
+            update(FinTechAccountModel)
+            .where(FinTechAccountModel.account_id == src_id, FinTechAccountModel.balance >= amount)
+            .values(balance=FinTechAccountModel.balance - amount)
+            .returning(FinTechAccountModel.balance)
+            .execution_options(synchronize_session=False)
+        ).scalar_one_or_none()
+        if source_new is None:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Insufficient funds: the balance no longer covers the transfer amount ${amount:.2f}.",
+            )
+        dest_new = db.execute(
+            update(FinTechAccountModel)
+            .where(FinTechAccountModel.account_id == dst_id)
+            .values(balance=FinTechAccountModel.balance + amount)
+            .returning(FinTechAccountModel.balance)
+            .execution_options(synchronize_session=False)
+        ).scalar_one()
+        db.add(
+            FinTechTransactionModel(
                 transaction_id=txn_id,
                 source_account_id=src_id,
                 destination_account_id=dst_id,
-                amount=Decimal(str(amount)),
-                currency=source.currency.value,
+                amount=amount,
+                currency=currency,
                 description=f"Transfer to {dst_id}",
                 status="SETTLED",
+                created_at=now,
             )
-            db.add(db_txn)
+        )
         db.commit()
-    except Exception:
+    except (DataError, IntegrityError):
         db.rollback()
+        raise
+    except SQLAlchemyError as exc:
+        raise _db_unavailable(db, request, "transfer", exc) from exc
 
-    return txn_record
+    return {
+        **record,
+        "source_new_balance": float(source_new),
+        "dest_new_balance": float(dest_new),
+        "status": "SETTLED",
+    }
 
 
-@router.post("/transfers/swift", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/transfers/swift",
+    status_code=status.HTTP_201_CREATED,
+    response_model=FinTechSwiftReceipt,
+    # The pain.001 message names IBANs, not an owned account, so there is no
+    # owner to check: limited to QA staff (roadmap P1-6). Admin always passes.
+    dependencies=[Depends(require_roles(["qa_engineer"]))],
+)
 async def submit_swift_pain001(transfer: ISO20022CreditTransfer) -> Dict[str, Any]:
     """Processes an ISO 20022 pain.001 Credit Transfer Initiation message."""
     if len(transfer.debtor_iban) < 15 or len(transfer.creditor_iban) < 15:
@@ -563,20 +614,7 @@ async def calculate_fx_exchange(
     )
 
 
-@router.get("/defects")
+@router.get("/defects", response_model=List[FinTechDefectSummary])
 async def list_fintech_defects() -> List[Dict[str, Any]]:
     """Returns documentation and simulation instructions for FinTech defect scenarios."""
-    return [
-        {
-            "id": d.id,
-            "code": d.code,
-            "name": d.name,
-            "category": d.category,
-            "affected_endpoint": d.affected_endpoint,
-            "description": d.description,
-            "how_to_reproduce": d.how_to_reproduce,
-            "expected_qa_detection": d.expected_qa_detection,
-            "headers": d.headers,
-        }
-        for d in FINTECH_DEFECT_REGISTRY.values()
-    ]
+    return defect_catalog(FINTECH_DEFECT_REGISTRY)

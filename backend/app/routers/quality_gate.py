@@ -1,11 +1,13 @@
+import logging
 import secrets
 from datetime import datetime
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Annotated, Any, Dict, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.core.auth import User, require_roles
 from app.db.database import get_db
@@ -23,10 +25,24 @@ from quality_gate import (
 )
 
 router = APIRouter(prefix="/quality-gate", tags=["quality-gate"])
+logger = logging.getLogger("qahub.quality_gate")
+
+# Input caps (roadmap P2-9). Far above real use; oversized input gets 422.
+MAX_RUNS_PAGE = 200
+ShortText = Annotated[str, Field(max_length=100)]
+HISTORY_UNAVAILABLE = "Quality gate history is temporarily unavailable"
+_HISTORY_RESPONSES = {503: {"description": HISTORY_UNAVAILABLE}}
+
+
+def _history_unavailable(request: Request, action: str) -> HTTPException:
+    """Log a quality-gate history DB failure with the request ID and build the 503 (roadmap P1-1)."""
+    request_id = getattr(request.state, "request_id", None)
+    logger.exception("Quality gate history %s failed (request_id=%s)", action, request_id)
+    return HTTPException(status_code=503, detail=HISTORY_UNAVAILABLE)
 
 
 class QualityPolicySchema(BaseModel):
-    name: str = "PRODUCTION_STRICT"
+    name: ShortText = "PRODUCTION_STRICT"
     min_pass_rate: float = Field(default=1.0, ge=0.0, le=1.0)
     max_failure_rate: float = Field(default=0.0, ge=0.0, le=1.0)
     max_critical_defects: int = Field(default=0, ge=0)
@@ -44,7 +60,7 @@ class QualityPolicySchema(BaseModel):
 
 
 class EvaluateQualityGateRequest(BaseModel):
-    policy_name: Optional[str] = "PRODUCTION_STRICT"
+    policy_name: Optional[ShortText] = "PRODUCTION_STRICT"
     custom_policy: Optional[QualityPolicySchema] = None
     total_tests: int = Field(default=0, ge=0)
     passed_tests: int = Field(default=0, ge=0)
@@ -56,7 +72,7 @@ class EvaluateQualityGateRequest(BaseModel):
     critical_security_vulnerabilities: int = Field(default=0, ge=0)
     pci_dss_violations: int = Field(default=0, ge=0)
     security_compliance_rate: Optional[float] = None
-    security_findings: Optional[List[Dict[str, Any]]] = None
+    security_findings: Optional[List[Dict[str, Any]]] = Field(default=None, max_length=1000)
     rag_groundedness_score: Optional[float] = None
     rag_context_relevance_score: Optional[float] = None
     rag_citation_accuracy_score: Optional[float] = None
@@ -100,14 +116,22 @@ async def get_policies():
     return {key: _policy_schema(p) for key, p in PRESET_POLICIES.items()}
 
 
-@router.post("/evaluate", response_model=QualityGateResponse)
+@router.post(
+    "/evaluate",
+    response_model=QualityGateResponse,
+    responses=_HISTORY_RESPONSES,
+    # Persists a gate audit record (roadmap P1-6): QA and release staff. Admin always passes.
+    dependencies=[Depends(require_roles(["qa_engineer", "release_manager"]))],
+)
 def evaluate_gate_endpoint(
     payload: EvaluateQualityGateRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """
     Evaluate release quality gate against specified policy and test execution signals.
     Persists evaluation audit trail into PostgreSQL for historical trend tracking.
+    Answers 503 when the audit record cannot be saved, so no run ID is returned for an unsaved run.
     """
     policy: QualityGatePolicy
     if payload.custom_policy:
@@ -147,8 +171,9 @@ def evaluate_gate_endpoint(
             )
             db.add(record)
             db.commit()
-        except Exception:
+        except SQLAlchemyError as exc:
             db.rollback()
+            raise _history_unavailable(request, "write") from exc
 
     return QualityGateResponse(
         run_id=run_id,
@@ -167,10 +192,11 @@ def evaluate_gate_endpoint(
     )
 
 
-@router.get("/runs", response_model=List[QualityGateResponse])
+@router.get("/runs", response_model=List[QualityGateResponse], responses=_HISTORY_RESPONSES)
 def list_quality_gate_runs(
-    limit: int = 20,
-    policy: Optional[str] = None,
+    request: Request,
+    limit: Annotated[int, Query(ge=1, le=MAX_RUNS_PAGE)] = 20,
+    policy: Annotated[Optional[str], Query(max_length=100)] = None,
     db: Session = Depends(get_db),
 ):
     """Retrieve historical quality gate execution runs and audit telemetry."""
@@ -179,31 +205,32 @@ def list_quality_gate_runs(
         query = query.where(QualityGateRunModel.policy_name == policy)
     try:
         runs = db.execute(query).scalars().all()
-        return [
-            QualityGateResponse(
-                run_id=r.run_id,
-                passed=r.passed,
-                status=r.status,
-                policy_name=r.policy_name,
-                pass_rate=r.pass_rate,
-                failure_rate=r.failure_rate,
-                total=r.total_tests,
-                passed_tests=r.passed_tests,
-                failed_tests=r.failed_tests,
-                skipped=r.skipped_tests,
-                violations=r.violations or [],
-                signals=r.signals or {},
-                evaluated_at=r.created_at.isoformat(),
-            )
-            for r in runs
-        ]
-    except Exception:
-        return []
+    except SQLAlchemyError as exc:
+        raise _history_unavailable(request, "read") from exc
+    return [
+        QualityGateResponse(
+            run_id=r.run_id,
+            passed=r.passed,
+            status=r.status,
+            policy_name=r.policy_name,
+            pass_rate=r.pass_rate,
+            failure_rate=r.failure_rate,
+            total=r.total_tests,
+            passed_tests=r.passed_tests,
+            failed_tests=r.failed_tests,
+            skipped=r.skipped_tests,
+            violations=r.violations or [],
+            signals=r.signals or {},
+            evaluated_at=r.created_at.isoformat(),
+        )
+        for r in runs
+    ]
 
 
-@router.get("/runs/{run_id}", response_model=QualityGateResponse)
+@router.get("/runs/{run_id}", response_model=QualityGateResponse, responses=_HISTORY_RESPONSES)
 def get_quality_gate_run(
     run_id: str,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """Fetch audit telemetry for a specific historical quality gate execution."""
@@ -211,8 +238,8 @@ def get_quality_gate_run(
         record = db.execute(
             select(QualityGateRunModel).where(QualityGateRunModel.run_id == run_id)
         ).scalar_one_or_none()
-    except Exception:
-        record = None
+    except SQLAlchemyError as exc:
+        raise _history_unavailable(request, "read") from exc
 
     if not record:
         raise HTTPException(status_code=404, detail=f"Quality gate run '{run_id}' not found")
@@ -237,8 +264,8 @@ def get_quality_gate_run(
 
 class OverrideQualityGateRequest(BaseModel):
     override_reason: str = Field(min_length=5, max_length=255)
-    target_release: str = "v1.0.0"
-    approver_notes: Optional[str] = None
+    target_release: ShortText = "v1.0.0"
+    approver_notes: Optional[str] = Field(default=None, max_length=2000)
 
 
 class QualityGateOverrideResponse(BaseModel):

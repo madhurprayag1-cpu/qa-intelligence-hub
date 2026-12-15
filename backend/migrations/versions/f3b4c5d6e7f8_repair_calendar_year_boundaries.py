@@ -3,6 +3,10 @@
 Revision ID: f3b4c5d6e7f8
 Revises: f2a3b4c5d6e7
 Create Date: 2026-10-08 00:00:00.000000
+
+Seeds the two edge days of the f2a3b4c5d6e7 window. Both use the same fixed
+``SCHEDULE_ANCHOR`` (2026-12-14) instead of the day the migration runs, so the
+result is the same on every day.
 """
 
 from datetime import date, datetime, timedelta
@@ -20,6 +24,10 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+# Same frozen anchor as f2a3b4c5d6e7 (a copy: migrations never import each other).
+SCHEDULE_ANCHOR = date(2026, 12, 14)
+
+
 def _shift_years(value: date, years: int) -> date:
     try:
         return value.replace(year=value.year + years)
@@ -35,10 +43,9 @@ def upgrade() -> None:
     airlines = sa.Table("airlines", metadata, autoload_with=bind)
     airports = sa.Table("airports", metadata, autoload_with=bind)
 
-    today = date.today()
     boundary_dates = {
-        _shift_years(today, -2),
-        _shift_years(today, 3),
+        _shift_years(SCHEDULE_ANCHOR, -2),
+        _shift_years(SCHEDULE_ANCHOR, 3),
     }
 
     airline_ids = {

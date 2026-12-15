@@ -1,8 +1,8 @@
 # Service Level Objectives (SLOs)
 
-Status: **targets defined, measurement partial.** This page states the targets
-and how each one is measured today. Where no automated measurement exists yet,
-it says so.
+Status: **targets defined, readiness availability computed weekly; other
+SLIs partial.** This page states the targets and how each one is measured
+today. Where no automated measurement exists yet, it says so.
 
 ## Health probes
 
@@ -64,13 +64,45 @@ Window: rolling 30 days. Error budget = 100% − target.
 
 | SLI | Definition | Target | Error budget (30 d) | Measured by today |
 |---|---|---|---|---|
-| Readiness availability | Share of `/health/ready` probes that return 200 | 99.5% | ~3.6 h not ready | Post-deploy smoke checks only (point-in-time). No continuous probe yet. |
+| Readiness availability | Share of `/health/ready` probes that return 200 | 99.5% | ~3.6 h not ready | Uptime probe every 10 min (`uptime-probe.yml`); error budget computed weekly by `slo-report.yml` (see below). |
 | API availability | Share of API requests that do not return 5xx | 99.5% | 0.5% of requests | Not measured continuously. Vercel runtime logs can be queried manually. |
 | API latency | p95 latency per endpoint | Limits in `.qa/perf-thresholds.json` (e.g. aggregate p95 ≤ 750 ms, `/search/flights` ≤ 500 ms) | 5% of requests may exceed | Nightly performance gate against a CI instance (`docs/NIGHTLY_CHECKS.md`), not production. |
 | Readiness check latency | `checks.database.latency_ms` | < 100 ms | — | Reported per call in the readiness body. |
 
 These are portfolio-demo targets for a free-tier deployment (serverless cold
 starts, shared Postgres), not contractual commitments.
+
+## How the numbers are computed
+
+`scripts/slo_report.py`, run by `.github/workflows/slo-report.yml` every
+Monday 06:17 UTC and on demand (`workflow_dispatch`), writes an error-budget
+report to the job summary. It is read-only (`actions: read`,
+`contents: read`) and lists the runs of `uptime-probe.yml` on `main` through
+the GitHub REST API, one day at a time.
+
+- **Sample:** one completed probe run. `success` (HTTP 200 within 3 tries)
+  is good; `failure` and `timed_out` are bad; `cancelled`, `skipped` and
+  other conclusions, and runs not yet completed, are ignored.
+- **Target:** read from the "Readiness availability" row above, so this
+  table stays the single source of truth.
+- **Windows:** rolling 7 and 30 days, ending when the report runs.
+- **Availability** = good / (good + bad). With no counted runs the report
+  says "no data", never 100%.
+- **Error budget** = (100% − target) × counted runs, in bad runs; also shown
+  as time (window × (100% − target), 216 min for 30 days).
+- **Consumed** = bad / budget; **remaining** = 100% − consumed (negative
+  when overspent, status "exhausted").
+- **Burn rate** = (bad / counted) / (100% − target). 1.0x spends exactly the
+  budget over the window; above 1.0x the budget runs out early.
+- **Estimated time not ready** = bad runs × 10-minute probe interval.
+- **Coverage** = counted runs / runs the schedule should produce. GitHub may
+  delay or drop scheduled runs (`UPTIME_MONITORING.md`), so low coverage
+  means the numbers rest on fewer samples.
+
+Limits: a run also fails if its `alert` job fails while the probe passed, so
+that rare case counts as bad. Latency is not computed: the probe records
+response time only in job logs, and downloading every log would exceed the
+API rate limit.
 
 ## Error budget policy
 
@@ -82,7 +114,9 @@ starts, shared Postgres), not contractual commitments.
 
 ## Gaps (not implemented)
 
-- No continuous synthetic probe or metrics/OTel pipeline, so availability
-  SLIs are not yet computed automatically.
+- No metrics/OTel pipeline, so API availability (5xx share) is not computed
+  automatically. Readiness availability is computed from the GitHub-hosted
+  uptime probe, which is best effort, not a true external monitor.
+- No latency SLI is computed from production probes.
 - No per-request latency histogram is exported; request IDs exist for tracing
   individual requests only.

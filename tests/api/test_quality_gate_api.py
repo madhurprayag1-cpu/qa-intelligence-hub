@@ -1,5 +1,13 @@
 import pytest
 from fastapi.testclient import TestClient
+from tests.conftest import authenticated
+
+
+@pytest.fixture(autouse=True)
+def _qa_staff_session(client):
+    """These routes need a QA staff bearer token off Vercel (roadmap P1-6)."""
+    with authenticated(client, "qa@qahub.io"):
+        yield
 
 
 def test_get_quality_gate_policies(client: TestClient):

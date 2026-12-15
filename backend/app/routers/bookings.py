@@ -17,6 +17,7 @@ from app.core.ancillaries import calculate_ancillary_breakdown, get_ancillary_ca
 from app.core.auth import User, get_current_user
 from app.core.config import settings
 from app.core.defects import DefectType, get_active_defect
+from app.core.ownership import assert_owner_or_role
 from app.db.database import get_db
 from app.models.booking import Booking
 from app.models.flight import Flight
@@ -24,6 +25,26 @@ from app.models.payment import Payment
 from app.schemas.booking import BookingCancelResponse, BookingCreate, BookingResponse
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
+
+# Ownership (roadmap P1-2): a caller may read or change only their own booking
+# unless their role is listed here. The app defines no airline staff or agent
+# role, so only admin may cancel or pay another user's booking. qa_engineer may
+# read any booking and its payment as the support / verification persona
+# (tests/security/test_auth_rbac_idor.py). A booking the caller may not see
+# answers 404 "Booking not found", the same as a missing one.
+BOOKING_READ_ROLES = frozenset({"admin", "qa_engineer"})
+BOOKING_WRITE_ROLES = frozenset({"admin"})
+
+
+def assert_booking_access(user: User, booking: Booking, privileged_roles: frozenset[str]) -> None:
+    """Raise 404 unless ``user`` owns ``booking`` or holds one of ``privileged_roles``."""
+    assert_owner_or_role(
+        user,
+        booking.owner_user_id,
+        privileged_roles=privileged_roles,
+        not_found_detail="Booking not found",
+    )
+
 
 # Booking references keep the documented QAH-XXXXXXXX format (the column is
 # 12 characters and the UI matches ^QAH-[A-F0-9]{8}$), so a clash is rare but
@@ -164,14 +185,16 @@ def _create_booking(payload: BookingCreate, request: Request, current_user: User
     if not flight or not flight.active:
         raise HTTPException(status_code=404, detail="Flight not found")
 
-    # Defect Hook: OVERBOOKING_RACE bypasses seat availability check
+    # Defect Hook: OVERBOOKING_RACE bypasses the seat availability check, so
+    # the booking is accepted (201 instead of 409). The defect shows in the
+    # response only: the stored seat count stops at 0 instead of going
+    # negative, which the flights CHECK constraint would refuse.
     if active_defect and active_defect.id == DefectType.OVERBOOKING_RACE.value:
-        pass  # Intentionally skip seat count validation to simulate overbooking defect
+        flight.available_seats = max(0, flight.available_seats - payload.seats)
     else:
         if flight.available_seats < payload.seats:
             raise HTTPException(status_code=409, detail="Insufficient seat availability")
-
-    flight.available_seats -= payload.seats
+        flight.available_seats -= payload.seats
 
     # Calculate itemized ancillary charges
     try:
@@ -236,13 +259,7 @@ def get_booking_by_id(
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found")
 
-    # IDOR Protection: Passenger role can only inspect their own bookings
-    if current_user.role == "passenger":
-        if booking.owner_user_id != current_user.id:
-            raise HTTPException(
-                status_code=403,
-                detail="Forbidden: IDOR protection prevented access to another passenger's booking",
-            )
+    assert_booking_access(current_user, booking, BOOKING_READ_ROLES)
 
     # Defect Hook: SCHEMA_CONTRACT_VIOLATION intentionally violates OpenAPI schema
     if active_defect and active_defect.id == DefectType.SCHEMA_CONTRACT_VIOLATION.value:
@@ -275,8 +292,7 @@ def get_booking_by_reference(
     ).scalar_one_or_none()
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found")
-    if current_user.role == "passenger" and booking.owner_user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Forbidden: booking belongs to another user")
+    assert_booking_access(current_user, booking, BOOKING_READ_ROLES)
     return booking
 
 
@@ -293,13 +309,7 @@ def cancel_booking(
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found")
 
-    # IDOR Protection: Passenger role can only cancel their own bookings
-    if current_user.role == "passenger":
-        if booking.owner_user_id != current_user.id:
-            raise HTTPException(
-                status_code=403,
-                detail="Forbidden: IDOR protection prevented cancellation of another passenger's booking",
-            )
+    assert_booking_access(current_user, booking, BOOKING_WRITE_ROLES)
 
     if booking.status == "CANCELLED":
         raise HTTPException(status_code=409, detail="Booking is already cancelled")
@@ -307,9 +317,12 @@ def cancel_booking(
     flight = db.get(Flight, booking.flight_id, with_for_update=True)
     seats_to_release = booking.seats
 
-    # Restore seat inventory on flight
+    # Restore seat inventory on flight, never past its capacity: a booking
+    # accepted by the OVERBOOKING_RACE simulation took fewer seats than it holds.
     if flight:
-        flight.available_seats += seats_to_release
+        flight.available_seats = min(
+            flight.total_seats, max(0, flight.available_seats + seats_to_release)
+        )
 
     prev_status = booking.status
     booking.status = "CANCELLED"

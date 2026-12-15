@@ -2,12 +2,33 @@ import os
 from contextlib import contextmanager
 from datetime import date, timedelta
 import pytest
+
+# Safety guard first, before anything can open a database connection: the
+# suite writes and deletes rows, so it refuses a non-local DATABASE_URL (see
+# tests/helpers/db_safety.py) and, with REQUIRE_POSTGRES=1, anything but
+# PostgreSQL. Importing settings only reads configuration.
+from app.core.config import settings as _settings
+from tests.helpers.db_safety import (
+    REQUIRE_POSTGRES_ENV,
+    non_local_database_error,
+    postgres_required,
+    require_postgres_error,
+    skip_reason,
+)
+
+_db_safety_error = non_local_database_error(os.environ, _settings.database_url) or require_postgres_error(
+    os.environ, _settings.database_url
+)
+if _db_safety_error:
+    raise pytest.UsageError(_db_safety_error)
+_REQUIRE_POSTGRES = postgres_required(os.environ)
+
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.db.database import Base, get_db, SessionLocal
+from app.db.database import Base, get_db, SessionLocal, engine as _app_engine
 from app.main import app
 from app.models.airline import Airline
 from app.models.airport import Airport
@@ -15,7 +36,43 @@ from app.models.flight import Flight
 from app.core.auth import DEMO_USERS, User, create_access_token
 from app.db.seed import AIRLINES
 from app.db.seed_airports import AIRPORTS
-from app.db.seed_flights import FLIGHTS, generate_schedule_flights, get_id
+from app.db.seed_flights import FLIGHTS, generate_schedule_flights, get_id, rolling_schedule_window
+from tests.helpers.dates import shift_years
+
+
+# Frozen anchor of the schedule window loaded by migrations f2a3b4c5d6e7 and
+# f3b4c5d6e7f8 (tests/database/test_frozen_schedule_migrations.py keeps the
+# two in step). The window is 2024-12-14 .. 2029-12-14 on every day. Beyond
+# it, every seed run adds a rolling window from tomorrow
+# (app.db.seed_flights.rolling_schedule_window), so "tomorrow" always has
+# flights, also after 2029-12-13.
+SCHEDULE_ANCHOR = date(2026, 12, 14)
+
+
+def schedule_fixture_dates(today: date) -> list[date]:
+    """Days the hermetic fixture seeds: both ends of the rolling window and a few in between.
+
+    Uses shift_years so 29 February maps to 28 February instead of raising
+    ValueError, matching the boundary dates of migration f3b4c5d6e7f8.
+    """
+    return [
+        shift_years(today, -2),
+        today - timedelta(days=365),
+        today + timedelta(days=1),
+        today + timedelta(days=365),
+        today + timedelta(days=730),
+        shift_years(today, 3),
+    ]
+
+
+def hermetic_fixture_dates(today: date) -> set[date]:
+    """Days the hermetic SQLite fixture seeds for a run on ``today``.
+
+    Days around the fixed migration anchor, plus tomorrow (searched by route
+    coverage and performance tests), which the rolling seed window always
+    covers, whatever the year.
+    """
+    return set(schedule_fixture_dates(SCHEDULE_ANCHOR)) | {rolling_schedule_window(today)[0]}
 
 
 def _create_seeded_sqlite_engine():
@@ -59,17 +116,8 @@ def _create_seeded_sqlite_engine():
 
         # Keep the hermetic API fixture representative of the production
         # schedule model without loading the full five-year migration dataset.
-        today = date.today()
-        fixture_dates = [
-            today.replace(year=today.year - 2),
-            today - timedelta(days=365),
-            today + timedelta(days=1),
-            today + timedelta(days=365),
-            today + timedelta(days=730),
-            today.replace(year=today.year + 3),
-        ]
         generated = []
-        for fixture_date in fixture_dates:
+        for fixture_date in sorted(hermetic_fixture_dates(date.today())):
             generated.extend(generate_schedule_flights(fixture_date, fixture_date))
 
         for f in generated:
@@ -182,3 +230,56 @@ def db_session():
         yield db
     finally:
         db.close()
+
+
+@contextmanager
+def rollback_session(bind_engine):
+    """Session whose writes, commits included, are all rolled back at the end.
+
+    The session joins one outer transaction on a dedicated connection; its
+    commit()/rollback() only release or roll back SAVEPOINTs, and the outer
+    transaction is rolled back on exit. Only this session sees the data: an
+    API call made through ``client`` uses other connections and does not.
+    """
+    connection = bind_engine.connect()
+    outer = connection.begin()
+    if connection.dialect.name == "sqlite":
+        # pysqlite defers BEGIN until the first DML statement, so a SAVEPOINT
+        # would open (and its RELEASE commit) a transaction of its own. Open
+        # the outer transaction explicitly so it really wraps the savepoints.
+        connection.exec_driver_sql("BEGIN")
+    session = Session(bind=connection, join_transaction_mode="create_savepoint", autoflush=False)
+    try:
+        yield session
+    finally:
+        session.close()
+        if outer.is_active:
+            outer.rollback()
+        connection.close()
+
+
+@pytest.fixture(scope="function")
+def db_rollback_session():
+    """Per-test isolated session for pure database tests (no ``client`` calls).
+
+    PostgreSQL when DATABASE_URL is set, else the seeded offline SQLite. Nothing
+    the test writes survives it, so reruns on a shared local database are
+    clean. Use ``db_session`` instead when the test also calls the API and the
+    API must see the rows.
+    """
+    bind_engine = _app_engine if "DATABASE_URL" in os.environ else _offline_engine
+    with rollback_session(bind_engine) as session:
+        yield session
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """With REQUIRE_POSTGRES=1 a skipped test is a failure, never a silent skip."""
+    report = yield
+    if _REQUIRE_POSTGRES and report.skipped and not hasattr(report, "wasxfail"):
+        report.outcome = "failed"
+        report.longrepr = (
+            f"{REQUIRE_POSTGRES_ENV}=1: test was skipped ({skip_reason(report.longrepr)}); "
+            "PostgreSQL-only tests must run, not skip, in this run."
+        )
+    return report

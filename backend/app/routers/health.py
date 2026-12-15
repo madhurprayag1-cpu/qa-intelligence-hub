@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from app.core.config import resolve_revision, settings
 from app.core.production_safety import is_production_runtime
 from app.db.database import get_db
+from app.schemas.health import LivenessResponse
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +48,7 @@ class ReadinessResponse(BaseModel):
     checks: dict[str, DependencyCheck]
 
 
-@router.get("")
+@router.get("", response_model=LivenessResponse)
 async def health_check():
     """Liveness: the process is up and serving. No dependency calls."""
     return {

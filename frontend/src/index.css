@@ -1,5 +1,78 @@
+/*
+ * Self-hosted fonts (no third-party font CDN): Inter (github.com/rsms/inter,
+ * docs/font-files) and JetBrains Mono (github.com/JetBrains/JetBrainsMono,
+ * fonts/webfonts), both under the SIL Open Font License 1.1, see
+ * public/fonts/*-OFL.txt. Only the weights the UI uses are shipped, and the
+ * browser downloads a face only when the page uses it.
+ */
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/Inter-Regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/Inter-Medium.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/Inter-SemiBold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/Inter-Bold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('/fonts/Inter-ExtraBold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/JetBrainsMono-Regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/JetBrainsMono-Medium.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/JetBrainsMono-SemiBold.woff2') format('woff2');
+}
+
 :root,
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg-primary: #090d16;
   --bg-surface: #0f172a;
   --bg-card: #151e33;
@@ -22,6 +95,8 @@
   --danger-text: #fda4af;
   --danger-strong-text: #f87171;
   --blue-text: #60a5fa;
+  --indigo-text: #818cf8;
+  --purple-text: #a855f7;
 
   --primary: #0ea5e9;
   --primary-hover: #38bdf8;
@@ -43,6 +118,10 @@
   --info-bg: rgba(139, 92, 246, 0.12);
   --info-border: rgba(139, 92, 246, 0.4);
 
+  /* AI provider pill (header) and modal scrim */
+  --indigo-border: rgba(99, 102, 241, 0.4);
+  --overlay-scrim: rgba(0, 0, 0, 0.75);
+
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
 
@@ -58,6 +137,7 @@
 }
 
 [data-theme="light"] {
+  color-scheme: light;
   --bg-primary: #f8fafc;
   --bg-surface: #ffffff;
   --bg-card: #ffffff;
@@ -79,6 +159,8 @@
   --danger-text: #be123c;
   --danger-strong-text: #b91c1c;
   --blue-text: #1d4ed8;
+  --indigo-text: #4338ca;
+  --purple-text: #7e22ce;
 
   --primary: #0369a1;
   --primary-hover: #075985;
@@ -100,6 +182,10 @@
   --info-bg: rgba(109, 40, 217, 0.08);
   --info-border: rgba(109, 40, 217, 0.3);
 
+  /* AI provider pill (header) and modal scrim */
+  --indigo-border: rgba(67, 56, 202, 0.35);
+  --overlay-scrim: rgba(0, 0, 0, 0.75);
+
   --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px 0 rgba(0, 0, 0, 0.03);
   --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
   --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.07), 0 4px 6px -2px rgba(0, 0, 0, 0.03);
@@ -119,6 +205,29 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
+}
+
+/* Keyboard focus: always visible (WCAG 2.4.7). Mouse clicks on buttons do
+   not match :focus-visible, so they show no ring. */
+:focus-visible {
+  outline: 2px solid var(--border-highlight);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Respect the OS "reduce motion" setting (WCAG 2.3.3). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 #root {
@@ -257,7 +366,6 @@ body {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
-  outline: none;
   user-select: none;
 }
 
@@ -391,7 +499,7 @@ body {
 /* Search Form Grid */
 .search-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 16px;
   align-items: flex-end;
 }
@@ -418,7 +526,6 @@ body {
   font-size: 14px;
   font-family: inherit;
   transition: all 0.2s ease;
-  outline: none;
 }
 
 .form-control:focus {
@@ -666,7 +773,7 @@ body {
 /* Payment Methods Grid */
 .payment-methods-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
   gap: 12px;
   margin: 16px 0 24px;
 }
@@ -736,7 +843,7 @@ body {
 
 .challenge-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
   gap: 10px;
 }
 
@@ -846,7 +953,7 @@ body {
 /* Architecture & QA Dashboard View */
 .qa-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 18px;
   margin-bottom: 24px;
 }
@@ -991,7 +1098,7 @@ body {
 
 .defects-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 16px;
   margin-top: 16px;
 }
@@ -1131,7 +1238,6 @@ body {
   padding: 6px 14px;
   cursor: pointer;
   transition: all 0.15s ease-in-out;
-  outline: none;
 }
 
 .domain-tab-btn:hover {
@@ -1219,7 +1325,7 @@ body {
 
 .domain-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr));
   gap: 24px;
   align-items: start;
 }
@@ -1300,7 +1406,7 @@ body {
 
 .account-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -1377,7 +1483,7 @@ body {
 
 .product-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -1464,7 +1570,7 @@ body {
 
 .plan-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -1673,6 +1779,15 @@ body {
   color: #334155;
 }
 
+/* AI provider pill: indigo accent in both themes (after the light .status-pill rule). */
+.status-pill.status-pill-ai {
+  border-color: var(--indigo-border);
+}
+
+.status-dot.online.status-dot-ai {
+  background: var(--indigo-text);
+}
+
 [data-theme="light"] .tab-btn:hover {
   background: #f1f5f9;
 }
@@ -1751,3 +1866,414 @@ body {
 }
 
 
+
+/* Start here panel (first visit; dismissible) */
+.intro-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 16px 20px;
+  margin-top: 20px;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.intro-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.intro-panel-title {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.intro-panel-text {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+}
+
+.intro-panel-steps {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--text-secondary);
+}
+
+.intro-panel a {
+  color: var(--blue-text);
+  text-decoration: underline;
+}
+
+/* Phone layout: everything fits a 375px-wide screen without sideways scrolling. */
+@media (max-width: 640px) {
+  .header-inner,
+  .domain-selector-bar {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .header-status {
+    flex-wrap: wrap;
+  }
+
+  .brand-title {
+    flex-wrap: wrap;
+  }
+
+  .app-container {
+    padding: 0 12px 40px;
+  }
+
+  /* Long IDs and SHAs break instead of widening the page. */
+  .app-header,
+  .app-container {
+    overflow-wrap: anywhere;
+  }
+
+  .card,
+  .domain-banner,
+  .form-card,
+  .intro-panel {
+    padding: 16px;
+  }
+
+  .card-header,
+  .stepper,
+  .subnav-tabs,
+  .status-box-header,
+  .account-header,
+  .account-balance-line,
+  .card-header-styled,
+  .receipt-row,
+  .flight-price-action,
+  .product-card-top {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .stepper {
+    padding: 12px;
+  }
+
+  .step-divider {
+    display: none;
+  }
+
+  .subnav-btn {
+    white-space: normal;
+  }
+
+  /* Inline multi-column grids (set in the components) become one column. */
+  .app-container [style*="grid-template-columns"],
+  .patient-meta-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* Inline flex rows wrap instead of pushing past the screen edge. */
+  .app-container [style*="display: flex"] {
+    flex-wrap: wrap;
+  }
+
+  .app-container > *,
+  .domain-grid > *,
+  .domain-card-column > * {
+    min-width: 0;
+  }
+
+  /* Wide tables and code scroll inside their own box, not the page. */
+  .app-container table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .app-container pre,
+  .code-snippet {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .app-container code {
+    overflow-wrap: anywhere;
+  }
+
+  .app-container input,
+  .app-container select,
+  .app-container textarea {
+    max-width: 100%;
+  }
+}
+
+/* ==========================================================================
+   Plain-language help, privacy notice and footer links
+   ========================================================================== */
+.domain-selector-label abbr {
+  text-decoration: underline dotted;
+  cursor: help;
+}
+
+.jargon-help {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.synthetic-data-notice {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.app-footer .footer-links {
+  margin-top: 6px;
+}
+
+.app-footer a {
+  color: var(--primary-hover);
+  font-weight: 600;
+}
+
+.footer-glossary {
+  max-width: 720px;
+  margin: 10px auto 0;
+  text-align: left;
+}
+
+.footer-glossary summary {
+  cursor: pointer;
+  text-align: center;
+}
+
+.footer-glossary dl {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+}
+
+.footer-glossary dt {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  .footer-glossary dl {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Light-theme contrast fixes (WCAG AA 4.5:1, ratios computed against the
+   light palette): the dark-theme text tints are too pale on a white page. */
+[data-theme="light"] .alert-success {
+  color: var(--success-text);
+}
+
+[data-theme="light"] .alert-info {
+  color: var(--info-text);
+}
+
+[data-theme="light"] .btn-primary {
+  background: linear-gradient(135deg, #075985 0%, #0369a1 100%);
+}
+
+[data-theme="light"] .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #0c4a6e 0%, #075985 100%);
+}
+
+/* ==========================================================================
+   Airline booking flow and booking tracker (moved from inline styles in the
+   view components; values unchanged). Flex rows and multi-column grids stay
+   inline because the mobile rules above select them by their style attribute.
+   ========================================================================== */
+.search-grid--spaced {
+  margin-bottom: 20px;
+}
+
+.search-grid--flush {
+  margin-bottom: 0px;
+}
+
+.btn-full-width {
+  width: 100%;
+}
+
+.ancillaries-card {
+  margin-top: 16px;
+  margin-bottom: 20px;
+  padding: 16px;
+  background: var(--bg-card);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.ancillaries-card-icon {
+  font-size: 18px;
+}
+
+.ancillaries-card-title {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.ancillaries-card-note {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+.text-accent-hover {
+  color: var(--accent-hover);
+}
+
+.text-primary-strong {
+  color: var(--text-primary);
+}
+
+.booking-grand-total {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--primary-hover);
+}
+
+.amount-due {
+  text-align: right;
+}
+
+.amount-due-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.amount-due-value {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--primary-hover);
+}
+
+.payment-methods-section {
+  margin-bottom: 16px;
+}
+
+.payment-details-form {
+  margin-top: 20px;
+}
+
+.payment-actions {
+  text-align: right;
+  margin-top: 24px;
+}
+
+.btn-pay {
+  min-width: 200px;
+}
+
+.receipt-title {
+  font-size: 22px;
+  margin-bottom: 4px;
+}
+
+.receipt-subtitle {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.receipt-label.text-danger,
+.receipt-value.text-danger {
+  color: var(--danger);
+}
+
+.receipt-row--total {
+  padding-top: 8px;
+}
+
+.receipt-label.receipt-total-label {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.receipt-value.receipt-total-value {
+  font-size: 20px;
+  color: var(--primary-hover);
+}
+
+.receipt-value.text-accent-hover {
+  color: var(--accent-hover);
+}
+
+.lookup-form {
+  margin-bottom: 24px;
+}
+
+.lookup-result-stack {
+  display: grid;
+  gap: 18px;
+}
+
+.lookup-result {
+  background: var(--bg-surface);
+  padding: 20px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.lookup-reference {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.lookup-status-chip {
+  margin-left: 12px;
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: var(--radius-full);
+}
+
+.lookup-flight-id {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.receipt-rows.receipt-rows--compact {
+  margin: 0 0 16px;
+}
+
+.tracker-ancillaries-card {
+  background: var(--bg-card);
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 14px;
+}
+
+.payment-audit-card {
+  background: var(--bg-card);
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+}
+
+.payment-audit-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-hover);
+  margin-bottom: 8px;
+}
+
+.payment-audit-empty {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.lookup-cancel-actions {
+  margin-top: 16px;
+  text-align: right;
+}

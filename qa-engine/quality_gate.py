@@ -26,7 +26,7 @@ class QualityGatePolicy:
     min_security_compliance_rate: float = 1.0
     max_flaky_tests: int = 0
     min_total_tests: int = 1
-    # Quarantined flakes (owner + issue + expiry, EXECUTION_POLICY.md) are
+    # Quarantined flakes (owner + issue + expiry, docs/GOVERNANCE.md) are
     # excluded from max_flaky_tests only when this is True. Release policy
     # keeps it False so quarantine can never make the release gate green.
     honor_quarantine: bool = False
@@ -253,7 +253,7 @@ def evaluate_policy_gate(
                 f"Security compliance rate {inp.security_compliance_rate:.1%} is below required minimum {p.min_security_compliance_rate:.1%}"
             )
 
-    # 6. Flaky tests and quarantine (EXECUTION_POLICY.md "Quarantine")
+    # 6. Flaky tests and quarantine (docs/GOVERNANCE.md, "Quarantine")
     quarantined_flaky = sorted(set(inp.flaky_test_ids) & set(inp.quarantine_ids_in_effect(p)))
     counted_flaky = max(0, inp.flaky_tests - len(quarantined_flaky))
     if counted_flaky > p.max_flaky_tests:

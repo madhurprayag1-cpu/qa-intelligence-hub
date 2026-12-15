@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import create_engine, inspect
 
 from app.core.auth import get_current_domain_user
 from app.core.config import settings
@@ -87,11 +88,9 @@ def test_cdr_rating_is_not_publicly_allowlisted_or_executable(client, production
 def test_production_domain_identity_cannot_be_forged_with_headers(production_mode):
     with pytest.raises(HTTPException) as exc:
         asyncio.run(
-            get_current_domain_user(
-                credentials=None,
-                x_user_role="admin",
-                x_user_id="1",
-            )
+            # The dependency takes no X-User-Role / X-User-Id input at all
+            # (roadmap P1-6), so a forged header cannot reach it.
+            get_current_domain_user(credentials=None)
         )
     assert exc.value.status_code == 401
 
@@ -159,15 +158,20 @@ def test_public_post_allowlist_only_contains_documented_post_routes():
     for path in PUBLIC_READ_ONLY_POST_PATHS:
         assert path in paths and "post" in paths[path], f"Allowlist path is not a POST route: {path}"
 
-def test_deployed_startup_skips_runtime_schema_ddl(monkeypatch):
+def test_deployed_startup_skips_runtime_schema_ddl(monkeypatch, tmp_path):
+    """Startup runs no DDL in Preview or Production (nor anywhere: Alembic owns the schema)."""
     app_module = importlib.import_module("app.main")
     monkeypatch.setattr(app_module, "is_production_runtime", lambda: True)
+    empty = create_engine(f"sqlite:///{tmp_path / 'empty.db'}")
+    monkeypatch.setattr(app_module, "engine", empty)
 
-    def unexpected_ddl(*args, **kwargs):
-        raise AssertionError("Runtime DDL must not run in Preview or Production.")
+    async def start_and_stop():
+        async with app_module.app.router.lifespan_context(app_module.app):
+            pass
 
-    monkeypatch.setattr(app_module, "ensure_lifecycle_tables", unexpected_ddl)
-    asyncio.run(app_module.ensure_additive_lifecycle_schema())
+    asyncio.run(start_and_stop())
+    assert inspect(empty).get_table_names() == []
+    empty.dispose()
 
 def test_anonymous_recruiter_can_start_demo_but_cannot_read_records(client, production_mode):
     session = client.post("/auth/demo-session")

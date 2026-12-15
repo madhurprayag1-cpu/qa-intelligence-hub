@@ -6,22 +6,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>QA Intelligence Hub — Portfolio QA Engineering Platform</title>
     <meta name="description" content="Portfolio project demonstrating test automation across UI, REST API, database, AI evaluation, security and performance testing, with five synthetic domain packs and CI release quality gates." />
-    <meta name="theme-color" content="#090d16" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#090d16" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="QA Intelligence Hub" />
     <meta property="og:title" content="QA Intelligence Hub — Portfolio QA Engineering Platform" />
     <meta property="og:description" content="Portfolio project demonstrating test automation across UI, REST API, database, AI evaluation, security and performance testing, with five synthetic domain packs and CI release quality gates." />
     <meta name="twitter:card" content="summary" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="preload" href="/fonts/Inter-Regular.woff2" as="font" type="font/woff2" crossorigin>
     <script>
       (function() {
+        var theme = 'dark';
+        var saved = null;
         try {
-          var saved = localStorage.getItem('qa_hub_theme');
-          var theme = saved === 'light' ? 'light' : 'dark';
-          document.documentElement.setAttribute('data-theme', theme);
+          saved = localStorage.getItem('qa_hub_theme');
         } catch (e) {}
+        if (saved === 'light' || saved === 'dark') {
+          theme = saved;
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+          theme = 'light';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
       })();
     </script>
   </head>

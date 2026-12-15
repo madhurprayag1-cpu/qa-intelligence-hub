@@ -10,6 +10,10 @@ name: Nightly Live LLM Evaluation
 # Google AI Studio). Calls are paced and HTTP 429/503 retried per the config.
 # Optional repository variables: LIVE_LLM_EVAL_PROVIDER (gemini|claude|openai),
 # LIVE_LLM_EVAL_MODEL, LIVE_LLM_EVAL_BUDGET_USD.
+# Score history: this workflow does not commit results, so the bounded run
+# history (last history_max_runs runs; scores, cost, model version, prompt-set
+# hash, no answers or keys) is carried between runs in the Actions cache and
+# copied into the evidence artifact. See docs/LLM_EVAL.md.
 on:
   schedule:
     - cron: "43 3 * * *" # 03:43 UTC daily
@@ -47,6 +51,12 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: Install dependencies
         run: python -m pip install -r backend/requirements.txt
+      - name: Restore evaluation history
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: llm-eval-history/live-llm-eval-history.json
+          key: live-llm-eval-history-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: live-llm-eval-history-
       - name: Run budgeted live LLM evaluation
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -55,7 +65,19 @@ jobs:
         run: |
           python ai-engine/run_live_llm_eval.py \
             --output-json llm-eval-results/live-llm-eval-report.json \
-            --output-markdown llm-eval-results/live-llm-eval-summary.md
+            --output-markdown llm-eval-results/live-llm-eval-summary.md \
+            --history llm-eval-history/live-llm-eval-history.json
+      - name: Copy evaluation history into the evidence
+        if: ${{ !cancelled() && hashFiles('llm-eval-history/live-llm-eval-history.json') != '' }}
+        run: |
+          mkdir -p llm-eval-results
+          cp llm-eval-history/live-llm-eval-history.json llm-eval-results/
+      - name: Cache evaluation history
+        if: ${{ !cancelled() && hashFiles('llm-eval-history/live-llm-eval-history.json') != '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: llm-eval-history/live-llm-eval-history.json
+          key: live-llm-eval-history-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Publish job summary
         if: ${{ !cancelled() }}
         run: |

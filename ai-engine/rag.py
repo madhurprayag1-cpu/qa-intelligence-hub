@@ -154,60 +154,6 @@ class VectorIndex:
         return dot / (norm1 * norm2)
 
 
-class PersistentVectorIndex(VectorIndex):
-    """
-    PostgreSQL-backed persistent vector index for enterprise RAG scale (AGENTS.md Section 10).
-    Persists embeddings and metadata into database while maintaining high-speed in-memory indexing.
-    """
-
-    def __init__(self, db_session=None):
-        super().__init__()
-        self.db = db_session
-
-    def add(self, chunks: list[DocumentChunk]):
-        super().add(chunks)
-        if self.db is not None:
-            from app.models.rag_chunk import RAGChunkModel
-
-            for c in chunks:
-                existing = self.db.query(RAGChunkModel).filter_by(chunk_id=c.chunk_id).first()
-                if existing:
-                    existing.text = c.text
-                    existing.metadata_json = c.metadata
-                    existing.embedding = c.embedding
-                else:
-                    item = RAGChunkModel(
-                        document_id=c.document_id,
-                        chunk_id=c.chunk_id,
-                        text=c.text,
-                        metadata_json=c.metadata,
-                        embedding=c.embedding,
-                    )
-                    self.db.add(item)
-            self.db.commit()
-
-    def sync_from_db(self) -> int:
-        """Hydrates vector index with all chunks persisted in PostgreSQL."""
-        if self.db is None:
-            return 0
-        from app.models.rag_chunk import RAGChunkModel
-
-        records = self.db.query(RAGChunkModel).all()
-        chunks = [
-            DocumentChunk(
-                document_id=r.document_id,
-                chunk_id=r.chunk_id,
-                text=r.text,
-                metadata=r.metadata_json or {},
-                embedding=r.embedding,
-            )
-            for r in records
-        ]
-        if chunks:
-            super().add(chunks)
-        return len(chunks)
-
-
 class RAGPipeline:
     """
     Production-grade RAG pipeline adhering to AGENTS.md Section 10:

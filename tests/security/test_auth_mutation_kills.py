@@ -221,55 +221,41 @@ def test_required_user_without_token_returns_bearer_challenge():
     _assert_401(exc_info, "Missing Authorization Bearer token")
 
 
-def _domain_user(credentials=None, role=None, user_id=None) -> User:
-    return asyncio.run(auth.get_current_domain_user(credentials, role, user_id))
+def _domain_user(credentials=None) -> User:
+    return asyncio.run(auth.get_current_domain_user(credentials))
 
 
 def test_domain_user_in_production_requires_bearer_token(monkeypatch):
     monkeypatch.setattr(auth.settings, "environment", "production")
     with pytest.raises(HTTPException) as exc_info:
-        _domain_user(role="admin", user_id="401")
+        _domain_user()
     _assert_401(exc_info, "Missing Authorization Bearer token")
 
 
-def test_domain_user_prefers_bearer_token_over_headers(local_runtime):
+@pytest.mark.parametrize("credentials", [None, _creds("")])
+def test_domain_user_outside_production_requires_bearer_token(local_runtime, credentials):
+    """Roadmap P1-6: no demo-user fallback for a caller without a token."""
+    with pytest.raises(HTTPException) as exc_info:
+        _domain_user(credentials)
+    _assert_401(exc_info, "Missing Authorization Bearer token")
+
+
+def test_domain_user_resolves_bearer_token(local_runtime):
     token = auth.create_access_token(_user())
-    assert _domain_user(_creds(token), role="admin", user_id="999") == _user()
+    assert _domain_user(_creds(token)) == _user()
 
 
-def test_domain_user_defaults_to_synthetic_passenger(local_runtime):
-    assert _domain_user() == User(id=101, email="passenger@qahub.io", name="Alice Passenger", role="passenger")
+def test_domain_user_rejects_invalid_token(local_runtime):
+    with pytest.raises(HTTPException) as exc_info:
+        _domain_user(_creds("bad"))
+    _assert_401(exc_info, "Malformed authentication token")
 
 
-@pytest.mark.parametrize("role", ["unauthorized", "guest", "foreign_user"])
-def test_domain_user_unprivileged_roles_get_isolated_identity(local_runtime, role):
-    user = _domain_user(role=role, user_id="101")
-    assert user == User(id=9999, email=f"{role}@qahub.io", name=f"Demo {role.capitalize()}", role=role)
+def test_domain_user_takes_no_role_or_id_headers():
+    """Caller-supplied X-User-Role / X-User-Id never shape the identity."""
+    import inspect
 
-
-@pytest.mark.parametrize(
-    ("user_id_header", "expected_id"),
-    [("202", 202), ("abc", 101), ("", 101), (None, 101)],
-)
-def test_domain_user_id_header_only_accepts_digits(local_runtime, user_id_header, expected_id):
-    user = _domain_user(role="qa_engineer", user_id=user_id_header)
-    assert user.id == expected_id
-    assert user.role == "qa_engineer"
-    assert user.email == "passenger@qahub.io"
-    assert user.name == "Alice Passenger"
-
-
-@pytest.mark.parametrize(
-    ("role_header", "expected_role"),
-    [
-        ("qa_engineer", "qa_engineer"),
-        ("account_owner", "passenger"),
-        ("practitioner_assigned", "practitioner"),
-        ("", "passenger"),
-    ],
-)
-def test_domain_user_role_header_mapping(local_runtime, role_header, expected_role):
-    assert _domain_user(role=role_header).role == expected_role
+    assert list(inspect.signature(auth.get_current_domain_user).parameters) == ["credentials"]
 
 
 # --- RBAC --------------------------------------------------------------------

@@ -48,6 +48,7 @@ METRIC_METHODS = {
     "groundedness": "claim_level_sentence_support",
     "term_groundedness": "distinct_claim_term_overlap",
     "fact_recall": "reference_facts_in_answer",
+    "hallucination_rate": "unsupported_claims_over_total_claims_pooled",
     "retrieval": f"document_recall_at_{RETRIEVAL_K}_and_mrr_vs_expected_doc",
 }
 
@@ -195,7 +196,9 @@ async def run_benchmark() -> dict:
             "context_relevance_method": "annotated_required_keywords_overlap_for_supported_queries",
             "embedding_provider": "mock_hashed_terms",
             "metric_methods": METRIC_METHODS,
-            "reported_not_gated": ["term_groundedness", "fact_recall", "retrieval_recall_at_k", "retrieval_mrr"],
+            "reported_not_gated": [
+                "term_groundedness", "fact_recall", "retrieval_recall_at_k", "retrieval_mrr", "hallucination_rate",
+            ],
         },
         "cases": case_reports,
     }
