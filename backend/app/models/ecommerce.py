@@ -11,6 +11,7 @@ from sqlalchemy import (
     JSON,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
@@ -118,3 +119,34 @@ class EcomReturnModel(Base):
     refund_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(30), default="REQUESTED", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EcomOrderLineModel(Base):
+    """One line of an e-commerce order (gap review S4, migration f6a7b8c9d0e1).
+
+    Checkout writes these rows in the same transaction as the order and still
+    fills ``ecommerce_orders.items`` (JSON) the same way; the API reads the JSON.
+    ``scripts/db/backfill_order_lines.py`` adds rows for orders placed before.
+
+    ``sku`` has no foreign key to ``ecommerce_products``: checkout accepts a SKU
+    that is not in the catalog (it tracks no stock for it), so a foreign key
+    would turn those checkouts into errors.
+    """
+    __tablename__ = "ecommerce_order_lines"
+    __table_args__ = (
+        UniqueConstraint("order_id", "line_no", name="uq_ecommerce_order_lines_order_line_no"),
+        CheckConstraint("line_no >= 1", name="ck_ecommerce_order_lines_line_no_positive"),
+        CheckConstraint("unit_price >= 0", name="ck_ecommerce_order_lines_unit_price_non_negative"),
+        CheckConstraint("quantity > 0", name="ck_ecommerce_order_lines_quantity_positive"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    order_id: Mapped[str] = mapped_column(
+        ForeignKey("ecommerce_orders.order_id", name="fk_ecommerce_order_lines_order_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    line_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    sku: Mapped[str] = mapped_column(Text, nullable=False)
+    product_name: Mapped[str] = mapped_column(Text, nullable=False)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric, nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)

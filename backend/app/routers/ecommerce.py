@@ -26,7 +26,7 @@ from app.routers._domain_common import clear_stores, defect_catalog, store_lock
 from app.core.ownership import assert_owner_or_role, is_privileged
 from app.core.phone_masking import mask_phone_fields
 from app.db.database import get_db
-from app.models.ecommerce import EcomOrderModel, EcomProductModel, EcomReturnModel
+from app.models.ecommerce import EcomOrderLineModel, EcomOrderModel, EcomProductModel, EcomReturnModel
 from app.schemas.common import ErrorDetail
 from app.schemas.ecommerce import (
     CartValidation,
@@ -418,6 +418,19 @@ def process_checkout(
                     shipping_address=mask_phone_fields(checkout_req.shipping_address),  # stored copy: phones masked
                     payment_transaction_id=order.payment_transaction_id,
                 )
+            )
+            # S4 dual write: the same lines as rows, in the same transaction. Reads still use the JSON.
+            db.flush()
+            db.add_all(
+                EcomOrderLineModel(
+                    order_id=order_id,
+                    line_no=line_no,
+                    sku=it.sku,
+                    product_name=it.product_name,
+                    unit_price=Decimal(str(it.unit_price)),
+                    quantity=it.quantity,
+                )
+                for line_no, it in enumerate(checkout_req.items, start=1)
             )
             db.commit()
     except SQLAlchemyError as exc:
