@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
 
@@ -173,13 +173,17 @@ SCHEDULE_TEMPLATES = [
 ]
 
 
-def generate_schedule_flights(start_date, end_date):
-    """Generate deterministic daily flight instances for a bounded test-data window."""
+def generate_schedule_flights(start_date, end_date, first_day_index=0):
+    """Generate deterministic daily flight instances for a bounded test-data window.
+
+    ``first_day_index`` is the day number of ``start_date`` in the seat and
+    price variation; the default 0 is what the frozen migrations use.
+    """
     if end_date < start_date:
         raise ValueError("end_date must be on or after start_date")
 
     current = start_date
-    day_index = 0
+    day_index = first_day_index
     while current <= end_date:
         for template_index, template in enumerate(SCHEDULE_TEMPLATES):
             departure = datetime(
@@ -208,6 +212,24 @@ def generate_schedule_flights(start_date, end_date):
         day_index += 1
 
 
+# Days ahead of today that every seed run makes sure have scheduled flights.
+# The frozen migrations f2a3b4c5d6e7/f3b4c5d6e7f8 load 2024-12-14 .. 2029-12-14
+# only, so without this a search for "tomorrow" finds nothing after 2029-12-13.
+# While the window is inside the migration window (until 2028-12-14) every row
+# already exists and a seed run inserts nothing.
+ROLLING_SCHEDULE_DAYS = 365
+# First day of the migrations' window. Rolling rows count their seat and price
+# variation from it, so a rolling row is the same row the migrations load for
+# that day, whichever day the seed runs.
+SCHEDULE_ORIGIN = date(2024, 12, 14)
+
+
+def rolling_schedule_window(today: date | None = None) -> tuple[date, date]:
+    """First and last day (inclusive) of the rolling schedule: tomorrow .. today + ROLLING_SCHEDULE_DAYS."""
+    today = today or date.today()
+    return today + timedelta(days=1), today + timedelta(days=ROLLING_SCHEDULE_DAYS)
+
+
 def get_id(db, model, code: str) -> int:
     record = db.execute(
         select(model).where(model.code == code)
@@ -216,8 +238,50 @@ def get_id(db, model, code: str) -> int:
     return record.id
 
 
-def seed_flights(session_factory=None) -> None:
-    """Insert missing seed rows only; existing rows are never updated or deleted."""
+def _seed_rolling_schedule(db, today: date | None) -> None:
+    """Insert the rolling window's schedule rows that are missing; never touch existing rows."""
+    start, end = rolling_schedule_window(today)
+    existing = set(
+        db.execute(
+            select(Flight.flight_number, Flight.departure_time).where(
+                Flight.departure_time >= datetime(start.year, start.month, start.day),
+                Flight.departure_time < datetime(end.year, end.month, end.day) + timedelta(days=1),
+            )
+        ).all()
+    )
+    ids: dict[tuple[type, str], int] = {}
+
+    def cached_id(model, code: str) -> int:
+        if (model, code) not in ids:
+            ids[(model, code)] = get_id(db, model, code)
+        return ids[(model, code)]
+
+    for data in generate_schedule_flights(start, end, first_day_index=(start - SCHEDULE_ORIGIN).days):
+        if (data["flight_number"], data["departure"]) in existing:
+            continue
+        db.add(
+            Flight(
+                flight_number=data["flight_number"],
+                airline_id=cached_id(Airline, data["airline"]),
+                origin_id=cached_id(Airport, data["origin"]),
+                destination_id=cached_id(Airport, data["destination"]),
+                departure_time=data["departure"],
+                arrival_time=data["departure"] + timedelta(minutes=data["duration_minutes"]),
+                duration_minutes=data["duration_minutes"],
+                total_seats=data["total_seats"],
+                available_seats=data["available_seats"],
+                base_price=data["base_price"],
+                active=True,
+            )
+        )
+
+
+def seed_flights(session_factory=None, today: date | None = None) -> None:
+    """Insert missing seed rows only; existing rows are never updated or deleted.
+
+    Seeds the fixed FLIGHTS and the rolling schedule window (see
+    ROLLING_SCHEDULE_DAYS); ``today`` defaults to the current date.
+    """
     db = (session_factory or SessionLocal)()
 
     try:
@@ -258,6 +322,8 @@ def seed_flights(session_factory=None) -> None:
             # An existing flight is live data (bookings change its seats):
             # leave it exactly as it is.
 
+        db.flush()
+        _seed_rolling_schedule(db, today)
         db.commit()
         print("Flight seed completed successfully.")
 

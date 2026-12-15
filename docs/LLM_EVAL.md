@@ -113,12 +113,14 @@ Stated agreement floors (CI, `tests/ai/test_llm_calibration.py`):
 
 | Scorer | Agreement today | Floor | Known disagreements |
 |---|---|---|---|
-| groundedness (claim-level, gated) | 21/24 = 0.875 | 0.85 | CAL-11 synonyms only; CAL-16, CAL-17 dropped negation not caught |
+| groundedness (claim-level, gated) | 23/24 = 0.958 | 0.95 | CAL-11 synonyms only |
 | term_groundedness (reported) | 15/24 = 0.625 | 0.6 | changed numbers, negation, abstention |
 
 The known disagreements are listed by id in the test, so a scorer change that adds or
-fixes one fails the test until the list is updated. The dropped-negation gap
-(CAL-16/17) is an open follow-up for the groundedness scorer.
+fixes one fails the test until the list is updated. Flipped negations (CAL-16/17) are
+caught: each answer clause is compared with its best-matching context clause, and a
+negation added or dropped marks the claim unsupported. Polarity is word-based, so an
+antonym ("excluded" for "not included") also reads as a flip.
 
 **Live judge.** With `judge.enabled` (on in the repo config), after a completed nightly
 run the same budgeted provider grades the calibration set as an LLM judge. The report's
