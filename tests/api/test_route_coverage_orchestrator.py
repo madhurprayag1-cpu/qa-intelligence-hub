@@ -5,7 +5,9 @@ orchestrator with a recording fake and pin the HTTP contract:
 - request options are forwarded to the loop, with PRODUCTION_STRICT as default;
 - the response maps the run report and exposes only the documented phase keys;
 - bad option types answer 422 before any run starts;
-- the operation is denied in production and never starts a run there.
+- the operation is denied in production and never starts a run there;
+- QA_ORCHESTRATOR_RUN_ENABLED=false answers 503 and never starts a run;
+  the default (true) keeps today's behaviour.
 """
 import pytest
 
@@ -122,3 +124,39 @@ def test_run_is_denied_in_production_without_starting(client, fake_orchestrator,
     assert response.status_code == 403
     assert response.json()["detail"] == "This operation is disabled in the public production demo."
     assert fake_orchestrator.calls == []
+
+
+def test_run_switch_defaults_to_enabled(monkeypatch):
+    from app.core.config import Settings
+
+    monkeypatch.delenv("QA_ORCHESTRATOR_RUN_ENABLED", raising=False)
+    assert Settings(_env_file=None).qa_orchestrator_run_enabled is True
+
+
+@pytest.mark.parametrize("raw", ["false", "0", "no", "off"])
+def test_run_switch_reads_false_from_the_environment(monkeypatch, raw):
+    from app.core.config import Settings
+
+    monkeypatch.setenv("QA_ORCHESTRATOR_RUN_ENABLED", raw)
+    assert Settings(_env_file=None).qa_orchestrator_run_enabled is False
+
+
+def test_run_switched_off_answers_503_without_starting(client, fake_orchestrator, monkeypatch):
+    monkeypatch.setattr(settings, "qa_orchestrator_run_enabled", False)
+
+    response = client.post("/qa/orchestrator/run", json={})
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "The test orchestrator run is disabled on this deployment (QA_ORCHESTRATOR_RUN_ENABLED=false)"
+    }
+    assert fake_orchestrator.calls == []
+
+
+def test_run_switched_on_explicitly_still_runs(client, fake_orchestrator, monkeypatch):
+    monkeypatch.setattr(settings, "qa_orchestrator_run_enabled", True)
+
+    response = client.post("/qa/orchestrator/run", json={})
+
+    assert response.status_code == 200
+    assert len(fake_orchestrator.calls) == 1

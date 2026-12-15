@@ -1234,7 +1234,12 @@ export interface paths {
         put?: never;
         /**
          * Reset Active Domain
+         * @deprecated
          * @description Resets runtime QA domain to the environment or system default.
+         *
+         *     Deprecated (roadmap P3-7) together with POST /qa/domain/switch: pass
+         *     ``domain`` per request instead. This route will be removed after owner
+         *     approval.
          */
         post: operations["reset_active_domain_qa_domain_reset_post"];
         delete?: never;
@@ -1254,7 +1259,13 @@ export interface paths {
         put?: never;
         /**
          * Switch Active Domain
+         * @deprecated
          * @description Dynamically switches runtime QA domain via DomainRegistry without code changes.
+         *
+         *     Deprecated (roadmap P3-7): the switch is process-global, so it changes the
+         *     default domain for every other caller on this instance. Pass ``domain`` per
+         *     request to /ai/rag/query and /ai/rag/knowledge instead. This route will be
+         *     removed after owner approval.
          */
         post: operations["switch_active_domain_qa_domain_switch_post"];
         delete?: never;
@@ -1338,6 +1349,8 @@ export interface paths {
         /**
          * Trigger Orchestrator Loop
          * @description Triggers the Master Agent Orchestrator closed-loop cycle.
+         *
+         *     Answers 503 without starting a run when QA_ORCHESTRATOR_RUN_ENABLED is false.
          */
         post: operations["trigger_orchestrator_loop_qa_orchestrator_run_post"];
         delete?: never;
@@ -5082,7 +5095,10 @@ export interface components {
         };
         /** RAGQueryRequest */
         RAGQueryRequest: {
-            /** Domain */
+            /**
+             * Domain
+             * @description Domain for this request only ('all' searches every domain). Omitted: the instance's active domain, as before.
+             */
             domain?: string | null;
             /**
              * K
@@ -5734,7 +5750,10 @@ export interface operations {
     };
     list_rag_knowledge_ai_rag_knowledge_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Domain for this request only: active_domain then names it (400 if unknown). Omitted: the instance's active domain, as before. */
+                domain?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5748,6 +5767,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiKnowledgeStats"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -7959,6 +7996,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Turned off by QA_ORCHESTRATOR_RUN_ENABLED=false. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
