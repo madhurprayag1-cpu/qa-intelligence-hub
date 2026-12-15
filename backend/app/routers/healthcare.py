@@ -29,6 +29,7 @@ from app.core.auth import User, get_current_domain_user, get_current_user
 from app.core.concurrency import serialized
 from app.core.errors import require_finite, unprocessable
 from app.core.ownership import assert_owner_or_role, is_privileged
+from app.core.phone_masking import PHONE_CONTACT_SYSTEMS
 from app.db.database import get_db
 from app.models.healthcare import (
     HealthcareAppointmentModel,
@@ -313,6 +314,9 @@ def create_patient(
         if tc.get("system") == "phone":
             raw_phone = tc.get("value")
             tc["value"] = HIPAAMasker.mask_phone(raw_phone)
+        elif tc.get("system") in PHONE_CONTACT_SYSTEMS:
+            # sms / fax / pager numbers are phone numbers too: keep the masked form only.
+            tc["value"] = HIPAAMasker.mask_phone(tc.get("value"))
         elif tc.get("system") == "email":
             email = tc.get("value")
         telecom.append(tc)
