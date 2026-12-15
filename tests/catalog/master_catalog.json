@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 4274,
+    "total_capabilities": 4281,
     "by_domain": {
       "airline": 56,
       "healthcare": 79,
       "fintech": 78,
       "ecommerce": 111,
       "telecom": 61,
-      "platform": 3889
+      "platform": 3896
     },
     "by_layer": {
       "API": 444,
@@ -21,16 +21,16 @@
       "REGRESSION": 12,
       "CORE": 97,
       "SECURITY": 1383,
-      "UNIT": 1153,
+      "UNIT": 1160,
       "UI_E2E": 150
     },
     "by_priority": {
-      "HIGH": 4032,
-      "CRITICAL": 242
+      "HIGH": 4038,
+      "CRITICAL": 243
     },
     "by_status": {
       "VERIFIED": 658,
-      "UNVERIFIED": 3616
+      "UNVERIFIED": 3623
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-49073700476-8427393D",
@@ -54552,6 +54552,70 @@
       "current_status": "UNVERIFIED"
     },
     {
+      "id": "CAP-PLT-TEST_MAIN_MERGE_DEPLOYMENT_O",
+      "domain": "platform",
+      "feature": "Main Merge Deployment Only Warns On Revision Drift",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Main Merge Deployment Only Warns On Revision Drift in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Main Merge Deployment Only Warns On Revision Drift without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_deploy_smoke.py::test_main_merge_deployment_only_warns_on_revision_drift",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_PROMOTION_GATE_STILL_AS",
+      "domain": "platform",
+      "feature": "Promotion Gate Still Asserts The Promoted Revision",
+      "layer": "UNIT",
+      "priority": "CRITICAL",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Promotion Gate Still Asserts The Promoted Revision in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Promotion Gate Still Asserts The Promoted Revision without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_deploy_smoke.py::test_promotion_gate_still_asserts_the_promoted_revision",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_SCHEDULED_RUN_ONLY_WARN",
+      "domain": "platform",
+      "feature": "Scheduled Run Only Warns On Drift",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Scheduled Run Only Warns On Drift in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Scheduled Run Only Warns On Drift without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_deploy_smoke.py::test_scheduled_run_only_warns_on_drift",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_MAIN_MERGE_RUN_PASSES_W",
+      "domain": "platform",
+      "feature": "Main Merge Run Passes While Production Serves The Promoted Build",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Main Merge Run Passes While Production Serves The Promoted Build in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Main Merge Run Passes While Production Serves The Promoted Build without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_deploy_smoke.py::test_main_merge_run_passes_while_production_serves_the_promoted_build",
+      "current_status": "UNVERIFIED"
+    },
+    {
       "id": "CAP-PLT-TEST_PROFILE_HAS_API_CHECKS_",
       "domain": "platform",
       "feature": "Profile Has Api Checks For Every Domain And Evidence",
@@ -62197,6 +62261,54 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/unit/test_qa_alert.py::test_token_and_webhook_never_in_output",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REPEAT_FAILURE_COMMENTS",
+      "domain": "platform",
+      "feature": "Repeat Failure Comments But Sends No Slack",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "NEGATIVE",
+      "description": "Verification of Repeat Failure Comments But Sends No Slack in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Repeat Failure Comments But Sends No Slack without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_qa_alert.py::test_repeat_failure_comments_but_sends_no_slack",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_ONE_SLACK_MESSAGE_PER_I",
+      "domain": "platform",
+      "feature": "One Slack Message Per Incident",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of One Slack Message Per Incident in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying One Slack Message Per Incident without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_qa_alert.py::test_one_slack_message_per_incident",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_DRY_RUN_PLAN_SAYS_SLACK",
+      "domain": "platform",
+      "feature": "Dry Run Plan Says Slack Only For New Issue",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Dry Run Plan Says Slack Only For New Issue in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Dry Run Plan Says Slack Only For New Issue without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_qa_alert.py::test_dry_run_plan_says_slack_only_for_new_issue",
       "current_status": "UNVERIFIED"
     },
     {

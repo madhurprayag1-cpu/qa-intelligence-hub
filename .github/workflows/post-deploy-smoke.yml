@@ -16,7 +16,8 @@ name: Post-Deploy Smoke
 # if the build that answered the checks is not the expected one.
 on:
   # Vercel's GitHub integration posts a deployment status when a deploy ends.
-  # Only successful Production deployments are checked (see the job's `if`).
+  # Only successful Production deployments are checked (see the job's `if`);
+  # the domain is checked, and a revision behind main only warns (drift).
   deployment_status:
   # Synthetic monitoring of production between deploys.
   schedule:
@@ -95,12 +96,15 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "deployment_status" ]; then
-            # Production deployment: Vercel assigns the production domain
-            # before it reports success, so the domain serves this revision.
+            # Every merge to main builds a Production-target deployment, but
+            # this project does not auto-assign the production domain: the
+            # 8 PM promotion does (docs/DEPLOYMENT.md). Until then the domain
+            # still serves the last promoted build, so the revision is only
+            # reported as drift (a warning), like scheduled runs. The
+            # repository_dispatch gate below asserts it after promotion.
             environment="production"; profile=production; url="$PRODUCTION_URL"
             revision="$DEPLOY_SHA"
-            # Fail if the production domain does not serve this deployment.
-            expected="$DEPLOY_SHA"; warn=""
+            expected=""; warn="$DEPLOY_SHA"
           elif [ "$EVENT_NAME" = "repository_dispatch" ]; then
             # Post-promotion gate: the production domain must serve exactly
             # this commit. A full SHA is required, so the gate cannot pass on

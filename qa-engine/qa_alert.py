@@ -3,7 +3,9 @@
 A failing check opens one issue (label ``qa-alert`` plus a hidden marker
 ``<!-- qa-alert-source: <source> -->``). Later failures of the same source add
 a comment instead of a duplicate issue. The next success comments
-"Recovered in <run>" and closes it. Slack is an optional, best-effort extra.
+"Recovered in <run>" and closes it. Slack is an optional, best-effort extra,
+sent once per incident: when the issue is opened and when it is closed, never
+for a repeated failure on an issue that is already open.
 
 Usage (see ``docs/ALERTING.md``)::
 
@@ -280,7 +282,8 @@ def plan(alert: AlertRequest, repository: str, slack_configured: bool) -> dict[s
     """The intended actions, for --dry-run. Makes no network calls."""
     actions = {
         "failure": ["find open issue by marker", "if none: ensure label and create issue",
-                    "if open: add comment", "notify Slack if configured"],
+                    "if open: add comment (no Slack message)",
+                    "notify Slack only if a new issue was created and Slack is configured"],
         "success": ["find open issue by marker", "if open: comment 'Recovered' and close it",
                     "notify Slack if an issue was closed and Slack is configured"],
     }.get(alert.status, ["nothing to do"])
@@ -321,8 +324,11 @@ def run(alert: AlertRequest, env: dict[str, str], request: Requester, dry_run: b
         return EXIT_API_ERROR
 
     print(f"qa-alert: {alert.source} {alert.status}: {json.dumps(result)}")
-    if result["action"] in ("created", "commented"):
+    # One Slack message per incident: the open issue already told Slack.
+    if result["action"] == "created":
         notify_slack(request, webhook, slack_text(alert, "failing", result["issue_url"]))
+    elif result["action"] == "commented":
+        print(f"qa-alert: Slack skipped: issue #{result['issue']} already open")
     elif result["action"] == "closed":
         notify_slack(request, webhook, slack_text(alert, "recovered", result["issue_url"]))
     return EXIT_OK

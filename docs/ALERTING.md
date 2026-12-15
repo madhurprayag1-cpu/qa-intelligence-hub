@@ -50,7 +50,7 @@ To add a workflow, give it a final job like this:
 
 | `--status` | What happens |
 |---|---|
-| `failure` | No open issue for the source: create one. Open issue exists: add a comment. Then Slack, if configured. |
+| `failure` | No open issue for the source: create one, then Slack "failing", if configured. Open issue exists: add a comment only (no Slack message). |
 | `success` | Open issue exists: comment `Recovered in <run-url>` and close it (`state_reason=completed`), then Slack "recovered", if configured. No open issue: nothing. |
 | `cancelled`, `skipped` | Nothing. Exit 0. |
 
@@ -65,6 +65,11 @@ The tool lists open `qa-alert` issues (all pages, pull requests skipped) and
 matches the marker. So each source (for example `post-deploy-smoke` or
 `nightly-performance`) has at most one open issue. Repeated failures add
 comments to it; the next success closes it. A later failure opens a new issue.
+
+Slack gets **one message per incident**: "failing" when the issue is opened
+and "recovered" when it is closed. Repeated failures while the issue is open
+only add a GitHub comment, so a failure that lasts many runs does not post a
+Slack message per run. Follow the issue for every run's details.
 
 The issue and comments hold the status, run link, revision, UTC time and the
 `--summary-file` Markdown (cut at 60,000 characters).

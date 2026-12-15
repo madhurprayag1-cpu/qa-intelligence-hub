@@ -713,3 +713,74 @@ def test_workflow_permissions_stay_read_only():
     text = WORKFLOW.read_text(encoding="utf-8")
     assert "permissions:\n  contents: read\n" in text
     assert text.count("issues: write") == 1  # alert job only
+
+
+PROMOTED_SHA = "5612472" + "a" * 33
+MERGED_SHA = "b" * 40
+
+
+def _resolve_target_script() -> str:
+    """The `Resolve target` step's shell, cut from the workflow text (no PyYAML in CI)."""
+    lines = WORKFLOW.read_text(encoding="utf-8").splitlines()
+    start = lines.index("      - name: Resolve target")
+    run = next(i for i in range(start, len(lines)) if lines[i] == "        run: |")
+    body = []
+    for line in lines[run + 1:]:
+        if line.strip() and not line.startswith(" " * 10):
+            break
+        body.append(line[10:])
+    return "\n".join(body) + "\n"
+
+
+def _resolve_target(tmp_path, **env) -> dict:
+    import os
+    import shutil
+    import subprocess
+
+    bash = shutil.which("bash")
+    assert bash, "bash is needed to run the workflow step"
+    output = tmp_path / "github_output"
+    output.write_text("", encoding="utf-8")
+    full_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "GITHUB_OUTPUT": str(output),
+                "PRODUCTION_URL": "https://qa-intelligence-hub-flax.vercel.app", "GITHUB_SHA": MERGED_SHA,
+                "DEPLOY_SHA": "", "INPUT_URL": "", "INPUT_PROFILE": "", "INPUT_EXPECTED_REVISION": "",
+                "DISPATCH_EXPECTED_REVISION": "", **env}
+    subprocess.run([bash, "-c", _resolve_target_script()], env=full_env, check=True,
+                   capture_output=True, text=True, timeout=30)
+    return dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
+
+
+def test_main_merge_deployment_only_warns_on_revision_drift(tmp_path):
+    # Every merge to main builds a Production-target deployment, but the
+    # production domain is only promoted at 8 PM: it still serves the last
+    # promoted build. That is drift (a warning), never a failure.
+    out = _resolve_target(tmp_path, EVENT_NAME="deployment_status", DEPLOY_SHA=MERGED_SHA)
+    assert out["url"] == "https://qa-intelligence-hub-flax.vercel.app"
+    assert out["profile"] == "production" and out["environment"] == "production"
+    assert out["expected_revision"] == ""
+    assert out["warn_revision"] == MERGED_SHA
+
+
+def test_promotion_gate_still_asserts_the_promoted_revision(tmp_path):
+    out = _resolve_target(tmp_path, EVENT_NAME="repository_dispatch", DISPATCH_EXPECTED_REVISION=PROMOTED_SHA)
+    assert out["expected_revision"] == PROMOTED_SHA
+    assert out["warn_revision"] == ""
+
+
+def test_scheduled_run_only_warns_on_drift(tmp_path):
+    out = _resolve_target(tmp_path, EVENT_NAME="schedule")
+    assert out["expected_revision"] == "" and out["warn_revision"] == MERGED_SHA
+
+
+def test_main_merge_run_passes_while_production_serves_the_promoted_build(tmp_path, no_revision_env):
+    # The `Resolve target` outputs for a main-merge deployment, fed to the
+    # smoke exactly as the next step does (SMOKE_* env): production still
+    # serves the last promoted build, so the run warns and passes.
+    out = _resolve_target(tmp_path, EVENT_NAME="deployment_status", DEPLOY_SHA=MERGED_SHA)
+    no_revision_env.setenv("SMOKE_EXPECTED_REVISION", out["expected_revision"])
+    no_revision_env.setenv("SMOKE_WARN_REVISION", out["warn_revision"])
+    code, report, markdown = _cli(tmp_path, no_revision_env, _site_serving(PROMOTED_SHA[:7]))
+    assert code == 0 and report["verdict"] == "PASS"
+    assert report["revision_drift"] is True
+    assert all(c["name"] != "deployed-revision" for c in report["checks"])
+    assert "revision drift; does not fail the run" in markdown

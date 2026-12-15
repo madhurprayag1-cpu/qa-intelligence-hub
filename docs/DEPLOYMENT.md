@@ -214,6 +214,14 @@ The 8 PM promotion runs outside this repo. It must use these two gates, in
 this order, for the exact commit it promotes. Never promote when step 2 does
 not exit 0.
 
+Merges to `main` build a Production-target deployment on Vercel, but the
+production domain is not assigned to it: it keeps serving the last promoted
+build until this 8 PM promotion. So the post-deploy smoke that Vercel's
+`deployment_status` event starts checks the production domain and only
+**warns** (revision drift) when it does not serve the merged commit; it does
+not fail on that. The revision is asserted only by the post-promotion gate in
+step 4.
+
 1. Pick the commit. Use the full 40-character SHA of the deployment you will
    promote (for the tip of `main`):
 
