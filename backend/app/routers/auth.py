@@ -1,3 +1,5 @@
+import hmac
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr
 from app.core.auth import (
@@ -14,6 +16,13 @@ from app.schemas.common import ErrorDetail
 _TURNED_OFF_RESPONSES = {403: {"model": ErrorDetail, "description": "Turned off on this deployment (not a temporary outage)."}}
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+# Input cap (roadmap P2-9). Checked in the route, not with Field(max_length), so
+# the 422 never echoes the submitted password back in a validation error body.
+MAX_PASSWORD_CHARS = 128
+# Compared against when the email is unknown, so an unknown account costs the
+# same constant-time comparison as a known one (no timing signal).
+_NO_ACCOUNT_PASSWORD = "\x00no-such-demo-account\x00"
 
 
 class LoginRequest(BaseModel):
@@ -32,10 +41,17 @@ async def login(payload: LoginRequest):
     """Authenticate with email and password, issuing a JWT access token."""
     if settings.environment.lower() in {"production", "prod"}:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Demo authentication is disabled in production")
+    if len(payload.password) > MAX_PASSWORD_CHARS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"password must be at most {MAX_PASSWORD_CHARS} characters",
+        )
     email_clean = payload.email.lower()
     user_record = DEMO_USERS.get(email_clean)
 
-    if not user_record or user_record["password"] != payload.password:
+    expected = user_record["password"] if user_record else _NO_ACCOUNT_PASSWORD
+    password_ok = hmac.compare_digest(expected.encode("utf-8"), payload.password.encode("utf-8"))
+    if not user_record or not password_ok:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",

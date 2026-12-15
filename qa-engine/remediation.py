@@ -60,7 +60,7 @@ class RemediationExecutionResult:
     regression_passed: bool
     regression_plan: RegressionPlan
     quality_gate_passed: bool
-    status: str  # "VERIFIED_SUCCESS" | "REJECTED_REGRESSION_FAILURE" | "REMEDIATION_FAILED"
+    status: str  # "VERIFIED_SUCCESS" | "REJECTED_REGRESSION_FAILURE" | "REMEDIATION_FAILED" | "PLAN_ONLY"
     execution_time_ms: int
     resolution_details: str
     tests_executed: int = 0
@@ -68,6 +68,19 @@ class RemediationExecutionResult:
     tests_failed: int = 0
     violations: List[str] = field(default_factory=list)
     quality_gate_result: Optional[QualityGateResult] = None
+
+
+PLAN_ONLY_STATUS = "PLAN_ONLY"
+
+
+def is_serverless_runtime() -> bool:
+    """True on Vercel (any VERCEL / VERCEL_ENV value), the repo's serverless signal.
+
+    A serverless function has no tests/ folder in its bundle, a short time
+    limit and one request per instance, so it must never spawn pytest
+    (roadmap P2-12). `vercel dev` counts too: it emulates the same runtime.
+    """
+    return any((os.getenv(name) or "").strip() for name in ("VERCEL", "VERCEL_ENV"))
 
 
 # Canonical catalog of verified synthetic patches for DEF-001 through DEF-005
@@ -309,6 +322,10 @@ def execute_in_process_regression(
         return False, 0, 1, 0, [
             "Production environment prohibits autonomous remediation regression execution"
         ]
+    if is_serverless_runtime():
+        return False, 0, 1, 0, [
+            "Regression tests are not run inside a serverless (Vercel) request"
+        ]
     try:
         timeout_seconds = _remediation_timeout_seconds()
     except ValueError as exc:
@@ -363,6 +380,40 @@ def execute_in_process_regression(
     is_success = total_failed == 0 and not errors
     return is_success, total_passed, total_failed, total_skipped, errors
 
+def _plan_only_result(
+    patch: SyntheticCodePatch,
+    plan: RegressionPlan,
+    defect_resolved: bool,
+    resolution_details: str,
+    start_time: float,
+) -> RemediationExecutionResult:
+    """Serverless answer: the patch and the regression plan, nothing executed.
+
+    Nothing is verified, so regression_passed and quality_gate_passed are False
+    and no test counts are reported; the caller runs the plan's pytest command
+    locally or in CI.
+    """
+    message = (
+        "Plan only: regression tests are not run inside a request on serverless (Vercel). "
+        f"Run `{plan.pytest_command}` locally or in CI to verify this patch. "
+        f"Patch check: {resolution_details}"
+    )
+    return RemediationExecutionResult(
+        defect_id=patch.defect_id,
+        defect_name=patch.defect_name,
+        diagnosis=f"DEFECT_RESOLVED_{patch.defect_id}" if defect_resolved else "UNRESOLVED_DEFECT",
+        severity="HIGH" if "DEF-001" in patch.defect_id or "DEF-002" in patch.defect_id else "MEDIUM",
+        patch=patch,
+        defect_resolved=defect_resolved,
+        regression_passed=False,
+        regression_plan=plan,
+        quality_gate_passed=False,
+        status=PLAN_ONLY_STATUS,
+        execution_time_ms=int((time.perf_counter() - start_time) * 1000),
+        resolution_details=message,
+    )
+
+
 def execute_remediation_workflow(
     defect_id: str,
     context: Optional[Dict[str, Any]] = None,
@@ -386,6 +437,9 @@ def execute_remediation_workflow(
 
     # 2. Select impacted regression tests
     plan = select_regression_tests([patch.target_file])
+
+    if is_serverless_runtime():
+        return _plan_only_result(patch, plan, defect_resolved, resolution_details, start_time)
 
     # 3. Execute regression tests if enabled
     regression_passed = True

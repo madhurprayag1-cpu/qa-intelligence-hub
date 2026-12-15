@@ -4,7 +4,10 @@ import os
 
 from fastapi import APIRouter
 
+from app.core.ai_provider import provider_status
+from app.core.config import settings
 from app.core.observability import RuntimeMetrics
+from app.routers.health import deployed_revision
 from app.routers.qa._common import AUTHENTICATED
 from app.schemas.qa import (
     QaAiProvidersStatus,
@@ -24,36 +27,13 @@ def get_runtime_metrics():
 
 @router.get("/ai/providers/status", response_model=QaAiProvidersStatus)
 def get_ai_providers_status():
-    """Inspects AI model provider availability, active mode, and API key configurations."""
-    # Public endpoint: report only whether each key is configured, never any part of the key.
-    active_provider = os.environ.get("AI_PROVIDER", "gemini").lower()
-    gemini_key = os.environ.get("GEMINI_API_KEY")
-    anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
-    openai_key = os.environ.get("OPENAI_API_KEY")
+    """Inspects AI model provider availability, active mode, and API key configurations.
 
-    return {
-        "active_provider": active_provider,
-        "provider_abstraction_compliant": True,
-        "current_mode": "LIVE_PROVIDER" if (gemini_key or anthropic_key or openai_key) else "HERMETIC_OFFLINE_MOCK",
-        "providers": {
-            "gemini": {
-                "configured": bool(gemini_key),
-                "role": "Primary multimodal / LLM provider",
-            },
-            "claude": {
-                "configured": bool(anthropic_key),
-                "role": "Secondary reasoning provider",
-            },
-            "openai": {
-                "configured": bool(openai_key),
-                "role": "Secondary agent provider",
-            },
-            "mock": {
-                "configured": True,
-                "role": "Isolated CI/CD & hermetic test suite fallback",
-            },
-        },
-    }
+    Same source as the AI provider factory and GET /ai/providers: Settings
+    (AI_PROVIDER, default "mock"). Live only when the active provider has its key.
+    """
+    # Public endpoint: report only whether each key is configured, never any part of the key.
+    return provider_status()
 
 
 @router.get("/domain", response_model=QaDomainStatus)
@@ -76,14 +56,19 @@ def get_runtime_domain_status():
 
 @router.get("/release/serving-revision", response_model=QaServingRevision)
 def get_serving_revision():
-    """Read-only deployment identity for independent production release verification."""
-    from app.core.config import settings
+    """Read-only deployment identity for independent production release verification.
+
+    ``serving_sha`` is the validated deployed commit, the same value as the
+    ``revision`` of GET /health ("unknown" when unset or not a commit SHA).
+    ``vercel_url`` is deprecated and always null.
+    """
     return {
         "status": "ok",
         "application_version": settings.app_version,
         "environment": settings.environment,
-        "serving_sha": os.getenv("VERCEL_GIT_COMMIT_SHA") or os.getenv("GITHUB_SHA"),
+        "serving_sha": deployed_revision(),
         "vercel_environment": os.getenv("VERCEL_ENV"),
-        "vercel_url": os.getenv("VERCEL_URL"),
+        # Deprecated: kept for compatibility; the per-deployment URL is no longer exposed.
+        "vercel_url": None,
         "vercel_region": os.getenv("VERCEL_REGION"),
     }

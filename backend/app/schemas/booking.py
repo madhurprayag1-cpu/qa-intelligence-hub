@@ -1,4 +1,4 @@
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, EmailStr, Field
 
 
@@ -41,3 +41,28 @@ class BookingCancelResponse(BaseModel):
     seats_released: int
     refund_status: str
     refund_amount: float
+
+
+class AncillaryBaggageOption(BaseModel):
+    """One baggage option in GET /bookings/ancillaries/catalog."""
+
+    id: int
+    name: str
+    price: float
+    unit: str
+
+
+class AncillaryOption(BaseModel):
+    """One seat or meal option in GET /bookings/ancillaries/catalog."""
+
+    id: str
+    name: str
+    price: float
+
+
+class AncillaryCatalog(BaseModel):
+    """GET /bookings/ancillaries/catalog: every ancillary option and its price."""
+
+    baggage: List[AncillaryBaggageOption]
+    seats: List[AncillaryOption]
+    meals: List[AncillaryOption]

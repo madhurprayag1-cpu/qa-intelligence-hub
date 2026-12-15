@@ -187,3 +187,26 @@ describe("FinTechView SWIFT transfer (staff only, P1-6)", () => {
     expect(body.instructed_currency).toBe("USD");
   });
 });
+
+describe("FinTechView defect hooks", () => {
+  // Each form offers only the defects its route really fires (backend
+  // routers/fintech.py resolve_defect: one registry defect per header).
+  const optionValues = (testId: string) =>
+    Array.from(screen.getByTestId<HTMLSelectElement>(testId).options).map((option) => option.value);
+
+  it("offers each form only the defects that fire on its route", async () => {
+    stubFetch((url) => (url.endsWith("/auth/demo-session") ? jsonResponse(SESSION) : jsonResponse([])));
+
+    render(<FinTechView />);
+    await screen.findByTestId("accounts-empty");
+
+    expect(optionValues("select-transfer-defect")).toEqual([
+      "",
+      "DEF-FT-001",
+      "DOUBLE_DEBIT_RACE",
+      "DEF-FT-003",
+      "KYC_TIER_LIMIT_BYPASS",
+    ]);
+    expect(optionValues("select-fraud-defect")).toEqual(["", "DEF-FT-004", "FRAUD_VELOCITY_BYPASS"]);
+  });
+});

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { LlmEvalLatest } from "../api";
 import { jsonResponse, requestUrl, stubFetch } from "../test/fetchMock";
+import { expectScopedViewStyles, readSource } from "../test/styleHygiene";
 import { LlmEvalView } from "./LlmEvalView";
 import { formatScore } from "./llmEvalFormat";
 import { at } from "../test/at";
@@ -173,5 +174,42 @@ describe("formatScore", () => {
     expect(formatScore(0.83333)).toBe("0.833");
     expect(formatScore(1)).toBe("1");
     expect(formatScore(null)).toBe("—");
+  });
+});
+
+describe("LlmEvalView styles (P3-1)", () => {
+  it("keeps its styles in LlmEvalView.css, scoped to the panel", () => {
+    expectScopedViewStyles({
+      source: readSource(import.meta.url, "./LlmEvalView.tsx"),
+      css: readSource(import.meta.url, "./LlmEvalView.css"),
+      rootClass: "llm-eval-panel",
+      prefix: "le",
+    });
+  });
+
+  it("colours the verdict and each result with a class per outcome", async () => {
+    stubFetch(() => jsonResponse(results()));
+
+    render(<LlmEvalView />);
+
+    expect(await screen.findByTestId("llm-eval-verdict")).toHaveClass("le-verdict", "le-verdict-danger");
+    expect(screen.getByTestId("llm-eval-panel")).toHaveClass("llm-eval-panel");
+    const result = (domain: string) =>
+      within(screen.getByTestId(`llm-eval-domain-${domain}`)).getByTestId("llm-eval-domain-result");
+    expect(result("airline")).toHaveClass("le-cell", "le-result-pass");
+    expect(result("healthcare")).toHaveClass("le-cell", "le-result-fail");
+    expect(result("retail")).toHaveClass("le-cell", "le-result-none");
+  });
+
+  it("shows a passed run's verdict in the success tone and an unknown result as warning", async () => {
+    const passed = results();
+    stubFetch(() => jsonResponse({ ...passed, run: { ...passed.run!, status: "passed", passed: true } }));
+    const { unmount } = render(<LlmEvalView />);
+    expect(await screen.findByTestId("llm-eval-verdict")).toHaveClass("le-verdict-success");
+    unmount();
+
+    stubFetch(() => jsonResponse({ ...passed, run: { ...passed.run!, status: "error", passed: null } }));
+    render(<LlmEvalView />);
+    expect(await screen.findByTestId("llm-eval-verdict")).toHaveClass("le-verdict-warning");
   });
 });

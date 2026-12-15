@@ -20,6 +20,7 @@
   "tests": [
     "tests/unit/test_quality_gate.py",
     "tests/unit/test_cli_gate.py",
+    "tests/unit/test_cli_gate_helpers.py",
     "tests/unit/test_mutation_gate.py",
     "tests/unit/test_factories_and_regression.py",
     "tests/unit/test_flaky_tests.py",
@@ -38,6 +39,8 @@
     "tests/security/test_security_quality_gate.py",
     "tests/unit/test_gate_mutation_kills.py",
     "tests/security/test_auth_mutation_kills.py",
+    "tests/security/test_jwt_hardening.py",
+    "tests/security/test_login_password_hygiene.py",
     "tests/api/test_ancillary_mutation_kills.py",
     "tests/api/test_global_error_handler.py"
   ],

@@ -611,11 +611,11 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                   <option value="DOUBLE_DEBIT_RACE">
                     DOUBLE_DEBIT_RACE (DEF-FT-001)
                   </option>
-                  <option value="DEF-FT-002">
-                    DEF-FT-002: KYC Tier Limit Bypass (Exceeds daily allowance)
+                  <option value="DEF-FT-003">
+                    DEF-FT-003: KYC Tier Limit Bypass (Exceeds daily allowance)
                   </option>
                   <option value="KYC_TIER_LIMIT_BYPASS">
-                    KYC_TIER_LIMIT_BYPASS (DEF-FT-002)
+                    KYC_TIER_LIMIT_BYPASS (DEF-FT-003)
                   </option>
                 </select>
               </div>
@@ -1053,10 +1053,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                 >
                   <option value="">None (Enforce Real-Time Risk Rules)</option>
                   <option value="DEF-FT-004">
-                    DEF-FT-004: Fraud Velocity Rule Evasion
-                  </option>
-                  <option value="DEF-FT-005">
-                    DEF-FT-005: Fraud Velocity Limit Bypass (Allows high burst attacks)
+                    DEF-FT-004: Fraud Velocity Limit Bypass (Allows high burst attacks)
                   </option>
                   <option value="FRAUD_VELOCITY_BYPASS">
                     FRAUD_VELOCITY_BYPASS (DEF-FT-004)

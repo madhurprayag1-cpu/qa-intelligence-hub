@@ -10,6 +10,9 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 - Transfers lock both accounts (SELECT ... FOR UPDATE, in account-id order) and
   use Decimal amounts, so concurrent transfers cannot overdraw or create money (P1-3).
 - Realistic defect injection hooks for QA demonstration (DEF-FT-001 through DEF-FT-006).
+  resolve_defect() maps the X-Simulate-Defect header to exactly one registry
+  defect, so each code fires the defect GET /fintech/defects documents for it
+  (roadmap P2-1).
 """
 
 import logging
@@ -58,6 +61,26 @@ logger = logging.getLogger("qahub.fintech")
 # Pagination for list endpoints (gap review M3).
 LIST_DEFAULT_LIMIT = 50
 LIST_MAX_LIMIT = 200
+
+# registry code (DEF-FT-001 ...) -> defect type
+_DEFECT_BY_CODE: Dict[str, FinTechDefectType] = {
+    definition.code: FinTechDefectType(key) for key, definition in FINTECH_DEFECT_REGISTRY.items()
+}
+
+
+def resolve_defect(header_value: Optional[str]) -> Optional[FinTechDefectType]:
+    """Map an X-Simulate-Defect header to the one FinTech registry defect it names (roadmap P2-1).
+
+    Accepts a FINTECH_DEFECT_REGISTRY key (``KYC_TIER_LIMIT_BYPASS``) or that
+    entry's own code (``DEF-FT-003``). Anything else, including retired aliases
+    such as ``IDOR_STATEMENT_LEAK`` and other domains' codes, injects nothing.
+    """
+    if not header_value:
+        return None
+    value = header_value.strip()
+    if value in FINTECH_DEFECT_REGISTRY:
+        return FinTechDefectType(value)
+    return _DEFECT_BY_CODE.get(value)
 
 DB_UNAVAILABLE_DETAIL = (
     "The FinTech data store is unavailable. Nothing was changed; retry later "
@@ -217,12 +240,7 @@ def get_account(
     Supports defect simulation:
     - IDOR_ACCOUNT_STATEMENT_ACCESS: Bypasses account authorization checks.
     """
-    is_idor_defect = x_simulate_defect in (
-        FinTechDefectType.IDOR_ACCOUNT_STATEMENT_ACCESS.value,
-        "IDOR_ACCOUNT_STATEMENT_ACCESS",
-        "IDOR_STATEMENT_LEAK",
-        "DEF-FT-006",
-    )
+    is_idor_defect = resolve_defect(x_simulate_defect) is FinTechDefectType.IDOR_ACCOUNT_STATEMENT_ACCESS
     not_found = f"Bank account '{account_id}' not found."
     if not is_idor_defect:
         effective_role = current_user.role if current_user.role != "passenger" else x_user_role
@@ -346,16 +364,9 @@ def execute_transfer(
     if src_id == dst_id:
         raise unprocessable("Source and destination accounts must be different.")
 
-    is_kyc_defect = x_simulate_defect in (
-        FinTechDefectType.KYC_TIER_LIMIT_BYPASS.value,
-        "KYC_TIER_LIMIT_BYPASS",
-        "DEF-FT-002",
-    )
-    is_double_debit_defect = x_simulate_defect in (
-        FinTechDefectType.DOUBLE_DEBIT_RACE.value,
-        "DOUBLE_DEBIT_RACE",
-        "DEF-FT-001",
-    )
+    defect = resolve_defect(x_simulate_defect)
+    is_kyc_defect = defect is FinTechDefectType.KYC_TIER_LIMIT_BYPASS
+    is_double_debit_defect = defect is FinTechDefectType.DOUBLE_DEBIT_RACE
 
     try:
         try:
@@ -537,12 +548,7 @@ async def evaluate_fraud_risk(
     Supports defect simulation:
     - FRAUD_VELOCITY_BYPASS: Bypasses rate-limiting and approves high velocity attacks.
     """
-    is_velocity_bypass = x_simulate_defect in (
-        FinTechDefectType.FRAUD_VELOCITY_BYPASS.value,
-        "FRAUD_VELOCITY_BYPASS",
-        "FRAUD_VELOCITY_RULE_EVASION",
-        "DEF-FT-004",
-    )
+    is_velocity_bypass = resolve_defect(x_simulate_defect) is FinTechDefectType.FRAUD_VELOCITY_BYPASS
 
     anomalies: List[str] = []
     risk_score = 5.0
@@ -589,7 +595,7 @@ async def calculate_fx_exchange(
     Supports defect simulation:
     - PRECISION_ROUNDING_DRIFT: Injects floating-point cent truncation defect.
     """
-    is_rounding_defect = x_simulate_defect == FinTechDefectType.PRECISION_ROUNDING_DRIFT.value
+    is_rounding_defect = resolve_defect(x_simulate_defect) is FinTechDefectType.PRECISION_ROUNDING_DRIFT
     res = FXCalculator.convert(
         from_curr=request.from_currency,
         to_curr=request.to_currency,

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ApiSchema } from "../apiContract";
 import { jsonResponse, stubFetch } from "../test/fetchMock";
+import { expectScopedViewStyles, readSource } from "../test/styleHygiene";
 import { RunExplorerView } from "./RunExplorerView";
 
 const counts = { passed: 1, failed: 0, total: 1 };
@@ -121,5 +122,44 @@ describe("RunExplorerView shows the contract's own fields", () => {
     fireEvent.click(await screen.findByTestId("view-run-evidence-CAP-1"));
 
     expect(await screen.findByText("tests/api/test_flights.py::test_search_flights")).toBeInTheDocument();
+  });
+});
+
+describe("RunExplorerView styles (P3-1)", () => {
+  it("keeps its styles in RunExplorerView.css, scoped to the view", () => {
+    expectScopedViewStyles({
+      source: readSource(import.meta.url, "./RunExplorerView.tsx"),
+      css: readSource(import.meta.url, "./RunExplorerView.css"),
+      rootClass: "run-explorer-container",
+      prefix: "rx",
+    });
+  });
+
+  it("marks the selected run and domain with a class instead of inline colours", async () => {
+    stubRunsBackend();
+    render(<RunExplorerView />);
+
+    const runItem = await screen.findByTestId("run-item-RUN-1");
+    expect(runItem).toHaveClass("rx-select-card", "is-selected", "active-run-item");
+    expect(runItem).not.toHaveAttribute("style");
+
+    const domainCard = await screen.findByTestId("domain-card-airline");
+    expect(domainCard).toHaveClass("rx-select-card", "rx-domain-card");
+    expect(domainCard).not.toHaveClass("is-selected");
+    fireEvent.click(domainCard);
+    expect(domainCard).toHaveClass("is-selected");
+    fireEvent.click(domainCard);
+    expect(domainCard).not.toHaveClass("is-selected");
+  });
+
+  it("shows zero failures in the muted colour class", async () => {
+    stubRunsBackend();
+    render(<RunExplorerView />);
+
+    const summary = await screen.findByTestId("run-summary-view");
+    const failed = within(summary).getByText("Failed").nextElementSibling as HTMLElement;
+    expect(failed).toHaveTextContent("0");
+    expect(failed).toHaveClass("rx-stat-value", "rx-text-muted");
+    expect(failed).not.toHaveClass("rx-text-danger");
   });
 });

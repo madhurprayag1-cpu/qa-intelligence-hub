@@ -17,6 +17,7 @@ import { useLatestRequest } from "../hooks/useLatestRequest";
 import { AsyncBoundary, LoadError, LoadingSkeleton } from "./DataState";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { formatDurationMs } from "../format";
+import "./RunExplorerView.css";
 
 interface RunExplorerViewProps {
   initialRunId?: string;
@@ -154,9 +155,9 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
   return (
     <div className="run-explorer-container fade-in" data-testid="run-explorer-container">
       {/* Header */}
-      <div className="card-header" style={{ marginBottom: "16px" }}>
+      <div className="card-header rx-mb-16">
         <div>
-          <h2 className="card-title" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <h2 className="card-title rx-title-row">
             <span>🚀</span> Execution Run & Capability Explorer
           </h2>
           <p className="card-subtitle">
@@ -166,11 +167,11 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
       </div>
 
       {/* Capability Direct Lookup Strip */}
-      <div className="card" style={{ marginBottom: "20px", padding: "16px" }}>
-        <h3 style={{ fontSize: "14px", marginBottom: "8px", color: "var(--text-primary)" }}>
+      <div className="card rx-lookup-card">
+        <h3 className="rx-lookup-title">
           🔍 Capability ID / Execution Search
         </h3>
-        <form onSubmit={(e) => void handleCapabilitySearch(e)} style={{ display: "flex", gap: "10px", maxWidth: "600px" }}>
+        <form onSubmit={(e) => void handleCapabilitySearch(e)} className="rx-lookup-form">
           <input
             type="text"
             className="form-control"
@@ -198,65 +199,57 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
         </form>
 
         {capSearchError && (
-          <div className="alert alert-danger" style={{ marginTop: "10px", padding: "8px 12px" }}>
+          <div className="alert alert-danger rx-lookup-error">
             {capSearchError}
           </div>
         )}
 
         {searchedCap && (
           <div
-            style={{
-              marginTop: "16px",
-              padding: "16px",
-              background: "var(--bg-surface)",
-              borderRadius: "6px",
-              border: "1px solid var(--border-subtle)",
-            }}
+            className="rx-cap-details"
             data-testid="searched-cap-details"
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "8px" }}>
+            <div className="rx-row-between-top-mb-8">
               <div>
                 <span className="badge badge-primary">{searchedCap.capability_id}</span>
-                <h4 style={{ margin: "6px 0 2px 0", fontSize: "16px" }}>{searchedCap.name}</h4>
-                <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                <h4 className="rx-cap-name">{searchedCap.name}</h4>
+                <div className="rx-meta">
                   Domain: <strong>{searchedCap.domain.toUpperCase()}</strong> | Layer: <strong>{searchedCap.layer}</strong> | Priority: <strong>{searchedCap.priority}</strong>
                 </div>
               </div>
-              <span className="badge badge-success" style={{ fontSize: "12px" }}>
+              <span className="badge badge-success rx-text-12">
                 {searchedCap.status}
               </span>
             </div>
-            <p style={{ fontSize: "13px", color: "var(--text-secondary)", margin: "8px 0" }}>
+            <p className="rx-cap-description">
               {searchedCap.description}
             </p>
-            <div style={{ fontSize: "12px", fontFamily: "monospace", color: "var(--text-muted)", marginBottom: "12px" }}>
+            <div className="rx-cap-source">
               Source: {searchedCap.source_test}
             </div>
 
             {/* Execution History */}
             <div>
-              <h5 style={{ fontSize: "13px", marginBottom: "6px" }}>Execution History across Runs:</h5>
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <h5 className="rx-history-title">Execution History across Runs:</h5>
+              <div className="rx-history-list">
                 {searchedCap.execution_history && searchedCap.execution_history.length > 0 ? (
                   searchedCap.execution_history.map((hist, i) => (
                     <button
                       key={i}
                       type="button"
-                      className="btn btn-secondary"
-                      style={{ fontSize: "11px", padding: "4px 8px" }}
+                      className="btn btn-secondary rx-btn-xs"
                       onClick={() => void openTestEvidence(searchedCap.capability_id)}
                     >
-                      {hist.run_id} — <strong style={{ color: "var(--success)" }}>{hist.status}</strong>
+                      {hist.run_id} — <strong className="rx-text-success">{hist.status}</strong>
                     </button>
                   ))
                 ) : (
                   <button
                     type="button"
-                    className="btn btn-secondary"
-                    style={{ fontSize: "11px", padding: "4px 8px" }}
+                    className="btn btn-secondary rx-btn-xs"
                     onClick={() => void openTestEvidence(searchedCap.capability_id)}
                   >
-                    RUN-LATEST — <strong style={{ color: "var(--success)" }}>VERIFIED PASS</strong>
+                    RUN-LATEST — <strong className="rx-text-success">VERIFIED PASS</strong>
                   </button>
                 )}
               </div>
@@ -266,15 +259,14 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
       </div>
 
       {/* Main Grid: Left = Runs List, Right = Selected Run Detail Drill-down */}
-      <div style={{ display: "grid", gridTemplateColumns: "320px 1fr", gap: "20px" }}>
+      <div className="rx-main-grid">
         {/* Left Column: Discovered Runs */}
-        <div className="card" style={{ padding: "16px" }} data-testid="runs-list-panel">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-            <h3 style={{ fontSize: "15px", margin: 0 }}>Execution Runs ({runs.length})</h3>
+        <div className="card rx-pad-16" data-testid="runs-list-panel">
+          <div className="rx-panel-head">
+            <h3 className="rx-panel-title">Execution Runs ({runs.length})</h3>
             <button
               type="button"
-              className="btn btn-secondary"
-              style={{ padding: "4px 8px", fontSize: "11px" }}
+              className="btn btn-secondary rx-btn-xs"
               onClick={loadAllRuns}
             >
               🔄 Refresh
@@ -288,36 +280,29 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
           )}
 
           {!loadingRuns && (
-            <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "650px", overflowY: "auto" }}>
+            <div className="rx-runs-list">
               {runs.map((r) => (
               <div
                 key={r.run_id}
                 role="button"
                 tabIndex={0}
-                className={`run-card-item ${selectedRunId === r.run_id ? "active-run-item" : ""}`}
+                className={`run-card-item rx-select-card${selectedRunId === r.run_id ? " active-run-item is-selected" : ""}`}
                 onClick={() => setSelectedRunId(r.run_id)}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setSelectedRunId(r.run_id); }}
-                style={{
-                  padding: "12px",
-                  borderRadius: "6px",
-                  background: selectedRunId === r.run_id ? "color-mix(in srgb, var(--primary) 12%, var(--bg-surface))" : "var(--bg-surface)",
-                  border: `1px solid ${selectedRunId === r.run_id ? "var(--primary)" : "var(--border-subtle)"}`,
-                  cursor: "pointer",
-                }}
                 data-testid={`run-item-${r.run_id}`}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                  <code style={{ fontSize: "12px", fontWeight: "700", color: "var(--primary-hover)" }}>
+                <div className="rx-run-item-head">
+                  <code className="rx-run-id">
                     {r.run_id}
                   </code>
-                  <span className={`badge ${r.overall_status === "PASS" ? "badge-success" : "badge-danger"}`} style={{ fontSize: "10px" }}>
+                  <span className={`badge ${r.overall_status === "PASS" ? "badge-success" : "badge-danger"} rx-text-10`}>
                     {r.overall_status}
                   </span>
                 </div>
-                <div style={{ fontSize: "11px", color: "var(--text-secondary)", marginBottom: "4px" }}>
+                <div className="rx-run-item-rate">
                   Pass Rate: <strong>{r.pass_rate}%</strong> ({r.passed}/{r.total_tests})
                 </div>
-                <div style={{ fontSize: "11px", color: "var(--text-muted)", display: "flex", justifyContent: "space-between" }}>
+                <div className="rx-run-item-foot">
                   <span>{r.duration_formatted}</span>
                   <span>Env: {r.environment}</span>
                 </div>
@@ -332,7 +317,7 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
           <AsyncBoundary
             loading={loadingRunDetail}
             loadingFallback={
-              <div className="card" style={{ padding: "16px" }}>
+              <div className="card rx-pad-16">
                 <LoadingSkeleton rows={5} label="Loading run summary and distribution..." testId="run-detail-loading" />
               </div>
             }
@@ -342,87 +327,77 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
             errorTestId="run-detail-load-error"
             empty={!runDetail}
             emptyFallback={
-              <div className="card" style={{ textAlign: "center", padding: "40px" }}>
-                <p style={{ color: "var(--text-secondary)" }}>Select an execution run from the left list to view detailed drill-down.</p>
+              <div className="card rx-empty-card">
+                <p className="rx-text-secondary">Select an execution run from the left list to view detailed drill-down.</p>
               </div>
             }
           >
             {runDetail && (
                 <div className="fade-in" data-testid="run-summary-view">
                   {/* RUN SUMMARY HEADER */}
-                  <div className="card" style={{ marginBottom: "16px", padding: "20px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px" }}>
+                  <div className="card rx-summary-card">
+                    <div className="rx-row-between-top-mb-16">
                       <div>
-                        <span className="badge badge-primary" style={{ marginBottom: "6px" }}>
+                        <span className="badge badge-primary rx-mb-6">
                           RUN SUMMARY
                         </span>
-                        <h3 style={{ margin: "4px 0", fontSize: "20px" }}>{runDetail.run_id}</h3>
-                        <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                        <h3 className="rx-summary-title">{runDetail.run_id}</h3>
+                        <div className="rx-meta">
                           Txn: <code>{runDetail.transaction_id}</code> | Exec: <code>{runDetail.execution_id}</code> | Commit: <code>{runDetail.commit_sha?.substring(0, 7)}</code>
                         </div>
                       </div>
-                      <div style={{ textAlign: "right" }}>
+                      <div className="rx-text-right">
                         <span
-                          className={`badge ${runDetail.overall_status === "PASS" ? "badge-success" : "badge-danger"}`}
-                          style={{ fontSize: "13px", padding: "6px 14px" }}
+                          className={`badge ${runDetail.overall_status === "PASS" ? "badge-success" : "badge-danger"} rx-status-badge-lg`}
                         >
                           {runDetail.overall_status} (100% Pass)
                         </span>
-                        <div style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
+                        <div className="rx-meta-mt-4">
                           Gate: <strong>{runDetail.quality_gate_result}</strong>
                         </div>
                       </div>
                     </div>
 
                     {/* Quick stats strip */}
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
-                        gap: "10px",
-                        background: "var(--bg-surface)",
-                        padding: "12px",
-                        borderRadius: "6px",
-                      }}
-                    >
+                    <div className="rx-stats-strip">
                       <div>
-                        <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Total Capabilities</span>
-                        <div style={{ fontWeight: "700", fontSize: "16px" }}>{runDetail.total_capabilities}</div>
+                        <span className="rx-caption">Total Capabilities</span>
+                        <div className="rx-stat-value">{runDetail.total_capabilities}</div>
                       </div>
                       <div>
-                        <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Total Tests</span>
-                        <div style={{ fontWeight: "700", fontSize: "16px" }}>{runDetail.total_tests}</div>
+                        <span className="rx-caption">Total Tests</span>
+                        <div className="rx-stat-value">{runDetail.total_tests}</div>
                       </div>
                       <div>
-                        <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Passed</span>
-                        <div style={{ fontWeight: "700", fontSize: "16px", color: "var(--success)" }}>{runDetail.passed}</div>
+                        <span className="rx-caption">Passed</span>
+                        <div className="rx-stat-value-success">{runDetail.passed}</div>
                       </div>
                       <div>
-                        <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Failed</span>
-                        <div style={{ fontWeight: "700", fontSize: "16px", color: runDetail.failed > 0 ? "var(--danger)" : "var(--text-muted)" }}>
+                        <span className="rx-caption">Failed</span>
+                        <div className={`rx-stat-value ${runDetail.failed > 0 ? "rx-text-danger" : "rx-text-muted"}`}>
                           {runDetail.failed}
                         </div>
                       </div>
                       <div>
-                        <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Duration</span>
-                        <div style={{ fontWeight: "600", fontSize: "14px" }}>{runDetail.duration_formatted}</div>
+                        <span className="rx-caption">Duration</span>
+                        <div className="rx-stat-value-md">{runDetail.duration_formatted}</div>
                       </div>
                       <div>
-                        <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Environment</span>
-                        <div style={{ fontWeight: "600", fontSize: "13px" }}>{runDetail.environment}</div>
+                        <span className="rx-caption">Environment</span>
+                        <div className="rx-stat-value-sm">{runDetail.environment}</div>
                       </div>
                     </div>
                   </div>
 
                   {/* DOMAIN DISTRIBUTION CARDS */}
-                  <div className="card" style={{ marginBottom: "16px", padding: "16px" }}>
-                    <h4 style={{ fontSize: "14px", marginBottom: "10px" }}>
+                  <div className="card rx-section-card">
+                    <h4 className="rx-section-title">
                       Domain Distribution ({runDetail.domains_executed.length} Domains)
-                      <span style={{ fontSize: "12px", fontWeight: "normal", color: "var(--text-secondary)", marginLeft: "8px" }}>
+                      <span className="rx-section-hint">
                         (Click a domain to drill down into its tests)
                       </span>
                     </h4>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "10px" }}>
+                    <div className="rx-domain-grid">
                       {runDetail.domain_breakdown &&
                         Object.entries(runDetail.domain_breakdown).map(([dom, counts]) => (
                           <div
@@ -431,21 +406,14 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
                             tabIndex={0}
                             onClick={() => handleDomainSelect(dom)}
                             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") handleDomainSelect(dom); }}
-                            style={{
-                              padding: "12px",
-                              borderRadius: "6px",
-                              background: selectedDomain === dom ? "color-mix(in srgb, var(--primary) 12%, var(--bg-surface))" : "var(--bg-surface)",
-                              border: `1px solid ${selectedDomain === dom ? "var(--primary)" : "var(--border-subtle)"}`,
-                              cursor: "pointer",
-                              textAlign: "center",
-                            }}
+                            className={`rx-select-card rx-domain-card${selectedDomain === dom ? " is-selected" : ""}`}
                             data-testid={`domain-card-${dom}`}
                           >
-                            <div style={{ fontSize: "13px", fontWeight: "700", textTransform: "uppercase" }}>{dom}</div>
-                            <div style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
+                            <div className="rx-domain-name">{dom}</div>
+                            <div className="rx-meta-mt-4">
                               Tests: <strong>{counts.total}</strong>
                             </div>
-                            <div style={{ fontSize: "11px", color: "var(--success)" }}>
+                            <div className="rx-domain-counts">
                               Passed: {counts.passed} | Failed: {counts.failed}
                             </div>
                           </div>
@@ -454,21 +422,20 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
                   </div>
 
                   {/* LAYER BREAKDOWN CARDS */}
-                  <div className="card" style={{ marginBottom: "16px", padding: "16px" }}>
-                    <h4 style={{ fontSize: "14px", marginBottom: "10px" }}>
+                  <div className="card rx-section-card">
+                    <h4 className="rx-section-title">
                       Architecture Layer Breakdown ({runDetail.layers_executed.length} Layers)
-                      <span style={{ fontSize: "12px", fontWeight: "normal", color: "var(--text-secondary)", marginLeft: "8px" }}>
+                      <span className="rx-section-hint">
                         (Click a layer to filter)
                       </span>
                     </h4>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                    <div className="rx-layer-list">
                       {runDetail.layer_breakdown &&
                         Object.entries(runDetail.layer_breakdown).map(([layer, counts]) => (
                           <button
                             key={layer}
                             type="button"
-                            className={`btn ${selectedLayer === layer ? "btn-primary" : "btn-secondary"}`}
-                            style={{ fontSize: "12px", padding: "6px 12px" }}
+                            className={`btn ${selectedLayer === layer ? "btn-primary" : "btn-secondary"} rx-layer-btn`}
                             onClick={() => handleLayerSelect(layer)}
                             data-testid={`layer-btn-${layer}`}
                           >
@@ -479,31 +446,29 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
                   </div>
 
                   {/* DRILL-DOWN TEST CASES TABLE */}
-                  <div className="card" style={{ padding: "16px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                      <h4 style={{ fontSize: "15px", margin: 0 }}>
+                  <div className="card rx-pad-16">
+                    <div className="rx-panel-head">
+                      <h4 className="rx-panel-title">
                         Run Test Cases ({runTests.length})
-                        {selectedDomain && <span className="badge badge-primary" style={{ marginLeft: "8px" }}>Domain: {selectedDomain}</span>}
-                        {selectedLayer && <span className="badge badge-secondary" style={{ marginLeft: "6px" }}>Layer: {selectedLayer}</span>}
+                        {selectedDomain && <span className="badge badge-primary rx-ml-8">Domain: {selectedDomain}</span>}
+                        {selectedLayer && <span className="badge badge-secondary rx-ml-6">Layer: {selectedLayer}</span>}
                       </h4>
-                      <form onSubmit={handleRunTestSearchSubmit} style={{ display: "flex", gap: "6px" }}>
+                      <form onSubmit={handleRunTestSearchSubmit} className="rx-filter-form">
                         <input
                           type="text"
-                          className="form-control"
+                          className="form-control rx-filter-input"
                           placeholder="Search within this run..."
                           value={runTestSearch}
                           onChange={(e) => setRunTestSearch(e.target.value)}
-                          style={{ fontSize: "12px", padding: "4px 8px", width: "200px" }}
                           aria-label="Filter run tests"
                         />
-                        <button type="submit" className="btn btn-secondary" style={{ fontSize: "12px", padding: "4px 8px" }}>
+                        <button type="submit" className="btn btn-secondary rx-btn-sm">
                           🔍
                         </button>
                         {(selectedDomain || selectedLayer || runTestSearch) && (
                           <button
                             type="button"
-                            className="btn btn-secondary"
-                            style={{ fontSize: "11px", padding: "4px 8px" }}
+                            className="btn btn-secondary rx-btn-xs"
                             onClick={() => {
                               setSelectedDomain(null);
                               setSelectedLayer(null);
@@ -526,10 +491,10 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
                       onRetry={runTestsResource.reload}
                       errorTestId="run-tests-load-error"
                     >
-                      <div className="table-responsive" style={{ maxHeight: "400px", overflowY: "auto" }}>
-                        <table className="table" style={{ margin: 0, width: "100%" }}>
+                      <div className="table-responsive rx-table-scroll">
+                        <table className="table rx-table">
                           <thead>
-                            <tr style={{ background: "var(--bg-surface)" }}>
+                            <tr className="rx-table-head-row">
                               <th>Status</th>
                               <th>Capability ID</th>
                               <th>Test Name</th>
@@ -543,30 +508,29 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
                             {runTests.map((t) => (
                               <tr key={t.test_id || t.capability_id}>
                                 <td>
-                                  <span className="badge badge-success" style={{ fontSize: "11px" }}>
+                                  <span className="badge badge-success rx-text-11">
                                     {t.status}
                                   </span>
                                 </td>
                                 <td>
-                                  <code style={{ fontSize: "12px" }}>{t.capability_id}</code>
+                                  <code className="rx-text-12">{t.capability_id}</code>
                                 </td>
-                                <td style={{ fontSize: "13px", fontWeight: "600" }}>{t.test_name}</td>
+                                <td className="rx-test-name">{t.test_name}</td>
                                 <td>
-                                  <span className="badge badge-secondary" style={{ fontSize: "10px" }}>
+                                  <span className="badge badge-secondary rx-text-10">
                                     {t.domain?.toUpperCase()}
                                   </span>
                                 </td>
                                 <td>
-                                  <span className="badge badge-secondary" style={{ fontSize: "10px" }}>
+                                  <span className="badge badge-secondary rx-text-10">
                                     {t.layer}
                                   </span>
                                 </td>
-                                <td style={{ fontSize: "12px", fontFamily: "monospace" }}>{formatDurationMs(t.duration_ms)}</td>
+                                <td className="rx-mono-12">{formatDurationMs(t.duration_ms)}</td>
                                 <td>
                                   <button
                                     type="button"
-                                    className="btn btn-secondary"
-                                    style={{ padding: "3px 8px", fontSize: "11px" }}
+                                    className="btn btn-secondary rx-btn-evidence"
                                     onClick={() => void openTestEvidence(t.test_id || t.capability_id)}
                                     data-testid={`view-run-evidence-${t.capability_id}`}
                                   >
@@ -589,74 +553,49 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
       {/* Internal Modal fallback if opened directly */}
       {activeEvidenceModal && (
         <div
-          className="modal-overlay"
+          className="modal-overlay rx-modal-overlay"
           role="dialog"
           aria-modal="true"
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: "var(--overlay-scrim)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 1000,
-            padding: "20px",
-            backdropFilter: "blur(4px)",
-          }}
         >
           {/* Backdrop: a click outside the content closes the dialog (keyboard users use its Close button). */}
-          <div aria-hidden="true" onClick={() => setActiveEvidenceModal(null)} style={{ position: "absolute", inset: 0 }} />
-          <div
-            className="modal-content card"
-            style={{
-              maxWidth: "800px",
-              width: "100%",
-              maxHeight: "90vh",
-              overflowY: "auto",
-              padding: "24px",
-              position: "relative",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px" }}>
+          <div aria-hidden="true" onClick={() => setActiveEvidenceModal(null)} className="rx-modal-backdrop" />
+          <div className="modal-content card rx-modal-content">
+            <div className="rx-row-between-top-mb-16">
               <div>
                 <span className="badge badge-primary">{activeEvidenceModal.capability_id}</span>
-                <h3 style={{ margin: "4px 0" }}>{activeEvidenceModal.test_name}</h3>
-                <p style={{ fontSize: "13px", color: "var(--text-secondary)", margin: 0 }}>
-                  Run: <strong>{activeEvidenceModal.run_id}</strong> | Status: <strong style={{ color: "var(--success)" }}>{activeEvidenceModal.status}</strong>
+                <h3 className="rx-modal-title">{activeEvidenceModal.test_name}</h3>
+                <p className="rx-modal-meta">
+                  Run: <strong>{activeEvidenceModal.run_id}</strong> | Status: <strong className="rx-text-success">{activeEvidenceModal.status}</strong>
                 </p>
               </div>
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-secondary rx-modal-close"
                 onClick={() => setActiveEvidenceModal(null)}
-                style={{ padding: "6px 12px" }}
               >
                 ✕
               </button>
             </div>
 
-            <div style={{ marginBottom: "16px" }}>
-              <h4 style={{ fontSize: "13px", marginBottom: "8px" }}>Source Test Specification</h4>
-              <pre style={{ background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-subtle)", padding: "10px", borderRadius: "6px", fontSize: "11px" }}>
+            <div className="rx-mb-16">
+              <h4 className="rx-modal-section-title">Source Test Specification</h4>
+              <pre className="rx-source-spec">
                 {activeEvidenceModal.source_file}::{activeEvidenceModal.source_function}
               </pre>
             </div>
 
-            <div style={{ marginBottom: "16px" }}>
-              <h4 style={{ fontSize: "13px", marginBottom: "8px" }}>
+            <div className="rx-mb-16">
+              <h4 className="rx-modal-section-title">
                 Verified Assertion Evidence ({activeEvidenceModal.assertions.length})
               </h4>
-              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              <div className="rx-assertion-list">
                 {activeEvidenceModal.assertions.map((a, i) => (
-                  <div key={i} style={{ background: "var(--bg-surface)", padding: "10px", borderRadius: "6px", border: "1px solid var(--border-subtle)" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
+                  <div key={i} className="rx-assertion">
+                    <div className="rx-assertion-head">
                       <strong>{a.name}</strong>
                       <span className="badge badge-success">{a.status}</span>
                     </div>
-                    <div style={{ fontSize: "11px", color: "var(--text-secondary)" }}>
+                    <div className="rx-caption">
                       <div>Expected: <code>{a.expected}</code></div>
                       <div>Actual: <code>{a.actual}</code></div>
                     </div>

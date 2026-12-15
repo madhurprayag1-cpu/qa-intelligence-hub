@@ -2,7 +2,10 @@
 
 Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 - Production-grade synthetic SUT endpoints for Product catalog, Cart, Checkout, Order Lifecycle, and Returns.
-- Dual-plane execution: PostgreSQL persistence via SQLAlchemy models + in-memory hermetic cache.
+- Dual-plane execution: PostgreSQL (SQLAlchemy models) is the source of truth for the catalog,
+  orders and returns; the in-memory stores are a per-instance cache and the seed of a fresh
+  database (roadmap P1-3). Serverless instances do not share memory, so a row another instance
+  wrote is read from the database, never reported "not found" because this instance's memory lacks it.
 - Strict tenant isolation with owner_user_id enforcing IDOR boundaries.
 - Intentional defect simulation via header 'X-Simulate-Defect' (DEF-EC-001 through DEF-EC-006).
 """
@@ -14,7 +17,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from app.core.errors import unprocessable
 from sqlalchemy import case, select, update
 from sqlalchemy.exc import SQLAlchemyError
@@ -29,8 +32,10 @@ from app.db.database import get_db
 from app.models.ecommerce import EcomOrderLineModel, EcomOrderModel, EcomProductModel, EcomReturnModel
 from app.schemas.common import ErrorDetail
 from app.schemas.ecommerce import (
+    CartValidateRequest,
     CartValidation,
     CheckoutResult,
+    EcommerceDefectSummary,
     EcommerceOrderDetail,
     EcommerceOrderSummary,
     OrderStatusChange,
@@ -59,9 +64,11 @@ router = APIRouter(prefix="/ecommerce", tags=["ecommerce-domain"])
 # Serialises handlers that mutate this module's in-memory stores (see app.core.concurrency).
 _STORE_LOCK = store_lock()
 
-# Hermetic in-memory store for synthetic e-commerce SUT execution. PostgreSQL is
-# the source of truth for orders, returns and stock: memory is only updated after
-# the database commit succeeded.
+# Per-instance in-memory cache for synthetic e-commerce SUT execution. PostgreSQL is
+# the source of truth for products, orders, returns and stock: memory is only updated
+# after the database commit succeeded, and reads go to the database (_catalog_product,
+# get_order). _PRODUCT_STORE also seeds an empty database; _PROMO_STORE holds the
+# code-defined promos (there is no promo table or promo write route).
 _PRODUCT_STORE: Dict[str, Product] = {}
 _ORDER_STORE: Dict[str, Order] = {}
 _REFUND_STORE: Dict[str, Dict[str, Any]] = {}
@@ -137,16 +144,75 @@ def _new_transaction_id() -> str:
     return f"TXN-EC-{uuid.uuid4().hex.upper()}"
 
 
+def _category_value(product: Product) -> str:
+    return product.category.value if hasattr(product.category, "value") else str(product.category)
+
+
 def _product_row(product: Product) -> EcomProductModel:
     return EcomProductModel(
         sku=product.sku,
         name=product.name,
-        category=product.category.value if hasattr(product.category, "value") else str(product.category),
+        category=_category_value(product),
         price=Decimal(str(product.price)),
         stock_quantity=product.stock_quantity,
-        weight_kg=Decimal("0.50"),
+        weight_kg=Decimal(str(product.weight_kg)),
         is_active=product.is_active,
     )
+
+
+def _product_from_row(row: EcomProductModel, cached: Optional[Product]) -> Product:
+    """The catalog product, with the database row as the source of truth (roadmap P1-3).
+
+    Name, category, price, stock and active flag come from the row. A cached
+    product keeps its weight (rows written before weights were stored hold
+    0.50) and its negative stock, which only the OVERSELLING_RACE simulation
+    shows (the database stores 0 there).
+    """
+    values = {
+        "sku": row.sku,
+        "name": row.name,
+        "category": row.category,
+        "price": float(row.price),
+        "stock_quantity": row.stock_quantity,
+        "weight_kg": float(row.weight_kg) if row.weight_kg is not None else 0.5,
+        "is_active": bool(row.is_active) if row.is_active is not None else True,
+    }
+    if cached is not None:
+        values["weight_kg"] = cached.weight_kg
+        if cached.stock_quantity < 0:
+            values["stock_quantity"] = cached.stock_quantity
+    try:
+        return Product.model_validate(values)
+    except ValidationError:
+        # A row the API would not accept (e.g. price 0 written by hand): show it as stored.
+        return Product.model_construct(**values)
+
+
+def _catalog_product(db: Session, sku: str) -> Optional[Product]:
+    """The product as the database stores it, else this instance's seed copy, else None.
+
+    The seed copy covers the built-in catalog before its rows are written (an
+    empty database is filled on the first catalog read or checkout). Raises
+    SQLAlchemyError; callers turn it into 503.
+    """
+    row = db.get(EcomProductModel, sku)
+    if row is not None:
+        return _product_from_row(row, _PRODUCT_STORE.get(sku))
+    return _PRODUCT_STORE.get(sku)
+
+
+def _seed_promos() -> Dict[str, Any]:
+    summer = PromoCodeFactory.build_summer_sale()
+    welcome = PromoCodeFactory.build_welcome_discount()
+    return {summer.code: summer, welcome.code: welcome}
+
+
+def _promo(code: Optional[str]) -> Any:
+    """The promo for ``code`` (None if unknown). Promos are defined in code, the same on
+    every instance; an emptied store still finds them."""
+    if not code:
+        return None
+    return _PROMO_STORE.get(code) or _seed_promos().get(code)
 
 
 def reset_ecommerce_store() -> None:
@@ -158,10 +224,7 @@ def reset_ecommerce_store() -> None:
         _PRODUCT_STORE[p.sku] = p
 
     # Seed baseline promos
-    summer = PromoCodeFactory.build_summer_sale()
-    welcome = PromoCodeFactory.build_welcome_discount()
-    _PROMO_STORE[summer.code] = summer
-    _PROMO_STORE[welcome.code] = welcome
+    _PROMO_STORE.update(_seed_promos())
 
 
 # Initialize at module load
@@ -179,7 +242,10 @@ def list_products(
 ) -> List[Product]:
     """Retrieves product catalog with optional category and stock filtering.
 
-    Stock is read from the database when the product has a row there. Paginated with limit (default 50, max 200) and offset.
+    The database is the source of truth: products created or changed on any
+    instance are listed with their stored name, price, stock and active flag.
+    Order: the built-in catalog and products cached here first, then the other
+    stored products by SKU. Paginated with limit (default 50, max 200) and offset.
     """
     try:
         # Synchronize initial DB catalog if empty
@@ -187,19 +253,15 @@ def list_products(
             for p in list(_PRODUCT_STORE.values()):
                 db.add(_product_row(p))
             db.commit()
-        db_stock = dict(db.execute(select(EcomProductModel.sku, EcomProductModel.stock_quantity)).all())
+        rows = {row.sku: row for row in db.scalars(select(EcomProductModel).order_by(EcomProductModel.sku))}
     except SQLAlchemyError as exc:
         db.rollback()
         raise _storage_unavailable(request, "list_products", exc)
 
-    # Negative stock in memory only comes from the OVERSELLING_RACE simulation
-    # (the database stores 0 there), so it wins over the database value.
-    results = [
-        p.model_copy(update={"stock_quantity": db_stock[p.sku]})
-        if p.sku in db_stock and p.stock_quantity >= 0
-        else p
-        for p in list(_PRODUCT_STORE.values())
-    ]
+    cached = list(_PRODUCT_STORE.values())
+    cached_skus = {p.sku for p in cached}
+    results = [_product_from_row(rows[p.sku], p) if p.sku in rows else p for p in cached]
+    results += [_product_from_row(row, None) for sku, row in rows.items() if sku not in cached_skus]
     if category:
         results = [p for p in results if p.category == category]
     if in_stock_only:
@@ -225,8 +287,10 @@ def create_product(
         existing = db.get(EcomProductModel, product.sku)
         if existing:
             existing.name = product.name
+            existing.category = _category_value(product)
             existing.price = Decimal(str(product.price))
             existing.stock_quantity = product.stock_quantity
+            existing.weight_kg = Decimal(str(product.weight_kg))
             existing.is_active = product.is_active
         else:
             db.add(_product_row(product))
@@ -239,39 +303,50 @@ def create_product(
     return product
 
 
-@router.post("/cart/validate", response_model=CartValidation)
-async def validate_cart(
-    payload: Dict[str, Any],
+@router.post(
+    "/cart/validate",
+    response_model=CartValidation,
+    responses={400: {"model": ErrorDetail}, 404: {"model": ErrorDetail}, 503: {"model": ErrorDetail}},
+)
+def validate_cart(
+    payload: CartValidateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
     x_simulate_defect: Optional[str] = Header(default=None, alias="X-Simulate-Defect"),
 ) -> Dict[str, Any]:
     """
     Validates cart items and calculates subtotal, discounts, shipping, tax, and total.
+    Products are looked up in the database (any instance's catalog changes count). 400 for an
+    empty cart or a discontinued product, 404 for an unknown SKU, 422 for a malformed item.
     Supports defect DEF-EC-005 (STALE_CART_INVENTORY): permits stale/inactive items.
     """
     is_stale_defect = resolve_defect(x_simulate_defect) is EcommerceDefectType.STALE_CART_INVENTORY
-    raw_items = payload.get("items", [])
-    if not raw_items:
+    if not payload.items:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cart cannot be empty.")
 
-    for it in raw_items:
-        if isinstance(it, dict) and not it.get("product_name") and it.get("name"):
-            it["product_name"] = it["name"]
-        elif isinstance(it, dict) and not it.get("product_name"):
-            it["product_name"] = it.get("sku", "Product")
-
-    cart_items = [CartItem.model_validate(it) for it in raw_items]
-    tier_str = payload.get("shipping_tier", "STANDARD")
+    cart_items = [
+        CartItem(
+            sku=it.sku,
+            product_name=it.product_name or it.name or it.sku,
+            unit_price=it.unit_price,
+            quantity=it.quantity,
+        )
+        for it in payload.items
+    ]
     try:
-        tier = ShippingTier(tier_str)
+        tier = ShippingTier(payload.shipping_tier)
     except ValueError:
         tier = ShippingTier.STANDARD
 
-    promo_code_str = payload.get("promo_code")
-    promo = _PROMO_STORE.get(promo_code_str) if promo_code_str else None
+    promo = _promo(payload.promo_code)
 
     # Check inventory availability
     for item in cart_items:
-        prod = _PRODUCT_STORE.get(item.sku)
+        try:
+            prod = _catalog_product(db, item.sku)
+        except SQLAlchemyError as exc:
+            db.rollback()
+            raise _storage_unavailable(request, "validate_cart", exc)
         if not prod:
             if not is_stale_defect:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Product {item.sku} not found.")
@@ -326,14 +401,18 @@ def process_checkout(
         tax = 0.0
     else:
         for item in checkout_req.items:
-            prod = _PRODUCT_STORE.get(item.sku)
+            try:
+                prod = _catalog_product(db, item.sku)
+            except SQLAlchemyError as exc:
+                db.rollback()
+                raise _storage_unavailable(request, "checkout", exc)
             if prod and abs(item.unit_price - prod.price) > 0.01:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Price mismatch for {item.sku}: client asserted {item.unit_price}, authoritative is {prod.price}",
                 )
 
-        promo = _PROMO_STORE.get(checkout_req.promo_code) if checkout_req.promo_code else None
+        promo = _promo(checkout_req.promo_code)
         totals = PricingCalculator.calculate_cart(
             checkout_req.items,
             shipping_tier=checkout_req.shipping_tier,
@@ -375,10 +454,10 @@ def process_checkout(
     shortage: Optional[tuple[str, int, int]] = None
     try:
         for item in checkout_req.items:
-            prod = _PRODUCT_STORE.get(item.sku)
-            if prod is None:
-                continue  # SKU not in the catalog: no stock is tracked for it
             if db.get(EcomProductModel, item.sku) is None:
+                prod = _PRODUCT_STORE.get(item.sku)
+                if prod is None:
+                    continue  # SKU in no catalog (database or seed): no stock is tracked for it
                 db.add(_product_row(prod))
                 db.flush()
             stock_col = EcomProductModel.stock_quantity
@@ -448,7 +527,8 @@ def process_checkout(
         )
 
     for sku, stock in new_stock.items():
-        _PRODUCT_STORE[sku].stock_quantity = stock
+        if sku in _PRODUCT_STORE:  # a product only in the database has no cached copy here
+            _PRODUCT_STORE[sku].stock_quantity = stock
     _ORDER_STORE[order_id] = order
 
     return {
@@ -543,12 +623,21 @@ def get_order(
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
-    """Retrieves order details by ID. Orders of other customers answer 404 (admin/staff excepted)."""
+    """Retrieves order details by ID. Orders of other customers answer 404 (admin/staff excepted).
+
+    The database row decides whether the order exists and its current status and
+    tracking number (another instance may have changed them). The instance that
+    created the order answers its full cached shape with those two fields from
+    the row; any other instance answers the database record.
+    """
     db_order = _load_owned_order(request, db, order_id, current_user, "get_order")
 
     order = _ORDER_STORE.get(order_id)
     if order:
-        return order.model_dump()
+        detail = order.model_dump()
+        detail["status"] = db_order.status
+        detail["tracking_number"] = db_order.tracking_number
+        return detail
 
     try:
         items = _order_lines(db_order)
@@ -735,7 +824,7 @@ def process_refund(
     return disbursement
 
 
-@router.get("/defects")
+@router.get("/defects", response_model=List[EcommerceDefectSummary])
 async def list_ecommerce_defects() -> List[Dict[str, Any]]:
     """Returns documentation and simulation instructions for E-Commerce defect scenarios."""
     return defect_catalog(ECOMMERCE_DEFECT_REGISTRY)

@@ -1,0 +1,64 @@
+import type { QaPlatformState } from "../useQaPlatform";
+
+/** Capability catalog table for the current page. */
+export function CatalogTable({ qa }: { qa: QaPlatformState }) {
+  const { catalogItems, catalogLoading } = qa;
+  return (
+    <div className="qpv-catalog-table-wrap">
+      <table className="qpv-table">
+        <thead>
+          <tr className="qpv-table-head-row">
+            <th className="qpv-cell-catalog">Capability ID</th>
+            <th className="qpv-cell-catalog">Domain</th>
+            <th className="qpv-cell-catalog">Layer</th>
+            <th className="qpv-cell-catalog">Feature</th>
+            <th className="qpv-cell-catalog">Priority</th>
+            <th className="qpv-cell-catalog">Source Test Specification</th>
+            <th className="qpv-cell-catalog">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {catalogItems.length > 0 ? (
+            catalogItems.map((item) => (
+              <tr key={item.id} className="qpv-table-row">
+                <td className="qpv-cell-catalog-id">
+                  {item.id}
+                </td>
+                <td className="qpv-cell-catalog">
+                  <span className="badge badge-info qpv-badge-domain">
+                    {item.domain}
+                  </span>
+                </td>
+                <td className="qpv-cell-catalog">
+                  <span className="badge badge-warning qpv-badge-10">
+                    {item.layer}
+                  </span>
+                </td>
+                <td className="qpv-cell-catalog-strong">{item.feature}</td>
+                <td className="qpv-cell-catalog">
+                  <span className={`qpv-chip-priority ${item.priority === "CRITICAL" ? "qpv-chip-priority--critical" : "qpv-chip-priority--high"}`}>
+                    {item.priority}
+                  </span>
+                </td>
+                <td className="qpv-cell-catalog-source">
+                  <code className="qpv-source-test">{item.source_test}</code>
+                </td>
+                <td className="qpv-cell-catalog">
+                  <span className="badge badge-success qpv-badge-10">
+                    ✓ {item.current_status || "VERIFIED"}
+                  </span>
+                </td>
+              </tr>
+            ))
+          ) : (
+            <tr>
+              <td colSpan={7} className="qpv-cell-empty">
+                {catalogLoading ? "Loading capabilities..." : "No capabilities matched current filter criteria."}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}

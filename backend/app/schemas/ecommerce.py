@@ -1,15 +1,49 @@
-"""Response models for the e-commerce router (roadmap P2-11).
+"""Request and response models for the e-commerce router (roadmap P1-2, P2-11).
 
-They describe exactly what the routes returned before they were typed: same
-keys, same order, same JSON types. Order lines read from the database
-(``ecommerce_orders.items``) are what checkout stored: ``CartItem.model_dump()``
-for each line, so ``EcommerceOrderLine`` repeats that shape in that key order.
+The response models describe exactly what the routes returned before they
+were typed: same keys, same order, same JSON types. Order reads take the lines
+from ``ecommerce_order_lines`` (by ``line_no``), falling back to the
+``ecommerce_orders.items`` JSON for an order that has no rows yet; both hold
+what checkout stored, ``CartItem.model_dump()`` for each line, so
+``EcommerceOrderLine`` repeats that shape in that key order (gap review S4).
 """
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from domains.ecommerce.models import OrderStatus
+
+
+# Input caps for POST /ecommerce/cart/validate (roadmap P2-9). A catalog SKU has at most
+# 32 characters; the limits leave room for any real cart.
+CART_MAX_ITEMS = 200
+
+
+class CartValidateItem(BaseModel):
+    """One cart line to check. Keys other than these are ignored, as before the body was typed."""
+
+    sku: str = Field(..., min_length=1, max_length=64)
+    product_name: Optional[str] = Field(
+        default=None, max_length=255, description="Line label; defaults to ``name``, then to the SKU."
+    )
+    name: Optional[str] = Field(default=None, max_length=255, description="Accepted in place of ``product_name``.")
+    unit_price: float = Field(..., gt=0.0, le=99_999_999.99, allow_inf_nan=False)
+    quantity: int = Field(..., gt=0, le=99, description="Quantity must be between 1 and 99")
+
+
+class CartValidateRequest(BaseModel):
+    """Body of POST /ecommerce/cart/validate (roadmap P1-2: typed, was ``Dict[str, Any]``).
+
+    Every key is optional so the old answers stay: a missing or empty ``items``
+    list is 400 "Cart cannot be empty.", and a ``shipping_tier`` that is not a
+    ShippingTier value is priced as STANDARD.
+    """
+
+    items: List[CartValidateItem] = Field(default_factory=list, max_length=CART_MAX_ITEMS)
+    shipping_tier: str = Field(
+        default="STANDARD", max_length=32, description="A ShippingTier value; anything else is priced as STANDARD."
+    )
+    promo_code: Optional[str] = Field(default=None, max_length=64, description="Promo code; an unknown code applies no discount.")
 
 
 class CartTotals(BaseModel):
@@ -103,3 +137,17 @@ class RefundDisbursement(BaseModel):
     disbursed_amount: float
     processed_at: str = Field(description="ISO 8601 UTC time of the disbursement.")
     duplicate_credit: bool = Field(description="True when DEF-EC-006 (REFUND_DOUBLE_CREDIT) paid a return twice.")
+
+
+class EcommerceDefectSummary(BaseModel):
+    """One scenario in GET /ecommerce/defects."""
+
+    id: str
+    code: str
+    name: str
+    category: str
+    affected_endpoint: str
+    description: str
+    how_to_reproduce: str
+    expected_qa_detection: str
+    headers: Dict[str, str]

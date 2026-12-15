@@ -6,7 +6,10 @@ export const READ_ONLY_DEMO_TITLE = "Disabled in the read-only public demo";
 /**
  * True when the backend runs as the read-only public demo (health reports
  * `public_demo_read_only`). The app shell provides it once; every view reads
- * it so all write actions are disabled with the same explanation.
+ * it so all write actions are disabled with the same explanation. The shell
+ * fails safe: it provides `true` until /health answers (and when the check
+ * fails), so write actions are never briefly enabled on the public demo.
+ * The `false` default only applies to a view rendered without the shell.
  */
 export const ReadOnlyDemoContext = createContext<boolean>(false);
 ReadOnlyDemoContext.displayName = "ReadOnlyDemoContext";

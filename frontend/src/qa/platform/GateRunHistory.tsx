@@ -1,0 +1,100 @@
+import { AsyncBoundary, EmptyState } from "../../components/DataState";
+import { formatDateTime } from "../../format";
+import type { QaPlatformState } from "../useQaPlatform";
+import { signalText } from "./qaPlatformFormat";
+
+/** Historical quality gate evaluations, newest first. */
+export function GateRunHistory({ qa }: { qa: QaPlatformState }) {
+  const { refreshHistoricalRuns, historicalRunsState, historicalRuns } = qa;
+  return (
+    <div className="qpv-mt24">
+      <div className="qpv-row-between-mb12">
+        <h3 className="qpv-history-title">
+          📜 Persistent Telemetry & Audit History (AGENTS.md Section 25)
+        </h3>
+        <button
+          type="button"
+          className="btn btn-secondary qpv-btn-sm"
+          onClick={() => void refreshHistoricalRuns()}
+        >
+          🔄 Refresh Runs
+        </button>
+      </div>
+
+      <AsyncBoundary
+        loading={historicalRunsState === "loading" && historicalRuns.length === 0}
+        error={
+          historicalRunsState === "error" && historicalRuns.length === 0
+            ? "The quality gate history could not be loaded."
+            : null
+        }
+        empty={historicalRuns.length === 0}
+        loadingLabel="Loading the quality gate history…"
+        loadingTestId="gate-history-loading"
+        errorTitle="Audit history unavailable"
+        errorTestId="gate-history-error"
+        onRetry={() => void refreshHistoricalRuns()}
+        emptyFallback={
+          <EmptyState className="qpv-empty-panel" testId="gate-history-empty">
+            No previous evaluations recorded. Run an evaluation above to persist audit telemetry.
+          </EmptyState>
+        }
+      >
+        <div className="qpv-scroll-x">
+          <table className="qpv-history-table">
+            <thead>
+              <tr className="qpv-table-head-row">
+                <th className="qpv-cell-lg">Run ID</th>
+                <th className="qpv-cell-lg">Policy</th>
+                <th className="qpv-cell-lg">Verdict</th>
+                <th className="qpv-cell-lg">Pass Rate</th>
+                <th className="qpv-cell-lg">Tests</th>
+                <th className="qpv-cell-lg">Critical Defects</th>
+                <th className="qpv-cell-lg">Contract Failures</th>
+                <th className="qpv-cell-lg">RAG Score</th>
+                <th className="qpv-cell-lg">Evaluated At</th>
+              </tr>
+            </thead>
+            <tbody>
+              {historicalRuns.map((r, idx) => (
+                <tr key={r.run_id ?? idx} className="qpv-table-row">
+                  <td className="qpv-cell-lg-id">
+                    {r.run_id ?? `RUN-${idx + 1}`}
+                  </td>
+                  <td className="qpv-cell-lg">
+                    <span className="qpv-chip-tag">
+                      {r.policy_name}
+                    </span>
+                  </td>
+                  <td className="qpv-cell-lg">
+                    <span className={`qpv-chip-verdict ${r.passed ? "qpv-chip-verdict--ok" : "qpv-chip-verdict--bad"}`}>
+                      {r.passed ? "APPROVED" : "BLOCKED"}
+                    </span>
+                  </td>
+                  <td className="qpv-cell-lg-strong">
+                    {(r.pass_rate * 100).toFixed(1)}%
+                  </td>
+                  <td className="qpv-cell-lg">
+                    {r.passed_tests}/{r.total}
+                  </td>
+                  <td className={`qpv-cell-lg ${Number(r.signals?.critical_defects ?? 0) > 0 ? "qpv-text-danger" : "qpv-text-secondary"}`}>
+                    {signalText(r.signals?.critical_defects)}
+                  </td>
+                  <td className={`qpv-cell-lg ${Number(r.signals?.contract_failures ?? 0) > 0 ? "qpv-text-warning" : "qpv-text-secondary"}`}>
+                    {signalText(r.signals?.contract_failures)}
+                  </td>
+                  <td className="qpv-cell-lg">
+                    {r.signals?.rag_groundedness_score != null ? `${(Number(r.signals.rag_groundedness_score) * 100).toFixed(0)}%` : "N/A"}
+                  </td>
+                  <td className="qpv-cell-lg-time">
+                    {formatDateTime(r.evaluated_at, { withSeconds: true })}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </AsyncBoundary>
+    </div>
+  );
+}

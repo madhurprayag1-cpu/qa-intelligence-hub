@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import time
@@ -30,7 +31,62 @@ def _jwt_secret() -> str:
 
 JWT_SECRET = _jwt_secret()
 JWT_ALGORITHM = "HS256"
-TOKEN_EXPIRY_SECONDS = 3600 * 24  # 24 hours
+
+logger = logging.getLogger("qahub.auth")
+
+# Token lifetime (roadmap P2-10). JWT_EXPIRY_SECONDS overrides it within the
+# bounds below; a missing, non-numeric or out-of-range value uses the default.
+DEFAULT_TOKEN_EXPIRY_SECONDS = 8 * 3600
+MIN_TOKEN_EXPIRY_SECONDS = 60
+MAX_TOKEN_EXPIRY_SECONDS = 24 * 3600
+
+# Issuer and audience every new token carries and every token must match.
+DEFAULT_JWT_ISSUER = "qa-intelligence-hub"
+DEFAULT_JWT_AUDIENCE = "qa-intelligence-hub-api"
+
+# Tokens minted before iss/aud existed had a fixed 24 h life. They stay valid
+# until their own exp (JWT_ACCEPT_LEGACY_TOKENS=false turns this off); no new
+# token has that shape, so the grace path empties itself within 24 h of deploy.
+LEGACY_TOKEN_MAX_LIFETIME_SECONDS = 24 * 3600
+
+# Claims create_access_token owns. custom_claims may add claims, never replace
+# these: an override of role/sub/email would mint another identity.
+RESERVED_CLAIMS = frozenset({"sub", "email", "name", "role", "iat", "exp", "nbf", "iss", "aud"})
+
+_FALSE_VALUES = frozenset({"0", "false", "no", "off"})
+
+
+def token_expiry_seconds() -> int:
+    raw = os.getenv("JWT_EXPIRY_SECONDS", "").strip()
+    if not raw:
+        return DEFAULT_TOKEN_EXPIRY_SECONDS
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if MIN_TOKEN_EXPIRY_SECONDS <= value <= MAX_TOKEN_EXPIRY_SECONDS:
+        return value
+    logger.warning(
+        "JWT_EXPIRY_SECONDS must be an integer from %d to %d; using %d",
+        MIN_TOKEN_EXPIRY_SECONDS, MAX_TOKEN_EXPIRY_SECONDS, DEFAULT_TOKEN_EXPIRY_SECONDS,
+    )
+    return DEFAULT_TOKEN_EXPIRY_SECONDS
+
+
+def jwt_issuer() -> str:
+    return os.getenv("JWT_ISSUER", "").strip() or DEFAULT_JWT_ISSUER
+
+
+def jwt_audience() -> str:
+    return os.getenv("JWT_AUDIENCE", "").strip() or DEFAULT_JWT_AUDIENCE
+
+
+def _legacy_tokens_accepted() -> bool:
+    return os.getenv("JWT_ACCEPT_LEGACY_TOKENS", "").strip().lower() not in _FALSE_VALUES
+
+
+# Kept for importers of the old constant: the lifetime configured at start-up.
+TOKEN_EXPIRY_SECONDS = token_expiry_seconds()
 
 security_bearer = HTTPBearer(auto_error=False)
 
@@ -86,8 +142,23 @@ def _b64_decode(data_str: str) -> bytes:
     return base64.urlsafe_b64decode(data_str.encode("utf-8"))
 
 
+def _unauthorized(detail: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=detail,
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
 def create_access_token(user: User, custom_claims: Optional[Dict[str, Any]] = None) -> str:
-    """Generates a standard HS256 signed JSON Web Token."""
+    """Generates a standard HS256 signed JSON Web Token.
+
+    custom_claims may add claims but never replace a RESERVED_CLAIMS entry
+    (ValueError), so no caller can change the identity, role or lifetime.
+    """
+    clashes = sorted(RESERVED_CLAIMS.intersection(custom_claims or {}))
+    if clashes:
+        raise ValueError(f"custom_claims cannot set reserved claims: {', '.join(clashes)}")
     header = {"alg": JWT_ALGORITHM, "typ": "JWT"}
     now = int(time.time())
     payload = {
@@ -96,7 +167,9 @@ def create_access_token(user: User, custom_claims: Optional[Dict[str, Any]] = No
         "name": user.name,
         "role": user.role,
         "iat": now,
-        "exp": now + TOKEN_EXPIRY_SECONDS,
+        "exp": now + token_expiry_seconds(),
+        "iss": jwt_issuer(),
+        "aud": jwt_audience(),
     }
     if custom_claims:
         payload.update(custom_claims)
@@ -111,15 +184,41 @@ def create_access_token(user: User, custom_claims: Optional[Dict[str, Any]] = No
     return f"{header_b64}.{payload_b64}.{sig_b64}"
 
 
+def _audience_matches(aud: Any, expected: str) -> bool:
+    if isinstance(aud, str):
+        return hmac.compare_digest(aud, expected)
+    if isinstance(aud, list):
+        return any(isinstance(item, str) and hmac.compare_digest(item, expected) for item in aud)
+    return False
+
+
+def _is_legacy_token(payload: Dict[str, Any]) -> bool:
+    """A token minted before iss/aud existed: neither claim, a 24 h life at most."""
+    if "iss" in payload or "aud" in payload or not _legacy_tokens_accepted():
+        return False
+    iat, exp = payload.get("iat"), payload.get("exp")
+    if not isinstance(iat, int) or isinstance(iat, bool) or not isinstance(exp, (int, float)):
+        return False
+    return 0 < exp - iat <= LEGACY_TOKEN_MAX_LIFETIME_SECONDS
+
+
+def _verify_issuer_and_audience(payload: Dict[str, Any]) -> None:
+    if _is_legacy_token(payload):
+        return
+    iss = payload.get("iss")
+    if (
+        not isinstance(iss, str)
+        or not hmac.compare_digest(iss, jwt_issuer())
+        or not _audience_matches(payload.get("aud"), jwt_audience())
+    ):
+        raise _unauthorized("Invalid token issuer or audience")
+
+
 def decode_access_token(token: str) -> Dict[str, Any]:
-    """Validates signature and expiration of an access token."""
+    """Validates signature, algorithm, expiry, issuer and audience of an access token."""
     parts = token.split(".")
     if len(parts) != 3:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Malformed authentication token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise _unauthorized("Malformed authentication token")
 
     header_b64, payload_b64, sig_b64 = parts
     signing_input = f"{header_b64}.{payload_b64}".encode("utf-8")
@@ -128,35 +227,30 @@ def decode_access_token(token: str) -> Dict[str, Any]:
     try:
         actual_sig = _b64_decode(sig_b64)
     except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token signature encoding",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise _unauthorized("Invalid token signature encoding")
 
     if not hmac.compare_digest(expected_sig, actual_sig):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token signature or tampered credentials",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise _unauthorized("Invalid token signature or tampered credentials")
+
+    try:
+        header = json.loads(_b64_decode(header_b64).decode("utf-8"))
+    except Exception:
+        header = None
+    if not isinstance(header, dict) or header.get("alg") != JWT_ALGORITHM:
+        raise _unauthorized("Unsupported token algorithm")
 
     try:
         payload = json.loads(_b64_decode(payload_b64).decode("utf-8"))
     except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token payload",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise _unauthorized("Invalid token payload")
+    if not isinstance(payload, dict):
+        raise _unauthorized("Invalid token payload")
 
-    if "exp" not in payload or payload["exp"] < int(time.time()):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication token has expired",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+    exp = payload.get("exp")
+    if not isinstance(exp, (int, float)) or isinstance(exp, bool) or exp < int(time.time()):
+        raise _unauthorized("Authentication token has expired")
 
+    _verify_issuer_and_audience(payload)
     return payload
 
 

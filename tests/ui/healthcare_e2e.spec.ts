@@ -164,7 +164,7 @@ test.describe("Healthcare FHIR Workflow E2E Suite", () => {
   // -------------------------------------------------------------------
   // 6. Appointment – Double-Booking Prevention Defect Simulation
   // -------------------------------------------------------------------
-  test("HC-06: DEF-HC-004 double-booking defect triggers error banner", async ({ page }) => {
+  test("HC-06: DEF-HC-003 double-booking defect triggers error banner", async ({ page }) => {
     const hcPage = new HealthcarePage(page);
     await hcPage.goto();
 
@@ -181,7 +181,7 @@ test.describe("Healthcare FHIR Workflow E2E Suite", () => {
     await hcPage.scheduleAppointment({
       startDateTime: "2027-03-01T09:00:00Z",
       endDateTime: "2027-03-01T09:45:00Z",
-      defect: "DEF-HC-004",
+      defect: "DEF-HC-003",
     });
 
     // The defect should produce an error or a success with "conflict" in the message
@@ -214,9 +214,9 @@ test.describe("Healthcare FHIR Workflow E2E Suite", () => {
   });
 
   // -------------------------------------------------------------------
-  // 8. Dosage – DEF-HC-003 Overflow Defect Simulation
+  // 8. Dosage – DEF-HC-004 Rounding Defect Simulation
   // -------------------------------------------------------------------
-  test("HC-08: DEF-HC-003 dosage overflow defect is detected and reported", async ({ page }) => {
+  test("HC-08: DEF-HC-004 dosage rounding defect is detected and reported", async ({ page }) => {
     const hcPage = new HealthcarePage(page);
     await hcPage.goto();
 
@@ -225,7 +225,7 @@ test.describe("Healthcare FHIR Workflow E2E Suite", () => {
       weightKg: "80",
       mgPerKg: "500",
       frequencyHours: "8",
-      defect: "DEF-HC-003",
+      defect: "DEF-HC-004",
     });
 
     // The defect response is rendered in the result or surfaced as a validation

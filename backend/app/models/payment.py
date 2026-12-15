@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from enum import Enum
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
@@ -51,6 +51,19 @@ class AuthorizationStatus(str, Enum):
     CANCELLED = "CANCELLED"
 
 
+# A payment in one of these states blocks another attempt for the same booking
+# (routers/payments.py ACTIVE_PAYMENT_STATUSES; a test keeps them equal).
+# "AUTHORIZED" is an authorization_status value the router also lists.
+ACTIVE_PAYMENT_STATUSES = (
+    PaymentStatus.PENDING.value,
+    PaymentStatus.PROCESSING.value,
+    PaymentStatus.AUTHENTICATED.value,
+    PaymentStatus.PAID.value,
+    "AUTHORIZED",
+)
+ACTIVE_PAYMENT_WHERE = "status IN ({})".format(", ".join(f"'{s}'" for s in ACTIVE_PAYMENT_STATUSES))
+
+
 class Payment(Base):
     __tablename__ = "payments"
     # CHECKs from migration c8d9e0f1a2b3 (NOT VALID on PostgreSQL).
@@ -65,6 +78,14 @@ class Payment(Base):
         CheckConstraint(
             one_of("authorization_status", [s.value for s in AuthorizationStatus]),
             name="ck_payments_authorization_status",
+        ),
+        # At most one active payment per booking (migration c4d5e6f7a8b9, roadmap P1-4).
+        Index(
+            "uq_payments_one_active_per_booking",
+            "booking_id",
+            unique=True,
+            postgresql_where=text(ACTIVE_PAYMENT_WHERE),
+            sqlite_where=text(ACTIVE_PAYMENT_WHERE),
         ),
     )
 

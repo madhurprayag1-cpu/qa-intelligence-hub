@@ -109,7 +109,7 @@ export async function login(email: string, password: string): Promise<DemoUser> 
   return data.user;
 }
 
-export async function getDemoSession(): Promise<TokenResponse> {
+async function getDemoSession(): Promise<TokenResponse> {
   const response = await fetch(`${API_BASE}/auth/demo-session`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -165,9 +165,9 @@ export async function fetchWithAuthRetry(url: string, init: RequestInit = {}): P
 // ============================================================================
 
 /** Default time a request may take before it is cancelled. */
-export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
-export type ApiErrorKind =
+type ApiErrorKind =
   /** The server answered with a non-2xx status. */
   | "http"
   /** No answer within the timeout. */
@@ -232,13 +232,13 @@ export function errorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
-export type AuthMode =
+type AuthMode =
   /** Make sure a session exists first, send the token, refresh once on 401. */
   | "required"
   /** Send no token (public endpoints and static files). */
   | "none";
 
-export interface RequestOptions extends Omit<RequestInit, "body" | "signal"> {
+interface RequestOptions extends Omit<RequestInit, "body" | "signal"> {
   /** JSON-serialisable body; sets Content-Type: application/json. */
   json?: unknown;
   auth?: AuthMode;
@@ -427,8 +427,10 @@ export async function createBooking(
   return readJson(res);
 }
 
-// GET /bookings/{booking_id} has no response_model yet: hand-written fallback.
-export async function getBookingById(bookingId: number): Promise<ApiResponseOr<"/bookings/{booking_id}", "get", Booking>> {
+export async function getBookingById(
+  bookingId: number,
+  // Booking (types.ts) is checked against BookingResponse in ContractChecks.
+): Promise<Booking> {
   const res = await fetchWithAuthRetry(`${API_BASE}/bookings/${bookingId}`);
   if (!res.ok) {
     throw new Error(friendlyApiError(await errorDetail(res)) ?? "Booking not found");
@@ -489,7 +491,7 @@ export async function fetchDefects(): Promise<ApiResponse<"/defects", "get">> {
   return readJson(res);
 }
 
-export const QA_VALUE_SCHEMA_VERSION = 1;
+const QA_VALUE_SCHEMA_VERSION = 1;
 
 // Static file published with the frontend build (frontend/public), not a
 // backend endpoint, so it is resolved against Vite's BASE_URL, not API_BASE.
@@ -582,7 +584,7 @@ export function fetchQualityGateRuns(
   });
 }
 
-export type SecurityAuditResponse = ApiResponse<"/ai/security/audit", "post">;
+type SecurityAuditResponse = ApiResponse<"/ai/security/audit", "post">;
 
 export function auditSecurityPayload(
   payload: WithDefaults<ApiRequestBody<"/ai/security/audit", "post">, "method" | "role">
@@ -597,7 +599,7 @@ export function auditSecurityPayload(
   });
 }
 
-export type QALayersResponse = ApiResponse<"/qa/layers", "get">;
+type QALayersResponse = ApiResponse<"/qa/layers", "get">;
 
 export async function fetchQALayers(): Promise<QALayersResponse> {
   const res = await fetch(`${API_BASE}/qa/layers`);
@@ -605,7 +607,7 @@ export async function fetchQALayers(): Promise<QALayersResponse> {
   return readJson(res);
 }
 
-export type RegressionImpactResponse = ApiResponse<"/qa/regression/impact", "post">;
+type RegressionImpactResponse = ApiResponse<"/qa/regression/impact", "post">;
 
 export async function calculateRegressionImpact(
   payload: ApiRequestBody<"/qa/regression/impact", "post">
@@ -622,7 +624,7 @@ export async function calculateRegressionImpact(
 }
 
 /** quality_gate is a free-form object in the contract; this is the shape the UI reads. */
-export type TestRunnerQualityGate = {
+type TestRunnerQualityGate = {
   run_id: string;
   status: string;
   passed: boolean;
@@ -631,7 +633,7 @@ export type TestRunnerQualityGate = {
   violations: string[];
 };
 
-export type TestRunnerResponse = Omit<ApiResponse<"/qa/test-runner/execute", "post">, "quality_gate"> & {
+type TestRunnerResponse = Omit<ApiResponse<"/qa/test-runner/execute", "post">, "quality_gate"> & {
   quality_gate?: TestRunnerQualityGate;
 };
 
@@ -648,7 +650,7 @@ export function executeTestRunner(
   });
 }
 
-export type ReleaseReportResponse = ApiResponse<"/qa/reporting/release-report", "post">;
+type ReleaseReportResponse = ApiResponse<"/qa/reporting/release-report", "post">;
 
 export async function generateReleaseReport(
   payload: Partial<ApiRequestBody<"/qa/reporting/release-report", "post">>
@@ -664,7 +666,7 @@ export async function generateReleaseReport(
   return readJson(res);
 }
 
-export type SelfHealSelectorResponse = ApiResponse<"/qa/self-heal/selector", "post">;
+type SelfHealSelectorResponse = ApiResponse<"/qa/self-heal/selector", "post">;
 
 export async function selfHealSelector(
   payload: WithDefaults<ApiRequestBody<"/qa/self-heal/selector", "post">, "failure_message" | "target_action">
@@ -680,7 +682,7 @@ export async function selfHealSelector(
   return readJson(res);
 }
 
-export type StressTestResponse = ApiResponse<"/qa/performance/stress-test", "post">;
+type StressTestResponse = ApiResponse<"/qa/performance/stress-test", "post">;
 
 export function runStressTest(
   payload: Partial<ApiRequestBody<"/qa/performance/stress-test", "post">>
@@ -695,7 +697,7 @@ export function runStressTest(
   });
 }
 
-export type AIProvidersStatusResponse = ApiResponse<"/qa/ai/providers/status", "get">;
+type AIProvidersStatusResponse = ApiResponse<"/qa/ai/providers/status", "get">;
 
 export async function fetchAIProvidersStatus(): Promise<
   AIProvidersStatusResponse
@@ -708,7 +710,7 @@ export async function fetchAIProvidersStatus(): Promise<
 /** One capability catalog record (GET /qa/catalog), as the contract describes it. */
 export type CapabilityItem = ApiSchema<"QaCapabilityRecord">;
 
-export type CatalogResponse = ApiSchema<"QaCatalogPage">;
+type CatalogResponse = ApiSchema<"QaCatalogPage">;
 
 export interface CatalogSummary {
   total_capabilities: number;
@@ -819,7 +821,7 @@ export function triggerOrchestratorRun(
 // ============================================================================
 
 /** Optional cancellation for reads that a view may supersede or abandon. */
-export type ReadOptions = { signal?: AbortSignal };
+type ReadOptions = { signal?: AbortSignal };
 
 function defectHeaders(simulateDefect?: string, userRole?: string): Record<string, string> {
   const headers: Record<string, string> = {};
@@ -1078,7 +1080,7 @@ function checkoutErrorMessage(detail: unknown): string | undefined {
 }
 
 /** Checked against CheckoutRequest in ContractChecks. */
-export type CheckoutPayload = {
+type CheckoutPayload = {
   cart_id?: string;
   customer_id: string;
   customer_email: string;
@@ -1090,7 +1092,7 @@ export type CheckoutPayload = {
   client_asserted_total?: number;
 };
 
-export type CheckoutResponse = {
+type CheckoutResponse = {
   order_id: string;
   status: string;
   total_amount: number;
@@ -1312,12 +1314,10 @@ type QATestEvidenceUiOnly = {
   };
 };
 
-export type QAAssertionEvidence = ApiSchema<"QaAssertion">;
 export type QATestItem = ApiSchema<"QaTestSummary">;
 export type QATestEvidence = ApiSchema<"QaTestEvidence"> & QATestEvidenceUiOnly;
 export type QATestListResponse = ApiSchema<"QaTestPage">;
 export type QARunSummary = ApiSchema<"QaRunSummary">;
-export type QARunPage = ApiSchema<"QaRunPage">;
 
 /** Keeps a stable, searchable prefix and appends the server's own detail. */
 function withContext(context: string): (detail: unknown) => string | undefined {

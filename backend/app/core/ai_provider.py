@@ -11,7 +11,7 @@ from typing import Any
 
 import httpx
 
-from app.core.config import settings
+from app.core.config import SUPPORTED_AI_PROVIDERS, settings
 
 logger = logging.getLogger("qahub.ai_provider")
 
@@ -78,6 +78,9 @@ class MockEmbeddingProvider(EmbeddingProvider):
 
 class MockAIProvider(AIProvider):
     """Deterministic, provider-independent mock for unit testing and offline evaluation."""
+
+    provider_name = "mock"
+    is_mock = True
 
     def __init__(self, model_name: str = "mock-qa-model"):
         self.model_name = model_name
@@ -213,6 +216,16 @@ class _HTTPProvider(AIProvider):
         self.max_retries = max(0, max_retries)
         self.backoff_base_s = max(0.0, backoff_base_s)
         self._sleep = sleep or asyncio.sleep
+
+    @property
+    def model_name(self) -> str:
+        """The model this provider calls (reported by GET /ai/providers)."""
+        return getattr(self, "model", self.provider_name)
+
+    @property
+    def is_mock(self) -> bool:
+        """True without an API key: generate() then returns a deterministic offline answer."""
+        return not getattr(self, "api_key", "")
 
     def _backoff(self, attempt: int, response: httpx.Response | None) -> float:
         delay = self.backoff_base_s * (2 ** (attempt - 1))
@@ -487,13 +500,67 @@ class OpenAIProvider(_HTTPProvider):
         )
 
 
+# Settings field holding each real provider's API key.
+_PROVIDER_KEY_SETTINGS = {
+    "gemini": "gemini_api_key",
+    "claude": "anthropic_api_key",
+    "openai": "openai_api_key",
+}
+
+_PROVIDER_ROLES = {
+    "gemini": "Primary multimodal / LLM provider",
+    "claude": "Secondary reasoning provider",
+    "openai": "Secondary agent provider",
+    "mock": "Isolated CI/CD & hermetic test suite fallback",
+}
+
+
+def active_provider_name(name: str | None = None) -> str:
+    """The provider get_ai_provider() builds: ``name`` or Settings.ai_provider (AI_PROVIDER).
+
+    Settings is the only source; os.environ is never read here. An unknown
+    value means the mock (deployed environments refuse to boot with one, see
+    config.validate_settings).
+    """
+    provider_name = (name or settings.ai_provider or "").strip().lower()
+    return provider_name if provider_name in SUPPORTED_AI_PROVIDERS else "mock"
+
+
+def provider_key_configured(name: str) -> bool:
+    """Whether Settings holds an API key for ``name``; the mock needs none."""
+    field = _PROVIDER_KEY_SETTINGS.get(name)
+    return True if field is None else bool(getattr(settings, field, ""))
+
+
+def provider_status() -> dict[str, Any]:
+    """The one provider status, served by GET /qa/ai/providers/status.
+
+    It agrees with get_ai_provider() (and so with GET /ai/providers): the
+    active provider is live only when it is a real provider with its key set;
+    a key for another provider does not make the active one live. Reports only
+    whether each key is configured, never any part of it.
+    """
+    active = active_provider_name()
+    live = active != "mock" and provider_key_configured(active)
+    return {
+        "active_provider": active,
+        "provider_abstraction_compliant": True,
+        "current_mode": "LIVE_PROVIDER" if live else "HERMETIC_OFFLINE_MOCK",
+        "providers": {
+            name: {"configured": provider_key_configured(name), "role": role}
+            for name, role in _PROVIDER_ROLES.items()
+        },
+    }
+
+
 def get_ai_provider(name: str | None = None) -> AIProvider:
     """Factory function for provider-independent model acquisition.
 
     The provider comes from ``name`` or Settings.ai_provider (AI_PROVIDER), the
-    same value GET /qa/ai/providers/status should report.
+    same value provider_status() (GET /qa/ai/providers/status) reports.
     """
-    provider_name = (name or settings.ai_provider).strip().lower()
+    raw_name = (name or settings.ai_provider or "").strip().lower()
+    provider_name = active_provider_name(name)
 
     if provider_name == "gemini":
         return GeminiProvider()
@@ -502,7 +569,7 @@ def get_ai_provider(name: str | None = None) -> AIProvider:
     elif provider_name == "openai":
         return OpenAIProvider()
     else:
-        if provider_name != "mock":
+        if raw_name != "mock":
             # Deployed environments refuse to boot with an unknown provider
             # (config.validate_settings); locally it falls back to the mock.
             logger.warning("Unknown AI_PROVIDER value; using the mock provider")

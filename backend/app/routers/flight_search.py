@@ -2,7 +2,7 @@ from datetime import date, datetime, time, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
-from app.core.defects import DefectType, get_active_defect
+from app.domains.airline.defects import DefectType, get_active_defect
 from app.db.database import get_db
 from app.models.airport import Airport
 from app.models.airline import Airline

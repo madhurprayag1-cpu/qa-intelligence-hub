@@ -564,11 +564,11 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
                   <option value="PHI_EXPOSURE_UNMASKED_SSN">
                     PHI_EXPOSURE_UNMASKED_SSN (DEF-HC-001)
                   </option>
-                  <option value="DEF-HC-005">
-                    DEF-HC-005: FHIR Schema Validation Failure
+                  <option value="DEF-HC-002">
+                    DEF-HC-002: FHIR Schema Validation Bypass
                   </option>
                   <option value="FHIR_SCHEMA_VALIDATION_FAILURE">
-                    FHIR_SCHEMA_VALIDATION_FAILURE (DEF-HC-005)
+                    FHIR_SCHEMA_VALIDATION_FAILURE (DEF-HC-002)
                   </option>
                 </select>
               </div>
@@ -828,9 +828,6 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
                   <option value="DEF-HC-003">
                     DEF-HC-003: Bypass Conflict Check (Simulate Double Booking)
                   </option>
-                  <option value="DEF-HC-004">
-                    DEF-HC-004: Bypass Conflict Check (Simulate Double Booking)
-                  </option>
                   <option value="CONCURRENT_APPOINTMENT_DOUBLE_BOOKING">
                     CONCURRENT_APPOINTMENT_DOUBLE_BOOKING (DEF-HC-003)
                   </option>
@@ -959,9 +956,6 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
                   <option value="">None (Precision Decimal Verification)</option>
                   <option value="DEF-HC-004">
                     DEF-HC-004: Clinical Dosage Rounding Error (Truncation Defect)
-                  </option>
-                  <option value="DEF-HC-003">
-                    DEF-HC-003: Clinical Dosage Arithmetic Error
                   </option>
                   <option value="CLINICAL_DOSAGE_ROUNDING_ERROR">
                     CLINICAL_DOSAGE_ROUNDING_ERROR (DEF-HC-004)

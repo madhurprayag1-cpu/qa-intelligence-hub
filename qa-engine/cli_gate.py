@@ -24,6 +24,7 @@ from flaky_tests import flaky_on_revision, load_history, load_quarantine
 from quality_gate import (
     PRESET_POLICIES,
     QualityGateInput,
+    QualityGatePolicy,
     QualityGateResult,
     evaluate_policy_gate,
     parse_junit_xml,
@@ -70,60 +71,52 @@ def _format_mutation_row(score: Optional[float], threshold: float, problems: int
     return f"| **Mutation Score** | `{shown}` | >= {threshold:.1%} | {status} |"
 
 
-def generate_pr_markdown_report(result: QualityGateResult) -> str:
-    """Formats an executive GitHub Flavored Markdown comment for Pull Requests."""
-    verdict_badge = "🟢 **APPROVED**" if result.passed else "🔴 **BLOCKED**"
-    headline = (
-        "### 🛡️ Release Quality Gate: "
-        + verdict_badge
-        + f" (`{result.policy_name}` Policy)"
-    )
+def _rag_rows(result: QualityGateResult, policy: QualityGatePolicy) -> list[str]:
+    """The four RAG metric rows of the summary table, in display order."""
+    return [
+        _format_rag_row(
+            "RAG Groundedness",
+            result.signals.get("rag_groundedness_score"),
+            policy.min_rag_groundedness,
+            pass_label="Grounded",
+            fail_label="Hallucination",
+        ),
+        _format_rag_row(
+            "Context Relevance",
+            result.signals.get("rag_context_relevance_score"),
+            policy.min_rag_context_relevance,
+            pass_label="Relevant",
+            fail_label="Noisy/Irrelevant",
+        ),
+        _format_rag_row(
+            "Citation Accuracy",
+            result.signals.get("rag_citation_accuracy_score"),
+            policy.min_rag_citation_accuracy,
+            pass_label="Accurate",
+            fail_label="Fabricated/Uncited",
+        ),
+        _format_rag_row(
+            "Truthful Refusal",
+            result.signals.get("rag_truthful_refusal_score"),
+            policy.min_rag_truthful_refusal,
+            pass_label="Truthful",
+            fail_label="Untruthful Refusal",
+        ),
+    ]
 
-    policy = PRESET_POLICIES.get(result.policy_name, PRESET_POLICIES["PRODUCTION_STRICT"])
 
-    grounded_val = result.signals.get("rag_groundedness_score")
-    relevance_val = result.signals.get("rag_context_relevance_score")
-    citations_val = result.signals.get("rag_citation_accuracy_score")
-    refusal_val = result.signals.get("rag_truthful_refusal_score")
-
-    rag_grounded_row = _format_rag_row(
-        "RAG Groundedness",
-        grounded_val,
-        policy.min_rag_groundedness,
-        pass_label="Grounded",
-        fail_label="Hallucination",
-    )
-    rag_relevance_row = _format_rag_row(
-        "Context Relevance",
-        relevance_val,
-        policy.min_rag_context_relevance,
-        pass_label="Relevant",
-        fail_label="Noisy/Irrelevant",
-    )
-    rag_citation_row = _format_rag_row(
-        "Citation Accuracy",
-        citations_val,
-        policy.min_rag_citation_accuracy,
-        pass_label="Accurate",
-        fail_label="Fabricated/Uncited",
-    )
-    rag_refusal_row = _format_rag_row(
-        "Truthful Refusal",
-        refusal_val,
-        policy.min_rag_truthful_refusal,
-        pass_label="Truthful",
-        fail_label="Untruthful Refusal",
-    )
+def _summary_table(result: QualityGateResult, policy: QualityGatePolicy) -> str:
+    """The metric/result/threshold/status table that opens the PR report."""
+    rag_grounded_row, rag_relevance_row, rag_citation_row, rag_refusal_row = _rag_rows(result, policy)
 
     sec_vulns = result.signals.get("security_vulnerabilities", 0)
     crit_sec = result.signals.get("critical_security_vulnerabilities", 0)
     pci_sec = result.signals.get("pci_dss_violations", 0)
 
     flaky_count = result.signals.get("flaky_tests", 0)
-    flaky_ids = result.signals.get("flaky_test_ids", [])
     quarantined_flaky = result.signals.get("quarantined_flaky_test_ids", [])
 
-    summary_table = f"""
+    return f"""
 | Metric | Result | Target / Threshold | Status |
 | :--- | :--- | :--- | :--- |
 | **Pass Rate** | `{result.pass_rate:.1%}` ({result.passed_tests}/{result.total}) | >= {policy.min_pass_rate:.1%} | {"✅ Pass" if result.failure_rate == 0 else "❌ Fail"} |
@@ -142,45 +135,73 @@ def generate_pr_markdown_report(result: QualityGateResult) -> str:
 {rag_refusal_row}
 """
 
-    security_details_section = ""
-    findings = result.signals.get("security_findings", [])
-    if findings:
-        security_details_section = "\n#### 🛡️ Security DAST & PCI DSS Audit Findings:\n"
-        for idx, f in enumerate(findings[:10], 1):
-            category = f.get("category", "VULNERABILITY")
-            severity = f.get("severity", "HIGH")
-            loc = f.get("location", "payload")
-            desc = f.get("description", "")
-            remed = f.get("remediation", "")
-            security_details_section += (
-                f"{idx}. **[{severity}] {category}** (`{loc}`): {desc}\n"
-                f"   - *Remediation*: {remed}\n"
-            )
-        if len(findings) > 10:
-            security_details_section += f"\n*...and {len(findings) - 10} more findings.*"
 
-    flaky_section = ""
-    if flaky_ids:
-        honored = result.signals.get("quarantine_honored", False)
-        flaky_section = "\n#### 🔁 Flaky Tests (retry pass, or pass and fail on the same revision):\n"
-        for test_id in flaky_ids[:20]:
-            if test_id in quarantined_flaky:
-                note = "quarantined"
-            elif honored:
-                note = "**not quarantined**"
-            else:
-                note = "counted: this policy does not honor quarantine"
-            flaky_section += f"- `{test_id}` ({note})\n"
-        if len(flaky_ids) > 20:
-            flaky_section += f"\n*...and {len(flaky_ids) - 20} more flaky tests.*\n"
+def _security_findings_section(findings: list) -> str:
+    """Numbered DAST/PCI findings (first 10, then a count of the rest); empty when none."""
+    if not findings:
+        return ""
+    section = "\n#### 🛡️ Security DAST & PCI DSS Audit Findings:\n"
+    for idx, f in enumerate(findings[:10], 1):
+        category = f.get("category", "VULNERABILITY")
+        severity = f.get("severity", "HIGH")
+        loc = f.get("location", "payload")
+        desc = f.get("description", "")
+        remed = f.get("remediation", "")
+        section += (
+            f"{idx}. **[{severity}] {category}** (`{loc}`): {desc}\n"
+            f"   - *Remediation*: {remed}\n"
+        )
+    if len(findings) > 10:
+        section += f"\n*...and {len(findings) - 10} more findings.*"
+    return section
 
-    violations_section = ""
-    if result.violations:
-        violations_section = "\n#### ⚠️ Policy Violations Detected:\n"
-        for v in result.violations:
-            violations_section += f"- ❌ {v}\n"
-    else:
-        violations_section = "\n> [!NOTE]\n> All quality gate invariants satisfied. Release candidate meets promotion standards.\n"
+
+def _flaky_section(result: QualityGateResult) -> str:
+    """Flaky test list (first 20) with each test's quarantine note; empty when none."""
+    flaky_ids = result.signals.get("flaky_test_ids", [])
+    if not flaky_ids:
+        return ""
+    quarantined_flaky = result.signals.get("quarantined_flaky_test_ids", [])
+    honored = result.signals.get("quarantine_honored", False)
+    section = "\n#### 🔁 Flaky Tests (retry pass, or pass and fail on the same revision):\n"
+    for test_id in flaky_ids[:20]:
+        if test_id in quarantined_flaky:
+            note = "quarantined"
+        elif honored:
+            note = "**not quarantined**"
+        else:
+            note = "counted: this policy does not honor quarantine"
+        section += f"- `{test_id}` ({note})\n"
+    if len(flaky_ids) > 20:
+        section += f"\n*...and {len(flaky_ids) - 20} more flaky tests.*\n"
+    return section
+
+
+def _violations_section(violations: list) -> str:
+    """Policy violations list, or the all-clear note when there are none."""
+    if not violations:
+        return "\n> [!NOTE]\n> All quality gate invariants satisfied. Release candidate meets promotion standards.\n"
+    section = "\n#### ⚠️ Policy Violations Detected:\n"
+    for v in violations:
+        section += f"- ❌ {v}\n"
+    return section
+
+
+def generate_pr_markdown_report(result: QualityGateResult) -> str:
+    """Formats an executive GitHub Flavored Markdown comment for Pull Requests."""
+    verdict_badge = "🟢 **APPROVED**" if result.passed else "🔴 **BLOCKED**"
+    headline = (
+        "### 🛡️ Release Quality Gate: "
+        + verdict_badge
+        + f" (`{result.policy_name}` Policy)"
+    )
+
+    policy = PRESET_POLICIES.get(result.policy_name, PRESET_POLICIES["PRODUCTION_STRICT"])
+
+    summary_table = _summary_table(result, policy)
+    security_details_section = _security_findings_section(result.signals.get("security_findings", []))
+    flaky_section = _flaky_section(result)
+    violations_section = _violations_section(result.violations)
 
     footer = f"\n*Evaluated at `{result.evaluated_at}` by QA Intelligence Governance Engine.*"
     return f"{headline}\n{summary_table}\n{security_details_section}\n{flaky_section}\n{violations_section}\n{footer}\n"
@@ -211,10 +232,7 @@ def parse_mutation_json(path: str) -> tuple[Optional[float], list[str], list[str
     return (None if score is None else float(score)), regressions, errors
 
 
-def run_cli(args_list: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="QA Intelligence Hub — Multi-Signal Release Quality Gate Evaluator"
-    )
+def _add_report_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--policy",
         choices=list(PRESET_POLICIES.keys()),
@@ -239,6 +257,9 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
         default=None,
         help="Path to RAG evaluation benchmark JSON file",
     )
+
+
+def _add_count_override_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--total",
         type=int,
@@ -275,6 +296,9 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
         default=0,
         help="Number of security findings",
     )
+
+
+def _add_checkpoint_and_security_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--task-checkpoint",
         type=str,
@@ -299,6 +323,9 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
         default=None,
         help="Manual override: number of PCI DSS violations",
     )
+
+
+def _add_rag_score_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--rag-score",
         "--rag-groundedness",
@@ -331,6 +358,9 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
         default=None,
         help="RAG truthful refusal score (0.0 to 1.0)",
     )
+
+
+def _add_evidence_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--quarantine",
         type=str,
@@ -372,68 +402,97 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
         help="Path to write GitHub PR markdown comment report",
     )
 
-    args = parser.parse_args(args_list)
 
-    if args.task_checkpoint:
-        from task_checkpoint import evaluate_task_checkpoint
-        cp_report = evaluate_task_checkpoint(
-            task_name=args.task_checkpoint,
-            junit_xml=args.junit_xml,
-            playwright_json=args.playwright_json,
-            security_json=args.security_json,
-            rag_json=args.rag_json,
-            total_override=args.total,
-            passed_override=args.passed,
-            failed_override=args.failed,
-        )
-        print("\n" + cp_report.to_formatted_text() + "\n")
-        if args.output_markdown:
-            out_p = Path(args.output_markdown)
-            out_p.parent.mkdir(parents=True, exist_ok=True)
-            out_p.write_text(f"```text\n{cp_report.to_formatted_text()}\n```\n", encoding="utf-8")
-        return 0 if cp_report.final_status == "PASSED" else 1
+def build_arg_parser() -> argparse.ArgumentParser:
+    """The quality gate CLI parser (option order is the --help order)."""
+    parser = argparse.ArgumentParser(
+        description="QA Intelligence Hub — Multi-Signal Release Quality Gate Evaluator"
+    )
+    _add_report_args(parser)
+    _add_count_override_args(parser)
+    _add_checkpoint_and_security_args(parser)
+    _add_rag_score_args(parser)
+    _add_evidence_args(parser)
+    return parser
 
-    # Ingest from reports if provided
+
+def _write_text(path: str, text: str) -> None:
+    out_p = Path(path)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    out_p.write_text(text, encoding="utf-8")
+
+
+def _run_task_checkpoint(args: argparse.Namespace) -> int:
+    """--task-checkpoint mode: run the DoD checkpoint instead of the release gate."""
+    from task_checkpoint import evaluate_task_checkpoint
+    cp_report = evaluate_task_checkpoint(
+        task_name=args.task_checkpoint,
+        junit_xml=args.junit_xml,
+        playwright_json=args.playwright_json,
+        security_json=args.security_json,
+        rag_json=args.rag_json,
+        total_override=args.total,
+        passed_override=args.passed,
+        failed_override=args.failed,
+    )
+    print("\n" + cp_report.to_formatted_text() + "\n")
+    if args.output_markdown:
+        _write_text(args.output_markdown, f"```text\n{cp_report.to_formatted_text()}\n```\n")
+    return 0 if cp_report.final_status == "PASSED" else 1
+
+
+def _merge_rag_report(gate_input: QualityGateInput, rag_json: str) -> None:
+    """RAG benchmark counts fill in only when no test report gave any; its scores always apply."""
+    rag_input = parse_rag_eval_json(rag_json)
+    if gate_input.total_tests == 0 and rag_input.total_tests > 0:
+        gate_input.total_tests = rag_input.total_tests
+        gate_input.passed_tests = rag_input.passed_tests
+        gate_input.failed_tests = rag_input.failed_tests
+        gate_input.skipped_tests = rag_input.skipped_tests
+    if rag_input.rag_groundedness_score is not None:
+        gate_input.rag_groundedness_score = rag_input.rag_groundedness_score
+    if rag_input.rag_context_relevance_score is not None:
+        gate_input.rag_context_relevance_score = rag_input.rag_context_relevance_score
+    if rag_input.rag_citation_accuracy_score is not None:
+        gate_input.rag_citation_accuracy_score = rag_input.rag_citation_accuracy_score
+    if rag_input.rag_truthful_refusal_score is not None:
+        gate_input.rag_truthful_refusal_score = rag_input.rag_truthful_refusal_score
+
+
+def _merge_security_report(gate_input: QualityGateInput, security_json: str) -> None:
+    """Security DAST counts take the larger of report and current value; findings are appended."""
+    sec_input = parse_security_scan_json(security_json)
+    gate_input.security_vulnerabilities = max(
+        gate_input.security_vulnerabilities, sec_input.security_vulnerabilities
+    )
+    gate_input.critical_security_vulnerabilities = max(
+        gate_input.critical_security_vulnerabilities, sec_input.critical_security_vulnerabilities
+    )
+    gate_input.pci_dss_violations = max(
+        gate_input.pci_dss_violations, sec_input.pci_dss_violations
+    )
+    if sec_input.security_compliance_rate is not None:
+        gate_input.security_compliance_rate = sec_input.security_compliance_rate
+    gate_input.security_findings.extend(sec_input.security_findings)
+
+
+def _ingest_reports(args: argparse.Namespace) -> QualityGateInput:
+    """Gate input from the report files that exist (JUnit wins over Playwright); missing files are ignored."""
     gate_input = QualityGateInput()
     if args.junit_xml and Path(args.junit_xml).exists():
         gate_input = parse_junit_xml(args.junit_xml)
     elif args.playwright_json and Path(args.playwright_json).exists():
         gate_input = parse_playwright_json(args.playwright_json)
 
-    # Ingest from RAG benchmark JSON if provided
     if args.rag_json and Path(args.rag_json).exists():
-        rag_input = parse_rag_eval_json(args.rag_json)
-        if gate_input.total_tests == 0 and rag_input.total_tests > 0:
-            gate_input.total_tests = rag_input.total_tests
-            gate_input.passed_tests = rag_input.passed_tests
-            gate_input.failed_tests = rag_input.failed_tests
-            gate_input.skipped_tests = rag_input.skipped_tests
-        if rag_input.rag_groundedness_score is not None:
-            gate_input.rag_groundedness_score = rag_input.rag_groundedness_score
-        if rag_input.rag_context_relevance_score is not None:
-            gate_input.rag_context_relevance_score = rag_input.rag_context_relevance_score
-        if rag_input.rag_citation_accuracy_score is not None:
-            gate_input.rag_citation_accuracy_score = rag_input.rag_citation_accuracy_score
-        if rag_input.rag_truthful_refusal_score is not None:
-            gate_input.rag_truthful_refusal_score = rag_input.rag_truthful_refusal_score
-
-    # Ingest from Security DAST JSON if provided
+        _merge_rag_report(gate_input, args.rag_json)
     if args.security_json and Path(args.security_json).exists():
-        sec_input = parse_security_scan_json(args.security_json)
-        gate_input.security_vulnerabilities = max(
-            gate_input.security_vulnerabilities, sec_input.security_vulnerabilities
-        )
-        gate_input.critical_security_vulnerabilities = max(
-            gate_input.critical_security_vulnerabilities, sec_input.critical_security_vulnerabilities
-        )
-        gate_input.pci_dss_violations = max(
-            gate_input.pci_dss_violations, sec_input.pci_dss_violations
-        )
-        if sec_input.security_compliance_rate is not None:
-            gate_input.security_compliance_rate = sec_input.security_compliance_rate
-        gate_input.security_findings.extend(sec_input.security_findings)
+        _merge_security_report(gate_input, args.security_json)
+    return gate_input
 
-    # Apply command-line overrides if given
+
+def _apply_cli_overrides(gate_input: QualityGateInput, args: argparse.Namespace) -> None:
+    """Command-line counts and scores override what the reports said."""
     if args.total is not None:
         gate_input.total_tests = args.total
     if args.passed is not None:
@@ -459,42 +518,92 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
     if args.rag_refusal is not None:
         gate_input.rag_truthful_refusal_score = args.rag_refusal
 
+
+def _blocked_missing(message: str) -> int:
+    """Fail closed: requested evidence that is missing is never a pass."""
+    print(f"Quality gate BLOCKED: {message}", file=sys.stderr)
+    return 1
+
+
+def _apply_flaky_history(gate_input: QualityGateInput, history: str, revision: str) -> Optional[int]:
+    """Add tests that were flaky on ``revision``; returns an exit code when the history is missing."""
+    if not Path(history).is_file():
+        # Fail closed: requested evidence that is missing is not "zero flakes".
+        return _blocked_missing(f"flaky history not found: {history}")
+    history_ids = {s.test_id for s in flaky_on_revision(load_history(Path(history)), revision)}
+    new_ids = sorted(history_ids - set(gate_input.flaky_test_ids))
+    gate_input.flaky_test_ids = sorted(set(gate_input.flaky_test_ids) | history_ids)
+    gate_input.flaky_tests += len(new_ids)
+    return None
+
+
+def _apply_quarantine(gate_input: QualityGateInput, quarantine: str) -> None:
+    check = load_quarantine(Path(quarantine))
+    gate_input.quarantined_test_ids = sorted(check.active)
+    gate_input.quarantine_errors = check.errors
+
+
+def _apply_traceability(gate_input: QualityGateInput, report: str) -> Optional[int]:
+    """Load requirement gaps; returns an exit code when the report is missing."""
+    if not Path(report).is_file():
+        # Fail closed: requested evidence that is missing is not "no gaps".
+        return _blocked_missing(f"traceability report not found: {report}")
+    gaps, errors = parse_traceability_json(report)
+    gate_input.untested_high_risk_requirements = gaps
+    gate_input.traceability_errors = errors
+    return None
+
+
+def _apply_mutation(gate_input: QualityGateInput, report: str) -> Optional[int]:
+    """Load the mutation score; returns an exit code when the report is missing."""
+    if not Path(report).is_file():
+        # Fail closed: requested evidence that is missing is not a pass.
+        return _blocked_missing(f"mutation report not found: {report}")
+    score, regressions, errors = parse_mutation_json(report)
+    gate_input.mutation_score = score
+    gate_input.mutation_regressions = regressions
+    gate_input.mutation_errors = errors
+    return None
+
+
+def _apply_evidence(
+    gate_input: QualityGateInput, args: argparse.Namespace, parser: argparse.ArgumentParser
+) -> Optional[int]:
+    """Flaky history, quarantine, traceability and mutation evidence, in that order.
+
+    Returns an exit code as soon as requested evidence is missing, else None.
+    """
     if args.flaky_history:
         if not args.revision:
             parser.error("--flaky-history requires --revision")
-        if not Path(args.flaky_history).is_file():
-            # Fail closed: requested evidence that is missing is not "zero flakes".
-            print(f"Quality gate BLOCKED: flaky history not found: {args.flaky_history}", file=sys.stderr)
-            return 1
-        history_ids = {s.test_id for s in flaky_on_revision(load_history(Path(args.flaky_history)), args.revision)}
-        new_ids = sorted(history_ids - set(gate_input.flaky_test_ids))
-        gate_input.flaky_test_ids = sorted(set(gate_input.flaky_test_ids) | history_ids)
-        gate_input.flaky_tests += len(new_ids)
-
+        blocked = _apply_flaky_history(gate_input, args.flaky_history, args.revision)
+        if blocked is not None:
+            return blocked
     if args.quarantine:
-        check = load_quarantine(Path(args.quarantine))
-        gate_input.quarantined_test_ids = sorted(check.active)
-        gate_input.quarantine_errors = check.errors
-
+        _apply_quarantine(gate_input, args.quarantine)
     if args.traceability_json:
-        if not Path(args.traceability_json).is_file():
-            # Fail closed: requested evidence that is missing is not "no gaps".
-            print(f"Quality gate BLOCKED: traceability report not found: {args.traceability_json}",
-                  file=sys.stderr)
-            return 1
-        gaps, errors = parse_traceability_json(args.traceability_json)
-        gate_input.untested_high_risk_requirements = gaps
-        gate_input.traceability_errors = errors
-
+        blocked = _apply_traceability(gate_input, args.traceability_json)
+        if blocked is not None:
+            return blocked
     if args.mutation_json:
-        if not Path(args.mutation_json).is_file():
-            # Fail closed: requested evidence that is missing is not a pass.
-            print(f"Quality gate BLOCKED: mutation report not found: {args.mutation_json}", file=sys.stderr)
-            return 1
-        score, regressions, errors = parse_mutation_json(args.mutation_json)
-        gate_input.mutation_score = score
-        gate_input.mutation_regressions = regressions
-        gate_input.mutation_errors = errors
+        blocked = _apply_mutation(gate_input, args.mutation_json)
+        if blocked is not None:
+            return blocked
+    return None
+
+
+def run_cli(args_list: Optional[list[str]] = None) -> int:
+    parser = build_arg_parser()
+    args = parser.parse_args(args_list)
+
+    if args.task_checkpoint:
+        return _run_task_checkpoint(args)
+
+    gate_input = _ingest_reports(args)
+    _apply_cli_overrides(gate_input, args)
+    blocked = _apply_evidence(gate_input, args, parser)
+    if blocked is not None:
+        return blocked
 
     # Evaluate
     policy = PRESET_POLICIES.get(args.policy, PRESET_POLICIES["PRODUCTION_STRICT"])
@@ -503,9 +612,7 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
     markdown_report = generate_pr_markdown_report(result)
 
     if args.output_markdown:
-        out_p = Path(args.output_markdown)
-        out_p.parent.mkdir(parents=True, exist_ok=True)
-        out_p.write_text(markdown_report, encoding="utf-8")
+        _write_text(args.output_markdown, markdown_report)
         print(f"Quality gate PR report written to: {args.output_markdown}")
 
     print("\n" + markdown_report)

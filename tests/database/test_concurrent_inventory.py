@@ -117,6 +117,10 @@ def test_concurrent_payments_for_one_booking_create_exactly_one(last_seat_flight
     codes = sorted(r.status_code for r in responses)
     assert codes.count(201) == 1, codes
     assert codes.count(409) == WORKERS - 1, codes
+    # The row lock in payments.py serialises the attempts, so the losers get the
+    # router's 409, never the unique index's IntegrityError (a 500).
+    conflicts = [r.json() for r in responses if r.status_code == 409]
+    assert conflicts == [{"detail": "Payment already exists for this booking"}] * (WORKERS - 1)
 
 
 def test_concurrent_cancellations_restore_seats_once(last_seat_flight):
