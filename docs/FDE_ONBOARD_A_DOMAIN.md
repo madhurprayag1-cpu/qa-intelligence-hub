@@ -29,9 +29,10 @@ The contract is `DomainPack` in [`qa-engine/domain_registry.py`](../qa-engine/do
 | `metadata` | free-form (standards, protocols) | 3GPP / FCC CPNI / GSMA |
 
 The registry (`domain_registry`, a module-level `DomainRegistry`) picks the
-active domain from a runtime override (`POST /qa/domain/switch`), then the
-`QA_DOMAIN` environment variable, then the default `airline`.
-`GET /qa/domain` lists the registered packs.
+instance's default domain from the `QA_DOMAIN` environment variable, then the
+default `airline`. There is no runtime switch: a caller that needs another
+domain passes `domain` per request (for example on `/ai/rag/query` and
+`/ai/rag/knowledge`). `GET /qa/domain` lists the registered packs.
 
 ## 2. Discovery: map the client to the contract
 
@@ -74,7 +75,7 @@ Once registered, these pick the pack up with no further change:
 
 - regression selection (`qa-engine/regression_selector.py` merges every pack's `regression_patterns`);
 - RAG ingestion (`RAGPipeline.bootstrap_registered_domains()` in `ai-engine/rag.py` loads every pack's `rag_docs_provider`, tagged with `domain=<domain_id>`);
-- `GET /qa/domain` and `POST /qa/domain/switch`.
+- `GET /qa/domain` and the per-request `domain` parameter on `/ai/rag/query` and `/ai/rag/knowledge`.
 
 ### 3.3 System under test (API, database, deployment)
 

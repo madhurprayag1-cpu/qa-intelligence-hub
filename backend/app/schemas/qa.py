@@ -386,28 +386,11 @@ class QaDomainStatus(BaseModel):
     active_domain: str
     default_domain: str
     registered_domains: List[str]
-    runtime_override_active: bool
+    runtime_override_active: bool = Field(
+        description="Always false: the process-wide runtime switch was removed (roadmap P3-7)."
+    )
     active_domain_pack: Optional[QaDomainPack]
     domains: List[QaDomainPack]
-
-
-class QaDomainSwitched(BaseModel):
-    """POST /qa/domain/switch. The switch is process-wide (roadmap P3-7)."""
-
-    status: str
-    active_domain: str
-    name: str
-    capabilities: List[str]
-    message: str
-
-
-class QaDomainReset(BaseModel):
-    """POST /qa/domain/reset."""
-
-    status: str
-    active_domain: str
-    name: str
-    message: str
 
 
 class QaServingRevision(BaseModel):

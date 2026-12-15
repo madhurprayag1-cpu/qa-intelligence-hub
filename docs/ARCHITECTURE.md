@@ -152,7 +152,7 @@ graph TD
 ## 4. End-to-End Portfolio Demonstration Runner (`portfolio_demo.py`)
 
 The platform includes a unified CLI runner (`qa-engine/portfolio_demo.py`) demonstrating all 7 core Quality Engineering capabilities in a single invocation (<300ms latency):
-- **Module 1**: Dynamic Multi-Domain Registry & Runtime Switching (Airline, Healthcare, FinTech, E-Commerce, Telecom).
+- **Module 1**: Dynamic Multi-Domain Registry & Per-Request Domain Selection (Airline, Healthcare, FinTech, E-Commerce, Telecom).
 - **Module 2**: Synthetic Test Data Generation across 5 Industry Domain Packs.
 - **Module 3**: Intentional Defect Engineering Catalogs (29 total documented defects).
 - **Module 4**: Dual-Plane RAG & Groundedness Non-Fabrication Guardrail.

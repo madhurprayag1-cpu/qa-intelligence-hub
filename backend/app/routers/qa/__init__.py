@@ -94,13 +94,10 @@ from app.routers.qa.pipeline import (  # noqa: F401  (re-exported)
     trigger_orchestrator_loop,
 )
 from app.routers.qa.runtime import (  # noqa: F401  (re-exported)
-    SwitchDomainRequest,
     get_ai_providers_status,
     get_runtime_domain_status,
     get_runtime_metrics,
     get_serving_revision,
-    reset_active_domain,
-    switch_active_domain,
 )
 from app.schemas.qa import TestItemResult, TestRunnerExecuteResponse  # noqa: F401  (re-exported)
 from domain_registry import UnsupportedDomainError, domain_registry  # noqa: F401  (re-exported)

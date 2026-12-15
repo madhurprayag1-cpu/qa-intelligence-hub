@@ -2,21 +2,17 @@
 
 import os
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import APIRouter
 
 from app.core.observability import RuntimeMetrics
-from app.routers.qa._common import AUTHENTICATED, QA_STAFF
-from app.schemas.common import ErrorDetail
+from app.routers.qa._common import AUTHENTICATED
 from app.schemas.qa import (
     QaAiProvidersStatus,
-    QaDomainReset,
     QaDomainStatus,
-    QaDomainSwitched,
     QaRuntimeMetrics,
     QaServingRevision,
 )
-from domain_registry import UnsupportedDomainError, domain_registry
+from domain_registry import domain_registry
 
 router = APIRouter()
 
@@ -60,73 +56,21 @@ def get_ai_providers_status():
     }
 
 
-class SwitchDomainRequest(BaseModel):
-    domain: str = Field(..., max_length=100, description="Target domain pack identifier (e.g. airline, healthcare, fintech)")
-
-
 @router.get("/domain", response_model=QaDomainStatus)
 def get_runtime_domain_status():
-    """Inspects the active runtime QA domain, default fallback, and registered domain packs."""
+    """Inspects the instance's default QA domain (QA_DOMAIN or the built-in default) and registered domain packs.
+
+    There is no runtime switch (roadmap P3-7 removed POST /qa/domain/switch and
+    /qa/domain/reset): callers pass ``domain`` per request instead.
+    """
     active_pack = domain_registry.get_active_domain()
     return {
         "active_domain": domain_registry.get_active_domain_id(),
         "default_domain": domain_registry._default_domain,
         "registered_domains": domain_registry.list_domain_ids(),
-        "runtime_override_active": domain_registry._runtime_override is not None,
+        "runtime_override_active": False,
         "active_domain_pack": active_pack.to_dict() if active_pack else None,
         "domains": [p.to_dict() for p in domain_registry.list_domains()],
-    }
-
-
-@router.post(
-    "/domain/switch",
-    response_model=QaDomainSwitched,
-    responses={400: {"model": ErrorDetail}},
-    dependencies=[QA_STAFF],
-    deprecated=True,
-)
-def switch_active_domain(req: SwitchDomainRequest):
-    """Dynamically switches runtime QA domain via DomainRegistry without code changes.
-
-    Deprecated (roadmap P3-7): the switch is process-global, so it changes the
-    default domain for every other caller on this instance. Pass ``domain`` per
-    request to /ai/rag/query and /ai/rag/knowledge instead. This route will be
-    removed after owner approval.
-    """
-    try:
-        validated = domain_registry.set_active_domain(req.domain)
-    except UnsupportedDomainError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-    pack = domain_registry.get(validated)
-    return {
-        "status": "SWITCHED",
-        "active_domain": validated,
-        "name": pack.name if pack else validated,
-        "capabilities": [
-            c.value if hasattr(c, "value") else str(c)
-            for c in (pack.capabilities if pack else [])
-        ],
-        "message": f"Runtime QA domain switched to '{validated}'.",
-    }
-
-
-@router.post("/domain/reset", response_model=QaDomainReset, dependencies=[QA_STAFF], deprecated=True)
-def reset_active_domain():
-    """Resets runtime QA domain to the environment or system default.
-
-    Deprecated (roadmap P3-7) together with POST /qa/domain/switch: pass
-    ``domain`` per request instead. This route will be removed after owner
-    approval.
-    """
-    domain_registry.reset_active_domain()
-    active = domain_registry.get_active_domain_id()
-    pack = domain_registry.get(active)
-    return {
-        "status": "RESET",
-        "active_domain": active,
-        "name": pack.name if pack else active,
-        "message": f"Runtime QA domain reset to '{active}'.",
     }
 
 

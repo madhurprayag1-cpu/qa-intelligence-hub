@@ -49,8 +49,6 @@ TYPED_ROUTES = [
     ("get", "/qa/runtime/metrics", "QaRuntimeMetrics"),
     ("get", "/qa/ai/providers/status", "QaAiProvidersStatus"),
     ("get", "/qa/domain", "QaDomainStatus"),
-    ("post", "/qa/domain/switch", "QaDomainSwitched"),
-    ("post", "/qa/domain/reset", "QaDomainReset"),
     ("get", "/qa/catalog", "QaCatalogPage"),
     ("get", "/qa/catalog/summary", "QaCatalogSummary"),
     ("get", "/qa/evidence/latest", "QaLatestEvidence"),
@@ -92,7 +90,6 @@ DOCUMENTED_ERRORS = [
     ("get", "/qa/requirements/{requirement_id}/test-plan", "404"),
     ("get", "/qa/production/incidents/{incident_id}", "404"),
     ("post", "/qa/production/incidents/{incident_id}/resolve", "404"),
-    ("post", "/qa/domain/switch", "400"),
     ("get", "/qa/catalog", "503"),
     ("get", "/qa/catalog/summary", "503"),
     ("get", "/qa/capabilities", "503"),
@@ -294,13 +291,8 @@ def test_qa_runtime_and_domain_bytes_unchanged(qa_staff, raw_bodies):
     _assert_bytes_unchanged(client.get("/qa/runtime/metrics"), raw_bodies)
     _assert_bytes_unchanged(client.get("/qa/ai/providers/status"), raw_bodies)
     _assert_bytes_unchanged(client.get("/qa/release/serving-revision"), raw_bodies)
-    _assert_bytes_unchanged(client.get("/qa/domain"), raw_bodies)
-    try:
-        _assert_bytes_unchanged(client.post("/qa/domain/switch", json={"domain": "healthcare"}), raw_bodies)
-        switched = _assert_bytes_unchanged(client.get("/qa/domain"), raw_bodies)
-        assert switched["runtime_override_active"] is True
-    finally:
-        _assert_bytes_unchanged(client.post("/qa/domain/reset"), raw_bodies)
+    status = _assert_bytes_unchanged(client.get("/qa/domain"), raw_bodies)
+    assert status["runtime_override_active"] is False
 
 
 def test_qa_catalog_bytes_and_key_order_unchanged(client, raw_bodies):

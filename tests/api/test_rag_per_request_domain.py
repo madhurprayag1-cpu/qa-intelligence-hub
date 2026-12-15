@@ -1,13 +1,12 @@
-"""Roadmap P3-7 (non-breaking part): the RAG routes take the domain per request.
+"""Roadmap P3-7: the RAG routes take the domain per request.
 
 POST /ai/rag/query (body ``domain``) and GET /ai/rag/knowledge (query
-``domain``) use the requested domain for that request only; omitting it keeps
-today's behaviour (the instance's active domain). The process-global
-POST /qa/domain/switch and /qa/domain/reset routes are marked deprecated in
-the OpenAPI document until the owner approves removing them.
+``domain``) use the requested domain for that request only; omitting it uses
+the instance's default domain (QA_DOMAIN or airline). The process-global
+POST /qa/domain/switch and /qa/domain/reset routes were removed
+(tests/api/test_qa_domain_switch_removed.py).
 """
 from app.main import app
-from tests.conftest import authenticated
 
 
 def _default_domain(client) -> str:
@@ -69,29 +68,9 @@ def test_query_without_domain_uses_the_active_domain(client):
     assert response.json()["domain"] == _default_domain(client)
 
 
-def test_per_request_domain_wins_over_a_switched_instance_domain(client):
-    default = _default_domain(client)
-    switched = "telecom" if default != "telecom" else "fintech"
-    requested = "healthcare" if default != "healthcare" else "ecommerce"
-    try:
-        with authenticated(client, "qa@qahub.io"):
-            assert client.post("/qa/domain/switch", json={"domain": switched}).status_code == 200
-        assert client.get("/ai/rag/knowledge", params={"domain": requested}).json()["active_domain"] == requested
-        query = client.post("/ai/rag/query", json={"question": "what is covered here", "domain": requested})
-        assert query.json()["domain"] == requested
-    finally:
-        with authenticated(client, "qa@qahub.io"):
-            assert client.post("/qa/domain/reset").status_code == 200
-
-
-def test_domain_switch_and_reset_are_marked_deprecated_in_openapi():
+def test_per_request_domain_is_documented_as_optional():
     paths = app.openapi()["paths"]
 
-    assert paths["/qa/domain/switch"]["post"].get("deprecated") is True
-    assert paths["/qa/domain/reset"]["post"].get("deprecated") is True
-    for path in ("/qa/domain/switch", "/qa/domain/reset"):
-        assert "removed after owner approval" in " ".join(paths[path]["post"]["description"].split())
-    # The replacements are documented as optional per-request inputs.
     knowledge_params = {p["name"]: p for p in paths["/ai/rag/knowledge"]["get"]["parameters"]}
     assert knowledge_params["domain"]["required"] is False
     assert paths["/ai/rag/knowledge"]["get"].get("deprecated") is not True

@@ -2,7 +2,7 @@
 
 Adheres strictly to AGENTS.md Sections 1-4, 5, 6, 8, 9, 10, 18, 24, 35, 36, and 40:
 - Demonstrates senior SDET architecture across the complete connected system.
-- Module 1: Dynamic Multi-Domain Registry & Runtime Switching (Airline, Healthcare, FinTech).
+- Module 1: Dynamic Multi-Domain Registry & Per-Request Domain Selection (Airline, Healthcare, FinTech, E-Commerce, Telecom).
 - Module 2: Synthetic Data Generation across 3 Industry Domain Packs.
 - Module 3: Intentional Defect Engineering Catalogs (17 total documented defects).
 - Module 4: Dual-Plane RAG & Groundedness Non-Fabrication Guardrail.
@@ -67,7 +67,7 @@ async def run_portfolio_demonstration(verbose: bool = True) -> PortfolioDemoRepo
     results: List[DemoModuleResult] = []
 
     # -----------------------------------------------------------------------
-    # Module 1: Multi-Domain Registry & Dynamic Runtime Switching
+    # Module 1: Multi-Domain Registry & Per-Request Domain Selection
     # -----------------------------------------------------------------------
     m1_start = time.perf_counter()
     try:
@@ -79,38 +79,31 @@ async def run_portfolio_demonstration(verbose: bool = True) -> PortfolioDemoRepo
         assert "ecommerce" in domains, "E-Commerce domain pack missing"
         assert "telecom" in domains, "Telecom domain pack missing"
 
-        # Verify dynamic switching across domain packs
-        domain_registry.set_active_domain("healthcare")
-        assert domain_registry.get_active_domain_id() == "healthcare"
-
-        domain_registry.set_active_domain("fintech")
-        assert domain_registry.get_active_domain_id() == "fintech"
-
-        domain_registry.set_active_domain("ecommerce")
-        assert domain_registry.get_active_domain_id() == "ecommerce"
-
-        domain_registry.set_active_domain("telecom")
-        assert domain_registry.get_active_domain_id() == "telecom"
+        # Verify per-request domain resolution: each pack is looked up by id,
+        # with no process-wide switch (roadmap P3-7 removed it).
+        default_before = domain_registry.get_active_domain_id()
+        for domain_id in ("healthcare", "fintech", "ecommerce", "telecom"):
+            assert domain_registry.validate_domain(domain_id) == domain_id
+            pack = domain_registry.get(domain_id)
+            assert pack is not None and pack.domain_id == domain_id
+        assert domain_registry.get_active_domain_id() == default_before, "Domain lookup changed the default domain"
 
         # Verify strict validation & error handling
         rejected = False
         try:
-            domain_registry.set_active_domain("unknown_sector")
+            domain_registry.validate_domain("unknown_sector")
         except UnsupportedDomainError:
             rejected = True
         assert rejected, "Invalid domain failed to trigger UnsupportedDomainError"
-
-        domain_registry.reset_active_domain()
-        assert domain_registry.get_active_domain_id() == "airline"
 
         m1_elapsed = round((time.perf_counter() - m1_start) * 1000, 2)
         results.append(
             DemoModuleResult(
                 module_id="M1_DOMAIN_REGISTRY",
-                title="Dynamic Multi-Domain Registry & Runtime Switching",
+                title="Dynamic Multi-Domain Registry & Per-Request Domain Selection",
                 status="PASSED",
                 elapsed_ms=m1_elapsed,
-                summary="Dynamic runtime switching across 5 domain packs verified with zero core code mutations.",
+                summary="Per-request domain selection across 5 domain packs verified with zero core code mutations.",
                 details={
                     "registered_domains": domains,
                     "default_domain": domain_registry._default_domain,
@@ -122,7 +115,7 @@ async def run_portfolio_demonstration(verbose: bool = True) -> PortfolioDemoRepo
         results.append(
             DemoModuleResult(
                 module_id="M1_DOMAIN_REGISTRY",
-                title="Dynamic Multi-Domain Registry & Runtime Switching",
+                title="Dynamic Multi-Domain Registry & Per-Request Domain Selection",
                 status="FAILED",
                 elapsed_ms=round((time.perf_counter() - m1_start) * 1000, 2),
                 summary=f"Failed: {exc}",

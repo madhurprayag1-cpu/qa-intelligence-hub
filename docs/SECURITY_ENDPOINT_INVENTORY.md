@@ -61,8 +61,6 @@
 | GET | `/qa/runtime/metrics` | Sensitive read / disabled | Internal process telemetry; returns 404 in production |
 | GET | `/qa/ai/providers/status` | Public read-only | Provider mode/status; no secrets returned |
 | GET | `/qa/domain` | Public read-only | Active synthetic demo domain |
-| POST | `/qa/domain/switch` | Privileged / disabled | Changes shared domain state; denied |
-| POST | `/qa/domain/reset` | Privileged / disabled | Resets shared domain state; denied |
 | GET | `/qa/catalog` | Public read-only | Public capability catalog |
 | GET | `/qa/catalog/summary` | Public read-only | Public catalog summary |
 | GET | `/qa/evidence/latest` | Public read-only | Public synthetic QA evidence |

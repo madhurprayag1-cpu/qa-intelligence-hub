@@ -64,7 +64,7 @@ python qa-engine/portfolio_demo.py --json
 ```
 
 The runner demonstrates:
-1. Five-domain registry discovery and domain switching.
+1. Five-domain registry discovery and per-request domain selection.
 2. Synthetic test-data generation.
 3. Intentional defect catalogs.
 4. Dual-plane RAG and groundedness guardrails.

@@ -266,7 +266,6 @@ def test_max_page_size_is_still_accepted(client: TestClient):
         ("/qa/requirements/analyze", {"requirement": "x" * 5001}),
         ("/qa/production/observations", {"signal": "probe", "status": "OK", "summary": "x" * 5001}),
         ("/qa/self-heal/selector", {"broken_selector": "x" * 2001, "dom_snippet": "<div></div>"}),
-        ("/qa/domain/switch", {"domain": "x" * 101}),
     ],
 )
 def test_free_text_inputs_have_max_length(client: TestClient, path, payload):
