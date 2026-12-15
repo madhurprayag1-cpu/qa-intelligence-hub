@@ -9255,6 +9255,16 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Turned off on this deployment (not a temporary outage)."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -9345,6 +9355,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Turned off on this deployment (not a temporary outage)."
           },
           "422": {
             "content": {
@@ -11663,6 +11683,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Turned off on this deployment (not a temporary outage)."
           },
           "422": {
             "content": {

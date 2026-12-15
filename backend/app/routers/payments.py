@@ -25,6 +25,9 @@ from app.routers.bookings import (
 from app.schemas.common import ErrorDetail
 from app.schemas.payment import PaymentCreate, PaymentResponse
 
+# 403, not 503: the action is turned off here; retrying later will not help.
+_TURNED_OFF_RESPONSES = {403: {"model": ErrorDetail, "description": "Turned off on this deployment (not a temporary outage)."}}
+
 router = APIRouter(prefix="/payments", tags=["payments"])
 
 # Only a CONFIRMED booking can be paid: CANCELLED bookings have released their
@@ -46,6 +49,7 @@ ACTIVE_PAYMENT_STATUSES = (
     "",
     response_model=PaymentResponse,
     status_code=201,
+    responses=_TURNED_OFF_RESPONSES,
 )
 def create_payment(
     payload: PaymentCreate,
@@ -59,7 +63,7 @@ def create_payment(
 ):
     """Pay a CONFIRMED booking. Send an Idempotency-Key header to make client retries safe."""
     if settings.environment.lower() in {"production", "prod"} and current_user.email != "passenger@qahub.io":
-        raise HTTPException(status_code=503, detail="Payments are disabled until production authentication is configured")
+        raise HTTPException(status_code=403, detail="Payments are disabled until production authentication is configured")
     return idempotent_create(
         "POST /payments", idempotency_key, current_user, payload,
         lambda: _create_payment(payload, request, current_user, db),

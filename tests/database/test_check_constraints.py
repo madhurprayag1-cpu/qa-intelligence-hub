@@ -362,8 +362,10 @@ def test_flight_instance_key_is_unique(graph):
         db.flush()
 
 
-def test_checks_are_installed_not_valid_on_postgres(db_rollback_session):
-    """PostgreSQL: every new CHECK exists and is NOT VALID (old rows were not scanned).
+def test_checks_are_installed_and_validated_at_head_on_postgres(db_rollback_session):
+    """PostgreSQL: every new CHECK exists. The migration adds them NOT VALID (old rows
+    are not scanned, see test_migration_constraint_safety.py); migration a2b3c4d5e6f7
+    then validates them, and the test database has no old bad rows, so all are valid.
 
     SQLite has no NOT VALID; there the CHECKs are part of each table's DDL.
     """
@@ -375,8 +377,8 @@ def test_checks_are_installed_not_valid_on_postgres(db_rollback_session):
             {"names": sorted(names)},
         ).all()
         assert {name for name, _ in rows} == names
-        validated = sorted(name for name, valid in rows if valid)
-        assert validated == [], f"expected NOT VALID, found validated: {validated}"
+        unvalidated = sorted(name for name, valid in rows if not valid)
+        assert unvalidated == [], f"expected validated at head, found NOT VALID: {unvalidated}"
     else:
         ddl = " ".join(row[0] or "" for row in db.execute(text("SELECT sql FROM sqlite_master")).all())
         assert sorted(name for name in names if name not in ddl) == []

@@ -99,19 +99,19 @@
       "current_status": "UNVERIFIED"
     },
     {
-      "id": "CAP-EC-TEST_NEW_CONSTRAINTS_ARE_NOT",
+      "id": "CAP-EC-TEST_NEW_CONSTRAINTS_ARE_VAL",
       "domain": "ecommerce",
-      "feature": "New Constraints Are Not Valid On Postgres",
+      "feature": "New Constraints Are Validated At Head On Postgres",
       "layer": "DATABASE",
       "priority": "HIGH",
       "test_type": "FUNCTIONAL",
-      "description": "Verification of New Constraints Are Not Valid On Postgres in ECOMMERCE domain under DATABASE layer.",
+      "description": "Verification of New Constraints Are Validated At Head On Postgres in ECOMMERCE domain under DATABASE layer.",
       "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying New Constraints Are Not Valid On Postgres without unhandled exceptions.",
+      "expected_result": "Test assertion succeeds verifying New Constraints Are Validated At Head On Postgres without unhandled exceptions.",
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/database/test_ecommerce_integrity.py::test_new_constraints_are_not_valid_on_postgres",
+      "source_test": "tests/database/test_ecommerce_integrity.py::test_new_constraints_are_validated_at_head_on_postgres",
       "current_status": "UNVERIFIED"
     },
     {

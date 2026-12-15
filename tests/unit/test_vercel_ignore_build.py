@@ -1,13 +1,15 @@
 """Vercel Ignored Build Step (scripts/vercel-ignore-build.sh).
 
-Exit 0 skips a Vercel build, anything else builds. A wrong skip ships a
-Preview without the branch's code, so these tests run the real script against
-throwaway git repositories, including a shallow clone like Vercel's.
+Exit 0 skips a Vercel build, anything else builds. Only production (main) is
+built on Vercel; every Preview (pull requests, dependabot branches) is
+skipped because GitHub CI tests them and the Hobby plan counts every build.
+A wrong skip of a production build would leave main undeployed, so every
+value other than "preview" builds. These tests run the real script inside
+throwaway git repositories.
 """
 
 import json
 import os
-import re
 import subprocess
 from pathlib import Path
 
@@ -16,7 +18,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "vercel-ignore-build.sh"
 SKIP, BUILD = 0, 1
-OLD_LAST_COMMIT_ONLY = "git diff --quiet HEAD^ HEAD -- api backend frontend"
 
 
 def _git_env() -> dict:
@@ -36,101 +37,63 @@ def _git(repo: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
-def _commit(repo: Path, path: str, content: str) -> str:
+def _commit(repo: Path, path: str, content: str) -> None:
     target = repo / path
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
     _git(repo, "add", path)
     _git(repo, "commit", "-q", "-m", f"change {path}")
-    return _git(repo, "rev-parse", "HEAD")
 
 
-def _run(repo: Path, **env_extra: str) -> int:
+def _run(repo: Path, **env_extra: str) -> subprocess.CompletedProcess:
     env = _git_env()
     env.update(env_extra)
-    return subprocess.run(["sh", str(SCRIPT)], cwd=repo, env=env, capture_output=True, text=True).returncode
+    return subprocess.run(["sh", str(SCRIPT)], cwd=repo, env=env, capture_output=True, text=True)
 
 
 @pytest.fixture()
-def upstream(tmp_path: Path) -> Path:
-    """A 'GitHub' repository: main plus a branch whose LAST commit is docs-only."""
-    repo = tmp_path / "upstream"
+def repo(tmp_path: Path) -> Path:
+    """main plus a feature branch that changes backend code (a deployable path)."""
+    repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
     _commit(repo, "backend/app.py", "v1\n")
-    _commit(repo, "docs/notes.md", "v1\n")
-    for i in range(3):  # main moves on after the branch point
-        _commit(repo, f"docs/main-{i}.md", "x\n")
-    _git(repo, "checkout", "-q", "-b", "feature", "HEAD~3")
-    _commit(repo, "backend/app.py", "v2\n")  # earlier commit: deployable change
-    _commit(repo, "docs/notes.md", "v2\n")  # last commit: docs only
-    _git(repo, "checkout", "-q", "-b", "docs-only", "main~3")
-    _commit(repo, "docs/notes.md", "v3\n")
-    _commit(repo, "docs/more.md", "v3\n")
-    _git(repo, "checkout", "-q", "main")
+    _git(repo, "checkout", "-q", "-b", "feature")
+    _commit(repo, "backend/app.py", "v2\n")
     return repo
 
 
-def _clone(upstream: Path, tmp_path: Path, branch: str, depth: int | None = None) -> Path:
-    dest = tmp_path / f"clone-{branch}-{depth}"
-    args = ["clone", "-q", "--branch", branch]
-    if depth:  # Vercel-style shallow, single-branch clone
-        args += ["--depth", str(depth)]
-    _git(tmp_path, *args, f"file://{upstream}", str(dest))
-    return dest
+@pytest.mark.parametrize("ref", ["feature", "dependabot/npm_and_yarn/frontend/vite-7.0.0"], ids=["pr", "dependabot"])
+def test_every_preview_build_is_skipped_even_when_backend_changed(repo, ref):
+    result = _run(repo, VERCEL_ENV="preview", VERCEL_GIT_COMMIT_REF=ref)
+    assert result.returncode == SKIP
+    assert f"preview build of {ref} skipped" in result.stdout
+    assert "only production (main) builds" in result.stdout
 
 
-def test_old_command_skipped_a_branch_whose_earlier_commit_changed_backend(upstream, tmp_path):
-    # Reproduces the bug: only the last commit was diffed.
-    clone = _clone(upstream, tmp_path, "feature")
-    old = subprocess.run(OLD_LAST_COMMIT_ONLY, shell=True, cwd=clone, env=_git_env()).returncode
-    assert old == SKIP
+@pytest.mark.parametrize("value", ["production", "Production", " production \n"], ids=["lower", "capitalised", "padded"])
+def test_production_always_builds(repo, value):
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, "docs/notes.md", "docs only\n")  # no deployable change: still builds
+    result = _run(repo, VERCEL_ENV=value, VERCEL_GIT_COMMIT_REF="main")
+    assert result.returncode == BUILD
+    assert "production build of main, building" in result.stdout
 
 
-@pytest.mark.parametrize("depth", [None, 1])
-def test_preview_builds_when_any_branch_commit_changed_a_deployable_path(upstream, tmp_path, depth):
-    clone = _clone(upstream, tmp_path, "feature", depth)
-    assert _run(clone, VERCEL_ENV="preview") == BUILD
+@pytest.mark.parametrize("value", [None, "", "development", "staging"], ids=["unset", "empty", "development", "staging"])
+def test_unset_or_unknown_environment_builds_to_be_safe(repo, value):
+    extra = {} if value is None else {"VERCEL_ENV": value}
+    result = _run(repo, **extra)
+    assert result.returncode == BUILD
+    assert "building to be safe" in result.stdout
 
 
-@pytest.mark.parametrize("depth", [None, 1])
-def test_preview_skips_when_branch_changed_only_non_deployable_paths(upstream, tmp_path, depth):
-    clone = _clone(upstream, tmp_path, "docs-only", depth)
-    assert _run(clone, VERCEL_ENV="preview") == SKIP
+def test_script_works_outside_a_git_repository(tmp_path):
+    # The decision needs only VERCEL_ENV, so a missing or broken clone cannot flip it.
+    assert _run(tmp_path, VERCEL_ENV="production").returncode == BUILD
+    assert _run(tmp_path, VERCEL_ENV="preview").returncode == SKIP
 
 
-def test_production_always_builds(upstream, tmp_path):
-    clone = _clone(upstream, tmp_path, "docs-only")
-    assert _run(clone, VERCEL_ENV="production") == BUILD
-
-
-def test_no_remote_and_no_previous_deploy_builds(upstream, tmp_path):
-    clone = _clone(upstream, tmp_path, "docs-only")
-    _git(clone, "remote", "remove", "origin")
-    assert _run(clone, VERCEL_ENV="preview") == BUILD
-
-
-def test_unreachable_remote_falls_back_to_previous_deployed_sha(upstream, tmp_path):
-    clone = _clone(upstream, tmp_path, "feature")
-    _git(clone, "remote", "set-url", "origin", f"file://{tmp_path}/missing")
-    since_backend_change = _git(clone, "rev-parse", "HEAD~1")
-    before_backend_change = _git(clone, "rev-parse", "HEAD~2")
-    assert _run(clone, VERCEL_ENV="preview", VERCEL_GIT_PREVIOUS_SHA=since_backend_change) == SKIP
-    assert _run(clone, VERCEL_ENV="preview", VERCEL_GIT_PREVIOUS_SHA=before_backend_change) == BUILD
-
-
-def test_unknown_previous_sha_builds(upstream, tmp_path):
-    clone = _clone(upstream, tmp_path, "docs-only")
-    _git(clone, "remote", "remove", "origin")
-    assert _run(clone, VERCEL_ENV="preview", VERCEL_GIT_PREVIOUS_SHA="0" * 40) == BUILD
-
-
-def test_vercel_json_uses_the_script_and_watches_every_deployed_directory():
+def test_vercel_json_uses_the_script():
     config = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
     assert config["ignoreCommand"] == "sh scripts/vercel-ignore-build.sh"
-    script = SCRIPT.read_text(encoding="utf-8")
-    watched = set(re.search(r'^DEPLOYABLE_PATHS="([^"]+)"', script, re.M).group(1).split())
-    include = config["functions"]["api/index.py"]["includeFiles"]
-    shipped = set(re.search(r"\{([^}]+)\}", include).group(1).split(","))
-    assert shipped <= watched
-    assert {"api", "frontend", "vercel.json", "requirements.txt"} <= watched

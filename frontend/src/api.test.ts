@@ -5,6 +5,7 @@ import {
   PUBLIC_DEMO_FRIENDLY_MESSAGE,
   ApiError,
   auditSecurityPayload,
+  createBooking,
   createHealthcarePatient,
   evaluateQualityGate,
   executeTestRunner,
@@ -19,6 +20,7 @@ import {
   fetchWithAuthRetry,
   friendlyApiError,
   login,
+  processPayment,
   logout,
   searchFlights,
 } from "./api";
@@ -132,6 +134,31 @@ describe("login", () => {
     stubFetch(() => jsonResponse({}, 401));
 
     await expect(login("qa@example.com", "wrong")).rejects.toThrow("Login failed");
+  });
+});
+
+describe("routes turned off in production (403, was 503)", () => {
+  // The server's own reason is shown, never a "sign in" prompt: signing in cannot turn them on.
+  it.each([
+    ["login", () => login("qa@example.com", "secret"), "Demo authentication is disabled in production"],
+    [
+      "createBooking",
+      () => createBooking({ flight_id: 1, passenger_name: "A", passenger_email: "a@example.com", seats: 1 }),
+      "Booking is disabled until production authentication is configured",
+    ],
+    [
+      "processPayment",
+      () => processPayment({ booking_id: 1, method: "CASH" }),
+      "Payments are disabled until production authentication is configured",
+    ],
+  ])("%s shows the server's reason", async (_name, call, detail) => {
+    window.localStorage.setItem(TOKEN_KEY, "tok-existing");
+    stubFetch(() => jsonResponse({ detail }, 403));
+
+    const error = await call().then(() => undefined, (err: unknown) => err);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(detail);
+    expect((error as Error).message).not.toMatch(/sign in/i);
   });
 });
 

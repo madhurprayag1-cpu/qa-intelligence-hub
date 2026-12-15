@@ -137,8 +137,10 @@ def test_negative_stock_is_refused_and_zero_is_accepted(db_rollback_session):
         db.flush()
 
 
-def test_new_constraints_are_not_valid_on_postgres(db_rollback_session):
-    """PostgreSQL: the FK and the CHECK exist NOT VALID (old rows were not scanned); the UNIQUE is valid."""
+def test_new_constraints_are_validated_at_head_on_postgres(db_rollback_session):
+    """PostgreSQL: the FK and the CHECK are added NOT VALID (old rows not scanned, see
+    test_migration_ecommerce_integrity.py); migration a2b3c4d5e6f7 validates them on the
+    clean test database. The UNIQUE is valid from the start."""
     db = db_rollback_session
     if db.bind.dialect.name != "postgresql":
         ddl = " ".join(row[0] or "" for row in db.execute(text("SELECT sql FROM sqlite_master")).all())
@@ -151,7 +153,7 @@ def test_new_constraints_are_not_valid_on_postgres(db_rollback_session):
             {"names": [m.TXN_UNIQUE, m.SKU_FK, m.STOCK_CHECK]},
         ).all()
     )
-    assert rows == {m.TXN_UNIQUE: True, m.SKU_FK: False, m.STOCK_CHECK: False}
+    assert rows == {m.TXN_UNIQUE: True, m.SKU_FK: True, m.STOCK_CHECK: True}
 
 
 def test_migration_constants_match_the_models():
