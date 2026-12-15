@@ -4,11 +4,13 @@ import asyncio
 import time
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from app.core.config import settings
 from app.routers.qa import catalog as _catalog
 from app.routers.qa._common import MAX_LIST_ITEMS, QA_STAFF, LongText, PathText, ShortText
+from app.schemas.common import ErrorDetail
 from app.schemas.qa import (
     QaLayersResponse,
     QaOrchestratorRun,
@@ -378,9 +380,24 @@ class OrchestratorRunRequest(BaseModel):
     include_ui: bool = False
 
 
-@router.post("/orchestrator/run", response_model=QaOrchestratorRun, dependencies=[QA_STAFF])
+ORCHESTRATOR_RUN_DISABLED_DETAIL = (
+    "The test orchestrator run is disabled on this deployment (QA_ORCHESTRATOR_RUN_ENABLED=false)"
+)
+
+
+@router.post(
+    "/orchestrator/run",
+    response_model=QaOrchestratorRun,
+    responses={503: {"model": ErrorDetail, "description": "Turned off by QA_ORCHESTRATOR_RUN_ENABLED=false."}},
+    dependencies=[QA_STAFF],
+)
 def trigger_orchestrator_loop(req: OrchestratorRunRequest):
-    """Triggers the Master Agent Orchestrator closed-loop cycle."""
+    """Triggers the Master Agent Orchestrator closed-loop cycle.
+
+    Answers 503 without starting a run when QA_ORCHESTRATOR_RUN_ENABLED is false.
+    """
+    if not settings.qa_orchestrator_run_enabled:
+        raise HTTPException(status_code=503, detail=ORCHESTRATOR_RUN_DISABLED_DETAIL)
     from orchestrator import MasterAgentOrchestrator
     orchestrator = MasterAgentOrchestrator()
     report = orchestrator.run_autonomous_loop(

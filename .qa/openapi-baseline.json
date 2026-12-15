@@ -7469,6 +7469,7 @@
                 "type": "null"
               }
             ],
+            "description": "Domain for this request only ('all' searches every domain). Omitted: the instance's active domain, as before.",
             "title": "Domain"
           },
           "k": {
@@ -8845,6 +8846,27 @@
       "get": {
         "description": "Returns metadata and statistics on indexed knowledge sources and registered domains.",
         "operationId": "list_rag_knowledge_ai_rag_knowledge_get",
+        "parameters": [
+          {
+            "description": "Domain for this request only: active_domain then names it (400 if unknown). Omitted: the instance's active domain, as before.",
+            "in": "query",
+            "name": "domain",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Domain for this request only: active_domain then names it (400 if unknown). Omitted: the instance's active domain, as before.",
+              "title": "Domain"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -8855,6 +8877,26 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Rag Knowledge",
@@ -12180,7 +12222,8 @@
     },
     "/qa/domain/reset": {
       "post": {
-        "description": "Resets runtime QA domain to the environment or system default.",
+        "deprecated": true,
+        "description": "Resets runtime QA domain to the environment or system default.\n\nDeprecated (roadmap P3-7) together with POST /qa/domain/switch: pass\n``domain`` per request instead. This route will be removed after owner\napproval.",
         "operationId": "reset_active_domain_qa_domain_reset_post",
         "responses": {
           "200": {
@@ -12207,7 +12250,8 @@
     },
     "/qa/domain/switch": {
       "post": {
-        "description": "Dynamically switches runtime QA domain via DomainRegistry without code changes.",
+        "deprecated": true,
+        "description": "Dynamically switches runtime QA domain via DomainRegistry without code changes.\n\nDeprecated (roadmap P3-7): the switch is process-global, so it changes the\ndefault domain for every other caller on this instance. Pass ``domain`` per\nrequest to /ai/rag/query and /ai/rag/knowledge instead. This route will be\nremoved after owner approval.",
         "operationId": "switch_active_domain_qa_domain_switch_post",
         "requestBody": {
           "content": {
@@ -12427,7 +12471,7 @@
     },
     "/qa/orchestrator/run": {
       "post": {
-        "description": "Triggers the Master Agent Orchestrator closed-loop cycle.",
+        "description": "Triggers the Master Agent Orchestrator closed-loop cycle.\n\nAnswers 503 without starting a run when QA_ORCHESTRATOR_RUN_ENABLED is false.",
         "operationId": "trigger_orchestrator_loop_qa_orchestrator_run_post",
         "requestBody": {
           "content": {
@@ -12459,6 +12503,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Turned off by QA_ORCHESTRATOR_RUN_ENABLED=false."
           }
         },
         "security": [

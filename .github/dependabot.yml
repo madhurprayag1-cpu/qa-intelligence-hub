@@ -33,6 +33,13 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    ignore:
+      # TypeScript 7 is held until typescript-eslint supports it (its peer
+      # range is typescript <6.1.0 as of 2026-12-15, see typescript-eslint
+      # issue 12518). Remove this rule then.
+      - dependency-name: "typescript"
+        update-types:
+          - "version-update:semver-major"
     groups:
       # react and react-dom must be the same version or the app fails to
       # render (seen in #66), so they and their types always update together.

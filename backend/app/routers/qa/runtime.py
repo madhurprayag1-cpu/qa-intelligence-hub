@@ -83,9 +83,16 @@ def get_runtime_domain_status():
     response_model=QaDomainSwitched,
     responses={400: {"model": ErrorDetail}},
     dependencies=[QA_STAFF],
+    deprecated=True,
 )
 def switch_active_domain(req: SwitchDomainRequest):
-    """Dynamically switches runtime QA domain via DomainRegistry without code changes."""
+    """Dynamically switches runtime QA domain via DomainRegistry without code changes.
+
+    Deprecated (roadmap P3-7): the switch is process-global, so it changes the
+    default domain for every other caller on this instance. Pass ``domain`` per
+    request to /ai/rag/query and /ai/rag/knowledge instead. This route will be
+    removed after owner approval.
+    """
     try:
         validated = domain_registry.set_active_domain(req.domain)
     except UnsupportedDomainError as exc:
@@ -104,9 +111,14 @@ def switch_active_domain(req: SwitchDomainRequest):
     }
 
 
-@router.post("/domain/reset", response_model=QaDomainReset, dependencies=[QA_STAFF])
+@router.post("/domain/reset", response_model=QaDomainReset, dependencies=[QA_STAFF], deprecated=True)
 def reset_active_domain():
-    """Resets runtime QA domain to the environment or system default."""
+    """Resets runtime QA domain to the environment or system default.
+
+    Deprecated (roadmap P3-7) together with POST /qa/domain/switch: pass
+    ``domain`` per request instead. This route will be removed after owner
+    approval.
+    """
     domain_registry.reset_active_domain()
     active = domain_registry.get_active_domain_id()
     pack = domain_registry.get(active)

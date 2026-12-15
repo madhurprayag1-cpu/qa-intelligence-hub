@@ -4,7 +4,10 @@ The switch sets a runtime override on the shared DomainRegistry, so it changes
 the default domain for every other caller served by the same instance until
 someone resets it. Removing or reshaping the endpoint is a breaking API change
 that needs the owner's approval; until then this test pins today's behaviour.
-When the fix lands (domain passed per request), flip these assertions.
+The non-breaking part has landed: /ai/rag/query and /ai/rag/knowledge take a
+per-request ``domain`` and switch/reset are marked deprecated
+(tests/api/test_rag_per_request_domain.py). When the owner approves removing
+switch/reset, delete this test.
 """
 from tests.conftest import authenticated
 
