@@ -404,6 +404,10 @@ def test_migration_conditions_match_the_models():
     newer = {
         "ck_flights_available_seats_within_capacity",  # migration a9b0c1d2e3f4
         "ck_ecommerce_products_stock_non_negative",  # migration e5f6a7b8c9d0
+        # migration f6a7b8c9d0e1 (new table, checked by test_order_lines_migration_backfill.py)
+        "ck_ecommerce_order_lines_line_no_positive",
+        "ck_ecommerce_order_lines_unit_price_non_negative",
+        "ck_ecommerce_order_lines_quantity_positive",
     }
     model_names = {name for checks in model.values() for name in checks}
     # healthcare_* models are not covered by this migration.

@@ -164,6 +164,14 @@ def _volume_recipes(rows: int) -> list:
             "",
         ),
         (
+            # Returns below name SKU-1, and ecommerce_returns.sku references
+            # ecommerce_products.sku since migration e5f6a7b8c9d0.
+            "ecommerce_products",
+            1,
+            {"sku": "'SKU-1'", "name": "'Volume product'", "category": "'ELECTRONICS'", "price": "10.00"},
+            "",
+        ),
+        (
             "ecommerce_orders",
             orders,
             {
