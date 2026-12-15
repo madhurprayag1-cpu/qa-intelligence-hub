@@ -42,7 +42,7 @@ bookings, payments); integrity of quality-gate history; availability of the demo
 | TB4 | API to database | SQLAlchemy ORM via `get_db`; `DATABASE_URL` from env |
 | TB5 | API to third-party LLM providers | `httpx` calls in `ai_provider.py`; prompts built from user text and RAG chunks |
 | TB6 | Browser storage | JWT in `localStorage` key `qa_auth_token` (`frontend/src/api.ts`) |
-| TB7 | Source / CI / deploy pipeline | GitHub Actions, Vercel build (`vercel.json` runs `backend/vercel_migrate.py`), Render (`render.yaml`) |
+| TB7 | Source / CI / deploy pipeline | GitHub Actions (production migrations only in the dispatch-only `migrate-production.yml`, secret `PRODUCTION_DATABASE_URL`), Vercel build (no migrations), Render (`render.yaml`) |
 
 ## 3. STRIDE per boundary
 
@@ -95,7 +95,7 @@ exists but with a stated hole), **Open** (no control).
 | STRIDE | Threat | Control and evidence | Status |
 |---|---|---|---|
 | T | SQL injection | SQLAlchemy ORM queries with bound parameters throughout routers; `test_sql_injection_defense` | Mitigated |
-| T | Schema changes from request-serving code | Startup DDL runs only outside protected mode (`backend/app/main.py`); `test_deployed_startup_skips_runtime_schema_ddl`. Vercel build still runs `backend/vercel_migrate.py` (`vercel.json`). | Mitigated |
+| T | Schema changes from request-serving code | Startup DDL runs only outside protected mode (`backend/app/main.py`); `test_deployed_startup_skips_runtime_schema_ddl`. Builds do not migrate; production migrations run only in `migrate-production.yml` (manual dispatch, green-SHA check, `vercel_migrate.py --apply`). | Mitigated |
 | I | DB error text leaks values | `DataError` handler returns a fixed 422 and logs only the error class (`backend/app/core/errors.py`) | Mitigated |
 | I | Sensitive fields stored unmasked | Patient table stores only `ssn_masked` (`backend/app/models/healthcare.py`); `phone_masked` column is filled with the **raw** phone value in `create_patient` (`phone_masked=phone`). | Partial |
 | D | Stalled database hangs requests | Connect timeout and readiness statement timeout (`db_connect_timeout_seconds`, `health_db_statement_timeout_ms` in `config.py`) | Mitigated |
