@@ -2673,6 +2673,108 @@ export interface components {
             to_currency: components["schemas"]["Currency"];
         };
         /**
+         * FinTechDefectSummary
+         * @description One scenario in GET /fintech/defects.
+         */
+        FinTechDefectSummary: {
+            /** Affected Endpoint */
+            affected_endpoint: string;
+            /** Category */
+            category: string;
+            /** Code */
+            code: string;
+            /** Description */
+            description: string;
+            /** Expected Qa Detection */
+            expected_qa_detection: string;
+            /** Headers */
+            headers: {
+                [key: string]: string;
+            };
+            /** How To Reproduce */
+            how_to_reproduce: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * FinTechSwiftReceipt
+         * @description POST /fintech/transfers/swift: acknowledgement of an ISO 20022 pain.001 message.
+         */
+        FinTechSwiftReceipt: {
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+            /** Instruction Id */
+            instruction_id: string;
+            /** Iso Standard */
+            iso_standard: string;
+            /** Message Id */
+            message_id: string;
+            /** Status */
+            status: string;
+            /** Timestamp */
+            timestamp: string;
+        };
+        /**
+         * FinTechTransaction
+         * @description One row of GET /fintech/transactions/{account_id}, newest first.
+         */
+        FinTechTransaction: {
+            /** Amount */
+            amount: number;
+            /**
+             * Created At
+             * @description ISO 8601 time the transfer settled (UTC, no offset); empty if unknown.
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Description */
+            description: string | null;
+            /** Destination Account Id */
+            destination_account_id: string;
+            /** Source Account Id */
+            source_account_id: string;
+            /** Status */
+            status: string;
+            /** Transaction Id */
+            transaction_id: string;
+        };
+        /**
+         * FinTechTransferReceipt
+         * @description POST /fintech/transfers.
+         *
+         *     ``simulated_defect`` and ``persisted`` are sent only by the DEF-FT-001
+         *     (DOUBLE_DEBIT_RACE) simulation, which stores nothing (``persisted: false``).
+         */
+        FinTechTransferReceipt: {
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+            /** Dest New Balance */
+            dest_new_balance: number;
+            /** Destination Account Id */
+            destination_account_id: string;
+            /** Persisted */
+            persisted?: boolean;
+            /** Simulated Defect */
+            simulated_defect?: string;
+            /** Source Account Id */
+            source_account_id: string;
+            /** Source New Balance */
+            source_new_balance: number;
+            /** Status */
+            status: string;
+            /** Timestamp */
+            timestamp: string;
+            /** Transaction Id */
+            transaction_id: string;
+        };
+        /**
          * FlightSearchResult
          * @description One flight in GET /search/flights.
          */
@@ -4062,6 +4164,107 @@ export interface components {
              */
             domain: string;
         };
+        /**
+         * TelecomDiagnosticTrace
+         * @description The unmasked PII leak that only the DEF-TC-006 (CDR_PII_UNMASKED_LOG) simulation sends.
+         */
+        TelecomDiagnosticTrace: {
+            /** Cpni Violation Flag */
+            cpni_violation_flag: boolean;
+            /** Full Msisdn */
+            full_msisdn: string;
+            /** Puk Code Exposed */
+            puk_code_exposed: string;
+            /** Unmasked Iccid */
+            unmasked_iccid: string;
+            /** Unmasked Imsi */
+            unmasked_imsi: string;
+        };
+        /**
+         * TelecomResetResult
+         * @description POST /telecom/reset.
+         */
+        TelecomResetResult: {
+            /** Message */
+            message: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * TelecomSimProfile
+         * @description The SIM of GET /telecom/subscribers/{msisdn}.
+         *
+         *     ``imsi`` is masked (first 6 digits, then ``*``) and ``puk_code`` is
+         *     ``********`` unless the DEF-TC-006 simulation is on.
+         */
+        TelecomSimProfile: {
+            /** Iccid */
+            iccid: string;
+            /** Imsi */
+            imsi: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Is Esim */
+            is_esim: boolean;
+            /** Pin Code */
+            pin_code: string;
+            /** Puk Code */
+            puk_code: string;
+        };
+        /**
+         * TelecomSimSwapResult
+         * @description POST /telecom/subscribers/{msisdn}/sim-swap.
+         *
+         *     A completed swap sends ``new_iccid`` and ``old_iccid_deactivated``; the
+         *     DEF-TC-001 (SIM_SWAP_RACE) simulation sends ``active_iccids`` and
+         *     ``active_imsis`` instead. The other pair is absent, not null.
+         */
+        TelecomSimSwapResult: {
+            /** Active Iccids */
+            active_iccids?: string[];
+            /** Active Imsis */
+            active_imsis?: string[];
+            /** New Iccid */
+            new_iccid?: string;
+            /** Old Iccid Deactivated */
+            old_iccid_deactivated?: boolean;
+            /** Status */
+            status: string;
+            /** Twin Sim Active */
+            twin_sim_active: boolean;
+        };
+        /**
+         * TelecomSubscriberProfile
+         * @description GET /telecom/subscribers/{msisdn}: the line with CPNI masking.
+         */
+        TelecomSubscriberProfile: {
+            /**
+             * Diagnostic Trace
+             * @description Present only with the DEF-TC-006 simulation.
+             */
+            _diagnostic_trace?: components["schemas"]["TelecomDiagnosticTrace"];
+            /** Balance */
+            balance: number;
+            /** Created At */
+            created_at: string;
+            /** Data Used Mb */
+            data_used_mb: number;
+            /** Kyc Verified */
+            kyc_verified: boolean;
+            /** Minutes Used */
+            minutes_used: number;
+            /** Msisdn */
+            msisdn: string;
+            plan: components["schemas"]["DataPlan"];
+            /** Roaming Allowed */
+            roaming_allowed: boolean;
+            sim: components["schemas"]["TelecomSimProfile"];
+            /** Sms Used */
+            sms_used: number;
+            status: components["schemas"]["SubscriptionStatus"];
+            /** Subscriber Id */
+            subscriber_id: string;
+        };
         /** TestItemResult */
         TestItemResult: {
             /** Duration Ms */
@@ -5310,9 +5513,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["FinTechDefectSummary"][];
                 };
             };
         };
@@ -5440,9 +5641,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["FinTechTransaction"][];
                 };
             };
             /** @description Validation Error */
@@ -5477,9 +5676,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["FinTechTransferReceipt"];
                 };
             };
             /** @description Validation Error */
@@ -5512,9 +5709,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["FinTechSwiftReceipt"];
                 };
             };
             /** @description Validation Error */
@@ -7341,9 +7536,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["TelecomResetResult"];
                 };
             };
         };
@@ -7400,9 +7593,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TelecomSubscriberProfile"];
                 };
             };
             /** @description Validation Error */
@@ -7475,9 +7666,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TelecomSimSwapResult"];
                 };
             };
             /** @description Validation Error */

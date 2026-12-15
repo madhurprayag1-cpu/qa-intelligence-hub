@@ -1280,6 +1280,226 @@
         "title": "FXExchangeResponse",
         "type": "object"
       },
+      "FinTechDefectSummary": {
+        "description": "One scenario in GET /fintech/defects.",
+        "properties": {
+          "affected_endpoint": {
+            "title": "Affected Endpoint",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "expected_qa_detection": {
+            "title": "Expected Qa Detection",
+            "type": "string"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Headers",
+            "type": "object"
+          },
+          "how_to_reproduce": {
+            "title": "How To Reproduce",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "category",
+          "affected_endpoint",
+          "description",
+          "how_to_reproduce",
+          "expected_qa_detection",
+          "headers"
+        ],
+        "title": "FinTechDefectSummary",
+        "type": "object"
+      },
+      "FinTechSwiftReceipt": {
+        "description": "POST /fintech/transfers/swift: acknowledgement of an ISO 20022 pain.001 message.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "instruction_id": {
+            "title": "Instruction Id",
+            "type": "string"
+          },
+          "iso_standard": {
+            "title": "Iso Standard",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "instruction_id",
+          "status",
+          "iso_standard",
+          "amount",
+          "currency",
+          "timestamp"
+        ],
+        "title": "FinTechSwiftReceipt",
+        "type": "object"
+      },
+      "FinTechTransaction": {
+        "description": "One row of GET /fintech/transactions/{account_id}, newest first.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "created_at": {
+            "description": "ISO 8601 time the transfer settled (UTC, no offset); empty if unknown.",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "destination_account_id": {
+            "title": "Destination Account Id",
+            "type": "string"
+          },
+          "source_account_id": {
+            "title": "Source Account Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "transaction_id": {
+            "title": "Transaction Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transaction_id",
+          "source_account_id",
+          "destination_account_id",
+          "amount",
+          "currency",
+          "description",
+          "status",
+          "created_at"
+        ],
+        "title": "FinTechTransaction",
+        "type": "object"
+      },
+      "FinTechTransferReceipt": {
+        "description": "POST /fintech/transfers.\n\n``simulated_defect`` and ``persisted`` are sent only by the DEF-FT-001\n(DOUBLE_DEBIT_RACE) simulation, which stores nothing (``persisted: false``).",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "dest_new_balance": {
+            "title": "Dest New Balance",
+            "type": "number"
+          },
+          "destination_account_id": {
+            "title": "Destination Account Id",
+            "type": "string"
+          },
+          "persisted": {
+            "title": "Persisted",
+            "type": "boolean"
+          },
+          "simulated_defect": {
+            "title": "Simulated Defect",
+            "type": "string"
+          },
+          "source_account_id": {
+            "title": "Source Account Id",
+            "type": "string"
+          },
+          "source_new_balance": {
+            "title": "Source New Balance",
+            "type": "number"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "transaction_id": {
+            "title": "Transaction Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transaction_id",
+          "timestamp",
+          "source_account_id",
+          "destination_account_id",
+          "amount",
+          "currency",
+          "source_new_balance",
+          "dest_new_balance",
+          "status"
+        ],
+        "title": "FinTechTransferReceipt",
+        "type": "object"
+      },
       "FlightSearchResult": {
         "description": "One flight in GET /search/flights.",
         "properties": {
@@ -4408,6 +4628,210 @@
         "title": "SwitchDomainRequest",
         "type": "object"
       },
+      "TelecomDiagnosticTrace": {
+        "description": "The unmasked PII leak that only the DEF-TC-006 (CDR_PII_UNMASKED_LOG) simulation sends.",
+        "properties": {
+          "cpni_violation_flag": {
+            "title": "Cpni Violation Flag",
+            "type": "boolean"
+          },
+          "full_msisdn": {
+            "title": "Full Msisdn",
+            "type": "string"
+          },
+          "puk_code_exposed": {
+            "title": "Puk Code Exposed",
+            "type": "string"
+          },
+          "unmasked_iccid": {
+            "title": "Unmasked Iccid",
+            "type": "string"
+          },
+          "unmasked_imsi": {
+            "title": "Unmasked Imsi",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unmasked_imsi",
+          "unmasked_iccid",
+          "full_msisdn",
+          "puk_code_exposed",
+          "cpni_violation_flag"
+        ],
+        "title": "TelecomDiagnosticTrace",
+        "type": "object"
+      },
+      "TelecomResetResult": {
+        "description": "POST /telecom/reset.",
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "message"
+        ],
+        "title": "TelecomResetResult",
+        "type": "object"
+      },
+      "TelecomSimProfile": {
+        "description": "The SIM of GET /telecom/subscribers/{msisdn}.\n\n``imsi`` is masked (first 6 digits, then ``*``) and ``puk_code`` is\n``********`` unless the DEF-TC-006 simulation is on.",
+        "properties": {
+          "iccid": {
+            "title": "Iccid",
+            "type": "string"
+          },
+          "imsi": {
+            "title": "Imsi",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_esim": {
+            "title": "Is Esim",
+            "type": "boolean"
+          },
+          "pin_code": {
+            "title": "Pin Code",
+            "type": "string"
+          },
+          "puk_code": {
+            "title": "Puk Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "iccid",
+          "imsi",
+          "is_esim",
+          "is_active",
+          "pin_code",
+          "puk_code"
+        ],
+        "title": "TelecomSimProfile",
+        "type": "object"
+      },
+      "TelecomSimSwapResult": {
+        "description": "POST /telecom/subscribers/{msisdn}/sim-swap.\n\nA completed swap sends ``new_iccid`` and ``old_iccid_deactivated``; the\nDEF-TC-001 (SIM_SWAP_RACE) simulation sends ``active_iccids`` and\n``active_imsis`` instead. The other pair is absent, not null.",
+        "properties": {
+          "active_iccids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Active Iccids",
+            "type": "array"
+          },
+          "active_imsis": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Active Imsis",
+            "type": "array"
+          },
+          "new_iccid": {
+            "title": "New Iccid",
+            "type": "string"
+          },
+          "old_iccid_deactivated": {
+            "title": "Old Iccid Deactivated",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "twin_sim_active": {
+            "title": "Twin Sim Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "twin_sim_active"
+        ],
+        "title": "TelecomSimSwapResult",
+        "type": "object"
+      },
+      "TelecomSubscriberProfile": {
+        "description": "GET /telecom/subscribers/{msisdn}: the line with CPNI masking.",
+        "properties": {
+          "_diagnostic_trace": {
+            "$ref": "#/components/schemas/TelecomDiagnosticTrace",
+            "description": "Present only with the DEF-TC-006 simulation.",
+            "title": "Diagnostic Trace"
+          },
+          "balance": {
+            "title": "Balance",
+            "type": "number"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "data_used_mb": {
+            "title": "Data Used Mb",
+            "type": "number"
+          },
+          "kyc_verified": {
+            "title": "Kyc Verified",
+            "type": "boolean"
+          },
+          "minutes_used": {
+            "title": "Minutes Used",
+            "type": "integer"
+          },
+          "msisdn": {
+            "title": "Msisdn",
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/DataPlan"
+          },
+          "roaming_allowed": {
+            "title": "Roaming Allowed",
+            "type": "boolean"
+          },
+          "sim": {
+            "$ref": "#/components/schemas/TelecomSimProfile"
+          },
+          "sms_used": {
+            "title": "Sms Used",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SubscriptionStatus"
+          },
+          "subscriber_id": {
+            "title": "Subscriber Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subscriber_id",
+          "msisdn",
+          "sim",
+          "plan",
+          "status",
+          "balance",
+          "minutes_used",
+          "sms_used",
+          "data_used_mb",
+          "roaming_allowed",
+          "kyc_verified",
+          "created_at"
+        ],
+        "title": "TelecomSubscriberProfile",
+        "type": "object"
+      },
       "TestItemResult": {
         "properties": {
           "duration_ms": {
@@ -6389,8 +6813,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/FinTechDefectSummary"
                   },
                   "title": "Response List Fintech Defects Fintech Defects Get",
                   "type": "array"
@@ -6612,8 +7035,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/FinTechTransaction"
                   },
                   "title": "Response List Transactions For Account Fintech Transactions  Account Id  Get",
                   "type": "array"
@@ -6681,9 +7103,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Execute Transfer Fintech Transfers Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/FinTechTransferReceipt"
                 }
               }
             },
@@ -6730,9 +7150,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Submit Swift Pain001 Fintech Transfers Swift Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/FinTechSwiftReceipt"
                 }
               }
             },
@@ -9814,11 +10232,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Reset Store Telecom Reset Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/TelecomResetResult"
                 }
               }
             },
@@ -9919,9 +10333,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Subscriber Telecom Subscribers  Msisdn  Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/TelecomSubscriberProfile"
                 }
               }
             },
@@ -10074,9 +10486,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Execute Sim Swap Telecom Subscribers  Msisdn  Sim Swap Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/TelecomSimSwapResult"
                 }
               }
             },

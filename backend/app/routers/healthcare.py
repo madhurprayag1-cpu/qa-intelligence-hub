@@ -18,7 +18,6 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 """
 
 import logging
-import threading
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
@@ -36,6 +35,7 @@ from app.models.healthcare import (
     HealthcareObservationModel,
     HealthcarePatientModel,
 )
+from app.routers._domain_common import clear_stores, defect_catalog, store_lock
 from app.schemas.common import ErrorDetail
 from app.schemas.defect import DefectSummary
 from app.schemas.healthcare import (
@@ -61,7 +61,7 @@ router = APIRouter(prefix="/healthcare", tags=["healthcare-domain"])
 logger = logging.getLogger("qahub.healthcare")
 
 # Serialises handlers that mutate this module's in-memory stores (see app.core.concurrency).
-_STORE_LOCK = threading.Lock()
+_STORE_LOCK = store_lock()
 
 # Hermetic in-memory store for synthetic healthcare SUT execution
 _PATIENT_STORE: Dict[str, Dict[str, Any]] = {}
@@ -112,9 +112,7 @@ def parse_utc_instant(value: Any) -> Optional[datetime]:
 
 def reset_healthcare_store() -> None:
     """Resets in-memory stores for hermetic test execution."""
-    _PATIENT_STORE.clear()
-    _OBSERVATION_STORE.clear()
-    _APPOINTMENT_STORE.clear()
+    clear_stores(_PATIENT_STORE, _OBSERVATION_STORE, _APPOINTMENT_STORE)
 
 
 def _limit_param() -> Any:
@@ -853,16 +851,4 @@ async def calculate_pediatric_dosage(
 @router.get("/defects", response_model=List[DefectSummary])
 async def list_healthcare_defects() -> List[Dict[str, Any]]:
     """Returns documentation and simulation instructions for Healthcare defect scenarios."""
-    return [
-        {
-            "id": d.id,
-            "name": d.name,
-            "category": d.category,
-            "affected_endpoint": d.affected_endpoint,
-            "description": d.description,
-            "how_to_reproduce": d.how_to_reproduce,
-            "expected_qa_detection": d.expected_qa_detection,
-            "headers": d.headers,
-        }
-        for d in HEALTHCARE_DEFECT_REGISTRY.values()
-    ]
+    return defect_catalog(HEALTHCARE_DEFECT_REGISTRY, include_code=False)

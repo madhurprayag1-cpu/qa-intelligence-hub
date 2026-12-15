@@ -17,7 +17,6 @@ import type {
   HealthcarePatient,
   HealthcarePractitioner,
   ISO20022CreditTransfer,
-  LedgerTransaction,
   QaValueMetrics,
   QualityGateResponse,
   RAGQueryResponse,
@@ -1097,9 +1096,8 @@ export function createFintechAccount(
   });
 }
 
-// Ledger transactions and transfers have no response_model yet: hand-written fallbacks.
-type LedgerTransactions = ApiResponseOr<"/fintech/transactions/{account_id}", "get", LedgerTransaction[]>;
-type TransferResult = ApiResponseOr<"/fintech/transfers", "post", LedgerTransaction>;
+type LedgerTransactions = ApiResponse<"/fintech/transactions/{account_id}", "get">;
+type TransferResult = ApiResponse<"/fintech/transfers", "post">;
 
 export function fetchFintechTransactions(accountId: string, options: ReadOptions = {}): Promise<LedgerTransactions> {
   return request<LedgerTransactions>(`/fintech/transactions/${encodeURIComponent(accountId)}`, {
@@ -1380,20 +1378,12 @@ export function updateTelecomSubscriberStatus(
   });
 }
 
-type SimSwapResult = {
-  status: string;
-  new_iccid?: string;
-  old_iccid_deactivated?: boolean;
-  twin_sim_active?: boolean;
-};
-
 export function executeTelecomSimSwap(
   msisdn: string,
   payload: ApiRequestBody<"/telecom/subscribers/{msisdn}/sim-swap", "post">,
   simulateDefect?: string
-  // The SIM swap answers a free-form object: hand-written fallback.
-): Promise<ApiResponseOr<"/telecom/subscribers/{msisdn}/sim-swap", "post", SimSwapResult>> {
-  return request(`/telecom/subscribers/${encodeURIComponent(msisdn)}/sim-swap`, {
+): Promise<ApiResponse<"/telecom/subscribers/{msisdn}/sim-swap", "post">> {
+  return request<ApiResponse<"/telecom/subscribers/{msisdn}/sim-swap", "post">>(`/telecom/subscribers/${encodeURIComponent(msisdn)}/sim-swap`, {
     method: "POST",
     auth: "required",
     headers: defectHeaders(simulateDefect),

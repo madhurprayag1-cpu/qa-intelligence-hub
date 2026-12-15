@@ -1,3 +1,5 @@
+import type { ApiSchema } from "./apiContract";
+
 export type Airport = {
   id: number;
   code: string;
@@ -404,19 +406,11 @@ export type BankAccount = {
   is_active: boolean;
 };
 
-export type LedgerTransaction = {
-  transaction_id: string;
-  timestamp?: string;
-  created_at?: string;
-  source_account_id: string;
-  destination_account_id: string;
-  amount: number;
-  currency: string;
-  description?: string;
-  source_new_balance?: number;
-  dest_new_balance?: number;
-  status: string;
-};
+/** One row of GET /fintech/transactions/{account_id}, as the backend contract types it. */
+export type LedgerTransaction = ApiSchema<"FinTechTransaction">;
+
+/** The receipt of POST /fintech/transfers, as the backend contract types it. */
+export type LedgerTransferReceipt = ApiSchema<"FinTechTransferReceipt">;
 
 export type KYCVerificationRequest = {
   customer_id: string;
@@ -535,8 +529,12 @@ export type TelecomSubscriber = {
   roaming_allowed: boolean;
   kyc_verified?: boolean;
   created_at?: string;
-  _diagnostic_trace?: Record<string, unknown>;
+  /** Sent only by GET /telecom/subscribers/{msisdn} under the DEF-TC-006 simulation. */
+  _diagnostic_trace?: ApiSchema<"TelecomDiagnosticTrace">;
 };
+
+/** The answer of POST /telecom/subscribers/{msisdn}/sim-swap, as the backend contract types it. */
+export type TelecomSimSwapResult = ApiSchema<"TelecomSimSwapResult">;
 
 export type CallDetailRecord = {
   cdr_id: string;
