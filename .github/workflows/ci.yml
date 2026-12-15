@@ -641,8 +641,8 @@ jobs:
             --output-json "$RUNNER_TEMP/flaky-history/flaky-report.json" || true
           cat "$RUNNER_TEMP/flaky-history/flaky-report.md" >> "$GITHUB_STEP_SUMMARY" || true
       # Cluster this run's failed tests by normalized error signature and
-      # suggest a FAILURE_ANALYSIS.md category per cluster
-      # (qa-engine/failure_triage.py). Informational only: the script always
+      # suggest a failure category per cluster (docs/GOVERNANCE.md, "Failure
+      # analysis and root cause"; qa-engine/failure_triage.py). Informational only: the script always
       # exits 0 and the step is continue-on-error, so triage never fails or
       # blocks the build. Runs after the flaky-test report so failures of
       # tests with flaky history are marked "known flaky" (--flaky-json).
