@@ -148,18 +148,19 @@ This is a self-assessment by reading code and running tests, not a certification
 | 14.2.3 | L1 | SRI for third-party assets | Met | No third-party assets: fonts are self-hosted in `frontend/public/fonts` and the CSP `font-src` is `'self'` |
 | 14.3.2 | L1 | Debug mode off in production | Met | FastAPI `debug` not enabled (`main.py`) |
 | 14.4.1 | L1 | Correct Content-Type on responses | Met | FastAPI JSON responses |
-| 14.4.3 | L1 | Content-Security-Policy | Not met | No CSP in `_secure_headers`, `vercel.json`, or `index.html` (F7) |
+| 14.4.3 | L1 | Content-Security-Policy | Partial | `vercel.json` enforces `script-src 'self'` (plus the inline theme script's hash), `object-src 'none'`, `base-uri 'self'` and `frame-ancestors 'none'` on every path except `/docs` and `/redoc` (Swagger UI/ReDoc need CDN and inline scripts; they keep `frame-ancestors 'none'`). `default-src`, `style-src`, `font-src`, `img-src`, `connect-src` and `form-action` are still report-only. API responses from `_secure_headers` set no CSP. `tests/unit/test_vercel_security_headers.py` (F7) |
 | 14.4.4 | L1 | `X-Content-Type-Options: nosniff` | Met | `_secure_headers` on every API response; `test_security_headers_are_set_on_public_responses` |
-| 14.4.5 | L1 | HSTS | Not met (in repo) | Not set by the app or `vercel.json`; platform defaults not verifiable here |
+| 14.4.5 | L1 | HSTS | Met | `Strict-Transport-Security: max-age=63072000; includeSubDomains` on every path in `vercel.json`; `test_static_security_headers_present_for_all_routes` |
 | 14.4.6 | L1 | Referrer-Policy | Met | `no-referrer` (`_secure_headers`) |
-| 14.4.7 | L1 | Framing protection | Partial | `X-Frame-Options: DENY` on API; static SPA served by Vercel gets no header from the repo |
+| 14.4.7 | L1 | Framing protection | Met | `X-Frame-Options: DENY` on API responses (`_secure_headers`) and on every path in `vercel.json`, plus CSP `frame-ancestors 'none'`; `tests/unit/test_vercel_security_headers.py` |
 | 14.5.1 | L1 | Only allowed HTTP methods | Met | See 13.2.1 |
 | 14.5.3 | L1 | CORS origin allowlist | Met | Exact `cors_origins` list, no regex (`main.py`, `config.py`); `test_cors_does_not_trust_arbitrary_vercel_subdomains` |
 
 ## Summary
 
 Level 1 items that are **Not met** today: 2.1.1 (mitigated by disabling login in
-production), 3.2.3, 4.1.5, 8.2.1, 8.3.4, 14.4.3, 14.4.5 (in repo). The most
+production), 3.2.3, 4.1.5, 8.2.1, 8.3.4. 14.4.3 (CSP) is partly met:
+`script-src` is enforced, the other directives are report-only. The most
 important is **8.3.4 / 4.2.1: the patient API returns the full SSN (`ssn_raw`)**
 and the patient list can return other owners' records (THREAT_MODEL F1, F2). These
 routes are unreachable in protected mode but run in local and CI.
