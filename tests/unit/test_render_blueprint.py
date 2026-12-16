@@ -4,6 +4,7 @@ The blueprint pinned GEMINI_MODEL=gemini-1.5-flash (retired) while the backend
 default (Settings.gemini_model) is a newer model. Plain-text parsing: CI's
 backend job has no PyYAML.
 """
+
 import re
 from pathlib import Path
 

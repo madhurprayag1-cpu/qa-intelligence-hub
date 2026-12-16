@@ -8,6 +8,7 @@
   return names a catalog product (422 otherwise, nothing stored), and the
   database never stores negative stock.
 """
+
 from __future__ import annotations
 
 import re
@@ -80,8 +81,12 @@ def _checkout(client, product: dict[str, Any], quantity: int = 1):
             "customer_id": "CUST-TYPED",
             "customer_email": "passenger@qahub.io",
             "items": [
-                {"sku": product["sku"], "product_name": product["name"], "unit_price": product["price"],
-                 "quantity": quantity}
+                {
+                    "sku": product["sku"],
+                    "product_name": product["name"],
+                    "unit_price": product["price"],
+                    "quantity": quantity,
+                }
             ],
         },
     )
@@ -97,6 +102,7 @@ def _order(client) -> tuple[str, dict[str, Any]]:
 # --------------------------------------------------------------------------
 # P2-11: response models in OpenAPI
 # --------------------------------------------------------------------------
+
 
 def _success_schema(spec, method, path, status):
     return spec["paths"][path][method]["responses"][status]["content"]["application/json"]["schema"]
@@ -157,6 +163,7 @@ def test_every_ecommerce_route_is_typed_or_the_listed_exception():
 # P2-11: same bytes as before typing
 # --------------------------------------------------------------------------
 
+
 def test_cart_validate_bytes_unchanged(client, db_session):
     payload = {
         "items": [{"sku": "SKU-ECOM-1001", "name": "Headphones", "unit_price": 149.99, "quantity": 2}],
@@ -178,20 +185,32 @@ def test_checkout_status_and_refund_bytes_unchanged(client):
     assert checkout.status_code == 201
     body = checkout.json()
     assert list(body) == ["order_id", "status", "total_amount", "payment_authorized", "defect_injected"]
-    expected = {"order_id": body["order_id"], "status": "PAYMENT_AUTHORIZED", "total_amount": body["total_amount"],
-                "payment_authorized": True, "defect_injected": None}
+    expected = {
+        "order_id": body["order_id"],
+        "status": "PAYMENT_AUTHORIZED",
+        "total_amount": body["total_amount"],
+        "payment_authorized": True,
+        "defect_injected": None,
+    }
     assert checkout.content == _legacy_body(expected)
     order_id = body["order_id"]
 
     change = client.put(f"/ecommerce/orders/{order_id}/status", headers=OWNER, json={"status": "PROCESSING"})
     assert change.status_code == 200
     assert change.content == _legacy_body(
-        {"order_id": order_id, "previous_status": "PAYMENT_AUTHORIZED", "new_status": "PROCESSING",
-         "state_desync_injected": False}
+        {
+            "order_id": order_id,
+            "previous_status": "PAYMENT_AUTHORIZED",
+            "new_status": "PROCESSING",
+            "state_desync_injected": False,
+        }
     )
 
-    refund = client.post("/ecommerce/refunds", headers=OWNER,
-                         json={"return_id": f"RMA-{uuid.uuid4().hex[:12]}", "order_id": order_id, "amount": 5.0})
+    refund = client.post(
+        "/ecommerce/refunds",
+        headers=OWNER,
+        json={"return_id": f"RMA-{uuid.uuid4().hex[:12]}", "order_id": order_id, "amount": 5.0},
+    )
     assert refund.status_code == 201
     body = refund.json()
     assert list(body) == ["refund_id", "return_id", "order_id", "disbursed_amount", "processed_at", "duplicate_credit"]
@@ -218,8 +237,16 @@ def test_order_reads_bytes_unchanged(client):
         ecommerce_router._ORDER_STORE.pop(order_id)
         detail = client.get(f"/ecommerce/orders/{order_id}", headers=OWNER)
         assert detail.status_code == 200
-        assert list(detail.json()) == ["order_id", "customer_id", "customer_email", "status", "total_amount",
-                                       "items", "owner_user_id", "created_at"]
+        assert list(detail.json()) == [
+            "order_id",
+            "customer_id",
+            "customer_email",
+            "status",
+            "total_amount",
+            "items",
+            "owner_user_id",
+            "created_at",
+        ]
         assert detail.content == _legacy_body(ecommerce_router.get_order(order_id, _fake_request(), OWNER_USER, db))
     finally:
         gen.close()
@@ -228,6 +255,7 @@ def test_order_reads_bytes_unchanged(client):
 # --------------------------------------------------------------------------
 # S4: collision-free transaction IDs
 # --------------------------------------------------------------------------
+
 
 def _transaction_id(order_id: str) -> str:
     gen, db = _db()
@@ -253,6 +281,7 @@ def test_checkouts_at_the_same_instant_get_distinct_transaction_ids(client, monk
 # S4: a return names a catalog product
 # --------------------------------------------------------------------------
 
+
 def _stored_return(return_id: str):
     gen, db = _db()
     try:
@@ -264,8 +293,11 @@ def _stored_return(return_id: str):
 def test_refund_with_an_unknown_sku_is_422_and_stores_nothing(client):
     order_id, _ = _order(client)
     return_id = f"RMA-{uuid.uuid4().hex[:12]}"
-    resp = client.post("/ecommerce/refunds", headers=OWNER,
-                       json={"return_id": return_id, "order_id": order_id, "amount": 5.0, "sku": "SKU-NOT-SOLD"})
+    resp = client.post(
+        "/ecommerce/refunds",
+        headers=OWNER,
+        json={"return_id": return_id, "order_id": order_id, "amount": 5.0, "sku": "SKU-NOT-SOLD"},
+    )
     assert resp.status_code == 422
     (error,) = resp.json()["detail"]
     assert error["loc"] == ["body", "sku"] and error["msg"] == "Product SKU-NOT-SOLD not found."
@@ -276,8 +308,9 @@ def test_refund_with_an_unknown_sku_is_422_and_stores_nothing(client):
 def test_refund_without_sku_records_the_orders_first_product(client):
     order_id, product = _order(client)
     return_id = f"RMA-{uuid.uuid4().hex[:12]}"
-    resp = client.post("/ecommerce/refunds", headers=OWNER,
-                       json={"return_id": return_id, "order_id": order_id, "amount": 5.0})
+    resp = client.post(
+        "/ecommerce/refunds", headers=OWNER, json={"return_id": return_id, "order_id": order_id, "amount": 5.0}
+    )
     assert resp.status_code == 201, resp.text
     assert _stored_return(return_id).sku == product["sku"]
 
@@ -287,7 +320,10 @@ def test_refund_of_a_catalog_product_without_a_database_row_creates_the_row(clie
     order_id, _ = _order(client)
     seeded = next(iter(ecommerce_router._PRODUCT_STORE))
     return_id = f"RMA-{uuid.uuid4().hex[:12]}"
-    resp = client.post("/ecommerce/refunds", headers=OWNER,
-                       json={"return_id": return_id, "order_id": order_id, "amount": 5.0, "sku": seeded})
+    resp = client.post(
+        "/ecommerce/refunds",
+        headers=OWNER,
+        json={"return_id": return_id, "order_id": order_id, "amount": 5.0, "sku": seeded},
+    )
     assert resp.status_code == 201, resp.text
     assert _stored_return(return_id).sku == seeded

@@ -22,6 +22,7 @@ tests/database/test_owner_sql_pack.py fails when the committed files differ
 from this output, or when a migration adds NOT VALID SQL this script does not
 know about (add it to ``_not_valid_constraints`` below).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -84,9 +85,7 @@ def _source(revision: str) -> str:
 
 def _check(revision: str, table: str, name: str, condition: str) -> NotValidConstraint:
     # A CHECK passes when its condition is TRUE or NULL, so only NOT (...) = TRUE breaks it.
-    return NotValidConstraint(
-        revision, table, name, "check", f"SELECT count(*) FROM {table} WHERE NOT ({condition})"
-    )
+    return NotValidConstraint(revision, table, name, "check", f"SELECT count(*) FROM {table} WHERE NOT ({condition})")
 
 
 def _not_valid_constraints() -> list[NotValidConstraint]:
@@ -271,7 +270,7 @@ def validate_sql() -> str:
         "",
         "-- ---------------------------------------------------------------------------",
         "-- Constraints a migration SKIPS when old rows already break them. On a database",
-        "-- where preflight shows \"missing\" = 0 they already exist: do nothing.",
+        '-- where preflight shows "missing" = 0 they already exist: do nothing.',
         "-- Otherwise run a block only if preflight shows 0 for its duplicate/overlap row,",
         "-- by removing the leading '-- ' of its statements. Resolving duplicates or",
         "-- overlaps changes data and is the owner's decision; this file never does it.",
@@ -279,16 +278,10 @@ def validate_sql() -> str:
     ]
     for c in _skippable_constraints():
         lines += ["", f"-- {c.name} (migration {c.revision})"]
-        lines.append(f"-- run only if preflight shows 0 for \"{c.problem_label}\" and 1 for \"missing\".")
+        lines.append(f'-- run only if preflight shows 0 for "{c.problem_label}" and 1 for "missing".')
         if c.kind == "unique":
-            lines.append(
-                "-- Lock: CREATE INDEX CONCURRENTLY does not block reads or writes (not inside a"
-                " transaction;"
-            )
-            lines.append(
-                "-- if it fails, DROP INDEX CONCURRENTLY IF EXISTS the leftover invalid index and"
-                " retry)."
-            )
+            lines.append("-- Lock: CREATE INDEX CONCURRENTLY does not block reads or writes (not inside a transaction;")
+            lines.append("-- if it fails, DROP INDEX CONCURRENTLY IF EXISTS the leftover invalid index and retry).")
             lines.append("-- USING INDEX then takes ACCESS EXCLUSIVE only briefly, with no scan.")
         else:
             lines.append(

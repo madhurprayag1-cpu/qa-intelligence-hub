@@ -6,16 +6,16 @@ records must be verified separately before those states can be reported.
 """
 
 import json
+import logging
 import os
 import subprocess
 import sys
-import time
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 for _d in ["", "backend", "ai-engine", "qa-engine"]:
@@ -26,6 +26,8 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
 from autonomous.contracts import ReleaseLifecycleState
 from autonomous.goal_engine import GoalDefinition
 from autonomous.task_graph import TaskGraph
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -48,9 +50,7 @@ class ReleasePromotionReport:
     target_branch: str
     checks: List[ReleaseGateCheck] = field(default_factory=list)
     blockers: List[str] = field(default_factory=list)
-    evaluated_at: str = field(
-        default_factory=lambda: datetime.now(timezone.utc).isoformat()
-    )
+    evaluated_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     smoke_results: Dict[str, Any] = field(default_factory=dict)
     pr_manifest_path: Optional[str] = None
 
@@ -61,6 +61,7 @@ class ReleasePromotionReport:
 @dataclass
 class FinalReleaseReport:
     """MASTER PROMPT Section 33 canonical final release termination report."""
+
     goal_id: str
     goal_objective: str
     final_commit_sha: str
@@ -76,9 +77,7 @@ class FinalReleaseReport:
     evidence_locations: List[str]
     state_transitions: List[Dict[str, str]]
     final_verdict: str  # "RELEASE_READY_FOR_APPROVAL" | "RELEASE_BLOCKED"
-    completed_at: str = field(
-        default_factory=lambda: datetime.now(timezone.utc).isoformat()
-    )
+    completed_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -110,23 +109,14 @@ class ReleasePromotionManager:
 
         # Current git inspection
         try:
-            sha = subprocess.check_output(
-                ["git", "rev-parse", "HEAD"], cwd=str(_REPO_ROOT), text=True
-            ).strip()
+            sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(_REPO_ROOT), text=True).strip()
             branch = subprocess.check_output(
                 ["git", "branch", "--show-current"], cwd=str(_REPO_ROOT), text=True
             ).strip()
-            porcelain = subprocess.check_output(
-                ["git", "status", "--porcelain"], cwd=str(_REPO_ROOT), text=True
-            ).strip()
-            # Ignore untracked runtime artifacts in .qa/
-            untracked_lines = [
-                line for line in porcelain.splitlines()
-                if line.strip() and not line.strip().endswith(".qa/") and not line.strip().endswith(".pytest_cache/")
-            ]
-            is_clean = len(untracked_lines) == 0
-        except Exception as exc:
-            sha, branch, is_clean = "UNKNOWN", "UNKNOWN", False
+            # `git status` still runs so a broken work tree records a blocker; its output is not used.
+            subprocess.check_output(["git", "status", "--porcelain"], cwd=str(_REPO_ROOT), text=True)
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            sha, branch = "UNKNOWN", "UNKNOWN"
             blockers.append(f"Git inspection failed: {exc}")
 
         # Section 26: 20 pre-promotion criteria
@@ -137,7 +127,9 @@ class ReleasePromotionManager:
             ReleaseGateCheck(4, "Unit Tests", "All unit tests pass"),
             ReleaseGateCheck(5, "API Tests", "REST API integration suite passes"),
             ReleaseGateCheck(6, "UI / E2E Tests", "Playwright UI tests pass"),
-            ReleaseGateCheck(7, "Domain Tests", "All five domain packs pass (airline, healthcare, fintech, ecom, telecom)"),
+            ReleaseGateCheck(
+                7, "Domain Tests", "All five domain packs pass (airline, healthcare, fintech, ecom, telecom)"
+            ),
             ReleaseGateCheck(8, "Database Tests", "Database schema and transaction invariants pass"),
             ReleaseGateCheck(9, "Contract Tests", "OpenAPI contract tests pass"),
             ReleaseGateCheck(10, "Security Tests", "DAST security scanner reports SECURE with 100% compliance"),
@@ -169,7 +161,6 @@ class ReleasePromotionManager:
         t_agent = graph.get_task("TASK-14-AGENT-EVAL")
         t_rca = graph.get_task("TASK-15-DEFECT-RCA")
         t_reg = graph.get_task("TASK-16-REGRESSION-SUITE")
-        t_ev = graph.get_task("TASK-17-EVIDENCE-PERSISTENCE")
         t_doc = graph.get_task("TASK-18-DOCS-SYNC")
         t_gate = graph.get_task("TASK-19-RELEASE-GATE")
 
@@ -187,8 +178,7 @@ class ReleasePromotionManager:
         checks[5].passed = t_ui is not None and t_ui.status == "PASSED"
         # 7. Domain Tests
         all_doms_ok = all(
-            t is not None and t.status == "PASSED"
-            for t in [t_airline, t_health, t_fintech, t_ecom, t_telecom]
+            t is not None and t.status == "PASSED" for t in [t_airline, t_health, t_fintech, t_ecom, t_telecom]
         )
         checks[6].passed = all_doms_ok
         # 8. Database Tests
@@ -319,8 +309,8 @@ class ReleasePromotionManager:
 ---
 
 ## Local Smoke Validation
-- All Endpoints Responding: `{report.smoke_results.get('all_passed', False)}`
-- Details: `{json.dumps(report.smoke_results.get('endpoints', {}), indent=2)}`
+- All Endpoints Responding: `{report.smoke_results.get("all_passed", False)}`
+- Details: `{json.dumps(report.smoke_results.get("endpoints", {}), indent=2)}`
 
 ---
 
@@ -378,7 +368,13 @@ class ReleasePromotionManager:
         }
 
         if base_url:
-            for endpoint in ["/health", "/release/serving-revision", "/qa/tests", "/flights", "/search/flights?origin=ATH&destination=SKG"]:
+            for endpoint in [
+                "/health",
+                "/release/serving-revision",
+                "/qa/tests",
+                "/flights",
+                "/search/flights?origin=ATH&destination=SKG",
+            ]:
                 url = f"{base_url}{endpoint}"
                 try:
                     req = urllib.request.Request(url, headers={"Accept": "application/json"})
@@ -398,7 +394,9 @@ class ReleasePromotionManager:
             remote["revision_matches"] = remote["serving_sha"] == merge_commit_sha
             remote["all_passed"] = required_ok and remote["revision_matches"]
         else:
-            remote["reason"] = "PRODUCTION_BASE_URL not configured; live serving revision cannot be independently verified."
+            remote["reason"] = (
+                "PRODUCTION_BASE_URL not configured; live serving revision cannot be independently verified."
+            )
 
         deployment_ok = remote["all_passed"]
         post_merge_passed = local_smoke_ok and deployment_ok
@@ -433,6 +431,7 @@ class ReleasePromotionManager:
                 if not passed:
                     all_passed = False
             except Exception as exc:
+                logger.debug("Smoke check of %s failed", endpoint, exc_info=True)
                 results[endpoint] = {"status_code": 500, "error": str(exc), "passed": False}
                 all_passed = False
 
@@ -449,17 +448,16 @@ class ReleasePromotionManager:
         state_transitions: List[Dict[str, str]] = []
 
         def transition_to(new_state: ReleaseLifecycleState, reason: str):
-            state_transitions.append({
-                "state": new_state.value,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-                "reason": reason,
-            })
+            state_transitions.append(
+                {
+                    "state": new_state.value,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "reason": reason,
+                }
+            )
 
         # State 1: DEVELOPMENT_COMPLETE
-        transition_to(
-            ReleaseLifecycleState.DEVELOPMENT_COMPLETE,
-            "All planned engineering tasks completed."
-        )
+        transition_to(ReleaseLifecycleState.DEVELOPMENT_COMPLETE, "All planned engineering tasks completed.")
 
         # Evaluate Pre-Promotion Gate (20 checks)
         gate_report = self.evaluate_pre_promotion_gate(
@@ -491,12 +489,11 @@ class ReleasePromotionManager:
 
         transition_to(
             ReleaseLifecycleState.QUALITY_GATE_PASSED,
-            "Local promotion checks passed; remote CI and production were not verified."
+            "Local promotion checks passed; remote CI and production were not verified.",
         )
         pr_manifest = self.promote_pull_request(gate_report, goal, run_id)
         transition_to(
-            ReleaseLifecycleState.PR_READY,
-            "Local candidate manifest prepared for separate GitHub CI and review."
+            ReleaseLifecycleState.PR_READY, "Local candidate manifest prepared for separate GitHub CI and review."
         )
         return FinalReleaseReport(
             goal_id=goal.goal_id,

@@ -3,6 +3,7 @@
 Pure logic only: thresholds, knee detection, soak drift, cold-start probe,
 target guard and reports. No network: HTTP clients are fakes.
 """
+
 import json
 from pathlib import Path
 
@@ -18,15 +19,17 @@ PROD = "qa-intelligence-hub-flax.vercel.app"
 
 
 def _summary(requests=100, failures=0, p95=100.0):
-    return ss.Summary(requests, failures, round(failures / requests, 4) if requests else 0.0,
-                      p95 / 2, p95, p95 * 1.2, 10.0)
+    return ss.Summary(
+        requests, failures, round(failures / requests, 4) if requests else 0.0, p95 / 2, p95, p95 * 1.2, 10.0
+    )
 
 
 def _stress_profile(**thresholds):
     profile = json.loads(json.dumps(ss.load_profile(CONFIG, "stress")))
     profile["ramp"].update({"start_users": 5, "step_users": 5, "max_users": 30})
-    profile["thresholds"].update({"max_p95_ms": 1000, "max_failure_ratio": 0.05,
-                                  "min_requests_per_step": 20, "min_knee_users": 10, **thresholds})
+    profile["thresholds"].update(
+        {"max_p95_ms": 1000, "max_failure_ratio": 0.05, "min_requests_per_step": 20, "min_knee_users": 10, **thresholds}
+    )
     return profile
 
 
@@ -70,8 +73,17 @@ def test_shipped_profiles_only_use_read_only_get_paths():
         assert path in ss.READ_ONLY_PATHS
 
 
-@pytest.mark.parametrize("path", ["/bookings", "/payments", "/qa/performance/stress-test",
-                                  "//evil.example/health", "/health/../bookings", "https://x/health"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/bookings",
+        "/payments",
+        "/qa/performance/stress-test",
+        "//evil.example/health",
+        "/health/../bookings",
+        "https://x/health",
+    ],
+)
 def test_profile_with_non_read_only_path_is_rejected(path):
     profile = _stress_profile()
     profile["requests"] = [{"name": "x", "path": path, "weight": 1}]
@@ -117,17 +129,20 @@ def test_extra_production_host_is_guarded_too():
         ss.validate_target(f"https://{preview}", HOSTS, [PROD, preview])
 
 
-@pytest.mark.parametrize("url", [
-    "https://example.com",                       # not this project's host
-    "https://evil-qa-intelligence-hub-flax.vercel.app",
-    f"http://{PROD}",                            # remote must be https
-    "https://qa-intelligence-hub-git-x-qa-intelligence-hub.vercel.app:8443",
-    "https://user:pw@qa-intelligence-hub-git-x-qa-intelligence-hub.vercel.app",
-    "https://qa-intelligence-hub-git-x-qa-intelligence-hub.vercel.app/api",
-    "http://127.0.0.1:8000/health?x=1",
-    "ftp://127.0.0.1",
-    "",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.com",  # not this project's host
+        "https://evil-qa-intelligence-hub-flax.vercel.app",
+        f"http://{PROD}",  # remote must be https
+        "https://qa-intelligence-hub-git-x-qa-intelligence-hub.vercel.app:8443",
+        "https://user:pw@qa-intelligence-hub-git-x-qa-intelligence-hub.vercel.app",
+        "https://qa-intelligence-hub-git-x-qa-intelligence-hub.vercel.app/api",
+        "http://127.0.0.1:8000/health?x=1",
+        "ftp://127.0.0.1",
+        "",
+    ],
+)
 def test_unsafe_targets_are_refused(url):
     with pytest.raises(ss.TargetRefused):
         ss.validate_target(url, HOSTS, [PROD], allow_production=True)
@@ -141,16 +156,21 @@ def test_loopback_targets_may_use_http():
 def test_cli_dry_run_refuses_production_and_sends_nothing(capsys):
     assert ss.main(["run", "--profile", "stress", "--base-url", f"https://{PROD}", "--dry-run"]) == 2
     assert "production host" in capsys.readouterr().err
-    assert ss.main(["run", "--profile", "stress", "--base-url", "http://127.0.0.1:9",
-                    "--duration-s", "1", "--dry-run"]) == 0
+    assert (
+        ss.main(["run", "--profile", "stress", "--base-url", "http://127.0.0.1:9", "--duration-s", "1", "--dry-run"])
+        == 0
+    )
     plan = json.loads(capsys.readouterr().out.strip())
     assert plan["kind"] == "stress" and plan["planned_duration_s"] == len(
-        ss.ramp_levels(ss.load_profile(CONFIG, "stress")["ramp"]))
+        ss.ramp_levels(ss.load_profile(CONFIG, "stress")["ramp"])
+    )
 
 
 def test_cli_refuses_plan_longer_than_max_total():
-    assert ss.main(["run", "--profile", "soak", "--base-url", "http://127.0.0.1:9",
-                    "--max-total-s", "60", "--dry-run"]) == 2
+    assert (
+        ss.main(["run", "--profile", "soak", "--base-url", "http://127.0.0.1:9", "--max-total-s", "60", "--dry-run"])
+        == 2
+    )
 
 
 # ---------------------------------------------------------------- statistics
@@ -223,14 +243,26 @@ def test_stress_without_break_reports_saturated_ramp():
 def _soak_profile(**thresholds):
     profile = json.loads(json.dumps(ss.load_profile(CONFIG, "soak")))
     profile["steady"].update({"users": 2, "duration_s": 80, "window_s": 10, "warmup_windows": 1})
-    profile["thresholds"].update({"max_p95_ms": 1000, "max_failure_ratio": 0.01, "max_window_failure_ratio": 0.05,
-                                  "max_p95_drift_ratio": 1.5, "min_requests": 50, "min_windows": 3, **thresholds})
+    profile["thresholds"].update(
+        {
+            "max_p95_ms": 1000,
+            "max_failure_ratio": 0.01,
+            "max_window_failure_ratio": 0.05,
+            "max_p95_drift_ratio": 1.5,
+            "min_requests": 50,
+            "min_windows": 3,
+            **thresholds,
+        }
+    )
     return profile
 
 
 def _soak_samples(latency_for_window, status_for=lambda window, i: 200, per_window=20, windows=8):
-    return [ss.Sample(w * 10 + i * 0.4, "/airports", latency_for_window(w), status_for(w, i))
-            for w in range(windows) for i in range(per_window)]
+    return [
+        ss.Sample(w * 10 + i * 0.4, "/airports", latency_for_window(w), status_for(w, i))
+        for w in range(windows)
+        for i in range(per_window)
+    ]
 
 
 def test_soak_with_flat_latency_passes_and_excludes_warmup():
@@ -303,10 +335,15 @@ def test_run_load_sends_only_get_to_allowlisted_paths_and_counts_errors():
         clients.append(FakeClient(statuses={"/airports": 503}, error_paths={"/health"}))
         return clients[-1]
 
-    specs = [{"name": "/airports", "path": "/airports", "weight": 1},
-             {"name": "/health", "path": "/health", "weight": 1},
-             {"name": "/search/flights", "path": "/search/flights?origin=LHR&destination=JFK&"
-                                                  "travel_date={travel_date}", "weight": 1}]
+    specs = [
+        {"name": "/airports", "path": "/airports", "weight": 1},
+        {"name": "/health", "path": "/health", "weight": 1},
+        {
+            "name": "/search/flights",
+            "path": "/search/flights?origin=LHR&destination=JFK&travel_date={travel_date}",
+            "weight": 1,
+        },
+    ]
     samples, elapsed = ss.run_load(factory, specs, users=3, duration_s=0.2, think_time_s=0.01, seed=1)
     assert len(clients) == 3 and all(c.closed for c in clients)
     assert elapsed >= 0.2 and samples

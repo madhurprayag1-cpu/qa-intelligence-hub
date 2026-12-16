@@ -124,9 +124,7 @@ def install_transaction_timeouts(target: Engine, timeouts: Mapping[str, str]) ->
     """
     if not timeouts:
         return
-    statement = "SELECT " + ", ".join(
-        f"set_config('{name}', '{value}', true)" for name, value in timeouts.items()
-    )
+    statement = "SELECT " + ", ".join(f"set_config('{name}', '{value}', true)" for name, value in timeouts.items())
 
     @event.listens_for(target, "begin")
     def _set_transaction_timeouts(conn) -> None:

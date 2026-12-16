@@ -37,25 +37,121 @@ def exact_match(expected: str, actual: str) -> Evaluation:
 # sentence claims, so they must be found in the context like any other claim term.
 _GROUNDEDNESS_STOP_WORDS = {
     # Articles, copulas, conjunctions and prepositions.
-    "the", "a", "an", "is", "are", "was", "were", "and", "or", "in", "on", "at",
-    "to", "for", "with", "by", "from", "of", "about", "it", "this", "that", "be",
-    "been", "being", "but", "if", "then", "so", "as",
-    "into", "onto", "out", "during", "per", "upon", "via", "while", "also", "just",
-    "very", "such",
+    "the",
+    "a",
+    "an",
+    "is",
+    "are",
+    "was",
+    "were",
+    "and",
+    "or",
+    "in",
+    "on",
+    "at",
+    "to",
+    "for",
+    "with",
+    "by",
+    "from",
+    "of",
+    "about",
+    "it",
+    "this",
+    "that",
+    "be",
+    "been",
+    "being",
+    "but",
+    "if",
+    "then",
+    "so",
+    "as",
+    "into",
+    "onto",
+    "out",
+    "during",
+    "per",
+    "upon",
+    "via",
+    "while",
+    "also",
+    "just",
+    "very",
+    "such",
     # Auxiliary and modal verbs that carry no negation, permission or obligation.
-    "do", "does", "did", "have", "has", "had", "having",
-    "can", "could", "will",
-    "would", "get", "gets", "got",
+    "do",
+    "does",
+    "did",
+    "have",
+    "has",
+    "had",
+    "having",
+    "can",
+    "could",
+    "will",
+    "would",
+    "get",
+    "gets",
+    "got",
     # Pronouns, determiners and question words.
-    "you", "your", "yours", "they", "them", "their", "theirs", "its", "our",
-    "ours", "who", "whom", "whose", "which", "what", "when", "where", "why",
-    "how", "these", "those", "there", "here",
+    "you",
+    "your",
+    "yours",
+    "they",
+    "them",
+    "their",
+    "theirs",
+    "its",
+    "our",
+    "ours",
+    "who",
+    "whom",
+    "whose",
+    "which",
+    "what",
+    "when",
+    "where",
+    "why",
+    "how",
+    "these",
+    "those",
+    "there",
+    "here",
     # Answer meta-language: talks about the source rather than claiming facts.
-    "context", "contexts", "based", "provided", "according", "specify",
-    "specifies", "specified", "mention", "mentions", "mentioned", "document",
-    "documents", "documentation", "source", "sources", "information", "state",
-    "states", "stated", "note", "notes", "noted", "noting", "say", "says", "said",
-    "indicate", "indicates", "indicated", "list", "lists", "listed",
+    "context",
+    "contexts",
+    "based",
+    "provided",
+    "according",
+    "specify",
+    "specifies",
+    "specified",
+    "mention",
+    "mentions",
+    "mentioned",
+    "document",
+    "documents",
+    "documentation",
+    "source",
+    "sources",
+    "information",
+    "state",
+    "states",
+    "stated",
+    "note",
+    "notes",
+    "noted",
+    "noting",
+    "say",
+    "says",
+    "said",
+    "indicate",
+    "indicates",
+    "indicated",
+    "list",
+    "lists",
+    "listed",
 }
 
 # Hyphen look-alikes (models often emit U+2011 non-breaking hyphen) become "-";
@@ -69,13 +165,52 @@ _TOKEN_RE = re.compile(r"\b(?:\d+(?:\.\d+)+|[A-Za-z0-9_-]+)\b")
 _NUMBER_RE = re.compile(r"\d+(?:\.\d+)*")
 # Negations, restrictive qualifiers, quantifiers and comparatives. They are claim terms
 # and match whole words only, so "not" is not found in "note", "all" not in "allowance".
-_QUALIFIER_WORDS = frozenset({
-    "no", "not", "nor", "never", "none", "neither", "either", "cannot", "doesn", "don",
-    "didn", "isn", "aren", "won", "non", "only", "may", "might", "must", "shall", "should",
-    "optional", "without", "except",
-    "all", "any", "each", "both", "some", "other", "same", "more", "most", "less", "least",
-    "than", "over", "under", "after", "before", "within", "until",
-})
+_QUALIFIER_WORDS = frozenset(
+    {
+        "no",
+        "not",
+        "nor",
+        "never",
+        "none",
+        "neither",
+        "either",
+        "cannot",
+        "doesn",
+        "don",
+        "didn",
+        "isn",
+        "aren",
+        "won",
+        "non",
+        "only",
+        "may",
+        "might",
+        "must",
+        "shall",
+        "should",
+        "optional",
+        "without",
+        "except",
+        "all",
+        "any",
+        "each",
+        "both",
+        "some",
+        "other",
+        "same",
+        "more",
+        "most",
+        "less",
+        "least",
+        "than",
+        "over",
+        "under",
+        "after",
+        "before",
+        "within",
+        "until",
+    }
+)
 _MIN_STEM_LENGTH = 4
 
 
@@ -207,10 +342,27 @@ def term_groundedness(answer: str, context: str, threshold: float = 0.75) -> Eva
 _SENTENCE_SPLIT_RE = re.compile(r"(?<![Ee]\.g\.)(?<![Ii]\.e\.)(?<=[.!?])\s+(?=[\"'(\[*A-Z0-9-])|;\s*|\n+")
 # Small whole numbers that answers and documents write either way ("4 hours" vs "four hours").
 _NUMBER_WORDS = {
-    "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6",
-    "seven": "7", "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12",
-    "thirteen": "13", "fourteen": "14", "fifteen": "15", "sixteen": "16", "seventeen": "17",
-    "eighteen": "18", "nineteen": "19", "twenty": "20",
+    "zero": "0",
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "ten": "10",
+    "eleven": "11",
+    "twelve": "12",
+    "thirteen": "13",
+    "fourteen": "14",
+    "fifteen": "15",
+    "sixteen": "16",
+    "seventeen": "17",
+    "eighteen": "18",
+    "nineteen": "19",
+    "twenty": "20",
 }
 _DIGITS_TO_WORD = {digits: word for word, digits in _NUMBER_WORDS.items()}
 # Negations flip what a sentence claims, so like numbers they must be found in the
@@ -218,15 +370,34 @@ _DIGITS_TO_WORD = {digits: word for word, digits in _NUMBER_WORDS.items()}
 # "not", "no", "non", "never", "nor", "cannot" and the "n't" contractions (tokenised as
 # "isn", "won", ...) are one group: any of them in the context supports any other, so
 # "isn't returnable" is supported by "non-returnable". The rest must match exactly.
-_NEGATION_GROUP = frozenset({
-    "no", "not", "non", "never", "nor", "cannot",
-    "isn", "aren", "wasn", "weren", "doesn", "don", "didn", "won", "wouldn", "shouldn",
-    "couldn", "hasn", "haven", "hadn", "mustn", "needn",
-})
-_NEGATION_WORDS = _NEGATION_GROUP | {"none", "neither", "without"}
-_NEGATION_GROUP_RE = re.compile(
-    r"(?<![a-z0-9_])(?:no|not|non|never|nor|cannot)(?![a-z0-9_])|n['\u2019]t(?![a-z0-9_])"
+_NEGATION_GROUP = frozenset(
+    {
+        "no",
+        "not",
+        "non",
+        "never",
+        "nor",
+        "cannot",
+        "isn",
+        "aren",
+        "wasn",
+        "weren",
+        "doesn",
+        "don",
+        "didn",
+        "won",
+        "wouldn",
+        "shouldn",
+        "couldn",
+        "hasn",
+        "haven",
+        "hadn",
+        "mustn",
+        "needn",
+    }
 )
+_NEGATION_WORDS = _NEGATION_GROUP | {"none", "neither", "without"}
+_NEGATION_GROUP_RE = re.compile(r"(?<![a-z0-9_])(?:no|not|non|never|nor|cannot)(?![a-z0-9_])|n['\u2019]t(?![a-z0-9_])")
 # A leading "Yes," / "No." answers the question's polarity; it is not a claim about the context.
 _LEADING_POLARITY_RE = re.compile(r"^(?:yes|no)\s*[,.!:;]\s*", re.IGNORECASE)
 # An abstention sentence says the source is silent ("The context does not specify a Tier 3
@@ -244,9 +415,7 @@ _ABSTENTION_RE = re.compile(
     r"|\bno\s+(?:information|details?|mention|data)\b"
 )
 # Any negation word (the group plus "none", "neither", "without"): sets a clause's polarity.
-_ANY_NEGATION_RE = re.compile(
-    _NEGATION_GROUP_RE.pattern + r"|(?<![a-z0-9_])(?:none|neither|without)(?![a-z0-9_])"
-)
+_ANY_NEGATION_RE = re.compile(_NEGATION_GROUP_RE.pattern + r"|(?<![a-z0-9_])(?:none|neither|without)(?![a-z0-9_])")
 # Clause boundaries inside a context sentence: a contrast word joins two claims of
 # opposite polarity ("X is included, but Y is not"), so each side is its own clause.
 _CLAUSE_SPLIT_RE = re.compile(r",?\s+(?:but|whereas|while|although|though)\s+|,\s*(?:however|yet)\s+")
@@ -388,15 +557,17 @@ def check_claims(answer: str, context: str, sentence_threshold: float = 0.75) ->
         bad_negations = [w for w in words if w in _NEGATION_WORDS and not _negation_supported(w, context_norm)]
         flipped = not bad_negations and _negation_flipped(sentence_norm, clauses)
         coverage = supported_terms / len(words)
-        checks.append(ClaimCheck(
-            terms=len(words),
-            supported_terms=supported_terms,
-            unsupported_numbers=bad_numbers,
-            unsupported_negations=bad_negations,
-            abstention=False,
-            supported=coverage >= sentence_threshold and not bad_numbers and not bad_negations and not flipped,
-            negation_flipped=flipped,
-        ))
+        checks.append(
+            ClaimCheck(
+                terms=len(words),
+                supported_terms=supported_terms,
+                unsupported_numbers=bad_numbers,
+                unsupported_negations=bad_negations,
+                abstention=False,
+                supported=coverage >= sentence_threshold and not bad_numbers and not bad_negations and not flipped,
+                negation_flipped=flipped,
+            )
+        )
     return checks
 
 
@@ -490,6 +661,7 @@ def hallucination_rate(
 
 # --- Reference-based correctness ------------------------------------------------
 
+
 def fact_recall(answer: str, expected_facts: Sequence[Any], threshold: float = 0.5) -> Evaluation:
     """Share of a case's reference facts that the answer states.
 
@@ -522,6 +694,7 @@ def missing_facts(answer: str, expected_facts: Sequence[Any]) -> list[str]:
 
 # --- Rank-aware retrieval ---------------------------------------------------------
 
+
 def rank_retrieval_metrics(
     relevant_document_ids: Sequence[str],
     retrieved_document_ids: Sequence[str],
@@ -549,11 +722,7 @@ def rank_retrieval_metrics(
 
 def answer_relevance(question: str, answer: str, threshold: float = 0.5) -> Evaluation:
     """Evaluates whether the generated answer directly addresses terms in the question."""
-    q_words = [
-        w.lower()
-        for w in re.findall(r"\b[A-Za-z0-9_-]+\b", question)
-        if len(w) > 2
-    ]
+    q_words = [w.lower() for w in re.findall(r"\b[A-Za-z0-9_-]+\b", question) if len(w) > 2]
     if not q_words:
         return Evaluation("answer_relevance", 1.0, True, "Query contains no key terms")
 
@@ -570,9 +739,7 @@ def answer_relevance(question: str, answer: str, threshold: float = 0.5) -> Eval
     )
 
 
-def retrieval_metrics(
-    expected_chunk_ids: set[str], retrieved_chunk_ids: list[str]
-) -> dict[str, float]:
+def retrieval_metrics(expected_chunk_ids: set[str], retrieved_chunk_ids: list[str]) -> dict[str, float]:
     """
     Computes standard IR retrieval evaluation metrics:
     - Recall: proportion of relevant chunks retrieved
@@ -591,11 +758,7 @@ def retrieval_metrics(
     recall = len(intersection) / len(expected_chunk_ids)
     precision = len(intersection) / len(retrieved_set)
     hit_rate = 1.0 if len(intersection) > 0 else 0.0
-    f1 = (
-        (2 * precision * recall) / (precision + recall)
-        if (precision + recall) > 0
-        else 0.0
-    )
+    f1 = (2 * precision * recall) / (precision + recall) if (precision + recall) > 0 else 0.0
 
     return {
         "recall": round(recall, 4),
@@ -620,15 +783,41 @@ def context_relevance(
         return Evaluation("context_relevance", 0.0, False, "Context is empty")
 
     stop_words = {
-        "the", "a", "an", "is", "are", "was", "were", "and", "or", "in", "on", "at",
-        "to", "for", "with", "by", "from", "of", "about", "it", "this", "that", "be",
-        "what", "where", "when", "how", "who", "which", "can", "do", "does", "did",
+        "the",
+        "a",
+        "an",
+        "is",
+        "are",
+        "was",
+        "were",
+        "and",
+        "or",
+        "in",
+        "on",
+        "at",
+        "to",
+        "for",
+        "with",
+        "by",
+        "from",
+        "of",
+        "about",
+        "it",
+        "this",
+        "that",
+        "be",
+        "what",
+        "where",
+        "when",
+        "how",
+        "who",
+        "which",
+        "can",
+        "do",
+        "does",
+        "did",
     }
-    q_words = [
-        w.lower()
-        for w in re.findall(r"\b[A-Za-z0-9]+\b", query)
-        if len(w) > 2 and w.lower() not in stop_words
-    ]
+    q_words = [w.lower() for w in re.findall(r"\b[A-Za-z0-9]+\b", query) if len(w) > 2 and w.lower() not in stop_words]
     if not q_words:
         return Evaluation("context_relevance", 1.0, True, "No salient query terms")
 
@@ -786,18 +975,10 @@ def evaluate_rag_result(
     """
     if is_refusal and should_refuse:
         # Refusal is truthful and expected
-        g_eval = Evaluation(
-            "groundedness", 1.0, True, "Truthful refusal contains no unsupported claims"
-        )
-        tg_eval = Evaluation(
-            "term_groundedness", 1.0, True, "Truthful refusal contains no unsupported claims"
-        )
-        c_eval = Evaluation(
-            "context_relevance", 1.0, True, "Refusal correctly identified absence of context"
-        )
-        cit_eval = Evaluation(
-            "citation_accuracy", 1.0, True, "Refusal correctly emitted zero spurious citations"
-        )
+        g_eval = Evaluation("groundedness", 1.0, True, "Truthful refusal contains no unsupported claims")
+        tg_eval = Evaluation("term_groundedness", 1.0, True, "Truthful refusal contains no unsupported claims")
+        c_eval = Evaluation("context_relevance", 1.0, True, "Refusal correctly identified absence of context")
+        cit_eval = Evaluation("citation_accuracy", 1.0, True, "Refusal correctly emitted zero spurious citations")
         ref_eval = truthful_refusal(question, is_refusal=True, should_refuse=True)
         h_eval = hallucination_rate(answer, context_text, is_refusal=True)
     else:
@@ -825,11 +1006,15 @@ def evaluate_rag_result(
         ]
         ranks = rank_retrieval_metrics(relevant_document_ids, retrieved_docs, retrieval_k)
         results["retrieval_recall_at_k"] = Evaluation(
-            "retrieval_recall_at_k", ranks["recall_at_k"], ranks["recall_at_k"] == 1.0,
+            "retrieval_recall_at_k",
+            ranks["recall_at_k"],
+            ranks["recall_at_k"] == 1.0,
             f"{ranks['recall_at_k']:.0%} of relevant documents in the top {retrieval_k}",
         )
         results["retrieval_mrr"] = Evaluation(
-            "retrieval_mrr", ranks["mrr"], ranks["mrr"] > 0.0,
+            "retrieval_mrr",
+            ranks["mrr"],
+            ranks["mrr"] > 0.0,
             f"Reciprocal rank of the first relevant document: {ranks['mrr']}",
         )
     return results
@@ -864,7 +1049,9 @@ def aggregate_rag_benchmark(eval_results: list[dict[str, Evaluation]]) -> dict[s
         if scores:
             aggregated[k] = round(sum(scores) / len(scores), 4)
 
-    tallies = [res["hallucination_rate"] for res in eval_results if isinstance(res.get("hallucination_rate"), ClaimTally)]
+    tallies = [
+        res["hallucination_rate"] for res in eval_results if isinstance(res.get("hallucination_rate"), ClaimTally)
+    ]
     if tallies:
         unsupported = sum(t.unsupported_claims for t in tallies)
         total = sum(t.total_claims for t in tallies)

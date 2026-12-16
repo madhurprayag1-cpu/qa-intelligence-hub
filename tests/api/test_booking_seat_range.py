@@ -30,10 +30,7 @@ def _payload(flight: Flight, seats: int = 2) -> dict:
 def _flight_with_seats(db: Session, seats: int):
     """An active flight set to ``seats`` available (or its capacity for -1), restored afterwards."""
     flight = (
-        db.query(Flight)
-        .filter(Flight.active.is_(True), Flight.total_seats >= 10)
-        .order_by(Flight.id.desc())
-        .first()
+        db.query(Flight).filter(Flight.active.is_(True), Flight.total_seats >= 10).order_by(Flight.id.desc()).first()
     )
     assert flight is not None
     original = flight.available_seats
@@ -48,7 +45,9 @@ def _flight_with_seats(db: Session, seats: int):
         db.commit()
 
 
-def test_overbooking_simulation_is_accepted_but_stores_zero_not_a_negative_count(client: TestClient, db_session: Session):
+def test_overbooking_simulation_is_accepted_but_stores_zero_not_a_negative_count(
+    client: TestClient, db_session: Session
+):
     with _flight_with_seats(db_session, 1) as flight:
         with authenticated(client):
             res = client.post("/bookings", json=_payload(flight, 3), headers=OVERBOOK)

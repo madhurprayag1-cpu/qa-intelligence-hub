@@ -2,6 +2,7 @@
 
 No network: every GitHub API call goes through a fake ``get``.
 """
+
 import importlib.util
 import re
 import sys
@@ -21,8 +22,14 @@ ENV = {"GITHUB_TOKEN": "test-token-not-real"}
 
 
 def _run(name, conclusion="success", status="completed", run_id=1, app="github-actions"):
-    return {"id": run_id, "name": name, "status": status, "conclusion": conclusion,
-            "started_at": f"2026-12-14T10:00:{run_id % 60:02d}Z", "app": {"slug": app}}
+    return {
+        "id": run_id,
+        "name": name,
+        "status": status,
+        "conclusion": conclusion,
+        "started_at": f"2026-12-14T10:00:{run_id % 60:02d}Z",
+        "app": {"slug": app},
+    }
 
 
 def _all_green(start_id=1):
@@ -42,7 +49,7 @@ class FakeGitHub:
         if self.body is not None or self.status != 200:
             return self.status, self.body
         page = int(re.search(r"[?&]page=(\d+)", url).group(1))
-        chunk = self.runs[(page - 1) * self.page_size: page * self.page_size]
+        chunk = self.runs[(page - 1) * self.page_size : page * self.page_size]
         return 200, {"total_count": len(self.runs), "check_runs": chunk}
 
 
@@ -63,16 +70,23 @@ def test_request_targets_exact_sha_with_token_and_all_filter():
     fake = FakeGitHub(_all_green())
     _main(fake)
     url, headers = fake.calls[0]
-    assert url == (f"https://api.github.com/repos/{REPO}/commits/{SHA}/check-runs"
-                   "?filter=all&per_page=100&page=1")
+    assert url == (f"https://api.github.com/repos/{REPO}/commits/{SHA}/check-runs?filter=all&per_page=100&page=1")
     assert headers["Authorization"] == "Bearer test-token-not-real"
     assert headers["Accept"] == "application/vnd.github+json"
 
 
-@pytest.mark.parametrize("conclusion, status", [
-    ("failure", "completed"), ("cancelled", "completed"), ("skipped", "completed"),
-    ("neutral", "completed"), ("timed_out", "completed"), (None, "in_progress"), (None, "queued"),
-])
+@pytest.mark.parametrize(
+    "conclusion, status",
+    [
+        ("failure", "completed"),
+        ("cancelled", "completed"),
+        ("skipped", "completed"),
+        ("neutral", "completed"),
+        ("timed_out", "completed"),
+        (None, "in_progress"),
+        (None, "queued"),
+    ],
+)
 def test_any_required_check_not_successful_exits_1(capsys, conclusion, status):
     runs = _all_green()
     runs[2] = _run("e2e", conclusion=conclusion, status=status, run_id=runs[2]["id"])
@@ -170,10 +184,16 @@ def test_rejects_non_https_api_url(api_url):
     assert _main(fake, "--api-url", api_url) == 2 and fake.calls == []
 
 
-@pytest.mark.parametrize("status, body", [
-    (404, {"message": "Not Found"}), (401, {"message": "Bad credentials"}), (500, None),
-    (200, ["not", "a", "dict"]), (200, {"total_count": 1}),
-])
+@pytest.mark.parametrize(
+    "status, body",
+    [
+        (404, {"message": "Not Found"}),
+        (401, {"message": "Bad credentials"}),
+        (500, None),
+        (200, ["not", "a", "dict"]),
+        (200, {"total_count": 1}),
+    ],
+)
 def test_api_errors_exit_2_and_never_print_token(capsys, status, body):
     fake = FakeGitHub([], status=status, body=body)
     assert _main(fake) == 2
@@ -185,6 +205,7 @@ def test_api_errors_exit_2_and_never_print_token(capsys, status, body):
 def test_network_error_exits_2(capsys):
     def broken(url, headers):
         raise gate.GateInputError("GitHub API request failed: URLError: offline")
+
     assert _main(broken) == 2
     assert "offline" in capsys.readouterr().err
 
@@ -195,6 +216,7 @@ def test_too_many_pages_is_an_error():
 
 
 # --- the constant list stays in sync with the workflows that define the checks -------------
+
 
 def _job_block(workflow: str, job: str) -> str:
     text = (REPO_ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
@@ -220,5 +242,11 @@ def test_sbom_matrix_matches_required_check_names():
 
 
 def test_required_list_is_exactly_the_documented_set():
-    assert set(gate.REQUIRED_CHECKS) == {"backend", "frontend", "e2e", "checkpoint",
-                                         "sbom-and-scan (backend)", "sbom-and-scan (frontend)"}
+    assert set(gate.REQUIRED_CHECKS) == {
+        "backend",
+        "frontend",
+        "e2e",
+        "checkpoint",
+        "sbom-and-scan (backend)",
+        "sbom-and-scan (frontend)",
+    }

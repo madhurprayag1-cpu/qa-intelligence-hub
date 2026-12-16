@@ -23,10 +23,13 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Generated/maintained locally by the checkpoint workflow; CI still requires a
 # genuinely clean checkout.
-ALLOWED_LOCAL_ONLY_PATHS = frozenset({
-    ".gitignore",
-    ".qa/task-checkpoint-result.txt",
-})
+ALLOWED_LOCAL_ONLY_PATHS = frozenset(
+    {
+        ".gitignore",
+        ".qa/task-checkpoint-result.txt",
+    }
+)
+
 
 def _classify_worktree_changes(status_output: str) -> tuple[str, List[str], List[str]]:
     """Classify porcelain status while allowing only approved local artifacts."""
@@ -42,6 +45,7 @@ def _classify_worktree_changes(status_output: str) -> tuple[str, List[str], List
         return "CLEAN_WITH_ALLOWED_LOCAL_CHANGES", changes, []
     return "CLEAN", [], []
 
+
 for _d in ["", "backend", "ai-engine", "qa-engine"]:
     _p = str(_REPO_ROOT / _d) if _d else str(_REPO_ROOT)
     if _p not in sys.path:
@@ -51,7 +55,7 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
+    except (OSError, ValueError):  # io.UnsupportedOperation, or a closed/detached stream
         pass
 
 from quality_gate import (
@@ -88,21 +92,14 @@ def load_checkpoint_config(config_path: Optional[str | Path] = None) -> Dict[str
     }
     missing_fields = sorted(required_fields.difference(config))
     if missing_fields:
-        raise ValueError(
-            f"Checkpoint policy at {target} is missing required fields: {', '.join(missing_fields)}"
-        )
+        raise ValueError(f"Checkpoint policy at {target} is missing required fields: {', '.join(missing_fields)}")
     if config["quality_gate_tier"] not in PRESET_POLICIES:
         raise ValueError(
-            f"Checkpoint policy at {target} specifies unknown quality gate tier "
-            f"{config['quality_gate_tier']!r}"
+            f"Checkpoint policy at {target} specifies unknown quality gate tier {config['quality_gate_tier']!r}"
         )
     if config["terminal_complete_state"] != "PASSED":
-        raise ValueError(
-            f"Checkpoint policy at {target} must use PASSED as its terminal completion state"
-        )
-    if not isinstance(config["universal_checks"], list) or not isinstance(
-        config["conditional_checks"], list
-    ):
+        raise ValueError(f"Checkpoint policy at {target} must use PASSED as its terminal completion state")
+    if not isinstance(config["universal_checks"], list) or not isinstance(config["conditional_checks"], list):
         raise ValueError(f"Checkpoint policy check definitions at {target} must be JSON arrays")
     return config
 
@@ -113,7 +110,7 @@ def _roadmap_milestone_is_complete(roadmap: str, milestone: str) -> bool:
     for index, line in enumerate(lines):
         if line.startswith(f"## {milestone}"):
             section = [line]
-            for following in lines[index + 1:]:
+            for following in lines[index + 1 :]:
                 if following.startswith("## "):
                     break
                 section.append(following)
@@ -121,8 +118,7 @@ def _roadmap_milestone_is_complete(roadmap: str, milestone: str) -> bool:
                 return False
             if "[100% Complete]" in line or "[COMPLETED]" in line:
                 return any(
-                    item.strip().startswith("* **Checkpoint**:")
-                    and item.strip().endswith("COMPLETE.")
+                    item.strip().startswith("* **Checkpoint**:") and item.strip().endswith("COMPLETE.")
                     for item in section
                 )
             for item in section:
@@ -151,12 +147,18 @@ def _read_git_state(root: Path) -> tuple[Optional[str], Dict[str, Any], List[str
     """(HEAD revision, git state dict, unapproved changes); UNVERIFIED when git is unavailable."""
     try:
         revision_result = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True,
-            text=True, check=False,
+            ["git", "rev-parse", "HEAD"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         status_result = subprocess.run(
-            ["git", "status", "--porcelain"], cwd=root, capture_output=True,
-            text=True, check=False,
+            ["git", "status", "--porcelain"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         if revision_result.returncode or status_result.returncode:
             raise OSError("git revision/status command failed")
@@ -231,9 +233,7 @@ def _assess_required_evidence(
         elif name == "git_clean_status" and evidence_scope == "local" and blocking_changes:
             assessment.failed.append(name)
             assessment.results[name] = "FAILED"
-            blockers.append(
-                "Working tree contains unapproved changes; clean-worktree evidence cannot pass."
-            )
+            blockers.append("Working tree contains unapproved changes; clean-worktree evidence cannot pass.")
         elif item.get("status") != "PASSED":
             assessment.results[name] = "FAILED" if item.get("status") == "FAILED" else "UNVERIFIED"
             if assessment.results[name] == "FAILED":
@@ -261,9 +261,7 @@ def _milestone_eligibility(
     canonical_status: str, required: List[str], assessment: _EvidenceAssessment, blockers: List[Any]
 ) -> str:
     """Eligibility verdict, first match wins; appends stale/missing evidence blockers."""
-    evidence_complete = bool(required) and all(
-        assessment.results.get(name) == "PASSED" for name in required
-    )
+    evidence_complete = bool(required) and all(assessment.results.get(name) == "PASSED" for name in required)
     if canonical_status == "FAILED" or assessment.failed:
         return "FAILED"
     if canonical_status == "BLOCKED":
@@ -311,7 +309,8 @@ def select_next_milestone(
     milestone = state.get("current_milestone")
     if not isinstance(milestone, str) or not milestone.strip() or milestone not in roadmap:
         return _blocked_selection(
-            milestone, config.get("required_evidence", []),
+            milestone,
+            config.get("required_evidence", []),
             "Checkpoint milestone is missing from canonical roadmap state.",
         )
 
@@ -328,9 +327,7 @@ def select_next_milestone(
 
     required = config.get("required_evidence", [])
     evidence = evidence if isinstance(evidence, dict) else {}
-    assessment = _assess_required_evidence(
-        required, evidence, revision, evidence_scope, blocking_changes, blockers
-    )
+    assessment = _assess_required_evidence(required, evidence, revision, evidence_scope, blocking_changes, blockers)
     canonical_status = _canonical_status(state, blockers)
     eligibility = _milestone_eligibility(canonical_status, required, assessment, blockers)
 
@@ -372,31 +369,51 @@ def _ci_preflight(
     Returns (early result, None) when CI evidence cannot be assessed, else (None, HEAD revision).
     """
     if not isinstance(job_results, dict) or not _REQUIRED_CI_JOBS.issubset(job_results):
-        return {"status": "BLOCKED", "revision": expected_revision, "blockers": [
-            "CI job results missing: " + ", ".join(sorted(_REQUIRED_CI_JOBS - set(job_results or {})))
-        ], "evidence": {}}, None
+        return {
+            "status": "BLOCKED",
+            "revision": expected_revision,
+            "blockers": ["CI job results missing: " + ", ".join(sorted(_REQUIRED_CI_JOBS - set(job_results or {})))],
+            "evidence": {},
+        }, None
 
     try:
         current_revision = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True,
-            text=True, check=True,
+            ["git", "rev-parse", "HEAD"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=True,
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError) as exc:
-        return {"status": "BLOCKED", "revision": expected_revision,
-                "blockers": [f"Unable to verify checked-out revision: {exc}"], "evidence": {}}, None
+        return {
+            "status": "BLOCKED",
+            "revision": expected_revision,
+            "blockers": [f"Unable to verify checked-out revision: {exc}"],
+            "evidence": {},
+        }, None
     if not expected_revision or expected_revision != current_revision:
-        return {"status": "STALE/UNVERIFIED", "revision": expected_revision,
-                "blockers": ["CI evidence revision does not match checked-out HEAD."], "evidence": {}}, None
+        return {
+            "status": "STALE/UNVERIFIED",
+            "revision": expected_revision,
+            "blockers": ["CI evidence revision does not match checked-out HEAD."],
+            "evidence": {},
+        }, None
 
     failed_jobs = sorted(job for job in _REQUIRED_CI_JOBS if job_results[job] != "success")
     if failed_jobs:
-        return {"status": "FAILED", "revision": current_revision,
-                "blockers": ["Required CI jobs did not succeed: " + ", ".join(failed_jobs)],
-                "evidence": {}}, None
+        return {
+            "status": "FAILED",
+            "revision": current_revision,
+            "blockers": ["Required CI jobs did not succeed: " + ", ".join(failed_jobs)],
+            "evidence": {},
+        }, None
     if ci_worktree_clean is not True:
-        return {"status": "BLOCKED", "revision": current_revision,
-                "blockers": ["CI checkout cleanliness was not explicitly verified."],
-                "evidence": {}}, None
+        return {
+            "status": "BLOCKED",
+            "revision": current_revision,
+            "blockers": ["CI checkout cleanliness was not explicitly verified."],
+            "evidence": {},
+        }, None
     return None, current_revision
 
 
@@ -414,10 +431,11 @@ def _frontend_build_passed(job_root: Path, path: Path, blockers: List[str]) -> b
     if path.is_dir() and _has_files(path):
         candidates = [path]
     else:
-        candidates = [
-            candidate for candidate in job_root.rglob("dist")
-            if candidate.is_dir() and _has_files(candidate)
-        ] if job_root.is_dir() else []
+        candidates = (
+            [candidate for candidate in job_root.rglob("dist") if candidate.is_dir() and _has_files(candidate)]
+            if job_root.is_dir()
+            else []
+        )
     direct_index = [candidate for candidate in candidates if (candidate / "index.html").is_file()]
     if len(direct_index) == 1:
         return True
@@ -498,9 +516,7 @@ def _ci_report_passed(path: Path, filename: str) -> bool:
     return _gate_summary_passed(content)
 
 
-def _collect_report_evidence(
-    artifact: Path, current_revision: str, blockers: List[str]
-) -> Dict[str, Any]:
+def _collect_report_evidence(artifact: Path, current_revision: str, blockers: List[str]) -> Dict[str, Any]:
     """Evidence entries for every CI report that could be graded; appends blockers for the rest."""
     evidence: Dict[str, Any] = {}
     for key, (job_dir, filename) in CI_REPORT_SPECS.items():
@@ -544,8 +560,10 @@ def collect_ci_evidence(
     blockers: List[str] = []
     evidence = _collect_report_evidence(Path(artifact_dir), current_revision, blockers)
 
-    status = "FAILED" if any(item.get("status") == "FAILED" for item in evidence.values()) else (
-        "BLOCKED" if blockers else "PASSED"
+    status = (
+        "FAILED"
+        if any(item.get("status") == "FAILED" for item in evidence.values())
+        else ("BLOCKED" if blockers else "PASSED")
     )
     if status == "PASSED":
         evidence["git_clean_status"] = {"status": "PASSED", "revision": current_revision}
@@ -560,11 +578,10 @@ def assess_ci_artifacts(
     ci_worktree_clean: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Combine artifact validation with the read-only milestone selector."""
-    collected = collect_ci_evidence(
-        artifact_dir, expected_revision, job_results, repo_root, ci_worktree_clean
-    )
+    collected = collect_ci_evidence(artifact_dir, expected_revision, job_results, repo_root, ci_worktree_clean)
     selection = select_next_milestone(
-        evidence=collected.get("evidence", {}), repo_root=repo_root,
+        evidence=collected.get("evidence", {}),
+        repo_root=repo_root,
         evidence_scope="ci",
     )
     blockers = list(dict.fromkeys([*collected.get("blockers", []), *selection["blockers"]]))
@@ -616,28 +633,22 @@ class TaskCheckpointReport:
             f"Status: {self.status}",
             f"Acceptance Criteria: {self.acceptance_criteria.status}"
             + (f" ({self.acceptance_criteria.detail})" if self.acceptance_criteria.detail else ""),
-            f"Tests: {self.tests.status}"
-            + (f" ({self.tests.detail})" if self.tests.detail else ""),
+            f"Tests: {self.tests.status}" + (f" ({self.tests.detail})" if self.tests.detail else ""),
             f"Regression: {self.regression.status}"
             + (f" ({self.regression.detail})" if self.regression.detail else ""),
             f"Playwright: {self.playwright.status}"
             + (f" ({self.playwright.detail})" if self.playwright.detail else ""),
-            f"Lint: {self.lint.status}"
-            + (f" ({self.lint.detail})" if self.lint.detail else ""),
-            f"Contract: {self.contract.status}"
-            + (f" ({self.contract.detail})" if self.contract.detail else ""),
-            f"Security: {self.security.status}"
-            + (f" ({self.security.detail})" if self.security.detail else ""),
-            f"RAG: {self.rag.status}"
-            + (f" ({self.rag.detail})" if self.rag.detail else ""),
+            f"Lint: {self.lint.status}" + (f" ({self.lint.detail})" if self.lint.detail else ""),
+            f"Contract: {self.contract.status}" + (f" ({self.contract.detail})" if self.contract.detail else ""),
+            f"Security: {self.security.status}" + (f" ({self.security.detail})" if self.security.detail else ""),
+            f"RAG: {self.rag.status}" + (f" ({self.rag.detail})" if self.rag.detail else ""),
             f"Quality Gate: {self.quality_gate.status}"
             + (f" ({self.quality_gate.detail})" if self.quality_gate.detail else ""),
             f"Data Safety: {self.data_safety.status}"
             + (f" ({self.data_safety.detail})" if self.data_safety.detail else ""),
             f"Architecture: {self.architecture.status}"
             + (f" ({self.architecture.detail})" if self.architecture.detail else ""),
-            f"Git: {self.git.status}"
-            + (f" ({self.git.detail})" if self.git.detail else ""),
+            f"Git: {self.git.status}" + (f" ({self.git.detail})" if self.git.detail else ""),
             f"Documentation: {self.documentation.status}"
             + (f" ({self.documentation.detail})" if self.documentation.detail else ""),
             f"Blockers: {blockers_str}",
@@ -872,9 +883,8 @@ def _probe_git_clean() -> tuple[bool, str]:
     if git_status == "CLEAN":
         detail = "Clean working tree"
     elif git_status == "CLEAN_WITH_ALLOWED_LOCAL_CHANGES":
-        detail = (
-            "Clean except approved local-only artifacts: "
-            + ", ".join(line[3:].strip().replace("\\", "/") for line in changes)
+        detail = "Clean except approved local-only artifacts: " + ", ".join(
+            line[3:].strip().replace("\\", "/") for line in changes
         )
     else:
         detail = "Git status reported unapproved changes"
@@ -941,8 +951,10 @@ def evaluate_task_checkpoint(
     tests_item, reg_item = _test_items(gate_input)
     items: Dict[str, CheckpointItem] = {
         "acceptance_criteria": _pass_fail_item(
-            "Acceptance Criteria", acceptance_criteria_passed,
-            "Verified against ROADMAP deliverables", "Unmet requirements",
+            "Acceptance Criteria",
+            acceptance_criteria_passed,
+            "Verified against ROADMAP deliverables",
+            "Unmet requirements",
         ),
         "tests": tests_item,
         "regression": reg_item,
@@ -960,8 +972,10 @@ def evaluate_task_checkpoint(
         ),
         "git": _git_item(git_clean),
         "documentation": _pass_fail_item(
-            "Documentation", (doc_updated is True) or (doc_updated is None),
-            "ROADMAP.md aligned", "Documentation not updated",
+            "Documentation",
+            (doc_updated is True) or (doc_updated is None),
+            "ROADMAP.md aligned",
+            "Documentation not updated",
         ),
     }
 
@@ -978,24 +992,28 @@ def evaluate_task_checkpoint(
 
 def build_arg_parser() -> argparse.ArgumentParser:
     """The task checkpoint CLI parser (option order is the --help order)."""
-    parser = argparse.ArgumentParser(
-        description="QA Intelligence Hub — Task Completion / DoD Checkpoint Validator"
-    )
+    parser = argparse.ArgumentParser(description="QA Intelligence Hub — Task Completion / DoD Checkpoint Validator")
     parser.add_argument(
-        "--select-next", action="store_true",
+        "--select-next",
+        action="store_true",
         help="Read roadmap/checkpoint state and report the next milestone without changes",
     )
     parser.add_argument(
-        "--ci-evidence-dir", type=str, default=None,
+        "--ci-evidence-dir",
+        type=str,
+        default=None,
         help="Validate existing CI report artifacts and assess milestone eligibility",
     )
     parser.add_argument("--revision", type=str, default=None, help="CI revision SHA being verified")
     parser.add_argument(
-        "--job-results", type=str, default=None,
+        "--job-results",
+        type=str,
+        default=None,
         help="Comma-separated backend=success,frontend=success,e2e=success results",
     )
     parser.add_argument(
-        "--ci-worktree-clean", action="store_true",
+        "--ci-worktree-clean",
+        action="store_true",
         help="Assert CI checkout cleanliness after verifying it in the CI runner",
     )
     parser.add_argument("--task", type=str, default=None, help="Roadmap task name or identifier")
@@ -1015,12 +1033,21 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 def _has_checkpoint_args(args: argparse.Namespace) -> bool:
     """Whether any checkpoint-evaluation input or output option was given."""
-    return any((
-        args.junit_xml, args.playwright_json, args.security_json, args.rag_json,
-        args.changed_files, args.blockers, args.total is not None,
-        args.passed is not None, args.failed is not None,
-        args.output_json, args.output_text,
-    ))
+    return any(
+        (
+            args.junit_xml,
+            args.playwright_json,
+            args.security_json,
+            args.rag_json,
+            args.changed_files,
+            args.blockers,
+            args.total is not None,
+            args.passed is not None,
+            args.failed is not None,
+            args.output_json,
+            args.output_text,
+        )
+    )
 
 
 def parse_job_results(job_results: str, parser: argparse.ArgumentParser) -> Dict[str, str]:
@@ -1044,7 +1071,9 @@ def _run_ci_evidence_mode(args: argparse.Namespace, parser: argparse.ArgumentPar
         parser.error("--ci-evidence-dir requires --revision and --job-results and cannot be combined with other modes")
     parsed_results = parse_job_results(args.job_results, parser)
     result = assess_ci_artifacts(
-        args.ci_evidence_dir, args.revision, parsed_results,
+        args.ci_evidence_dir,
+        args.revision,
+        parsed_results,
         ci_worktree_clean=args.ci_worktree_clean,
     )
     print(json.dumps(result, indent=2))

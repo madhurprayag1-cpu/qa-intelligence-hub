@@ -1,4 +1,5 @@
 import hmac
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr
@@ -13,7 +14,9 @@ from app.schemas.auth import DemoUser
 from app.schemas.common import ErrorDetail
 
 # 403, not 503: the action is turned off here; retrying later will not help.
-_TURNED_OFF_RESPONSES = {403: {"model": ErrorDetail, "description": "Turned off on this deployment (not a temporary outage)."}}
+_TURNED_OFF_RESPONSES: dict[int | str, dict[str, Any]] = {
+    403: {"model": ErrorDetail, "description": "Turned off on this deployment (not a temporary outage)."}
+}
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -40,7 +43,9 @@ class TokenResponse(BaseModel):
 async def login(payload: LoginRequest):
     """Authenticate with email and password, issuing a JWT access token."""
     if settings.environment.lower() in {"production", "prod"}:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Demo authentication is disabled in production")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Demo authentication is disabled in production"
+        )
     if len(payload.password) > MAX_PASSWORD_CHARS:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -74,10 +79,7 @@ async def list_demo_users():
     """List non-sensitive synthetic demo personas; credentials are never returned."""
     if settings.environment.lower() in {"production", "prod"}:
         raise HTTPException(status_code=404, detail="Not found")
-    return [
-        {"role": user["role"], "name": user["name"], "email": user["email"]}
-        for user in DEMO_USERS.values()
-    ]
+    return [{"role": user["role"], "name": user["name"], "email": user["email"]} for user in DEMO_USERS.values()]
 
 
 @router.post("/demo-session", response_model=TokenResponse)
@@ -101,4 +103,3 @@ async def create_demo_session():
 async def get_my_profile(current_user: User = Depends(get_current_user)):
     """Retrieve currently authenticated user profile and assigned role."""
     return current_user
-

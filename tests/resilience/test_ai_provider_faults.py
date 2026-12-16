@@ -18,6 +18,7 @@ reliability policy in core/ai_provider.py and the error mapping in routers/ai.py
 - nothing in the response or the logs carries the key, the upstream error or body;
 - the endpoint recovers on the next request once the provider answers again.
 """
+
 from __future__ import annotations
 
 import asyncio

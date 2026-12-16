@@ -10,24 +10,24 @@ only) use one JSON shape,
 ``{"detail", "error_code", "request_id"}``, so a client always gets JSON it can
 show and a request ID it can quote, never a plain-text 500 or a stack trace.
 """
+
 from __future__ import annotations
 
 import logging
 import math
-from typing import Iterable, Sequence, Union
+from typing import Iterable, Sequence, Union, cast
 
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError, IntegrityError
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from starlette.types import ASGIApp, ExceptionHandler, Message, Receive, Scope, Send
 
 logger = logging.getLogger("qahub.errors")
 
 Loc = Sequence[Union[str, int]]
 
 STORAGE_ERROR_MESSAGE = (
-    "A value cannot be stored: a number is out of range, a text is too long, "
-    "or a text contains a NUL character."
+    "A value cannot be stored: a number is out of range, a text is too long, or a text contains a NUL character."
 )
 
 
@@ -184,6 +184,8 @@ async def _unhandled_error(request: Request, exc: Exception) -> JSONResponse:
 
 
 def register_error_handlers(app: FastAPI) -> None:
-    app.add_exception_handler(DataError, _database_value_error)
-    app.add_exception_handler(IntegrityError, _integrity_conflict)
+    # Starlette dispatches by exception class but types every handler as taking
+    # Exception, so the narrower handler signatures need a cast.
+    app.add_exception_handler(DataError, cast(ExceptionHandler, _database_value_error))
+    app.add_exception_handler(IntegrityError, cast(ExceptionHandler, _integrity_conflict))
     app.add_exception_handler(Exception, _unhandled_error)

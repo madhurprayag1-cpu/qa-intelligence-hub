@@ -7,8 +7,7 @@ Adheres strictly to AGENTS.md Section 12 (Test Data):
 """
 
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
-from base_factories import IdentifierGenerator, PersonGenerator
+from typing import Any, Dict, Optional, cast
 from domains.telecom.models import (
     CallDetailRecord,
     CallType,
@@ -110,7 +109,6 @@ class SubscriberFactory:
         roaming_allowed: bool = False,
         balance: float = 50.0,
     ) -> Subscriber:
-        person = PersonGenerator.generate(index=index)
         # Generate synthetic E.164 MSISDN, e.g. +14155550100
         msisdn = f"+1415555{index:04d}"
         sim = SIMFactory.build(index=index)
@@ -120,7 +118,8 @@ class SubscriberFactory:
             subscriber_id=f"SUB-{index:06d}",
             msisdn=msisdn,
             sim=sim,
-            plan=plan,
+            # An unknown plan_id gives None here; pydantic rejects it with a ValidationError, as before.
+            plan=cast(DataPlan, plan),
             status=status,
             balance=balance,
             minutes_used=50,

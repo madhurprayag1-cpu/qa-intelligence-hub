@@ -30,6 +30,7 @@ Selection rules on top of regression_selector.select_regression_tests:
   selects the whole suite: every API/DB test depends on it indirectly;
 - selected paths that do not exist are dropped and reported.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -83,14 +84,16 @@ def changed_files(base: str, head: str, repo: Path = Path(".")) -> List[str]:
         raise LaneError("no base revision (first push or dispatch): cannot compute a diff")
     out = subprocess.run(  # nosec B603 B607 - fixed argv
         ["git", "diff", "--name-only", f"{base}...{head}"],
-        cwd=repo, check=True, capture_output=True, text=True,
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout
     return [line.strip() for line in out.splitlines() if line.strip()]
 
 
 def _is_full_suite_trigger(path: str) -> bool:
-    return (path in FULL_SUITE_TRIGGERS or path.endswith("/conftest.py")
-            or path.startswith(FULL_SUITE_PREFIXES))
+    return path in FULL_SUITE_TRIGGERS or path.endswith("/conftest.py") or path.startswith(FULL_SUITE_PREFIXES)
 
 
 @functools.lru_cache(maxsize=1)
@@ -118,20 +121,33 @@ def _is_cascade(failure: Dict[str, str], caught_files: Set[str]) -> bool:
 
 def _is_test_file(path: str) -> bool:
     name = Path(path).name
-    return path.endswith(".py") and name.startswith("test_") and (
-        path.startswith("tests/") or path.startswith("backend/tests/"))
+    return (
+        path.endswith(".py")
+        and name.startswith("test_")
+        and (path.startswith("tests/") or path.startswith("backend/tests/"))
+    )
 
 
 def build_plan(files: Sequence[str], repo: Path = Path(".")) -> Dict[str, Any]:
     reasons: List[str] = []
     if not files:
-        return {"changed_files": [], "full_suite": False, "targets": [], "dropped": [],
-                "reasons": ["no changed files: nothing to run in the fast lane"]}
+        return {
+            "changed_files": [],
+            "full_suite": False,
+            "targets": [],
+            "dropped": [],
+            "reasons": ["no changed files: nothing to run in the fast lane"],
+        }
 
     triggers = [f for f in files if _is_full_suite_trigger(f)]
     if triggers:
-        return {"changed_files": list(files), "full_suite": True, "targets": list(FULL_SUITE), "dropped": [],
-                "reasons": [f"shared test/build config changed ({', '.join(triggers)}): full suite"]}
+        return {
+            "changed_files": list(files),
+            "full_suite": True,
+            "targets": list(FULL_SUITE),
+            "dropped": [],
+            "reasons": [f"shared test/build config changed ({', '.join(triggers)}): full suite"],
+        }
 
     plan = select_regression_tests(list(files))
     targets = set(plan.selected_test_files)
@@ -143,8 +159,13 @@ def build_plan(files: Sequence[str], repo: Path = Path(".")) -> Dict[str, Any]:
 
     existing = sorted(t for t in targets if (repo / t).exists())
     dropped = sorted(targets - set(existing))
-    return {"changed_files": list(files), "full_suite": False, "targets": existing,
-            "dropped": dropped, "reasons": reasons}
+    return {
+        "changed_files": list(files),
+        "full_suite": False,
+        "targets": existing,
+        "dropped": dropped,
+        "reasons": reasons,
+    }
 
 
 def _test_file_from_classname(classname: str) -> str:
@@ -162,8 +183,9 @@ def junit_failures(xml_path: Path) -> List[Dict[str, str]]:
     for case in root.iter("testcase"):
         if case.find("failure") is not None or case.find("error") is not None:
             classname = case.get("classname", "")
-            failed.append({"test_id": f"{classname}::{case.get('name', '')}",
-                           "file": _test_file_from_classname(classname)})
+            failed.append(
+                {"test_id": f"{classname}::{case.get('name', '')}", "file": _test_file_from_classname(classname)}
+            )
     return failed
 
 
@@ -196,8 +218,7 @@ def miss_markdown(report: Dict[str, Any]) -> str:
     lines = [
         "## Regression fast lane",
         "",
-        f"- Fast-lane targets: {len(report['targets'])}"
-        + (" (full suite)" if report["full_suite_selected"] else ""),
+        f"- Fast-lane targets: {len(report['targets'])}" + (" (full suite)" if report["full_suite_selected"] else ""),
         f"- Full-suite failures: {report['full_suite_failures']}",
         f"- Missed by fast lane: {report['missed_failures']}",
         f"- Cascades of a caught failure (not misses): {report.get('cascade_failures', 0)}",
@@ -221,8 +242,13 @@ def _cmd_select(args: argparse.Namespace) -> int:
         plan = build_plan(files)
     except (LaneError, subprocess.CalledProcessError) as exc:
         # No usable diff: the safe choice is the whole suite, never an empty lane.
-        plan = {"changed_files": [], "full_suite": True, "targets": list(FULL_SUITE), "dropped": [],
-                "reasons": [f"diff unavailable ({exc}): full suite"]}
+        plan = {
+            "changed_files": [],
+            "full_suite": True,
+            "targets": list(FULL_SUITE),
+            "dropped": [],
+            "reasons": [f"diff unavailable ({exc}): full suite"],
+        }
     _write(args.output_json, json.dumps(plan, indent=2) + "\n")
     _write(args.output_args, "\n".join(plan["targets"]) + ("\n" if plan["targets"] else ""))
     print(f"fast lane: {len(plan['changed_files'])} changed file(s) -> {plan['targets'] or 'no tests'}")

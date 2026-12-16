@@ -5,6 +5,7 @@ router re-exports them under their old import path). ``QualityPolicySchema``
 is both the response of GET /quality-gate/policies and the ``custom_policy``
 a client may send to POST /quality-gate/evaluate.
 """
+
 from typing import Annotated, Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field

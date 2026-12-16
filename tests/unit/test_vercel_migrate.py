@@ -4,6 +4,7 @@ A merge to main must not migrate the production database: the script does
 nothing unless asked. ``--apply`` migrates (production only); ``--check`` only
 reports. The guards themselves are covered in test_vercel_migrate_guards.py.
 """
+
 import subprocess
 import sys
 

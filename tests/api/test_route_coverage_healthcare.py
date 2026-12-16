@@ -8,6 +8,7 @@ Business rules pinned here:
 - a user who owns no patients sees no one else's appointments (an empty list;
   roadmap P1-1, the old fail-open fallback to the in-memory store is gone).
 """
+
 import secrets
 
 import pytest

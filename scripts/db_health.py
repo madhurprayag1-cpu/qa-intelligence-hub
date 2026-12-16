@@ -24,6 +24,7 @@ Usage::
         --plan-limit-mb 512 --warn-percent 70 --fail-percent 85 \\
         --markdown-out "$GITHUB_STEP_SUMMARY"
 """
+
 from __future__ import annotations
 
 import argparse
@@ -51,10 +52,7 @@ QUERY_TEXT_CHARS = 160
 URL_ENV = "DB_HEALTH_DATABASE_URL"
 _POSTGRES_SCHEMES = {"postgres", "postgresql"}
 
-SIZE_SQL = (
-    "SELECT current_database(), pg_database_size(current_database()), "
-    "current_setting('server_version_num')::int"
-)
+SIZE_SQL = "SELECT current_database(), pg_database_size(current_database()), current_setting('server_version_num')::int"
 TABLES_SQL = """
 SELECT n.nspname || '.' || c.relname AS name,
        pg_total_relation_size(c.oid) AS total_bytes,
@@ -160,16 +158,16 @@ def collect_slow_queries(cursor, server_version_num: int, top: int, min_calls: i
     cursor.execute(EXTENSION_SQL)
     row = cursor.fetchone()
     if row is None:
-        return False, (
-            "pg_stat_statements is not installed in this database, so slow queries "
-            "are not tracked. Run CREATE EXTENSION pg_stat_statements as the owner "
-            "(docs/DB_MONITORING.md)."
-        ), []
-    mean, total = (
-        ("mean_exec_time", "total_exec_time")
-        if server_version_num >= 130000
-        else ("mean_time", "total_time")
-    )
+        return (
+            False,
+            (
+                "pg_stat_statements is not installed in this database, so slow queries "
+                "are not tracked. Run CREATE EXTENSION pg_stat_statements as the owner "
+                "(docs/DB_MONITORING.md)."
+            ),
+            [],
+        )
+    mean, total = ("mean_exec_time", "total_exec_time") if server_version_num >= 130000 else ("mean_time", "total_time")
     cursor.execute("SAVEPOINT db_health_slow")
     try:
         cursor.execute(SLOW_SQL.format(mean=mean, total=total), (min_calls, top))
@@ -178,15 +176,18 @@ def collect_slow_queries(cursor, server_version_num: int, top: int, min_calls: i
         cursor.execute("ROLLBACK TO SAVEPOINT db_health_slow")
         sqlstate = getattr(exc, "sqlstate", None) or "unknown"
         detail = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
-        return False, (
-            f"pg_stat_statements {row[0]} is installed but could not be read "
-            f"(SQLSTATE {sqlstate}: {detail}). On a self-hosted server it must also be "
-            "in shared_preload_libraries; see docs/DB_MONITORING.md."
-        ), []
+        return (
+            False,
+            (
+                f"pg_stat_statements {row[0]} is installed but could not be read "
+                f"(SQLSTATE {sqlstate}: {detail}). On a self-hosted server it must also be "
+                "in shared_preload_libraries; see docs/DB_MONITORING.md."
+            ),
+            [],
+        )
     cursor.execute("RELEASE SAVEPOINT db_health_slow")
     queries = [
-        SlowQuery(int(c), round(float(m), 2), round(float(t), 2), int(r), _clean_query(q))
-        for c, m, t, r, q in rows
+        SlowQuery(int(c), round(float(m), 2), round(float(t), 2), int(r), _clean_query(q)) for c, m, t, r, q in rows
     ]
     note = f"pg_stat_statements {row[0]}: top {len(queries)} statements by mean time (min {min_calls} calls)."
     return True, note, queries
@@ -202,8 +203,7 @@ def collect(conn, top_tables: int = 10, top_queries: int = 10, min_calls: int = 
         table_count = int(cursor.fetchone()[0])
         cursor.execute(TABLES_SQL, (top_tables,))
         tables = [
-            TableStat(name, int(total), None if rows is None else int(rows))
-            for name, total, rows in cursor.fetchall()
+            TableStat(name, int(total), None if rows is None else int(rows)) for name, total, rows in cursor.fetchall()
         ]
         available, note, queries = collect_slow_queries(cursor, int(version), top_queries, min_calls)
     return Report(
@@ -274,10 +274,7 @@ def render_text(report: Report, verdict: Verdict) -> str:
         f"{format_bytes(verdict.limit_bytes)} plan limit)",
         *[f"  ! {m}" for m in verdict.messages],
         f"Largest tables (of {report.table_count}; rows are estimates):",
-        *[
-            f"  {t.name}: {format_bytes(t.total_bytes)}, ~{_rows(t.estimated_rows)} rows"
-            for t in report.tables
-        ],
+        *[f"  {t.name}: {format_bytes(t.total_bytes)}, ~{_rows(t.estimated_rows)} rows" for t in report.tables],
         "Slow queries: " + report.slow_queries_note,
         *[
             f"  {q.mean_ms:.1f} ms mean x {q.calls} calls ({q.total_ms:.0f} ms total): {q.query}"
@@ -304,10 +301,7 @@ def render_markdown(report: Report, verdict: Verdict) -> str:
         "",
         "| Table | Total size | Rows (est.) |",
         "| --- | ---: | ---: |",
-        *[
-            f"| {_md(t.name)} | {format_bytes(t.total_bytes)} | {_rows(t.estimated_rows)} |"
-            for t in report.tables
-        ],
+        *[f"| {_md(t.name)} | {format_bytes(t.total_bytes)} | {_rows(t.estimated_rows)} |" for t in report.tables],
         "",
         "### Slow queries",
         "",
@@ -318,10 +312,7 @@ def render_markdown(report: Report, verdict: Verdict) -> str:
             "",
             "| Mean ms | Calls | Total ms | Query |",
             "| ---: | ---: | ---: | --- |",
-            *[
-                f"| {q.mean_ms:.1f} | {q.calls} | {q.total_ms:.0f} | `{_md(q.query)}` |"
-                for q in report.slow_queries
-            ],
+            *[f"| {q.mean_ms:.1f} | {q.calls} | {q.total_ms:.0f} | `{_md(q.query)}` |" for q in report.slow_queries],
         ]
     return "\n".join(out) + "\n"
 
@@ -368,23 +359,17 @@ def main(
         try:
             conn = connect(url)
         except Exception as exc:  # noqa: BLE001 - message redacted below
-            raise HealthError(
-                f"could not connect ({type(exc).__name__}): {_redact(str(exc), url)}"
-            ) from None
+            raise HealthError(f"could not connect ({type(exc).__name__}): {_redact(str(exc), url)}") from None
         try:
             report = collect(conn, args.top_tables, args.top_queries, args.min_calls)
-        except Exception as exc:  # noqa: BLE001
-            raise HealthError(
-                f"query failed ({type(exc).__name__}): {_redact(str(exc), url)}"
-            ) from None
+        except Exception as exc:  # noqa: BLE001 - message redacted below
+            raise HealthError(f"query failed ({type(exc).__name__}): {_redact(str(exc), url)}") from None
         finally:
             try:
                 conn.rollback()
             finally:
                 conn.close()
-        verdict = evaluate(
-            report, args.plan_limit_mb, args.warn_percent, args.fail_percent, args.slow_query_ms
-        )
+        verdict = evaluate(report, args.plan_limit_mb, args.warn_percent, args.fail_percent, args.slow_query_ms)
     except HealthError as exc:
         print(f"DB health: ERROR - {exc}", file=sys.stderr)
         return EXIT_ERROR

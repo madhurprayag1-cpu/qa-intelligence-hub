@@ -11,6 +11,7 @@
 Runs on a throwaway local PostgreSQL database when the suite uses PostgreSQL
 (CI), otherwise on a throwaway SQLite file.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -117,7 +118,10 @@ def _orders_snapshot(url: str) -> list[tuple]:
 
 
 def _lines(url: str) -> list[tuple]:
-    rows = _query(url, f"SELECT order_id, line_no, sku, product_name, unit_price, quantity FROM {TABLE} ORDER BY order_id, line_no")
+    rows = _query(
+        url,
+        f"SELECT order_id, line_no, sku, product_name, unit_price, quantity FROM {TABLE} ORDER BY order_id, line_no",
+    )
     return [(o, n, s, p, Decimal(str(u)), q) for o, n, s, p, u, q in rows]
 
 
@@ -151,7 +155,10 @@ def test_migration_declares_the_keys_and_checks(legacy_db):
     insp = inspect(create_engine(legacy_db))
     (fk,) = insp.get_foreign_keys(TABLE)
     assert (fk["name"], fk["referred_table"], fk["referred_columns"], fk["options"].get("ondelete")) == (
-        "fk_ecommerce_order_lines_order_id", "ecommerce_orders", ["order_id"], "CASCADE",
+        "fk_ecommerce_order_lines_order_id",
+        "ecommerce_orders",
+        ["order_id"],
+        "CASCADE",
     )
     uniques = {u["name"]: u["column_names"] for u in insp.get_unique_constraints(TABLE)}
     assert uniques == {"uq_ecommerce_order_lines_order_line_no": ["order_id", "line_no"]}
@@ -160,7 +167,9 @@ def test_migration_declares_the_keys_and_checks(legacy_db):
 
 
 def backfill_checks():
-    spec = importlib.util.spec_from_file_location("order_lines_migration", MIGRATIONS_DIR / "versions" / f"{REVISION}_ecommerce_order_lines_table.py")
+    spec = importlib.util.spec_from_file_location(
+        "order_lines_migration", MIGRATIONS_DIR / "versions" / f"{REVISION}_ecommerce_order_lines_table.py"
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.CHECKS

@@ -32,7 +32,6 @@ from cli_gate import generate_pr_markdown_report, run_cli
 from quality_gate import (
     PRESET_POLICIES,
     QualityGateInput,
-    QualityGatePolicy,
     evaluate_policy_gate,
     parse_security_scan_json,
 )
@@ -48,6 +47,7 @@ client = TestClient(app, headers=auth_headers("qa@qahub.io"))
 
 
 # --- 1. SecurityTestingAgent Batch & Convenience Methods ---
+
 
 @pytest.mark.anyio
 async def test_security_agent_audit_payload():
@@ -111,6 +111,7 @@ async def test_security_agent_scan_suite_attacks():
 
 # --- 2. Security Scanner Module Tests ---
 
+
 def test_run_dast_scan_baseline_sync():
     """Verify run_dast_scan executes synchronously and passes baseline."""
     report = run_dast_scan(mode="gate")
@@ -135,6 +136,7 @@ def test_run_dast_scan_attack_sync(tmp_path):
 
 
 # --- 3. Quality Gate Ingestion & Policy Evaluation ---
+
 
 def test_parse_security_scan_json(tmp_path):
     """Verify parse_security_scan_json extracts all quality signals accurately."""
@@ -244,6 +246,7 @@ def test_quality_gate_fails_on_low_compliance_rate():
 
 # --- 4. CLI & Markdown PR Reporting Tests ---
 
+
 def test_generate_pr_markdown_report_includes_security_table():
     """Verify PR markdown report includes security and PCI DSS audit status."""
     inp = QualityGateInput(
@@ -309,12 +312,18 @@ def test_run_cli_with_security_json_clean(tmp_path):
 
     out_md = tmp_path / "gate_report.md"
     args = [
-        "--policy", "PRODUCTION_STRICT",
-        "--total", "50",
-        "--passed", "50",
-        "--failed", "0",
-        "--security-json", str(sec_file),
-        "--output-markdown", str(out_md),
+        "--policy",
+        "PRODUCTION_STRICT",
+        "--total",
+        "50",
+        "--passed",
+        "50",
+        "--failed",
+        "0",
+        "--security-json",
+        str(sec_file),
+        "--output-markdown",
+        str(out_md),
     ]
 
     exit_code = run_cli(args)
@@ -351,12 +360,18 @@ def test_run_cli_with_security_json_vulnerable(tmp_path):
 
     out_md = tmp_path / "gate_report_fail.md"
     args = [
-        "--policy", "PRODUCTION_STRICT",
-        "--total", "50",
-        "--passed", "50",
-        "--failed", "0",
-        "--security-json", str(sec_file),
-        "--output-markdown", str(out_md),
+        "--policy",
+        "PRODUCTION_STRICT",
+        "--total",
+        "50",
+        "--passed",
+        "50",
+        "--failed",
+        "0",
+        "--security-json",
+        str(sec_file),
+        "--output-markdown",
+        str(out_md),
     ]
 
     exit_code = run_cli(args)
@@ -367,6 +382,7 @@ def test_run_cli_with_security_json_vulnerable(tmp_path):
 
 
 # --- 5. REST API Endpoint Tests ---
+
 
 def test_api_security_scan_suite_endpoint_gate():
     """Verify POST /ai/security/scan-suite executes baseline gate suite via API."""

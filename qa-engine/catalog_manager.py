@@ -82,7 +82,7 @@ def classify_pytest_test(nodeid: str) -> CapabilityItem:
     file_path, test_func = nodeid.split("::", 1)
     file_path = file_path.replace("\\", "/")
     test_name = test_func.split("[")[0]
-    
+
     # Determine domain
     if "healthcare" in file_path:
         domain = "healthcare"
@@ -92,7 +92,10 @@ def classify_pytest_test(nodeid: str) -> CapabilityItem:
         domain = "ecommerce"
     elif "telecom" in file_path:
         domain = "telecom"
-    elif any(d in file_path for d in ["airlines", "airports", "bookings", "flights", "payments", "cancellation", "ancillaries"]):
+    elif any(
+        d in file_path
+        for d in ["airlines", "airports", "bookings", "flights", "payments", "cancellation", "ancillaries"]
+    ):
         domain = "airline"
     elif "test_defects.py" in file_path:
         domain = "airline"
@@ -142,15 +145,23 @@ def classify_pytest_test(nodeid: str) -> CapabilityItem:
         "fintech": "FT",
         "ecommerce": "EC",
         "telecom": "TC",
-        "platform": "PLT"
+        "platform": "PLT",
     }.get(domain, "GEN")
 
     # Hash or deterministic slug for unique ID
     safe_slug = re.sub(r"[^A-Za-z0-9]", "_", test_func).upper()
     cap_id = f"CAP-{prefix}-{safe_slug[:28]}"
 
-    priority = "CRITICAL" if any(k in test_name for k in ["defect", "security", "invariants", "gate", "payment", "isolation"]) else "HIGH"
-    test_type = "NEGATIVE" if any(k in test_name for k in ["fail", "error", "defect", "reject", "invalid", "violation"]) else "FUNCTIONAL"
+    priority = (
+        "CRITICAL"
+        if any(k in test_name for k in ["defect", "security", "invariants", "gate", "payment", "isolation"])
+        else "HIGH"
+    )
+    test_type = (
+        "NEGATIVE"
+        if any(k in test_name for k in ["fail", "error", "defect", "reject", "invalid", "violation"])
+        else "FUNCTIONAL"
+    )
 
     production_safe = not any(k in test_name for k in ["destructive", "mutation", "drop", "delete_all"])
 
@@ -173,7 +184,7 @@ def classify_pytest_test(nodeid: str) -> CapabilityItem:
         production_safe=production_safe,
         evidence_requirement=evidence_requirement,
         source_test=nodeid,
-        current_status=UNVERIFIED
+        current_status=UNVERIFIED,
     )
 
 
@@ -214,7 +225,7 @@ def classify_playwright_test(raw_line: str) -> Optional[CapabilityItem]:
         "fintech": "FT-UI",
         "ecommerce": "EC-UI",
         "telecom": "TC-UI",
-        "platform": "PLT-UI"
+        "platform": "PLT-UI",
     }.get(domain, "UI")
 
     safe_scenario = re.sub(r"[^A-Za-z0-9]", "_", scenario_part).upper()
@@ -229,12 +240,12 @@ def classify_playwright_test(raw_line: str) -> Optional[CapabilityItem]:
         test_type="E2E_JOURNEY",
         description=f"Playwright browser E2E test verifying {scenario_part} against DOM and backend APIs.",
         preconditions="React frontend running on :5173, FastAPI backend running on :8000, Chromium browser headless.",
-        expected_result=f"User interaction flow completes with valid DOM assertions and zero browser console errors.",
+        expected_result="User interaction flow completes with valid DOM assertions and zero browser console errors.",
         automation_status="AUTOMATED",
         production_safe=True,
         evidence_requirement="Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
         source_test=f"tests/ui/{spec_part} - {scenario_part}",
-        current_status=UNVERIFIED
+        current_status=UNVERIFIED,
     )
 
 
@@ -249,6 +260,7 @@ def collect_all_capabilities(strict: bool = False) -> List[CapabilityItem]:
     class Collector:
         def __init__(self):
             self.collected = []
+
         def pytest_collection_modifyitems(self, items):
             for item in items:
                 self.collected.append(item.nodeid)
@@ -276,11 +288,7 @@ def collect_all_capabilities(strict: bool = False) -> List[CapabilityItem]:
     try:
         pw_cmd = "npx playwright test --list" if sys.platform == "win32" else ["npx", "playwright", "test", "--list"]
         pw_out = subprocess.check_output(
-            pw_cmd,
-            text=True,
-            shell=(sys.platform == "win32"),
-            encoding="utf-8",
-            cwd=str(_REPO_ROOT)
+            pw_cmd, text=True, shell=(sys.platform == "win32"), encoding="utf-8", cwd=str(_REPO_ROOT)
         )
         for line in pw_out.splitlines():
             if "[chromium]" in line:
@@ -322,7 +330,7 @@ def capability_evidence_key(source_test: str) -> Tuple[str, ...]:
 def evidence_record_key(test_id: str) -> Optional[Tuple[str, ...]]:
     """Evidence lookup key for a CI snapshot record (see ci_evidence_snapshot.py)."""
     if test_id.startswith("pytest::"):
-        classname, _, name = test_id[len("pytest::"):].partition("::")
+        classname, _, name = test_id[len("pytest::") :].partition("::")
         return ("pytest", _pytest_key(classname, name))
     pw = re.match(r"^playwright::([^:]+):(\d+)::(.*)$", test_id)
     if pw:
@@ -384,7 +392,7 @@ def build_catalogs(capabilities: List[CapabilityItem], evidence_meta: Dict[str, 
         "status_source": {
             **evidence_meta,
             "rule": "current_status is computed from the committed CI snapshot in .qa/evidence; "
-                    "UNVERIFIED means that snapshot has no record of the test.",
+            "UNVERIFIED means that snapshot has no record of the test.",
         },
     }
     for item in capabilities:
@@ -414,8 +422,9 @@ def _without_status(doc: Dict[str, Any]) -> Dict[str, Any]:
     return stripped
 
 
-def check_catalogs(expected: Dict[str, Dict[str, Any]], catalog_dir: Path,
-                   index: Dict[Tuple[str, ...], str]) -> Tuple[List[str], List[str]]:
+def check_catalogs(
+    expected: Dict[str, Dict[str, Any]], catalog_dir: Path, index: Dict[Tuple[str, ...], str]
+) -> Tuple[List[str], List[str]]:
     """Compare the committed catalog with a fresh build. Returns (problems, notes)."""
     problems: List[str] = []
     notes: List[str] = []
@@ -496,8 +505,9 @@ def run_check(catalog_dir: Optional[Path] = None) -> int:
         print("Catalog check FAILED: tests/catalog is out of date.", file=sys.stderr)
         for problem in problems:
             print(f"  - {problem}", file=sys.stderr)
-        print("Fix: run `python qa-engine/catalog_manager.py` (after `npm ci`) and commit tests/catalog.",
-              file=sys.stderr)
+        print(
+            "Fix: run `python qa-engine/catalog_manager.py` (after `npm ci`) and commit tests/catalog.", file=sys.stderr
+        )
         return 1
     print(f"Catalog check passed: {len(capabilities)} capabilities match the collected tests and CI evidence.")
     return 0
@@ -505,8 +515,7 @@ def run_check(catalog_dir: Optional[Path] = None) -> int:
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Generate or check the master capability catalog.")
-    parser.add_argument("--check", action="store_true",
-                        help="do not write; exit 1 if tests/catalog is out of date")
+    parser.add_argument("--check", action="store_true", help="do not write; exit 1 if tests/catalog is out of date")
     args = parser.parse_args(argv)
     if args.check:
         return run_check()

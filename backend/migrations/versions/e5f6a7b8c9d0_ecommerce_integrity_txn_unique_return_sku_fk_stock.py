@@ -63,12 +63,16 @@ def _is_postgres() -> bool:
 
 
 def _duplicate_transaction_ids() -> int:
-    return op.get_bind().execute(
-        sa.text(
-            "SELECT count(*) FROM (SELECT 1 FROM ecommerce_orders GROUP BY payment_transaction_id "
-            "HAVING count(*) > 1) AS duplicates"
+    return (
+        op.get_bind()
+        .execute(
+            sa.text(
+                "SELECT count(*) FROM (SELECT 1 FROM ecommerce_orders GROUP BY payment_transaction_id "
+                "HAVING count(*) > 1) AS duplicates"
+            )
         )
-    ).scalar_one()
+        .scalar_one()
+    )
 
 
 def _has_txn_unique() -> bool:

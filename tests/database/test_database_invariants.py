@@ -15,7 +15,6 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import create_engine, event, select
 from sqlalchemy import inspect as sa_inspect
-from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -132,6 +131,7 @@ def seed_flight_graph(db_session):
 # 1. Schema & Table Registration
 # ---------------------------------------------------------------------------
 
+
 def test_schema_table_registration(db_engine):
     """Verify that all core tables and metadata are registered correctly."""
     registered_tables = set(Base.metadata.tables.keys())
@@ -144,14 +144,13 @@ def test_schema_table_registration(db_engine):
         "rag_document_chunks",
         "quality_gate_runs",
     }
-    assert expected_tables.issubset(registered_tables), (
-        f"Missing tables: {expected_tables - registered_tables}"
-    )
+    assert expected_tables.issubset(registered_tables), f"Missing tables: {expected_tables - registered_tables}"
 
 
 # ---------------------------------------------------------------------------
 # 2. Foreign Key Integrity Constraints
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.requirement("REQ-DATA-001")
 def test_foreign_key_flight_rejects_nonexistent_airport(db_session):
@@ -216,6 +215,7 @@ def test_foreign_key_payment_rejects_nonexistent_booking(db_session):
 # 3. Uniqueness Constraints
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.requirement("REQ-DATA-001")
 def test_booking_reference_uniqueness_constraint(db_session, seed_flight_graph):
     """Booking reference must be globally unique; duplicate must raise IntegrityError."""
@@ -249,6 +249,7 @@ def test_booking_reference_uniqueness_constraint(db_session, seed_flight_graph):
 # ---------------------------------------------------------------------------
 # 4. Transactional Rollback Isolation
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.requirement("REQ-DATA-001")
 def test_transactional_rollback_preserves_atomic_state(db_session, seed_flight_graph):
@@ -295,6 +296,7 @@ def test_transactional_rollback_preserves_atomic_state(db_session, seed_flight_g
 # 5. Atomic Seat Inventory Mutation & Business Rules
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.requirement("REQ-BOOK-001")
 def test_atomic_seat_inventory_deduction_and_restoration(db_session, seed_flight_graph):
     """Verifies atomic seat reservation and cancellation inventory restoration."""
@@ -340,6 +342,7 @@ def test_atomic_seat_inventory_deduction_and_restoration(db_session, seed_flight
 # 6. Audit Fields & Timestamps Auto-Population
 # ---------------------------------------------------------------------------
 
+
 def test_audit_fields_auto_population(db_session, seed_flight_graph):
     """Verifies created_at is automatically populated on insert for entities."""
     booking = Booking(
@@ -363,6 +366,7 @@ def test_audit_fields_auto_population(db_session, seed_flight_graph):
 # ---------------------------------------------------------------------------
 # 7. RAG Vector Storage & Document Chunk Database Invariants
 # ---------------------------------------------------------------------------
+
 
 def test_rag_chunk_vector_storage_and_metadata(db_session):
     """Verifies persistent storage and retrieval of RAG embedding vectors in the database."""
@@ -391,6 +395,7 @@ def test_rag_chunk_vector_storage_and_metadata(db_session):
 # ---------------------------------------------------------------------------
 # 8. Quality Gate Run History Persistence & JSON Round-Trip
 # ---------------------------------------------------------------------------
+
 
 def test_quality_gate_run_persistence_and_telemetry(db_session):
     """Verifies QualityGateRunModel stores full execution telemetry and violation JSON."""
@@ -430,6 +435,7 @@ def test_quality_gate_run_persistence_and_telemetry(db_session):
 # 9. Booking Ownership and Tenant Isolation Data Invariants
 # ---------------------------------------------------------------------------
 
+
 def test_booking_owner_user_id_persistence_and_query(db_session, seed_flight_graph):
     """Verifies that owner_user_id is correctly persisted and queryable on Booking."""
     booking = Booking(
@@ -448,9 +454,7 @@ def test_booking_owner_user_id_persistence_and_query(db_session, seed_flight_gra
 
     assert booking.owner_user_id == 901
 
-    retrieved = db_session.execute(
-        select(Booking).where(Booking.owner_user_id == 901)
-    ).scalar_one()
+    retrieved = db_session.execute(select(Booking).where(Booking.owner_user_id == 901)).scalar_one()
     assert retrieved.reference == "BK-OWNER-001"
     assert retrieved.owner_user_id == 901
 
@@ -458,6 +462,7 @@ def test_booking_owner_user_id_persistence_and_query(db_session, seed_flight_gra
 # ---------------------------------------------------------------------------
 # 10. Multi-Domain SUT Schema & Metadata Invariants
 # ---------------------------------------------------------------------------
+
 
 def test_multidomain_tables_registered_in_metadata():
     """Verifies that all 10 required domain tables are registered in Base.metadata."""
@@ -490,16 +495,14 @@ def test_multidomain_tenant_isolation_columns_and_indexes():
         assert "owner_user_id" in table.c, f"Table {table_name} missing owner_user_id column"
         col = table.c["owner_user_id"]
         assert col.nullable is True
-        has_owner_idx = any(
-            "owner_user_id" in [c.name for c in idx.columns]
-            for idx in table.indexes
-        )
+        has_owner_idx = any("owner_user_id" in [c.name for c in idx.columns] for idx in table.indexes)
         assert has_owner_idx, f"Table {table_name} missing index on owner_user_id"
 
 
 # ---------------------------------------------------------------------------
 # 11. Healthcare Data Invariants
 # ---------------------------------------------------------------------------
+
 
 def test_healthcare_patient_and_observation_cascade_invariant(db_session):
     """Verifies patient persistence, observation FK linkage, and RESTRICT on patient delete."""
@@ -554,6 +557,7 @@ def test_healthcare_patient_and_observation_cascade_invariant(db_session):
 # ---------------------------------------------------------------------------
 # 12. FinTech Data Invariants
 # ---------------------------------------------------------------------------
+
 
 def test_fintech_account_unique_iban_and_transaction_fk(db_session):
     """Verifies account IBAN uniqueness and transaction foreign key relationships."""
@@ -618,6 +622,7 @@ def test_fintech_account_unique_iban_and_transaction_fk(db_session):
 # 13. E-Commerce Data Invariants
 # ---------------------------------------------------------------------------
 
+
 def test_ecommerce_product_and_order_return_invariants(db_session):
     """Verifies product catalog persistence and order-to-return FK RESTRICT invariants."""
     from decimal import Decimal
@@ -661,9 +666,7 @@ def test_ecommerce_product_and_order_return_invariants(db_session):
     db_session.add(ret)
     db_session.commit()
 
-    retrieved_order = db_session.execute(
-        select(EcomOrderModel).where(EcomOrderModel.owner_user_id == 601)
-    ).scalar_one()
+    retrieved_order = db_session.execute(select(EcomOrderModel).where(EcomOrderModel.owner_user_id == 601)).scalar_one()
     assert retrieved_order.order_id == "ORD-EC-TEST-01"
     assert retrieved_order.total_amount == Decimal("161.99")
 
@@ -671,6 +674,7 @@ def test_ecommerce_product_and_order_return_invariants(db_session):
 # ---------------------------------------------------------------------------
 # 14. Telecom Data Invariants
 # ---------------------------------------------------------------------------
+
 
 def test_telecom_subscriber_unique_msisdn_and_cdr_linkage(db_session):
     """Verifies unique subscriber identity and CDR foreign key linkage."""
@@ -726,9 +730,11 @@ def test_telecom_subscriber_unique_msisdn_and_cdr_linkage(db_session):
 # 15. Migration Upgrade / Downgrade Contract Verification
 # ---------------------------------------------------------------------------
 
+
 def test_multidomain_migration_revision_contract():
     """Verifies that the migration module defines valid revision, down_revision, upgrade, and downgrade."""
     import importlib
+
     mig = importlib.import_module("migrations.versions.d4e5f6a7b8c9_add_multidomain_sut_tables")
     assert mig.revision == "d4e5f6a7b8c9"
     assert mig.down_revision == "c2b674d52e19"
@@ -740,58 +746,89 @@ def test_multidomain_migration_revision_contract():
 # 16. Record-Owning Parents Refuse Deletion (no cascade into kept records)
 # ---------------------------------------------------------------------------
 
+
 def _restrict_case_patient_observation(session):
     parent = HealthcarePatientModel(
-        id="MRN-RESTRICT-01", family_name="Keep", given_names=["Records"],
-        gender="female", birth_date="1990-01-01",
+        id="MRN-RESTRICT-01",
+        family_name="Keep",
+        given_names=["Records"],
+        gender="female",
+        birth_date="1990-01-01",
     )
     child = HealthcareObservationModel(
-        id="OBS-RESTRICT-01", patient_id="MRN-RESTRICT-01", loinc_code="8867-4",
-        display_name="Heart rate", effective_date_time="2026-10-01T12:00:00Z",
+        id="OBS-RESTRICT-01",
+        patient_id="MRN-RESTRICT-01",
+        loinc_code="8867-4",
+        display_name="Heart rate",
+        effective_date_time="2026-10-01T12:00:00Z",
     )
     return parent, child, HealthcareObservationModel, "OBS-RESTRICT-01"
 
 
 def _restrict_case_patient_appointment(session):
     parent = HealthcarePatientModel(
-        id="MRN-RESTRICT-02", family_name="Keep", given_names=["Visits"],
-        gender="male", birth_date="1991-02-02",
+        id="MRN-RESTRICT-02",
+        family_name="Keep",
+        given_names=["Visits"],
+        gender="male",
+        birth_date="1991-02-02",
     )
     child = HealthcareAppointmentModel(
-        id="APT-RESTRICT-01", patient_id="MRN-RESTRICT-02", practitioner_ref="Practitioner/1",
-        start_time="2026-11-01T09:00:00Z", end_time="2026-11-01T09:30:00Z",
+        id="APT-RESTRICT-01",
+        patient_id="MRN-RESTRICT-02",
+        practitioner_ref="Practitioner/1",
+        start_time="2026-11-01T09:00:00Z",
+        end_time="2026-11-01T09:30:00Z",
     )
     return parent, child, HealthcareAppointmentModel, "APT-RESTRICT-01"
 
 
 def _restrict_case_order_return(session):
     from decimal import Decimal
+
     # A return references a catalog product (migration e5f6a7b8c9d0).
     if session.get(EcomProductModel, "SKU-R") is None:
-        session.add(EcomProductModel(sku="SKU-R", name="Restrict", category="test", price=Decimal("10.00"), stock_quantity=1))
+        session.add(
+            EcomProductModel(sku="SKU-R", name="Restrict", category="test", price=Decimal("10.00"), stock_quantity=1)
+        )
         session.commit()
     parent = EcomOrderModel(
-        order_id="ORD-RESTRICT-01", customer_id="CUST-R", customer_email="r@example.test",
-        items=[{"sku": "SKU-R", "quantity": 1}], subtotal=Decimal("10.00"),
-        total_amount=Decimal("10.00"), shipping_address={"city": "Athens"},
+        order_id="ORD-RESTRICT-01",
+        customer_id="CUST-R",
+        customer_email="r@example.test",
+        items=[{"sku": "SKU-R", "quantity": 1}],
+        subtotal=Decimal("10.00"),
+        total_amount=Decimal("10.00"),
+        shipping_address={"city": "Athens"},
         payment_transaction_id="TXN-RESTRICT-01",
     )
     child = EcomReturnModel(
-        return_id="RMA-RESTRICT-01", order_id="ORD-RESTRICT-01", sku="SKU-R",
-        reason="Damaged", refund_amount=Decimal("10.00"),
+        return_id="RMA-RESTRICT-01",
+        order_id="ORD-RESTRICT-01",
+        sku="SKU-R",
+        reason="Damaged",
+        refund_amount=Decimal("10.00"),
     )
     return parent, child, EcomReturnModel, "RMA-RESTRICT-01"
 
 
 def _restrict_case_subscriber_cdr(session):
     from decimal import Decimal
+
     parent = TelecomSubscriberModel(
-        subscriber_id="SUB-RESTRICT-01", msisdn="+14155550777", iccid="89310000000000000777",
-        imsi="310260000000777", plan_id="PLAN-BASIC",
+        subscriber_id="SUB-RESTRICT-01",
+        msisdn="+14155550777",
+        iccid="89310000000000000777",
+        imsi="310260000000777",
+        plan_id="PLAN-BASIC",
     )
     child = TelecomCDRModel(
-        cdr_id="CDR-RESTRICT-01", msisdn="+14155550777", destination="+14155550100",
-        call_type="voice", rated_amount=Decimal("0.50"), billed=True,
+        cdr_id="CDR-RESTRICT-01",
+        msisdn="+14155550777",
+        destination="+14155550100",
+        call_type="voice",
+        rated_amount=Decimal("0.50"),
+        billed=True,
     )
     return parent, child, TelecomCDRModel, "CDR-RESTRICT-01"
 

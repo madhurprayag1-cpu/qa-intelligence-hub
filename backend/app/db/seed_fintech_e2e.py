@@ -2,6 +2,7 @@
 
 import argparse
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import select
 
@@ -12,7 +13,7 @@ from app.models.fintech import FinTechAccountModel
 
 E2E_ACCOUNT_COUNT = 2
 E2E_PASSENGER_EMAIL = "passenger@qahub.io"
-E2E_ACCOUNTS = (
+E2E_ACCOUNTS: tuple[dict[str, Any], ...] = (
     {
         "account_id": "ACC-FT-E2E-001",
         "iban": "US00QAHUB0000000000000001",
@@ -53,12 +54,16 @@ def seed_fintech_e2e_accounts() -> int:
     passenger_id = int(DEMO_USERS[E2E_PASSENGER_EMAIL]["id"])
     db = SessionLocal()
     try:
-        owned_account_ids = db.execute(
-            select(FinTechAccountModel.account_id).where(
-                FinTechAccountModel.owner_user_id == passenger_id,
-                FinTechAccountModel.is_active.is_(True),
+        owned_account_ids: list[str] = list(
+            db.execute(
+                select(FinTechAccountModel.account_id).where(
+                    FinTechAccountModel.owner_user_id == passenger_id,
+                    FinTechAccountModel.is_active.is_(True),
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         for account_data in E2E_ACCOUNTS:
             if len(owned_account_ids) >= E2E_ACCOUNT_COUNT:
@@ -67,9 +72,7 @@ def seed_fintech_e2e_accounts() -> int:
             existing = db.get(FinTechAccountModel, account_data["account_id"])
             if existing is not None:
                 if existing.owner_user_id != passenger_id:
-                    raise RuntimeError(
-                        f"E2E account {existing.account_id} exists with unexpected ownership"
-                    )
+                    raise RuntimeError(f"E2E account {existing.account_id} exists with unexpected ownership")
                 if not existing.is_active:
                     existing.is_active = True
             else:
@@ -84,12 +87,16 @@ def seed_fintech_e2e_accounts() -> int:
 
         db.commit()
 
-        final_count = db.execute(
-            select(FinTechAccountModel.account_id).where(
-                FinTechAccountModel.owner_user_id == passenger_id,
-                FinTechAccountModel.is_active.is_(True),
+        final_count = (
+            db.execute(
+                select(FinTechAccountModel.account_id).where(
+                    FinTechAccountModel.owner_user_id == passenger_id,
+                    FinTechAccountModel.is_active.is_(True),
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         if len(final_count) < E2E_ACCOUNT_COUNT:
             raise RuntimeError(
                 f"FinTech E2E seed expected at least {E2E_ACCOUNT_COUNT} active passenger accounts; "
@@ -109,9 +116,7 @@ def seed_fintech_e2e_accounts() -> int:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Seed deterministic FinTech accounts in the Playwright E2E database."
-    )
+    parser = argparse.ArgumentParser(description="Seed deterministic FinTech accounts in the Playwright E2E database.")
     parser.add_argument(
         "--e2e",
         action="store_true",

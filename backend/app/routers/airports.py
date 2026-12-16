@@ -11,9 +11,7 @@ router = APIRouter(prefix="/airports", tags=["airports"])
 
 @router.get("", response_model=list[AirportSummary])
 def list_airports(db: Session = Depends(get_db)):
-    result = db.execute(
-        select(Airport).order_by(Airport.code)
-    )
+    result = db.execute(select(Airport).order_by(Airport.code))
 
     airports = result.scalars().all()
 

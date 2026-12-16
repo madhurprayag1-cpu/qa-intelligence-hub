@@ -1,4 +1,5 @@
 """Unit tests for the schema-based API fuzz gate (qa-engine/api_fuzz.py)."""
+
 import json
 from pathlib import Path
 
@@ -36,6 +37,7 @@ def _write(path: Path, data) -> Path:
 
 # --- target safety --------------------------------------------------------
 
+
 @pytest.mark.parametrize("url", ["http://127.0.0.1:8000", "http://localhost:8000/", "http://[::1]:9"])
 def test_loopback_base_urls_are_allowed(url):
     assert af.validate_base_url(url) == url.rstrip("/")
@@ -63,6 +65,7 @@ def test_allowed_hosts_can_be_extended_explicitly(monkeypatch):
 
 
 # --- command line ---------------------------------------------------------
+
 
 def test_build_command_is_deterministic_by_default_and_excludes_operations(tmp_path):
     config = af.load_config(af.DEFAULT_CONFIG)
@@ -99,6 +102,7 @@ def test_config_without_reason_for_exclusion_is_rejected(tmp_path):
 
 # --- report ---------------------------------------------------------------
 
+
 def test_findings_are_one_per_code_and_operation():
     findings = af.findings_from_report(_run_report([SERVER_ERROR]))
     assert [f.id for f in findings] == ["ST101::GET /a", "ST101::POST /b"]
@@ -116,10 +120,19 @@ def test_report_fails_only_on_new_findings(tmp_path):
     report = _write(tmp_path / "run.json", _run_report([SERVER_ERROR]))
     known = _write(tmp_path / "known.json", {"known_issues": [KNOWN["ST101::GET /a"]]})
     out_json, out_md = tmp_path / "s.json", tmp_path / "s.md"
-    code = af.main([
-        "report", "--run-report", str(report), "--known-issues", str(known),
-        "--output-json", str(out_json), "--output-markdown", str(out_md),
-    ])
+    code = af.main(
+        [
+            "report",
+            "--run-report",
+            str(report),
+            "--known-issues",
+            str(known),
+            "--output-json",
+            str(out_json),
+            "--output-markdown",
+            str(out_md),
+        ]
+    )
     summary = json.loads(out_json.read_text(encoding="utf-8"))
     assert code == 1
     assert summary["status"] == "fail"
@@ -134,8 +147,10 @@ def test_report_passes_when_every_finding_is_known(tmp_path):
     _write(tmp_path / af.GENERATION_NAME, {"seed": 7})
     known = _write(tmp_path / "known.json", {"known_issues": [KNOWN["ST101::GET /a"]]})
     out_json = tmp_path / "s.json"
-    assert af.main(["report", "--run-report", str(report), "--known-issues", str(known),
-                    "--output-json", str(out_json)]) == 0
+    assert (
+        af.main(["report", "--run-report", str(report), "--known-issues", str(known), "--output-json", str(out_json)])
+        == 0
+    )
     assert json.loads(out_json.read_text(encoding="utf-8"))["seed"] == 7
 
 
@@ -164,8 +179,6 @@ def test_known_issue_without_reason_is_rejected(tmp_path):
 def test_committed_known_issue_list_is_valid_and_points_at_real_operations():
     known = af.load_known_issues(af.DEFAULT_KNOWN_ISSUES)
     baseline = json.loads((REPO_ROOT / ".qa" / "openapi-baseline.json").read_text(encoding="utf-8"))
-    operations = {
-        f"{method.upper()} {path}" for path, item in baseline["paths"].items() for method in item
-    }
+    operations = {f"{method.upper()} {path}" for path, item in baseline["paths"].items() for method in item}
     stale = [key for key, entry in known.items() if entry["operation"] not in operations]
     assert stale == [], f"known issues for operations not in the OpenAPI baseline: {stale}"

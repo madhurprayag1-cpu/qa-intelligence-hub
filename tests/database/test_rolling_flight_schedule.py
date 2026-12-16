@@ -79,9 +79,7 @@ def test_rolling_rows_match_the_migration_rows_for_the_same_day(session_factory)
 
     day = today + timedelta(days=1)
     migration_rows = {
-        r["flight_number"]: r
-        for r in generate_schedule_flights(SCHEDULE_ORIGIN, day)
-        if r["departure"].date() == day
+        r["flight_number"]: r for r in generate_schedule_flights(SCHEDULE_ORIGIN, day) if r["departure"].date() == day
     }
     for flight in _flights_on(session_factory, day):
         expected = migration_rows[flight.flight_number]

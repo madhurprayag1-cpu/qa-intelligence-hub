@@ -9,6 +9,7 @@ both pass the router's read check cannot both book the slot.
 The PostgreSQL-only tests are defined only when the app runs on PostgreSQL
 (they are not skipped elsewhere: the release gate counts skips as failures).
 """
+
 import secrets
 import threading
 import time
@@ -72,9 +73,7 @@ def _book(client, body: dict):
 def _all_appointments(client) -> list:
     items, offset = [], 0
     while True:
-        page = client.get(
-            "/healthcare/appointments", headers=ADMIN, params={"limit": 200, "offset": offset}
-        ).json()
+        page = client.get("/healthcare/appointments", headers=ADMIN, params={"limit": 200, "offset": offset}).json()
         items.extend(page)
         if len(page) < 200:
             return items
@@ -82,6 +81,7 @@ def _all_appointments(client) -> list:
 
 
 # --- parsing ------------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     ("value", "expected"),
@@ -103,6 +103,7 @@ def test_parse_utc_instant(value, expected):
 
 
 # --- back-compat: the JSON keeps the exact strings the client sent -------------------------
+
 
 @pytest.mark.parametrize(
     ("start", "end"),
@@ -183,6 +184,7 @@ def test_observation_with_partial_fhir_date_is_still_accepted(client):
 
 # --- overlap rules ------------------------------------------------------------------------
 
+
 def test_overlapping_slot_of_same_practitioner_is_refused_with_409(client):
     practitioner = _practitioner()
     assert _book(client, _appointment(practitioner, "2034-03-01T09:00:00Z", "2034-03-01T10:00:00Z")).status_code == 201
@@ -212,7 +214,9 @@ def test_back_to_back_and_other_practitioner_slots_are_allowed(client):
     # Ends exactly when the first starts / starts exactly when it ends: no overlap.
     assert _book(client, _appointment(practitioner, "2034-03-03T08:00:00Z", "2034-03-03T09:00:00Z")).status_code == 201
     assert _book(client, _appointment(practitioner, "2034-03-03T10:00:00Z", "2034-03-03T11:00:00Z")).status_code == 201
-    assert _book(client, _appointment(_practitioner(), "2034-03-03T09:00:00Z", "2034-03-03T10:00:00Z")).status_code == 201
+    assert (
+        _book(client, _appointment(_practitioner(), "2034-03-03T09:00:00Z", "2034-03-03T10:00:00Z")).status_code == 201
+    )
 
 
 @pytest.mark.parametrize(
@@ -283,7 +287,11 @@ if ON_POSTGRES:
         """Another app instance mid-request: its row is inserted but not committed yet."""
         mrn = f"MRN-TT-RACE-{_tag()}"
         with SessionLocal() as db:
-            db.add(HealthcarePatientModel(id=mrn, family_name="Race", given_names=["R"], gender="unknown", birth_date="1990-01-01"))
+            db.add(
+                HealthcarePatientModel(
+                    id=mrn, family_name="Race", given_names=["R"], gender="unknown", birth_date="1990-01-01"
+                )
+            )
             db.commit()
         session = SessionLocal()
         session.add(
@@ -376,14 +384,23 @@ if ON_POSTGRES:
         practitioner = _practitioner()
         mrn = f"MRN-TT-DB-{_tag()}"
         with SessionLocal() as db:
-            db.add(HealthcarePatientModel(id=mrn, family_name="Db", given_names=["D"], gender="unknown", birth_date="1990-01-01"))
+            db.add(
+                HealthcarePatientModel(
+                    id=mrn, family_name="Db", given_names=["D"], gender="unknown", birth_date="1990-01-01"
+                )
+            )
             db.commit()
 
         def row(start: str, end: str) -> HealthcareAppointmentModel:
             return HealthcareAppointmentModel(
-                id=f"APPT-TT-DB-{_tag()}", patient_id=mrn, practitioner_ref=practitioner,
-                start_time=start, end_time=end,
-                start_at=parse_utc_instant(start), end_at=parse_utc_instant(end), status="booked",
+                id=f"APPT-TT-DB-{_tag()}",
+                patient_id=mrn,
+                practitioner_ref=practitioner,
+                start_time=start,
+                end_time=end,
+                start_at=parse_utc_instant(start),
+                end_at=parse_utc_instant(end),
+                status="booked",
             )
 
         with SessionLocal() as db:

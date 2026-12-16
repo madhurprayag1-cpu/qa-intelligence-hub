@@ -5,6 +5,7 @@ overlap only, and retrieval was never scored against gold documents. These tests
 pin the dataset's gold labels to the corpus text and check each new metric on tiny
 hand-made examples. No live model is called.
 """
+
 import asyncio
 
 import pytest
@@ -36,9 +37,7 @@ REFUSALS = [c for c in DATASET if c.expected_refusal]
 
 def _corpus() -> dict:
     return {
-        doc["document_id"]: doc["text"]
-        for pack in domain_registry.list_domains()
-        for doc in pack.rag_docs_provider()
+        doc["document_id"]: doc["text"] for pack in domain_registry.list_domains() for doc in pack.rag_docs_provider()
     }
 
 
@@ -46,6 +45,7 @@ CORPUS = _corpus()
 
 
 # --- Dataset: every case has a reference answer tied to the corpus -----------------
+
 
 @pytest.mark.parametrize("case", DATASET, ids=lambda c: c.id)
 def test_every_case_has_a_reference_answer(case):
@@ -176,8 +176,11 @@ def test_abstention_with_an_invented_number_is_scored():
 
 def test_negation_forms_are_one_group():
     ctx = "Opened software is non-returnable."
-    for answer in ("Opened software isn't returnable.", "Opened software won't be returnable.",
-                   "Opened software is not returnable."):
+    for answer in (
+        "Opened software isn't returnable.",
+        "Opened software won't be returnable.",
+        "Opened software is not returnable.",
+    ):
         assert groundedness(answer, ctx).score == 1.0, answer
     result = groundedness("Opened software isn't returnable.", "Opened software is returnable.")
     assert result.score == 0.0
@@ -199,20 +202,26 @@ def test_negation_in_another_context_sentence_does_not_hide_a_flipped_claim():
     assert groundedness("Records are not shared with third parties.", ctx).score == 1.0
 
 
-@pytest.mark.parametrize("answer, ctx, grounded", [
-    # Dropped "non-" / "not": flipped.
-    ("Basic Economy fares are refundable.", "Basic Economy fares are non-refundable.", False),
-    ("Roaming data is included in the plan.", "The plan has 100GB. Roaming data is not included.", False),
-    # Same polarity on both sides: grounded.
-    ("Basic Economy fares cannot be refunded.", "Basic Economy fares are non-refundable.", True),
-    ("Roaming data is not included in the plan.", "The plan has 100GB. Roaming data is not included.", True),
-    # A contrast word splits one context sentence into clauses of opposite polarity.
-    ("Calls are included.", "Calls are included, but roaming data is not.", True),
-    ("Basic fares are not refundable, but Flex fares can be refunded in full.",
-     "Basic fares are non-refundable. Flex fares can be refunded in full.", True),
-    # One shared term is too little to judge polarity: the negation group rule applies.
-    ("Pets travel free.", "Pets are welcome. Seats are not assigned. Travel is free.", True),
-])
+@pytest.mark.parametrize(
+    "answer, ctx, grounded",
+    [
+        # Dropped "non-" / "not": flipped.
+        ("Basic Economy fares are refundable.", "Basic Economy fares are non-refundable.", False),
+        ("Roaming data is included in the plan.", "The plan has 100GB. Roaming data is not included.", False),
+        # Same polarity on both sides: grounded.
+        ("Basic Economy fares cannot be refunded.", "Basic Economy fares are non-refundable.", True),
+        ("Roaming data is not included in the plan.", "The plan has 100GB. Roaming data is not included.", True),
+        # A contrast word splits one context sentence into clauses of opposite polarity.
+        ("Calls are included.", "Calls are included, but roaming data is not.", True),
+        (
+            "Basic fares are not refundable, but Flex fares can be refunded in full.",
+            "Basic fares are non-refundable. Flex fares can be refunded in full.",
+            True,
+        ),
+        # One shared term is too little to judge polarity: the negation group rule applies.
+        ("Pets travel free.", "Pets are welcome. Seats are not assigned. Travel is free.", True),
+    ],
+)
 def test_answer_polarity_must_match_the_supporting_context_clause(answer, ctx, grounded):
     assert groundedness(answer, ctx).passed is grounded, groundedness(answer, ctx).reason
 
@@ -223,7 +232,9 @@ def test_leading_yes_no_is_polarity_not_a_claim():
 
 
 def test_split_claims_keeps_decimals_and_abbreviations_together():
-    assert split_claims("NDC 21.3 defines offers, e.g., seats. Codes (e.g. SALA) apply; IBAN is mandatory.\n- BIC too") == [
+    assert split_claims(
+        "NDC 21.3 defines offers, e.g., seats. Codes (e.g. SALA) apply; IBAN is mandatory.\n- BIC too"
+    ) == [
         "NDC 21.3 defines offers, e.g., seats.",
         "Codes (e.g. SALA) apply",
         "IBAN is mandatory.",
@@ -239,6 +250,7 @@ def test_groundedness_edge_cases():
 
 
 # --- rank-aware retrieval -------------------------------------------------------------
+
 
 def test_rank_metrics_relevant_document_second():
     assert rank_retrieval_metrics(["B"], ["A", "B", "C"], k=3) == {"recall_at_k": 1.0, "mrr": 0.5}
@@ -265,6 +277,7 @@ def test_rank_metrics_reject_bad_input():
 
 # --- evaluate / aggregate / score_case ---------------------------------------------
 
+
 def _chunk(doc_id: str, text: str = CTX) -> DocumentChunk:
     return DocumentChunk(document_id=doc_id, chunk_id=f"{doc_id}#chunk_0", text=text)
 
@@ -272,12 +285,20 @@ def _chunk(doc_id: str, text: str = CTX) -> DocumentChunk:
 def test_evaluate_adds_reported_metrics_only_when_labelled():
     chunks = [_chunk("OTHER-01"), _chunk("AIRLINE-BAGGAGE-01")]
     common = dict(
-        question="q", answer="Additional pieces cost 45 EUR per piece.", context_text=CTX,
-        retrieved_chunks=chunks, citations=[], is_refusal=False,
+        question="q",
+        answer="Additional pieces cost 45 EUR per piece.",
+        context_text=CTX,
+        retrieved_chunks=chunks,
+        citations=[],
+        is_refusal=False,
     )
     plain = evaluate_rag_result(**common)
     assert set(plain) == {
-        "groundedness", "context_relevance", "citation_accuracy", "truthful_refusal", "term_groundedness",
+        "groundedness",
+        "context_relevance",
+        "citation_accuracy",
+        "truthful_refusal",
+        "term_groundedness",
         "hallucination_rate",
     }
     labelled = evaluate_rag_result(
@@ -289,23 +310,38 @@ def test_evaluate_adds_reported_metrics_only_when_labelled():
 
 
 def test_aggregate_keeps_gated_keys_and_averages_reported_ones_over_labelled_cases():
-    labelled = {k: Evaluation(k, 1.0, True, "") for k in ("groundedness", "context_relevance", "citation_accuracy", "truthful_refusal")}
+    labelled = {
+        k: Evaluation(k, 1.0, True, "")
+        for k in ("groundedness", "context_relevance", "citation_accuracy", "truthful_refusal")
+    }
     labelled["fact_recall"] = Evaluation("fact_recall", 0.5, True, "")
-    refusal = {k: Evaluation(k, 1.0, True, "") for k in ("groundedness", "context_relevance", "citation_accuracy", "truthful_refusal")}
+    refusal = {
+        k: Evaluation(k, 1.0, True, "")
+        for k in ("groundedness", "context_relevance", "citation_accuracy", "truthful_refusal")
+    }
     metrics = aggregate_rag_benchmark([labelled, refusal])
     assert metrics["fact_recall"] == 0.5  # the refusal case does not dilute it
     assert "retrieval_mrr" not in metrics
     assert aggregate_rag_benchmark([]) == {
-        "groundedness": 1.0, "context_relevance": 1.0, "citation_accuracy": 1.0, "truthful_refusal": 1.0,
+        "groundedness": 1.0,
+        "context_relevance": 1.0,
+        "citation_accuracy": 1.0,
+        "truthful_refusal": 1.0,
     }
 
 
 def _result(case: RAGBenchmarkCase, answer: str) -> RAGQueryResult:
     chunk = _chunk(case.expected_doc_citation, CORPUS[case.expected_doc_citation])
     return RAGQueryResult(
-        question=case.query, answer=answer, context_text=chunk.text, retrieved_chunks=[chunk],
-        citations=[f"{case.expected_doc_citation}#chunk_0"], similarity_scores=[0.5],
-        model="stub", provider="stub", latency_ms=0,
+        question=case.query,
+        answer=answer,
+        context_text=chunk.text,
+        retrieved_chunks=[chunk],
+        citations=[f"{case.expected_doc_citation}#chunk_0"],
+        similarity_scores=[0.5],
+        model="stub",
+        provider="stub",
+        latency_ms=0,
     )
 
 
@@ -335,7 +371,9 @@ def test_per_case_check_uses_term_groundedness_and_reports_claim_level_alongside
 
 def test_failure_reason_names_the_per_case_groundedness_metric():
     case = {
-        "id": "RAG-X", "failed_checks": ["min_groundedness"], "min_groundedness": 0.8,
+        "id": "RAG-X",
+        "failed_checks": ["min_groundedness"],
+        "min_groundedness": 0.8,
         "min_groundedness_metric": "term_groundedness",
         "scores": {"groundedness": 0.5, "term_groundedness": 0.7},
     }
@@ -364,9 +402,17 @@ def test_hermetic_benchmark_reports_new_metrics():
 
 def test_live_markdown_lists_reported_metrics_without_gating_them():
     report = {
-        "status": "passed", "reason": "All thresholds met", "provider": "gemini", "model": "m",
-        "budget_usd": 0.25, "metadata": {"revision": "r"}, "evaluated_cases": 1, "total_cases": 1,
-        "passed_cases": 1, "not_run_cases": [], "cases": [],
+        "status": "passed",
+        "reason": "All thresholds met",
+        "provider": "gemini",
+        "model": "m",
+        "budget_usd": 0.25,
+        "metadata": {"revision": "r"},
+        "evaluated_cases": 1,
+        "total_cases": 1,
+        "passed_cases": 1,
+        "not_run_cases": [],
+        "cases": [],
         "usage": {"model_calls": 1, "cost_usd_est": 0.0, "latency_p50_ms": 1, "latency_p95_ms": 1},
         "thresholds": {"groundedness": {"threshold": 0.6, "actual": 1.0, "passed": True}},
         "metrics": {"groundedness": 1.0, "fact_recall": 0.75, "retrieval_mrr": 1.0},

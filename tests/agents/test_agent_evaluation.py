@@ -4,7 +4,6 @@ from agent_evaluation import (
     AgentBenchmarkCase,
     evaluate_rca_agent,
 )
-from agents import DefectRCAAgent
 
 
 @pytest.mark.anyio
@@ -56,6 +55,7 @@ async def test_requirement_agent_produces_traceable_acceptance_criteria_and_scen
     )
     assert run.status == "COMPLETED"
     import json
+
     data = json.loads(run.output)
     assert data["requirement_id"] == "REQ-CANCEL-001"
     assert data["traceability_status"] == "READY_FOR_IMPLEMENTATION"

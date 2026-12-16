@@ -11,15 +11,14 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 """
 
 import logging
-import threading
 import uuid
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from typing import Any, Dict, List, Optional, cast
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, ValidationError
 from app.core.timeutil import isoformat_utc, utc_now
 from app.core.errors import unprocessable
-from sqlalchemy import case, select, update
+from sqlalchemy import ColumnElement, CursorResult, case, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
@@ -44,7 +43,6 @@ from app.schemas.ecommerce import (
 from domains.ecommerce.defects import ECOMMERCE_DEFECT_REGISTRY, EcommerceDefectType
 from domains.ecommerce.factories import ProductFactory, PromoCodeFactory
 from domains.ecommerce.models import (
-    Cart,
     CartItem,
     CheckoutRequest,
     Order,
@@ -52,8 +50,6 @@ from domains.ecommerce.models import (
     PricingCalculator,
     Product,
     ProductCategory,
-    ReturnRequest,
-    ReturnStatus,
     ShippingTier,
 )
 
@@ -84,7 +80,12 @@ _DB_UNAVAILABLE_DETAIL = "E-commerce storage is temporarily unavailable. Retry l
 class OrderStatusUpdate(BaseModel):
     """Body of PUT /ecommerce/orders/{order_id}/status."""
 
-    status: str = Field(..., min_length=1, max_length=40, description="Target OrderStatus value (PAID is an alias of PAYMENT_AUTHORIZED).")
+    status: str = Field(
+        ...,
+        min_length=1,
+        max_length=40,
+        description="Target OrderStatus value (PAID is an alias of PAYMENT_AUTHORIZED).",
+    )
 
 
 class RefundCreate(BaseModel):
@@ -168,7 +169,7 @@ def _product_from_row(row: EcomProductModel, cached: Optional[Product]) -> Produ
     0.50) and its negative stock, which only the OVERSELLING_RACE simulation
     shows (the database stores 0 there).
     """
-    values = {
+    values: Dict[str, Any] = {
         "sku": row.sku,
         "name": row.name,
         "category": row.category,
@@ -462,6 +463,7 @@ def process_checkout(
                 db.flush()
             stock_col = EcomProductModel.stock_quantity
             stmt = update(EcomProductModel).where(EcomProductModel.sku == item.sku)
+            remaining: ColumnElement[int]
             if is_oversell:
                 # DEF-EC-001: no stock check. The oversold count shows in the API
                 # only; the database stops at 0 (ck_ecommerce_products_stock_non_negative).
@@ -470,7 +472,11 @@ def process_checkout(
             else:
                 stmt = stmt.where(stock_col >= item.quantity)
                 remaining = stock_col - item.quantity
-            result = db.execute(stmt.values(stock_quantity=remaining).execution_options(synchronize_session=False))
+            # An UPDATE returns a CursorResult (it has rowcount); Session.execute is typed as Result.
+            result = cast(
+                CursorResult[Any],
+                db.execute(stmt.values(stock_quantity=remaining).execution_options(synchronize_session=False)),
+            )
             available = db.execute(select(stock_col).where(EcomProductModel.sku == item.sku)).scalar_one()
             if result.rowcount != 1:
                 shortage = (item.sku, item.quantity, available)
@@ -493,7 +499,9 @@ def process_checkout(
                     shipping_cost=Decimal(str(shipping)),
                     tax_amount=Decimal(str(tax)),
                     total_amount=Decimal(str(total_amount)),
-                    shipping_tier=checkout_req.shipping_tier.value if hasattr(checkout_req.shipping_tier, "value") else str(checkout_req.shipping_tier),
+                    shipping_tier=checkout_req.shipping_tier.value
+                    if hasattr(checkout_req.shipping_tier, "value")
+                    else str(checkout_req.shipping_tier),
                     shipping_address=mask_phone_fields(checkout_req.shipping_address),  # stored copy: phones masked
                     payment_transaction_id=order.payment_transaction_id,
                 )

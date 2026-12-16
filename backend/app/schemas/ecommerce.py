@@ -7,6 +7,7 @@ from ``ecommerce_order_lines`` (by ``line_no``), falling back to the
 what checkout stored, ``CartItem.model_dump()`` for each line, so
 ``EcommerceOrderLine`` repeats that shape in that key order (gap review S4).
 """
+
 from typing import Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -43,7 +44,9 @@ class CartValidateRequest(BaseModel):
     shipping_tier: str = Field(
         default="STANDARD", max_length=32, description="A ShippingTier value; anything else is priced as STANDARD."
     )
-    promo_code: Optional[str] = Field(default=None, max_length=64, description="Promo code; an unknown code applies no discount.")
+    promo_code: Optional[str] = Field(
+        default=None, max_length=64, description="Promo code; an unknown code applies no discount."
+    )
 
 
 class CartTotals(BaseModel):

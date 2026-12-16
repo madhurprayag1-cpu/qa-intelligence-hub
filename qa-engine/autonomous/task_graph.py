@@ -8,7 +8,7 @@ Adheres strictly to MASTER PROMPT Section 5:
 """
 
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional
 
 from autonomous.contracts import AgentResult
 
@@ -80,16 +80,12 @@ class TaskGraph:
             if result:
                 task.result = result.to_dict()
                 if result.evidence:
-                    task.evidence_paths = [
-                        ev.get("path", "") for ev in result.evidence if "path" in ev
-                    ]
+                    task.evidence_paths = [ev.get("path", "") for ev in result.evidence if "path" in ev]
 
     def mark_passed(self, task_id: str, result: Optional[AgentResult] = None) -> None:
         self.mark_completed(task_id, result)
 
-    def mark_failed(
-        self, task_id: str, result: AgentResult, can_retry: bool = True
-    ) -> bool:
+    def mark_failed(self, task_id: str, result: AgentResult, can_retry: bool = True) -> bool:
         """Marks a task failed and determines if retry is permissible (max 3)."""
         task = self.tasks.get(task_id)
         if not task:

@@ -21,7 +21,6 @@ if str(_REPO_ROOT / "qa-engine") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "qa-engine"))
 
 from cli_gate import run_cli as run_gate_cli
-from quality_gate import QualityGateInput
 from task_checkpoint import (
     CheckpointItem,
     TaskCheckpointReport,
@@ -255,12 +254,18 @@ def test_checkpoint_cli_execution_passed(tmp_path, monkeypatch):
 
     monkeypatch.setattr("task_checkpoint.subprocess.run", lambda *args, **kwargs: CleanGitResult())
     args = [
-        "--task", "Task 6.5: DAST Gate",
-        "--total", "100",
-        "--passed", "100",
-        "--failed", "0",
-        "--output-json", str(out_json),
-        "--output-text", str(out_txt),
+        "--task",
+        "Task 6.5: DAST Gate",
+        "--total",
+        "100",
+        "--passed",
+        "100",
+        "--failed",
+        "0",
+        "--output-json",
+        str(out_json),
+        "--output-text",
+        str(out_txt),
     ]
     exit_code = run_checkpoint_cli(args)
     assert exit_code == 0
@@ -275,10 +280,14 @@ def test_checkpoint_cli_execution_passed(tmp_path, monkeypatch):
 def test_checkpoint_cli_execution_failed():
     """Verify run_cli returns exit code 1 when checkpoint fails."""
     args = [
-        "--task", "Task 6.5: DAST Gate",
-        "--total", "100",
-        "--passed", "95",
-        "--failed", "5",
+        "--task",
+        "Task 6.5: DAST Gate",
+        "--total",
+        "100",
+        "--passed",
+        "95",
+        "--failed",
+        "5",
     ]
     exit_code = run_checkpoint_cli(args)
     assert exit_code == 1
@@ -286,6 +295,7 @@ def test_checkpoint_cli_execution_failed():
 
 def test_cli_gate_integration_with_task_checkpoint(monkeypatch):
     """Verify qa-engine/cli_gate.py --task-checkpoint executes the DoD checkpoint."""
+
     class DirtyGitStatus:
         returncode = 0
         stdout = "?? .qa/local-report.txt\n"
@@ -295,10 +305,14 @@ def test_cli_gate_integration_with_task_checkpoint(monkeypatch):
         lambda *args, **kwargs: DirtyGitStatus(),
     )
     args = [
-        "--task-checkpoint", "Task 6.5: DAST Gate",
-        "--total", "100",
-        "--passed", "100",
-        "--failed", "0",
+        "--task-checkpoint",
+        "Task 6.5: DAST Gate",
+        "--total",
+        "100",
+        "--passed",
+        "100",
+        "--failed",
+        "0",
     ]
     exit_code = run_gate_cli(args)
     assert exit_code == 1
@@ -349,6 +363,7 @@ def test_checkpoint_rejects_approved_artifact_plus_unapproved_change(monkeypatch
     assert report.git.status == "FAILED"
     assert "unapproved changes" in report.git.detail
     assert report.final_status == "FAILED"
+
 
 def test_checkpoint_fails_when_git_status_cannot_be_evaluated(monkeypatch):
     def raise_git_unavailable(*args, **kwargs):
@@ -433,7 +448,7 @@ def _selector_fixture(tmp_path, monkeypatch, *, status_output="", evidence=None,
         config_path=config_path,
         repo_root=root,
         evidence=evidence,
-            evidence_scope=evidence_scope,
+        evidence_scope=evidence_scope,
     )
     return result, config_path
 
@@ -518,6 +533,7 @@ def test_selector_rejects_unapproved_change_even_with_allowed_artifact(tmp_path,
     assert result["evidence"]["git_clean_status"] == "FAILED"
     assert result["eligible"] is False
 
+
 def test_selector_ci_evidence_uses_ci_cleanliness_without_claiming_local_tree_is_clean(tmp_path, monkeypatch):
     dirty = " M .gitignore\n?? .qa/local-report.txt\n"
     revision = "a" * 40
@@ -590,8 +606,10 @@ def test_selector_prerequisite_requires_explicit_roadmap_completion(tmp_path, mo
     roadmap_path = tmp_path / "docs" / "ROADMAP.md"
     roadmap = roadmap_path.read_text(encoding="utf-8")
     roadmap_path.write_text(
-        roadmap.replace("Phase 1 — Previous [100% Complete]", f"Phase 1 — Previous {marker}")
-        .replace("* **Checkpoint**: COMPLETE.", "* **Checkpoint**: COMPLETE." if complete else "* **Checkpoint**: NOT_STARTED."),
+        roadmap.replace("Phase 1 — Previous [100% Complete]", f"Phase 1 — Previous {marker}").replace(
+            "* **Checkpoint**: COMPLETE.",
+            "* **Checkpoint**: COMPLETE." if complete else "* **Checkpoint**: NOT_STARTED.",
+        ),
         encoding="utf-8",
     )
     result = select_next_milestone(
@@ -633,10 +651,20 @@ def test_ci_evidence_requires_all_reports_and_successful_jobs(tmp_path, monkeypa
         '<testsuites tests="1" failures="0" errors="0" skipped="0"/>', encoding="utf-8"
     )
     (artifact / "backend" / "security-dast-report.json").write_text(
-        json.dumps({"status": "SECURE", "total_scans": 1, "passed_scans": 1,
-                    "failed_scans": 0, "vulnerabilities_count": 0,
-                    "critical_vulnerabilities": 0, "pci_dss_violations": 0,
-                    "compliance_rate": 1.0, "findings": []}), encoding="utf-8"
+        json.dumps(
+            {
+                "status": "SECURE",
+                "total_scans": 1,
+                "passed_scans": 1,
+                "failed_scans": 0,
+                "vulnerabilities_count": 0,
+                "critical_vulnerabilities": 0,
+                "pci_dss_violations": 0,
+                "compliance_rate": 1.0,
+                "findings": [],
+            }
+        ),
+        encoding="utf-8",
     )
     approved_summary = "APPROVED\n| evaluated | Evaluated at `now` |"
     (artifact / "backend" / "quality-gate-summary.md").write_text(
@@ -663,8 +691,11 @@ def test_ci_evidence_requires_all_reports_and_successful_jobs(tmp_path, monkeypa
     stale = assess_ci_artifacts(artifact, "c" * 40, jobs, repo_root=root, ci_worktree_clean=True)
     assert stale["status"] == "STALE/UNVERIFIED"
     failed = assess_ci_artifacts(
-        artifact, revision, {**jobs, "frontend": "failure"},
-        repo_root=root, ci_worktree_clean=True,
+        artifact,
+        revision,
+        {**jobs, "frontend": "failure"},
+        repo_root=root,
+        ci_worktree_clean=True,
     )
     assert failed["status"] == "FAILED"
 
@@ -685,12 +716,17 @@ def test_ci_checkpoint_cli_passes_valid_evidence_with_production_blocker(tmp_pat
         },
     )
 
-    exit_code = run_checkpoint_cli([
-        "--ci-evidence-dir", str(tmp_path / "ci-evidence"),
-        "--revision", revision,
-        "--job-results", "backend=success,frontend=success,e2e=success",
-        "--ci-worktree-clean",
-    ])
+    exit_code = run_checkpoint_cli(
+        [
+            "--ci-evidence-dir",
+            str(tmp_path / "ci-evidence"),
+            "--revision",
+            revision,
+            "--job-results",
+            "backend=success,frontend=success,e2e=success",
+            "--ci-worktree-clean",
+        ]
+    )
 
     output = json.loads(capsys.readouterr().out)
     assert exit_code == 0
@@ -700,9 +736,7 @@ def test_ci_checkpoint_cli_passes_valid_evidence_with_production_blocker(tmp_pat
 
 
 @pytest.mark.parametrize("evidence_status", ["BLOCKED", "FAILED", "STALE/UNVERIFIED"])
-def test_ci_checkpoint_cli_fails_when_evidence_is_not_valid(
-    tmp_path, monkeypatch, capsys, evidence_status
-):
+def test_ci_checkpoint_cli_fails_when_evidence_is_not_valid(tmp_path, monkeypatch, capsys, evidence_status):
     revision = "e" * 40
     monkeypatch.setattr(
         "task_checkpoint.assess_ci_artifacts",
@@ -716,12 +750,17 @@ def test_ci_checkpoint_cli_fails_when_evidence_is_not_valid(
         },
     )
 
-    exit_code = run_checkpoint_cli([
-        "--ci-evidence-dir", str(tmp_path / "ci-evidence"),
-        "--revision", revision,
-        "--job-results", "backend=success,frontend=success,e2e=success",
-        "--ci-worktree-clean",
-    ])
+    exit_code = run_checkpoint_cli(
+        [
+            "--ci-evidence-dir",
+            str(tmp_path / "ci-evidence"),
+            "--revision",
+            revision,
+            "--job-results",
+            "backend=success,frontend=success,e2e=success",
+            "--ci-worktree-clean",
+        ]
+    )
 
     output = json.loads(capsys.readouterr().out)
     assert exit_code == 1

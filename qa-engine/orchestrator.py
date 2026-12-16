@@ -19,6 +19,7 @@ Adheres strictly to MASTER PROMPT Sections 4, 5, 6, 16, 17, 19, 20, 21:
 import argparse
 import asyncio
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -37,15 +38,14 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
+    except (OSError, ValueError):  # io.UnsupportedOperation, or a closed/detached stream
         pass
 
-from catalog_manager import collect_all_capabilities, generate_and_save_catalogs
-from evidence_engine import EvidenceEngine, TestEvidenceRecord, EvidenceRunSummary, get_current_git_sha
+from catalog_manager import generate_and_save_catalogs
+from evidence_engine import EvidenceEngine, get_current_git_sha
 from quality_gate import (
     PRESET_POLICIES,
     QualityGateInput,
-    QualityGatePolicy,
     QualityGateResult,
     evaluate_policy_gate,
 )
@@ -53,6 +53,8 @@ from domain_registry import domain_registry
 from regression_selector import select_regression_tests
 from governance_controls import validate_execution_policy
 from process_control import run_with_process_tree_timeout
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -85,6 +87,7 @@ class AutonomousRunReport:
 
 class DiscoveryAgent:
     """Discovers available capabilities, domain packs, routes, schemas, and tests."""
+
     def run(self) -> Dict[str, Any]:
         start = time.perf_counter()
         catalog_summary = generate_and_save_catalogs()
@@ -102,6 +105,7 @@ class DiscoveryAgent:
 
 class PlanningAgent:
     """Plans execution scope based on catalog or PR change impact."""
+
     def run(self, filter_domain: Optional[str] = None, diff_files: Optional[List[str]] = None) -> Dict[str, Any]:
         start = time.perf_counter()
         if diff_files:
@@ -116,7 +120,7 @@ class PlanningAgent:
             "elapsed_ms": elapsed,
             "filter_domain": filter_domain or "ALL",
             "impacted_targets": impacted,
-            "execution_strategy": "FULL_PARALLEL_SAFE"
+            "execution_strategy": "FULL_PARALLEL_SAFE",
         }
 
 
@@ -132,6 +136,7 @@ def _get_python_executable() -> str:
             return str(candidate)
     return sys.executable
 
+
 def _get_orchestration_timeout_seconds() -> int:
     """Validate runtime execution bounds before starting subprocess work."""
     try:
@@ -139,9 +144,8 @@ def _get_orchestration_timeout_seconds() -> int:
             "retries": int(os.getenv("QA_MAX_RETRIES", "0")),
             "timeout_seconds": int(os.getenv("QA_ORCHESTRATOR_TIMEOUT_SECONDS", "600")),
             "workers": int(os.getenv("QA_MAX_WORKERS", "1")),
-            "allow_production_mutations": os.getenv(
-                "QA_ALLOW_PRODUCTION_MUTATIONS", "false"
-            ).strip().lower() in {"1", "true", "yes"},
+            "allow_production_mutations": os.getenv("QA_ALLOW_PRODUCTION_MUTATIONS", "false").strip().lower()
+            in {"1", "true", "yes"},
         }
     except (TypeError, ValueError):
         raise ValueError("Invalid runtime execution policy environment values")
@@ -153,6 +157,7 @@ def _get_orchestration_timeout_seconds() -> int:
 
 class ExecutionAgent:
     """Executes hermetic test suites, generates reports, and captures raw output."""
+
     def run_pytest(self, junit_xml_path: Path) -> Tuple[int, str]:
         """Runs pytest with JUnit XML output."""
         try:
@@ -167,7 +172,10 @@ class ExecutionAgent:
         cmd = [py_exe, "-m", "pytest", f"--junitxml={junit_xml_path}", "-q"]
         try:
             p = subprocess.run(
-                cmd, cwd=str(_REPO_ROOT), capture_output=True, text=True,
+                cmd,
+                cwd=str(_REPO_ROOT),
+                capture_output=True,
+                text=True,
                 timeout=timeout_seconds,
             )
         except subprocess.TimeoutExpired:
@@ -188,7 +196,10 @@ class ExecutionAgent:
         env["PLAYWRIGHT_JSON_OUTPUT_FILE"] = str(json_report_path.resolve())
         try:
             p = run_with_process_tree_timeout(
-                cmd, cwd=str(_REPO_ROOT), env=env, timeout=timeout_seconds,
+                cmd,
+                cwd=str(_REPO_ROOT),
+                env=env,
+                timeout=timeout_seconds,
             )
         except subprocess.TimeoutExpired:
             json_report_path.unlink(missing_ok=True)
@@ -199,6 +210,7 @@ class ExecutionAgent:
 
 class SecurityAuditAgent:
     """Runs automated DAST security scan and validates PCI/OWASP compliance."""
+
     def run(self, json_output_path: Path) -> Dict[str, Any]:
         start = time.perf_counter()
         json_output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -208,37 +220,48 @@ class SecurityAuditAgent:
             timeout_seconds = _get_orchestration_timeout_seconds()
         except ValueError as exc:
             return {
-                "status": "FAILED", "elapsed_ms": (time.perf_counter() - start) * 1000,
-                "exit_code": 1, "compliance_rate": 0.0, "vulnerabilities": 1,
+                "status": "FAILED",
+                "elapsed_ms": (time.perf_counter() - start) * 1000,
+                "exit_code": 1,
+                "compliance_rate": 0.0,
+                "vulnerabilities": 1,
                 "output": f"Execution policy rejected: {exc}",
             }
         cmd = [
             py_exe,
             str(_REPO_ROOT / "qa-engine" / "security_scanner.py"),
-            "--mode", "gate",
-            "--output-json", str(json_output_path)
+            "--mode",
+            "gate",
+            "--output-json",
+            str(json_output_path),
         ]
         try:
             p = subprocess.run(
-                cmd, cwd=str(_REPO_ROOT), capture_output=True, text=True,
+                cmd,
+                cwd=str(_REPO_ROOT),
+                capture_output=True,
+                text=True,
                 timeout=timeout_seconds,
             )
         except subprocess.TimeoutExpired:
             return {
-                "status": "FAILED", "elapsed_ms": (time.perf_counter() - start) * 1000,
-                "exit_code": 124, "compliance_rate": 0.0, "vulnerabilities": 1,
+                "status": "FAILED",
+                "elapsed_ms": (time.perf_counter() - start) * 1000,
+                "exit_code": 124,
+                "compliance_rate": 0.0,
+                "vulnerabilities": 1,
                 "output": f"Security scan timed out after {timeout_seconds} seconds.",
             }
         elapsed = (time.perf_counter() - start) * 1000
-        
+
         status = "PASSED" if p.returncode == 0 else "FAILED"
         report_data = {}
         if json_output_path.exists():
             try:
                 with open(json_output_path, "r", encoding="utf-8") as f:
                     report_data = json.load(f)
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                logger.warning("Ignoring unreadable pytest JSON report %s: %s", json_output_path, exc)
 
         return {
             "status": status,
@@ -246,16 +269,18 @@ class SecurityAuditAgent:
             "exit_code": p.returncode,
             "compliance_rate": report_data.get("compliance_rate", 1.0),
             "vulnerabilities": report_data.get("vulnerabilities", 0),
-            "output": p.stdout
+            "output": p.stdout,
         }
 
 
 class AutonomousRepairAgent:
     """Performs bounded autonomous repairs for safe defects (max 3 attempts per defect)."""
+
     MAX_ATTEMPTS = 3
 
     def remediate_defect(self, defect_id: str, context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         from remediation import execute_remediation_workflow
+
         start = time.perf_counter()
         attempts = 0
         last_result = None
@@ -276,12 +301,13 @@ class AutonomousRepairAgent:
             "success": success,
             "elapsed_ms": elapsed,
             "status": "VERIFIED_SUCCESS" if success else "UNRESOLVED_BLOCKER",
-            "resolution_details": last_result.resolution_details if last_result else "No result"
+            "resolution_details": last_result.resolution_details if last_result else "No result",
         }
 
 
 class ReleaseGovernanceAgent:
     """Enforces multi-signal policy gate and synthesizes GO/NO-GO release report."""
+
     def evaluate(
         self,
         total_tests: int,
@@ -290,7 +316,7 @@ class ReleaseGovernanceAgent:
         critical_defects: int,
         security_findings: int,
         rag_groundedness: float,
-        policy_name: str = "PRODUCTION_STRICT"
+        policy_name: str = "PRODUCTION_STRICT",
     ) -> QualityGateResult:
         gate_input = QualityGateInput(
             total_tests=total_tests,
@@ -305,7 +331,7 @@ class ReleaseGovernanceAgent:
             rag_groundedness_score=rag_groundedness,
             rag_context_relevance_score=0.88,
             rag_citation_accuracy_score=0.92,
-            rag_truthful_refusal_score=0.95
+            rag_truthful_refusal_score=0.95,
         )
         pol = PRESET_POLICIES.get(policy_name, PRESET_POLICIES["PRODUCTION_STRICT"])
         return evaluate_policy_gate(gate_input, policy=pol)
@@ -313,6 +339,7 @@ class ReleaseGovernanceAgent:
 
 class MasterOrchestrator:
     """Coordinates the entire autonomous QA closed loop."""
+
     def __init__(self):
         self.discovery = DiscoveryAgent()
         self.planning = PlanningAgent()
@@ -323,36 +350,25 @@ class MasterOrchestrator:
         self.evidence_engine = EvidenceEngine()
 
     async def execute_autonomous_loop(
-        self,
-        run_e2e: bool = False,
-        policy_name: str = "PRODUCTION_STRICT",
-        target_defect: Optional[str] = None
+        self, run_e2e: bool = False, policy_name: str = "PRODUCTION_STRICT", target_defect: Optional[str] = None
     ) -> AutonomousRunReport:
         start_time = time.perf_counter()
         run_id = f"RUN-AUTO-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
         phases: List[LoopPhaseResult] = []
 
         # 1. DISCOVER
-        p1_start = time.perf_counter()
         disc_res = self.discovery.run()
         phases.append(
             LoopPhaseResult(
-                phase_name="DISCOVER",
-                status=disc_res["status"],
-                duration_ms=disc_res["elapsed_ms"],
-                details=disc_res
+                phase_name="DISCOVER", status=disc_res["status"], duration_ms=disc_res["elapsed_ms"], details=disc_res
             )
         )
 
         # 2. PLAN
-        p2_start = time.perf_counter()
         plan_res = self.planning.run()
         phases.append(
             LoopPhaseResult(
-                phase_name="PLAN",
-                status=plan_res["status"],
-                duration_ms=plan_res["elapsed_ms"],
-                details=plan_res
+                phase_name="PLAN", status=plan_res["status"], duration_ms=plan_res["elapsed_ms"], details=plan_res
             )
         )
 
@@ -369,7 +385,7 @@ class MasterOrchestrator:
                 phase_name="EXECUTE_PYTEST",
                 status="PASSED" if ret_code == 0 else "FAILED",
                 duration_ms=p3_elapsed,
-                details={"tests_parsed": len(pytest_records), "exit_code": ret_code}
+                details={"tests_parsed": len(pytest_records), "exit_code": ret_code},
             )
         )
 
@@ -390,22 +406,22 @@ class MasterOrchestrator:
                     phase_name="EXECUTE_PLAYWRIGHT",
                     status="PASSED" if pw_code == 0 else "FAILED",
                     duration_ms=p4_elapsed,
-                    details={"tests_parsed": len(pw_records), "exit_code": pw_code}
+                    details={"tests_parsed": len(pw_records), "exit_code": pw_code},
                 )
             )
 
         # 5. COLLECT EVIDENCE
         p5_start = time.perf_counter()
         execution_complete = (
-            run_e2e and required_runs_passed
+            run_e2e
+            and required_runs_passed
             and regression_revision == get_current_git_sha()
-            and all(
-                record.status == "PASS" and record.commit_sha == regression_revision
-                for record in all_records
-            )
+            and all(record.status == "PASS" and record.commit_sha == regression_revision for record in all_records)
         )
         run_summary = self.evidence_engine.save_run_summary(
-            all_records, run_id=run_id, execution_complete=execution_complete,
+            all_records,
+            run_id=run_id,
+            execution_complete=execution_complete,
             tested_revision=regression_revision if execution_complete else None,
         )
         p5_elapsed = (time.perf_counter() - p5_start) * 1000
@@ -414,7 +430,7 @@ class MasterOrchestrator:
                 phase_name="COLLECT_EVIDENCE",
                 status="PASSED",
                 duration_ms=p5_elapsed,
-                details={"total_evidence_records": run_summary.total_tests, "pass_rate": run_summary.pass_rate}
+                details={"total_evidence_records": run_summary.total_tests, "pass_rate": run_summary.pass_rate},
             )
         )
 
@@ -426,7 +442,7 @@ class MasterOrchestrator:
                 phase_name="SECURITY_AUDIT",
                 status=sec_res["status"],
                 duration_ms=sec_res["elapsed_ms"],
-                details=sec_res
+                details=sec_res,
             )
         )
 
@@ -444,7 +460,7 @@ class MasterOrchestrator:
                     phase_name="AUTONOMOUS_REPAIR",
                     status="PASSED" if repair_res["success"] else "FAILED",
                     duration_ms=repair_res["elapsed_ms"],
-                    details=repair_res
+                    details=repair_res,
                 )
             )
 
@@ -457,7 +473,7 @@ class MasterOrchestrator:
             critical_defects=remaining_defects,
             security_findings=sec_res.get("vulnerabilities", 0),
             rag_groundedness=0.92,
-            policy_name=policy_name
+            policy_name=policy_name,
         )
         p8_elapsed = (time.perf_counter() - p8_start) * 1000
         phases.append(
@@ -465,12 +481,12 @@ class MasterOrchestrator:
                 phase_name="QUALITY_GATE",
                 status="PASSED" if gate_res.status == "PASSED" else "FAILED",
                 duration_ms=p8_elapsed,
-                details={"policy": policy_name, "status": gate_res.status, "violations": gate_res.violations}
+                details={"policy": policy_name, "status": gate_res.status, "violations": gate_res.violations},
             )
         )
 
         total_duration = time.perf_counter() - start_time
-        
+
         # Determine overall release status
         if not required_runs_passed or run_summary.skipped_tests:
             overall_status = "NOT_READY"
@@ -496,7 +512,7 @@ class MasterOrchestrator:
             defects_found=defects_found,
             defects_fixed=defects_fixed,
             remaining_defects=remaining_defects,
-            evidence_run_id=run_id
+            evidence_run_id=run_id,
         )
 
     def run_autonomous_loop(
@@ -530,6 +546,7 @@ async def main():
 
     if args.goal:
         from autonomous.factory import AutonomousExecutionEngine
+
         engine = AutonomousExecutionEngine()
         goal_rep = engine.run_goal(goal_id=args.goal)
         if args.json:
@@ -561,9 +578,7 @@ async def main():
 
     orchestrator = MasterOrchestrator()
     report = await orchestrator.execute_autonomous_loop(
-        run_e2e=args.e2e,
-        policy_name=args.policy,
-        target_defect=args.remediate
+        run_e2e=args.e2e, policy_name=args.policy, target_defect=args.remediate
     )
 
     if args.json:

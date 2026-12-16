@@ -15,7 +15,8 @@ from process_control import run_with_process_tree_timeout
 def test_bounded_runner_returns_status_and_output(tmp_path):
     result = run_with_process_tree_timeout(
         [sys.executable, "-c", "import sys; print('ready'); print('error', file=sys.stderr); sys.exit(3)"],
-        cwd=str(tmp_path), timeout=10,
+        cwd=str(tmp_path),
+        timeout=10,
     )
     assert (result.returncode, result.stdout.strip(), result.stderr.strip()) == (3, "ready", "error")
 
@@ -24,8 +25,7 @@ def test_timeout_stops_detached_child_before_it_can_continue(tmp_path):
     started = tmp_path / "started"
     leaked = tmp_path / "leaked"
     child = (
-        "import sys,time; from pathlib import Path; "
-        "Path(sys.argv[1]).touch(); time.sleep(2); Path(sys.argv[2]).touch()"
+        "import sys,time; from pathlib import Path; Path(sys.argv[1]).touch(); time.sleep(2); Path(sys.argv[2]).touch()"
     )
     parent = (
         "import os,subprocess,sys,time; "
@@ -37,7 +37,8 @@ def test_timeout_stops_detached_child_before_it_can_continue(tmp_path):
     with pytest.raises(subprocess.TimeoutExpired):
         run_with_process_tree_timeout(
             [sys.executable, "-c", parent, child, str(started), str(leaked)],
-            cwd=str(tmp_path), timeout=1,
+            cwd=str(tmp_path),
+            timeout=1,
         )
     assert started.exists(), "Test child must have been launched before the timeout."
     time.sleep(2)
@@ -76,17 +77,36 @@ def test_playwright_timeout_clears_old_and_partial_report(tmp_path, monkeypatch)
     ],
 )
 def test_orchestrator_requires_each_requested_suite_to_pass(
-    tmp_path, monkeypatch, run_e2e, pytest_code, ui_code, pytest_status, ui_status, verdict,
+    tmp_path,
+    monkeypatch,
+    run_e2e,
+    pytest_code,
+    ui_code,
+    pytest_status,
+    ui_status,
+    verdict,
 ):
     monkeypatch.setattr(orchestrator, "_REPO_ROOT", tmp_path)
     monkeypatch.setattr(orchestrator, "get_current_git_sha", lambda: "a" * 40)
-    monkeypatch.setattr(orchestrator, "EvidenceEngine", lambda: orchestrator_evidence(
-        pytest_status, ui_status, expected_complete=verdict == "PRODUCTION_READY",
-    ))
+    monkeypatch.setattr(
+        orchestrator,
+        "EvidenceEngine",
+        lambda: orchestrator_evidence(
+            pytest_status,
+            ui_status,
+            expected_complete=verdict == "PRODUCTION_READY",
+        ),
+    )
     master = orchestrator.MasterOrchestrator()
-    monkeypatch.setattr(master.discovery, "run", lambda: {
-        "status": "PASSED", "elapsed_ms": 0, "total_capabilities": 2,
-    })
+    monkeypatch.setattr(
+        master.discovery,
+        "run",
+        lambda: {
+            "status": "PASSED",
+            "elapsed_ms": 0,
+            "total_capabilities": 2,
+        },
+    )
     monkeypatch.setattr(master.planning, "run", lambda: {"status": "PASSED", "elapsed_ms": 0})
     monkeypatch.setattr(master.security, "run", lambda path: {"status": "PASSED", "elapsed_ms": 0})
     monkeypatch.setattr(master.execution, "run_pytest", lambda path: (pytest_code, ""))
@@ -100,14 +120,18 @@ def orchestrator_evidence(pytest_status, ui_status, *, expected_complete):
         assert tested_revision == ("a" * 40 if expected_complete else None)
         statuses = [record.status for record in records]
         return SimpleNamespace(
-            total_tests=len(records), passed_tests=statuses.count("PASS"),
-            skipped_tests=statuses.count("SKIPPED"), failed_tests=statuses.count("FAIL"),
+            total_tests=len(records),
+            passed_tests=statuses.count("PASS"),
+            skipped_tests=statuses.count("SKIPPED"),
+            failed_tests=statuses.count("FAIL"),
             pass_rate=statuses.count("PASS") / len(records),
         )
 
     return SimpleNamespace(
         parse_junit_xml=lambda path: [SimpleNamespace(status=pytest_status, commit_sha="a" * 40)],
-        parse_playwright_json=lambda path: [SimpleNamespace(status=ui_status, commit_sha="a" * 40)] if ui_status else [],
+        parse_playwright_json=lambda path: (
+            [SimpleNamespace(status=ui_status, commit_sha="a" * 40)] if ui_status else []
+        ),
         save_run_summary=summarize,
     )
 
@@ -131,7 +155,8 @@ def test_registry_playwright_timeout_does_not_reuse_report(tmp_path, monkeypatch
     monkeypatch.setattr(tools, "run_with_process_tree_timeout", timeout)
     with pytest.raises(subprocess.TimeoutExpired):
         tools.ToolRegistry()._tool_playwright_runner(
-            specs=["tests/ui/example.spec.ts"], json_report=str(report.relative_to(tmp_path)),
+            specs=["tests/ui/example.spec.ts"],
+            json_report=str(report.relative_to(tmp_path)),
         )
     assert not report.exists()
     with pytest.raises(ValueError, match="under test-results"):

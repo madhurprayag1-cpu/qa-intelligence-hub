@@ -53,4 +53,3 @@ def test_portfolio_demo_cli_execution():
     assert res.returncode == 0
     assert '"overall_status": "PASSED"' in res.stdout
     assert '"passed_modules": 7' in res.stdout
-

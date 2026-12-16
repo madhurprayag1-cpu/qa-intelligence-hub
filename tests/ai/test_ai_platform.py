@@ -10,11 +10,10 @@ from app.core.ai_provider import (
 from agents import DefectRCAAgent, RequirementAgent
 from evaluation import (
     answer_relevance,
-    exact_match,
     groundedness,
     retrieval_metrics,
 )
-from rag import Chunker, RAGPipeline, VectorIndex
+from rag import Chunker, RAGPipeline
 
 
 # --- 1. AI Provider Abstraction Tests ---

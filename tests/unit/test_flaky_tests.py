@@ -1,4 +1,5 @@
 """Unit tests for flaky test detection and the quarantine registry."""
+
 import json
 import sys
 from datetime import date
@@ -23,15 +24,25 @@ SHA_B = "b" * 40
 def playwright_report(statuses):
     """Minimal Playwright JSON report shape: file suite > describe suite > specs."""
     specs = [
-        {"title": title, "file": "checkout.spec.ts", "line": i + 3,
-         "tests": [{"projectName": "chromium", "status": status, "results": [{}]}]}
+        {
+            "title": title,
+            "file": "checkout.spec.ts",
+            "line": i + 3,
+            "tests": [{"projectName": "chromium", "status": status, "results": [{}]}],
+        }
         for i, (title, status) in enumerate(statuses.items())
     ]
     stats = {k: sum(s == k for s in statuses.values()) for k in ("expected", "unexpected", "flaky", "skipped")}
     return {
         "stats": stats,
-        "suites": [{"title": "checkout.spec.ts", "file": "checkout.spec.ts", "specs": [],
-                    "suites": [{"title": "Checkout", "file": "checkout.spec.ts", "specs": specs, "suites": []}]}],
+        "suites": [
+            {
+                "title": "checkout.spec.ts",
+                "file": "checkout.spec.ts",
+                "specs": [],
+                "suites": [{"title": "Checkout", "file": "checkout.spec.ts", "specs": specs, "suites": []}],
+            }
+        ],
     }
 
 
@@ -64,14 +75,18 @@ def registry(*entries):
 
 
 def run_with(results, revision=SHA_A, run_id="1", attempt=1):
-    return ft.build_run(results, revision=revision, run_id=run_id, attempt=attempt,
-                        recorded_at="2026-12-13T00:00:00+00:00")
+    return ft.build_run(
+        results, revision=revision, run_id=run_id, attempt=attempt, recorded_at="2026-12-13T00:00:00+00:00"
+    )
 
 
 # ------------------------------------------------------------------ parsing --
 def test_playwright_results_map_statuses_and_build_stable_ids():
-    results = ft.playwright_results(playwright_report(
-        {"pays by card": "flaky", "shows total": "expected", "applies coupon": "unexpected", "gift": "skipped"}))
+    results = ft.playwright_results(
+        playwright_report(
+            {"pays by card": "flaky", "shows total": "expected", "applies coupon": "unexpected", "gift": "skipped"}
+        )
+    )
     assert results == {
         PW_ID.format("pays by card"): ft.FLAKY,
         PW_ID.format("shows total"): ft.PASS,
@@ -83,12 +98,22 @@ def test_playwright_results_map_statuses_and_build_stable_ids():
 
 
 def test_same_file_name_in_different_folders_gets_different_ids():
-    report = {"suites": [
-        {"title": "checkout.spec.ts", "file": "checkout.spec.ts", "specs": [
-            {"title": "pays", "tests": [{"status": "expected"}]}], "suites": []},
-        {"title": "web/checkout.spec.ts", "file": "web/checkout.spec.ts", "specs": [
-            {"title": "pays", "tests": [{"status": "flaky"}]}], "suites": []},
-    ]}
+    report = {
+        "suites": [
+            {
+                "title": "checkout.spec.ts",
+                "file": "checkout.spec.ts",
+                "specs": [{"title": "pays", "tests": [{"status": "expected"}]}],
+                "suites": [],
+            },
+            {
+                "title": "web/checkout.spec.ts",
+                "file": "web/checkout.spec.ts",
+                "specs": [{"title": "pays", "tests": [{"status": "flaky"}]}],
+                "suites": [],
+            },
+        ]
+    }
     assert ft.playwright_results(report) == {
         "playwright::checkout.spec.ts::pays": ft.PASS,
         "playwright::web/checkout.spec.ts::pays": ft.FLAKY,
@@ -170,19 +195,22 @@ def test_valid_entry_is_active():
     assert check.errors == [] and list(check.active) == [PW_ID.format("pays by card")]
 
 
-@pytest.mark.parametrize("bad, message", [
-    ({"owner": ""}, "missing owner"),
-    ({"issue": None}, "missing issue"),
-    ({"owner": ["qa-team"]}, "missing owner"),
-    ({"reason": {"text": "x"}}, "missing reason"),
-    ({"priority": "P1"}, "cannot be quarantined"),
-    ({"priority": "P0"}, "cannot be quarantined"),
-    ({"expires": "2026-12-12"}, "expired on 2026-12-12"),
-    ({"expires": "2027-06-01"}, "longer than 90 days"),
-    ({"expires": "2026-11-01"}, "expires before it was added"),
-    ({"added": "13/12/2026"}, "not an ISO date"),
-    ({"added": "2027-01-10", "expires": "2027-03-01"}, "is in the future"),
-])
+@pytest.mark.parametrize(
+    "bad, message",
+    [
+        ({"owner": ""}, "missing owner"),
+        ({"issue": None}, "missing issue"),
+        ({"owner": ["qa-team"]}, "missing owner"),
+        ({"reason": {"text": "x"}}, "missing reason"),
+        ({"priority": "P1"}, "cannot be quarantined"),
+        ({"priority": "P0"}, "cannot be quarantined"),
+        ({"expires": "2026-12-12"}, "expired on 2026-12-12"),
+        ({"expires": "2027-06-01"}, "longer than 90 days"),
+        ({"expires": "2026-11-01"}, "expires before it was added"),
+        ({"added": "13/12/2026"}, "not an ISO date"),
+        ({"added": "2027-01-10", "expires": "2027-03-01"}, "is in the future"),
+    ],
+)
 def test_invalid_entries_are_rejected_and_not_active(bad, message):
     check = ft.validate_quarantine(registry(entry(**bad)), TODAY)
     assert check.active == {}
@@ -224,18 +252,49 @@ def test_cli_record_and_report(tmp_path):
     history = tmp_path / "h" / "history.json"
     quarantine = tmp_path / "q.json"
     quarantine.write_text(json.dumps(registry()), encoding="utf-8")
-    assert ft.main(["record", "--history", str(history), "--playwright-json", str(pw),
-                    "--revision", SHA_A, "--run-id", "7", "--attempt", "1"]) == 0
+    assert (
+        ft.main(
+            [
+                "record",
+                "--history",
+                str(history),
+                "--playwright-json",
+                str(pw),
+                "--revision",
+                SHA_A,
+                "--run-id",
+                "7",
+                "--attempt",
+                "1",
+            ]
+        )
+        == 0
+    )
     out = tmp_path / "report.json"
-    assert ft.main(["report", "--history", str(history), "--quarantine", str(quarantine),
-                    "--output-json", str(out)]) == 0
+    assert (
+        ft.main(["report", "--history", str(history), "--quarantine", str(quarantine), "--output-json", str(out)]) == 0
+    )
     assert json.loads(out.read_text())["unquarantined_flaky_tests"] == [PW_ID.format("pays by card")]
 
 
 def test_cli_record_without_reports_leaves_history_unchanged(tmp_path):
     history = tmp_path / "history.json"
-    assert ft.main(["record", "--history", str(history), "--junit-xml", str(tmp_path / "none.xml"),
-                    "--revision", SHA_A, "--run-id", "1"]) == 1
+    assert (
+        ft.main(
+            [
+                "record",
+                "--history",
+                str(history),
+                "--junit-xml",
+                str(tmp_path / "none.xml"),
+                "--revision",
+                SHA_A,
+                "--run-id",
+                "1",
+            ]
+        )
+        == 1
+    )
     assert not history.exists()
 
 
@@ -251,15 +310,18 @@ def write_history(tmp_path, *runs):
 def test_check_fails_when_a_rerun_of_the_same_revision_flips():
     # Attempt 1 failed, "Re-run failed jobs" passed: CI is green, but the test is flaky.
     history_runs = [run_with({"t": ft.FAIL}, attempt=1), run_with({"t": ft.PASS}, attempt=2)]
-    assert [s.test_id for s in ft.flaky_on_revision(
-        {"schema_version": 1, "window": 50, "runs": history_runs}, SHA_A)] == ["t"]
+    assert [
+        s.test_id for s in ft.flaky_on_revision({"schema_version": 1, "window": 50, "runs": history_runs}, SHA_A)
+    ] == ["t"]
 
 
 def test_check_cli_blocks_flip_and_passes_stable_revision(tmp_path, capsys):
-    path = write_history(tmp_path,
-                         run_with({"t": ft.FAIL}, revision=SHA_A, attempt=1),
-                         run_with({"t": ft.PASS}, revision=SHA_A, attempt=2),
-                         run_with({"t": ft.PASS}, revision=SHA_B, run_id="2"))
+    path = write_history(
+        tmp_path,
+        run_with({"t": ft.FAIL}, revision=SHA_A, attempt=1),
+        run_with({"t": ft.PASS}, revision=SHA_A, attempt=2),
+        run_with({"t": ft.PASS}, revision=SHA_B, run_id="2"),
+    )
     assert ft.main(["check", "--history", str(path), "--revision", SHA_A]) == 1
     assert "flaky check FAILED: 1 flaky" in capsys.readouterr().out
     # The flip on SHA_A does not leak into the next revision's check.
@@ -275,8 +337,14 @@ def test_check_cli_fails_closed_without_evidence(tmp_path):
 
 # --------------------------------------------------------------------- gate --
 def flaky_input(**kw):
-    base = dict(total_tests=100, passed_tests=99, failed_tests=0, flaky_tests=1,
-                flaky_test_ids=["flaky-1"], quarantined_test_ids=["flaky-1"])
+    base = dict(
+        total_tests=100,
+        passed_tests=99,
+        failed_tests=0,
+        flaky_tests=1,
+        flaky_test_ids=["flaky-1"],
+        quarantined_test_ids=["flaky-1"],
+    )
     base.update(kw)
     return QualityGateInput(**base)
 
@@ -315,8 +383,18 @@ def test_cli_gate_blocks_on_expired_quarantine_and_names_flaky_tests(tmp_path):
     quarantine = tmp_path / "q.json"
     quarantine.write_text(json.dumps(registry(entry(added="2026-01-01", expires="2026-02-01"))), encoding="utf-8")
     md = tmp_path / "gate.md"
-    code = run_cli(["--policy", "STAGING_STANDARD", "--playwright-json", str(pw),
-                    "--quarantine", str(quarantine), "--output-markdown", str(md)])
+    code = run_cli(
+        [
+            "--policy",
+            "STAGING_STANDARD",
+            "--playwright-json",
+            str(pw),
+            "--quarantine",
+            str(quarantine),
+            "--output-markdown",
+            str(md),
+        ]
+    )
     report = md.read_text(encoding="utf-8")
     assert code == 1
     assert "expired on 2026-02-01" in report
@@ -324,15 +402,17 @@ def test_cli_gate_blocks_on_expired_quarantine_and_names_flaky_tests(tmp_path):
 
 
 def test_cli_gate_missing_quarantine_file_fails_closed(tmp_path):
-    code = run_cli(["--total", "1", "--passed", "1", "--failed", "0",
-                    "--quarantine", str(tmp_path / "absent.json")])
+    code = run_cli(["--total", "1", "--passed", "1", "--failed", "0", "--quarantine", str(tmp_path / "absent.json")])
     assert code == 1
 
 
 def test_cli_gate_counts_pytest_flake_from_history(tmp_path):
     junit = tmp_path / "junit.xml"
-    junit.write_text("""<testsuite tests="1" failures="0" errors="0" skipped="0">
-      <testcase classname="tests.api.test_payments" name="test_pay"/></testsuite>""", encoding="utf-8")
+    junit.write_text(
+        """<testsuite tests="1" failures="0" errors="0" skipped="0">
+      <testcase classname="tests.api.test_payments" name="test_pay"/></testsuite>""",
+        encoding="utf-8",
+    )
     test_id = "pytest::tests.api.test_payments::test_pay"
     history = write_history(tmp_path, run_with({test_id: ft.FAIL}, attempt=1), run_with({test_id: ft.PASS}, attempt=2))
     quarantine = tmp_path / "q.json"
@@ -359,5 +439,20 @@ def test_flake_rate_counts_every_failed_run_on_a_flipped_revision():
 
 
 def test_cli_gate_missing_flaky_history_fails_closed(tmp_path):
-    assert run_cli(["--total", "1", "--passed", "1", "--failed", "0",
-                    "--flaky-history", str(tmp_path / "absent.json"), "--revision", SHA_A]) == 1
+    assert (
+        run_cli(
+            [
+                "--total",
+                "1",
+                "--passed",
+                "1",
+                "--failed",
+                "0",
+                "--flaky-history",
+                str(tmp_path / "absent.json"),
+                "--revision",
+                SHA_A,
+            ]
+        )
+        == 1
+    )

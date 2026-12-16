@@ -37,7 +37,7 @@ from quality_gate import (
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
+    except (OSError, ValueError):  # io.UnsupportedOperation, or a closed/detached stream
         pass
 
 
@@ -121,8 +121,8 @@ def _summary_table(result: QualityGateResult, policy: QualityGatePolicy) -> str:
 | :--- | :--- | :--- | :--- |
 | **Pass Rate** | `{result.pass_rate:.1%}` ({result.passed_tests}/{result.total}) | >= {policy.min_pass_rate:.1%} | {"✅ Pass" if result.failure_rate == 0 else "❌ Fail"} |
 | **Failed Tests** | `{result.failed_tests}` | 0 | {"✅ Pass" if result.failed_tests == 0 else "❌ Fail"} |
-| **Critical Defects** | `{result.signals.get('critical_defects', 0)}` | 0 | {"✅ None" if result.signals.get('critical_defects', 0) == 0 else "❌ Critical"} |
-| **Contract Failures** | `{result.signals.get('contract_failures', 0)}` | 0 | {"✅ Verified" if result.signals.get('contract_failures', 0) == 0 else "❌ Broken"} |
+| **Critical Defects** | `{result.signals.get("critical_defects", 0)}` | 0 | {"✅ None" if result.signals.get("critical_defects", 0) == 0 else "❌ Critical"} |
+| **Contract Failures** | `{result.signals.get("contract_failures", 0)}` | 0 | {"✅ Verified" if result.signals.get("contract_failures", 0) == 0 else "❌ Broken"} |
 | **Security Findings** | `{sec_vulns}` | 0 | {"✅ Secure" if sec_vulns == 0 else "❌ Finding"} |
 | **Critical OWASP Flaws** | `{crit_sec}` | 0 | {"✅ None" if crit_sec == 0 else "❌ Critical Flaw"} |
 | **PCI DSS Violations** | `{pci_sec}` | 0 | {"✅ Masked / Compliant" if pci_sec == 0 else "❌ Unmasked Card Data"} |
@@ -147,10 +147,7 @@ def _security_findings_section(findings: list) -> str:
         loc = f.get("location", "payload")
         desc = f.get("description", "")
         remed = f.get("remediation", "")
-        section += (
-            f"{idx}. **[{severity}] {category}** (`{loc}`): {desc}\n"
-            f"   - *Remediation*: {remed}\n"
-        )
+        section += f"{idx}. **[{severity}] {category}** (`{loc}`): {desc}\n   - *Remediation*: {remed}\n"
     if len(findings) > 10:
         section += f"\n*...and {len(findings) - 10} more findings.*"
     return section
@@ -190,11 +187,7 @@ def _violations_section(violations: list) -> str:
 def generate_pr_markdown_report(result: QualityGateResult) -> str:
     """Formats an executive GitHub Flavored Markdown comment for Pull Requests."""
     verdict_badge = "🟢 **APPROVED**" if result.passed else "🔴 **BLOCKED**"
-    headline = (
-        "### 🛡️ Release Quality Gate: "
-        + verdict_badge
-        + f" (`{result.policy_name}` Policy)"
-    )
+    headline = "### 🛡️ Release Quality Gate: " + verdict_badge + f" (`{result.policy_name}` Policy)"
 
     policy = PRESET_POLICIES.get(result.policy_name, PRESET_POLICIES["PRODUCTION_STRICT"])
 
@@ -405,9 +398,7 @@ def _add_evidence_args(parser: argparse.ArgumentParser) -> None:
 
 def build_arg_parser() -> argparse.ArgumentParser:
     """The quality gate CLI parser (option order is the --help order)."""
-    parser = argparse.ArgumentParser(
-        description="QA Intelligence Hub — Multi-Signal Release Quality Gate Evaluator"
-    )
+    parser = argparse.ArgumentParser(description="QA Intelligence Hub — Multi-Signal Release Quality Gate Evaluator")
     _add_report_args(parser)
     _add_count_override_args(parser)
     _add_checkpoint_and_security_args(parser)
@@ -425,6 +416,7 @@ def _write_text(path: str, text: str) -> None:
 def _run_task_checkpoint(args: argparse.Namespace) -> int:
     """--task-checkpoint mode: run the DoD checkpoint instead of the release gate."""
     from task_checkpoint import evaluate_task_checkpoint
+
     cp_report = evaluate_task_checkpoint(
         task_name=args.task_checkpoint,
         junit_xml=args.junit_xml,
@@ -462,15 +454,11 @@ def _merge_rag_report(gate_input: QualityGateInput, rag_json: str) -> None:
 def _merge_security_report(gate_input: QualityGateInput, security_json: str) -> None:
     """Security DAST counts take the larger of report and current value; findings are appended."""
     sec_input = parse_security_scan_json(security_json)
-    gate_input.security_vulnerabilities = max(
-        gate_input.security_vulnerabilities, sec_input.security_vulnerabilities
-    )
+    gate_input.security_vulnerabilities = max(gate_input.security_vulnerabilities, sec_input.security_vulnerabilities)
     gate_input.critical_security_vulnerabilities = max(
         gate_input.critical_security_vulnerabilities, sec_input.critical_security_vulnerabilities
     )
-    gate_input.pci_dss_violations = max(
-        gate_input.pci_dss_violations, sec_input.pci_dss_violations
-    )
+    gate_input.pci_dss_violations = max(gate_input.pci_dss_violations, sec_input.pci_dss_violations)
     if sec_input.security_compliance_rate is not None:
         gate_input.security_compliance_rate = sec_input.security_compliance_rate
     gate_input.security_findings.extend(sec_input.security_findings)

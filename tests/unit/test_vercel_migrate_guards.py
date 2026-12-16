@@ -6,6 +6,7 @@ do; ``--check`` must change nothing.
 The PostgreSQL-only behaviour (advisory lock, timeouts) is exercised against a
 real server in tests/database/test_vercel_migrate_postgres.py.
 """
+
 from types import SimpleNamespace
 
 import pytest

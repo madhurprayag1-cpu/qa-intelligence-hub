@@ -9,6 +9,7 @@ On a Vercel preview or production deploy the production edge middleware already
 answers 403 before the route runs; the route-level guard is what protects
 `vercel dev` (VERCEL_ENV=development) and any deploy without that middleware.
 """
+
 import subprocess
 
 import pytest
@@ -20,9 +21,22 @@ from tests.conftest import auth_headers
 
 client = TestClient(app, headers=auth_headers("qa@qahub.io"))
 PLAN_ONLY_KEYS = {
-    "defect_id", "defect_name", "status", "diagnosis", "severity", "defect_resolved",
-    "regression_passed", "quality_gate_passed", "patch", "regression_plan", "tests_executed",
-    "tests_passed", "tests_failed", "resolution_details", "execution_time_ms", "violations",
+    "defect_id",
+    "defect_name",
+    "status",
+    "diagnosis",
+    "severity",
+    "defect_resolved",
+    "regression_passed",
+    "quality_gate_passed",
+    "patch",
+    "regression_plan",
+    "tests_executed",
+    "tests_passed",
+    "tests_failed",
+    "resolution_details",
+    "execution_time_ms",
+    "violations",
 }
 
 

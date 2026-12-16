@@ -13,18 +13,15 @@ from app.main import app
 from tests.conftest import auth_headers
 from app.routers.telecom import reset_telecom_store
 from domain_registry import DomainCapability, domain_registry
-from domains.telecom.defects import TELECOM_DEFECT_REGISTRY, TelecomDefectType
+from domains.telecom.defects import TelecomDefectType
 from domains.telecom.factories import (
     CDRFactory,
     PlanFactory,
     SIMFactory,
     SubscriberFactory,
-    get_telecom_factories,
 )
-from domains.telecom.knowledge import TELECOM_KNOWLEDGE_DOCS, get_telecom_rag_docs
+from domains.telecom.knowledge import get_telecom_rag_docs
 from domains.telecom.models import (
-    CallDetailRecord,
-    CallType,
     DataPlan,
     InvalidSubscriptionStateTransitionError,
     PlanType,
@@ -54,6 +51,7 @@ def client():
 # ---------------------------------------------------------------------------
 # 1. Model & Validation Tests
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.requirement("REQ-TC-SIM-001")
 def test_sim_card_and_msisdn_validation():
@@ -182,6 +180,7 @@ def test_api_list_plans_and_provision_subscriber(client):
 # ---------------------------------------------------------------------------
 # 2. Defect Detection Tests (DEF-TC-001 through DEF-TC-006)
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.requirement("REQ-TC-SWAP-001", "REQ-TC-DEFECT-001")
 def test_defect_def_tc_001_sim_swap_race_detected(client):
@@ -334,6 +333,7 @@ def test_defect_def_tc_006_cdr_pii_unmasked_log_detected(client):
 # ---------------------------------------------------------------------------
 # 3. Knowledge & Domain Pack Contract Tests
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.requirement("REQ-TC-RAG-001")
 def test_telecom_knowledge_documents():

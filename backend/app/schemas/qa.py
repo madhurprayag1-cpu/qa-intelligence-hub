@@ -25,6 +25,7 @@ Rules that keep the bytes unchanged:
 ``{total, page, limit, total_pages, <items key>}`` today and wrapping them
 would break the React client.
 """
+
 from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
@@ -69,6 +70,7 @@ class InputOrderedModel(BaseModel):
 # ---------------------------------------------------------------------------
 # Test pyramid, regression impact, simulated runner
 # ---------------------------------------------------------------------------
+
 
 class QaTestLayer(BaseModel):
     id: str
@@ -132,6 +134,7 @@ class TestRunnerExecuteResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Agents (requirements, release report, self-healing)
 # ---------------------------------------------------------------------------
+
 
 class QaAgentEvent(BaseModel):
     timestamp: str
@@ -260,6 +263,7 @@ class QaSelfHealResponse(BaseModel):
 # Production observations and incidents
 # ---------------------------------------------------------------------------
 
+
 class QaObservationRecorded(BaseModel):
     """POST /qa/production/observations."""
 
@@ -315,6 +319,7 @@ class QaIncidentResolution(BaseModel):
 # ---------------------------------------------------------------------------
 # Runtime: load test, metrics, AI provider status, domain, serving revision
 # ---------------------------------------------------------------------------
+
 
 class QaLoadTestResult(BaseModel):
     """POST /qa/performance/stress-test. ``status_codes`` maps an HTTP status to its count."""
@@ -440,6 +445,7 @@ class QaOrchestratorRun(BaseModel):
 # Capability catalog
 # ---------------------------------------------------------------------------
 
+
 class QaCapabilityRecord(BaseModel):
     """One record of tests/catalog/master_catalog.json, as stored.
 
@@ -474,7 +480,9 @@ class QaCatalogPage(BaseModel):
     page: int
     limit: int
     total_pages: int
-    capabilities: List[QaCapabilityRecord] = Field(description="Records of tests/catalog/master_catalog.json, as stored.")
+    capabilities: List[QaCapabilityRecord] = Field(
+        description="Records of tests/catalog/master_catalog.json, as stored."
+    )
 
 
 class QaCatalogSummary(InputOrderedModel):
@@ -490,6 +498,7 @@ class QaCatalogSummary(InputOrderedModel):
 # ---------------------------------------------------------------------------
 # Execution evidence explorer
 # ---------------------------------------------------------------------------
+
 
 class QaLatestEvidence(BaseModel):
     """GET /qa/evidence/latest.

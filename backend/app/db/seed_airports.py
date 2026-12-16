@@ -110,9 +110,7 @@ def seed_airports(session_factory=None) -> None:
 
     try:
         for data in AIRPORTS:
-            existing = db.execute(
-                select(Airport).where(Airport.code == data["code"])
-            ).scalar_one_or_none()
+            existing = db.execute(select(Airport).where(Airport.code == data["code"])).scalar_one_or_none()
 
             if existing is None:
                 db.add(Airport(**data))

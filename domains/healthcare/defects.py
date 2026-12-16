@@ -8,7 +8,7 @@ Adheres strictly to AGENTS.md Section 9 and docs/ROADMAP.md Task 7.1:
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict, List
+from typing import Dict
 
 
 class HealthcareDefectType(str, Enum):

@@ -5,6 +5,7 @@ swapped or rated on one instance is a database row the next instance never
 saw in ``_SUBSCRIBER_STORE``. "Another instance" is simulated by clearing
 that store, or by changing the row directly, while the row stays in the DB.
 """
+
 from __future__ import annotations
 
 import secrets
@@ -151,7 +152,12 @@ def test_a_custom_plan_line_still_answers_on_another_instance(client):
 
 def test_reprovisioning_stores_what_the_route_returns(client, db_session):
     line = _provision(client)
-    again = {**line, "balance": 75.5, "roaming_allowed": True, "sim": {"iccid": _numbers()["iccid"], "imsi": line["sim"]["imsi"]}}
+    again = {
+        **line,
+        "balance": 75.5,
+        "roaming_allowed": True,
+        "sim": {"iccid": _numbers()["iccid"], "imsi": line["sim"]["imsi"]},
+    }
     assert client.post("/telecom/subscribers", json=again, headers=OWNER).status_code == 201
 
     row = _row(db_session, line["msisdn"])
@@ -178,6 +184,7 @@ def test_unknown_line_is_still_404_on_a_cold_instance(client):
 # ---------------------------------------------------------------------------
 # P2-9: SIM swap input caps
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "field, value",

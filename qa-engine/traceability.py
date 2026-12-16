@@ -34,6 +34,7 @@ alone is not coverage: the per-run
 report only says COVERED when every linked test that ran passed and at least
 one ran.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -94,8 +95,7 @@ def load_registry(path: Path) -> Dict[str, Requirement]:
 def _marker_ids(decorators: Iterable[ast.expr]) -> List[str]:
     ids: List[str] = []
     for dec in decorators:
-        if (isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute)
-                and dec.func.attr == "requirement"):
+        if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute) and dec.func.attr == "requirement":
             ids += [a.value for a in dec.args if isinstance(a, ast.Constant) and isinstance(a.value, str)]
     return ids
 
@@ -113,6 +113,7 @@ def scan_python(path: Path, rel: str) -> Dict[str, List[str]]:
                 ids = inherited + _marker_ids(node.decorator_list)
                 if ids:
                     links[f"{rel}::{prefix}{node.name}"] = ids
+
     visit(tree.body, "", [])
     return links
 
@@ -140,7 +141,7 @@ def _mask_js(src: str) -> str:
             while j < n and src[j] != c:
                 j += 2 if src[j] == "\\" else 1
             j = min(j, n - 1)
-            out[i + 1:j] = " " * (j - i - 1)
+            out[i + 1 : j] = " " * (j - i - 1)
             i = j + 1
         else:
             i += 1
@@ -186,7 +187,7 @@ def scan_playwright(path: Path, rel: str) -> Dict[str, List[str]]:
     src = path.read_text(encoding="utf-8")
     masked = _mask_js(src)
     groups = []  # (start, end, title, tags)
-    tests = []   # (pos, title, tags)
+    tests = []  # (pos, title, tags)
     for m in PW_CALL.finditer(masked):
         paren = m.end() - 1
         close = _match_close(masked, paren)
@@ -196,7 +197,7 @@ def scan_playwright(path: Path, rel: str) -> Dict[str, List[str]]:
         if close < 0 or q >= len(masked) or masked[q] not in "'\"`":
             continue  # e.g. test.describe.configure({...}) or test(fn)
         q_end = masked.index(masked[q], q + 1)
-        title = _js_unescape(src[q + 1:q_end])
+        title = _js_unescape(src[q + 1 : q_end])
         k = q_end + 1
         while k < close and masked[k].isspace():
             k += 1
@@ -207,7 +208,7 @@ def scan_playwright(path: Path, rel: str) -> Dict[str, List[str]]:
                 k += 1
             if masked[k] == "{":
                 opts_end = _match_close(masked, k)
-                tags = REQ_ID.findall(src[k:opts_end + 1]) if opts_end > 0 else []
+                tags = REQ_ID.findall(src[k : opts_end + 1]) if opts_end > 0 else []
         if m.group("describe"):
             groups.append((paren, close, title, tags))
         else:
@@ -285,6 +286,7 @@ def playwright_status(report: Dict[str, Any]) -> Dict[str, str]:
                 out[key] = _worst(out.get(key), mapping.get(test.get("status", ""), "failed"))
         for child in suite.get("suites", []):
             visit(child, file_name, path)
+
     for suite in report.get("suites", []):
         visit(suite, "", [])
     return out
@@ -314,8 +316,9 @@ def _layer(test_id: str) -> str:
     return "playwright" if test_id.startswith(f"{UI_TEST_DIR}/") and ".spec." in test_id else "pytest"
 
 
-def requirement_status(req: Requirement, results: Optional[Dict[str, str]],
-                       layers: Optional[Sequence[str]] = None) -> str:
+def requirement_status(
+    req: Requirement, results: Optional[Dict[str, str]], layers: Optional[Sequence[str]] = None
+) -> str:
     """NO TESTS | LINKED (no results for its layers) | NOT EXECUTED | FAILING | COVERED.
 
     ``layers`` names the layers whose results were supplied; tests of other
@@ -341,26 +344,44 @@ GAP_TEXT = {
 }
 
 
-def build_report(reqs: Dict[str, Requirement], results: Optional[Dict[str, str]],
-                 block_risks: Sequence[str], errors: List[str],
-                 require_executed: bool = False,
-                 layers: Optional[Sequence[str]] = None) -> Dict[str, Any]:
+def build_report(
+    reqs: Dict[str, Requirement],
+    results: Optional[Dict[str, str]],
+    block_risks: Sequence[str],
+    errors: List[str],
+    require_executed: bool = False,
+    layers: Optional[Sequence[str]] = None,
+) -> Dict[str, Any]:
     rows = []
     for r in reqs.values():
-        rows.append({
-            "id": r.id, "title": r.title, "risk": r.risk, "area": r.area,
-            "tests": sorted(r.tests),
-            "executed": {t: results[t] for t in sorted(r.tests) if results and t in results},
-            "status": requirement_status(r, results, layers),
-        })
+        rows.append(
+            {
+                "id": r.id,
+                "title": r.title,
+                "risk": r.risk,
+                "area": r.area,
+                "tests": sorted(r.tests),
+                "executed": {t: results[t] for t in sorted(r.tests) if results and t in results},
+                "status": requirement_status(r, results, layers),
+            }
+        )
     gap_states = {"NO TESTS"} | ({"NOT EXECUTED", "FAILING"} if require_executed else set())
-    gaps = [{"id": r["id"], "risk": r["risk"], "status": r["status"]} for r in rows
-            if r["status"] in gap_states and r["risk"] in block_risks]
+    gaps = [
+        {"id": r["id"], "risk": r["risk"], "status": r["status"]}
+        for r in rows
+        if r["status"] in gap_states and r["risk"] in block_risks
+    ]
     blocking = [f"{g['id']} ({g['risk']}) {GAP_TEXT[g['status']]}" for g in gaps]
-    return {"requirements": rows, "block_risks": list(block_risks),
-            "require_executed": require_executed, "layers": list(layers or []),
-            "gaps": gaps, "errors": list(errors),
-            "blocking": blocking + errors, "passed": not (blocking or errors)}
+    return {
+        "requirements": rows,
+        "block_risks": list(block_risks),
+        "require_executed": require_executed,
+        "layers": list(layers or []),
+        "gaps": gaps,
+        "errors": list(errors),
+        "blocking": blocking + errors,
+        "passed": not (blocking or errors),
+    }
 
 
 def matrix_markdown(report: Dict[str, Any]) -> str:
@@ -385,8 +406,9 @@ def run_markdown(report: Dict[str, Any]) -> str:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     lines.append("- " + ", ".join(f"{k}: {v}" for k, v in sorted(counts.items())))
     rule = "no linked test, or none ran / one failed" if report.get("require_executed") else "no linked test"
-    lines.append(f"- Gate ({rule}, for risk {'/'.join(report['block_risks'])}): "
-                 + ("PASS" if report["passed"] else "FAIL"))
+    lines.append(
+        f"- Gate ({rule}, for risk {'/'.join(report['block_risks'])}): " + ("PASS" if report["passed"] else "FAIL")
+    )
     lines += ["", "| Requirement | Risk | Status | Tests run / linked |", "|---|---|---|---|"]
     for r in report["requirements"]:
         lines.append(f"| {r['id']} | {r['risk']} | {r['status']} | {len(r['executed'])} / {len(r['tests'])} |")
@@ -408,11 +430,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--root", type=Path, default=ROOT, help="repository root to scan")
     p.add_argument("--junit-xml", type=Path)
     p.add_argument("--playwright-json", type=Path)
-    p.add_argument("--block-risk", default="HIGH,CRITICAL",
-                   help="comma-separated risks that must have at least one linked test")
-    p.add_argument("--require-executed", action="store_true",
-                   help="with results, also block a --block-risk requirement whose linked tests "
-                        "did not run or failed")
+    p.add_argument(
+        "--block-risk", default="HIGH,CRITICAL", help="comma-separated risks that must have at least one linked test"
+    )
+    p.add_argument(
+        "--require-executed",
+        action="store_true",
+        help="with results, also block a --block-risk requirement whose linked tests did not run or failed",
+    )
     p.add_argument("--matrix", type=Path, help="COVERAGE_MATRIX.md to update or check")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="rewrite the generated matrix section")

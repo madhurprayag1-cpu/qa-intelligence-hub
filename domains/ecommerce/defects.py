@@ -8,7 +8,7 @@ Adheres strictly to AGENTS.md Section 9 and Master Architecture Directive:
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict, Optional
+from typing import Dict
 
 
 class EcommerceDefectType(str, Enum):

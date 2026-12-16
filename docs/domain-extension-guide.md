@@ -99,6 +99,7 @@ Reuse core primitives from `base_factories.py`:
 ```python
 from base_factories import PersonGenerator, IdentifierGenerator, PaymentInstrumentGenerator
 
+
 class AccountFactory:
     @classmethod
     def build_savings_account(cls, initial_balance: float = 1000.0):

@@ -18,16 +18,14 @@ from app.main import app
 from tests.conftest import auth_headers
 from app.routers.healthcare import reset_healthcare_store
 from domain_registry import DomainCapability, domain_registry
-from domains.healthcare.defects import HEALTHCARE_DEFECT_REGISTRY, HealthcareDefectType
+from domains.healthcare.defects import HealthcareDefectType
 from domains.healthcare.domain_pack import healthcare_domain_pack
 from domains.healthcare.factories import (
     AppointmentFactory,
-    ClinicalDosageCalculator,
     ObservationFactory,
     PatientFactory,
 )
 from domains.healthcare.knowledge import (
-    HEALTHCARE_KNOWLEDGE_DOCS,
     get_healthcare_knowledge_docs,
 )
 from domains.healthcare.models import (
@@ -55,6 +53,7 @@ def client():
 
 
 # --- 1. Domain Pack Registration & Metadata Invariants ---
+
 
 @pytest.mark.requirement("REQ-HC-PACK-001")
 def test_healthcare_domain_pack_registered():
@@ -99,6 +98,7 @@ def test_healthcare_domain_pack_registered():
 
 # --- 2. Synthetic Test Data Factories ---
 
+
 @pytest.mark.requirement("REQ-HC-DATA-001")
 def test_patient_factory_build_and_batch():
     """Verify PatientFactory generates deterministic, synthetic, and safe patient entities."""
@@ -133,6 +133,7 @@ def test_patient_factory_boundary_and_security_variants():
 
 
 # --- 3. HL7 FHIR Release 4 Schema Validation ---
+
 
 @pytest.mark.requirement("REQ-HC-FHIR-001")
 def test_fhir_patient_schema_validation():
@@ -198,6 +199,7 @@ def test_fhir_appointment_schema_validation():
 
 # --- 4. HIPAA Safe Harbor De-Identification & Masking ---
 
+
 @pytest.mark.requirement("REQ-HC-PHI-001")
 def test_hipaa_safe_harbor_masking():
     """Verify HIPAA Safe Harbor SSN & phone masking utility."""
@@ -224,6 +226,7 @@ def test_hipaa_safe_harbor_masking():
 
 
 # --- 5. Healthcare REST API Lifecycle ---
+
 
 @pytest.mark.requirement("REQ-HC-PHI-001", "REQ-HC-PATIENT-001")
 def test_healthcare_api_patient_crud(client: TestClient):
@@ -309,6 +312,7 @@ def test_healthcare_api_pediatric_dosage_calculation(client: TestClient):
 
 
 # --- 6. Intentional Defect Injection & Detection Verification ---
+
 
 @pytest.mark.requirement("REQ-HC-PHI-001", "REQ-HC-DEFECT-001")
 def test_defect_def_hc_001_phi_exposure_detected(client: TestClient):
@@ -465,6 +469,7 @@ def test_healthcare_defects_catalog_endpoint(client: TestClient):
 
 # --- 7. Domain RAG Knowledge Base & Cross-Domain Isolation ---
 
+
 @pytest.mark.requirement("REQ-HC-RAG-001")
 def test_healthcare_knowledge_docs_provider():
     """Verify synthetic healthcare knowledge provider conforms to contract."""
@@ -507,6 +512,7 @@ async def test_healthcare_rag_isolated_query():
 
 
 # --- 8. Smart Regression Selector Integration & Airline Invariant ---
+
 
 @pytest.mark.requirement("REQ-HC-REGR-001")
 def test_healthcare_smart_regression_selector():

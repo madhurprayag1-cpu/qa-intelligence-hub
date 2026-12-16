@@ -5,7 +5,7 @@ Adheres strictly to AGENTS.md Section 5 and docs/ROADMAP.md Task 7.2:
 - Decouples domain regression rules from the central regression selector.
 """
 
-from typing import Any, Dict, List
+from typing import Dict, List
 
 FINTECH_REGRESSION_PATTERNS: Dict[str, Dict[str, List[str]]] = {
     "fintech_core": {

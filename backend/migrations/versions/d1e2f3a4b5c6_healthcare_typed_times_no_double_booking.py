@@ -149,26 +149,22 @@ def _backfill_sqlite(bind) -> None:
     )
     for row in bind.execute(sa.select(observations.c.id, observations.c.effective_date_time)):
         bind.execute(
-            observations.update()
-            .where(observations.c.id == row.id)
-            .values(effective_at=parse(row.effective_date_time))
+            observations.update().where(observations.c.id == row.id).values(effective_at=parse(row.effective_date_time))
         )
 
 
 def _null_reversed_ranges_and_report(bind) -> None:
     # An end before its start is not a time range: treat both times as unreadable.
-    reversed_rows = bind.execute(
+    bind.execute(
         sa.text(
             f"UPDATE {APPOINTMENTS} SET start_at = NULL, end_at = NULL "
             "WHERE start_at IS NOT NULL AND end_at IS NOT NULL AND end_at < start_at"
         )
-    ).rowcount
+    )
     bad_appointments = bind.execute(
         sa.text(f"SELECT count(*) FROM {APPOINTMENTS} WHERE start_at IS NULL OR end_at IS NULL")
     ).scalar()
-    bad_observations = bind.execute(
-        sa.text(f"SELECT count(*) FROM {OBSERVATIONS} WHERE effective_at IS NULL")
-    ).scalar()
+    bad_observations = bind.execute(sa.text(f"SELECT count(*) FROM {OBSERVATIONS} WHERE effective_at IS NULL")).scalar()
     if bad_appointments or bad_observations:
         # Counts stay out of the log: they come from clinical tables, and
         # CodeQL treats them as private data. The query below gives them.

@@ -27,6 +27,7 @@ computes it, so a mutant with no covering test counts against the score.
 Exit codes: 0 pass, 1 a module is below its floor or evidence is missing,
 2 bad input (policy, scope or work directory).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -51,9 +52,18 @@ RESERVED_TOP_LEVEL = {"src", "tests", "setup.cfg", MUTANTS_DIR, SCOPE_FILE}
 
 # mutmut 3.10 exit codes (mutmut/stats.py: status_by_exit_code).
 STATUS_BY_EXIT_CODE = {
-    1: "killed", 3: "killed", 0: "survived", 5: "no_tests", 33: "no_tests",
-    34: "skipped", 36: "timeout", 24: "timeout", -24: "timeout", 152: "timeout",
-    255: "timeout", 37: "killed",  # 37 = caught by the type checker
+    1: "killed",
+    3: "killed",
+    0: "survived",
+    5: "no_tests",
+    33: "no_tests",
+    34: "skipped",
+    36: "timeout",
+    24: "timeout",
+    -24: "timeout",
+    152: "timeout",
+    255: "timeout",
+    37: "killed",  # 37 = caught by the type checker
 }
 DETECTED = ("killed", "timeout")
 
@@ -96,6 +106,7 @@ class MutationReport:
 
 # --------------------------------------------------------------------------- policy
 
+
 def load_policy(path: Path = DEFAULT_POLICY) -> Dict[str, Any]:
     try:
         policy = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -122,7 +133,7 @@ def staged_path(repo_path: str, policy: Dict[str, Any]) -> str:
     for source, target in roots:
         prefix = source.rstrip("/") + "/"
         if repo_path.startswith(prefix):
-            return f"{target.rstrip('/')}/{repo_path[len(prefix):]}"
+            return f"{target.rstrip('/')}/{repo_path[len(prefix) :]}"
     raise MutationGateError(f"{repo_path} is not under a configured source root")
 
 
@@ -142,9 +153,12 @@ def select_scope(policy: Dict[str, Any], changed: Optional[Iterable[str]]) -> tu
 
 # --------------------------------------------------------------------------- stage
 
+
 def tracked_files(repo: Path) -> List[str]:
     out = subprocess.run(
-        ["git", "-C", str(repo), "ls-files", "-z", "--cached", "--others", "--exclude-standard"], check=True, capture_output=True
+        ["git", "-C", str(repo), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        check=True,
+        capture_output=True,
     ).stdout.decode("utf-8")
     return [p for p in out.split("\0") if p]
 
@@ -204,6 +218,7 @@ def stage(repo: Path, work: Path, policy: Dict[str, Any], changed: Optional[List
 
 # --------------------------------------------------------------------------- report
 
+
 def count_statuses(meta: Dict[str, Any]) -> Counter:
     counts: Counter = Counter()
     for code in meta.get("exit_code_by_key", {}).values():
@@ -257,15 +272,15 @@ def build_report(work: Path, policy: Dict[str, Any]) -> MutationReport:
     errors = [m.error for m in modules if m.error]
     regressions = [
         f"{m.path}: mutation score {m.score:.1%} is below its floor {m.min_score:.1%}"
-        for m in modules if m.score is not None and not m.error and not m.passed
+        for m in modules
+        if m.score is not None and not m.error and not m.passed
     ]
     total: Counter = Counter()
     for m in modules:
         total.update(m.counts)
     tolerance = float(policy.get("ratchet_tolerance", 0.0))
     ratchet = [
-        m.path for m in modules
-        if m.passed and m.score is not None and ratchet_floor(m.score, tolerance) > m.min_score
+        m.path for m in modules if m.passed and m.score is not None and ratchet_floor(m.score, tolerance) > m.min_score
     ]
     return MutationReport(
         passed=not errors and not regressions,
@@ -310,13 +325,15 @@ def render_markdown(report: MutationReport) -> str:
         lines.append(f"- {problem}")
     if report.ratchet_candidates:
         lines.append(
-            "- Floors can be raised for: " + ", ".join(f"`{p}`" for p in report.ratchet_candidates)
+            "- Floors can be raised for: "
+            + ", ".join(f"`{p}`" for p in report.ratchet_candidates)
             + " (`python qa-engine/mutation_gate.py ratchet --report <report.json>`)."
         )
     return "\n".join(lines) + "\n"
 
 
 # --------------------------------------------------------------------------- ratchet
+
 
 def apply_ratchet(policy_path: Path, report_data: Dict[str, Any]) -> List[str]:
     """Raise each module floor to its measured score minus tolerance. Never lowers one."""
@@ -340,6 +357,7 @@ def apply_ratchet(policy_path: Path, report_data: Dict[str, Any]) -> List[str]:
 
 # --------------------------------------------------------------------------- CLI
 
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Mutation testing gate (mutmut)")
     parser.add_argument("--policy", type=Path, default=DEFAULT_POLICY)
@@ -348,8 +366,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_stage = sub.add_parser("stage", help="Build the mutmut work directory")
     p_stage.add_argument("--work", type=Path, required=True)
     p_stage.add_argument("--repo", type=Path, default=REPO_ROOT)
-    p_stage.add_argument("--changed-files", type=Path, default=None,
-                         help="File listing changed paths, one per line; limits the scope (PRs)")
+    p_stage.add_argument(
+        "--changed-files",
+        type=Path,
+        default=None,
+        help="File listing changed paths, one per line; limits the scope (PRs)",
+    )
 
     p_report = sub.add_parser("report", help="Score a finished mutmut run against the floors")
     p_report.add_argument("--work", type=Path, required=True)
@@ -372,8 +394,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.command == "report":
             report = build_report(args.work.resolve(), policy)
             markdown = render_markdown(report)
-            for path, text in ((args.output_json, json.dumps(report.to_dict(), indent=2) + "\n"),
-                               (args.output_markdown, markdown)):
+            for path, text in (
+                (args.output_json, json.dumps(report.to_dict(), indent=2) + "\n"),
+                (args.output_markdown, markdown),
+            ):
                 if path is not None:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text(text, encoding="utf-8")

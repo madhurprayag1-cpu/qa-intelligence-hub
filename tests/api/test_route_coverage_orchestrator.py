@@ -9,6 +9,7 @@ orchestrator with a recording fake and pin the HTTP contract:
 - QA_ORCHESTRATOR_RUN_ENABLED=false answers 503 and never starts a run;
   the default (true) keeps today's behaviour.
 """
+
 import pytest
 
 import orchestrator

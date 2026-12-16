@@ -4,6 +4,7 @@ They pin multi-seat totals, the default seat count, cent rounding and the
 float type of every money field. Catalog overrides are synthetic and are
 restored by monkeypatch after each test.
 """
+
 import pytest
 
 from app.core import ancillaries
@@ -29,9 +30,24 @@ def test_default_is_one_seat():
 
 def test_multi_seat_totals_multiply_each_line_item():
     total, breakdown = calculate_ancillary_breakdown(2, "EXTRA_LEGROOM", "GOURMET", seats=3)
-    assert breakdown["baggage"] == {"tier": 2, "name": "2 Checked Bags (46kg total)", "unit_price": 70.0, "total": 210.0}
-    assert breakdown["seat"] == {"tier": "EXTRA_LEGROOM", "name": "Extra Legroom (Exit Row)", "unit_price": 45.0, "total": 135.0}
-    assert breakdown["meal"] == {"tier": "GOURMET", "name": "Chef Gourmet Meal & Beverage", "unit_price": 20.0, "total": 60.0}
+    assert breakdown["baggage"] == {
+        "tier": 2,
+        "name": "2 Checked Bags (46kg total)",
+        "unit_price": 70.0,
+        "total": 210.0,
+    }
+    assert breakdown["seat"] == {
+        "tier": "EXTRA_LEGROOM",
+        "name": "Extra Legroom (Exit Row)",
+        "unit_price": 45.0,
+        "total": 135.0,
+    }
+    assert breakdown["meal"] == {
+        "tier": "GOURMET",
+        "name": "Chef Gourmet Meal & Beverage",
+        "unit_price": 20.0,
+        "total": 60.0,
+    }
     assert breakdown["per_passenger_ancillary"] == 135.0
     assert total == breakdown["total_ancillary"] == 405.0
     _assert_money_is_float(total, breakdown)
@@ -43,7 +59,9 @@ def test_money_fields_stay_float_for_whole_amounts():
 
 
 def test_amounts_are_rounded_to_cents(monkeypatch):
-    monkeypatch.setitem(ancillaries.BAGGAGE_OPTIONS, 9, {"id": 9, "name": "Synthetic Bag", "price": 10.333, "unit": "per passenger"})
+    monkeypatch.setitem(
+        ancillaries.BAGGAGE_OPTIONS, 9, {"id": 9, "name": "Synthetic Bag", "price": 10.333, "unit": "per passenger"}
+    )
     monkeypatch.setitem(ancillaries.SEAT_OPTIONS, "SYNTH", {"id": "SYNTH", "name": "Synthetic Seat", "price": 5.111})
     monkeypatch.setitem(ancillaries.MEAL_OPTIONS, "SYNTH", {"id": "SYNTH", "name": "Synthetic Meal", "price": 2.222})
 

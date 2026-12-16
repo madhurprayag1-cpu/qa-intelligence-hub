@@ -25,6 +25,7 @@ Read-only. Needs GITHUB_TOKEN (actions: read) and GITHUB_REPOSITORY.
 
 Usage: python scripts/slo_report.py [--windows 7,30] [--slo-doc docs/SLO.md]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -77,6 +78,7 @@ class GitHubApiError(RuntimeError):
 # --------------------------------------------------------------------------
 # Pure math
 # --------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class BudgetReport:
@@ -170,8 +172,7 @@ def classify(conclusion: str | None, status: str | None = "completed") -> str:
     return "ignored"
 
 
-def compute_budget(runs: Iterable[dict], target_pct: float, window_days: int,
-                   now: datetime) -> BudgetReport:
+def compute_budget(runs: Iterable[dict], target_pct: float, window_days: int, now: datetime) -> BudgetReport:
     """Count runs created in (now - window_days, now] and build the report.
 
     ``runs`` are GitHub workflow-run objects (``created_at``, ``status``,
@@ -217,6 +218,7 @@ def read_target(slo_doc_text: str, sli: str = SLI_ROW) -> float:
 # Markdown
 # --------------------------------------------------------------------------
 
+
 def _pct(value: float | None, digits: int = 2) -> str:
     if value is None:
         return "n/a"
@@ -233,8 +235,7 @@ def _rate(value: float | None) -> str:
     return f"{value:.2f}x"
 
 
-def render_markdown(reports: list[BudgetReport], repository: str, workflow: str,
-                    now: datetime) -> str:
+def render_markdown(reports: list[BudgetReport], repository: str, workflow: str, now: datetime) -> str:
     target = reports[0].target_pct if reports else 0.0
     lines = [
         "## SLO error-budget report: readiness availability",
@@ -287,8 +288,16 @@ def make_getter(timeout_s: float = TIMEOUT_S) -> Getter:
     return get
 
 
-def fetch_runs(repository: str, token: str, workflow: str, branch: str, since: datetime,
-               now: datetime, get: Getter, api_url: str = API_URL) -> list[dict]:
+def fetch_runs(
+    repository: str,
+    token: str,
+    workflow: str,
+    branch: str,
+    since: datetime,
+    now: datetime,
+    get: Getter,
+    api_url: str = API_URL,
+) -> list[dict]:
     """All runs of ``workflow`` on ``branch`` created from ``since`` to ``now``."""
     headers = {
         "Accept": "application/vnd.github+json",
@@ -318,6 +327,7 @@ def fetch_runs(repository: str, token: str, workflow: str, branch: str, since: d
 # CLI
 # --------------------------------------------------------------------------
 
+
 def parse_windows(value: str) -> list[int]:
     try:
         windows = sorted({int(part) for part in value.split(",") if part.strip()})
@@ -328,8 +338,12 @@ def parse_windows(value: str) -> list[int]:
     return windows
 
 
-def main(argv: list[str] | None = None, env: dict[str, str] | None = None,
-         get: Getter | None = None, now: datetime | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    env: dict[str, str] | None = None,
+    get: Getter | None = None,
+    now: datetime | None = None,
+) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--windows", default=",".join(map(str, DEFAULT_WINDOWS)))
     parser.add_argument("--slo-doc", type=Path, default=DEFAULT_SLO_DOC)
@@ -353,8 +367,9 @@ def main(argv: list[str] | None = None, env: dict[str, str] | None = None,
         print(f"slo_report: {exc}", file=sys.stderr)
         return EXIT_BAD_INPUT
     try:
-        runs = fetch_runs(repository, token, args.workflow, args.branch,
-                          now - timedelta(days=windows[-1]), now, get or make_getter())
+        runs = fetch_runs(
+            repository, token, args.workflow, args.branch, now - timedelta(days=windows[-1]), now, get or make_getter()
+        )
     except (GitHubApiError, ValueError) as exc:
         print(f"slo_report: {str(exc).replace(token, '***')}", file=sys.stderr)
         return EXIT_API_ERROR

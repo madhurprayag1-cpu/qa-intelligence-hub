@@ -5,6 +5,7 @@ some builds skip symlinked directories, so .claude/skills holds real copies.
 .agents/skills (vendor-neutral, AGENTS.md section 7) is canonical: edit there,
 then copy to .claude/skills. This test fails when a copy is missing or stale.
 """
+
 from pathlib import Path
 
 import pytest

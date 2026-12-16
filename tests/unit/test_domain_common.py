@@ -6,6 +6,7 @@ tests pin that the extraction changed nothing a client or a test sees: the
 catalogues are equal, key for key and in order, to the inline lists the
 routers built before, and resets still empty the same store objects.
 """
+
 import asyncio
 import threading
 from types import SimpleNamespace
@@ -20,7 +21,13 @@ from domains.fintech.defects import FINTECH_DEFECT_REGISTRY
 from domains.healthcare.defects import HEALTHCARE_DEFECT_REGISTRY
 
 CATALOG_FIELDS = (
-    "name", "category", "affected_endpoint", "description", "how_to_reproduce", "expected_qa_detection", "headers",
+    "name",
+    "category",
+    "affected_endpoint",
+    "description",
+    "how_to_reproduce",
+    "expected_qa_detection",
+    "headers",
 )
 
 

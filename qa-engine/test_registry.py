@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+
 @dataclass(frozen=True)
 class TestCase:
     __test__ = False
@@ -8,8 +9,10 @@ class TestCase:
     layer: str
     tags: tuple[str, ...] = ()
 
+
 class TestRegistry:
     __test__ = False
+
     def __init__(self):
         self._tests: dict[str, TestCase] = {}
 

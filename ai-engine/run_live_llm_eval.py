@@ -59,6 +59,7 @@ Exit codes: 0 passed or skipped, 1 failed / budget exhausted / provider error,
 Environment overrides: LIVE_LLM_EVAL_PROVIDER, LIVE_LLM_EVAL_MODEL,
 LIVE_LLM_EVAL_BUDGET_USD.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -449,9 +450,7 @@ class BudgetedProvider(AIProvider):
                 detail = _http_error_detail(err.response)
                 suffix = f" ({detail})" if detail else ""
                 error = RateLimitedError if err.response.status_code in _RETRYABLE_STATUS else ProviderCallError
-                raise error(
-                    f"HTTP {err.response.status_code} from {self.provider}{suffix}"
-                ) from None
+                raise error(f"HTTP {err.response.status_code} from {self.provider}{suffix}") from None
             except httpx.HTTPError as err:
                 raise ProviderCallError(f"{type(err).__name__} calling {self.provider}") from None
             except (KeyError, IndexError, TypeError, ValueError) as err:
@@ -470,30 +469,29 @@ class BudgetedProvider(AIProvider):
         if marker:
             # Providers that return an error marker instead of raising (Gemini)
             # put the provider's error body after it; keep it, made safe.
-            rest = _safe_detail((response.text or "")[marker.end():].lstrip(": "))
+            rest = _safe_detail((response.text or "")[marker.end() :].lstrip(": "))
             suffix = f" {rest}" if rest else ""
             error = RateLimitedError if _RETRYABLE_TEXT.match(response.text or "") else ProviderCallError
-            raise error(
-                f"Provider returned an error response: {marker.group(0)}{suffix}"
-            )
+            raise error(f"Provider returned an error response: {marker.group(0)}{suffix}")
         version = getattr(self.inner, "reported_model_version", None)
         if isinstance(version, str) and version and version not in self.model_versions:
             self.model_versions.append(version)
         output_tokens = self.estimate_tokens(response.text or "")
         call_cost = self.cost(input_tokens, output_tokens)
         self.spent_usd += call_cost
-        self.calls.append({
-            "latency_ms": latency_ms,
-            "input_tokens_est": input_tokens,
-            "output_tokens_est": output_tokens,
-            "cost_usd_est": round(call_cost, 6),
-        })
+        self.calls.append(
+            {
+                "latency_ms": latency_ms,
+                "input_tokens_est": input_tokens,
+                "output_tokens_est": output_tokens,
+                "cost_usd_est": round(call_cost, 6),
+            }
+        )
         if self.spent_usd > self.settings.budget_usd:
             # Only possible when a provider does not cap output at
             # max_output_tokens; stop so the overshoot is at most one response.
             raise BudgetExhausted(
-                f"Last response took spend to ${self.spent_usd:.6f}, over the "
-                f"${self.settings.budget_usd:.2f} budget"
+                f"Last response took spend to ${self.spent_usd:.6f}, over the ${self.settings.budget_usd:.2f} budget"
             )
         return response
 
@@ -573,7 +571,7 @@ async def run_live_eval(
         evaluations.append(case_evals)
         case_reports.append(case_report)
 
-    not_run = [c.id for c in cases[len(case_reports):]]
+    not_run = [c.id for c in cases[len(case_reports) :]]
     metrics = aggregate_rag_benchmark(evaluations) if evaluations else {}
     passed_cases = sum(1 for c in case_reports if c["passed"])
     pass_rate = round(passed_cases / len(cases), 4)
@@ -605,28 +603,31 @@ async def run_live_eval(
     report = _base_report(settings, status, reason or "All thresholds met")
     report["metadata"]["prompt_set_hash"] = prompt_set_hash(cases)
     report["metadata"]["model_version_reported"] = ", ".join(budgeted.model_versions) or NOT_REPORTED
-    report.update({
-        "total_cases": len(cases),
-        "evaluated_cases": len(case_reports),
-        "passed_cases": passed_cases,
-        "not_run_cases": not_run,
-        "metrics": metrics,
-        "thresholds": threshold_results,
-        "categories": category_results,
-        "usage": {
-            "model_calls": len(budgeted.calls),
-            "input_tokens_est": sum(c["input_tokens_est"] for c in budgeted.calls),
-            "output_tokens_est": sum(c["output_tokens_est"] for c in budgeted.calls),
-            "cost_usd_est": round(budgeted.spent_usd, 6),
-            "latency_p50_ms": _percentile(latencies, 0.5),
-            "latency_p95_ms": _percentile(latencies, 0.95),
-            "rate_limit_retries": budgeted.rate_limit_retries_used,
-        },
-        "cases": case_reports,
-    })
+    report.update(
+        {
+            "total_cases": len(cases),
+            "evaluated_cases": len(case_reports),
+            "passed_cases": passed_cases,
+            "not_run_cases": not_run,
+            "metrics": metrics,
+            "thresholds": threshold_results,
+            "categories": category_results,
+            "usage": {
+                "model_calls": len(budgeted.calls),
+                "input_tokens_est": sum(c["input_tokens_est"] for c in budgeted.calls),
+                "output_tokens_est": sum(c["output_tokens_est"] for c in budgeted.calls),
+                "cost_usd_est": round(budgeted.spent_usd, 6),
+                "latency_p50_ms": _percentile(latencies, 0.5),
+                "latency_p95_ms": _percentile(latencies, 0.95),
+                "rate_limit_retries": budgeted.rate_limit_retries_used,
+            },
+            "cases": case_reports,
+        }
+    )
     if settings.judge_enabled:
         report["judge_calibration"] = judge_report or {
-            "status": "not_run", "mode": settings.judge_mode,
+            "status": "not_run",
+            "mode": settings.judge_mode,
             "reason": "The evaluation did not complete, so the judge was not run.",
         }
     return report
@@ -721,7 +722,7 @@ async def _run_judge(budgeted: "BudgetedProvider") -> Dict[str, Any]:
         except ProviderCallError as err:
             status, kind, reason = STATUS_ERROR, "provider_error", f"{item.id}: {err}"
         skipped = [{"id": item.id, "reason": kind}] + [
-            {"id": rest.id, "reason": f"not_run_after_{kind}"} for rest in selected[index + 1:]
+            {"id": rest.id, "reason": f"not_run_after_{kind}"} for rest in selected[index + 1 :]
         ]
         break
     if not selected:
@@ -731,23 +732,30 @@ async def _run_judge(budgeted: "BudgetedProvider") -> Dict[str, Any]:
         result = summarize_verdicts(judge.name, verdicts).as_dict()
     else:
         result = {
-            "judge": judge.name, "total": 0, "agreed": 0, "agreement": None, "unparseable": 0,
-            "disagreements": [], "by_category": {},
+            "judge": judge.name,
+            "total": 0,
+            "agreed": 0,
+            "agreement": None,
+            "unparseable": 0,
+            "disagreements": [],
+            "by_category": {},
         }
-    result.update({
-        "status": status,
-        "gated": False,
-        "mode": settings.judge_mode,
-        "max_calls": settings.judge_max_calls if settings.judge_mode == JUDGE_BORDERLINE else None,
-        "items_total": len(items),
-        "items_selected": len(selected),
-        "items_judged": len(verdicts),
-        "items_skipped": len(skipped),
-        "selected_ids": [item.id for item in selected],
-        "skipped": skipped,
-        "model_calls": len(budgeted.calls) - calls_before,
-        "cost_usd_est": round(budgeted.spent_usd - spent_before, 6),
-    })
+    result.update(
+        {
+            "status": status,
+            "gated": False,
+            "mode": settings.judge_mode,
+            "max_calls": settings.judge_max_calls if settings.judge_mode == JUDGE_BORDERLINE else None,
+            "items_total": len(items),
+            "items_selected": len(selected),
+            "items_judged": len(verdicts),
+            "items_skipped": len(skipped),
+            "selected_ids": [item.id for item in selected],
+            "skipped": skipped,
+            "model_calls": len(budgeted.calls) - calls_before,
+            "cost_usd_est": round(budgeted.spent_usd - spent_before, 6),
+        }
+    )
     if reason:
         result["reason"] = reason
     return result
@@ -760,17 +768,23 @@ def render_judge(judge: Dict[str, Any]) -> str:
     judged = judge.get("items_judged", judge.get("total"))
     total = judge.get("items_total", judge.get("total"))
     if status == JUDGE_STATUS_NOTHING:
-        return (f"LLM judge (mode {mode}): 0 of {total} items judged, no judge call made: the "
-                "deterministic scorers settle every calibration item.")
+        return (
+            f"LLM judge (mode {mode}): 0 of {total} items judged, no judge call made: the "
+            "deterministic scorers settle every calibration item."
+        )
     if not judged:
         return f"LLM judge (mode {mode}): {status} ({judge.get('reason', '')})."
-    line = (f"LLM judge vs synthetic calibration labels (mode {mode}, {judged} of {total} items judged): "
-            f"agreement {judge['agreement']} ({judge['agreed']}/{judged}) on the judged items, "
-            f"unparseable {judge['unparseable']}; {judge.get('model_calls')} of the model calls above, "
-            f"est. ${judge.get('cost_usd_est', 0):.4f}. Reported, not gated.")
+    line = (
+        f"LLM judge vs synthetic calibration labels (mode {mode}, {judged} of {total} items judged): "
+        f"agreement {judge['agreement']} ({judge['agreed']}/{judged}) on the judged items, "
+        f"unparseable {judge['unparseable']}; {judge.get('model_calls')} of the model calls above, "
+        f"est. ${judge.get('cost_usd_est', 0):.4f}. Reported, not gated."
+    )
     if mode == JUDGE_BORDERLINE:
-        line += (" Only items the deterministic scorers cannot settle were judged, so this figure is "
-                 "not comparable with a full-pass agreement.")
+        line += (
+            " Only items the deterministic scorers cannot settle were judged, so this figure is "
+            "not comparable with a full-pass agreement."
+        )
     if judge.get("items_skipped"):
         line += f" Stopped early ({status}): {judge['items_skipped']} items skipped, not counted as disagreements."
     return line
@@ -871,13 +885,8 @@ def history_entry(report: Dict[str, Any]) -> Dict[str, Any]:
         "sampling": meta.get("sampling", {}),
         "evaluated_cases": report.get("evaluated_cases"),
         "total_cases": report.get("total_cases"),
-        "scores": {
-            name: (case_rate if name == "case_pass_rate" else metrics.get(name))
-            for name in TREND_METRICS
-        },
-        "domains": {
-            name: c["pass_rate"] for name, c in report.get("categories", {}).get("domain", {}).items()
-        },
+        "scores": {name: (case_rate if name == "case_pass_rate" else metrics.get(name)) for name in TREND_METRICS},
+        "domains": {name: c["pass_rate"] for name, c in report.get("categories", {}).get("domain", {}).items()},
         "cost_usd_est": report.get("usage", {}).get("cost_usd_est"),
         "model_calls": report.get("usage", {}).get("model_calls"),
         # Agreement over the judged items only; a borderline run judges the hard items,
@@ -899,7 +908,11 @@ def load_history(path: Path) -> Tuple[Dict[str, Any], str]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return empty, "history file unreadable; started a new history"
-    if not isinstance(data, dict) or data.get("schema_version") != HISTORY_SCHEMA or not isinstance(data.get("runs"), list):
+    if (
+        not isinstance(data, dict)
+        or data.get("schema_version") != HISTORY_SCHEMA
+        or not isinstance(data.get("runs"), list)
+    ):
         return empty, "history file has an unknown format; started a new history"
     return data, ""
 
@@ -946,7 +959,11 @@ def render_trend(trend: Dict[str, Any]) -> str:
     cost, previous_cost = trend.get("cost_usd_est"), trend.get("previous_cost_usd_est")
     if isinstance(cost, (int, float)) and isinstance(previous_cost, (int, float)):
         parts.append(f"est. cost ${cost:.4f} (previous ${previous_cost:.4f})")
-    line = f"Trend vs previous run {trend['previous_run_id']} ({trend.get('previous_evaluated_at')}): " + ", ".join(parts) + "."
+    line = (
+        f"Trend vs previous run {trend['previous_run_id']} ({trend.get('previous_evaluated_at')}): "
+        + ", ".join(parts)
+        + "."
+    )
     if not trend.get("comparable"):
         line += " The prompt set or reported model version changed since then, so this is not like-for-like."
     return line
@@ -990,9 +1007,9 @@ def main(argv: Optional[List[str]] = None, env: Optional[Dict[str, str]] = None)
     api_key = env.get(settings.provider_env_var, "").strip()
     if not api_key:
         report = _base_report(
-            settings, STATUS_SKIPPED,
-            f"Skipped: {settings.provider_env_var} is not set, so no live model was called. "
-            "This is not a pass.",
+            settings,
+            STATUS_SKIPPED,
+            f"Skipped: {settings.provider_env_var} is not set, so no live model was called. This is not a pass.",
         )
         _write(report, args.output_json, args.output_markdown)
         return 0

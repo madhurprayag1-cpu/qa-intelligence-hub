@@ -11,9 +11,7 @@ router = APIRouter(prefix="/airlines", tags=["airlines"])
 
 @router.get("", response_model=list[AirlineSummary])
 def list_airlines(db: Session = Depends(get_db)):
-    result = db.execute(
-        select(Airline).order_by(Airline.code)
-    )
+    result = db.execute(select(Airline).order_by(Airline.code))
 
     airlines = result.scalars().all()
 

@@ -8,6 +8,7 @@
 * deleting an order deletes its lines (ON DELETE CASCADE), and the domain
   reset only clears in-memory stores, never database orders or lines.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -46,8 +47,7 @@ def _checkout(client, lines: list[tuple[dict[str, Any], int]]):
             "customer_id": "CUST-LINES",
             "customer_email": "passenger@qahub.io",
             "items": [
-                {"sku": p["sku"], "product_name": p["name"], "unit_price": p["price"], "quantity": q}
-                for p, q in lines
+                {"sku": p["sku"], "product_name": p["name"], "unit_price": p["price"], "quantity": q} for p, q in lines
             ],
         },
     )
@@ -56,7 +56,11 @@ def _checkout(client, lines: list[tuple[dict[str, Any], int]]):
 def _lines(db, order_id: str) -> list[EcomOrderLineModel]:
     db.expire_all()
     return list(
-        db.scalars(select(EcomOrderLineModel).where(EcomOrderLineModel.order_id == order_id).order_by(EcomOrderLineModel.line_no))
+        db.scalars(
+            select(EcomOrderLineModel)
+            .where(EcomOrderLineModel.order_id == order_id)
+            .order_by(EcomOrderLineModel.line_no)
+        )
     )
 
 
@@ -124,7 +128,9 @@ def test_deleting_an_order_deletes_its_lines(client, db_session):
         assert _lines(db_session, order_id) == []
     else:
         # SQLite (offline runs) does not enforce foreign keys; check the DDL.
-        ddl = db_session.execute(text("SELECT sql FROM sqlite_master WHERE name = 'ecommerce_order_lines'")).scalar_one()
+        ddl = db_session.execute(
+            text("SELECT sql FROM sqlite_master WHERE name = 'ecommerce_order_lines'")
+        ).scalar_one()
         assert "ON DELETE CASCADE" in ddl and "REFERENCES ecommerce_orders (order_id)" in ddl
 
 

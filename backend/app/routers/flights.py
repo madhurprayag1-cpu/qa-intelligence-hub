@@ -22,6 +22,7 @@ def search_flights_alias(
     db: Session = Depends(get_db),
 ):
     from app.routers.flight_search import search_flights
+
     return search_flights(request, origin, destination, travel_date, db)
 
 

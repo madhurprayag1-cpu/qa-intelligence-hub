@@ -15,6 +15,7 @@ import base64
 import hashlib
 import json
 import re
+from html.parser import HTMLParser
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -94,13 +95,25 @@ def test_api_docs_keep_only_framing_protection():
 def test_one_enforced_csp_per_path():
     """The two CSP blocks split every path between them, so no path gets two or none."""
     assert "Content-Security-Policy" not in _all_routes_headers()
-    csp_blocks = [b["source"] for b in CONFIG["headers"] if any(
-        h["key"] == "Content-Security-Policy" for h in b["headers"])]
+    csp_blocks = [
+        b["source"] for b in CONFIG["headers"] if any(h["key"] == "Content-Security-Policy" for h in b["headers"])
+    ]
     assert sorted(csp_blocks) == sorted([APP_CSP_SOURCE, API_DOCS_CSP_SOURCE])
     app, docs = _source_regex(APP_CSP_SOURCE), _source_regex(API_DOCS_CSP_SOURCE)
-    for path in ["/", "/index.html", "/assets/index-abc.js", "/fonts/Inter-Regular.woff2", "/404.html",
-                 "/no-such-page", "/health", "/qa/evidence/latest", "/openapi.json", "/docsx", "/redocly",
-                 "/_vercel/insights/script.js"]:
+    for path in [
+        "/",
+        "/index.html",
+        "/assets/index-abc.js",
+        "/fonts/Inter-Regular.woff2",
+        "/404.html",
+        "/no-such-page",
+        "/health",
+        "/qa/evidence/latest",
+        "/openapi.json",
+        "/docsx",
+        "/redocly",
+        "/_vercel/insights/script.js",
+    ]:
         assert app.match(path) and not docs.match(path), path
     for path in ["/docs", "/docs/", "/redoc", "/docs/oauth2-redirect", "/DOCS"]:
         assert docs.match(path) and not app.match(path), path
@@ -122,9 +135,38 @@ def test_csp_is_report_only_and_restrictive():
     assert "'unsafe-inline'" not in csp["script-src"]
 
 
+class _InlineScripts(HTMLParser):
+    """Collects the body of every <script> without a src attribute (any tag case)."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self.bodies: list[str] = []
+        self._current: list[str] | None = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script" and not any(name == "src" for name, _ in attrs):
+            self._current = []
+
+    def handle_data(self, data):
+        if self._current is not None:
+            self._current.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self._current is not None:
+            self.bodies.append("".join(self._current))
+            self._current = None
+
+
+def _inline_scripts(html: str) -> list[str]:
+    parser = _InlineScripts()
+    parser.feed(html)
+    parser.close()
+    return parser.bodies
+
+
 def test_csp_script_hash_matches_inline_script_in_index_html():
     html = (REPO_ROOT / "frontend" / "index.html").read_text()
-    inline = re.findall(r"<script>(.*?)</script>", html, re.S)
+    inline = _inline_scripts(html)
     assert inline, "expected the inline theme script in frontend/index.html"
     report_only = _csp_directives(_all_routes_headers()["Content-Security-Policy-Report-Only"])
     enforced = _enforced_csp()

@@ -2,6 +2,7 @@
 
 No test calls a real model: providers are stubs or httpx mock transports.
 """
+
 import json
 
 import httpx
@@ -82,8 +83,7 @@ def test_missing_gemini_key_skips_with_clear_message(tmp_path, monkeypatch):
 
     monkeypatch.setitem(live.PROVIDER_CLASSES, "gemini", fail)
     out, md = tmp_path / "report.json", tmp_path / "report.md"
-    code = live.main(["--output-json", str(out), "--output-markdown", str(md)],
-                     env={"ANTHROPIC_API_KEY": "unused"})
+    code = live.main(["--output-json", str(out), "--output-markdown", str(md)], env={"ANTHROPIC_API_KEY": "unused"})
     report = json.loads(out.read_text())
     assert code == 0
     assert report["status"] == "skipped" and report["provider"] == "gemini"
@@ -91,15 +91,18 @@ def test_missing_gemini_key_skips_with_clear_message(tmp_path, monkeypatch):
     assert "SKIPPED" in md.read_text()
 
 
-@pytest.mark.parametrize("override", [
-    {"min_seconds_between_calls": {"gemini": -1}},
-    {"rate_limit_retries": 99},
-    {"rate_limit_wait_seconds": "soon"},
-    {"min_seconds_between_calls": ["gemini"]},
-    {"rate_limit_retries": True},
-    {"rate_limit_retries": 2.7},
-    {"temperature": {"gemini": 5}},
-])
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"min_seconds_between_calls": {"gemini": -1}},
+        {"rate_limit_retries": 99},
+        {"rate_limit_wait_seconds": "soon"},
+        {"min_seconds_between_calls": ["gemini"]},
+        {"rate_limit_retries": True},
+        {"rate_limit_retries": 2.7},
+        {"temperature": {"gemini": 5}},
+    ],
+)
 def test_invalid_rate_limit_settings_are_refused(tmp_path, override):
     with pytest.raises(live.ConfigError):
         _settings(tmp_path, **override)
@@ -121,8 +124,9 @@ def test_missing_api_key_skips_without_calling_a_model(tmp_path, monkeypatch):
 def test_unpriced_model_is_refused(tmp_path):
     with pytest.raises(live.ConfigError, match="No price configured"):
         _settings(tmp_path, env={"LIVE_LLM_EVAL_MODEL": "unpriced-model"})
-    code = live.main(["--config", str(_config(tmp_path))],
-                     env={"LIVE_LLM_EVAL_MODEL": "unpriced-model", "ANTHROPIC_API_KEY": "x"})
+    code = live.main(
+        ["--config", str(_config(tmp_path))], env={"LIVE_LLM_EVAL_MODEL": "unpriced-model", "ANTHROPIC_API_KEY": "x"}
+    )
     assert code == 2
 
 
@@ -178,9 +182,7 @@ async def test_hallucinating_model_fails_thresholds(tmp_path):
 @pytest.mark.anyio
 async def test_error_text_from_provider_is_an_error_not_an_answer(tmp_path):
     settings = _settings(tmp_path)
-    report = await live.run_live_eval(
-        settings, FixedTextStub("[Gemini API Error 429]: quota exhausted")
-    )
+    report = await live.run_live_eval(settings, FixedTextStub("[Gemini API Error 429]: quota exhausted"))
     assert report["status"] == "provider_error"
     assert "429" in report["reason"]
 
@@ -200,11 +202,8 @@ async def test_http_errors_are_reported_without_request_details(tmp_path):
 async def test_http_error_reports_provider_error_type_and_message(tmp_path):
     settings = _settings(tmp_path)
     request = httpx.Request("POST", "https://example.test/v1?key=SECRET-KEY")
-    body = {"type": "error", "error": {"type": "invalid_request_error",
-                                       "message": "Your credit balance is too low."}}
-    error = httpx.HTTPStatusError(
-        "boom", request=request, response=httpx.Response(400, request=request, json=body)
-    )
+    body = {"type": "error", "error": {"type": "invalid_request_error", "message": "Your credit balance is too low."}}
+    error = httpx.HTTPStatusError("boom", request=request, response=httpx.Response(400, request=request, json=body))
     report = await live.run_live_eval(settings, RaisingStub(error))
     assert report["status"] == "provider_error"
     assert "HTTP 400" in report["reason"]
@@ -216,11 +215,8 @@ async def test_http_error_reports_provider_error_type_and_message(tmp_path):
 async def test_http_error_detail_redacts_keys_and_is_bounded(tmp_path):
     settings = _settings(tmp_path)
     request = httpx.Request("POST", "https://example.test/v1")
-    body = {"error": {"status": "INVALID_ARGUMENT",
-                      "message": "bad key sk-ant-api03-abcdefghijklmnop " + "x" * 500}}
-    error = httpx.HTTPStatusError(
-        "boom", request=request, response=httpx.Response(400, request=request, json=body)
-    )
+    body = {"error": {"status": "INVALID_ARGUMENT", "message": "bad key sk-ant-api03-abcdefghijklmnop " + "x" * 500}}
+    error = httpx.HTTPStatusError("boom", request=request, response=httpx.Response(400, request=request, json=body))
     report = await live.run_live_eval(settings, RaisingStub(error))
     assert "INVALID_ARGUMENT" in report["reason"]
     assert "sk-ant-api03" not in json.dumps(report)
@@ -245,9 +241,7 @@ async def test_http_error_with_non_json_body_keeps_status_only(tmp_path):
 async def test_http_error_with_unexpected_json_shape_keeps_status_only(tmp_path, payload):
     settings = _settings(tmp_path)
     request = httpx.Request("POST", "https://example.test/v1")
-    error = httpx.HTTPStatusError(
-        "boom", request=request, response=httpx.Response(400, request=request, json=payload)
-    )
+    error = httpx.HTTPStatusError("boom", request=request, response=httpx.Response(400, request=request, json=payload))
     report = await live.run_live_eval(settings, RaisingStub(error))
     assert report["status"] == "provider_error"
     assert "HTTP 400" in report["reason"]
@@ -256,9 +250,11 @@ async def test_http_error_with_unexpected_json_shape_keeps_status_only(tmp_path,
 @pytest.mark.anyio
 async def test_error_marker_keeps_redacted_provider_detail(tmp_path):
     settings = _settings(tmp_path)
-    text = ('[Gemini API Error 400]: {"error": {"status": "FAILED_PRECONDITION", '
-            '"message": "billing not enabled for key AIzaSyA1234567890abcdefghij at '
-            'https://generativelanguage.googleapis.com/v1?key=SECRET"}}')
+    text = (
+        '[Gemini API Error 400]: {"error": {"status": "FAILED_PRECONDITION", '
+        '"message": "billing not enabled for key AIzaSyA1234567890abcdefghij at '
+        'https://generativelanguage.googleapis.com/v1?key=SECRET"}}'
+    )
     report = await live.run_live_eval(settings, FixedTextStub(text))
     assert report["status"] == "provider_error"
     assert "FAILED_PRECONDITION" in report["reason"]
@@ -268,13 +264,12 @@ async def test_error_marker_keeps_redacted_provider_detail(tmp_path):
 
 
 def test_cli_returns_nonzero_when_live_run_fails(tmp_path, monkeypatch):
-    monkeypatch.setitem(
-        live.PROVIDER_CLASSES, "gemini", lambda **_: FixedTextStub("Completely unrelated text.")
-    )
+    monkeypatch.setitem(live.PROVIDER_CLASSES, "gemini", lambda **_: FixedTextStub("Completely unrelated text."))
     out, md = tmp_path / "r.json", tmp_path / "r.md"
-    code = live.main(["--config", str(_config(tmp_path)), "--output-json", str(out),
-                      "--output-markdown", str(md)],
-                     env={"GEMINI_API_KEY": "test-key"})
+    code = live.main(
+        ["--config", str(_config(tmp_path)), "--output-json", str(out), "--output-markdown", str(md)],
+        env={"GEMINI_API_KEY": "test-key"},
+    )
     assert code == 1
     assert json.loads(out.read_text())["status"] == "failed"
     assert "FAILED" in md.read_text()

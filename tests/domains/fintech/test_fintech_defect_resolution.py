@@ -6,6 +6,7 @@ other value, such as the old ``IDOR_STATEMENT_LEAK`` alias or another domain's
 code, turns on no defect. Each code fires the defect the registry and
 GET /fintech/defects document for it, and no other.
 """
+
 import secrets
 
 import pytest

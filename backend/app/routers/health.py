@@ -12,6 +12,7 @@ Both report ``revision``: the deployed git commit SHA (``APP_REVISION``, else
 
 See docs/SLO.md for the targets these probes support.
 """
+
 import logging
 import time
 from typing import Literal

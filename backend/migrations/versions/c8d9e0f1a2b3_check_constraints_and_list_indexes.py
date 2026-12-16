@@ -164,15 +164,31 @@ FLIGHT_UNIQUE = "uq_flights_flight_number_departure_time"
 
 # (table, new index, its columns, replaced single-column index, its column)
 LIST_INDEXES = [
-    ("ecommerce_orders", "ix_ecommerce_orders_owner_user_id_created_at", "owner_user_id",
-     "ix_ecommerce_orders_owner_user_id"),
-    ("fintech_transactions", "ix_fintech_transactions_source_created_at", "source_account_id",
-     "ix_fintech_transactions_source_account_id"),
-    ("fintech_transactions", "ix_fintech_transactions_destination_created_at", "destination_account_id",
-     "ix_fintech_transactions_destination_account_id"),
+    (
+        "ecommerce_orders",
+        "ix_ecommerce_orders_owner_user_id_created_at",
+        "owner_user_id",
+        "ix_ecommerce_orders_owner_user_id",
+    ),
+    (
+        "fintech_transactions",
+        "ix_fintech_transactions_source_created_at",
+        "source_account_id",
+        "ix_fintech_transactions_source_account_id",
+    ),
+    (
+        "fintech_transactions",
+        "ix_fintech_transactions_destination_created_at",
+        "destination_account_id",
+        "ix_fintech_transactions_destination_account_id",
+    ),
     ("telecom_cdrs", "ix_telecom_cdrs_msisdn_created_at", "msisdn", "ix_telecom_cdrs_msisdn"),
-    ("quality_gate_runs", "ix_quality_gate_runs_policy_name_created_at", "policy_name",
-     "ix_quality_gate_runs_policy_name"),
+    (
+        "quality_gate_runs",
+        "ix_quality_gate_runs_policy_name_created_at",
+        "policy_name",
+        "ix_quality_gate_runs_policy_name",
+    ),
 ]
 
 # (table, index, column, unique): each duplicates the index of a UNIQUE constraint.
@@ -192,12 +208,16 @@ def _is_postgres() -> bool:
 
 
 def _flight_duplicate_keys() -> int:
-    return op.get_bind().execute(
-        sa.text(
-            "SELECT count(*) FROM (SELECT 1 FROM flights GROUP BY flight_number, departure_time "
-            "HAVING count(*) > 1) AS duplicates"
+    return (
+        op.get_bind()
+        .execute(
+            sa.text(
+                "SELECT count(*) FROM (SELECT 1 FROM flights GROUP BY flight_number, departure_time "
+                "HAVING count(*) > 1) AS duplicates"
+            )
         )
-    ).scalar_one()
+        .scalar_one()
+    )
 
 
 def _has_flight_unique() -> bool:

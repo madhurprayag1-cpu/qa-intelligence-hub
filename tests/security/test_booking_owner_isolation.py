@@ -45,6 +45,7 @@ def test_passenger_cannot_read_or_cancel_booking_owned_by_another_identity(clien
     assert cancellation.status_code == 404
     assert cancellation.json()["detail"] == "Booking not found"
 
+
 @pytest.mark.requirement("REQ-AUTHZ-001")
 def test_passenger_cannot_create_or_read_payment_for_another_users_booking(client: TestClient):
     owner = User(id=803, email="payment-owner@example.test", name="Payment Owner", role="passenger")
@@ -123,6 +124,7 @@ def test_demo_users_endpoint_never_exposes_credentials(client: TestClient):
 
 def test_production_environment_safeguards(client: TestClient, monkeypatch):
     from app.core.config import settings
+
     monkeypatch.setattr(settings, "environment", "production")
 
     # 1. Demo users listing is disabled (404)

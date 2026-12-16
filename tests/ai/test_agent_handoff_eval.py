@@ -4,6 +4,7 @@ Deterministic harness: rule-based agents, local tools over synthetic data, no mo
 Each negative test breaks one thing in a good trace and checks that the evaluator
 names that failure, so the evaluator is shown to catch it (not just to pass).
 """
+
 import copy
 
 import pytest
@@ -31,8 +32,13 @@ async def test_standard_handoff_scenarios_all_pass():
     assert report.harness == "deterministic_rule_based_agents_no_llm"
     assert report.total_scenarios == len(STANDARD_HANDOFF_SCENARIOS) >= 3
     assert report.passed_scenarios == report.total_scenarios, [d["failures"] for d in report.details]
-    for rate in (report.tool_selection_accuracy, report.argument_validity_rate, report.call_order_accuracy,
-                 report.handoff_context_completeness, report.outcome_accuracy):
+    for rate in (
+        report.tool_selection_accuracy,
+        report.argument_validity_rate,
+        report.call_order_accuracy,
+        report.handoff_context_completeness,
+        report.outcome_accuracy,
+    ):
         assert rate == 1.0
 
 
@@ -52,8 +58,9 @@ async def test_pipeline_trace_records_calls_and_context_carried_across_handoffs(
 @pytest.mark.anyio
 async def test_wrong_tool_is_a_tool_selection_failure():
     scenario, trace = await _good_trace()
-    trace.tool_calls[1] = ToolCall(TRIAGE_AGENT, "file_defect", {"test_id": "x", "diagnosis": "d",
-                                                                   "severity": "LOW", "owner": "o"})
+    trace.tool_calls[1] = ToolCall(
+        TRIAGE_AGENT, "file_defect", {"test_id": "x", "diagnosis": "d", "severity": "LOW", "owner": "o"}
+    )
     result = evaluate_trace(scenario, trace)
     assert not result["passed"] and not result["checks"]["tool_selection"]
     assert f"{TRIAGE_AGENT} did not call lookup_endpoint_owner" in result["failures"]
@@ -61,14 +68,17 @@ async def test_wrong_tool_is_a_tool_selection_failure():
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("mutate, expected", [
-    (lambda args: args.pop("status_code"), "run_rca: missing argument 'status_code'"),
-    (lambda args: args.update(status_code="504"), "run_rca: argument 'status_code' should be int"),
-    (lambda args: args.update(status_code=True), "run_rca: argument 'status_code' should be int"),
-    (lambda args: args.update(endpoint="  "), "run_rca: argument 'endpoint' is empty"),
-    (lambda args: args.update(api_key="leak"), "run_rca: unexpected argument 'api_key'"),
-    (lambda args: args.update(failure_code=7), "run_rca: argument 'failure_code' should be str"),
-])
+@pytest.mark.parametrize(
+    "mutate, expected",
+    [
+        (lambda args: args.pop("status_code"), "run_rca: missing argument 'status_code'"),
+        (lambda args: args.update(status_code="504"), "run_rca: argument 'status_code' should be int"),
+        (lambda args: args.update(status_code=True), "run_rca: argument 'status_code' should be int"),
+        (lambda args: args.update(endpoint="  "), "run_rca: argument 'endpoint' is empty"),
+        (lambda args: args.update(api_key="leak"), "run_rca: unexpected argument 'api_key'"),
+        (lambda args: args.update(failure_code=7), "run_rca: argument 'failure_code' should be str"),
+    ],
+)
 async def test_invalid_arguments_are_named(mutate, expected):
     scenario, trace = await _good_trace()
     mutate(trace.tool_calls[2].args)

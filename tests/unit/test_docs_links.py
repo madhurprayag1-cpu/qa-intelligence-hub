@@ -9,6 +9,7 @@ lists every Markdown file under docs/, that AGENTS.md stays a short guide, and
 that the engineering-principle section numbers cited across the code base
 ("AGENTS.md Section N") still exist in docs/ENGINEERING_PRINCIPLES.md.
 """
+
 from __future__ import annotations
 
 import re
@@ -105,8 +106,10 @@ def test_relative_links_resolve(name):
 
 
 def test_docs_index_lists_every_doc():
-    listed = {(DOCS_INDEX.parent / target.partition("#")[0]).resolve()
-              for target in relative_links(DOCS_INDEX.read_text(encoding="utf-8"))}
+    listed = {
+        (DOCS_INDEX.parent / target.partition("#")[0]).resolve()
+        for target in relative_links(DOCS_INDEX.read_text(encoding="utf-8"))
+    }
     docs = {p.resolve() for p in (ROOT / "docs").rglob("*.md") if p.resolve() != DOCS_INDEX.resolve()}
     missing = sorted(str(p.relative_to(ROOT)) for p in docs - listed)
     assert missing == [], f"add these to docs/README.md: {missing}"
@@ -128,6 +131,7 @@ def test_engineering_principles_keep_section_numbers():
 
 
 # The checker itself: it must catch what it is meant to catch.
+
 
 def test_checker_reports_missing_file_and_heading(tmp_path):
     (tmp_path / "other.md").write_text("# Title\n\n## Real heading\n", encoding="utf-8")

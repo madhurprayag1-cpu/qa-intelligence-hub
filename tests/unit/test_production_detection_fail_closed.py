@@ -4,6 +4,7 @@ A deployed instance that lacks the expected env markers must get the
 production policy (no X-User-Role demo identity, read-only public demo edge,
 JWT_SECRET check), not the development one.
 """
+
 import re
 from pathlib import Path
 

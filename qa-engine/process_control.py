@@ -14,8 +14,11 @@ def _descendants(pid: int) -> set[int]:
     """Find descendants that may have launched in their own POSIX sessions."""
     try:
         snapshot = subprocess.run(
-            ["ps", "-axo", "pid=,ppid="], capture_output=True, text=True,
-            check=True, timeout=_CLEANUP_SECONDS,
+            ["ps", "-axo", "pid=,ppid="],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=_CLEANUP_SECONDS,
         )
     except (OSError, subprocess.SubprocessError):
         return set()
@@ -39,7 +42,8 @@ def _terminate_tree(process: subprocess.Popen) -> None:
         try:
             subprocess.run(
                 ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
                 timeout=_CLEANUP_SECONDS,
             )
         except (OSError, subprocess.TimeoutExpired):
@@ -89,19 +93,19 @@ def _terminate_tree(process: subprocess.Popen) -> None:
 
 
 def run_with_process_tree_timeout(
-    args: Sequence[str], *, cwd: str, timeout: float,
+    args: Sequence[str],
+    *,
+    cwd: str,
+    timeout: float,
     env: Mapping[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run without a shell and stop the isolated process tree on timeout."""
     isolation = (
-        {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
-        if os.name == "nt" else {"start_new_session": True}
+        {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
     )
     # Files, not pipes: an orphan inheriting stdout/stderr cannot prevent exit.
     with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
-        process = subprocess.Popen(
-            args, cwd=cwd, env=env, stdout=stdout, stderr=stderr, **isolation
-        )
+        process = subprocess.Popen(args, cwd=cwd, env=env, stdout=stdout, stderr=stderr, **isolation)
         try:
             returncode = process.wait(timeout=timeout)
         except (subprocess.TimeoutExpired, KeyboardInterrupt):
@@ -110,7 +114,8 @@ def run_with_process_tree_timeout(
         stdout.seek(0)
         stderr.seek(0)
         return subprocess.CompletedProcess(
-            args, returncode,
+            args,
+            returncode,
             stdout.read().decode("utf-8", errors="replace"),
             stderr.read().decode("utf-8", errors="replace"),
         )

@@ -27,7 +27,6 @@ import tempfile
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from xml.etree.ElementTree import ParseError
@@ -77,14 +76,18 @@ def _runner_passed(response: Dict[str, Any], report_key: str, path: str) -> bool
         return False
     result = response["result"]
     return (
-        type(result.get("exit_code")) is int and result["exit_code"] == 0
-        and result.get("passed") is True and result.get(report_key) == path
+        type(result.get("exit_code")) is int
+        and result["exit_code"] == 0
+        and result.get("passed") is True
+        and result.get(report_key) == path
     )
 
 
 def _passing_records(records: List[TestEvidenceRecord], count: int, revision: str) -> bool:
-    return count > 0 and len(records) == count and all(
-        record.status == "PASS" and record.commit_sha == revision for record in records
+    return (
+        count > 0
+        and len(records) == count
+        and all(record.status == "PASS" and record.commit_sha == revision for record in records)
     )
 
 
@@ -116,6 +119,7 @@ class BaseAutonomousAgent(ABC):
 # ==============================================================================
 # Specialist Agent Implementations
 # ==============================================================================
+
 
 class DiscoveryAgent(BaseAutonomousAgent):
     def __init__(self, registry: Optional[ToolRegistry] = None):
@@ -474,7 +478,8 @@ class RCAAgent(BaseAutonomousAgent):
     def execute(self, task: TaskNode, context: Optional[Dict[str, Any]] = None) -> AgentResult:
         start = time.perf_counter()
         from agents import DefectRCAAgent
-        inner_agent = DefectRCAAgent()
+
+        DefectRCAAgent()  # result unused; construction (provider resolution) kept as before
         # Analyze test results for any defect patterns
         return AgentResult(
             agent_id=self.definition.agent_id,
@@ -510,6 +515,7 @@ class FixAgent(BaseAutonomousAgent):
         target_defect = task.metadata.get("defect_id")
         if target_defect:
             from remediation import execute_remediation_workflow
+
             rem_res = execute_remediation_workflow(defect_id=target_defect, run_regression=True)
             success = rem_res.status == "VERIFIED_SUCCESS"
             return AgentResult(
@@ -554,8 +560,12 @@ class RegressionAgent(BaseAutonomousAgent):
 
         def failed(reason: str) -> AgentResult:
             return AgentResult(
-                self.definition.agent_id, task.task_id, "FAIL", error_message=reason,
-                next_action="BLOCK", duration_ms=(time.perf_counter() - start) * 1000.0,
+                self.definition.agent_id,
+                task.task_id,
+                "FAIL",
+                error_message=reason,
+                next_action="BLOCK",
+                duration_ms=(time.perf_counter() - start) * 1000.0,
             )
 
         if handoff is None:
@@ -583,7 +593,8 @@ class RegressionAgent(BaseAutonomousAgent):
             py_records = engine.parse_junit_xml(junit)
             if (
                 py_metrics.total_tests != py_metrics.passed_tests
-                or py_metrics.failed_tests or py_metrics.skipped_tests
+                or py_metrics.failed_tests
+                or py_metrics.skipped_tests
                 or not _passing_records(py_records, py_metrics.total_tests, revision)
             ):
                 return failed("Pytest report has failures, skips, or incomplete evidence")
@@ -595,9 +606,10 @@ class RegressionAgent(BaseAutonomousAgent):
             stats = raw.get("stats") if isinstance(raw, dict) else None
             if (
                 not isinstance(stats, dict)
-                or any(type(stats.get(k)) is not int or stats[k] < 0 for k in (
-                    "expected", "unexpected", "skipped", "flaky"
-                ))
+                or any(
+                    type(stats.get(k)) is not int or stats[k] < 0
+                    for k in ("expected", "unexpected", "skipped", "flaky")
+                )
                 or any(stats[k] for k in ("unexpected", "skipped", "flaky"))
                 or raw.get("errors")
             ):
@@ -614,7 +626,9 @@ class RegressionAgent(BaseAutonomousAgent):
             return failed("The candidate revision changed during regression")
         handoff.revision, handoff.records = revision, tuple(py_records + pw_records)
         return AgentResult(
-            self.definition.agent_id, task.task_id, "PASS",
+            self.definition.agent_id,
+            task.task_id,
+            "PASS",
             findings=[{"backend_tests": len(py_records), "e2e_tests": len(pw_records), "commit_sha": revision}],
             evidence=[
                 {"type": "junit_xml", "path": junit_target},
@@ -647,39 +661,59 @@ class EvidenceAgent(BaseAutonomousAgent):
         handoff = _factory_evidence(context)
         if handoff is None or not handoff.records or handoff.revision != get_current_git_sha():
             return AgentResult(
-                self.definition.agent_id, task.task_id, "FAIL",
+                self.definition.agent_id,
+                task.task_id,
+                "FAIL",
                 error_message="Verified regression evidence from the current factory run is missing",
-                next_action="BLOCK", duration_ms=(time.perf_counter() - start) * 1000.0,
+                next_action="BLOCK",
+                duration_ms=(time.perf_counter() - start) * 1000.0,
             )
 
         try:
             engine = EvidenceEngine()
             summary = engine.save_run_summary(
-                list(handoff.records), run_id=handoff.run_id, execution_complete=True,
+                list(handoff.records),
+                run_id=handoff.run_id,
+                execution_complete=True,
                 tested_revision=handoff.revision,
             )
         except (OSError, ValueError):
             return AgentResult(
-                self.definition.agent_id, task.task_id, "FAIL",
+                self.definition.agent_id,
+                task.task_id,
+                "FAIL",
                 error_message="Validated regression evidence could not be saved",
-                next_action="BLOCK", duration_ms=(time.perf_counter() - start) * 1000.0,
+                next_action="BLOCK",
+                duration_ms=(time.perf_counter() - start) * 1000.0,
             )
         if summary.commit_sha != handoff.revision:
             return AgentResult(
-                self.definition.agent_id, task.task_id, "FAIL",
+                self.definition.agent_id,
+                task.task_id,
+                "FAIL",
                 error_message="Candidate revision changed while storing evidence",
-                next_action="BLOCK", duration_ms=(time.perf_counter() - start) * 1000.0,
+                next_action="BLOCK",
+                duration_ms=(time.perf_counter() - start) * 1000.0,
             )
         handoff.published = True
         return AgentResult(
-            self.definition.agent_id, task.task_id, "PASS",
-            findings=[{
-                "run_id": summary.run_id, "total_tests": summary.total_tests,
-                "passed_tests": summary.passed_tests, "pass_rate": summary.pass_rate,
-            }],
-            evidence=[{
-                "type": "evidence_summary", "path": _display_path(engine.evidence_dir / f"{summary.run_id}.json"),
-            }],
+            self.definition.agent_id,
+            task.task_id,
+            "PASS",
+            findings=[
+                {
+                    "run_id": summary.run_id,
+                    "total_tests": summary.total_tests,
+                    "passed_tests": summary.passed_tests,
+                    "pass_rate": summary.pass_rate,
+                }
+            ],
+            evidence=[
+                {
+                    "type": "evidence_summary",
+                    "path": _display_path(engine.evidence_dir / f"{summary.run_id}.json"),
+                }
+            ],
             duration_ms=(time.perf_counter() - start) * 1000.0,
         )
 
@@ -739,18 +773,20 @@ class ReleaseAgent(BaseAutonomousAgent):
         start = time.perf_counter()
         handoff = _factory_evidence(context)
 
-        expected_sha = (
-            os.getenv("VERCEL_GIT_COMMIT_SHA") or os.getenv("GITHUB_SHA") or get_current_git_sha()
-        )
+        expected_sha = os.getenv("VERCEL_GIT_COMMIT_SHA") or os.getenv("GITHUB_SHA") or get_current_git_sha()
         ev_res = self.invoke_tool("evidence_store")
         ev_data = ev_res.get("result")
         keys = ("total_tests", "passed_tests", "failed_tests", "skipped_tests")
-        if ev_res.get("status") != "SUCCESS" or not isinstance(ev_data, dict) or not all(
-            type(ev_data.get(key)) is int and ev_data[key] >= 0 for key in keys
+        if (
+            ev_res.get("status") != "SUCCESS"
+            or not isinstance(ev_data, dict)
+            or not all(type(ev_data.get(key)) is int and ev_data[key] >= 0 for key in keys)
         ):
             reason = "Valid test evidence is unavailable"
         elif (handoff is not None or task.task_id == _FACTORY_EVIDENCE_TASKS[-1]) and (
-            handoff is None or not handoff.published or handoff.revision != expected_sha
+            handoff is None
+            or not handoff.published
+            or handoff.revision != expected_sha
             or ev_data.get("run_id") != handoff.run_id
         ):
             reason = "Release evidence does not belong to the current factory run"
@@ -790,6 +826,7 @@ class ReleaseAgent(BaseAutonomousAgent):
         passed = gate_res.get("status") == "SUCCESS" and gate_data.get("passed") is True
 
         from autonomous.release_gate import ReleasePromotionManager
+
         mgr = ReleasePromotionManager()
         smoke_res = mgr.execute_smoke_tests() if passed else {"all_passed": False}
         ready = passed and smoke_res.get("all_passed") is True
@@ -818,6 +855,7 @@ class ReleaseAgent(BaseAutonomousAgent):
 # ==============================================================================
 # Central Agent Registry
 # ==============================================================================
+
 
 class AgentRegistry:
     def __init__(self, tools: Optional[ToolRegistry] = None):

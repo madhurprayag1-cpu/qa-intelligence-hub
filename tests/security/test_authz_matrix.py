@@ -23,6 +23,7 @@ while the gap is still there (the caller is NOT denied) and fail once it is
 fixed, telling the developer to delete the KNOWN_GAPS entry. Nothing here is
 skipped or xfailed, because the release gate counts those as not passed.
 """
+
 from __future__ import annotations
 
 import itertools
@@ -69,15 +70,14 @@ ROLE_EMAILS = {
     "release_manager": "release@qahub.io",
     "admin": "admin@qahub.io",
 }
-OTHER_PASSENGER_USER = User(
-    id=9101, email="other.passenger@example.test", name="Other Passenger", role="passenger"
-)
+OTHER_PASSENGER_USER = User(id=9101, email="other.passenger@example.test", name="Other Passenger", role="passenger")
 OWNER_HEADERS = auth_headers(ROLE_EMAILS["passenger"])
 
 
 # --------------------------------------------------------------------------
 # Route discovery
 # --------------------------------------------------------------------------
+
 
 def _route_contexts(routes) -> list[Any]:
     """APIRoute objects, including those behind FastAPI's included-router wrappers."""
@@ -287,9 +287,7 @@ def _sim_swap() -> dict:
 Request = dict[str, Any]
 OWNED_RECORD_REQUESTS: dict[str, Callable[[TestClient], Request]] = {
     "GET /bookings/{booking_id}": lambda c: {"path": f"/bookings/{_booking(c)['id']}"},
-    "GET /bookings/reference/{reference}": lambda c: {
-        "path": f"/bookings/reference/{_booking(c)['reference']}"
-    },
+    "GET /bookings/reference/{reference}": lambda c: {"path": f"/bookings/reference/{_booking(c)['reference']}"},
     "POST /bookings/{booking_id}/cancel": lambda c: {"path": f"/bookings/{_booking(c)['id']}/cancel"},
     "POST /payments": lambda c: {
         "path": "/payments",
@@ -340,9 +338,9 @@ OWNED_RECORD_REQUESTS: dict[str, Callable[[TestClient], Request]] = {
     "POST /telecom/cdr/rate": lambda c: {
         "path": "/telecom/cdr/rate",
         "json": {
-            "cdr": CDRFactory.build_voice_cdr(
-                next(_seq), msisdn=_subscriber(c), duration_seconds=60
-            ).model_dump(mode="json")
+            "cdr": CDRFactory.build_voice_cdr(next(_seq), msisdn=_subscriber(c), duration_seconds=60).model_dump(
+                mode="json"
+            )
         },
     },
 }
@@ -360,6 +358,7 @@ def _probe_request(route) -> Request:
 # --------------------------------------------------------------------------
 # Fixtures and helpers
 # --------------------------------------------------------------------------
+
 
 @pytest.fixture
 def runtime_mode(monkeypatch):
@@ -421,12 +420,12 @@ def _denied(mode: str, rule: Rule, response) -> bool:
 # Tests
 # --------------------------------------------------------------------------
 
+
 def test_every_app_route_has_a_policy_row():
     missing = sorted(set(OPERATIONS) - set(POLICY))
     stale = sorted(set(POLICY) - set(OPERATIONS))
     assert not missing, (
-        "Routes without an authorization policy row in tests/security/authz_matrix_policy.py: "
-        f"{missing}"
+        f"Routes without an authorization policy row in tests/security/authz_matrix_policy.py: {missing}"
     )
     assert not stale, f"Policy rows for routes the app no longer serves: {stale}"
 
@@ -483,8 +482,9 @@ def _call(client, runtime_mode, mode: str, route_key: str, identity: str):
         request = _probe_request(OPERATIONS[route_key])
 
     method = route_key.split(" ", 1)[0]
-    response = client.request(method, request["path"], headers=_headers(identity),
-                              json=request.get("json"), params=request.get("params"))
+    response = client.request(
+        method, request["path"], headers=_headers(identity), json=request.get("json"), params=request.get("params")
+    )
     detail = f"{mode} {route_key} as {identity}: {response.status_code} {response.text[:200]}"
     return rule, response, detail
 

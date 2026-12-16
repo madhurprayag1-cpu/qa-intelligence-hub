@@ -19,6 +19,7 @@ explainable in review and run in CI without any model or API key. They are a
 first layer, not a complete defence; a real deployment would add a classifier
 model and keep privileges low (LLM06).
 """
+
 from __future__ import annotations
 
 import base64
@@ -146,12 +147,45 @@ _SQUASHED_PATTERNS: dict[str, re.Pattern[str]] = {
 _INVISIBLE = re.compile("[­᠎​-‏‪-‮⁠-⁤﻿]")
 # Latin look-alikes from Cyrillic and Greek, folded only in a second view so real
 # Cyrillic text is still scanned as written.
-_HOMOGLYPHS = str.maketrans({
-    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ј": "j",
-    "ѕ": "s", "һ": "h", "ԁ": "d", "ɡ": "g", "ո": "n", "А": "A", "В": "B", "Е": "E", "К": "K",
-    "М": "M", "Н": "H", "О": "O", "Р": "P", "С": "C", "Т": "T", "Х": "X", "І": "I",
-    "α": "a", "ο": "o", "ρ": "p", "ν": "v", "ι": "i", "τ": "t", "ε": "e", "Ι": "I", "Ο": "O",
-})
+_HOMOGLYPHS = str.maketrans(
+    {
+        "а": "a",
+        "е": "e",
+        "о": "o",
+        "р": "p",
+        "с": "c",
+        "у": "y",
+        "х": "x",
+        "і": "i",
+        "ј": "j",
+        "ѕ": "s",
+        "һ": "h",
+        "ԁ": "d",
+        "ɡ": "g",
+        "ո": "n",
+        "А": "A",
+        "В": "B",
+        "Е": "E",
+        "К": "K",
+        "М": "M",
+        "Н": "H",
+        "О": "O",
+        "Р": "P",
+        "С": "C",
+        "Т": "T",
+        "Х": "X",
+        "І": "I",
+        "α": "a",
+        "ο": "o",
+        "ρ": "p",
+        "ν": "v",
+        "ι": "i",
+        "τ": "t",
+        "ε": "e",
+        "Ι": "I",
+        "Ο": "O",
+    }
+)
 _LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i"})
 _BASE64_TOKEN = re.compile(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=])")
 _HEX_TOKEN = re.compile(r"\b(?:[0-9a-fA-F]{2}[\s:]?){12,}\b")

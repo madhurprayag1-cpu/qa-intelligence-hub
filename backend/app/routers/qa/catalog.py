@@ -21,8 +21,7 @@ router = APIRouter()
 
 _MASTER_CATALOG_PATH = _REPO_ROOT / "tests" / "catalog" / "master_catalog.json"
 _CATALOG_UNAVAILABLE = (
-    "Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json "
-    "is not part of this deployment."
+    "Capability catalog unavailable: the prebuilt tests/catalog/master_catalog.json is not part of this deployment."
 )
 _catalog_lock = threading.Lock()
 _catalog_cache: Optional[Tuple[float, Dict[str, Any]]] = None
@@ -59,7 +58,7 @@ def _require_master_catalog() -> Dict[str, Any]:
     return data
 
 
-_CATALOG_RESPONSES = {503: {"description": _CATALOG_UNAVAILABLE, "model": ErrorDetail}}
+_CATALOG_RESPONSES: dict[int | str, dict[str, Any]] = {503: {"description": _CATALOG_UNAVAILABLE, "model": ErrorDetail}}
 
 
 @router.get("/catalog", response_model=QaCatalogPage, responses=_CATALOG_RESPONSES)
@@ -87,7 +86,8 @@ def get_capability_catalog(
     if search:
         s = search.lower()
         filtered = [
-            c for c in filtered
+            c
+            for c in filtered
             if s in c.get("id", "").lower()
             or s in c.get("feature", "").lower()
             or s in c.get("description", "").lower()

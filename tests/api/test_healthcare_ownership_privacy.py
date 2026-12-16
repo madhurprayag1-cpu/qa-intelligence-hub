@@ -4,6 +4,7 @@ Roadmap P1-1 (no fail-open fallbacks), P1-2 (ownership on every read and
 write), gap review M3 (scoped, paginated lists) and M4 (privacy and an erase
 path). Each test failed on the code before this change.
 """
+
 import secrets
 
 import pytest
@@ -100,6 +101,7 @@ def _list_all(client, path: str, headers: dict, **params) -> list:
 
 # --- Privacy (M4 / threat model F1, F2) ---------------------------------------------------
 
+
 def test_raw_ssn_is_never_returned_by_create_or_read(client):
     mrn = _mrn()
     created = _create_patient(client, OWNER, mrn)
@@ -154,11 +156,16 @@ def test_assigned_clinician_still_reads_the_full_record(client):
 
 # --- Fail-closed lists (P1-1) --------------------------------------------------------------
 
+
 def test_user_with_no_patients_gets_empty_lists(client):
     mrn = _mrn()
     _create_patient(client, OWNER, mrn)
-    assert client.post("/healthcare/observations", json=_observation(mrn),
-                       headers=auth_headers_for_user(OWNER)).status_code == 201
+    assert (
+        client.post(
+            "/healthcare/observations", json=_observation(mrn), headers=auth_headers_for_user(OWNER)
+        ).status_code
+        == 201
+    )
     loner = auth_headers_for_user(LONER)
 
     for path in ("/healthcare/patients", "/healthcare/observations", "/healthcare/appointments"):
@@ -206,6 +213,7 @@ def test_database_error_answers_503_not_another_users_data(client, database_down
 
 # --- Ownership (P1-2, M3) ------------------------------------------------------------------
 
+
 def test_observations_without_patient_id_are_scoped_to_the_callers_patients(client):
     mrn = _mrn()
     _create_patient(client, OWNER, mrn)
@@ -225,8 +233,9 @@ def test_non_owner_cannot_read_another_patients_observations(client):
     mrn = _mrn()
     _create_patient(client, OWNER, mrn)
 
-    response = client.get("/healthcare/observations", params={"patient_id": mrn},
-                          headers=auth_headers_for_user(STRANGER))
+    response = client.get(
+        "/healthcare/observations", params={"patient_id": mrn}, headers=auth_headers_for_user(STRANGER)
+    )
 
     assert response.status_code == 404
 
@@ -250,8 +259,13 @@ def test_non_owner_cannot_overwrite_a_patient_by_reposting_its_mrn(client, db_se
 
     response = client.post(
         "/healthcare/patients",
-        json={"resourceType": "Patient", "id": mrn, "name": [{"family": "Hijack", "given": ["X"]}],
-              "gender": "male", "birthDate": "2000-01-01"},
+        json={
+            "resourceType": "Patient",
+            "id": mrn,
+            "name": [{"family": "Hijack", "given": ["X"]}],
+            "gender": "male",
+            "birthDate": "2000-01-01",
+        },
         headers=auth_headers_for_user(STRANGER),
     )
 
@@ -272,6 +286,7 @@ def test_observation_without_a_patient_reference_is_rejected(client):
 
 # --- Pagination (M3) -----------------------------------------------------------------------
 
+
 def test_lists_are_paginated_default_50_max_200(client):
     user = User(id=10**6 + secrets.randbelow(10**6), email="hc-many@example.test", name="Many", role="passenger")
     headers = auth_headers_for_user(user)
@@ -290,6 +305,7 @@ def test_lists_are_paginated_default_50_max_200(client):
 
 
 # --- Erase path (M4) -----------------------------------------------------------------------
+
 
 def test_owner_erases_their_patients_personal_data(client, db_session):
     mrn = _mrn()
@@ -323,6 +339,9 @@ def test_admin_may_erase_but_nobody_else(client):
     assert client.delete(path, headers=auth_headers("qa@qahub.io")).status_code == 404
     assert client.delete(path, headers=PRACTITIONER).status_code == 404  # a clinician may read, not erase
     assert client.delete(path).status_code == 401
-    assert client.get(f"/healthcare/patients/{mrn}", headers=auth_headers_for_user(OWNER)).json()["birthDate"] == "1984-02-29"
+    assert (
+        client.get(f"/healthcare/patients/{mrn}", headers=auth_headers_for_user(OWNER)).json()["birthDate"]
+        == "1984-02-29"
+    )
     assert client.delete(path, headers=ADMIN).status_code == 200
     assert client.delete("/healthcare/patients/MRN-NOPE-404/personal-data", headers=ADMIN).status_code == 404

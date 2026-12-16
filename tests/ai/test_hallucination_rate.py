@@ -5,6 +5,7 @@ claims not supported by the retrieved context / total claims, using the
 claim-level groundedness rules (check_claims, PR #151), pooled over the
 benchmark and reported (not gated). No live model is called.
 """
+
 import asyncio
 
 from evaluation import (
@@ -66,12 +67,21 @@ def test_answer_without_any_context_is_fully_hallucinated():
 def test_evaluate_rag_result_always_reports_hallucination_rate():
     chunk = DocumentChunk(document_id="AIRLINE-BAGGAGE-01", chunk_id="AIRLINE-BAGGAGE-01#chunk_0", text=CTX)
     answered = evaluate_rag_result(
-        question="bag fees", answer="Additional pieces cost 45 EUR per piece. Pets fly free.",
-        context_text=CTX, retrieved_chunks=[chunk], citations=[], is_refusal=False,
+        question="bag fees",
+        answer="Additional pieces cost 45 EUR per piece. Pets fly free.",
+        context_text=CTX,
+        retrieved_chunks=[chunk],
+        citations=[],
+        is_refusal=False,
     )
     refused = evaluate_rag_result(
-        question="time travel", answer="No relevant domain knowledge was found.", context_text="",
-        retrieved_chunks=[], citations=[], is_refusal=True, should_refuse=True,
+        question="time travel",
+        answer="No relevant domain knowledge was found.",
+        context_text="",
+        retrieved_chunks=[],
+        citations=[],
+        is_refusal=True,
+        should_refuse=True,
     )
     assert answered["hallucination_rate"].score == 0.5
     assert refused["hallucination_rate"].total_claims == 0
@@ -94,9 +104,15 @@ def test_score_case_reports_a_hallucinating_answer_per_case():
     case = next(c for c in get_evaluation_dataset() if c.id == "RAG-HAL-01")
     chunk = DocumentChunk(document_id="DOC", chunk_id="DOC#chunk_0", text=CTX)
     result = RAGQueryResult(
-        question=case.query, answer="Pets travel free in the cabin on all routes.", context_text=CTX,
-        retrieved_chunks=[chunk], citations=["DOC#chunk_0"], similarity_scores=[0.5],
-        model="stub", provider="stub", latency_ms=0,
+        question=case.query,
+        answer="Pets travel free in the cabin on all routes.",
+        context_text=CTX,
+        retrieved_chunks=[chunk],
+        citations=["DOC#chunk_0"],
+        similarity_scores=[0.5],
+        model="stub",
+        provider="stub",
+        latency_ms=0,
     )
     _evaluations, report = score_case(case, result)
     assert report["scores"]["hallucination_rate"] == 1.0

@@ -1,4 +1,5 @@
 """Unit tests for qa-engine/perf_gate.py (Locust threshold gate)."""
+
 import json
 
 import pytest
@@ -40,10 +41,13 @@ PROFILE = {
 
 
 def test_all_thresholds_met_passes(tmp_path):
-    csv_path = _write_csv(tmp_path, [
-        _row("/search/flights", 20, 0, 10, 40, 60),
-        _row("Aggregated", 20, 0, 10, 40, 60, method=""),
-    ])
+    csv_path = _write_csv(
+        tmp_path,
+        [
+            _row("/search/flights", 20, 0, 10, 40, 60),
+            _row("Aggregated", 20, 0, 10, 40, 60, method=""),
+        ],
+    )
     result = evaluate(parse_stats_csv(csv_path), "p", PROFILE)
     assert result.passed
     assert all(c.passed for c in result.checks)
@@ -51,10 +55,13 @@ def test_all_thresholds_met_passes(tmp_path):
 
 
 def test_endpoint_latency_breach_fails_with_actual_value(tmp_path):
-    csv_path = _write_csv(tmp_path, [
-        _row("/search/flights", 20, 0, 10, 75, 90),
-        _row("Aggregated", 20, 0, 10, 75, 90, method=""),
-    ])
+    csv_path = _write_csv(
+        tmp_path,
+        [
+            _row("/search/flights", 20, 0, 10, 75, 90),
+            _row("Aggregated", 20, 0, 10, 75, 90, method=""),
+        ],
+    )
     result = evaluate(parse_stats_csv(csv_path), "p", PROFILE)
     assert not result.passed
     failed = [c for c in result.checks if not c.passed]
@@ -63,15 +70,21 @@ def test_endpoint_latency_breach_fails_with_actual_value(tmp_path):
 
 def test_failure_ratio_boundary(tmp_path):
     # 1/20 = 0.05 is exactly the limit (passes); 2/20 breaches it.
-    at_limit = _write_csv(tmp_path, [
-        _row("/search/flights", 20, 1, 10, 40, 60),
-        _row("Aggregated", 20, 1, 10, 40, 60, method=""),
-    ])
+    at_limit = _write_csv(
+        tmp_path,
+        [
+            _row("/search/flights", 20, 1, 10, 40, 60),
+            _row("Aggregated", 20, 1, 10, 40, 60, method=""),
+        ],
+    )
     assert evaluate(parse_stats_csv(at_limit), "p", PROFILE).passed
-    over = _write_csv(tmp_path, [
-        _row("/search/flights", 20, 2, 10, 40, 60),
-        _row("Aggregated", 20, 2, 10, 40, 60, method=""),
-    ])
+    over = _write_csv(
+        tmp_path,
+        [
+            _row("/search/flights", 20, 2, 10, 40, 60),
+            _row("Aggregated", 20, 2, 10, 40, 60, method=""),
+        ],
+    )
     assert not evaluate(parse_stats_csv(over), "p", PROFILE).passed
 
 
@@ -112,21 +125,39 @@ def test_repository_config_is_valid():
 
 def test_cli_exit_codes_and_reports(tmp_path, capsys):
     config = _write_config(tmp_path, PROFILE)
-    good = _write_csv(tmp_path, [
-        _row("/search/flights", 20, 0, 10, 40, 60),
-        _row("Aggregated", 20, 0, 10, 40, 60, method=""),
-    ])
+    good = _write_csv(
+        tmp_path,
+        [
+            _row("/search/flights", 20, 0, 10, 40, 60),
+            _row("Aggregated", 20, 0, 10, 40, 60, method=""),
+        ],
+    )
     out_json, out_md = tmp_path / "r.json", tmp_path / "r.md"
-    code = perf_gate.main([
-        "--config", str(config), "check", "--stats-csv", str(good), "--profile", "p",
-        "--output-json", str(out_json), "--output-markdown", str(out_md),
-    ])
+    code = perf_gate.main(
+        [
+            "--config",
+            str(config),
+            "check",
+            "--stats-csv",
+            str(good),
+            "--profile",
+            "p",
+            "--output-json",
+            str(out_json),
+            "--output-markdown",
+            str(out_md),
+        ]
+    )
     assert code == 0
     assert json.loads(out_json.read_text())["passed"] is True
     assert "PASSED" in out_md.read_text()
 
-    assert perf_gate.main(["--config", str(config), "check", "--stats-csv",
-                           str(tmp_path / "missing.csv"), "--profile", "p"]) == 2
+    assert (
+        perf_gate.main(
+            ["--config", str(config), "check", "--stats-csv", str(tmp_path / "missing.csv"), "--profile", "p"]
+        )
+        == 2
+    )
 
     assert perf_gate.main(["--config", str(config), "load-args", "--profile", "p"]) == 0
     assert "run_time=5s" in capsys.readouterr().out

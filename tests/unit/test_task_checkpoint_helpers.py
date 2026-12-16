@@ -49,9 +49,10 @@ def _raise_os(*args, **kwargs):
 def test_ci_scoped_blocker_rewrites_drops_and_keeps():
     assert _ci_scoped_blocker(7) == 7
     assert _ci_scoped_blocker("Pre-existing untracked local files prevent a clean-working-tree checkpoint") is None
-    assert _ci_scoped_blocker(
-        "Fresh full release validation and deployment-revision verification pending"
-    ) == "Independent production deployment and serving-revision verification remain unverified."
+    assert (
+        _ci_scoped_blocker("Fresh full release validation and deployment-revision verification pending")
+        == "Independent production deployment and serving-revision verification remain unverified."
+    )
     assert _ci_scoped_blocker("other") == "other"
 
 
@@ -154,8 +155,12 @@ def test_select_next_milestone_without_git_blocks_instead_of_crashing(monkeypatc
         "## Phase A\n* **Checkpoint**: Phase A COMPLETE.\n\n## Phase B\n", encoding="utf-8"
     )
     config = json.loads((task_checkpoint._REPO_ROOT / ".qa" / "task-checkpoint.json").read_text(encoding="utf-8"))
-    config["current_state"] = {"current_milestone": "Phase B", "current_milestone_status": "NOT_STARTED",
-                               "last_completed_milestone": "Phase A", "blockers": []}
+    config["current_state"] = {
+        "current_milestone": "Phase B",
+        "current_milestone_status": "NOT_STARTED",
+        "last_completed_milestone": "Phase A",
+        "blockers": [],
+    }
     config["required_evidence"] = ["git_clean_status"]
     (tmp_path / ".qa" / "task-checkpoint.json").write_text(json.dumps(config), encoding="utf-8")
     monkeypatch.setattr("task_checkpoint.subprocess.run", _raise_os)
@@ -179,12 +184,27 @@ class _Rev:
     "jobs, revision, clean, status, blocker",
     [
         ({"backend": "success"}, "abc", True, "BLOCKED", "CI job results missing: e2e, frontend"),
-        ({"backend": "success", "frontend": "success", "e2e": "success"}, "zzz", True, "STALE/UNVERIFIED",
-         "CI evidence revision does not match checked-out HEAD."),
-        ({"backend": "success", "frontend": "failure", "e2e": "success"}, "abc", True, "FAILED",
-         "Required CI jobs did not succeed: frontend"),
-        ({"backend": "success", "frontend": "success", "e2e": "success"}, "abc", None, "BLOCKED",
-         "CI checkout cleanliness was not explicitly verified."),
+        (
+            {"backend": "success", "frontend": "success", "e2e": "success"},
+            "zzz",
+            True,
+            "STALE/UNVERIFIED",
+            "CI evidence revision does not match checked-out HEAD.",
+        ),
+        (
+            {"backend": "success", "frontend": "failure", "e2e": "success"},
+            "abc",
+            True,
+            "FAILED",
+            "Required CI jobs did not succeed: frontend",
+        ),
+        (
+            {"backend": "success", "frontend": "success", "e2e": "success"},
+            "abc",
+            None,
+            "BLOCKED",
+            "CI checkout cleanliness was not explicitly verified.",
+        ),
     ],
 )
 def test_ci_preflight_early_results(monkeypatch, tmp_path, jobs, revision, clean, status, blocker):
@@ -213,8 +233,14 @@ def test_ci_preflight_git_error(monkeypatch, tmp_path):
 
 
 def test_ci_report_specs_cover_required_reports():
-    assert set(CI_REPORT_SPECS) == {"pytest_report_xml", "security_dast_report", "quality_gate_summary_md",
-                                    "playwright_report_json", "e2e_quality_gate_summary_md", "frontend_build"}
+    assert set(CI_REPORT_SPECS) == {
+        "pytest_report_xml",
+        "security_dast_report",
+        "quality_gate_summary_md",
+        "playwright_report_json",
+        "e2e_quality_gate_summary_md",
+        "frontend_build",
+    }
 
 
 def _dist(root: Path, *parts: str, index: bool = True) -> Path:
@@ -310,8 +336,11 @@ class _Status:
     "fake, clean, detail",
     [
         (lambda *a, **k: _Status(0, ""), True, "Clean working tree"),
-        (lambda *a, **k: _Status(0, "?? .qa/task-checkpoint-result.txt\n"), True,
-         "Clean except approved local-only artifacts: .qa/task-checkpoint-result.txt"),
+        (
+            lambda *a, **k: _Status(0, "?? .qa/task-checkpoint-result.txt\n"),
+            True,
+            "Clean except approved local-only artifacts: .qa/task-checkpoint-result.txt",
+        ),
         (lambda *a, **k: _Status(0, " M app.py\n"), False, "Git status reported unapproved changes"),
         (lambda *a, **k: _Status(1, ""), False, "Git status reported changes or returned a non-zero exit code"),
         (_raise_os, False, "Git status could not be evaluated: git missing"),
@@ -352,7 +381,8 @@ def test_split_csv():
 
 
 def test_checkpoint_parser_has_every_mode():
-    args = build_arg_parser().parse_args(["--ci-evidence-dir", "d", "--revision", "r", "--job-results", "x=y",
-                                          "--ci-worktree-clean"])
+    args = build_arg_parser().parse_args(
+        ["--ci-evidence-dir", "d", "--revision", "r", "--job-results", "x=y", "--ci-worktree-clean"]
+    )
     assert (args.ci_evidence_dir, args.revision, args.ci_worktree_clean) == ("d", "r", True)
     assert build_arg_parser().parse_args(["--select-next"]).select_next is True

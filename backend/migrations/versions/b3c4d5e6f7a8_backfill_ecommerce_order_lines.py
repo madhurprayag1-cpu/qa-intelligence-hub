@@ -231,7 +231,10 @@ def upgrade() -> None:
         "backfill order lines: %d orders backfilled, %d lines inserted, %d orders skipped "
         "(JSON does not fit the line shape; see scripts/db/backfill_order_lines.py dry run), "
         "%d orders with an empty item list",
-        counts["orders_backfilled"], counts["lines_inserted"], counts["orders_skipped"], counts["orders_empty"],
+        counts["orders_backfilled"],
+        counts["lines_inserted"],
+        counts["orders_skipped"],
+        counts["orders_empty"],
     )
 
 

@@ -1,4 +1,3 @@
-import pytest
 from factories import BookingPayloadFactory, PassengerFactory, PaymentPayloadFactory
 from regression_selector import select_regression_tests
 

@@ -9,8 +9,12 @@ Adheres strictly to AGENTS.md Section 11 (Regression Layer) & Section 12 (Test D
 - Verifies tag filtering interoperability with TestRegistry
 """
 
-import pytest
-from regression_selector import select_regression_tests, RegressionPlan, FILE_MAP
+import logging
+import sys
+
+import regression_selector
+from domains.airline.regression_map import AIRLINE_REGRESSION_PATTERNS
+from regression_selector import select_regression_tests, FILE_MAP
 from test_registry import TestRegistry, TestCase
 
 
@@ -167,3 +171,76 @@ def test_regression_tag_registry_interoperability():
         for tag in config["tags"]:
             matching_tests = registry.by_tag(tag)
             assert len(matching_tests) > 0, f"Tag '{tag}' in category '{category}' should match test registry"
+
+
+# The domain registry is optional: when it fails, the selector falls back to the
+# core/airline patterns and says so in a warning instead of failing silently.
+
+
+def _boom(*_args, **_kwargs):
+    raise RuntimeError("registry down")
+
+
+def _selector_warnings(caplog):
+    return [r for r in caplog.records if r.name == regression_selector.__name__ and r.levelno == logging.WARNING]
+
+
+def test_effective_file_map_falls_back_and_warns_when_registry_fails(monkeypatch, caplog):
+    import domain_registry
+
+    monkeypatch.setattr(domain_registry.domain_registry, "list_domains", _boom)
+    with caplog.at_level(logging.WARNING, logger=regression_selector.__name__):
+        merged = regression_selector.get_effective_file_map()
+
+    assert merged == {**regression_selector.CORE_FILE_MAP, **AIRLINE_REGRESSION_PATTERNS}
+    [record] = _selector_warnings(caplog)
+    assert record.getMessage() == "Domain regression patterns unavailable; using core patterns only"
+    assert record.exc_info is not None and record.exc_info[0] is RuntimeError
+
+
+def test_active_domain_falls_back_to_airline_and_warns(monkeypatch, caplog):
+    import domain_registry
+
+    monkeypatch.setattr(domain_registry.domain_registry, "get_active_domain_id", _boom)
+    seen = []
+    monkeypatch.setattr(domain_registry.domain_registry, "get", lambda d: seen.append(d))
+    with caplog.at_level(logging.WARNING, logger=regression_selector.__name__):
+        plan = select_regression_tests(["backend/app/routers/payments.py"], scope_to_domain=True)
+
+    assert seen == ["airline"]
+    assert plan.active_domain == "airline"
+    # Scoped to the core map only: no domain pack patterns were added.
+    assert plan.reasoning == ["Changed 'backend/app/routers/payments.py' mapped to category 'contract'"]
+    [record] = _selector_warnings(caplog)
+    assert record.getMessage() == "Active domain unavailable; falling back to 'airline'"
+    assert record.exc_info is not None and record.exc_info[0] is RuntimeError
+
+
+def test_registry_import_failure_keeps_given_domain_and_warns(monkeypatch, caplog):
+    monkeypatch.setitem(sys.modules, "domain_registry", None)  # import raises ImportError
+    with caplog.at_level(logging.WARNING, logger=regression_selector.__name__):
+        plan = select_regression_tests(["backend/app/routers/payments.py"], domain_id="Telecom", scope_to_domain=True)
+
+    # Scoped to the core map only: no domain pack patterns were added.
+    assert plan.reasoning == ["Changed 'backend/app/routers/payments.py' mapped to category 'contract'"]
+    assert plan.active_domain == "telecom"
+    messages = [r.getMessage() for r in _selector_warnings(caplog)]
+    assert messages == [
+        "Active domain unavailable; falling back to 'Telecom'",
+        "Regression patterns for domain 'telecom' unavailable",
+    ]
+    assert all(r.exc_info is not None and issubclass(r.exc_info[0], ImportError) for r in _selector_warnings(caplog))
+
+
+def test_scoped_patterns_fall_back_to_core_and_warn(monkeypatch, caplog):
+    import domain_registry
+
+    monkeypatch.setattr(domain_registry.domain_registry, "get", _boom)
+    with caplog.at_level(logging.WARNING, logger=regression_selector.__name__):
+        plan = select_regression_tests(["backend/app/routers/payments.py"], domain_id="Fintech", scope_to_domain=True)
+
+    # Scoped to the core map only: no domain pack patterns were added.
+    assert plan.reasoning == ["Changed 'backend/app/routers/payments.py' mapped to category 'contract'"]
+    [record] = _selector_warnings(caplog)
+    assert record.getMessage() == "Regression patterns for domain 'fintech' unavailable"
+    assert record.exc_info is not None and record.exc_info[0] is RuntimeError

@@ -5,6 +5,7 @@ inflections of the same word). These tests check that true equivalents pass,
 unrelated words still fail, Unicode hyphens are normalised, diagnostics keep the
 canonical name, and the hermetic benchmark still passes. No live model is called.
 """
+
 import asyncio
 import dataclasses
 
@@ -34,6 +35,7 @@ def _keyword(case_id: str, label: str):
 
 # --- keyword_present: equivalents accepted ---------------------------------
 
+
 @pytest.mark.parametrize(
     "case_id, label, answer",
     [
@@ -58,6 +60,7 @@ def test_true_equivalents_pass(case_id, label, answer):
 
 
 # --- keyword_present: unrelated words still fail ---------------------------
+
 
 @pytest.mark.parametrize(
     "case_id, label, answer",
@@ -120,6 +123,7 @@ def test_every_dataset_keyword_is_well_formed():
 
 # --- reworded questions ask for the terms they require ---------------------
 
+
 def test_ec01_question_asks_for_the_refund_it_requires():
     assert "refund" in CASES["RAG-DOM-EC-01"].query.lower()
 
@@ -145,6 +149,7 @@ def test_equivalent_forms_pass(case_id, label, answer):
 
 
 # --- score_case: diagnostics and end-to-end behaviour -----------------------
+
 
 @pytest.fixture(scope="module")
 def base_results():
@@ -176,10 +181,7 @@ def test_score_case_accepts_expanded_and_inflected_forms(base_results):
 
 
 def test_score_case_handles_unicode_hyphen(base_results):
-    answer = (
-        f"Under the HIPAA Safe Harbor de{NB_HYPHEN}identification method, 18 direct "
-        "identifiers must be removed."
-    )
+    answer = f"Under the HIPAA Safe Harbor de{NB_HYPHEN}identification method, 18 direct identifiers must be removed."
     assert _keyword_failures("RAG-STD-02", base_results, answer) == []
 
 
@@ -192,12 +194,12 @@ def test_score_case_failure_names_use_first_form(base_results):
 
 
 def test_score_case_still_requires_refund_and_allowance(base_results):
-    assert _keyword_failures(
-        "RAG-DOM-EC-01", base_results, "RMA returns are accepted within 30 calendar days."
-    ) == ["required_keyword:refund"]
-    assert _keyword_failures(
-        "RAG-PARA-01", base_results, "No. Additional baggage pieces cost extra."
-    ) == ["required_keyword:allowance"]
+    assert _keyword_failures("RAG-DOM-EC-01", base_results, "RMA returns are accepted within 30 calendar days.") == [
+        "required_keyword:refund"
+    ]
+    assert _keyword_failures("RAG-PARA-01", base_results, "No. Additional baggage pieces cost extra.") == [
+        "required_keyword:allowance"
+    ]
 
 
 def test_hermetic_benchmark_still_passes():

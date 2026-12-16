@@ -15,7 +15,6 @@ Adheres strictly to AGENTS.md Sections 18, 19, 20, 24 and docs/ROADMAP.md:
 """
 
 import json
-from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
@@ -32,7 +31,6 @@ from evaluation import (
 from quality_gate import (
     PRESET_POLICIES,
     QualityGateInput,
-    QualityGatePolicy,
     evaluate_policy_gate,
     parse_rag_eval_json,
 )
@@ -315,15 +313,17 @@ def test_non_rag_test_run_backward_compatibility():
 # --- 3. JSON Parsing & CLI Tests ---
 def test_parse_rag_eval_json_flat():
     """Verify parse_rag_eval_json parses standard flat benchmark report."""
-    report_json = json.dumps({
-        "total_queries": 15,
-        "passed_queries": 15,
-        "groundedness": 0.94,
-        "context_relevance": 0.89,
-        "citation_accuracy": 0.96,
-        "truthful_refusal": 1.0,
-        "metadata": {"domain": "airline", "provider": "mock"},
-    })
+    report_json = json.dumps(
+        {
+            "total_queries": 15,
+            "passed_queries": 15,
+            "groundedness": 0.94,
+            "context_relevance": 0.89,
+            "citation_accuracy": 0.96,
+            "truthful_refusal": 1.0,
+            "metadata": {"domain": "airline", "provider": "mock"},
+        }
+    )
     parsed = parse_rag_eval_json(report_json)
     assert parsed.total_tests == 15
     assert parsed.passed_tests == 15
@@ -336,15 +336,17 @@ def test_parse_rag_eval_json_flat():
 
 def test_parse_rag_eval_json_nested():
     """Verify parse_rag_eval_json parses nested metrics benchmark report."""
-    report_json = json.dumps({
-        "summary": {"total_tests": 8, "passed_tests": 8},
-        "metrics": {
-            "rag_groundedness_score": 0.87,
-            "rag_context_relevance_score": 0.82,
-            "rag_citation_accuracy_score": 0.90,
-            "rag_truthful_refusal_score": 0.95,
-        },
-    })
+    report_json = json.dumps(
+        {
+            "summary": {"total_tests": 8, "passed_tests": 8},
+            "metrics": {
+                "rag_groundedness_score": 0.87,
+                "rag_context_relevance_score": 0.82,
+                "rag_citation_accuracy_score": 0.90,
+                "rag_truthful_refusal_score": 0.95,
+            },
+        }
+    )
     parsed = parse_rag_eval_json(report_json)
     assert parsed.rag_groundedness_score == 0.87
     assert parsed.rag_context_relevance_score == 0.82
@@ -381,15 +383,24 @@ def test_cli_gate_with_rag_flags(tmp_path):
     """Verify CLI gate runs with explicit RAG flags and outputs markdown."""
     report_file = tmp_path / "rag_cli_report.md"
     args = [
-        "--policy", "PRODUCTION_STRICT",
-        "--total", "20",
-        "--passed", "20",
-        "--failed", "0",
-        "--rag-groundedness", "0.93",
-        "--rag-context-relevance", "0.87",
-        "--rag-citation-accuracy", "0.92",
-        "--rag-truthful-refusal", "1.00",
-        "--output-markdown", str(report_file),
+        "--policy",
+        "PRODUCTION_STRICT",
+        "--total",
+        "20",
+        "--passed",
+        "20",
+        "--failed",
+        "0",
+        "--rag-groundedness",
+        "0.93",
+        "--rag-context-relevance",
+        "0.87",
+        "--rag-citation-accuracy",
+        "0.92",
+        "--rag-truthful-refusal",
+        "1.00",
+        "--output-markdown",
+        str(report_file),
     ]
     exit_code = run_cli(args)
     assert exit_code == 0
@@ -403,22 +414,27 @@ def test_cli_gate_with_rag_json_file(tmp_path):
     """Verify CLI gate ingests RAG report JSON file and blocks on violation."""
     bad_rag_file = tmp_path / "rag_bad.json"
     bad_rag_file.write_text(
-        json.dumps({
-            "total_queries": 10,
-            "passed_queries": 10,
-            "groundedness": 0.50,  # Below 0.85
-            "context_relevance": 0.85,
-            "citation_accuracy": 0.90,
-            "truthful_refusal": 1.0,
-        }),
+        json.dumps(
+            {
+                "total_queries": 10,
+                "passed_queries": 10,
+                "groundedness": 0.50,  # Below 0.85
+                "context_relevance": 0.85,
+                "citation_accuracy": 0.90,
+                "truthful_refusal": 1.0,
+            }
+        ),
         encoding="utf-8",
     )
 
     report_file = tmp_path / "rag_fail_report.md"
     args = [
-        "--policy", "PRODUCTION_STRICT",
-        "--rag-json", str(bad_rag_file),
-        "--output-markdown", str(report_file),
+        "--policy",
+        "PRODUCTION_STRICT",
+        "--rag-json",
+        str(bad_rag_file),
+        "--output-markdown",
+        str(report_file),
     ]
     exit_code = run_cli(args)
     assert exit_code == 1

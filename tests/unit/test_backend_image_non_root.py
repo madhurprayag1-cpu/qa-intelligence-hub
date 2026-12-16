@@ -4,6 +4,7 @@ Static checks of docker/backend.Dockerfile, so they run in CI's backend job
 without Docker. The image itself was also built and started locally (alembic,
 seed, uvicorn, `id` -> uid 10001) when this was written.
 """
+
 import re
 from pathlib import Path
 
@@ -98,8 +99,7 @@ def test_every_repository_package_the_backend_imports_is_copied():
             imported |= _top_level_imports(path)
     # Top-level directories importable as (namespace) packages, e.g. domains/.
     repo_packages = {
-        p.name for p in REPO_ROOT.iterdir()
-        if p.is_dir() and p.name.isidentifier() and any(p.glob("*/*.py"))
+        p.name for p in REPO_ROOT.iterdir() if p.is_dir() and p.name.isidentifier() and any(p.glob("*/*.py"))
     }
     needed = imported & repo_packages
     assert "domains" in needed, "the check no longer sees the domains import"

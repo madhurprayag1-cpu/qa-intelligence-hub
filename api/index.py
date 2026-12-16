@@ -3,6 +3,7 @@
 Bridges the repository structure to the Vercel Python serverless runtime.
 Initialization details are logged server-side and never returned to clients.
 """
+
 import logging
 import sys
 from pathlib import Path
@@ -26,6 +27,7 @@ for _base in [_ROOT, _CWD, _FILE_DIR]:
         if _cand.exists() and _p_str not in sys.path:
             sys.path.insert(0, _p_str)
 
+
 def _bootstrap_failure_response() -> JSONResponse:
     """Return a generic bootstrap failure without exposing diagnostic internals."""
     return JSONResponse(
@@ -45,6 +47,7 @@ def _bootstrap_failure_response() -> JSONResponse:
 
 try:
     from app.main import app as _real_app
+
     app = _real_app
 except Exception:
     # Do not expose exception text, stack traces, working directories, import

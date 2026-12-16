@@ -7,6 +7,7 @@ Adheres to AGENTS.md Section 7:
 
 import asyncio
 import json
+import logging
 import os
 import sys
 import time
@@ -28,6 +29,8 @@ from agents import DefectRCAAgent, ReportingAgent, RequirementAgent, SecurityTes
 from governance_controls import authorize_action
 from quality_gate import PRESET_POLICIES, QualityGateInput, evaluate_policy_gate
 from rag import RAGPipeline
+
+logger = logging.getLogger(__name__)
 
 MCP_TOOLS = [
     {
@@ -61,7 +64,10 @@ MCP_TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "requirement_text": {"type": "string", "description": "User story, API specification, or acceptance criteria"},
+                "requirement_text": {
+                    "type": "string",
+                    "description": "User story, API specification, or acceptance criteria",
+                },
                 "focus_area": {"type": "string", "description": "Optional focus area: API, UI, SECURITY, or DATA"},
             },
             "required": ["requirement_text"],
@@ -89,7 +95,10 @@ MCP_TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "Natural language query about airline rules, NDC, or test policies"},
+                "query": {
+                    "type": "string",
+                    "description": "Natural language query about airline rules, NDC, or test policies",
+                },
             },
             "required": ["query"],
         },
@@ -100,7 +109,10 @@ MCP_TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "policy_name": {"type": "string", "description": "Gate policy (e.g. PRODUCTION_STRICT, STAGING_STANDARD)"},
+                "policy_name": {
+                    "type": "string",
+                    "description": "Gate policy (e.g. PRODUCTION_STRICT, STAGING_STANDARD)",
+                },
                 "total_tests": {"type": "integer", "description": "Total tests executed"},
                 "passed_tests": {"type": "integer", "description": "Passed tests count"},
                 "failed_tests": {"type": "integer", "description": "Failed tests count"},
@@ -119,8 +131,15 @@ MCP_TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "broken_selector": {"type": "string", "description": "The failed selector (e.g. xpath, fragile CSS class)"},
-                "dom_snippet": {"type": "string", "maxLength": 100000, "description": "HTML snippet surrounding the target element"},
+                "broken_selector": {
+                    "type": "string",
+                    "description": "The failed selector (e.g. xpath, fragile CSS class)",
+                },
+                "dom_snippet": {
+                    "type": "string",
+                    "maxLength": 100000,
+                    "description": "HTML snippet surrounding the target element",
+                },
                 "failure_message": {"type": "string", "description": "Playwright error message or timeout trace"},
                 "target_action": {"type": "string", "description": "Action being performed (click, fill, check)"},
             },
@@ -133,8 +152,13 @@ MCP_TOOLS = [
 _ENVIRONMENT_ALIASES = {"preview": "staging", "development": "local"}
 
 _RELEASE_REPORT_COUNTERS = (
-    "total_tests", "passed_tests", "failed_tests", "critical_defects",
-    "contract_failures", "security_vulnerabilities", "skipped_tests",
+    "total_tests",
+    "passed_tests",
+    "failed_tests",
+    "critical_defects",
+    "contract_failures",
+    "security_vulnerabilities",
+    "skipped_tests",
 )
 
 
@@ -187,11 +211,8 @@ def authorize_mcp_tool(name: str, environment: str = "test"):
 def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     """Dispatches a tool call only after the runtime governance check passes."""
     environment = (
-        os.getenv("QA_ENVIRONMENT")
-        or os.getenv("VERCEL_ENV")
-        or os.getenv("ENVIRONMENT")
-        or "test"
-    ).strip().lower()
+        (os.getenv("QA_ENVIRONMENT") or os.getenv("VERCEL_ENV") or os.getenv("ENVIRONMENT") or "test").strip().lower()
+    )
     authorization = authorize_mcp_tool(name, environment)
     if not authorization.passed:
         raise PermissionError("; ".join(authorization.errors))
@@ -375,6 +396,7 @@ def handle_jsonrpc(request: Dict[str, Any]) -> Dict[str, Any]:
                 "result": {"content": [{"type": "text", "text": json.dumps(res, indent=2)}]},
             }
         except Exception as e:
+            logger.debug("MCP tool %r failed", tool_name, exc_info=True)
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
@@ -401,6 +423,7 @@ if __name__ == "__main__":
             print(json.dumps(response))
             sys.stdout.flush()
         except Exception as err:
+            logger.debug("MCP request could not be handled", exc_info=True)
             err_resp = {"jsonrpc": "2.0", "error": {"code": -32700, "message": str(err)}}
             print(json.dumps(err_resp))
             sys.stdout.flush()

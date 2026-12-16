@@ -120,7 +120,9 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
     op.create_index("ix_fintech_transactions_source_account_id", "fintech_transactions", ["source_account_id"])
-    op.create_index("ix_fintech_transactions_destination_account_id", "fintech_transactions", ["destination_account_id"])
+    op.create_index(
+        "ix_fintech_transactions_destination_account_id", "fintech_transactions", ["destination_account_id"]
+    )
     op.create_index("ix_fintech_transactions_status", "fintech_transactions", ["status"])
 
     # ---------------------------------------------------------

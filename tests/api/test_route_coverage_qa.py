@@ -10,6 +10,7 @@ Business rules pinned here:
   and leaves the stored requirement unchanged;
 - resolving an incident needs a corrective action of at least 5 characters.
 """
+
 import pytest
 from tests.conftest import authenticated
 
@@ -36,9 +37,7 @@ def test_unknown_requirement_reads_are_404(client, path):
 
 
 def test_engineering_plan_for_unknown_requirement_is_404(client):
-    response = client.post(
-        f"/qa/requirements/{UNKNOWN_REQ}/engineering-plan", json={"requirement_id": UNKNOWN_REQ}
-    )
+    response = client.post(f"/qa/requirements/{UNKNOWN_REQ}/engineering-plan", json={"requirement_id": UNKNOWN_REQ})
 
     assert response.status_code == 404
     assert response.json()["detail"] == f"Requirement '{UNKNOWN_REQ}' not found"
@@ -95,9 +94,7 @@ def test_resolving_unknown_incident_is_404(client):
 
 
 def test_resolving_incident_with_short_corrective_action_is_422(client):
-    response = client.post(
-        f"/qa/production/incidents/{UNKNOWN_INCIDENT}/resolve", json={"corrective_action": "fix"}
-    )
+    response = client.post(f"/qa/production/incidents/{UNKNOWN_INCIDENT}/resolve", json={"corrective_action": "fix"})
 
     assert response.status_code == 422
     assert ["body", "corrective_action"] in [error["loc"] for error in response.json()["detail"]]

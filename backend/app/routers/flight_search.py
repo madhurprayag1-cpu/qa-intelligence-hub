@@ -1,5 +1,5 @@
 from datetime import date, datetime, time, timedelta
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 from app.domains.airline.defects import DefectType, get_active_defect
@@ -10,6 +10,7 @@ from app.models.flight import Flight
 from app.schemas.flight_search import FlightSearchResult
 
 router = APIRouter(prefix="/search", tags=["flight-search"])
+
 
 @router.get("/flights", response_model=list[FlightSearchResult])
 def search_flights(

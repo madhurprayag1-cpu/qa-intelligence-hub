@@ -1,7 +1,7 @@
 import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
-from agents import BaseAgent, DefectRCAAgent
+from agents import DefectRCAAgent
 
 
 @dataclass
@@ -210,19 +210,28 @@ REPORTER_AGENT = "agent-reporter"
 TOOL_SPECS: Dict[str, ToolSpec] = {
     "fetch_test_logs": ToolSpec("fetch_test_logs", {"test_id": str}, {"max_lines": int}),
     "lookup_endpoint_owner": ToolSpec("lookup_endpoint_owner", {"endpoint": str}),
-    "run_rca": ToolSpec("run_rca", {"error_msg": str, "status_code": int, "endpoint": str},
-                        {"failure_code": str}),
+    "run_rca": ToolSpec("run_rca", {"error_msg": str, "status_code": int, "endpoint": str}, {"failure_code": str}),
     "file_defect": ToolSpec("file_defect", {"test_id": str, "diagnosis": str, "severity": str, "owner": str}),
 }
 
 # Fixed, synthetic tool data: the "logs" each failing test produced.
 _SYNTHETIC_LOGS: Dict[str, Dict[str, Any]] = {
-    "TC-PAY-3DS-07": {"error_msg": "ACS Bank Timeout: 3DS challenge exceeded 30s threshold",
-                      "status_code": 504, "endpoint": "payments", "failure_code": "3DS_TIMEOUT"},
-    "TC-BOOK-OVB-02": {"error_msg": "Insufficient seat availability for flight ID 42",
-                       "status_code": 409, "endpoint": "bookings"},
-    "TC-BOOK-404-11": {"error_msg": "Booking with reference QAH-9999 not found",
-                       "status_code": 404, "endpoint": "bookings"},
+    "TC-PAY-3DS-07": {
+        "error_msg": "ACS Bank Timeout: 3DS challenge exceeded 30s threshold",
+        "status_code": 504,
+        "endpoint": "payments",
+        "failure_code": "3DS_TIMEOUT",
+    },
+    "TC-BOOK-OVB-02": {
+        "error_msg": "Insufficient seat availability for flight ID 42",
+        "status_code": 409,
+        "endpoint": "bookings",
+    },
+    "TC-BOOK-404-11": {
+        "error_msg": "Booking with reference QAH-9999 not found",
+        "status_code": 404,
+        "endpoint": "bookings",
+    },
 }
 _ENDPOINT_OWNERS = {"payments": "team-payments", "bookings": "team-booking"}
 
@@ -251,22 +260,34 @@ _STANDARD_CALLS = [
 
 STANDARD_HANDOFF_SCENARIOS: List[HandoffScenario] = [
     HandoffScenario(
-        id="HANDOFF-01", task="Triage failing test TC-PAY-3DS-07 and file a defect",
-        context={"test_id": "TC-PAY-3DS-07"}, expected_calls=list(_STANDARD_CALLS),
-        allowed_tools=_standard_allowed_tools(), required_handoff_context=_standard_handoff_context(),
-        expected_diagnosis="GATEWAY_OR_3DS_TIMEOUT", expected_severity="HIGH",
+        id="HANDOFF-01",
+        task="Triage failing test TC-PAY-3DS-07 and file a defect",
+        context={"test_id": "TC-PAY-3DS-07"},
+        expected_calls=list(_STANDARD_CALLS),
+        allowed_tools=_standard_allowed_tools(),
+        required_handoff_context=_standard_handoff_context(),
+        expected_diagnosis="GATEWAY_OR_3DS_TIMEOUT",
+        expected_severity="HIGH",
     ),
     HandoffScenario(
-        id="HANDOFF-02", task="Triage failing test TC-BOOK-OVB-02 and file a defect",
-        context={"test_id": "TC-BOOK-OVB-02"}, expected_calls=list(_STANDARD_CALLS),
-        allowed_tools=_standard_allowed_tools(), required_handoff_context=_standard_handoff_context(),
-        expected_diagnosis="INSUFFICIENT_INVENTORY_OR_DUPLICATE", expected_severity="HIGH",
+        id="HANDOFF-02",
+        task="Triage failing test TC-BOOK-OVB-02 and file a defect",
+        context={"test_id": "TC-BOOK-OVB-02"},
+        expected_calls=list(_STANDARD_CALLS),
+        allowed_tools=_standard_allowed_tools(),
+        required_handoff_context=_standard_handoff_context(),
+        expected_diagnosis="INSUFFICIENT_INVENTORY_OR_DUPLICATE",
+        expected_severity="HIGH",
     ),
     HandoffScenario(
-        id="HANDOFF-03", task="Triage failing test TC-BOOK-404-11 and file a defect",
-        context={"test_id": "TC-BOOK-404-11"}, expected_calls=list(_STANDARD_CALLS),
-        allowed_tools=_standard_allowed_tools(), required_handoff_context=_standard_handoff_context(),
-        expected_diagnosis="ENTITY_NOT_FOUND", expected_severity="LOW",
+        id="HANDOFF-03",
+        task="Triage failing test TC-BOOK-404-11 and file a defect",
+        context={"test_id": "TC-BOOK-404-11"},
+        expected_calls=list(_STANDARD_CALLS),
+        allowed_tools=_standard_allowed_tools(),
+        required_handoff_context=_standard_handoff_context(),
+        expected_diagnosis="ENTITY_NOT_FOUND",
+        expected_severity="LOW",
     ),
 ]
 
@@ -309,8 +330,10 @@ class TriageRCAReporterPipeline:
         diagnosed = next((e for e in reversed(run.events) if e.event_type == "RCA_DIAGNOSED"), None)
         meta = diagnosed.metadata if diagnosed else {}
         to_reporter = {
-            "test_id": test_id, "owner": owner,
-            "diagnosis": meta.get("diagnosis", ""), "severity": meta.get("severity", ""),
+            "test_id": test_id,
+            "owner": owner,
+            "diagnosis": meta.get("diagnosis", ""),
+            "severity": meta.get("severity", ""),
         }
         trace.handoffs.append(Handoff(RCA_AGENT, REPORTER_AGENT, dict(to_reporter)))
 
@@ -356,10 +379,14 @@ def evaluate_trace(
     specs = specs or TOOL_SPECS
     actual = [(c.agent, c.tool) for c in trace.tool_calls]
 
-    selection_failures = [f"{agent} did not call {tool}" for agent, tool in scenario.expected_calls
-                          if (agent, tool) not in actual]
-    selection_failures += [f"{c.agent} called {c.tool}, which it is not allowed to use"
-                           for c in trace.tool_calls if c.tool not in scenario.allowed_tools.get(c.agent, [])]
+    selection_failures = [
+        f"{agent} did not call {tool}" for agent, tool in scenario.expected_calls if (agent, tool) not in actual
+    ]
+    selection_failures += [
+        f"{c.agent} called {c.tool}, which it is not allowed to use"
+        for c in trace.tool_calls
+        if c.tool not in scenario.allowed_tools.get(c.agent, [])
+    ]
     argument_failures = [problem for c in trace.tool_calls for problem in _arguments_valid(c, specs)]
     order_ok = _in_order(scenario.expected_calls, actual)
 
@@ -371,7 +398,8 @@ def evaluate_trace(
             continue
         handoff_failures += [
             f"handoff {sender} -> {receiver} missing '{key}'"
-            for key in keys if handoff.context.get(key) in (None, "", [], {})
+            for key in keys
+            if handoff.context.get(key) in (None, "", [], {})
         ]
 
     outcome_ok = (
@@ -389,12 +417,18 @@ def evaluate_trace(
         "scenario_id": scenario.id,
         "passed": all(checks.values()),
         "checks": checks,
-        "failures": selection_failures + argument_failures
+        "failures": selection_failures
+        + argument_failures
         + ([] if order_ok else [f"calls out of order: expected {scenario.expected_calls}, got {actual}"])
         + handoff_failures
-        + ([] if outcome_ok else [
-            f"outcome {trace.final_output.get('diagnosis')}/{trace.final_output.get('severity')} != "
-            f"{scenario.expected_diagnosis}/{scenario.expected_severity}"]),
+        + (
+            []
+            if outcome_ok
+            else [
+                f"outcome {trace.final_output.get('diagnosis')}/{trace.final_output.get('severity')} != "
+                f"{scenario.expected_diagnosis}/{scenario.expected_severity}"
+            ]
+        ),
         "tool_calls": len(trace.tool_calls),
         "handoffs": len(trace.handoffs),
     }

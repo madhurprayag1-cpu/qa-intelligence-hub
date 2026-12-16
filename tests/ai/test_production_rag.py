@@ -22,10 +22,10 @@ from app.core.ai_provider import (
 )
 from app.main import app
 from tests.conftest import auth_headers
-from domain_registry import DomainCapability, DomainPack, DomainRegistry
+from domain_registry import DomainCapability, DomainPack
 from domains.airline.domain_pack import airline_domain_pack
 from domains.airline.knowledge import AIRLINE_KNOWLEDGE_DOCS, get_airline_knowledge_docs
-from rag import DocumentChunk, RAGPipeline, VectorIndex
+from rag import RAGPipeline
 
 
 # The routes under test need a QA staff token off Vercel (roadmap P1-6).

@@ -6,8 +6,8 @@ Adheres strictly to AGENTS.md Section 12 & Master Architecture Directive:
 - Covers Products, Customers, Carts, Orders, Returns, and Promo Codes.
 """
 
-from typing import Any, Dict, List, Optional
-from base_factories import IdentifierGenerator, PersonGenerator, SecurityPayloadGenerator
+from typing import List, Optional
+from base_factories import IdentifierGenerator, PersonGenerator
 from domains.ecommerce.models import (
     Cart,
     CartItem,
@@ -154,7 +154,9 @@ class OrderFactory:
                 "country": "US",
             },
             payment_transaction_id=f"TXN-EC-{IdentifierGenerator.generate_alphanumeric(10)}",
-            tracking_number=f"TRK-USPS-{IdentifierGenerator.generate_numeric(12)}" if status in [OrderStatus.SHIPPED, OrderStatus.DELIVERED] else None,
+            tracking_number=f"TRK-USPS-{IdentifierGenerator.generate_numeric(12)}"
+            if status in [OrderStatus.SHIPPED, OrderStatus.DELIVERED]
+            else None,
         )
 
 

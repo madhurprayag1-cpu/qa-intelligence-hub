@@ -6,6 +6,7 @@ The owner (Madhur) approved removing it and POST /qa/domain/reset on
 2026-12-15. Callers pass ``domain`` per request instead; GET /qa/domain stays
 and reports the instance default (QA_DOMAIN or airline).
 """
+
 import pytest
 
 from app.main import app

@@ -8,6 +8,7 @@ sent for that value while the route had no response_model (``jsonable_encoder``
 + ``JSONResponse``): no key dropped, renamed, reordered or added, and keys that
 only one branch sends stay absent (not null) in the other.
 """
+
 import secrets
 from datetime import datetime, timezone
 
@@ -112,6 +113,7 @@ def test_branch_only_keys_are_optional_in_the_schema():
 # FinTech
 # ---------------------------------------------------------------------------
 
+
 def test_fintech_transfer_history_swift_and_defects_bytes_unchanged(client, raw_returns):
     headers = auth_headers_for_user(_user())
     ids = []
@@ -127,13 +129,18 @@ def test_fintech_transfer_history_swift_and_defects_bytes_unchanged(client, raw_
     real = client.post("/fintech/transfers", json=body, headers=headers)
     _assert_unchanged(real, raw_returns, 201)
     assert list(real.json()) == [
-        "transaction_id", "timestamp", "source_account_id", "destination_account_id", "amount", "currency",
-        "source_new_balance", "dest_new_balance", "status",
+        "transaction_id",
+        "timestamp",
+        "source_account_id",
+        "destination_account_id",
+        "amount",
+        "currency",
+        "source_new_balance",
+        "dest_new_balance",
+        "status",
     ]
 
-    simulated = client.post(
-        "/fintech/transfers", json=body, headers={**headers, "X-Simulate-Defect": "DEF-FT-001"}
-    )
+    simulated = client.post("/fintech/transfers", json=body, headers={**headers, "X-Simulate-Defect": "DEF-FT-001"})
     _assert_unchanged(simulated, raw_returns, 201)
     assert simulated.json()["simulated_defect"] == "DEF-FT-001" and simulated.json()["persisted"] is False
 
@@ -142,10 +149,16 @@ def test_fintech_transfer_history_swift_and_defects_bytes_unchanged(client, raw_
     assert [row["transaction_id"] for row in history.json()] == [real.json()["transaction_id"]]
 
     swift = {
-        "message_id": "MSG-TYPED-001", "instruction_id": "INSTR-TYPED-001",
-        "debtor_name": "Typed Debtor", "debtor_iban": "GB29NWBK60161331926819", "debtor_agent_bic": "NWBKGB2L",
-        "creditor_name": "Typed Creditor", "creditor_iban": "DE89370400440532013000",
-        "creditor_agent_bic": "COBADEFFXXX", "instructed_amount": 1250.75, "instructed_currency": "EUR",
+        "message_id": "MSG-TYPED-001",
+        "instruction_id": "INSTR-TYPED-001",
+        "debtor_name": "Typed Debtor",
+        "debtor_iban": "GB29NWBK60161331926819",
+        "debtor_agent_bic": "NWBKGB2L",
+        "creditor_name": "Typed Creditor",
+        "creditor_iban": "DE89370400440532013000",
+        "creditor_agent_bic": "COBADEFFXXX",
+        "instructed_amount": 1250.75,
+        "instructed_currency": "EUR",
     }
     _assert_unchanged(client.post("/fintech/transfers/swift", json=swift, headers=QA_STAFF), raw_returns, 201)
 
@@ -157,6 +170,7 @@ def test_fintech_transfer_history_swift_and_defects_bytes_unchanged(client, raw_
 # ---------------------------------------------------------------------------
 # Telecom
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 def telecom_line(client):

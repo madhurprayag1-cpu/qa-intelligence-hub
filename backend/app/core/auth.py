@@ -68,7 +68,9 @@ def token_expiry_seconds() -> int:
         return value
     logger.warning(
         "JWT_EXPIRY_SECONDS must be an integer from %d to %d; using %d",
-        MIN_TOKEN_EXPIRY_SECONDS, MAX_TOKEN_EXPIRY_SECONDS, DEFAULT_TOKEN_EXPIRY_SECONDS,
+        MIN_TOKEN_EXPIRY_SECONDS,
+        MAX_TOKEN_EXPIRY_SECONDS,
+        DEFAULT_TOKEN_EXPIRY_SECONDS,
     )
     return DEFAULT_TOKEN_EXPIRY_SECONDS
 
@@ -226,8 +228,8 @@ def decode_access_token(token: str) -> Dict[str, Any]:
 
     try:
         actual_sig = _b64_decode(sig_b64)
-    except Exception:
-        raise _unauthorized("Invalid token signature encoding")
+    except Exception as exc:
+        raise _unauthorized("Invalid token signature encoding") from exc
 
     if not hmac.compare_digest(expected_sig, actual_sig):
         raise _unauthorized("Invalid token signature or tampered credentials")
@@ -235,14 +237,15 @@ def decode_access_token(token: str) -> Dict[str, Any]:
     try:
         header = json.loads(_b64_decode(header_b64).decode("utf-8"))
     except Exception:
+        logger.warning("Rejecting access token: header is not base64url-encoded JSON", exc_info=True)
         header = None
     if not isinstance(header, dict) or header.get("alg") != JWT_ALGORITHM:
         raise _unauthorized("Unsupported token algorithm")
 
     try:
         payload = json.loads(_b64_decode(payload_b64).decode("utf-8"))
-    except Exception:
-        raise _unauthorized("Invalid token payload")
+    except Exception as exc:
+        raise _unauthorized("Invalid token payload") from exc
     if not isinstance(payload, dict):
         raise _unauthorized("Invalid token payload")
 

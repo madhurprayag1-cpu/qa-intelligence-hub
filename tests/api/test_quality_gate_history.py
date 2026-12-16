@@ -15,7 +15,6 @@ from sqlalchemy.pool import StaticPool
 from app.db.database import Base, get_db
 from app.main import app
 from tests.conftest import auth_headers
-from app.models.quality_gate_run import QualityGateRunModel
 
 
 @pytest.fixture
@@ -27,7 +26,6 @@ def test_client_with_db():
     )
     Base.metadata.create_all(engine)
     TestingSession = sessionmaker(bind=engine)
-
 
     def override_get_db():
         db = TestingSession()

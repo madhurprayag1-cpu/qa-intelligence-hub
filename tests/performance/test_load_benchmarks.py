@@ -16,8 +16,10 @@ async def test_load_generator_statistical_metrics():
         nonlocal counter
         counter += 1
         await asyncio.sleep(0.001)
+
         class MockResp:
             status_code = 200
+
         return MockResp()
 
     res = await execute_load_test(
@@ -39,14 +41,13 @@ async def test_flight_search_stress_simulation(client: TestClient):
     """
     Validates server throughput and p95 latency under 200 ms (after warm-up) under concurrent flight search queries.
     """
+
     async def run_search():
         loop = asyncio.get_running_loop()
         travel_date = (date.today() + timedelta(days=1)).isoformat()
         resp = await loop.run_in_executor(
             None,
-            lambda: client.get(
-                f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date}"
-            ),
+            lambda: client.get(f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date}"),
         )
         return resp
 
@@ -75,9 +76,11 @@ async def test_load_generator_error_resilience():
     """
     Validates that client-side and server-side errors are cleanly aggregated into error_summary.
     """
+
     async def failing_endpoint():
         class MockResp:
             status_code = 503
+
         return MockResp()
 
     res = await execute_load_test(

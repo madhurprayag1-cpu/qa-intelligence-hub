@@ -179,9 +179,7 @@ async def test_overall_deadline_bounds_a_hanging_call(name):
         await asyncio.sleep(5)
         return ok(name)
 
-    provider = PROVIDERS[name](
-        api_key=FAKE_KEY, transport=httpx.MockTransport(hang), deadline_s=0.05
-    )
+    provider = PROVIDERS[name](api_key=FAKE_KEY, transport=httpx.MockTransport(hang), deadline_s=0.05)
     loop = asyncio.get_running_loop()
     started = loop.time()
     with pytest.raises(ProviderUnavailableError) as err:

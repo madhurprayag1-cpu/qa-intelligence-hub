@@ -36,9 +36,7 @@ def _load(filename: str):
 def test_migration_code_never_reads_the_current_date(filename):
     tree = ast.parse((VERSIONS / filename).read_text())
     calls = {
-        node.func.attr
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        node.func.attr for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
     }
     assert "today" not in calls
     assert "now" not in calls
@@ -51,7 +49,10 @@ def test_both_migrations_and_the_test_fixture_share_one_anchor():
 def test_window_and_boundary_days_are_fixed():
     schedule, boundary = _load(SCHEDULE), _load(BOUNDARY)
     assert schedule._schedule_window(schedule.SCHEDULE_ANCHOR) == WINDOW
-    assert (boundary._shift_years(boundary.SCHEDULE_ANCHOR, -2), boundary._shift_years(boundary.SCHEDULE_ANCHOR, 3)) == WINDOW
+    assert (
+        boundary._shift_years(boundary.SCHEDULE_ANCHOR, -2),
+        boundary._shift_years(boundary.SCHEDULE_ANCHOR, 3),
+    ) == WINDOW
 
 
 def test_window_holds_every_fixed_seed_flight():

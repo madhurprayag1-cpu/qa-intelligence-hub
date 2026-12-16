@@ -64,6 +64,7 @@ def test_expected_hooks_are_configured():
         "end-of-file-fixer",
         "check-merge-conflict",
         "ruff-check",
+        "ruff-format",
         "gitleaks",
         "action-pins",
     }

@@ -151,9 +151,9 @@ def test_preflight_is_read_only_and_prints_counts_only():
     (query,) = statements[2:-1]
     assert not re.search(r"\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT)\b", query, re.IGNORECASE)
     # Every row's value is a count or a 0/1 flag, never a column of the table.
-    assert len(re.findall(r"\(SELECT count\(\*\)|\(SELECT CASE WHEN count\(\*\)", query)) == query.count(
-        "UNION ALL"
-    ) + 1
+    assert (
+        len(re.findall(r"\(SELECT count\(\*\)|\(SELECT CASE WHEN count\(\*\)", query)) == query.count("UNION ALL") + 1
+    )
     for name in NOT_VALID_NAMES + list(SKIPPABLE):
         assert f"'{name}'" in query
 
@@ -168,9 +168,15 @@ def test_role_file_holds_only_the_password_placeholder():
 
 def test_owner_doc_names_every_file_in_order():
     text = DOC.read_text(encoding="utf-8")
-    positions = [text.index(name) for name in (
-        "preflight_violations.sql", "validate_constraints.sql", "db_health_role.sql", "DB_HEALTH_DATABASE_URL"
-    )]
+    positions = [
+        text.index(name)
+        for name in (
+            "preflight_violations.sql",
+            "validate_constraints.sql",
+            "db_health_role.sql",
+            "DB_HEALTH_DATABASE_URL",
+        )
+    ]
     assert positions == sorted(positions)
 
 
@@ -191,8 +197,8 @@ if _scratch_database_allowed():
     from sqlalchemy import create_engine, text
 
     def _url(name: str, driver: str = "postgresql+psycopg") -> str:
-        return make_url(settings.database_url).set(drivername=driver, database=name).render_as_string(
-            hide_password=False
+        return (
+            make_url(settings.database_url).set(drivername=driver, database=name).render_as_string(hide_password=False)
         )
 
     def _admin():
@@ -272,31 +278,43 @@ if _scratch_database_allowed():
         assert set(_preflight(fresh_db).values()) == {0}
 
     def test_commented_blocks_re_add_the_skippable_constraints(fresh_db):
-        _run(fresh_db, [
-            "ALTER TABLE flights DROP CONSTRAINT uq_flights_flight_number_departure_time",
-            "ALTER TABLE healthcare_appointments DROP CONSTRAINT ex_healthcare_appointments_practitioner_no_overlap",
-            "ALTER TABLE ecommerce_orders DROP CONSTRAINT uq_ecommerce_orders_payment_transaction_id",
-        ])
+        _run(
+            fresh_db,
+            [
+                "ALTER TABLE flights DROP CONSTRAINT uq_flights_flight_number_departure_time",
+                "ALTER TABLE healthcare_appointments DROP CONSTRAINT ex_healthcare_appointments_practitioner_no_overlap",
+                "ALTER TABLE ecommerce_orders DROP CONSTRAINT uq_ecommerce_orders_payment_transaction_id",
+            ],
+        )
         missing = {item: value for (item, measure), value in _preflight(fresh_db).items() if value}
         assert missing == dict.fromkeys(SKIPPABLE, 1)
 
         _run(fresh_db, commented_add_statements())
         assert set(_preflight(fresh_db).values()) == {0}
-        kinds = dict(_run(fresh_db, [
-            "SELECT conname, contype::text FROM pg_constraint WHERE conname IN ("
-            + ", ".join(f"'{name}'" for name in SKIPPABLE) + ")"
-        ]))
+        kinds = dict(
+            _run(
+                fresh_db,
+                [
+                    "SELECT conname, contype::text FROM pg_constraint WHERE conname IN ("
+                    + ", ".join(f"'{name}'" for name in SKIPPABLE)
+                    + ")"
+                ],
+            )
+        )
         assert kinds == {SKIPPABLE[0]: "u", SKIPPABLE[1]: "x", SKIPPABLE[2]: "u"}
 
     def test_preflight_counts_an_old_bad_row_and_validate_refuses_it(fresh_db):
         # An old row from before the CHECK existed: re-create the NOT VALID state around it.
-        _run(fresh_db, [
-            "ALTER TABLE ecommerce_products DROP CONSTRAINT ck_ecommerce_products_stock_non_negative",
-            "INSERT INTO ecommerce_products (sku, name, category, price, stock_quantity, weight_kg, is_active) "
-            "VALUES ('SKU-OWNER-NEG', 'Oversold', 'test', 5, -2, 0.5, true)",
-            "ALTER TABLE ecommerce_products ADD CONSTRAINT ck_ecommerce_products_stock_non_negative "
-            "CHECK (stock_quantity >= 0) NOT VALID",
-        ])
+        _run(
+            fresh_db,
+            [
+                "ALTER TABLE ecommerce_products DROP CONSTRAINT ck_ecommerce_products_stock_non_negative",
+                "INSERT INTO ecommerce_products (sku, name, category, price, stock_quantity, weight_kg, is_active) "
+                "VALUES ('SKU-OWNER-NEG', 'Oversold', 'test', 5, -2, 0.5, true)",
+                "ALTER TABLE ecommerce_products ADD CONSTRAINT ck_ecommerce_products_stock_non_negative "
+                "CHECK (stock_quantity >= 0) NOT VALID",
+            ],
+        )
         problems = {key: value for key, value in _preflight(fresh_db).items() if value}
         assert problems == {("ck_ecommerce_products_stock_non_negative", "violating rows (check)"): 1}
         with pytest.raises(psycopg.errors.CheckViolation):
@@ -315,10 +333,18 @@ if _scratch_database_allowed():
             role_url = role_url.render_as_string(hide_password=False)
 
             result = subprocess.run(
-                [sys.executable, str(ROOT / "scripts" / "db_health.py"), "--format", "json",
-                 "--plan-limit-mb", "1000000"],
+                [
+                    sys.executable,
+                    str(ROOT / "scripts" / "db_health.py"),
+                    "--format",
+                    "json",
+                    "--plan-limit-mb",
+                    "1000000",
+                ],
                 env={**os.environ, "DB_HEALTH_DATABASE_URL": role_url},
-                capture_output=True, text=True, check=False,
+                capture_output=True,
+                text=True,
+                check=False,
             )
             assert result.returncode == 0, result.stdout + result.stderr
             report = json.loads(result.stdout)

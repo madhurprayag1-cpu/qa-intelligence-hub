@@ -18,6 +18,7 @@ today's paginated lists (for example the healthcare lists with limit/offset)
 return a bare JSON array, and wrapping them would break their clients. New
 paginated routes should return ``Page[T]``.
 """
+
 from __future__ import annotations
 
 from typing import Generic, List, Optional, TypeVar
