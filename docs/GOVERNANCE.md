@@ -52,7 +52,7 @@ Use this map to route new knowledge. The named owner contains the authoritative 
 
 | Knowledge type | Authoritative owner | Other documents' role |
 |---|---|---|
-| Agent behavior, repository-wide engineering instructions, coding constraints, tool/context rules | [`AGENTS.md`](../AGENTS.md) | Link to it; do not redefine agent obligations elsewhere. [`CLAUDE.md`](../CLAUDE.md) only imports `AGENTS.md` so Claude Code loads it. |
+| Agent behavior, repository-wide engineering instructions, coding constraints, tool/context rules | [`AGENTS.md`](../AGENTS.md), with the numbered engineering principles (sections 1-40) in [`docs/ENGINEERING_PRINCIPLES.md`](ENGINEERING_PRINCIPLES.md) | Link to it; do not redefine agent obligations elsewhere. [`CLAUDE.md`](../CLAUDE.md) only imports `AGENTS.md` so Claude Code loads it. |
 | Quality gates, validation, failure/root-cause handling, security gates, deployment gates, completion criteria, evidence requirements | [`QUALITY_GATE.md`](../QUALITY_GATE.md) | Task checklists and workflows may point to the gate and state their local application; they must not establish conflicting thresholds or exceptions. |
 | Project overview, capabilities, user-facing setup, high-level current status, portfolio presentation | [`README.md`](../README.md) | Keep summaries audience-appropriate and link to detailed owner documents. |
 | Architecture, components, boundaries, data flow, integration design, architectural decisions | [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) | A high-level README diagram or summary may link here; do not create a second architecture authority. |

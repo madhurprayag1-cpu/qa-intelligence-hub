@@ -43,7 +43,7 @@ change Vercel settings. They report and stop for the owner.
 | Level | Meaning | Examples in this system | Response |
 |---|---|---|---|
 | **SEV1** | Production down, or data/secret exposure | `/health` or `/` fails; `/health/ready` returns 503 for more than a few minutes; a route in `_SENSITIVE_GET_PATTERNS` (`backend/app/core/production_safety.py`) returns data instead of 404; `public_demo_read_only` is not `true`; a secret appears in a log, issue or response | Start now. Roll back if the last deploy is the likely cause (section 5). Rotate any exposed secret. |
-| **SEV2** | Core feature broken, site up | `post-deploy-smoke` failing on a check such as `db-backed-airports`, `spa-deep-link`, `openapi-contract` or SPA bundles; `deployed-revision` failure (production serves the wrong commit) | Start within the hour. Roll back or fix forward (section 5). |
+| **SEV2** | Core feature broken, site up | `post-deploy-smoke` failing on a check such as `db-backed-airports`, `unknown-path-404` (an unknown path answers 200 instead of 404), `openapi-contract` or SPA bundles; `deployed-revision` failure (production serves the wrong commit) | Start within the hour. Roll back or fix forward (section 5). |
 | **SEV3** | Degraded or partial | A smoke `max_latency_ms` budget exceeded; AI provider down (check `/qa/ai/providers/status`); revision drift warning from a scheduled run | Fix in normal working time. No rollback. |
 | **SEV4** | No production impact | `nightly-performance` alert (runs against a CI instance, not production); flaky check | Track in the `qa-alert` issue. |
 
@@ -59,7 +59,7 @@ a manual issue) is the production incident record.
 
 | Source | Where | What it covers |
 |---|---|---|
-| `post-deploy-smoke` | `.github/workflows/post-deploy-smoke.yml` after each successful Production deployment and every 6 hours (`23 */6 * * *` UTC); checks in `.qa/deploy-smoke.json` | Deployed production: `/health`, SPA shell and bundles, SPA deep link, `/airports` (database), `/openapi.json`, served revision |
+| `post-deploy-smoke` | `.github/workflows/post-deploy-smoke.yml` after each successful Production deployment and every 6 hours (`23 */6 * * *` UTC); checks in `.qa/deploy-smoke.json` | Deployed production: `/health`, SPA shell and bundles, 404 for an unknown path, `/airports` (database), `/openapi.json`, served revision |
 | `nightly-performance` | `.github/workflows/nightly-performance.yml` | Latency against a CI instance, not production |
 | `qa-alert` issue | GitHub issues, label `qa-alert`, one per source | Opened by `qa-engine/qa_alert.py` on failure, commented on repeat failures, closed with "Recovered in ..." on the next success |
 | Slack | Optional; only if the repository secret `SLACK_WEBHOOK_URL` is set | Same events as the issue, best effort (a Slack error never fails the alert job) |

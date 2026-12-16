@@ -13,11 +13,11 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 import logging
 import threading
 import uuid
-from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, ValidationError
+from app.core.timeutil import isoformat_utc, utc_now
 from app.core.errors import unprocessable
 from sqlalchemy import case, select, update
 from sqlalchemy.exc import SQLAlchemyError
@@ -592,7 +592,7 @@ def list_orders(
             "total_amount": float(o.total_amount),
             "items": _order_lines(o),
             "owner_user_id": o.owner_user_id,
-            "created_at": o.created_at.isoformat() if o.created_at else "",
+            "created_at": isoformat_utc(o.created_at) if o.created_at else "",
         }
         for o in db_orders
     ]
@@ -653,7 +653,7 @@ def get_order(
         "total_amount": float(db_order.total_amount),
         "items": items,
         "owner_user_id": db_order.owner_user_id,
-        "created_at": db_order.created_at.isoformat() if db_order.created_at else "",
+        "created_at": isoformat_utc(db_order.created_at) if db_order.created_at else "",
     }
 
 
@@ -817,7 +817,7 @@ def process_refund(
         "return_id": return_id,
         "order_id": order_id,
         "disbursed_amount": amount,
-        "processed_at": datetime.now(timezone.utc).isoformat(),
+        "processed_at": utc_now().isoformat(),
         "duplicate_credit": already_disbursed and is_double_credit,
     }
     _REFUND_STORE[return_id] = disbursement

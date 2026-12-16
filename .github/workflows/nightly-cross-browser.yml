@@ -1,11 +1,15 @@
 name: Nightly Cross-Browser E2E
 
-# Runs the Playwright E2E suite in Firefox and WebKit (gap review S9). The
-# per-PR CI e2e job stays Chromium-only; playwright.config.ts adds the firefox
-# and webkit projects only when PW_ALL_BROWSERS=1. Visual specs are skipped in
-# these projects because baselines exist for Linux/Chromium only.
+# Runs the Playwright E2E suite in Firefox, WebKit and two phone profiles
+# (gap review S9): mobile-chrome (Pixel 7, Chromium) and mobile-safari
+# (iPhone 14, WebKit). The per-PR CI e2e job stays desktop-Chromium-only;
+# playwright.config.ts adds these projects only when PW_ALL_BROWSERS=1. Visual
+# specs are skipped in them because baselines exist for desktop
+# Linux/Chromium only.
 # Setup mirrors the e2e job in ci.yml against a local SUT and an ephemeral
 # Postgres service with throwaway per-run credentials (no repository secrets).
+# A failed scheduled or manual main run opens one `nightly-cross-browser`
+# issue through the shared alert job (docs/ALERTING.md); the next pass closes it.
 on:
   schedule:
     - cron: "43 3 * * *" # 03:43 UTC daily
@@ -20,13 +24,22 @@ concurrency:
 
 jobs:
   e2e:
-    name: E2E (${{ matrix.browser }})
+    name: E2E (${{ matrix.project }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        browser: [firefox, webkit]
+        # project = Playwright project; browser = binary to install for it.
+        include:
+          - project: firefox
+            browser: firefox
+          - project: webkit
+            browser: webkit
+          - project: mobile-chrome
+            browser: chromium
+          - project: mobile-safari
+            browser: webkit
     env:
       PW_ALL_BROWSERS: "1"
       DATABASE_URL: postgresql+psycopg://qa_ci:ci-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/qa_intelligence
@@ -70,7 +83,8 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          # Separate key per browser: the CI cache holds Chromium only.
+          # Key per browser binary (webkit and mobile-safari share one). The CI
+          # cache key has no browser name, so it never collides with these.
           key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install Playwright browser and OS dependencies
         timeout-minutes: 15
@@ -78,7 +92,7 @@ jobs:
           npm ci
           npx playwright install --with-deps "${{ matrix.browser }}"
       - name: Run Playwright E2E Suite
-        run: npx playwright test --project="${{ matrix.browser }}"
+        run: npx playwright test --project="${{ matrix.project }}"
 
       - name: Evaluate E2E Release Quality Gate
         if: ${{ !cancelled() }}
@@ -99,8 +113,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: nightly-e2e-${{ matrix.browser }}
+          name: nightly-e2e-${{ matrix.project }}
           path: |
             test-results/
             playwright-report/
           retention-days: 14
+
+  alert:
+    name: Alert on failure or recovery
+    needs: e2e
+    # Scheduled and manual main runs only. One issue for the whole matrix: the
+    # run link shows which project failed.
+    if: >-
+      always() && needs.e2e.result != 'skipped' &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/slack-alert.yml
+    with:
+      source: nightly-cross-browser
+      title: Nightly cross-browser and phone E2E failing
+      result: ${{ needs.e2e.result }}
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

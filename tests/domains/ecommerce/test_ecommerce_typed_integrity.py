@@ -239,13 +239,8 @@ def _transaction_id(order_id: str) -> str:
 
 def test_checkouts_at_the_same_instant_get_distinct_transaction_ids(client, monkeypatch):
     frozen = datetime(2026, 12, 15, 9, 0, 0, tzinfo=timezone.utc)
-
-    class _FrozenClock(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return frozen
-
-    monkeypatch.setattr(ecommerce_router, "datetime", _FrozenClock)
+    # The router's clock (app.core.timeutil.utc_now since roadmap P2-7).
+    monkeypatch.setattr(ecommerce_router, "utc_now", lambda: frozen)
     product = _product(client)
     first, second = _checkout(client, product), _checkout(client, product)
     assert (first.status_code, second.status_code) == (201, 201), (first.text, second.text)

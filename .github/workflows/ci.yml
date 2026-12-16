@@ -131,7 +131,10 @@ jobs:
           cat test-results/traceability.md >> "$GITHUB_STEP_SUMMARY"
           exit ${TRACE_EXIT:-0}
 
-      - name: Run Automated DAST Security Scan
+      # Not DAST: security_scanner.py sends no HTTP request; it regex-matches
+      # fixed attack payload strings (SQLi, XSS, card numbers). Its JSON feeds
+      # the release gate below. The real DAST is dast-zap.yml (docs/DAST.md).
+      - name: Payload pattern check (not DAST; ZAP scan is dast-zap.yml)
         if: ${{ !cancelled() }}
         env:
           PYTHONPATH: backend:qa-engine:ai-engine

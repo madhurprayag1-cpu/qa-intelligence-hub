@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Any, List
 from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, Index, Integer, JSON, String, text
 from sqlalchemy.orm import Mapped, mapped_column
+from app.core.timeutil import utc_now
 from app.db.database import Base
 
 
@@ -41,4 +42,4 @@ class QualityGateRunModel(Base):
     rag_groundedness_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     violations: Mapped[List[str] | None] = mapped_column(JSON, nullable=True, default=list)
     signals: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

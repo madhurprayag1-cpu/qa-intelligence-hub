@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_NAV, QA_SUB_TABS, navToSearch, parseNav, parseQaSubTab, qaSubTabToSearch } from "./navigation";
+import { APP_PATHS, DEFAULT_NAV, QA_SUB_TABS, isAppPath, navToSearch, parseNav, parseQaSubTab, qaSubTabToSearch } from "./navigation";
 
 describe("navigation URL state", () => {
   it("lands on the airline booking tab when the URL has no state", () => {
@@ -66,6 +66,20 @@ describe("QA sub-tab URL state", () => {
   it("round-trips every sub-tab through the URL", () => {
     for (const subTab of QA_SUB_TABS) {
       expect(parseQaSubTab(qaSubTabToSearch(subTab, "?tab=qa-platform"))).toBe(subTab);
+    }
+  });
+});
+
+describe("app paths (gap review S29)", () => {
+  it("serves the app only at the root and index.html", () => {
+    expect(APP_PATHS).toEqual(["/", "/index.html"]);
+    expect(isAppPath("/")).toBe(true);
+    expect(isAppPath("/index.html")).toBe(true);
+  });
+
+  it("treats every other path as not found", () => {
+    for (const path of ["/smoke-check/deep-link", "/qa-platform", "/index.htm", "//", "/airline/", ""]) {
+      expect(isAppPath(path)).toBe(false);
     }
   });
 });

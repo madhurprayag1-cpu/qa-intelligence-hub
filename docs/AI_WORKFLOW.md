@@ -14,7 +14,7 @@
    - Preserve existing architecture, contracts, tests, and configuration.
    - Explain non-obvious engineering decisions and trade-offs clearly.
 3. **Core Mandate**:
-   - The platform is a connected, production-grade Quality Engineering ecosystem (AGENTS.md Section 2).
+   - The platform is a connected, production-grade Quality Engineering ecosystem ([ENGINEERING_PRINCIPLES.md](ENGINEERING_PRINCIPLES.md) section 2).
    - Every feature must solve a recognizable QA/engineering problem.
    - Code is complete only when verified by automated tests and governance policies.
 
@@ -26,7 +26,7 @@ When receiving a brief instruction (e.g., `"Continue the next roadmap task"` or 
 
 1. **Discovery Order**:
    - Inspect `docs/ROADMAP.md` to identify the current phase, completed milestones, and the next uncompleted task.
-    - Review [AGENTS.md](../AGENTS.md) for overarching architectural constraints.
+    - Review [AGENTS.md](../AGENTS.md) and [ENGINEERING_PRINCIPLES.md](ENGINEERING_PRINCIPLES.md) for overarching architectural constraints.
     - Inspect [docs/ARCHITECTURE.md](ARCHITECTURE.md) and [docs/DEPLOYMENT.md](DEPLOYMENT.md) for topology and system contracts.
    - Inspect git state (`git status`, `git log -3 --oneline`) and report pre-existing/untracked work accurately; do not require or claim a clean tree by altering user work.
    - Locate existing related implementations and test suites before writing new code.
@@ -40,24 +40,24 @@ When receiving a brief instruction (e.g., `"Continue the next roadmap task"` or 
 
 All changes must strictly preserve the following architectural pillars:
 
-### A. Provider-Independent AI Architecture (AGENTS.md Section 4)
+### A. Provider-Independent AI Architecture (ENGINEERING_PRINCIPLES.md section 4)
 * All AI logic communicates exclusively through `AIProvider` and `EmbeddingProvider` abstractions in `backend/app/core/ai_provider.py`.
 * Supported providers: `MockAIProvider`, `GeminiProvider`, `ClaudeProvider`, `OpenAIProvider`.
 * Provider selection is configured via the `AI_PROVIDER` environment variable (defaults to `mock`).
 * **Offline Hermetic Rule**: All core features and automated tests must pass offline using `MockAIProvider` and `MockEmbeddingProvider` without requiring internet connectivity or external API keys.
 
-### B. Domain-Pack Decoupling (AGENTS.md Section 8)
+### B. Domain-Pack Decoupling (ENGINEERING_PRINCIPLES.md section 8)
 * The platform core (`qa-engine`, `ai-engine`, `backend/app/routers`, UI framework) is strictly domain-agnostic.
 * Industry-specific rules, schemas, knowledge documents, defect catalogs, and factories belong in `domains/<domain_name>/`.
 * Zero hardcoded domain switches (`if domain == 'airline'`) in reusable core logic.
 * Core engines discover domain capabilities and knowledge dynamically through `DomainRegistry` and `DomainPack` contracts.
 
-### C. Synthetic & Public-Safe Data Discipline (AGENTS.md Section 8 & 12)
+### C. Synthetic & Public-Safe Data Discipline (ENGINEERING_PRINCIPLES.md sections 8 & 12)
 * **Zero Proprietary Data**: Never commit or use employer confidential data, customer records, production credentials, internal URLs, or real payment details.
 * All test data must be synthetic and deterministic, generated via `qa-engine/base_factories.py` and domain factories.
 * Payment card numbers must follow PCI DSS masking rules (e.g., `****-****-****-1111`) with synthetic tokens (`tok_synth_...`).
 
-### D. Production Deployment Safety (AGENTS.md Section 32 & 34)
+### D. Production Deployment Safety (ENGINEERING_PRINCIPLES.md sections 32 & 34)
 * Live production target: `https://qa-intelligence-hub-flax.vercel.app` (Vercel + Neon PostgreSQL).
 * **Never run destructive tests against production**:
   - Do NOT drop tables or run schema migrations against production Neon during test runs.
@@ -96,7 +96,7 @@ graph TD
    - Run full Pytest regression: `backend\.venv\Scripts\pytest.exe` (must pass 100%).
    - Run frontend linter and build if frontend files were touched: `npm run lint --prefix frontend`.
    - Run Playwright E2E suite if UI workflows were affected: `npx playwright test`.
-   - Run DAST security scanner if endpoints or security handlers were touched: `python qa-engine/security_scanner.py --mode gate`.
+   - Run the payload pattern check (not DAST; the ZAP scan is `dast-zap.yml`) if endpoints or security handlers were touched: `python qa-engine/security_scanner.py --mode gate`.
 4. **RUN TASK CHECKPOINT**:
    - Execute the machine-checkable task completion evaluator:
      ```bash

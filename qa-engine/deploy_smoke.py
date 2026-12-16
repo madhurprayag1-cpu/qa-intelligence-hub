@@ -71,7 +71,7 @@ ASSET_PATTERN = re.compile(r'(?:src|href)="(/assets/[A-Za-z0-9._-]+\.(?:js|css))
 KNOWN_CHECK_KEYS = {
     "name", "path", "expect_status", "content_type", "json_equals",
     "json_list_min_items", "json_item_keys", "json_has_paths", "json_min_values", "body_contains",
-    "headers_present", "headers_equal", "check_assets", "max_latency_ms",
+    "headers_present", "headers_equal", "check_assets", "max_latency_ms", "blocking",
 }
 # Statuses worth retrying: a deployment that is still warming up or a
 # transient edge error. 4xx responses are deterministic and fail at once.
@@ -105,6 +105,10 @@ class CheckResult:
     latency_ms: float
     attempts: int
     failures: List[str] = field(default_factory=list)
+    # False only for a check marked "blocking": false in the config: its
+    # failure is reported as a warning and never fails the run. Used while a
+    # deployed behaviour change waits for the nightly promotion.
+    blocking: bool = True
 
 
 Fetcher = Callable[[str], HttpResult]
@@ -178,6 +182,8 @@ def load_profile(config_path: Path, profile: str) -> Dict[str, Any]:
             raise SmokeConfigError(f"check {check.get('name')!r} has unknown keys {sorted(unknown)}")
         if not check.get("name") or not str(check.get("path", "")).startswith("/"):
             raise SmokeConfigError(f"check {check!r} needs a name and a path starting with /")
+        if not isinstance(check.get("blocking", True), bool):
+            raise SmokeConfigError(f"check {check.get('name')!r}: blocking must be true or false")
     patterns = config.get("allowed_host_patterns") or []
     if not patterns:
         raise SmokeConfigError("config needs allowed_host_patterns")
@@ -323,7 +329,8 @@ def run_checks(base_url: str, checks: List[Dict[str, Any]], fetch: Fetcher, atte
         if not failures and check.get("check_assets"):
             failures.extend(_check_assets(base_url, result.body, fetch, attempts, delay_s, sleep))
         results.append(CheckResult(check["name"], check["path"], not failures, result.status,
-                                   result.latency_ms, used, failures))
+                                   result.latency_ms, used, failures,
+                                   blocking=check.get("blocking", True) is not False))
     return results
 
 
@@ -434,7 +441,8 @@ def build_report(base_url: str, profile: str, results: List[CheckResult],
                  served: str = UNKNOWN_REVISION, expected_revision: Optional[str] = None,
                  warn_revision: Optional[str] = None,
                  revision_observations: Optional[List[str]] = None) -> Dict[str, Any]:
-    passed = all(r.passed for r in results) and bool(results)
+    # A failing non-blocking check is a warning: it is listed, never fails the run.
+    passed = all(r.passed or not r.blocking for r in results) and bool(results)
     warn = _normalize_expected(warn_revision)
     return {
         "verdict": "PASS" if passed else "FAIL",
@@ -455,7 +463,8 @@ def build_report(base_url: str, profile: str, results: List[CheckResult],
         "environment": os.environ.get("SMOKE_ENVIRONMENT", "unknown"),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "summary": {"total": len(results), "passed": sum(r.passed for r in results),
-                    "failed": sum(not r.passed for r in results)},
+                    "failed": sum(not r.passed and r.blocking for r in results),
+                    "warnings": sum(not r.passed and not r.blocking for r in results)},
         "checks": [asdict(r) for r in results],
     }
 
@@ -471,7 +480,9 @@ def render_markdown(report: Dict[str, Any]) -> str:
         + (f" (expected `{report['expected_revision']}`)" if report.get("expected_revision") else "")
         + (f" · reads: {', '.join(report['revision_observations'])}"
            if len(report.get("revision_observations") or []) > 1 else ""),
-        f"- Checks: {report['summary']['passed']}/{report['summary']['total']} passed",
+        f"- Checks: {report['summary']['passed']}/{report['summary']['total']} passed"
+        + (f" · {report['summary']['warnings']} non-blocking warning(s)"
+           if report["summary"].get("warnings") else ""),
         "",
         "| Check | Path | Status | Latency (ms) | Attempts | Result |",
         "|---|---|---|---|---|---|",
@@ -481,6 +492,8 @@ def render_markdown(report: Dict[str, Any]) -> str:
                         f"latest is `{report['warn_revision']}` (revision drift; does not fail the run)"]
     for check in report["checks"]:
         outcome = "pass" if check["passed"] else "; ".join(check["failures"]).replace("|", "\\|")
+        if not check["passed"] and not check.get("blocking", True):
+            outcome = f"⚠️ warning (non-blocking): {outcome}"
         lines.append(f"| {check['name']} | `{check['url_path']}` | {check['status']} | "
                      f"{check['latency_ms']} | {check['attempts']} | {outcome} |")
     return "\n".join(lines) + "\n"

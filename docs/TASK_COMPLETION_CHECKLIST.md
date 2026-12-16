@@ -2,7 +2,7 @@
 
 > **Objective**: From now onward, a roadmap task must **NOT** be considered COMPLETE merely because implementation code was generated. A task becomes COMPLETE only when its defined acceptance criteria and applicable validation checkpoints pass successfully.
 > 
-> Aligns with [AGENTS.md](../AGENTS.md) Section 37 ("Definition of Done") and Section 24 ("Quality Gate"). Machine-readable policy is defined in [.qa/task-checkpoint.json](../.qa/task-checkpoint.json).
+> Aligns with [ENGINEERING_PRINCIPLES.md](ENGINEERING_PRINCIPLES.md) section 37 ("Definition of Done") and section 24 ("Quality Gate"), formerly in AGENTS.md. Machine-readable policy is defined in [.qa/task-checkpoint.json](../.qa/task-checkpoint.json).
 
 ---
 
@@ -82,7 +82,7 @@ To maintain rapid development without unnecessary overhead, conditional checks a
 | **`C1`** | **Playwright E2E Suite** | Changes to `frontend/**`, `tests/ui/**`, or `playwright.config.ts`. | `npx playwright test` (100% pass, automated teardown verified). |
 | **`C2`** | **API Contract Tests** | Changes to REST endpoints in `backend/app/routers/**`, schemas, or `tests/contract/**`. | `pytest tests/contract/test_openapi_contract.py` (0 schema violations). |
 | **`C3`** | **AI / RAG Evaluation** | Changes to `ai-engine/**`, domain knowledge docs, or `tests/ai/**`. | `pytest tests/ai/test_production_rag.py tests/ai/test_rag_quality_gate.py` (groundedness $\ge 0.85$, relevance $\ge 0.80$). |
-| **`C4`** | **DAST Security Scan** | Changes to API endpoints, authentication, payments, or security logic. | `python qa-engine/security_scanner.py --mode gate` (status `SECURE`, 100% compliance). |
+| **`C4`** | **Payload pattern check** (not DAST) | Changes to API endpoints, authentication, payments, or security logic. | `python qa-engine/security_scanner.py --mode gate` (status `SECURE`, 100% compliance). This is the `ci.yml` step "Payload pattern check (not DAST; ZAP scan is dast-zap.yml)": it matches attack payloads against regex patterns and sends no HTTP request. The real DAST is the OWASP ZAP scan in `dast-zap.yml` ([DAST.md](DAST.md)). The id `C4_SECURITY_DAST` in `.qa/task-checkpoint.json` is kept for compatibility. |
 | **`C5`** | **Performance Latency** | Changes to database query paths, flight search, or booking locks. | `pytest tests/performance/test_performance_benchmarks.py` (p95 latency $< 250\text{ms}$). |
 | **`C6`** | **Database & Migrations** | Changes to `backend/app/models/**` or Alembic migrations. | `pytest tests/database/test_database_invariants.py` (atomic allocation and rollback tests pass) and, on PostgreSQL, `pytest tests/database/test_migration_roundtrip.py` (stairway round trip and `alembic check` drift). |
 | **`C7`** | **Frontend Lint & Build** | Changes to `frontend/**` (TypeScript/React). | `npm run lint --prefix frontend && npm run build --prefix frontend` (0 errors). |

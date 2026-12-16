@@ -24,6 +24,7 @@ HTML = (b'<!doctype html><html><head><title>QA Intelligence Hub</title>'
         b'<script type="module" crossorigin src="/assets/index-abc.js"></script>'
         b'<link rel="stylesheet" crossorigin href="/assets/index-def.css"></head>'
         b'<body><div id="root"></div></body></html>')
+NOT_FOUND_HTML = b'<!doctype html><html><head><title>Page not found</title></head><body></body></html>'
 HEALTH = {"status": "healthy", "service": "qa-intelligence-hub-api",
           "environment": "production", "public_demo_read_only": True}
 SECURITY_HEADERS = {"x-request-id": "req_1", "x-content-type-options": "nosniff", "x-frame-options": "DENY"}
@@ -50,7 +51,7 @@ def _healthy_site():
     return {
         f"{BASE}/health": _json(HEALTH, headers=SECURITY_HEADERS),
         f"{BASE}/": HttpResult(200, {"content-type": "text/html; charset=utf-8"}, HTML, 20.0),
-        f"{BASE}/smoke-check/deep-link": HttpResult(200, {"content-type": "text/html"}, HTML, 20.0),
+        f"{BASE}/smoke-check/no-such-page": HttpResult(404, {"content-type": "text/html"}, NOT_FOUND_HTML, 20.0),
         f"{BASE}/assets/index-abc.js": HttpResult(200, {"content-type": "text/javascript"}, b"x", 5.0),
         f"{BASE}/assets/index-def.css": HttpResult(200, {"content-type": "text/css"}, b"x", 5.0),
         f"{BASE}/airports": _json([{"code": "AMS", "name": "Schiphol", "city": "Amsterdam",
@@ -163,6 +164,51 @@ def test_healthy_deployment_passes_every_check():
     results = _run(FakeSite(_healthy_site()))
     assert _failures(results) == {}
     assert all(r.attempts == 1 for r in results)
+
+
+def test_unknown_path_must_be_a_real_404():
+    """S29: production smoke fails if an unknown path is a soft 404 (SPA shell with 200)."""
+    check = next(c for c in _production_checks() if c["name"] == "unknown-path-404")
+    assert check["expect_status"] == 404
+    site = _healthy_site()
+    site[f"{BASE}{check['path']}"] = HttpResult(200, {"content-type": "text/html"}, HTML, 20.0)
+    assert _failures(_run(FakeSite(site))) == {"unknown-path-404": ["status 200, expected 404"]}
+
+
+def test_unknown_path_check_warns_until_promotion():
+    """Production keeps the soft 200 until the nightly promotion ships S29, so the
+    check is non-blocking for now: the run passes and the soft 404 shows as a warning."""
+    check = next(c for c in _production_checks() if c["name"] == "unknown-path-404")
+    assert check.get("blocking") is False
+    site = _healthy_site()
+    site[f"{BASE}{check['path']}"] = HttpResult(200, {"content-type": "text/html"}, HTML, 20.0)
+    report = build_report(BASE, "production", _run(FakeSite(site)))
+    assert report["verdict"] == "PASS"
+    assert report["summary"]["failed"] == 0 and report["summary"]["warnings"] == 1
+    markdown = render_markdown(report)
+    assert "1 non-blocking warning(s)" in markdown
+    assert "warning (non-blocking): status 200, expected 404" in markdown
+
+
+def test_every_other_production_check_is_blocking():
+    assert [c["name"] for c in _production_checks() if c.get("blocking", True) is False] == ["unknown-path-404"]
+
+
+def test_non_blocking_flag_must_be_a_boolean(tmp_path):
+    path = tmp_path / "smoke.json"
+    path.write_text(json.dumps({"schema_version": 1, "allowed_host_patterns": ["x"], "profiles": {
+        "p": {"checks": [{"name": "a", "path": "/", "blocking": "no"}]}}}), encoding="utf-8")
+    with pytest.raises(SmokeConfigError, match="blocking must be true or false"):
+        load_profile(path, "p")
+
+
+def test_blocking_failure_still_fails_next_to_a_warning():
+    site = _healthy_site()
+    site[f"{BASE}/smoke-check/no-such-page"] = HttpResult(200, {"content-type": "text/html"}, HTML, 20.0)
+    site[f"{BASE}/airports"] = _json([])
+    report = build_report(BASE, "production", _run(FakeSite(site)))
+    assert report["verdict"] == "FAIL"
+    assert report["summary"]["failed"] == 1 and report["summary"]["warnings"] == 1
 
 
 def test_spa_assets_are_fetched():
@@ -298,7 +344,7 @@ def test_report_records_revision_and_verdict(monkeypatch):
     assert report["verdict"] == "FAIL"
     assert report["revision"] == "abc123" and report["environment"] == "Production"
     total = len(_production_checks())
-    assert report["summary"] == {"total": total, "passed": total - 1, "failed": 1}
+    assert report["summary"] == {"total": total, "passed": total - 1, "failed": 1, "warnings": 0}
     markdown = render_markdown(report)
     assert "Post-deploy smoke: FAIL" in markdown and "`abc123`" in markdown
 

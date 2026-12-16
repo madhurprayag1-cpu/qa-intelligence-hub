@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Any, List
 from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, JSON, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
+from app.core.timeutil import utc_now
 from app.db.database import Base
 
 
@@ -19,7 +20,7 @@ class HealthcarePatientModel(Base):
     phone_masked: Mapped[str | None] = mapped_column(String(30), nullable=True)
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
 class HealthcareObservationModel(Base):
@@ -42,7 +43,7 @@ class HealthcareObservationModel(Base):
     # The same time as a UTC timestamp, used for ordering. NULL when the text is
     # not an ISO 8601 date/time (FHIR also allows partial dates such as "2026-05").
     effective_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
     __table_args__ = (
         # "Observations of one patient, in time order" (GET /healthcare/observations?patient_id=).
@@ -72,4 +73,4 @@ class HealthcareAppointmentModel(Base):
     start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="booked", index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
