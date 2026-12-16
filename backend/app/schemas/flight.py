@@ -4,9 +4,9 @@ GET /flights nests the airline and both airports; GET /flights/search keeps the
 flat search shape (``app.schemas.flight_search.FlightSearchResult``). Field
 order matches the JSON the route sent before it was typed.
 """
-from datetime import datetime
-
 from pydantic import BaseModel
+
+from app.core.timeutil import NaiveUtcDateTime
 
 
 class FlightAirlineRef(BaseModel):
@@ -32,8 +32,8 @@ class FlightListItem(BaseModel):
     airline: FlightAirlineRef
     origin: FlightAirportRef
     destination: FlightAirportRef
-    departure_time: datetime
-    arrival_time: datetime
+    departure_time: NaiveUtcDateTime
+    arrival_time: NaiveUtcDateTime
     duration_minutes: int
     total_seats: int
     available_seats: int

@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError, WithJ
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.timeutil import as_naive_utc, isoformat_utc
 from app.core.auth import User, get_current_domain_user, require_roles
 from app.core.concurrency import serialized
 from app.core.errors import unprocessable
@@ -224,7 +225,7 @@ def _active_subscriber(row: TelecomSubscriberModel) -> Subscriber:
             data_used_mb=float(row.data_used_mb or 0),
             roaming_allowed=bool(row.roaming_allowed),
             kyc_verified=bool(row.kyc_verified),
-            **({"created_at": row.created_at} if row.created_at else {}),
+            **({"created_at": as_naive_utc(row.created_at)} if row.created_at else {}),
         )
     else:
         sub = cached.model_copy(deep=True)
@@ -380,7 +381,7 @@ def list_subscriber_cdrs(
             duration_seconds=c.duration_seconds,
             bytes_transferred=c.bytes_transferred,
             rated_amount=float(c.rated_amount),
-            created_at=c.created_at.isoformat() if c.created_at else "",
+            created_at=isoformat_utc(c.created_at) if c.created_at else "",
         )
         for c in db_cdrs
     ]

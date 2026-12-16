@@ -7,6 +7,7 @@ from collections import OrderedDict
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from app.core.timeutil import isoformat_utc
 from app.core.errors import unprocessable
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -278,7 +279,7 @@ def get_booking_by_id(
                 "seats": booking.seats,
                 "total_amount": float(booking.total_amount),
                 "status": booking.status,
-                "created_at": booking.created_at.isoformat() if booking.created_at else None,
+                "created_at": isoformat_utc(booking.created_at) if booking.created_at else None,
             },
         )
 

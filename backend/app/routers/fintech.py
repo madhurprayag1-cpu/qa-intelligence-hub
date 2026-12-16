@@ -17,7 +17,6 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 
 import logging
 import secrets
-from datetime import datetime
 from decimal import Decimal
 from typing import Any, Dict, List, Literal, Optional
 
@@ -27,6 +26,7 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.timeutil import isoformat_utc, isoformat_utc_z, utc_now
 from app.core.auth import User, get_current_domain_user, require_roles
 from app.core.errors import require_finite, unprocessable
 from app.core.ownership import assert_owner_or_role, is_privileged
@@ -305,7 +305,7 @@ def list_transactions_for_account(
             "currency": t.currency,
             "description": t.description,
             "status": t.status,
-            "created_at": t.created_at.isoformat() if t.created_at else "",
+            "created_at": isoformat_utc(t.created_at) if t.created_at else "",
         }
         for t in txns
     ]
@@ -406,11 +406,11 @@ def execute_transfer(
             db.rollback()  # release the row locks; nothing was written
             raise
 
-        now = datetime.utcnow()
+        now = utc_now()
         txn_id = f"TXN-{secrets.token_hex(8).upper()}"
         record = {
             "transaction_id": txn_id,
-            "timestamp": now.isoformat() + "Z",
+            "timestamp": isoformat_utc_z(now),
             "source_account_id": src_id,
             "destination_account_id": dst_id,
             "amount": float(amount),
@@ -500,7 +500,7 @@ async def submit_swift_pain001(transfer: ISO20022CreditTransfer) -> Dict[str, An
         "iso_standard": "pain.001.001.09",
         "amount": transfer.instructed_amount,
         "currency": transfer.instructed_currency.value,
-        "timestamp": datetime.utcnow().isoformat() + "Z",
+        "timestamp": isoformat_utc_z(utc_now()),
     }
 
 
