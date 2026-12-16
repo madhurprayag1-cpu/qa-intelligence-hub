@@ -17,6 +17,7 @@ def test_health_check():
     assert response.json()["version"] == "0.1.0"
     assert "environment" in response.json()
 
+
 # --- deployed revision (GET /health "revision") ------------------------------
 
 FULL_SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -43,9 +44,17 @@ def test_app_revision_takes_precedence_over_vercel(revision_env):
     assert client.get("/health").json()["revision"] == "abcdef1"
 
 
-@pytest.mark.parametrize("value", [
-    "not-a-sha", "abc12", "g123456", "0" * 41, "abcdef1; rm -rf /", "<script>abcdef1</script>",
-])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "not-a-sha",
+        "abc12",
+        "g123456",
+        "0" * 41,
+        "abcdef1; rm -rf /",
+        "<script>abcdef1</script>",
+    ],
+)
 def test_invalid_revision_is_reported_unknown(revision_env, value):
     revision_env.setattr(settings, "app_revision", value)
     assert client.get("/health").json()["revision"] == "unknown"

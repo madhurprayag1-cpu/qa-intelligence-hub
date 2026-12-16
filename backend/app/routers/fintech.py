@@ -82,9 +82,9 @@ def resolve_defect(header_value: Optional[str]) -> Optional[FinTechDefectType]:
         return FinTechDefectType(value)
     return _DEFECT_BY_CODE.get(value)
 
+
 DB_UNAVAILABLE_DETAIL = (
-    "The FinTech data store is unavailable. Nothing was changed; retry later "
-    "and quote the request ID if it persists."
+    "The FinTech data store is unavailable. Nothing was changed; retry later and quote the request ID if it persists."
 )
 INVALID_TRANSFER_MSG = "Invalid transfer parameters: source, destination, and positive amount required."
 
@@ -215,9 +215,7 @@ def list_accounts(
     if not is_privileged(current_user):
         stmt = stmt.where(FinTechAccountModel.owner_user_id == current_user.id)
     stmt = (
-        stmt.order_by(FinTechAccountModel.created_at.desc(), FinTechAccountModel.account_id)
-        .limit(limit)
-        .offset(offset)
+        stmt.order_by(FinTechAccountModel.created_at.desc(), FinTechAccountModel.account_id).limit(limit).offset(offset)
     )
     try:
         rows = db.execute(stmt).scalars().all()
@@ -281,18 +279,22 @@ def list_transactions_for_account(
         )
         if row is None:  # admin/staff asking for an unknown account
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Bank account '{account_id}' not found.")
-        txns = db.execute(
-            select(FinTechTransactionModel)
-            .where(
-                or_(
-                    FinTechTransactionModel.source_account_id == account_id,
-                    FinTechTransactionModel.destination_account_id == account_id,
+        txns = (
+            db.execute(
+                select(FinTechTransactionModel)
+                .where(
+                    or_(
+                        FinTechTransactionModel.source_account_id == account_id,
+                        FinTechTransactionModel.destination_account_id == account_id,
+                    )
                 )
+                .order_by(FinTechTransactionModel.created_at.desc(), FinTechTransactionModel.transaction_id)
+                .limit(limit)
+                .offset(offset)
             )
-            .order_by(FinTechTransactionModel.created_at.desc(), FinTechTransactionModel.transaction_id)
-            .limit(limit)
-            .offset(offset)
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
     except SQLAlchemyError as exc:
         raise _db_unavailable(db, request, "transaction listing", exc) from exc
 

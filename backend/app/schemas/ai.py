@@ -7,6 +7,7 @@ integer. Values a client sends and the route echoes back (a scan probe's name
 and endpoint, a document's ``source`` metadata) stay ``Any``: a client may
 send any JSON value there today.
 """
+
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional

@@ -35,6 +35,7 @@ from agents import RequirementAgent
 
 router = APIRouter()
 
+
 class RequirementAnalysisRequest(BaseModel):
     requirement: str = Field(..., min_length=5, max_length=5000, description="Business requirement to analyze")
     requirement_id: Optional[ShortText] = None
@@ -147,7 +148,9 @@ def create_engineering_plan(
     if not record:
         raise HTTPException(status_code=404, detail=f"Requirement '{requirement_id}' not found")
 
-    components = req.implementation_scope or record.impacted_components or ["API", "UI", "database", "security", "regression"]
+    components = (
+        req.implementation_scope or record.impacted_components or ["API", "UI", "database", "security", "regression"]
+    )
     normalized = [str(item) for item in components]
     phases = [
         {"step": 1, "name": "REQUIREMENT_REVIEW", "status": "READY"},
@@ -245,6 +248,7 @@ async def record_production_observation(
     status_upper = req.status.upper()
     if status_upper in {"ERROR", "CRITICAL"}:
         from agents import DefectRCAAgent
+
         agent = DefectRCAAgent()
         run = await agent.execute(
             f"Diagnose production observation: {req.summary}",

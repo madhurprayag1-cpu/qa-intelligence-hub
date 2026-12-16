@@ -42,9 +42,9 @@ from evaluation import (
 from rag import RAGPipeline
 
 # Ensure domain packs are registered
-import domains.airline.domain_pack  # noqa: F401
-import domains.healthcare.domain_pack  # noqa: F401
-import domains.fintech.domain_pack  # noqa: F401
+import domains.airline.domain_pack  # noqa: F401  (imported to register the pack)
+import domains.healthcare.domain_pack  # noqa: F401  (imported to register the pack)
+import domains.fintech.domain_pack  # noqa: F401  (imported to register the pack)
 
 logger = logging.getLogger("qahub.ai")
 
@@ -79,7 +79,7 @@ def _provider_unavailable(exc: ProviderUnavailableError) -> HTTPException:
 
 
 # Documented error answers of POST /ai/rag/query (all {"detail": "..."}).
-_RAG_QUERY_ERRORS = {
+_RAG_QUERY_ERRORS: dict[int | str, dict[str, Any]] = {
     400: {"model": ErrorDetail, "description": "Unknown domain."},
     502: {"model": ErrorDetail, "description": AI_PROVIDER_FAILED_DETAIL},
     503: {"model": ErrorDetail, "description": AI_PROVIDER_BUSY_DETAIL + " Sent with Retry-After."},
@@ -276,9 +276,7 @@ async def list_rag_knowledge(
 ):
     """Returns metadata and statistics on indexed knowledge sources and registered domains."""
     try:
-        effective_domain = (
-            domain_registry.validate_domain(domain) if domain else domain_registry.get_active_domain_id()
-        )
+        effective_domain = domain_registry.validate_domain(domain) if domain else domain_registry.get_active_domain_id()
     except UnsupportedDomainError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {
@@ -299,9 +297,7 @@ async def execute_rag_query(payload: RAGQueryRequest):
         else:
             effective_domain = domain_registry.get_active_domain_id()
 
-        query_result = await _rag_pipeline.query(
-            q, k=payload.k, domain=effective_domain, min_score=payload.min_score
-        )
+        query_result = await _rag_pipeline.query(q, k=payload.k, domain=effective_domain, min_score=payload.min_score)
         ans_relevance = answer_relevance(q, query_result.answer)
         grounded = (
             groundedness(query_result.answer, query_result.context_text)
@@ -324,12 +320,8 @@ async def execute_rag_query(payload: RAGQueryRequest):
             for chunk, score in zip(query_result.retrieved_chunks, query_result.similarity_scores)
         ]
 
-        citation_eval = citation_accuracy(
-            structured_citations, query_result.retrieved_chunks
-        )
-        refusal_eval = truthful_refusal(
-            q, is_refusal=query_result.refusal, should_refuse=query_result.refusal
-        )
+        citation_eval = citation_accuracy(structured_citations, query_result.retrieved_chunks)
+        refusal_eval = truthful_refusal(q, is_refusal=query_result.refusal, should_refuse=query_result.refusal)
 
         return {
             "question": query_result.question,
@@ -393,7 +385,9 @@ async def diagnose_failure(payload: RCARequest):
         None,
     )
     meta = last_event.metadata if last_event and last_event.metadata else {}
-    diagnosis = meta.get("diagnosis", "GATEWAY_TIMEOUT" if "timeout" in payload.effective_message.lower() else "SYSTEM_ANOMALY")
+    diagnosis = meta.get(
+        "diagnosis", "GATEWAY_TIMEOUT" if "timeout" in payload.effective_message.lower() else "SYSTEM_ANOMALY"
+    )
     severity = meta.get("severity", "HIGH" if "timeout" in payload.effective_message.lower() else "MEDIUM")
 
     return {
@@ -411,10 +405,7 @@ async def diagnose_failure(payload: RCARequest):
         ),
         "output": run.output,
         "provider": "MockAIProvider",
-        "events": [
-            {"type": e.event_type, "description": e.description, "time": e.timestamp}
-            for e in run.events
-        ],
+        "events": [{"type": e.event_type, "description": e.description, "time": e.timestamp} for e in run.events],
     }
 
 
@@ -512,10 +503,7 @@ async def audit_endpoint_security(payload: SecurityAuditRequest):
         "agent_id": run.agent_id,
         "status": run.status,
         "report": report,
-        "events": [
-            {"type": e.event_type, "description": e.description, "time": e.timestamp}
-            for e in run.events
-        ],
+        "events": [{"type": e.event_type, "description": e.description, "time": e.timestamp} for e in run.events],
     }
 
 
@@ -540,6 +528,7 @@ async def run_security_scan_suite(req: SecurityScanSuiteRequest):
         report = await agent.scan_suite(req.suite)
     else:
         from security_scanner import ATTACK_VERIFICATION_SUITE, BASELINE_GATE_SUITE
+
         probes = ATTACK_VERIFICATION_SUITE if req.mode == "attack" else BASELINE_GATE_SUITE
         report = await agent.scan_suite(probes)
 

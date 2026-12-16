@@ -28,9 +28,7 @@ class AIResponse:
 
 class AIProvider(ABC):
     @abstractmethod
-    async def generate(
-        self, prompt: str, system: str | None = None, temperature: float = 0.0
-    ) -> AIResponse:
+    async def generate(self, prompt: str, system: str | None = None, temperature: float = 0.0) -> AIResponse:
         raise NotImplementedError
 
 
@@ -47,8 +45,27 @@ class MockEmbeddingProvider(EmbeddingProvider):
     """Deterministic, offline embedding generator using uniform term hashing and L2 normalization."""
 
     _STOPWORDS = {
-        "a", "an", "the", "is", "are", "was", "were", "in", "on", "at",
-        "to", "for", "of", "and", "or", "by", "with", "be", "all", "as", "it",
+        "a",
+        "an",
+        "the",
+        "is",
+        "are",
+        "was",
+        "were",
+        "in",
+        "on",
+        "at",
+        "to",
+        "for",
+        "of",
+        "and",
+        "or",
+        "by",
+        "with",
+        "be",
+        "all",
+        "as",
+        "it",
     }
 
     def __init__(self, dim: int = 384):
@@ -89,9 +106,7 @@ class MockAIProvider(AIProvider):
     def register_response(self, prompt_substring: str, response_text: str):
         self.custom_responses[prompt_substring] = response_text
 
-    async def generate(
-        self, prompt: str, system: str | None = None, temperature: float = 0.0
-    ) -> AIResponse:
+    async def generate(self, prompt: str, system: str | None = None, temperature: float = 0.0) -> AIResponse:
         start_time = time.perf_counter()
 
         text = None
@@ -104,14 +119,10 @@ class MockAIProvider(AIProvider):
             if "Context Information:\n" in prompt:
                 ctx_start = prompt.find("Context Information:\n") + len("Context Information:\n")
                 ctx_end = prompt.find("\n\nQuestion:", ctx_start)
-                context_block = (
-                    prompt[ctx_start:ctx_end].strip()
-                    if ctx_end != -1
-                    else prompt[ctx_start:].strip()
-                )
+                context_block = prompt[ctx_start:ctx_end].strip() if ctx_end != -1 else prompt[ctx_start:].strip()
                 if context_block:
-                    lines = [l.strip() for l in context_block.splitlines() if l.strip()]
-                    clean_lines = [re.sub(r"^\[.*?\]:\s*", "", l) for l in lines]
+                    lines = [line.strip() for line in context_block.splitlines() if line.strip()]
+                    clean_lines = [re.sub(r"^\[.*?\]:\s*", "", line) for line in lines]
                     first_evidence = clean_lines[0] if clean_lines else context_block
                     text = f"Based on the provided documentation: {first_evidence}"
                 else:
@@ -175,9 +186,7 @@ class ProviderUnavailableError(httpx.HTTPError):
         self.status_code = status_code
         self.attempts = attempts
         status = f", HTTP {status_code}" if status_code is not None else ""
-        super().__init__(
-            f"{provider} provider unavailable ({reason}{status}, {attempts} attempt(s))"
-        )
+        super().__init__(f"{provider} provider unavailable ({reason}{status}, {attempts} attempt(s))")
 
     @property
     def retryable(self) -> bool:
@@ -262,9 +271,7 @@ class _HTTPProvider(AIProvider):
                 response: httpx.Response | None = None
                 remaining = self.deadline_s - (time.monotonic() - started)
                 if remaining <= 0:
-                    raise ProviderUnavailableError(
-                        self.provider_name, "timeout", attempts=attempt - 1
-                    )
+                    raise ProviderUnavailableError(self.provider_name, "timeout", attempts=attempt - 1)
                 try:
                     response = await asyncio.wait_for(
                         client.post(url, headers=headers, json=payload), timeout=remaining
@@ -272,9 +279,7 @@ class _HTTPProvider(AIProvider):
                 except (asyncio.TimeoutError, httpx.TimeoutException):
                     error = ProviderUnavailableError(self.provider_name, "timeout", attempts=attempt)
                 except httpx.HTTPError:
-                    error = ProviderUnavailableError(
-                        self.provider_name, "transport_error", attempts=attempt
-                    )
+                    error = ProviderUnavailableError(self.provider_name, "transport_error", attempts=attempt)
                 else:
                     status = response.status_code
                     if status < 400:
@@ -297,9 +302,7 @@ class _HTTPProvider(AIProvider):
                         reason = "upstream_error"
                     else:
                         reason = "rejected"
-                    error = ProviderUnavailableError(
-                        self.provider_name, reason, status_code=status, attempts=attempt
-                    )
+                    error = ProviderUnavailableError(self.provider_name, reason, status_code=status, attempts=attempt)
 
                 # Never log the prompt, the response body, the URL or the key.
                 logger.warning(
@@ -337,9 +340,7 @@ class GeminiProvider(_HTTPProvider):
         # Optional sampling seed (generationConfig.seed). None sends no seed, as before.
         self.seed = seed
 
-    async def generate(
-        self, prompt: str, system: str | None = None, temperature: float = 0.0
-    ) -> AIResponse:
+    async def generate(self, prompt: str, system: str | None = None, temperature: float = 0.0) -> AIResponse:
         if not self.api_key:
             return AIResponse(
                 text="[Gemini Mock]: API key not configured. Returning deterministic response.",
@@ -395,9 +396,7 @@ class ClaudeProvider(_HTTPProvider):
         self.api_key = settings.anthropic_api_key if api_key is None else api_key
         self.model = model
 
-    async def generate(
-        self, prompt: str, system: str | None = None, temperature: float = 0.0
-    ) -> AIResponse:
+    async def generate(self, prompt: str, system: str | None = None, temperature: float = 0.0) -> AIResponse:
         if not self.api_key:
             return AIResponse(
                 text="[Claude Mock]: API key not configured. Returning deterministic response.",
@@ -455,9 +454,7 @@ class OpenAIProvider(_HTTPProvider):
         # Optional best-effort sampling seed. None sends no seed, as before.
         self.seed = seed
 
-    async def generate(
-        self, prompt: str, system: str | None = None, temperature: float = 0.0
-    ) -> AIResponse:
+    async def generate(self, prompt: str, system: str | None = None, temperature: float = 0.0) -> AIResponse:
         if not self.api_key:
             return AIResponse(
                 text="[OpenAI Mock]: API key not configured. Returning deterministic response.",
@@ -547,8 +544,7 @@ def provider_status() -> dict[str, Any]:
         "provider_abstraction_compliant": True,
         "current_mode": "LIVE_PROVIDER" if live else "HERMETIC_OFFLINE_MOCK",
         "providers": {
-            name: {"configured": provider_key_configured(name), "role": role}
-            for name, role in _PROVIDER_ROLES.items()
+            name: {"configured": provider_key_configured(name), "role": role} for name, role in _PROVIDER_ROLES.items()
         },
     }
 

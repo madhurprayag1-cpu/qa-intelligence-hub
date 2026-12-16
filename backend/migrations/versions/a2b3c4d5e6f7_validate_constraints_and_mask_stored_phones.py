@@ -113,13 +113,17 @@ PhoneTarget = tuple[str, str, str, Callable[[Any], int], Callable[[Any], Any], A
 
 PHONE_TARGETS: tuple[PhoneTarget, ...] = (
     (
-        "healthcare_patients", "id", "phone_masked",
+        "healthcare_patients",
+        "id",
+        "phone_masked",
         lambda value: 1 if needs_masking(value) else 0,
         mask_phone,
         sa.String(),
     ),
     (
-        "ecommerce_orders", "order_id", "shipping_address",
+        "ecommerce_orders",
+        "order_id",
+        "shipping_address",
         lambda value: len(unmasked_phone_keys(_load_json(value))),
         lambda value: mask_phone_fields(_load_json(value)),
         sa.JSON(),
@@ -195,7 +199,9 @@ def mask_stored_phones(conn: sa.engine.Connection) -> None:
             _say(logging.WARNING, "mask stored phones: %s.%s left as it was (%s)", table, column, type(exc).__name__)
             continue
         savepoint.commit()
-        _say(logging.INFO, "mask stored phones: %s.%s rows scanned=%d, rows changed=%d", table, column, scanned, changed)
+        _say(
+            logging.INFO, "mask stored phones: %s.%s rows scanned=%d, rows changed=%d", table, column, scanned, changed
+        )
     _say(logging.INFO, "mask stored phones: telecom MSISDN and call-record destination kept in full by design")
 
 
@@ -217,7 +223,10 @@ def validate_constraints(conn: sa.engine.Connection) -> tuple[list[str], list[st
                 logging.WARNING,
                 "validate constraints: %s on %s left unvalidated (%s, SQLSTATE %s); "
                 "see scripts/db/preflight_violations.sql",
-                name, table, type(exc).__name__, sqlstate,
+                name,
+                table,
+                type(exc).__name__,
+                sqlstate,
             )
             left.append(name)
             continue
@@ -226,7 +235,9 @@ def validate_constraints(conn: sa.engine.Connection) -> tuple[list[str], list[st
     _say(
         logging.INFO,
         "validate constraints: %d validated, %d left unvalidated%s",
-        len(validated), len(left), f": {', '.join(left)}" if left else "",
+        len(validated),
+        len(left),
+        f": {', '.join(left)}" if left else "",
     )
     return validated, left
 
@@ -237,7 +248,9 @@ def upgrade() -> None:
         return
     conn = op.get_bind()
     if conn.dialect.name != "postgresql":
-        _say(logging.INFO, "validate constraints / mask stored phones: %s is not PostgreSQL, skipped", conn.dialect.name)
+        _say(
+            logging.INFO, "validate constraints / mask stored phones: %s is not PostgreSQL, skipped", conn.dialect.name
+        )
         return
     mask_stored_phones(conn)
     validate_constraints(conn)

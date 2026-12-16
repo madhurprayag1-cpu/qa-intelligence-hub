@@ -1,4 +1,5 @@
 """Response models for the airports router."""
+
 from pydantic import BaseModel
 
 

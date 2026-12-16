@@ -44,9 +44,7 @@ def seed_airlines(session_factory=None) -> None:
 
     try:
         for data in AIRLINES:
-            existing = db.execute(
-                select(Airline).where(Airline.code == data["code"])
-            ).scalar_one_or_none()
+            existing = db.execute(select(Airline).where(Airline.code == data["code"])).scalar_one_or_none()
 
             if existing is None:
                 db.add(Airline(**data))

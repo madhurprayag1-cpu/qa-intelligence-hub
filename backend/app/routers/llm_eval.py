@@ -15,6 +15,7 @@ does not commit them, so until someone commits them the route answers 200 with
 writes nothing and returns no answers, case details or failure reasons (those
 can quote provider error text).
 """
+
 from __future__ import annotations
 
 import json
@@ -100,9 +101,7 @@ def _configured(config: Dict[str, Any]) -> LlmEvalConfigured:
         model=_str(_dict(config.get("default_models")).get(provider)) if provider else None,
         budget_usd=_num(config.get("budget_usd")),
         min_case_pass_rate=_num(_dict(config.get("thresholds")).get("min_case_pass_rate")),
-        domain_thresholds={
-            name: limit for name, raw in domain_limits.items() if (limit := _num(raw)) is not None
-        },
+        domain_thresholds={name: limit for name, raw in domain_limits.items() if (limit := _num(raw)) is not None},
     )
 
 

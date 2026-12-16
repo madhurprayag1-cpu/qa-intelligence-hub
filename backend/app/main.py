@@ -2,7 +2,7 @@ import math
 import os
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,6 +11,9 @@ from app.core.config import settings, validate_settings
 from app.core.errors import UnhandledErrorMiddleware, register_error_handlers
 from app.core.observability import ObservabilityMiddleware, configure_logging
 from app.core.production_safety import ProductionSafetyMiddleware, is_production_runtime
+
+if TYPE_CHECKING:
+    from sentry_sdk.types import Event, Hint
 
 # Logging first, so a refused configuration below is logged as JSON too.
 configure_logging(settings.log_level)
@@ -43,18 +46,17 @@ from app.routers import (
 # Off unless SENTRY_DSN is set (docs/OBSERVABILITY_SETUP.md). No PII leaves the
 # process: send_default_pii=False, no request bodies or local variables are
 # captured, and _sentry_before_send strips what could still carry secrets.
-_SENSITIVE_HEADERS = frozenset(
-    {"authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key"}
-)
+_SENSITIVE_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key"})
 
 
 def _strip_query(url: Any) -> Any:
     return url.split("?", 1)[0] if isinstance(url, str) else url
 
 
-def _sentry_before_send(event: dict[str, Any], _hint: Any) -> dict[str, Any]:
+def _sentry_before_send(event: "Event", _hint: "Hint") -> "Event":
     """Drop request bodies, cookies, auth headers and query strings from an event."""
-    request = event.get("request")
+    # The event is edited as plain JSON-like data, so its parts are read untyped.
+    request: Any = event.get("request")
     if isinstance(request, dict):
         for key in ("data", "cookies", "query_string"):
             request.pop(key, None)
@@ -64,11 +66,9 @@ def _sentry_before_send(event: dict[str, Any], _hint: Any) -> dict[str, Any]:
         headers = request.get("headers")
         if isinstance(headers, dict):
             request["headers"] = {
-                name: value
-                for name, value in headers.items()
-                if name.lower() not in _SENSITIVE_HEADERS
+                name: value for name, value in headers.items() if name.lower() not in _SENSITIVE_HEADERS
             }
-    breadcrumbs = event.get("breadcrumbs")
+    breadcrumbs: Any = event.get("breadcrumbs")
     values = breadcrumbs.get("values") if isinstance(breadcrumbs, dict) else breadcrumbs
     if isinstance(values, list):
         for crumb in values:

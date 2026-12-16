@@ -1,4 +1,5 @@
 """Response models for the health router (liveness; readiness lives in the router)."""
+
 from pydantic import BaseModel, Field
 
 

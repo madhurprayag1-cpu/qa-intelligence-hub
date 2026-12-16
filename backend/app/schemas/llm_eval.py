@@ -4,6 +4,7 @@ The route reports what the committed live-LLM evaluation files say. It never
 runs a model and never computes a score of its own: every number comes from
 the report or history file written by ``ai-engine/run_live_llm_eval.py``.
 """
+
 from __future__ import annotations
 
 from typing import Dict, List, Literal, Optional
@@ -37,9 +38,7 @@ class LlmEvalRun(BaseModel):
     run_id: Optional[str] = None
     revision: Optional[str] = Field(default=None, description="Commit SHA the run evaluated.")
     evaluated_at: Optional[str] = Field(default=None, description="ISO 8601 time the run finished.")
-    status: str = Field(
-        description="Runner status: passed, failed, skipped, budget_exhausted or provider_error."
-    )
+    status: str = Field(description="Runner status: passed, failed, skipped, budget_exhausted or provider_error.")
     passed: Optional[bool] = Field(
         description="True when every threshold was met; null when the run was skipped or the status is unknown."
     )
@@ -119,9 +118,7 @@ class LlmEvalLatestResponse(BaseModel):
     thresholds: List[LlmEvalThreshold] = Field(default_factory=list)
     domains: List[LlmEvalDomain] = Field(default_factory=list)
     usage: Optional[LlmEvalUsage] = None
-    cost_is_estimate: bool = Field(
-        default=True, description="Token counts and cost are character-based estimates."
-    )
+    cost_is_estimate: bool = Field(default=True, description="Token counts and cost are character-based estimates.")
     trend: List[LlmEvalTrendPoint] = Field(
         default_factory=list, description="Runs from the committed history file, oldest first."
     )

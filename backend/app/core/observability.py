@@ -17,9 +17,11 @@ logger = logging.getLogger("qahub.observability")
 _REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 # Attributes every LogRecord has; anything else on a record came from ``extra``.
-_STANDARD_RECORD_ATTRS = frozenset(
-    vars(logging.LogRecord("", logging.INFO, "", 0, "", None, None))
-) | {"message", "asctime", "taskName"}
+_STANDARD_RECORD_ATTRS = frozenset(vars(logging.LogRecord("", logging.INFO, "", 0, "", None, None))) | {
+    "message",
+    "asctime",
+    "taskName",
+}
 
 
 class JsonFormatter(logging.Formatter):
@@ -43,7 +45,7 @@ class JsonFormatter(logging.Formatter):
 class _StderrHandler(logging.StreamHandler):
     """Writes to the current ``sys.stderr``, even if it was swapped after setup."""
 
-    @property  # type: ignore[override]
+    @property
     def stream(self):
         return sys.stderr
 
@@ -62,7 +64,7 @@ def configure_logging(level: str = "INFO") -> logging.Handler:
     handler = next((h for h in root.handlers if getattr(h, "_qahub_json", False)), None)
     if handler is None:
         handler = _StderrHandler()
-        handler._qahub_json = True  # type: ignore[attr-defined]
+        handler._qahub_json = True  # type: ignore[attr-defined]  # marker attribute on a stdlib handler
         handler.setFormatter(JsonFormatter())
         root.addHandler(handler)
     resolved = logging.getLevelName(level.upper()) if isinstance(level, str) else level
@@ -88,7 +90,7 @@ class RuntimeMetrics:
     started_at = datetime.now(timezone.utc).isoformat()
     total_requests = 0
     error_requests = 0
-    latencies_ms = deque(maxlen=500)
+    latencies_ms: deque[float] = deque(maxlen=500)
 
     @classmethod
     def record(cls, duration_ms: float, status_code: int) -> None:

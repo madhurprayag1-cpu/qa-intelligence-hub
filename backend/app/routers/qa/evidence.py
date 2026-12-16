@@ -18,6 +18,7 @@ from app.schemas.qa import QaLatestEvidence, QaRunPage, QaRunSummary, QaTestEvid
 
 router = APIRouter()
 
+
 @router.get("/evidence/latest", response_model=QaLatestEvidence, response_model_exclude_unset=True)
 def get_latest_evidence(
     limit: Annotated[int, Query(ge=1, le=500)] = 100,

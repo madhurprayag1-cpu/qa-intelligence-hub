@@ -97,18 +97,14 @@ class Payment(Base):
         index=True,
     )
 
-    amount: Mapped[Decimal] = mapped_column(
-        Numeric(10, 2)
-    )
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
 
     currency: Mapped[str] = mapped_column(
         String(3),
         default="EUR",
     )
 
-    method: Mapped[str] = mapped_column(
-        String(30)
-    )
+    method: Mapped[str] = mapped_column(String(30))
 
     status: Mapped[str] = mapped_column(
         String(30),
@@ -116,9 +112,7 @@ class Payment(Base):
         index=True,
     )
 
-    three_ds_required: Mapped[bool] = mapped_column(
-        default=False
-    )
+    three_ds_required: Mapped[bool] = mapped_column(default=False)
 
     three_ds_status: Mapped[str] = mapped_column(
         String(30),
@@ -150,9 +144,7 @@ class Payment(Base):
         nullable=True,
     )
 
-    retry_count: Mapped[int] = mapped_column(
-        default=0
-    )
+    retry_count: Mapped[int] = mapped_column(default=0)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime,

@@ -5,6 +5,7 @@ or their role is one of the privileged roles the route names. Missing records
 and records owned by someone else both raise 404, so callers cannot probe
 which IDs exist.
 """
+
 from collections.abc import Iterable
 from typing import Optional
 

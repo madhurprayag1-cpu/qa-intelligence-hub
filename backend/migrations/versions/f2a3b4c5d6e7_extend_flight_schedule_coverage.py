@@ -68,44 +68,22 @@ def upgrade() -> None:
     # databases may already contain these reference rows. Make the migration
     # self-contained and idempotent for the flight schedule data it introduces.
     seeded_at = datetime.utcnow()
-    existing_airlines = {
-        row.code
-        for row in bind.execute(sa.select(airlines.c.code))
-    }
-    missing_airlines = [
-        {**item, "created_at": seeded_at}
-        for item in AIRLINES
-        if item["code"] not in existing_airlines
-    ]
+    existing_airlines = {row.code for row in bind.execute(sa.select(airlines.c.code))}
+    missing_airlines = [{**item, "created_at": seeded_at} for item in AIRLINES if item["code"] not in existing_airlines]
     if missing_airlines:
         bind.execute(airlines.insert(), missing_airlines)
 
-    existing_airports = {
-        row.code
-        for row in bind.execute(sa.select(airports.c.code))
-    }
-    missing_airports = [
-        {**item, "created_at": seeded_at}
-        for item in AIRPORTS
-        if item["code"] not in existing_airports
-    ]
+    existing_airports = {row.code for row in bind.execute(sa.select(airports.c.code))}
+    missing_airports = [{**item, "created_at": seeded_at} for item in AIRPORTS if item["code"] not in existing_airports]
     if missing_airports:
         bind.execute(airports.insert(), missing_airports)
 
-    airline_ids = {
-        row.code: row.id
-        for row in bind.execute(sa.select(airlines.c.code, airlines.c.id))
-    }
-    airport_ids = {
-        row.code: row.id
-        for row in bind.execute(sa.select(airports.c.code, airports.c.id))
-    }
+    airline_ids = {row.code: row.id for row in bind.execute(sa.select(airlines.c.code, airlines.c.id))}
+    airport_ids = {row.code: row.id for row in bind.execute(sa.select(airports.c.code, airports.c.id))}
 
     existing_keys = {
         (row.flight_number, row.departure_time)
-        for row in bind.execute(
-            sa.select(flights.c.flight_number, flights.c.departure_time)
-        )
+        for row in bind.execute(sa.select(flights.c.flight_number, flights.c.departure_time))
     }
 
     seeded_at = datetime.utcnow()
