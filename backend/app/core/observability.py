@@ -64,7 +64,7 @@ def configure_logging(level: str = "INFO") -> logging.Handler:
     handler = next((h for h in root.handlers if getattr(h, "_qahub_json", False)), None)
     if handler is None:
         handler = _StderrHandler()
-        handler._qahub_json = True  # type: ignore[attr-defined]
+        handler._qahub_json = True  # type: ignore[attr-defined]  # marker attribute on a stdlib handler
         handler.setFormatter(JsonFormatter())
         root.addHandler(handler)
     resolved = logging.getLevelName(level.upper()) if isinstance(level, str) else level

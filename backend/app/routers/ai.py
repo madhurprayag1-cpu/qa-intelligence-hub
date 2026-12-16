@@ -42,9 +42,9 @@ from evaluation import (
 from rag import RAGPipeline
 
 # Ensure domain packs are registered
-import domains.airline.domain_pack  # noqa: F401
-import domains.healthcare.domain_pack  # noqa: F401
-import domains.fintech.domain_pack  # noqa: F401
+import domains.airline.domain_pack  # noqa: F401  (imported to register the pack)
+import domains.healthcare.domain_pack  # noqa: F401  (imported to register the pack)
+import domains.fintech.domain_pack  # noqa: F401  (imported to register the pack)
 
 logger = logging.getLogger("qahub.ai")
 
