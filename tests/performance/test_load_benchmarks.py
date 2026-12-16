@@ -1,8 +1,9 @@
 import asyncio
-import gc
 import pytest
+from collections.abc import Callable
 from datetime import date, timedelta
 from fastapi.testclient import TestClient
+from gc_isolation import frozen_session_heap
 from load_generator import execute_load_test
 
 
@@ -38,7 +39,9 @@ async def test_load_generator_statistical_metrics():
 
 
 @pytest.mark.anyio
-async def test_flight_search_stress_simulation(client: TestClient):
+async def test_flight_search_stress_simulation(
+    client: TestClient, record_testsuite_property: Callable[[str, object], None]
+):
     """
     Validates server throughput and p95 latency under 200 ms (after warm-up) under concurrent flight search queries.
     p95 is taken over 200 requests at concurrency 6, with the test session's own heap frozen (PF1).
@@ -69,30 +72,32 @@ async def test_flight_search_stress_simulation(client: TestClient):
         warm = await run_search()
         assert warm.status_code == 200
     # One concurrent burst too: sequential calls use one pooled DB connection,
-    # so the other connections the measured run needs at this concurrency
-    # would otherwise be opened (or recycled) inside the measured window.
+    # so this opens the pooled connections the measured run needs. On
+    # PostgreSQL the pool keeps 5 (app.db.database.PG_POOL_SIZE); a 6th
+    # concurrent request uses an overflow connection, which is closed when it
+    # is returned, so the measured run still opens a few new connections
+    # (W22 PF1: 3-8 per run, about 6 ms each locally with SCRAM auth). That is
+    # what the app really does at this concurrency, so it stays measured.
     burst = await asyncio.gather(*(run_search() for _ in range(concurrency)))
     assert all(r.status_code == 200 for r in burst)
 
-    # Keep the test session's own heap out of the measurement (PF1, CI run
-    # 49799475246: p95 429 ms). By this point the pytest process holds about
-    # 300k objects (collected test modules, fixtures, coverage data). A full
-    # gen-2 collection over them took 150-210 ms locally (more on a shared
-    # runner). The requests here are serialised, so one such pause lands on
-    # every in-flight request at once (up to `concurrency` samples) and sets
-    # p95 by itself. Collect and freeze that pre-existing heap first: objects
-    # the requests allocate are still collected and timed as usual; only the
-    # runner's unrelated objects stop being rescanned. Unfrozen afterwards.
-    gc.collect()
-    gc.freeze()
-    try:
+    # Keep the test session's own heap out of the measurement: one full GC
+    # pass over it stops every thread for 200-400 ms, and the requests here
+    # are serialised, so one pause lands on every in-flight request at once
+    # (up to `concurrency` samples). That was the root cause of this test's
+    # flakes (CI run 49799475246: p95 429 ms, p50 60 ms); measurements in
+    # gc_isolation.py. Objects the requests allocate are still collected and
+    # timed as usual.
+    with frozen_session_heap():
         res = await execute_load_test(
             request_fn=run_search,
             total_requests=total_requests,
             concurrency=concurrency,
         )
-    finally:
-        gc.unfreeze()
+    # Keep the numbers in the JUnit report (CI evidence), so the headroom to
+    # the budget can be followed over runs, not only pass or fail.
+    record_testsuite_property("perf.flight_search_concurrent.p50_ms", f"{res.p50_latency_ms:.2f}")
+    record_testsuite_property("perf.flight_search_concurrent.p95_ms", f"{res.p95_latency_ms:.2f}")
 
     assert res.total_requests == total_requests
     assert res.successful_requests == total_requests
