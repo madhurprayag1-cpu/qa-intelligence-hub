@@ -1,4 +1,5 @@
 """Unit tests for qa-engine/traceability.py (requirement-to-test traceability gate)."""
+
 import json
 import sys
 from pathlib import Path
@@ -22,7 +23,7 @@ def _repo(tmp_path, requirements, py="", spec=""):
     return reg
 
 
-PY = '''import pytest
+PY = """import pytest
 
 @pytest.mark.requirement("REQ-PAY-001")
 @pytest.mark.parametrize("m", ["a", "b"])
@@ -36,12 +37,14 @@ class TestRefund:
 
 def test_untagged():
     pass
-'''
-SPEC = '''test("pays with 3DS", { tag: ["@REQ-PAY-001"] }, async ({ page }) => {});
+"""
+SPEC = """test("pays with 3DS", { tag: ["@REQ-PAY-001"] }, async ({ page }) => {});
 test("untagged", async ({ page }) => {});
-'''
-REQS = [{"id": "REQ-PAY-001", "title": "Pay", "risk": "HIGH"},
-        {"id": "REQ-REF-001", "title": "Refund", "risk": "MEDIUM"}]
+"""
+REQS = [
+    {"id": "REQ-PAY-001", "title": "Pay", "risk": "HIGH"},
+    {"id": "REQ-REF-001", "title": "Refund", "risk": "MEDIUM"},
+]
 
 
 def test_scan_finds_function_class_and_playwright_tags(tmp_path):
@@ -55,8 +58,13 @@ def test_scan_finds_function_class_and_playwright_tags(tmp_path):
 
 
 def test_high_risk_requirement_without_tests_blocks(tmp_path):
-    reg = _repo(tmp_path, REQS + [{"id": "REQ-NEW-001", "title": "New", "risk": "HIGH"},
-                                  {"id": "REQ-LOW-001", "title": "Low", "risk": "LOW"}], PY, SPEC)
+    reg = _repo(
+        tmp_path,
+        REQS
+        + [{"id": "REQ-NEW-001", "title": "New", "risk": "HIGH"}, {"id": "REQ-LOW-001", "title": "Low", "risk": "LOW"}],
+        PY,
+        SPEC,
+    )
     js = tmp_path / "out.json"
     assert tr.main(["--registry", str(reg), "--root", str(tmp_path), "--output-json", str(js)]) == 1
     report = json.loads(js.read_text())
@@ -73,11 +81,14 @@ def test_unknown_requirement_tag_blocks(tmp_path):
     assert "unknown requirement REQ-REF-001" in json.loads(js.read_text())["blocking"][0]
 
 
-@pytest.mark.parametrize("bad", [
-    [{"id": "PAY-1", "title": "x", "risk": "HIGH"}],
-    [{"id": "REQ-A-1", "title": "x", "risk": "SEVERE"}],
-    [{"id": "REQ-A-1", "title": "x", "risk": "HIGH"}, {"id": "REQ-A-1", "title": "y", "risk": "LOW"}],
-])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        [{"id": "PAY-1", "title": "x", "risk": "HIGH"}],
+        [{"id": "REQ-A-1", "title": "x", "risk": "SEVERE"}],
+        [{"id": "REQ-A-1", "title": "x", "risk": "HIGH"}, {"id": "REQ-A-1", "title": "y", "risk": "LOW"}],
+    ],
+)
 def test_invalid_registry_is_rejected(tmp_path, bad):
     reg = _repo(tmp_path, bad)
     assert tr.main(["--registry", str(reg), "--root", str(tmp_path)]) == 2
@@ -86,19 +97,44 @@ def test_invalid_registry_is_rejected(tmp_path, bad):
 def test_executed_status_from_junit_and_playwright(tmp_path):
     reg = _repo(tmp_path, REQS, PY, SPEC)
     junit = tmp_path / "j.xml"
-    junit.write_text('<testsuites><testsuite>'
-                     '<testcase classname="tests.api.test_pay" name="test_pay[a]"/>'
-                     '<testcase classname="tests.api.test_pay" name="test_pay[b]"/>'
-                     '<testcase classname="tests.api.test_pay.TestRefund" name="test_refund"><failure message="x"/></testcase>'
-                     '</testsuite></testsuites>', encoding="utf-8")
+    junit.write_text(
+        "<testsuites><testsuite>"
+        '<testcase classname="tests.api.test_pay" name="test_pay[a]"/>'
+        '<testcase classname="tests.api.test_pay" name="test_pay[b]"/>'
+        '<testcase classname="tests.api.test_pay.TestRefund" name="test_refund"><failure message="x"/></testcase>'
+        "</testsuite></testsuites>",
+        encoding="utf-8",
+    )
     pw = tmp_path / "pw.json"
-    pw.write_text(json.dumps({"suites": [{"file": "pay.spec.ts", "specs": [
-        {"file": "pay.spec.ts", "title": "pays with 3DS", "tests": [{"status": "flaky"}]}]}]}))
+    pw.write_text(
+        json.dumps(
+            {
+                "suites": [
+                    {
+                        "file": "pay.spec.ts",
+                        "specs": [{"file": "pay.spec.ts", "title": "pays with 3DS", "tests": [{"status": "flaky"}]}],
+                    }
+                ]
+            }
+        )
+    )
     js = tmp_path / "out.json"
-    tr.main(["--registry", str(reg), "--root", str(tmp_path), "--junit-xml", str(junit),
-             "--playwright-json", str(pw), "--output-json", str(js)])
+    tr.main(
+        [
+            "--registry",
+            str(reg),
+            "--root",
+            str(tmp_path),
+            "--junit-xml",
+            str(junit),
+            "--playwright-json",
+            str(pw),
+            "--output-json",
+            str(js),
+        ]
+    )
     rows = {r["id"]: r for r in json.loads(js.read_text())["requirements"]}
-    assert rows["REQ-PAY-001"]["status"] == "FAILING"   # TestRefund failed
+    assert rows["REQ-PAY-001"]["status"] == "FAILING"  # TestRefund failed
     assert rows["REQ-PAY-001"]["executed"]["tests/ui/pay.spec.ts::pays with 3DS"] == "passed"
     assert rows["REQ-REF-001"]["status"] == "FAILING"
 
@@ -118,7 +154,9 @@ def test_matrix_write_then_check_detects_staleness(tmp_path):
     assert tr.main(base + ["--write"]) == 0
     assert "Policy text." in matrix.read_text() and tr.BEGIN in matrix.read_text()
     assert tr.main(base + ["--check"]) == 0
-    (tmp_path / "tests" / "api" / "test_pay.py").write_text(PY.replace("REQ-PAY-001\")\n@pytest.mark.param", "REQ-REF-001\")\n@pytest.mark.param"))
+    (tmp_path / "tests" / "api" / "test_pay.py").write_text(
+        PY.replace('REQ-PAY-001")\n@pytest.mark.param', 'REQ-REF-001")\n@pytest.mark.param')
+    )
     assert tr.main(base + ["--check"]) == 1
 
 
@@ -135,8 +173,13 @@ def _junit(tmp_path, cases):
 
 def test_require_executed_blocks_high_risk_requirement_whose_tests_did_not_run(tmp_path):
     reg = _repo(tmp_path, REQS, PY, SPEC)
-    junit = _junit(tmp_path, ['<testcase classname="tests.api.test_pay" name="test_pay[a]"><skipped/></testcase>',
-                              '<testcase classname="tests.api.test_pay.TestRefund" name="test_refund"><skipped/></testcase>'])
+    junit = _junit(
+        tmp_path,
+        [
+            '<testcase classname="tests.api.test_pay" name="test_pay[a]"><skipped/></testcase>',
+            '<testcase classname="tests.api.test_pay.TestRefund" name="test_refund"><skipped/></testcase>',
+        ],
+    )
     js = tmp_path / "out.json"
     base = ["--registry", str(reg), "--root", str(tmp_path), "--junit-xml", str(junit), "--output-json", str(js)]
     # Without --require-executed, linked-but-skipped is reported, not blocked.
@@ -150,19 +193,39 @@ def test_require_executed_blocks_high_risk_requirement_whose_tests_did_not_run(t
 def test_require_executed_blocks_failing_high_risk_requirement(tmp_path):
     reg = _repo(tmp_path, REQS, PY, SPEC)
     junit = _junit(tmp_path, ['<testcase classname="tests.api.test_pay" name="test_pay[a]"><failure/></testcase>'])
-    assert tr.main(["--registry", str(reg), "--root", str(tmp_path), "--junit-xml", str(junit),
-                    "--require-executed"]) == 1
+    assert (
+        tr.main(["--registry", str(reg), "--root", str(tmp_path), "--junit-xml", str(junit), "--require-executed"]) == 1
+    )
 
 
 def test_only_layers_with_results_are_judged(tmp_path):
     reqs = REQS + [{"id": "REQ-UI-001", "title": "UI only", "risk": "HIGH"}]
     spec = SPEC + 'test("ui only", { tag: "@REQ-UI-001" }, async () => {});\n'
     reg = _repo(tmp_path, reqs, PY, spec)
-    junit = _junit(tmp_path, ['<testcase classname="tests.api.test_pay" name="test_pay[a]"/>',
-                              '<testcase classname="tests.api.test_pay.TestRefund" name="test_refund"/>'])
+    junit = _junit(
+        tmp_path,
+        [
+            '<testcase classname="tests.api.test_pay" name="test_pay[a]"/>',
+            '<testcase classname="tests.api.test_pay.TestRefund" name="test_refund"/>',
+        ],
+    )
     js = tmp_path / "out.json"
-    assert tr.main(["--registry", str(reg), "--root", str(tmp_path), "--junit-xml", str(junit),
-                    "--require-executed", "--output-json", str(js)]) == 0
+    assert (
+        tr.main(
+            [
+                "--registry",
+                str(reg),
+                "--root",
+                str(tmp_path),
+                "--junit-xml",
+                str(junit),
+                "--require-executed",
+                "--output-json",
+                str(js),
+            ]
+        )
+        == 0
+    )
     rows = {r["id"]: r["status"] for r in json.loads(js.read_text())["requirements"]}
     assert rows == {"REQ-PAY-001": "COVERED", "REQ-REF-001": "COVERED", "REQ-UI-001": "LINKED"}
 
@@ -170,8 +233,22 @@ def test_only_layers_with_results_are_judged(tmp_path):
 def test_missing_requested_report_fails_closed(tmp_path):
     reg = _repo(tmp_path, REQS, PY, SPEC)
     js = tmp_path / "out.json"
-    assert tr.main(["--registry", str(reg), "--root", str(tmp_path), "--junit-xml", str(tmp_path / "nope.xml"),
-                    "--require-executed", "--output-json", str(js)]) == 1
+    assert (
+        tr.main(
+            [
+                "--registry",
+                str(reg),
+                "--root",
+                str(tmp_path),
+                "--junit-xml",
+                str(tmp_path / "nope.xml"),
+                "--require-executed",
+                "--output-json",
+                str(js),
+            ]
+        )
+        == 1
+    )
     assert any("JUnit report not found" in e for e in json.loads(js.read_text())["errors"])
 
 
@@ -199,8 +276,22 @@ def test_stale_matrix_is_reported_as_error_for_the_quality_gate(tmp_path):
     matrix = tmp_path / "COVERAGE_MATRIX.md"
     matrix.write_text("# Coverage Matrix\n", encoding="utf-8")
     js = tmp_path / "out.json"
-    assert tr.main(["--registry", str(reg), "--root", str(tmp_path), "--matrix", str(matrix), "--check",
-                    "--output-json", str(js)]) == 1
+    assert (
+        tr.main(
+            [
+                "--registry",
+                str(reg),
+                "--root",
+                str(tmp_path),
+                "--matrix",
+                str(matrix),
+                "--check",
+                "--output-json",
+                str(js),
+            ]
+        )
+        == 1
+    )
     assert "is stale" in json.loads(js.read_text())["errors"][0]
 
 
@@ -230,19 +321,58 @@ def test_playwright_group_tags_duplicates_escapes_and_literals(tmp_path):
 
 def test_playwright_report_keys_match_source_keys(tmp_path):
     reg = _repo(tmp_path, REQS, "", GROUPED_SPEC)
-    report = {"suites": [{"title": "pay.spec.ts", "file": "pay.spec.ts", "specs": [], "suites": [
-        {"title": "Checkout", "file": "pay.spec.ts", "specs": [
-            {"title": "pays", "file": "pay.spec.ts", "tests": [{"status": "expected"}]}],
-         "suites": [{"title": "Refunds", "file": "pay.spec.ts", "specs": [
-             {"title": "pays", "file": "pay.spec.ts", "tests": [{"status": "unexpected"}]}]}]},
-        {"title": "Other", "file": "pay.spec.ts", "specs": [
-            {"title": "pays", "file": "pay.spec.ts", "tests": [{"status": "expected"}]},
-            {"title": 'say "hi"', "file": "pay.spec.ts", "tests": [{"status": "expected"}]}]}]}]}
+    report = {
+        "suites": [
+            {
+                "title": "pay.spec.ts",
+                "file": "pay.spec.ts",
+                "specs": [],
+                "suites": [
+                    {
+                        "title": "Checkout",
+                        "file": "pay.spec.ts",
+                        "specs": [{"title": "pays", "file": "pay.spec.ts", "tests": [{"status": "expected"}]}],
+                        "suites": [
+                            {
+                                "title": "Refunds",
+                                "file": "pay.spec.ts",
+                                "specs": [
+                                    {"title": "pays", "file": "pay.spec.ts", "tests": [{"status": "unexpected"}]}
+                                ],
+                            }
+                        ],
+                    },
+                    {
+                        "title": "Other",
+                        "file": "pay.spec.ts",
+                        "specs": [
+                            {"title": "pays", "file": "pay.spec.ts", "tests": [{"status": "expected"}]},
+                            {"title": 'say "hi"', "file": "pay.spec.ts", "tests": [{"status": "expected"}]},
+                        ],
+                    },
+                ],
+            }
+        ]
+    }
     pw = tmp_path / "pw.json"
     pw.write_text(json.dumps(report), encoding="utf-8")
     js = tmp_path / "out.json"
-    assert tr.main(["--registry", str(reg), "--root", str(tmp_path), "--playwright-json", str(pw),
-                    "--require-executed", "--output-json", str(js)]) == 1
+    assert (
+        tr.main(
+            [
+                "--registry",
+                str(reg),
+                "--root",
+                str(tmp_path),
+                "--playwright-json",
+                str(pw),
+                "--require-executed",
+                "--output-json",
+                str(js),
+            ]
+        )
+        == 1
+    )
     rows = {r["id"]: r for r in json.loads(js.read_text())["requirements"]}
     # The failing nested duplicate-title test is not hidden by the passing one.
     assert rows["REQ-PAY-001"]["status"] == "FAILING"

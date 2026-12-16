@@ -36,6 +36,7 @@ When a fix lands the call is denied, the known-gap case FAILS, and the fixer
 must delete that KNOWN_GAPS entry (the matrix case then asserts the denial)
 and lower EXPECTED_KNOWN_GAP_COUNTS.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -235,11 +236,7 @@ _P1_2_NON_OWNER_ALLOWED: dict[str, tuple[str, ...]] = {}
 # (mode, "METHOD /path", identity) -> roadmap gap ID. Delete an entry when
 # its fix lands (its known-gap case fails until you do).
 KNOWN_GAPS: dict[tuple[str, str, str], str] = {
-    **{
-        ("app", key, identity): "P1-2"
-        for key, callers in _P1_2_NON_OWNER_ALLOWED.items()
-        for identity in callers
-    },
+    **{("app", key, identity): "P1-2" for key, callers in _P1_2_NON_OWNER_ALLOWED.items() for identity in callers},
 }
 
 

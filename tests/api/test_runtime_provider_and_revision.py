@@ -179,8 +179,13 @@ def test_serving_revision_keeps_vercel_url_field_but_null(client, monkeypatch):
     assert data["vercel_environment"] == "preview"
     assert data["vercel_region"] == "fra1"
     assert set(data) == {
-        "status", "application_version", "environment", "serving_sha",
-        "vercel_environment", "vercel_url", "vercel_region",
+        "status",
+        "application_version",
+        "environment",
+        "serving_sha",
+        "vercel_environment",
+        "vercel_url",
+        "vercel_region",
     }
 
 

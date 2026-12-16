@@ -6,6 +6,7 @@ refund's default SKU read an order's lines from ``ecommerce_order_lines`` by
 ``ecommerce_orders.items`` when it has none (orders placed before the table and
 not backfilled yet). The response is byte-for-byte what the JSON gave.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -53,7 +54,12 @@ def _checkout(client, lines: list[dict[str, Any]], headers=OWNER) -> str:
 
 
 def _line(product: dict[str, Any], quantity: int) -> dict[str, Any]:
-    return {"sku": product["sku"], "product_name": product["name"], "unit_price": product["price"], "quantity": quantity}
+    return {
+        "sku": product["sku"],
+        "product_name": product["name"],
+        "unit_price": product["price"],
+        "quantity": quantity,
+    }
 
 
 def _listed(client, order_id: str, headers=OWNER) -> dict[str, Any]:
@@ -127,7 +133,12 @@ def test_response_bytes_match_the_json_read_for_a_checkout_order(client, db_sess
     long_price = 0.1 + 0.2 if on_postgres else 0.15
     outside = [
         {"sku": f"SKU-X-{uuid.uuid4().hex[:8]}", "product_name": "Whole price", "unit_price": 20, "quantity": 1},
-        {"sku": f"SKU-X-{uuid.uuid4().hex[:8]}", "product_name": "Long float", "unit_price": long_price, "quantity": 99},
+        {
+            "sku": f"SKU-X-{uuid.uuid4().hex[:8]}",
+            "product_name": "Long float",
+            "unit_price": long_price,
+            "quantity": 99,
+        },
     ]
     order_id = _checkout(client, [_line(catalog, 2), *outside])
 
@@ -144,7 +155,10 @@ def test_response_bytes_match_the_json_read_for_a_checkout_order(client, db_sess
 
 def test_list_orders_loads_lines_in_one_query_not_one_per_order(client, db_session):
     shopper = User(
-        id=200_000 + uuid.uuid4().int % 700_000, email="lines.shopper@example.test", name="Lines Shopper", role="passenger"
+        id=200_000 + uuid.uuid4().int % 700_000,
+        email="lines.shopper@example.test",
+        name="Lines Shopper",
+        role="passenger",
     )
     headers = auth_headers_for_user(shopper)
     product = _product(client, 2.5)
@@ -203,7 +217,9 @@ def test_refund_default_sku_falls_back_to_the_json(client, db_session):
     )
     assert resp.status_code == 201, resp.text
     db_session.expire_all()
-    assert db_session.scalar(select(EcomReturnModel.sku).where(EcomReturnModel.return_id == return_id)) == product["sku"]
+    assert (
+        db_session.scalar(select(EcomReturnModel.sku).where(EcomReturnModel.return_id == return_id)) == product["sku"]
+    )
 
 
 def test_a_failing_line_read_is_503(client, monkeypatch):

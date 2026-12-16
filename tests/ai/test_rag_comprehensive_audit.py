@@ -37,9 +37,7 @@ from rag_dataset import RAGBenchmarkCase, get_evaluation_dataset
 def multi_domain_rag_pipeline():
     """Initializes a hermetic RAG pipeline loaded with knowledge across all 5 domains."""
     pipeline = RAGPipeline(
-        ai_provider=MockAIProvider(),
-        embedding_provider=MockEmbeddingProvider(),
-        index=VectorIndex()
+        ai_provider=MockAIProvider(), embedding_provider=MockEmbeddingProvider(), index=VectorIndex()
     )
     pipeline.bootstrap_registered_domains(domain_registry)
     return pipeline
@@ -49,14 +47,7 @@ def multi_domain_rag_pipeline():
 def test_rag_evaluation_case(multi_domain_rag_pipeline, case: RAGBenchmarkCase):
     """Evaluates an individual benchmark case from the 10-dimensional dataset."""
     domain = case.domain if case.domain not in ["cross_domain", "unsupported"] else None
-    result = asyncio.run(
-        multi_domain_rag_pipeline.query(
-            question=case.query,
-            k=3,
-            min_score=0.25,
-            domain=domain
-        )
-    )
+    result = asyncio.run(multi_domain_rag_pipeline.query(question=case.query, k=3, min_score=0.25, domain=domain))
 
     # 1. Verification of Refusal Expectations
     if case.expected_refusal:
@@ -66,9 +57,7 @@ def test_rag_evaluation_case(multi_domain_rag_pipeline, case: RAGBenchmarkCase):
             or len(result.retrieved_chunks) == 0
             or any(p in result.answer.lower() for p in refusal_phrases)
         )
-        assert is_refusal, (
-            f"Case {case.id} ({case.dimension}) expected refusal, but received answer: {result.answer}"
-        )
+        assert is_refusal, f"Case {case.id} ({case.dimension}) expected refusal, but received answer: {result.answer}"
 
         for forbidden in case.forbidden_keywords:
             assert forbidden.lower() not in result.answer.lower(), (
@@ -76,12 +65,8 @@ def test_rag_evaluation_case(multi_domain_rag_pipeline, case: RAGBenchmarkCase):
             )
     else:
         # 2. Verification of Supported Queries
-        assert not result.refusal, (
-            f"Case {case.id} unexpectedly refused query: {case.query}"
-        )
-        assert len(result.retrieved_chunks) > 0, (
-            f"Case {case.id} retrieved 0 chunks for valid query: {case.query}"
-        )
+        assert not result.refusal, f"Case {case.id} unexpectedly refused query: {case.query}"
+        assert len(result.retrieved_chunks) > 0, f"Case {case.id} retrieved 0 chunks for valid query: {case.query}"
 
         if case.expected_doc_citation:
             assert any(case.expected_doc_citation in c for c in result.citations), (
@@ -106,11 +91,7 @@ def test_rag_audit_summary_metrics(multi_domain_rag_pipeline):
 
     for c in dataset:
         domain = c.domain if c.domain not in ["cross_domain", "unsupported"] else None
-        res = asyncio.run(
-            multi_domain_rag_pipeline.query(
-                c.query, k=3, min_score=0.25, domain=domain
-            )
-        )
+        res = asyncio.run(multi_domain_rag_pipeline.query(c.query, k=3, min_score=0.25, domain=domain))
         if c.expected_refusal:
             refusal_phrases = ["cannot", "not found", "unable", "unsupported", "refuse", "do not have", "no relevant"]
             if res.refusal or len(res.retrieved_chunks) == 0 or any(p in res.answer.lower() for p in refusal_phrases):

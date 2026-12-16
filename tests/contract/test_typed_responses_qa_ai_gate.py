@@ -11,6 +11,7 @@ require the HTTP body to equal what FastAPI sent for that value before the
 route was typed (``jsonable_encoder`` + ``JSONResponse``): no key dropped,
 renamed, reordered or added, and no integer turned into a float.
 """
+
 import secrets
 from typing import Any, Dict, List
 
@@ -152,6 +153,7 @@ def qa_staff(client):
 # OpenAPI: every route references its model; documented errors use ErrorDetail
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize("method,path,component", TYPED_ROUTES)
 def test_typed_route_success_response_references_its_model(method, path, component):
     schema = _success_schema(_openapi(), method, path)
@@ -206,6 +208,7 @@ def test_not_found_bodies_match_error_detail(client, path):
 # ---------------------------------------------------------------------------
 # /qa: same bytes as the untyped routes
 # ---------------------------------------------------------------------------
+
 
 def test_qa_pipeline_reads_bytes_unchanged(qa_staff, raw_bodies):
     client = qa_staff
@@ -270,7 +273,12 @@ def test_qa_production_incident_bytes_unchanged(qa_staff, raw_bodies):
     recorded = _assert_bytes_unchanged(
         client.post(
             "/qa/production/observations",
-            json={"signal": "checkout", "status": "ERROR", "summary": "Checkout answered 500", "details": {"status_code": 500}},
+            json={
+                "signal": "checkout",
+                "status": "ERROR",
+                "summary": "Checkout answered 500",
+                "details": {"status_code": 500},
+            },
         ),
         raw_bodies,
     )
@@ -376,6 +384,7 @@ def test_qa_orchestrator_run_bytes_unchanged(qa_staff, raw_bodies, monkeypatch):
 # /ai: same bytes as the untyped routes
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def isolated_rag(monkeypatch):
     """A fresh RAG index for this test, so ingested documents do not leak into other tests."""
@@ -389,7 +398,9 @@ def test_ai_rag_bytes_unchanged(qa_staff, raw_bodies, isolated_rag):
     client = qa_staff
     _assert_bytes_unchanged(client.get("/ai/providers"), raw_bodies)
     _assert_bytes_unchanged(
-        client.post("/ai/evaluate/groundedness", json={"answer": "Bags cost 30 EUR.", "context": "Checked bags cost 30 EUR."}),
+        client.post(
+            "/ai/evaluate/groundedness", json={"answer": "Bags cost 30 EUR.", "context": "Checked bags cost 30 EUR."}
+        ),
         raw_bodies,
     )
     _assert_bytes_unchanged(
@@ -406,7 +417,10 @@ def test_ai_rag_bytes_unchanged(qa_staff, raw_bodies, isolated_rag):
     )
     _assert_bytes_unchanged(client.get("/ai/rag/knowledge"), raw_bodies)
     answered = _assert_bytes_unchanged(
-        client.post("/ai/rag/query", json={"question": "What is the zephyr luggage allowance per passenger?", "domain": "airline"}),
+        client.post(
+            "/ai/rag/query",
+            json={"question": "What is the zephyr luggage allowance per passenger?", "domain": "airline"},
+        ),
         raw_bodies,
     )
     # A client-supplied source keeps its JSON type.
@@ -422,14 +436,18 @@ def test_ai_agents_bytes_unchanged(qa_staff, raw_bodies):
     client = qa_staff
     _assert_bytes_unchanged(client.post("/ai/rca", json={"error_message": "Gateway timeout on /payments"}), raw_bodies)
     _assert_bytes_unchanged(client.post("/ai/rca", json={}), raw_bodies)
-    _assert_bytes_unchanged(client.post("/ai/rca/remediate", json={"defect_id": "DEF-001", "run_regression": False}), raw_bodies)
+    _assert_bytes_unchanged(
+        client.post("/ai/rca/remediate", json={"defect_id": "DEF-001", "run_regression": False}), raw_bodies
+    )
     _assert_bytes_unchanged(
         client.post("/ai/security/audit", json={"endpoint": "/bookings", "payload": {"name": "' OR 1=1 --"}}),
         raw_bodies,
     )
     _assert_bytes_unchanged(client.post("/ai/security/scan-suite", json={"mode": "gate"}), raw_bodies)
     custom = _assert_bytes_unchanged(
-        client.post("/ai/security/scan-suite", json={"mode": "attack", "suite": [{"name": 42, "payload": {"q": "<script>"}}]}),
+        client.post(
+            "/ai/security/scan-suite", json={"mode": "attack", "suite": [{"name": 42, "payload": {"q": "<script>"}}]}
+        ),
         raw_bodies,
     )
     # A client-supplied probe name keeps its JSON type.
@@ -439,6 +457,7 @@ def test_ai_agents_bytes_unchanged(qa_staff, raw_bodies):
 # ---------------------------------------------------------------------------
 # /quality-gate: models moved to app.schemas.quality_gate, bytes unchanged
 # ---------------------------------------------------------------------------
+
 
 def test_quality_gate_bytes_unchanged(client, raw_bodies):
     _assert_bytes_unchanged(client.get("/quality-gate/policies"), raw_bodies)
@@ -465,6 +484,7 @@ def test_quality_gate_models_keep_their_import_paths():
 # ---------------------------------------------------------------------------
 # Helpers of the typed models
 # ---------------------------------------------------------------------------
+
 
 def test_number_keeps_integers_and_floats():
     adapter = TypeAdapter(Number)

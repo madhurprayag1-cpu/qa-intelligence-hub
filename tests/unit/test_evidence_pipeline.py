@@ -5,6 +5,7 @@
 * The capability catalog's status comes from committed CI evidence, never a
   hard-coded VERIFIED, and ``catalog_manager --check`` catches a stale catalog.
 """
+
 import base64
 import gzip
 import json
@@ -29,6 +30,7 @@ def _decode(path: Path) -> dict:
 
 
 # --- 1. Every committed snapshot opens -------------------------------------------------
+
 
 def test_repository_has_committed_ci_snapshots():
     assert len(SNAPSHOTS) >= 3
@@ -80,11 +82,13 @@ def test_corrupt_snapshot_is_ignored(tmp_path):
 
 # --- 2. CI is the only writer of committed evidence ------------------------------------
 
+
 def test_local_runs_write_to_an_ignored_folder_not_committed_evidence():
     assert evidence_engine._EVIDENCE_DIR == REPO_ROOT / ".qa" / "local-evidence"
     assert evidence_engine.COMMITTED_EVIDENCE_DIR == EVIDENCE_DIR
     ignored = subprocess.run(
-        ["git", "check-ignore", "-q", ".qa/local-evidence/latest_evidence.json"], cwd=REPO_ROOT,
+        ["git", "check-ignore", "-q", ".qa/local-evidence/latest_evidence.json"],
+        cwd=REPO_ROOT,
     )
     assert ignored.returncode == 0, ".qa/local-evidence must be git-ignored"
     assert evidence_engine.EvidenceEngine().evidence_dir == evidence_engine._EVIDENCE_DIR
@@ -118,12 +122,23 @@ def test_local_run_lands_in_the_local_folder(monkeypatch, tmp_path):
 
 # --- 3. Catalog status is computed from evidence and checked ---------------------------
 
+
 def _item(source_test: str, status: str = catalog_manager.UNVERIFIED) -> CapabilityItem:
     return CapabilityItem(
-        id=f"CAP-{source_test}", domain="platform", feature="f", layer="UNIT",
-        priority="HIGH", test_type="FUNCTIONAL", description="d", preconditions="p",
-        expected_result="e", automation_status="AUTOMATED", production_safe=True,
-        evidence_requirement="r", source_test=source_test, current_status=status,
+        id=f"CAP-{source_test}",
+        domain="platform",
+        feature="f",
+        layer="UNIT",
+        priority="HIGH",
+        test_type="FUNCTIONAL",
+        description="d",
+        preconditions="p",
+        expected_result="e",
+        automation_status="AUTOMATED",
+        production_safe=True,
+        evidence_requirement="r",
+        source_test=source_test,
+        current_status=status,
     )
 
 
@@ -139,15 +154,18 @@ INDEX = {
 }
 
 
-@pytest.mark.parametrize("source_test, expected", [
-    ("backend/tests/test_airlines.py::test_list_airlines", "VERIFIED"),
-    ("tests/unit/test_x.py::TestA::test_b[GET /bookings-admin]", "VERIFIED"),
-    ("tests/unit/test_x.py::test_fails", "FAILED"),
-    ("tests/unit/test_x.py::test_never_run_in_ci", "UNVERIFIED"),
-    ("tests/ui/a.spec.ts:12:7 - TEST A — journey", "VERIFIED"),
-    ("tests/ui/visual/b.spec.ts:55:3 - Moved title", "VERIFIED"),
-    ("tests/ui/a.spec.ts:99:3 - Unknown", "UNVERIFIED"),
-])
+@pytest.mark.parametrize(
+    "source_test, expected",
+    [
+        ("backend/tests/test_airlines.py::test_list_airlines", "VERIFIED"),
+        ("tests/unit/test_x.py::TestA::test_b[GET /bookings-admin]", "VERIFIED"),
+        ("tests/unit/test_x.py::test_fails", "FAILED"),
+        ("tests/unit/test_x.py::test_never_run_in_ci", "UNVERIFIED"),
+        ("tests/ui/a.spec.ts:12:7 - TEST A — journey", "VERIFIED"),
+        ("tests/ui/visual/b.spec.ts:55:3 - Moved title", "VERIFIED"),
+        ("tests/ui/a.spec.ts:99:3 - Unknown", "UNVERIFIED"),
+    ],
+)
 def test_status_comes_from_ci_evidence(source_test, expected):
     assert catalog_manager.evidence_status(source_test, INDEX) == expected
 
@@ -161,15 +179,18 @@ def test_classifiers_never_hard_code_verified():
 def test_committed_catalog_claims_only_what_committed_evidence_shows():
     _, index = catalog_manager.load_committed_evidence(REPO_ROOT)
     catalog = json.loads((CATALOG_DIR / "master_catalog.json").read_text(encoding="utf-8"))
-    claims = [(c["current_status"], catalog_manager.evidence_status(c["source_test"], index))
-              for c in catalog["capabilities"]]
+    claims = [
+        (c["current_status"], catalog_manager.evidence_status(c["source_test"], index)) for c in catalog["capabilities"]
+    ]
     assert all(claimed in (actual, "UNVERIFIED") for claimed, actual in claims)
     counts = {}
     for claimed, _ in claims:
         counts[claimed] = counts.get(claimed, 0) + 1
     assert catalog["summary"]["by_status"] == counts
-    assert catalog["summary"]["status_source"]["evidence_run_id"] == json.loads(
-        (EVIDENCE_DIR / "latest_evidence.json").read_text(encoding="utf-8"))["run_id"]
+    assert (
+        catalog["summary"]["status_source"]["evidence_run_id"]
+        == json.loads((EVIDENCE_DIR / "latest_evidence.json").read_text(encoding="utf-8"))["run_id"]
+    )
     assert counts.get("VERIFIED", 0) > 0
 
 

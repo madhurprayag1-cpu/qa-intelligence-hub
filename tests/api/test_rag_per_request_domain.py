@@ -6,6 +6,7 @@ the instance's default domain (QA_DOMAIN or airline). The process-global
 POST /qa/domain/switch and /qa/domain/reset routes were removed
 (tests/api/test_qa_domain_switch_removed.py).
 """
+
 from app.main import app
 
 

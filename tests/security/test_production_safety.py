@@ -126,6 +126,7 @@ def test_cors_does_not_trust_arbitrary_vercel_subdomains(client, production_mode
     )
     assert "access-control-allow-origin" not in response.headers
 
+
 def test_security_headers_are_set_on_public_responses(client, production_mode):
     response = client.get("/health")
     assert response.status_code == 200
@@ -133,14 +134,17 @@ def test_security_headers_are_set_on_public_responses(client, production_mode):
     assert response.headers["X-Frame-Options"] == "DENY"
     assert response.headers["Referrer-Policy"] == "no-referrer"
 
+
 def test_vercel_preview_uses_production_safety_policy(monkeypatch):
     monkeypatch.setattr(settings, "environment", "development")
     monkeypatch.setenv("VERCEL_ENV", "preview")
     assert is_production_runtime()
 
+
 def test_head_requests_do_not_probe_sensitive_records(client, production_mode):
     response = client.head("/healthcare/patients")
     assert response.status_code == 404
+
 
 def test_openapi_routes_are_fully_classified_in_security_inventory():
     inventory_path = Path(__file__).resolve().parents[2] / "docs" / "SECURITY_ENDPOINT_INVENTORY.md"
@@ -158,6 +162,7 @@ def test_public_post_allowlist_only_contains_documented_post_routes():
     for path in PUBLIC_READ_ONLY_POST_PATHS:
         assert path in paths and "post" in paths[path], f"Allowlist path is not a POST route: {path}"
 
+
 def test_deployed_startup_skips_runtime_schema_ddl(monkeypatch, tmp_path):
     """Startup runs no DDL in Preview or Production (nor anywhere: Alembic owns the schema)."""
     app_module = importlib.import_module("app.main")
@@ -173,6 +178,7 @@ def test_deployed_startup_skips_runtime_schema_ddl(monkeypatch, tmp_path):
     assert inspect(empty).get_table_names() == []
     empty.dispose()
 
+
 def test_anonymous_recruiter_can_start_demo_but_cannot_read_records(client, production_mode):
     session = client.post("/auth/demo-session")
     assert session.status_code == 200
@@ -185,6 +191,7 @@ def test_anonymous_recruiter_can_start_demo_but_cannot_read_records(client, prod
     )
     assert private_booking.status_code == 404
     assert private_booking.json() == {"detail": "Not found"}
+
 
 def test_bootstrap_failure_response_is_generic_and_non_cacheable():
     api_module = importlib.import_module("api.index")

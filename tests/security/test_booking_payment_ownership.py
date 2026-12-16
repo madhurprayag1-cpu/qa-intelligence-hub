@@ -7,6 +7,7 @@ handler calls assert_owner_or_role: the owner and admin may do everything,
 qa_engineer may only read (support / verification persona), and everyone
 else gets the same 404 as for a booking that does not exist.
 """
+
 import pytest
 from fastapi.testclient import TestClient
 

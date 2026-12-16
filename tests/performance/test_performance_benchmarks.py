@@ -19,9 +19,7 @@ def test_flight_search_latency_and_throughput(client: TestClient):
 
     for _ in range(iterations):
         start = time.perf_counter()
-        res = client.get(
-            f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date}"
-        )
+        res = client.get(f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date}")
         duration = (time.perf_counter() - start) * 1000.0
         assert res.status_code == 200
         latencies_ms.append(duration)
@@ -38,11 +36,10 @@ def test_concurrent_search_performance(client: TestClient):
     """
     Validates server response integrity under multi-threaded simulated client requests.
     """
+
     def execute_search():
         start = time.perf_counter()
-        res = client.get(
-            f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date}"
-        )
+        res = client.get(f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date}")
         return res.status_code, (time.perf_counter() - start) * 1000.0
 
     concurrency = 8

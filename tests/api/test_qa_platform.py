@@ -47,8 +47,17 @@ def test_get_qa_layers_include_all_catalog_layers(client: TestClient):
     assert data["total_capabilities"] == sum(layer["test_count"] for layer in data["layers"])
     layer_ids = [layer["id"] for layer in data["layers"]]
     assert layer_ids == [
-        "database", "regression", "contract", "unit", "api", "security",
-        "ai", "agents", "domain", "ui", "performance",
+        "database",
+        "regression",
+        "contract",
+        "unit",
+        "api",
+        "security",
+        "ai",
+        "agents",
+        "domain",
+        "ui",
+        "performance",
     ]
 
 
@@ -230,7 +239,7 @@ def test_ai_providers_status_never_exposes_key_material(client: TestClient, monk
     # No 4-character window of any key (the old first/last-4 preview size) may appear.
     for value in fake_keys.values():
         for i in range(len(value) - 3):
-            assert value[i : i + 4] not in body, f"key fragment {value[i:i + 4]!r} leaked"
+            assert value[i : i + 4] not in body, f"key fragment {value[i : i + 4]!r} leaked"
 
 
 def test_get_qa_layers_include_all(client: TestClient):

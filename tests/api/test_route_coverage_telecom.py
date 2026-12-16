@@ -15,6 +15,7 @@ Business rules pinned here:
 - only exact registry IDs inject a defect, each the one the registry documents;
 - CDR history is paged: limit 1..200 (default 50), offset >= 0.
 """
+
 from contextlib import contextmanager
 
 import pytest
@@ -132,9 +133,7 @@ def test_reset_is_denied_in_production_and_keeps_the_store(client, monkeypatch):
 
 
 def test_status_change_for_unknown_subscriber_is_404(client):
-    response = client.post(
-        f"/telecom/subscribers/{UNKNOWN_MSISDN}/status", json={"target_status": "active"}
-    )
+    response = client.post(f"/telecom/subscribers/{UNKNOWN_MSISDN}/status", json={"target_status": "active"})
 
     assert response.status_code == 404
     assert response.json()["detail"] == f"Subscriber {UNKNOWN_MSISDN} not found"
@@ -181,9 +180,7 @@ def _line(client, index: int, headers=OWNER, **overrides) -> str:
 
 def _rate(client, cdr, headers=OWNER, defect=None):
     extra = {"X-Simulate-Defect": defect} if defect else {}
-    return client.post(
-        "/telecom/cdr/rate", headers={**headers, **extra}, json={"cdr": cdr.model_dump(mode="json")}
-    )
+    return client.post("/telecom/cdr/rate", headers={**headers, **extra}, json={"cdr": cdr.model_dump(mode="json")})
 
 
 @contextmanager
@@ -216,9 +213,7 @@ def test_non_owner_cannot_sim_swap_another_users_line(client, caller):
 def test_non_owner_cannot_change_status_of_another_users_line(client, caller):
     msisdn = _line(client, 7202)
 
-    response = client.post(
-        f"/telecom/subscribers/{msisdn}/status", headers=caller, json={"target_status": "suspended"}
-    )
+    response = client.post(f"/telecom/subscribers/{msisdn}/status", headers=caller, json={"target_status": "suspended"})
 
     assert response.status_code == 404
     assert telecom_router._SUBSCRIBER_STORE[msisdn].status == SubscriptionStatus.ACTIVE

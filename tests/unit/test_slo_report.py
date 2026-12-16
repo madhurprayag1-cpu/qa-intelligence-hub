@@ -1,4 +1,5 @@
 """Unit tests for scripts/slo_report.py (readiness SLO error-budget report, S18)."""
+
 import importlib.util
 import json
 import math
@@ -27,6 +28,7 @@ def run(conclusion="success", hours_ago=1.0, status="completed", branch="main"):
 
 # ---- pure math -----------------------------------------------------------
 
+
 def test_no_runs_reports_no_data_not_100_percent():
     r = slo.compute_budget([], 99.5, 30, NOW)
     assert (r.good, r.bad, r.total) == (0, 0, 0)
@@ -46,8 +48,14 @@ def test_all_failed_runs_exhaust_the_budget():
 
 
 def test_cancelled_skipped_and_unfinished_runs_are_ignored():
-    runs = [run("success"), run("cancelled"), run("skipped"), run("neutral"),
-            run(None, status="in_progress"), run("failure", status="queued")]
+    runs = [
+        run("success"),
+        run("cancelled"),
+        run("skipped"),
+        run("neutral"),
+        run(None, status="in_progress"),
+        run("failure", status="queued"),
+    ]
     r = slo.compute_budget(runs, 99.5, 7, NOW)
     assert (r.good, r.bad, r.ignored) == (1, 0, 5)
     assert r.availability_pct == 100.0
@@ -75,9 +83,12 @@ def test_budget_exactly_spent_is_still_within_budget():
 
 
 def test_window_bounds_only_count_runs_inside_the_window():
-    runs = [run("failure", hours_ago=24 * 8), run("success", hours_ago=24 * 6),
-            run("success", hours_ago=-1), {"created_at": "garbage", "status": "completed",
-                                           "conclusion": "failure"}]
+    runs = [
+        run("failure", hours_ago=24 * 8),
+        run("success", hours_ago=24 * 6),
+        run("success", hours_ago=-1),
+        {"created_at": "garbage", "status": "completed", "conclusion": "failure"},
+    ]
     week = slo.compute_budget(runs, 99.5, 7, NOW)
     month = slo.compute_budget(runs, 99.5, 30, NOW)
     assert (week.good, week.bad) == (1, 0)
@@ -107,6 +118,7 @@ def test_invalid_target_or_window_is_rejected(target, days):
 
 # ---- SLO document --------------------------------------------------------
 
+
 def test_target_is_read_from_the_repository_slo_doc():
     """Regression guard: docs/SLO.md keeps a machine-readable readiness target."""
     assert slo.read_target((REPO_ROOT / "docs" / "SLO.md").read_text(encoding="utf-8")) == 99.5
@@ -119,6 +131,7 @@ def test_unreadable_target_is_an_input_error(text):
 
 
 # ---- markdown and CLI ----------------------------------------------------
+
 
 def test_markdown_lists_each_window_and_handles_no_data():
     reports = [slo.compute_budget([run("failure")], 99.5, 7, NOW), slo.compute_budget([], 99.5, 30, NOW)]
@@ -143,7 +156,7 @@ class FakeGitHub:
         start, end = query["created"][0].split("..")
         day = [r for r in self.runs if start <= r["created_at"] <= end]
         page, per_page = int(query["page"][0]), int(query["per_page"][0])
-        batch = day[(page - 1) * per_page: page * per_page]
+        batch = day[(page - 1) * per_page : page * per_page]
         return 200, json.dumps({"workflow_runs": batch}).encode()
 
 
@@ -165,12 +178,15 @@ def test_main_api_error_exits_1_without_leaking_token(capsys):
     assert "HTTP 403" in err and TOKEN not in err
 
 
-@pytest.mark.parametrize("env, argv", [
-    ({"GITHUB_REPOSITORY": "acme/hub"}, []),
-    ({"GITHUB_TOKEN": TOKEN, "GITHUB_REPOSITORY": "not a repo"}, []),
-    (ENV, ["--windows", "0"]),
-    (ENV, ["--workflow", "../x"]),
-])
+@pytest.mark.parametrize(
+    "env, argv",
+    [
+        ({"GITHUB_REPOSITORY": "acme/hub"}, []),
+        ({"GITHUB_TOKEN": TOKEN, "GITHUB_REPOSITORY": "not a repo"}, []),
+        (ENV, ["--windows", "0"]),
+        (ENV, ["--workflow", "../x"]),
+    ],
+)
 def test_main_bad_input_exits_2(env, argv):
     assert slo.main(argv, env=env, get=FakeGitHub([]), now=NOW) == slo.EXIT_BAD_INPUT
 

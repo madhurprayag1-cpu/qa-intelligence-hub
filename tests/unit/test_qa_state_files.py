@@ -1,4 +1,5 @@
 """Tracked .qa/autonomous records point at files that exist, and unused state copies stay deleted (P3-8)."""
+
 import json
 from pathlib import Path
 

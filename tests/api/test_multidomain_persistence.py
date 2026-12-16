@@ -41,6 +41,7 @@ from tests.conftest import authenticated, auth_headers
 # 1. HEALTHCARE DOMAIN PERSISTENCE & TENANT ISOLATION TESTS
 # ==============================================================================
 
+
 def test_healthcare_patient_creation_persistence_and_owner_isolation(client, db_session: Session):
     """Verify patient is persisted to DB with owner_user_id and protected against IDOR."""
     patient_payload = {
@@ -170,6 +171,7 @@ def test_healthcare_lookup_endpoints_and_observation_persistence(client, db_sess
 # 2. FINTECH DOMAIN PERSISTENCE & TENANT ISOLATION TESTS
 # ==============================================================================
 
+
 def test_fintech_account_persistence_and_owner_isolation(client, db_session: Session):
     """Verify FinTech account is persisted to DB with owner_user_id and protected against IDOR."""
     acc = AccountFactory.build(index=1, balance=5000.0)
@@ -252,6 +254,7 @@ def test_fintech_transfer_persistence_and_transaction_history(client, db_session
 # ==============================================================================
 # 3. E-COMMERCE DOMAIN PERSISTENCE & TENANT ISOLATION TESTS
 # ==============================================================================
+
 
 def test_ecommerce_checkout_persistence_and_order_lifecycle(client, db_session: Session):
     """Verify order persistence, stock deduction, and FSM transition in PostgreSQL."""
@@ -373,6 +376,7 @@ def test_ecommerce_refund_for_unknown_order_returns_404_without_side_effects(cli
 # 4. TELECOM DOMAIN PERSISTENCE & TENANT ISOLATION TESTS
 # ==============================================================================
 
+
 def test_telecom_subscriber_persistence_sim_swap_and_cdr_history(client, db_session: Session):
     """Verify Telecom subscriber persistence, SIM swap, CDR rating, and IDOR defense."""
     sub = SubscriberFactory.build(index=5)
@@ -454,6 +458,7 @@ def test_telecom_subscriber_persistence_sim_swap_and_cdr_history(client, db_sess
 # ==============================================================================
 # 5. AUTHENTICATION INTEGRITY & TOKEN SECURITY TESTS
 # ==============================================================================
+
 
 def test_invalid_and_tampered_token_rejection(client):
     """Verify invalid or tampered tokens return 401 Unauthorized across all domain endpoints."""

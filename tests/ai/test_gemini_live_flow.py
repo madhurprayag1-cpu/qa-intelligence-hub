@@ -8,6 +8,7 @@ from rag import RAGPipeline
 @pytest.mark.anyio
 async def test_gemini_provider_live_flow_mock_transport():
     """Verify GeminiProvider parses Google Generative Language API response format correctly."""
+
     def mock_handler(request: httpx.Request):
         assert request.url.host == "generativelanguage.googleapis.com"
         # The key travels in a header, never in the URL (roadmap P2-4).
@@ -20,7 +21,9 @@ async def test_gemini_provider_live_flow_mock_transport():
                     {
                         "content": {
                             "parts": [
-                                {"text": "3DS 2.0 requires step-up authentication challenge for high-risk transactions."}
+                                {
+                                    "text": "3DS 2.0 requires step-up authentication challenge for high-risk transactions."
+                                }
                             ]
                         }
                     }
@@ -34,6 +37,7 @@ async def test_gemini_provider_live_flow_mock_transport():
     # Patch httpx.AsyncClient to use mock transport for live Google API contract simulation
     original_client = httpx.AsyncClient
     try:
+
         def custom_client(**kwargs):
             kwargs["transport"] = transport
             return original_client(**kwargs)

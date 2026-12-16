@@ -150,12 +150,12 @@ def test_cancellation_refunds_full_amount_including_ancillaries(client: TestClie
     # Pay booking
     with authenticated(client):
         pay_res = client.post(
-        "/payments",
-        json={
-            "booking_id": booking_id,
-            "method": "CREDIT_CARD",
-        },
-    )
+            "/payments",
+            json={
+                "booking_id": booking_id,
+                "method": "CREDIT_CARD",
+            },
+        )
     assert pay_res.status_code == 201
 
     # Cancel booking

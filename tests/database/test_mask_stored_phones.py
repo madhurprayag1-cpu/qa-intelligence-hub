@@ -4,6 +4,7 @@ On PostgreSQL (the suite's DATABASE_URL, as in CI) every test works in its own
 throw-away schema, so counts are exact and no other test's rows are touched.
 Without DATABASE_URL the same tests run on a temporary SQLite file.
 """
+
 import importlib.util
 import os
 import secrets
@@ -48,16 +49,32 @@ ORDER_ADDRESSES = {
 def _seed(engine):
     with engine.begin() as conn:
         for mrn, phone in PATIENT_PHONES.items():
-            conn.execute(HealthcarePatientModel.__table__.insert().values(
-                id=mrn, family_name="Phone", given_names=["Pat"], gender="unknown",
-                birth_date="1990-01-01", phone_masked=phone, active=True,
-            ))
+            conn.execute(
+                HealthcarePatientModel.__table__.insert().values(
+                    id=mrn,
+                    family_name="Phone",
+                    given_names=["Pat"],
+                    gender="unknown",
+                    birth_date="1990-01-01",
+                    phone_masked=phone,
+                    active=True,
+                )
+            )
         for n, (order_id, address) in enumerate(ORDER_ADDRESSES.items()):
-            conn.execute(EcomOrderModel.__table__.insert().values(
-                order_id=order_id, customer_id="C", customer_email="c@example.test", items=[],
-                status="PAYMENT_AUTHORIZED", subtotal=Decimal("1.00"), total_amount=Decimal("1.00"),
-                shipping_tier="STANDARD", shipping_address=address, payment_transaction_id=f"TX-PHONE-{n}",
-            ))
+            conn.execute(
+                EcomOrderModel.__table__.insert().values(
+                    order_id=order_id,
+                    customer_id="C",
+                    customer_email="c@example.test",
+                    items=[],
+                    status="PAYMENT_AUTHORIZED",
+                    subtotal=Decimal("1.00"),
+                    total_amount=Decimal("1.00"),
+                    shipping_tier="STANDARD",
+                    shipping_address=address,
+                    payment_transaction_id=f"TX-PHONE-{n}",
+                )
+            )
 
 
 @pytest.fixture

@@ -8,6 +8,7 @@ The public-demo middleware already answers 403 for these POSTs on a production
 runtime, so these tests switch the middleware off to reach the route's own
 check (defence in depth for a deployment that runs without the middleware).
 """
+
 import pytest
 
 from app.core import production_safety

@@ -79,6 +79,10 @@ def test_alembic_env_keeps_existing_loggers_enabled():
     env["PYTHONPATH"] = os.pathsep.join(str(ROOT / p) for p in ("backend", "qa-engine", "ai-engine"))
     result = subprocess.run(
         [sys.executable, "-c", _ALEMBIC_ENV_PROBE],
-        cwd=ROOT / "backend", env=env, capture_output=True, text=True, timeout=120,
+        cwd=ROOT / "backend",
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
     )
     assert result.returncode == 0, result.stderr

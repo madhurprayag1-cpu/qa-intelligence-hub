@@ -4,6 +4,7 @@ They cover token encoding/signing, every decode rejection path, the expiry
 boundary, the local synthetic identity fallback and the RBAC dependency.
 All secrets and identities are synthetic.
 """
+
 import asyncio
 import base64
 import hashlib
@@ -67,6 +68,7 @@ def local_runtime(monkeypatch):
 
 # --- secret resolution -------------------------------------------------------
 
+
 def test_configured_secret_is_used_verbatim_outside_production(monkeypatch, local_runtime):
     monkeypatch.setenv("JWT_SECRET", "fake-local-test-secret")
     assert auth._jwt_secret() == "fake-local-test-secret"
@@ -82,6 +84,7 @@ def test_missing_secret_falls_back_to_48_byte_random_secret(monkeypatch, local_r
 
 
 # --- token creation ----------------------------------------------------------
+
 
 def test_token_header_is_compact_hs256_jwt_header():
     token = auth.create_access_token(_user())
@@ -134,6 +137,7 @@ def test_custom_claims_are_added_but_cannot_override_reserved_claims(frozen_time
 
 # --- token decoding: rejection paths -----------------------------------------
 
+
 @pytest.mark.parametrize("token", ["only-one-part", "two.parts", "a.b.c.d"])
 def test_decode_rejects_wrong_segment_count(token):
     with pytest.raises(HTTPException) as exc_info:
@@ -175,8 +179,14 @@ def test_decode_rejects_signed_token_without_exp_claim():
 
 def _token_with_exp(exp: int) -> str:
     payload = {
-        "sub": "201", "email": "qa@qahub.io", "name": "Bob QE", "role": "qa_engineer",
-        "iat": exp - 3600, "exp": exp, "iss": auth.jwt_issuer(), "aud": auth.jwt_audience(),
+        "sub": "201",
+        "email": "qa@qahub.io",
+        "name": "Bob QE",
+        "role": "qa_engineer",
+        "iat": exp - 3600,
+        "exp": exp,
+        "iss": auth.jwt_issuer(),
+        "aud": auth.jwt_audience(),
     }
     return _signed_token(_b64url(json.dumps(payload).encode("utf-8")))
 
@@ -193,8 +203,11 @@ def test_token_is_valid_exactly_at_exp_and_rejected_one_second_later(frozen_time
 
 # --- claims -> User ----------------------------------------------------------
 
+
 def test_user_from_payload_maps_every_claim():
-    user = auth._user_from_payload({"sub": "301", "email": "release@qahub.io", "name": "Carol", "role": "release_manager"})
+    user = auth._user_from_payload(
+        {"sub": "301", "email": "release@qahub.io", "name": "Carol", "role": "release_manager"}
+    )
     assert user == User(id=301, email="release@qahub.io", name="Carol", role="release_manager")
 
 
@@ -212,6 +225,7 @@ def test_user_from_payload_rejects_missing_or_invalid_claims(payload):
 
 
 # --- request dependencies ----------------------------------------------------
+
 
 def test_optional_user_is_none_without_credentials():
     assert asyncio.run(auth.get_current_user_optional(None)) is None
@@ -273,6 +287,7 @@ def test_domain_user_takes_no_role_or_id_headers():
 
 
 # --- RBAC --------------------------------------------------------------------
+
 
 def test_require_roles_allows_listed_role():
     checker = auth.require_roles(["qa_engineer", "release_manager"])

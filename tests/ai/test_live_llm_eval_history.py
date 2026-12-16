@@ -3,6 +3,7 @@ history for the nightly live LLM evaluation (ai-engine/run_live_llm_eval.py, gap
 
 Hermetic: providers are stubs or httpx mock transports; no real model, no real key.
 """
+
 import json
 
 import httpx
@@ -46,6 +47,7 @@ class Fixed(AIProvider):
 
 # --- determinism settings and the provider seed ----------------------------------------------
 
+
 def test_repository_config_is_seeded_and_keeps_gemini_3_at_temperature_one():
     gemini = live.load_settings(live.DEFAULT_CONFIG, {})
     assert gemini.seed is not None and gemini.seed_sent
@@ -81,8 +83,9 @@ async def test_gemini_seed_goes_in_generation_config_only_when_set():
     body = {"candidates": [{"content": {"parts": [{"text": "ok"}]}}], "modelVersion": "gemini-x-001"}
     seen = []
     await GeminiProvider(api_key=FAKE_KEY, model="m", transport=_recording_transport(seen, body)).generate("q")
-    await GeminiProvider(api_key=FAKE_KEY, model="m", seed=11,
-                         transport=_recording_transport(seen, body)).generate("q", temperature=1.0)
+    await GeminiProvider(api_key=FAKE_KEY, model="m", seed=11, transport=_recording_transport(seen, body)).generate(
+        "q", temperature=1.0
+    )
     assert seen[0]["generationConfig"] == {"temperature": 0.0}, "default keeps the old payload"
     assert seen[1]["generationConfig"] == {"temperature": 1.0, "seed": 11}
 
@@ -98,13 +101,22 @@ async def test_openai_seed_is_sent_only_when_set():
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("provider, body, expected", [
-    ("gemini", {"candidates": [{"content": {"parts": [{"text": "ok"}]}}], "modelVersion": "gemini-3.1-flash-lite-001"},
-     "gemini-3.1-flash-lite-001"),
-    ("openai", {"model": "gpt-4o-mini-2024-07-18", "choices": [{"message": {"content": "ok"}}]},
-     "gpt-4o-mini-2024-07-18"),
-    ("claude", {"model": "claude-haiku-4-5-20251001", "content": [{"text": "ok"}]}, "claude-haiku-4-5-20251001"),
-])
+@pytest.mark.parametrize(
+    "provider, body, expected",
+    [
+        (
+            "gemini",
+            {"candidates": [{"content": {"parts": [{"text": "ok"}]}}], "modelVersion": "gemini-3.1-flash-lite-001"},
+            "gemini-3.1-flash-lite-001",
+        ),
+        (
+            "openai",
+            {"model": "gpt-4o-mini-2024-07-18", "choices": [{"message": {"content": "ok"}}]},
+            "gpt-4o-mini-2024-07-18",
+        ),
+        ("claude", {"model": "claude-haiku-4-5-20251001", "content": [{"text": "ok"}]}, "claude-haiku-4-5-20251001"),
+    ],
+)
 async def test_live_providers_record_the_model_version_the_api_reports(provider, body, expected):
     seen = []
     live_provider = live.PROVIDER_CLASSES[provider](
@@ -117,8 +129,10 @@ async def test_live_providers_record_the_model_version_the_api_reports(provider,
 
 @pytest.mark.anyio
 async def test_reported_model_version_is_redacted_and_bounded():
-    body = {"candidates": [{"content": {"parts": [{"text": "ok"}]}}],
-            "modelVersion": "m AIzaSyA1234567890abcdefghij " + "x" * 300}
+    body = {
+        "candidates": [{"content": {"parts": [{"text": "ok"}]}}],
+        "modelVersion": "m AIzaSyA1234567890abcdefghij " + "x" * 300,
+    }
     provider = live.PROVIDER_CLASSES["gemini"](api_key=FAKE_KEY, model="m", transport=_recording_transport([], body))
     await provider.generate("q")
     assert "AIzaSy" not in provider.reported_model_version
@@ -132,20 +146,29 @@ def test_cli_passes_seed_only_to_providers_that_take_one(tmp_path, monkeypatch):
         def build(**kwargs):
             built[name] = kwargs
             return Grounded()
+
         return build
 
     for name in ("gemini", "claude"):
         monkeypatch.setitem(live.PROVIDER_CLASSES, name, factory(name))
     out = tmp_path / "r.json"
-    assert live.main(["--config", str(_config(tmp_path)), "--output-json", str(out)],
-                     env={"GEMINI_API_KEY": FAKE_KEY}) == 0
-    assert live.main(["--config", str(_config(tmp_path)), "--output-json", str(out)],
-                     env={"LIVE_LLM_EVAL_PROVIDER": "claude", "ANTHROPIC_API_KEY": FAKE_KEY}) == 0
+    assert (
+        live.main(["--config", str(_config(tmp_path)), "--output-json", str(out)], env={"GEMINI_API_KEY": FAKE_KEY})
+        == 0
+    )
+    assert (
+        live.main(
+            ["--config", str(_config(tmp_path)), "--output-json", str(out)],
+            env={"LIVE_LLM_EVAL_PROVIDER": "claude", "ANTHROPIC_API_KEY": FAKE_KEY},
+        )
+        == 0
+    )
     assert built["gemini"]["seed"] == 1729
     assert "seed" not in built["claude"]
 
 
 # --- report metadata: sampling, model version, prompt-set hash -------------------------------
+
 
 @pytest.mark.anyio
 async def test_report_records_sampling_version_and_prompt_set_hash(tmp_path):
@@ -176,6 +199,7 @@ async def test_skipped_report_still_records_sampling(tmp_path):
 
 # --- per-category thresholds -----------------------------------------------------------------
 
+
 def test_repository_config_gates_multi_case_domains():
     settings = live.load_settings(live.DEFAULT_CONFIG, {})
     domains = settings.category_thresholds["domain"]
@@ -183,14 +207,17 @@ def test_repository_config_gates_multi_case_domains():
     assert all(0 < limit <= 1 for limit in domains.values())
 
 
-@pytest.mark.parametrize("category_thresholds, match", [
-    ({"domain": {"mars": 0.5}}, "not in the dataset"),
-    ({"region": {"airline": 0.5}}, "Unknown category group"),
-    ({"domain": {"airline": 1.5}}, "from 0 to 1"),
-    ({"domain": {"airline": True}}, "from 0 to 1"),
-    ({"domain": ["airline"]}, "must map"),
-    ("airline", "must map"),
-])
+@pytest.mark.parametrize(
+    "category_thresholds, match",
+    [
+        ({"domain": {"mars": 0.5}}, "not in the dataset"),
+        ({"region": {"airline": 0.5}}, "Unknown category group"),
+        ({"domain": {"airline": 1.5}}, "from 0 to 1"),
+        ({"domain": {"airline": True}}, "from 0 to 1"),
+        ({"domain": ["airline"]}, "must map"),
+        ("airline", "must map"),
+    ],
+)
 def test_invalid_category_thresholds_are_refused(tmp_path, category_thresholds, match):
     with pytest.raises(live.ConfigError, match=match):
         _settings(tmp_path, category_thresholds=category_thresholds)
@@ -227,8 +254,13 @@ async def test_failing_category_fails_the_run_with_a_clear_message(tmp_path):
     # Overall gates are loose so only the category threshold can fail the run.
     settings = _settings(
         tmp_path,
-        thresholds={"min_case_pass_rate": 0.5, "groundedness": 0.1, "context_relevance": 0.1,
-                    "citation_accuracy": 0.1, "truthful_refusal": 0.1},
+        thresholds={
+            "min_case_pass_rate": 0.5,
+            "groundedness": 0.1,
+            "context_relevance": 0.1,
+            "citation_accuracy": 0.1,
+            "truthful_refusal": 0.1,
+        },
         category_thresholds={"domain": {"healthcare": 1.0, "airline": 0.5}},
     )
     report = await live.run_live_eval(settings, FailsDomain("hipaa"))
@@ -257,21 +289,28 @@ async def test_cases_not_run_count_against_their_category(tmp_path):
 
 # --- history and trend -----------------------------------------------------------------------
 
+
 def _report(status="passed", run_id="1", case_rate=0.9, groundedness=0.8, cost=0.01, prompt_hash="sha256:a"):
     return {
         "status": status,
         "provider": "gemini",
         "model": "gemini-3.1-flash-lite",
         "reason": f"provider said {FAKE_KEY}",
-        "metadata": {"run_id": run_id, "revision": "abc", "evaluated_at": f"2026-12-{int(run_id):02d}T03:43:00+00:00",
-                     "model_version_reported": "gemini-3.1-flash-lite-001", "prompt_set_hash": prompt_hash,
-                     "sampling": {"temperature": 1.0, "seed": 1729, "seed_supported": True}},
+        "metadata": {
+            "run_id": run_id,
+            "revision": "abc",
+            "evaluated_at": f"2026-12-{int(run_id):02d}T03:43:00+00:00",
+            "model_version_reported": "gemini-3.1-flash-lite-001",
+            "prompt_set_hash": prompt_hash,
+            "sampling": {"temperature": 1.0, "seed": 1729, "seed_supported": True},
+        },
         "metrics": {"groundedness": groundedness, "context_relevance": 1.0},
         "thresholds": {"case_pass_rate": {"threshold": 0.8, "actual": case_rate, "passed": True}},
         "categories": {"domain": {"airline": {"pass_rate": 1.0}}},
         "usage": {"cost_usd_est": cost, "model_calls": 9},
         "cases": [{"id": "RAG-1", "answer": "secret answer text"}],
-        "evaluated_cases": 15, "total_cases": 15,
+        "evaluated_cases": 15,
+        "total_cases": 15,
     }
 
 
@@ -345,8 +384,16 @@ def test_invalid_history_max_runs_is_refused(tmp_path, value):
 def test_cli_writes_history_and_trend_to_report_and_summary(tmp_path, monkeypatch):
     monkeypatch.setitem(live.PROVIDER_CLASSES, "gemini", lambda **_: Grounded())
     history, out, md = tmp_path / "h.json", tmp_path / "r.json", tmp_path / "r.md"
-    args = ["--config", str(_config(tmp_path)), "--output-json", str(out), "--output-markdown", str(md),
-            "--history", str(history)]
+    args = [
+        "--config",
+        str(_config(tmp_path)),
+        "--output-json",
+        str(out),
+        "--output-markdown",
+        str(md),
+        "--history",
+        str(history),
+    ]
     env = {"GEMINI_API_KEY": FAKE_KEY}
     monkeypatch.setenv("GITHUB_RUN_ID", "100")
     assert live.main(args, env=env) == 0
@@ -363,8 +410,13 @@ def test_cli_writes_history_and_trend_to_report_and_summary(tmp_path, monkeypatc
 
 def test_skipped_run_does_not_touch_history(tmp_path):
     history = tmp_path / "h.json"
-    assert live.main(["--config", str(_config(tmp_path)), "--output-json", str(tmp_path / "r.json"),
-                      "--history", str(history)], env={}) == 0
+    assert (
+        live.main(
+            ["--config", str(_config(tmp_path)), "--output-json", str(tmp_path / "r.json"), "--history", str(history)],
+            env={},
+        )
+        == 0
+    )
     assert not history.exists()
 
 

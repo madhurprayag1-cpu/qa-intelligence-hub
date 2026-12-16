@@ -23,17 +23,18 @@ SKIP, BUILD = 0, 1
 def _git_env() -> dict:
     env = {k: v for k, v in os.environ.items() if not k.startswith(("VERCEL", "GIT_", "QAH_"))}
     env.update(
-        GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
-        GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid",
-        GIT_CONFIG_NOSYSTEM="1", HOME=os.environ.get("HOME", "/tmp"),
+        GIT_AUTHOR_NAME="t",
+        GIT_AUTHOR_EMAIL="t@example.invalid",
+        GIT_COMMITTER_NAME="t",
+        GIT_COMMITTER_EMAIL="t@example.invalid",
+        GIT_CONFIG_NOSYSTEM="1",
+        HOME=os.environ.get("HOME", "/tmp"),
     )
     return env
 
 
 def _git(repo: Path, *args: str) -> str:
-    result = subprocess.run(
-        ["git", "-C", str(repo), *args], env=_git_env(), capture_output=True, text=True, check=True
-    )
+    result = subprocess.run(["git", "-C", str(repo), *args], env=_git_env(), capture_output=True, text=True, check=True)
     return result.stdout.strip()
 
 
@@ -71,7 +72,9 @@ def test_every_preview_build_is_skipped_even_when_backend_changed(repo, ref):
     assert "only production (main) builds" in result.stdout
 
 
-@pytest.mark.parametrize("value", ["production", "Production", " production \n"], ids=["lower", "capitalised", "padded"])
+@pytest.mark.parametrize(
+    "value", ["production", "Production", " production \n"], ids=["lower", "capitalised", "padded"]
+)
 def test_production_always_builds(repo, value):
     _git(repo, "checkout", "-q", "main")
     _commit(repo, "docs/notes.md", "docs only\n")  # no deployable change: still builds
@@ -80,7 +83,9 @@ def test_production_always_builds(repo, value):
     assert "production build of main, building" in result.stdout
 
 
-@pytest.mark.parametrize("value", [None, "", "development", "staging"], ids=["unset", "empty", "development", "staging"])
+@pytest.mark.parametrize(
+    "value", [None, "", "development", "staging"], ids=["unset", "empty", "development", "staging"]
+)
 def test_unset_or_unknown_environment_builds_to_be_safe(repo, value):
     extra = {} if value is None else {"VERCEL_ENV": value}
     result = _run(repo, **extra)

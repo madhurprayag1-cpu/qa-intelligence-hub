@@ -13,6 +13,7 @@
 - P2-9: text, list and body sizes are capped (422 past the cap).
 - P2-11: the three POST routes declare a response_model.
 """
+
 import json
 import re
 import secrets
@@ -176,6 +177,7 @@ def test_empty_body_still_gets_the_fhir_message(client, path, message):
 # P1-3 IDs from the database, not len(store) + 1
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def old_counter_rows():
     """Rows at the IDs the old counter gave out first, owned by someone else."""
@@ -196,16 +198,24 @@ def old_counter_rows():
         db.flush()
         db.add(
             HealthcareObservationModel(
-                id=OLD_FIRST_OBSERVATION_ID, patient_id=OLD_FIRST_PATIENT_ID, loinc_code="8867-4",
-                display_name="Heart rate", value_quantity=60, unit="beats/min", status="final",
+                id=OLD_FIRST_OBSERVATION_ID,
+                patient_id=OLD_FIRST_PATIENT_ID,
+                loinc_code="8867-4",
+                display_name="Heart rate",
+                value_quantity=60,
+                unit="beats/min",
+                status="final",
                 effective_date_time="2020-01-01T00:00:00Z",
             )
         )
         db.add(
             HealthcareAppointmentModel(
-                id=OLD_FIRST_APPOINTMENT_ID, patient_id=OLD_FIRST_PATIENT_ID,
-                practitioner_ref=f"Practitioner/DR-OLD-{_tag()}", start_time="2020-01-01T09:00:00Z",
-                end_time="2020-01-01T09:30:00Z", status="cancelled",
+                id=OLD_FIRST_APPOINTMENT_ID,
+                patient_id=OLD_FIRST_PATIENT_ID,
+                practitioner_ref=f"Practitioner/DR-OLD-{_tag()}",
+                start_time="2020-01-01T09:00:00Z",
+                end_time="2020-01-01T09:30:00Z",
+                status="cancelled",
             )
         )
         db.commit()
@@ -258,8 +268,11 @@ def test_generated_id_skips_an_id_the_database_already_has(monkeypatch):
     candidates = iter([taken, "MRN-HC-FRESH"])
     monkeypatch.setattr(healthcare_router, "_random_id", lambda prefix: next(candidates))
     with SessionLocal() as db:
-        db.add(HealthcarePatientModel(id=taken, family_name="Taken", given_names=["Row"], gender="other",
-                                      birth_date="1980-01-01"))
+        db.add(
+            HealthcarePatientModel(
+                id=taken, family_name="Taken", given_names=["Row"], gender="other", birth_date="1980-01-01"
+            )
+        )
         db.commit()
         assert healthcare_router._new_id(db, HealthcarePatientModel, "MRN-HC-") == "MRN-HC-FRESH"
 
@@ -267,6 +280,7 @@ def test_generated_id_skips_an_id_the_database_already_has(monkeypatch):
 # ---------------------------------------------------------------------------
 # P2-1 one header, one defect
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize("key", sorted(HEALTHCARE_DEFECT_REGISTRY))
 def test_resolve_defect_accepts_registry_keys_and_their_codes(key):
@@ -311,8 +325,13 @@ def test_dosage_defect_code_does_not_allow_double_booking(client):
     assert resp.status_code == 201
 
 
-DOSAGE = {"patient_id": "MRN-DOSE", "drug_name": "Amoxicillin", "patient_weight_kg": 15.5,
-          "recommended_mg_per_kg": 13, "frequency_hours": 8}
+DOSAGE = {
+    "patient_id": "MRN-DOSE",
+    "drug_name": "Amoxicillin",
+    "patient_weight_kg": 15.5,
+    "recommended_mg_per_kg": 13,
+    "frequency_hours": 8,
+}
 
 
 def test_double_booking_code_does_not_round_the_dosage(client):
@@ -355,8 +374,10 @@ LONG = "x" * 300
         ("/healthcare/patients", _patient(note="n" * 40_000)),
         ("/healthcare/observations", _observation("MRN-X", effectiveDateTime="2026" + "0" * 60)),
         ("/healthcare/observations", _observation("MRN-X", code={"coding": [{"code": LONG}]})),
-        ("/healthcare/appointments", _appointment("MRN-X", "Practitioner/" + LONG, "2027-01-01T09:00:00Z",
-                                                  "2027-01-01T09:30:00Z")),
+        (
+            "/healthcare/appointments",
+            _appointment("MRN-X", "Practitioner/" + LONG, "2027-01-01T09:00:00Z", "2027-01-01T09:30:00Z"),
+        ),
     ],
 )
 def test_oversized_inputs_are_refused(client, path, body):
@@ -385,6 +406,7 @@ def test_caps_are_documented_on_the_schemas():
 # ---------------------------------------------------------------------------
 # P2-11 response models
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize("path,_body,record", POST_ROUTES)
 def test_post_responses_reference_their_record_model(path, _body, record):
@@ -415,8 +437,14 @@ def test_observation_and_appointment_echo_the_request(client):
     assert obs.json() == expected
     assert isinstance(obs.json()["valueQuantity"]["value"], int)  # 72 stays 72, not 72.0
 
-    appt_body = _appointment(mrn, f"Practitioner/DR-TB-{_tag()}", "2027-07-01T09:00:00+02:00",
-                             "2027-07-01T09:30:00+02:00", id=f"APPT-TB-{_tag()}", description="Check-up")
+    appt_body = _appointment(
+        mrn,
+        f"Practitioner/DR-TB-{_tag()}",
+        "2027-07-01T09:00:00+02:00",
+        "2027-07-01T09:30:00+02:00",
+        id=f"APPT-TB-{_tag()}",
+        description="Check-up",
+    )
     appt = client.post("/healthcare/appointments", json=appt_body, headers=ADMIN)
     assert appt.status_code == 201
     assert appt.json() == appt_body

@@ -10,6 +10,7 @@ Two write paths kept a full phone number before this change:
 Telecom MSISDNs and call destinations stay in full on purpose (identifiers and
 itemised call records); see scripts/db/mask_stored_phones.py.
 """
+
 import secrets
 
 import pytest
@@ -41,6 +42,7 @@ def clean_stores():
 
 # --- helper ---------------------------------------------------------------------------------
 
+
 def test_masked_form_and_keys():
     assert is_masked_phone("***-***-4242")
     assert not is_masked_phone("+1 555 010 4242")
@@ -63,6 +65,7 @@ def test_mask_phone_fields_masks_only_phone_keys_and_is_idempotent():
 
 
 # --- healthcare -----------------------------------------------------------------------------
+
 
 def test_patient_copy_masks_every_phone_contact_point(client):
     mrn = f"MRN-PHONE-{secrets.token_hex(4).upper()}"
@@ -97,6 +100,7 @@ def test_patient_copy_masks_every_phone_contact_point(client):
 
 
 # --- ecommerce ------------------------------------------------------------------------------
+
 
 def test_checkout_stores_shipping_phone_masked(client, db_session):
     payload = {

@@ -4,6 +4,7 @@ Unhandled errors must come back as JSON ``{detail, error_code, request_id}``
 with CORS headers and an X-Request-ID, never as a plain-text 500 or a stack
 trace; database integrity conflicts map to 409 in the same shape.
 """
+
 import asyncio
 import json
 import logging
@@ -134,9 +135,7 @@ CONFLICT_BODY = {
     [
         pytest.param(_FakePgError(f"duplicate key {SECRET_TEXT}", "23505"), id="postgres-unique"),
         pytest.param(_FakePgError(f"violates foreign key {SECRET_TEXT}", "23503"), id="postgres-fk"),
-        pytest.param(
-            _sqlite_integrity_error("INSERT INTO child (id, code) VALUES (2, 'taken')"), id="sqlite-unique"
-        ),
+        pytest.param(_sqlite_integrity_error("INSERT INTO child (id, code) VALUES (2, 'taken')"), id="sqlite-unique"),
         pytest.param(
             _sqlite_integrity_error("INSERT INTO child (id, code, parent_id) VALUES (3, 'new', 99)"),
             id="sqlite-fk",
@@ -156,9 +155,7 @@ def test_unique_and_foreign_key_violations_return_409_in_same_shape(client, orig
 @pytest.mark.parametrize(
     "orig",
     [
-        pytest.param(
-            _sqlite_integrity_error("INSERT INTO child (id, code) VALUES (4, NULL)"), id="sqlite-not-null"
-        ),
+        pytest.param(_sqlite_integrity_error("INSERT INTO child (id, code) VALUES (4, NULL)"), id="sqlite-not-null"),
         pytest.param(_FakePgError(f"null value in column {SECRET_TEXT}", "23502"), id="postgres-not-null"),
         pytest.param(_FakePgError(f"violates check constraint {SECRET_TEXT}", "23514"), id="postgres-check"),
         pytest.param(Exception(f"duplicate key {SECRET_TEXT}"), id="unknown"),
@@ -481,7 +478,9 @@ def test_middleware_answers_json_500_and_logs_scope_details(caplog):
         sent.append(message)
 
     with caplog.at_level(logging.ERROR, logger="qahub.errors"):
-        asyncio.run(UnhandledErrorMiddleware(failing_app)(_http_scope("/raw", {"request_id": "req-mw"}), _receive, send))
+        asyncio.run(
+            UnhandledErrorMiddleware(failing_app)(_http_scope("/raw", {"request_id": "req-mw"}), _receive, send)
+        )
 
     start = sent[0]
     assert start["type"] == "http.response.start"

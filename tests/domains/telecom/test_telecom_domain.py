@@ -55,6 +55,7 @@ def client():
 # 1. Model & Validation Tests
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.requirement("REQ-TC-SIM-001")
 def test_sim_card_and_msisdn_validation():
     """Verify SIMCard and MSISDN format validations."""
@@ -182,6 +183,7 @@ def test_api_list_plans_and_provision_subscriber(client):
 # ---------------------------------------------------------------------------
 # 2. Defect Detection Tests (DEF-TC-001 through DEF-TC-006)
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.requirement("REQ-TC-SWAP-001", "REQ-TC-DEFECT-001")
 def test_defect_def_tc_001_sim_swap_race_detected(client):
@@ -334,6 +336,7 @@ def test_defect_def_tc_006_cdr_pii_unmasked_log_detected(client):
 # ---------------------------------------------------------------------------
 # 3. Knowledge & Domain Pack Contract Tests
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.requirement("REQ-TC-RAG-001")
 def test_telecom_knowledge_documents():

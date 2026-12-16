@@ -4,6 +4,7 @@
 tests pin the alias to the canonical contract: same results, same validation,
 same calendar-day scoping, and engineered defects stay off in production.
 """
+
 from datetime import date, timedelta
 
 import pytest

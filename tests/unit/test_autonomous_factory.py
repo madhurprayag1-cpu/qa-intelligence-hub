@@ -83,12 +83,8 @@ def test_tool_registry_permission_enforcement():
 
 def test_task_graph_dependency_scheduling():
     graph = TaskGraph()
-    t1 = TaskNode(
-        task_id="T1", name="Step 1", description="", agent_id="A1", prerequisites=[]
-    )
-    t2 = TaskNode(
-        task_id="T2", name="Step 2", description="", agent_id="A2", prerequisites=["T1"]
-    )
+    t1 = TaskNode(task_id="T1", name="Step 1", description="", agent_id="A1", prerequisites=[])
+    t2 = TaskNode(task_id="T2", name="Step 2", description="", agent_id="A2", prerequisites=["T1"])
     graph.add_task(t1)
     graph.add_task(t2)
 
@@ -111,13 +107,11 @@ def test_task_graph_dependency_scheduling():
 
 def test_task_graph_retry_limit():
     graph = TaskGraph()
-    t1 = TaskNode(
-        task_id="T1", name="Step 1", description="", agent_id="A1", max_retries=2
-    )
+    t1 = TaskNode(task_id="T1", name="Step 1", description="", agent_id="A1", max_retries=2)
     graph.add_task(t1)
 
     fail_res = AgentResult(agent_id="A1", task_id="T1", status="FAIL", error_message="Flaky failure")
-    
+
     # Retry 1
     can_retry1 = graph.mark_failed("T1", fail_res, can_retry=True)
     assert can_retry1 is True
@@ -188,6 +182,7 @@ def test_release_promotion_gate_and_lifecycle(monkeypatch):
 
         def read(self):
             import json
+
             return json.dumps(self._payload).encode("utf-8")
 
         def __enter__(self):
@@ -197,16 +192,20 @@ def test_release_promotion_gate_and_lifecycle(monkeypatch):
             return False
 
     import subprocess
+
     expected_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 
     def fake_urlopen(request, timeout=15):
         url = request.full_url
         if url.endswith("/release/serving-revision"):
-            return FakeResponse(200, {
-                "status": "ok",
-                "serving_sha": expected_sha,
-                "vercel_environment": "production",
-            })
+            return FakeResponse(
+                200,
+                {
+                    "status": "ok",
+                    "serving_sha": expected_sha,
+                    "vercel_environment": "production",
+                },
+            )
         if url.endswith("/qa/tests"):
             return FakeResponse(200, {"total": 426, "passed": 426, "failed": 0})
         if "/search/flights" in url:
@@ -257,4 +256,3 @@ def test_release_promotion_gate_and_lifecycle(monkeypatch):
         assert all(step["state"] != "PRODUCTION_READY" for step in report_auto.state_transitions)
         assert (Path(tmpdir) / "reports" / "RELEASE_PR_PROMOTION.md").is_file()
         assert (Path(tmpdir) / ".qa" / "autonomous" / "pr_release_manifest.json").is_file()
-

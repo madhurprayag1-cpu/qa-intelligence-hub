@@ -39,6 +39,7 @@ Usage (see ``.github/workflows/load-stress-soak.yml`` and docs/PERFORMANCE.md)::
 Exit codes: 0 thresholds met, 1 a threshold breached, 2 bad input or a
 refused target (nothing was sent).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -64,14 +65,16 @@ SUPPORTED_SCHEMA = 1
 USER_AGENT = "qa-intelligence-hub-load-stress-soak/1"
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 # Read-only GET routes that need no auth. Anything else is refused.
-READ_ONLY_PATHS = frozenset({
-    "/health",
-    "/health/ready",
-    "/airports",
-    "/airlines",
-    "/search/flights",
-    "/bookings/ancillaries/catalog",
-})
+READ_ONLY_PATHS = frozenset(
+    {
+        "/health",
+        "/health/ready",
+        "/airports",
+        "/airlines",
+        "/search/flights",
+        "/bookings/ancillaries/catalog",
+    }
+)
 KINDS = ("stress", "soak", "cold-start")
 SECTION_KEYS = {
     "stress": {
@@ -81,8 +84,12 @@ SECTION_KEYS = {
     "soak": {
         "steady": {"users", "duration_s", "window_s", "warmup_windows", "think_time_s"},
         "thresholds": {
-            "max_p95_ms", "max_failure_ratio", "max_window_failure_ratio",
-            "max_p95_drift_ratio", "min_requests", "min_windows",
+            "max_p95_ms",
+            "max_failure_ratio",
+            "max_window_failure_ratio",
+            "max_p95_drift_ratio",
+            "min_requests",
+            "min_windows",
         },
     },
     "cold-start": {
@@ -449,8 +456,16 @@ def evaluate_stress(steps: Sequence[StepResult], thresholds: Dict[str, Any], max
     min_knee = thresholds["min_knee_users"]
     # Throughput knee: the step with the highest RPS. Past it, more users only queue.
     peak = max(steps, key=lambda s: s.summary.rps, default=None)
-    checks = [Check("ramp", "min_knee_users", min_knee, knee, knee >= min_knee,
-                    "" if knee >= min_knee else "limits broke before the required concurrency")]
+    checks = [
+        Check(
+            "ramp",
+            "min_knee_users",
+            min_knee,
+            knee,
+            knee >= min_knee,
+            "" if knee >= min_knee else "limits broke before the required concurrency",
+        )
+    ]
     return {
         "kind": "stress",
         "passed": all(c.passed for c in checks),
@@ -462,9 +477,7 @@ def evaluate_stress(steps: Sequence[StepResult], thresholds: Dict[str, Any], max
         "peak_rps": peak.summary.rps if peak else None,
         "peak_rps_users": peak.users if peak else None,
         "checks": [asdict(c) for c in checks],
-        "steps": [
-            {"users": s.users, "broke": s.broke, "reasons": s.reasons, **asdict(s.summary)} for s in steps
-        ],
+        "steps": [{"users": s.users, "broke": s.broke, "reasons": s.reasons, **asdict(s.summary)} for s in steps],
     }
 
 
@@ -512,22 +525,58 @@ def evaluate_soak(samples: Sequence[Sample], duration_s: float, profile: Dict[st
     worst_window = max((w.failure_ratio for w in usable), default=None)
 
     checks = [
-        Check("soak", "min_windows", thresholds["min_windows"], len(usable),
-              len(usable) >= thresholds["min_windows"],
-              f"{warmup} warm-up window(s) excluded"),
-        Check("soak", "empty_windows", 0, empty, empty == 0,
-              "" if empty == 0 else "a window with no requests is missing evidence"),
-        Check("soak", "min_requests", thresholds["min_requests"], overall.requests,
-              overall.requests >= thresholds["min_requests"]),
-        Check("soak", "max_failure_ratio", thresholds["max_failure_ratio"], overall.failure_ratio,
-              overall.requests > 0 and overall.failure_ratio <= thresholds["max_failure_ratio"]),
-        Check("soak", "max_p95_ms", thresholds["max_p95_ms"], overall.p95_ms,
-              overall.p95_ms is not None and overall.p95_ms <= thresholds["max_p95_ms"]),
-        Check("soak", "max_window_failure_ratio", thresholds["max_window_failure_ratio"], worst_window,
-              worst_window is not None and worst_window <= thresholds["max_window_failure_ratio"]),
-        Check("soak", "max_p95_drift_ratio", thresholds["max_p95_drift_ratio"], drift,
-              drift is not None and drift <= thresholds["max_p95_drift_ratio"],
-              f"mean p95 of last {k} window(s) / first {k} window(s): {late} / {early} ms"),
+        Check(
+            "soak",
+            "min_windows",
+            thresholds["min_windows"],
+            len(usable),
+            len(usable) >= thresholds["min_windows"],
+            f"{warmup} warm-up window(s) excluded",
+        ),
+        Check(
+            "soak",
+            "empty_windows",
+            0,
+            empty,
+            empty == 0,
+            "" if empty == 0 else "a window with no requests is missing evidence",
+        ),
+        Check(
+            "soak",
+            "min_requests",
+            thresholds["min_requests"],
+            overall.requests,
+            overall.requests >= thresholds["min_requests"],
+        ),
+        Check(
+            "soak",
+            "max_failure_ratio",
+            thresholds["max_failure_ratio"],
+            overall.failure_ratio,
+            overall.requests > 0 and overall.failure_ratio <= thresholds["max_failure_ratio"],
+        ),
+        Check(
+            "soak",
+            "max_p95_ms",
+            thresholds["max_p95_ms"],
+            overall.p95_ms,
+            overall.p95_ms is not None and overall.p95_ms <= thresholds["max_p95_ms"],
+        ),
+        Check(
+            "soak",
+            "max_window_failure_ratio",
+            thresholds["max_window_failure_ratio"],
+            worst_window,
+            worst_window is not None and worst_window <= thresholds["max_window_failure_ratio"],
+        ),
+        Check(
+            "soak",
+            "max_p95_drift_ratio",
+            thresholds["max_p95_drift_ratio"],
+            drift,
+            drift is not None and drift <= thresholds["max_p95_drift_ratio"],
+            f"mean p95 of last {k} window(s) / first {k} window(s): {late} / {early} ms",
+        ),
     ]
     return {
         "kind": "soak",
@@ -570,30 +619,48 @@ def run_cold_start(
     return cold, warm
 
 
-def evaluate_cold_start(cold: Sequence[Dict[str, Any]], warm: Sequence[Dict[str, Any]],
-                        profile: Dict[str, Any]) -> Dict[str, Any]:
+def evaluate_cold_start(
+    cold: Sequence[Dict[str, Any]], warm: Sequence[Dict[str, Any]], profile: Dict[str, Any]
+) -> Dict[str, Any]:
     thresholds = profile["thresholds"]
     per_path = []
     for item in cold:
         warm_ms = [w["latency_ms"] for w in warm if w["path"] == item["path"] and 200 <= w["status"] < 300]
         warm_p50 = percentile(warm_ms, 50)
-        per_path.append({
-            **item,
-            "warm_p50_ms": warm_p50,
-            "cold_to_warm_ratio": round(item["latency_ms"] / warm_p50, 2) if warm_p50 else None,
-        })
+        per_path.append(
+            {
+                **item,
+                "warm_p50_ms": warm_p50,
+                "cold_to_warm_ratio": round(item["latency_ms"] / warm_p50, 2) if warm_p50 else None,
+            }
+        )
     first = cold[0] if cold else None
     failed = [r for r in list(cold) + list(warm) if not 200 <= r["status"] < 300]
     slowest = max((c["latency_ms"] for c in cold), default=None)
     checks = [
-        Check("cold-start", "max_first_request_ms", thresholds["max_first_request_ms"],
-              first["latency_ms"] if first else None,
-              bool(first) and first["latency_ms"] <= thresholds["max_first_request_ms"],
-              f"first request: GET {first['path']}" if first else "no request recorded"),
-        Check("cold-start", "max_cold_request_ms", thresholds["max_cold_request_ms"], slowest,
-              slowest is not None and slowest <= thresholds["max_cold_request_ms"]),
-        Check("cold-start", "failed_requests", 0, len(failed), not failed and bool(cold),
-              ", ".join(f"{r['path']}={r['status']}" for r in failed[:5])),
+        Check(
+            "cold-start",
+            "max_first_request_ms",
+            thresholds["max_first_request_ms"],
+            first["latency_ms"] if first else None,
+            bool(first) and first["latency_ms"] <= thresholds["max_first_request_ms"],
+            f"first request: GET {first['path']}" if first else "no request recorded",
+        ),
+        Check(
+            "cold-start",
+            "max_cold_request_ms",
+            thresholds["max_cold_request_ms"],
+            slowest,
+            slowest is not None and slowest <= thresholds["max_cold_request_ms"],
+        ),
+        Check(
+            "cold-start",
+            "failed_requests",
+            0,
+            len(failed),
+            not failed and bool(cold),
+            ", ".join(f"{r['path']}={r['status']}" for r in failed[:5]),
+        ),
     ]
     return {
         "kind": "cold-start",
@@ -627,27 +694,40 @@ def render_markdown(report: Dict[str, Any]) -> str:
                 + "; ".join(report["break_reasons"])
             )
         lines.append(f"Peak throughput: {report['peak_rps']} RPS at {report['peak_rps_users']} users.")
-        lines += ["", "| Users | Requests | Failure ratio | p50 ms | p95 ms | p99 ms | RPS | Broke |",
-                  "|---:|---:|---:|---:|---:|---:|---:|---|"]
+        lines += [
+            "",
+            "| Users | Requests | Failure ratio | p50 ms | p95 ms | p99 ms | RPS | Broke |",
+            "|---:|---:|---:|---:|---:|---:|---:|---|",
+        ]
         for s in report["steps"]:
-            lines.append(f"| {s['users']} | {s['requests']} | {s['failure_ratio']:.2%} | {s['p50_ms']} | "
-                         f"{s['p95_ms']} | {s['p99_ms']} | {s['rps']} | {'yes' if s['broke'] else 'no'} |")
+            lines.append(
+                f"| {s['users']} | {s['requests']} | {s['failure_ratio']:.2%} | {s['p50_ms']} | "
+                f"{s['p95_ms']} | {s['p99_ms']} | {s['rps']} | {'yes' if s['broke'] else 'no'} |"
+            )
     elif report["kind"] == "soak":
         o = report["overall"]
-        lines.append(f"{report['users']} users for {report['duration_s']} s; p95 drift ratio "
-                     f"{report['p95_drift_ratio']}; overall p95 {o['p95_ms']} ms, failure ratio "
-                     f"{o['failure_ratio']:.2%}, {o['requests']} requests.")
-        lines += ["", "| Window | Requests | Failure ratio | p50 ms | p95 ms | p99 ms |",
-                  "|---:|---:|---:|---:|---:|---:|"]
+        lines.append(
+            f"{report['users']} users for {report['duration_s']} s; p95 drift ratio "
+            f"{report['p95_drift_ratio']}; overall p95 {o['p95_ms']} ms, failure ratio "
+            f"{o['failure_ratio']:.2%}, {o['requests']} requests."
+        )
+        lines += [
+            "",
+            "| Window | Requests | Failure ratio | p50 ms | p95 ms | p99 ms |",
+            "|---:|---:|---:|---:|---:|---:|",
+        ]
         for w in report["windows"]:
-            lines.append(f"| {w['index']} | {w['requests']} | {w['failure_ratio']:.2%} | {w['p50_ms']} | "
-                         f"{w['p95_ms']} | {w['p99_ms']} |")
+            lines.append(
+                f"| {w['index']} | {w['requests']} | {w['failure_ratio']:.2%} | {w['p50_ms']} | "
+                f"{w['p95_ms']} | {w['p99_ms']} |"
+            )
     else:
         lines.append(f"Idle {report['idle_s']} s, then first request {report['first_request_ms']} ms.")
         lines += ["", "| Path | Status | Cold ms | Warm p50 ms | Cold/warm |", "|---|---:|---:|---:|---:|"]
         for p in report["paths"]:
-            lines.append(f"| {p['path']} | {p['status']} | {p['latency_ms']} | {p['warm_p50_ms']} | "
-                         f"{p['cold_to_warm_ratio']} |")
+            lines.append(
+                f"| {p['path']} | {p['status']} | {p['latency_ms']} | {p['warm_p50_ms']} | {p['cold_to_warm_ratio']} |"
+            )
     checks = report["checks"]
     failed = [c for c in checks if not c["passed"]]
     lines += ["", f"Threshold checks: {len(checks) - len(failed)}/{len(checks)} passed."]
@@ -663,8 +743,9 @@ def _write(path: Optional[str], text: str) -> None:
         Path(path).write_text(text, encoding="utf-8")
 
 
-def execute(profile_name: str, profile: Dict[str, Any], base_url: str,
-            client_factory: Optional[Callable[[], Any]] = None) -> Dict[str, Any]:
+def execute(
+    profile_name: str, profile: Dict[str, Any], base_url: str, client_factory: Optional[Callable[[], Any]] = None
+) -> Dict[str, Any]:
     timeout_s = float(profile.get("request_timeout_s", 30))
     factory = client_factory or make_http_client_factory(base_url, timeout_s)
     kind = profile["kind"]
@@ -672,19 +753,24 @@ def execute(profile_name: str, profile: Dict[str, Any], base_url: str,
         ramp = profile["ramp"]
 
         def run_step(users: int) -> Summary:
-            samples, elapsed = run_load(factory, profile["requests"], users,
-                                        float(ramp["step_duration_s"]), float(ramp.get("think_time_s", 0)))
+            samples, elapsed = run_load(
+                factory, profile["requests"], users, float(ramp["step_duration_s"]), float(ramp.get("think_time_s", 0))
+            )
             summary = summarize(samples, elapsed)
-            print(f"stress: {users} users -> {summary.requests} req, p95 {summary.p95_ms} ms, "
-                  f"failures {summary.failure_ratio:.2%}", file=sys.stderr)
+            print(
+                f"stress: {users} users -> {summary.requests} req, p95 {summary.p95_ms} ms, "
+                f"failures {summary.failure_ratio:.2%}",
+                file=sys.stderr,
+            )
             return summary
 
         report = run_stress(profile, run_step)
     elif kind == "soak":
         steady = profile["steady"]
         duration_s = float(steady["duration_s"])
-        samples, _ = run_load(factory, profile["requests"], int(steady["users"]), duration_s,
-                              float(steady.get("think_time_s", 0)))
+        samples, _ = run_load(
+            factory, profile["requests"], int(steady["users"]), duration_s, float(steady.get("think_time_s", 0))
+        )
         report = evaluate_soak(samples, duration_s, profile)
     else:
         cold, warm = run_cold_start(factory, profile)
@@ -704,16 +790,21 @@ def _cmd_run(args: argparse.Namespace) -> int:
     try:
         profile = apply_duration(load_profile(Path(args.config), args.profile), args.duration_s)
         production_hosts = [DEFAULT_PRODUCTION_HOST, *(args.production_host or [])]
-        base_url = validate_target(args.base_url, load_allowed_host_patterns(Path(args.hosts_config)),
-                                   production_hosts, args.allow_production)
+        base_url = validate_target(
+            args.base_url, load_allowed_host_patterns(Path(args.hosts_config)), production_hosts, args.allow_production
+        )
         planned = planned_duration_s(profile)
         if args.max_total_s is not None and planned > args.max_total_s:
             raise LoadConfigError(f"planned run of {planned:.0f} s exceeds --max-total-s {args.max_total_s:.0f}")
     except LoadConfigError as err:
         print(f"stress_soak: refused: {err}", file=sys.stderr)
         return 2
-    plan = {"profile": args.profile, "kind": profile["kind"], "base_url": base_url,
-            "planned_duration_s": round(planned, 1)}
+    plan = {
+        "profile": args.profile,
+        "kind": profile["kind"],
+        "base_url": base_url,
+        "planned_duration_s": round(planned, 1),
+    }
     print(json.dumps(plan))
     if args.dry_run:
         return 0
@@ -733,12 +824,19 @@ def main(argv: Optional[List[str]] = None) -> int:
     run = sub.add_parser("run", help="Run a stress, soak or cold-start profile")
     run.add_argument("--profile", required=True)
     run.add_argument("--base-url", required=True)
-    run.add_argument("--duration-s", type=float,
-                     help="stress: seconds per ramp step; soak: total seconds; cold-start: idle seconds")
-    run.add_argument("--allow-production", action="store_true",
-                     help="Allow the production host (the workflow sets it only on typed confirmation)")
-    run.add_argument("--production-host", action="append",
-                     help=f"Extra production hostname to guard (always guarded: {DEFAULT_PRODUCTION_HOST})")
+    run.add_argument(
+        "--duration-s", type=float, help="stress: seconds per ramp step; soak: total seconds; cold-start: idle seconds"
+    )
+    run.add_argument(
+        "--allow-production",
+        action="store_true",
+        help="Allow the production host (the workflow sets it only on typed confirmation)",
+    )
+    run.add_argument(
+        "--production-host",
+        action="append",
+        help=f"Extra production hostname to guard (always guarded: {DEFAULT_PRODUCTION_HOST})",
+    )
     run.add_argument("--max-total-s", type=float, help="Refuse a plan longer than this many seconds")
     run.add_argument("--dry-run", action="store_true", help="Validate and print the plan; send nothing")
     run.add_argument("--output-json")

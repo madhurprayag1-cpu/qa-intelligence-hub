@@ -83,13 +83,15 @@ def _seed_old_rows(conn) -> None:
     """Rows written before the masking and before the CHECK existed."""
     # An old oversold product: re-create the NOT VALID state around it.
     conn.execute(text(f"ALTER TABLE ecommerce_products DROP CONSTRAINT {BAD_CHECK}"))
-    conn.execute(text(
-        "INSERT INTO ecommerce_products (sku, name, category, price, stock_quantity, weight_kg, is_active) "
-        "VALUES ('SKU-OLD-NEG', 'Oversold', 'test', 5, -2, 0.5, true)"
-    ))
-    conn.execute(text(
-        f"ALTER TABLE ecommerce_products ADD CONSTRAINT {BAD_CHECK} CHECK (stock_quantity >= 0) NOT VALID"
-    ))
+    conn.execute(
+        text(
+            "INSERT INTO ecommerce_products (sku, name, category, price, stock_quantity, weight_kg, is_active) "
+            "VALUES ('SKU-OLD-NEG', 'Oversold', 'test', 5, -2, 0.5, true)"
+        )
+    )
+    conn.execute(
+        text(f"ALTER TABLE ecommerce_products ADD CONSTRAINT {BAD_CHECK} CHECK (stock_quantity >= 0) NOT VALID")
+    )
     patient = text(
         "INSERT INTO healthcare_patients (id, family_name, given_names, gender, birth_date, phone_masked) "
         "VALUES (:id, 'Old', '[\"Row\"]', 'unknown', '1980-01-01', :phone)"
@@ -102,14 +104,22 @@ def _seed_old_rows(conn) -> None:
         "shipping_address, payment_transaction_id) VALUES (:id, 'C1', 'c1@example.com', '[]', 10, 10, "
         ":address, :txn)"
     )
-    conn.execute(order, {
-        "id": "ORD-OLD-RAW", "txn": "TXN-1",
-        "address": json.dumps({"city": "Leeds", "phone": RAW_SHIP_PHONE, "mobile": RAW_SHIP_MOBILE}),
-    })
-    conn.execute(order, {
-        "id": "ORD-OLD-MASKED", "txn": "TXN-2",
-        "address": json.dumps({"city": "York", "phone": "***-***-4242"}),
-    })
+    conn.execute(
+        order,
+        {
+            "id": "ORD-OLD-RAW",
+            "txn": "TXN-1",
+            "address": json.dumps({"city": "Leeds", "phone": RAW_SHIP_PHONE, "mobile": RAW_SHIP_MOBILE}),
+        },
+    )
+    conn.execute(
+        order,
+        {
+            "id": "ORD-OLD-MASKED",
+            "txn": "TXN-2",
+            "address": json.dumps({"city": "York", "phone": "***-***-4242"}),
+        },
+    )
     conn.execute(order, {"id": "ORD-NO-PHONE", "txn": "TXN-3", "address": json.dumps({"city": "Hull"})})
 
 
@@ -118,10 +128,14 @@ def _xmin(conn, table: str, pk: str, value: str) -> str:
 
 
 def _unvalidated(conn) -> list[str]:
-    return list(conn.execute(text(
-        "SELECT c.conname FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace "
-        "WHERE n.nspname = 'public' AND NOT c.convalidated ORDER BY c.conname"
-    )).scalars())
+    return list(
+        conn.execute(
+            text(
+                "SELECT c.conname FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace "
+                "WHERE n.nspname = 'public' AND NOT c.convalidated ORDER BY c.conname"
+            )
+        ).scalars()
+    )
 
 
 def _assert_no_phone_digits(*outputs: str) -> None:
@@ -161,13 +175,18 @@ def test_postgres_validates_clean_constraints_keeps_the_broken_one_and_masks_pho
         with engine.connect() as conn:
             # (a) only the broken constraint is left NOT VALID; the bad row is kept.
             assert _unvalidated(conn) == [BAD_CHECK]
-            assert conn.execute(
-                text("SELECT stock_quantity FROM ecommerce_products WHERE sku = 'SKU-OLD-NEG'")
-            ).scalar_one() == -2
+            assert (
+                conn.execute(
+                    text("SELECT stock_quantity FROM ecommerce_products WHERE sku = 'SKU-OLD-NEG'")
+                ).scalar_one()
+                == -2
+            )
             # (b) raw phones masked, other keys kept, masked rows not rewritten.
             phones = dict(conn.execute(text("SELECT id, phone_masked FROM healthcare_patients")).all())
             assert phones == {
-                "MRN-OLD-RAW": "***-***-1234", "MRN-OLD-MASKED": "***-***-9876", "MRN-OLD-NONE": None,
+                "MRN-OLD-RAW": "***-***-1234",
+                "MRN-OLD-MASKED": "***-***-9876",
+                "MRN-OLD-NONE": None,
             }
             addresses = {
                 k: json.loads(v) if isinstance(v, str) else v
@@ -218,9 +237,10 @@ def test_postgres_deploy_path_prints_counts_without_phones(scratch_url, alembic_
         assert upgrade_with_guards(scratch_url, log=lines.append) == load_script_directory()[1].get_current_head()
         with engine.connect() as conn:
             assert _unvalidated(conn) == [BAD_CHECK]
-            assert conn.execute(
-                text("SELECT phone_masked FROM healthcare_patients WHERE id = 'MRN-OLD-RAW'")
-            ).scalar_one() == "***-***-1234"
+            assert (
+                conn.execute(text("SELECT phone_masked FROM healthcare_patients WHERE id = 'MRN-OLD-RAW'")).scalar_one()
+                == "***-***-1234"
+            )
     finally:
         engine.dispose()
     out = "\n".join(lines) + capsys.readouterr().out

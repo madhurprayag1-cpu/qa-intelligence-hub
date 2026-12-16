@@ -1,4 +1,5 @@
 """Unit tests for qa-engine/failure_triage.py (CI failure clustering and triage)."""
+
 import json
 import sys
 from pathlib import Path
@@ -36,35 +37,73 @@ JUNIT = f"""<?xml version="1.0" encoding="utf-8"?>
 
 
 def _pw_test(status, message, stack="", attachments=None, retries=0):
-    results = [{"status": "failed", "error": {"message": message, "stack": stack},
-                "attachments": attachments or []} for _ in range(retries + 1)]
+    results = [
+        {"status": "failed", "error": {"message": message, "stack": stack}, "attachments": attachments or []}
+        for _ in range(retries + 1)
+    ]
     if status == "flaky":
         results[-1] = {"status": "passed"}
     return {"status": status, "projectName": "chromium", "results": results}
 
 
-PLAYWRIGHT = {"suites": [{
-    "title": "booking.spec.ts", "file": "booking.spec.ts",
-    "specs": [
-        {"title": "TC-1 pays", "file": "booking.spec.ts", "tests": [_pw_test(
-            "unexpected",
-            "\x1b[31mError: strict mode violation: getByRole('button') resolved to 3 elements\x1b[39m",
-            "Error: strict mode violation\n    at PayPage.pay (/home/runner/work/r/r/tests/ui/pages/pay.page.ts:12:5)",
-            [{"name": "trace", "contentType": "application/zip",
-              "path": "/home/runner/work/r/r/test-results/browser-artifacts/booking-TC-1-retry1/trace.zip"},
-             {"name": "screenshot", "contentType": "image/png",
-              "path": "/home/runner/work/r/r/test-results/browser-artifacts/booking-TC-1/test-failed-1.png"}],
-            retries=2)]},
-        {"title": "TC-2 flaky but passed", "file": "booking.spec.ts", "tests": [_pw_test("flaky", "x", retries=1)]},
-        {"title": "TC-3 passes", "file": "booking.spec.ts", "tests": [{"status": "expected", "results": [{}]}]},
-    ],
-    "suites": [{"title": "refunds", "specs": [
-        {"title": "TC-4 total", "file": "booking.spec.ts", "tests": [_pw_test(
-            "unexpected",
-            "Error: expect(locator).toHaveText(expected)\n\nExpected: \"$120.00\"\nReceived: \"$0.00\"",
-            "    at /home/runner/work/r/r/tests/ui/booking.spec.ts:40:7")]},
-    ]}],
-}]}
+PLAYWRIGHT = {
+    "suites": [
+        {
+            "title": "booking.spec.ts",
+            "file": "booking.spec.ts",
+            "specs": [
+                {
+                    "title": "TC-1 pays",
+                    "file": "booking.spec.ts",
+                    "tests": [
+                        _pw_test(
+                            "unexpected",
+                            "\x1b[31mError: strict mode violation: getByRole('button') resolved to 3 elements\x1b[39m",
+                            "Error: strict mode violation\n    at PayPage.pay (/home/runner/work/r/r/tests/ui/pages/pay.page.ts:12:5)",
+                            [
+                                {
+                                    "name": "trace",
+                                    "contentType": "application/zip",
+                                    "path": "/home/runner/work/r/r/test-results/browser-artifacts/booking-TC-1-retry1/trace.zip",
+                                },
+                                {
+                                    "name": "screenshot",
+                                    "contentType": "image/png",
+                                    "path": "/home/runner/work/r/r/test-results/browser-artifacts/booking-TC-1/test-failed-1.png",
+                                },
+                            ],
+                            retries=2,
+                        )
+                    ],
+                },
+                {
+                    "title": "TC-2 flaky but passed",
+                    "file": "booking.spec.ts",
+                    "tests": [_pw_test("flaky", "x", retries=1)],
+                },
+                {"title": "TC-3 passes", "file": "booking.spec.ts", "tests": [{"status": "expected", "results": [{}]}]},
+            ],
+            "suites": [
+                {
+                    "title": "refunds",
+                    "specs": [
+                        {
+                            "title": "TC-4 total",
+                            "file": "booking.spec.ts",
+                            "tests": [
+                                _pw_test(
+                                    "unexpected",
+                                    'Error: expect(locator).toHaveText(expected)\n\nExpected: "$120.00"\nReceived: "$0.00"',
+                                    "    at /home/runner/work/r/r/tests/ui/booking.spec.ts:40:7",
+                                )
+                            ],
+                        },
+                    ],
+                }
+            ],
+        }
+    ]
+}
 
 
 @pytest.fixture()
@@ -98,8 +137,10 @@ def test_only_failed_tests_are_collected(reports):
 def test_playwright_ids_match_flaky_history_format(reports):
     failures, _ = ft.collect(None, reports[1])
     ids = sorted(f.test_id for f in failures)
-    assert ids == ["playwright::booking.spec.ts::[chromium] > TC-1 pays",
-                   "playwright::booking.spec.ts::[chromium] > refunds > TC-4 total"]
+    assert ids == [
+        "playwright::booking.spec.ts::[chromium] > TC-1 pays",
+        "playwright::booking.spec.ts::[chromium] > refunds > TC-4 total",
+    ]
 
 
 def test_ansi_codes_are_stripped_and_retries_counted(reports):
@@ -114,16 +155,19 @@ def test_trace_paths_are_relative_to_the_artifact(reports):
 
 
 # --- signatures ----------------------------------------------------------- #
-@pytest.mark.parametrize("raw, expected", [
-    ("negative fare for booking 482913", "negative fare for booking <N>"),
-    ("assert 500 == 200", "assert 500 == 200"),  # status codes keep meaning
-    ("id 3f2b8c1e-1111-4a4a-9b9b-0123456789ab missing", "id <UUID> missing"),
-    ("at 2026-12-13T03:20:00.123Z", "at <TS>"),
-    ("Timeout 30000ms exceeded", "Timeout 30000ms exceeded"),
-    ("Timeout 30000 ms exceeded", "Timeout <N> ms exceeded"),
-    ("obj at 0x7f3a2b  here", "obj at <ADDR> here"),
-    ("first line\nsecond line", "first line"),
-])
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("negative fare for booking 482913", "negative fare for booking <N>"),
+        ("assert 500 == 200", "assert 500 == 200"),  # status codes keep meaning
+        ("id 3f2b8c1e-1111-4a4a-9b9b-0123456789ab missing", "id <UUID> missing"),
+        ("at 2026-12-13T03:20:00.123Z", "at <TS>"),
+        ("Timeout 30000ms exceeded", "Timeout 30000ms exceeded"),
+        ("Timeout 30000 ms exceeded", "Timeout <N> ms exceeded"),
+        ("obj at 0x7f3a2b  here", "obj at <ADDR> here"),
+        ("first line\nsecond line", "first line"),
+    ],
+)
 def test_normalize_message_removes_volatile_values(raw, expected):
     assert ft.normalize_message(raw) == expected
 
@@ -149,22 +193,29 @@ def test_library_frames_are_ignored():
 
 
 # --- classification ------------------------------------------------------- #
-@pytest.mark.parametrize("message, category, rule", [
-    ("connect ECONNREFUSED 127.0.0.1:8000", "environment", "service-unreachable"),
-    ("page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5173/", "environment", "service-unreachable"),
-    ("browserType.launch: Executable doesn't exist at /ms-playwright/chromium", "environment", "dependency-unavailable"),
-    ("psycopg.errors.UniqueViolation: duplicate key value", "data", "data-constraint"),
-    ("sqlalchemy.exc.NoResultFound: No row was found", "data", "data-missing"),
-    ("psycopg.errors.DeadlockDetected: deadlock detected", "timing", "race-or-lock"),
-    ("Error: strict mode violation: resolved to 2 elements", "automation", "locator-ambiguous"),
-    ("fixture 'admin_token' not found", "automation", "test-code-error"),
-    ("ModuleNotFoundError: No module named 'foo'", "automation", "test-code-error"),
-    ("locator.click: Timeout 30000ms exceeded.\nwaiting for getByRole('button')", "automation", "locator-timeout"),
-    ("Test timeout of 30000ms exceeded.", "timing", "test-timeout"),
-    ("assert 500 == 200", "product", "server-error"),
-    ("assert 'PENDING' == 'CONFIRMED'", "product", "assertion-mismatch"),
-    ("Something odd happened", "inconclusive", "no-rule-matched"),
-])
+@pytest.mark.parametrize(
+    "message, category, rule",
+    [
+        ("connect ECONNREFUSED 127.0.0.1:8000", "environment", "service-unreachable"),
+        ("page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5173/", "environment", "service-unreachable"),
+        (
+            "browserType.launch: Executable doesn't exist at /ms-playwright/chromium",
+            "environment",
+            "dependency-unavailable",
+        ),
+        ("psycopg.errors.UniqueViolation: duplicate key value", "data", "data-constraint"),
+        ("sqlalchemy.exc.NoResultFound: No row was found", "data", "data-missing"),
+        ("psycopg.errors.DeadlockDetected: deadlock detected", "timing", "race-or-lock"),
+        ("Error: strict mode violation: resolved to 2 elements", "automation", "locator-ambiguous"),
+        ("fixture 'admin_token' not found", "automation", "test-code-error"),
+        ("ModuleNotFoundError: No module named 'foo'", "automation", "test-code-error"),
+        ("locator.click: Timeout 30000ms exceeded.\nwaiting for getByRole('button')", "automation", "locator-timeout"),
+        ("Test timeout of 30000ms exceeded.", "timing", "test-timeout"),
+        ("assert 500 == 200", "product", "server-error"),
+        ("assert 'PENDING' == 'CONFIRMED'", "product", "assertion-mismatch"),
+        ("Something odd happened", "inconclusive", "no-rule-matched"),
+    ],
+)
 def test_classification_rules(message, category, rule):
     verdict = ft.classify(ft.Failure("t", "pytest", message))
     assert (verdict.category, verdict.rule) == (category, rule)
@@ -206,9 +257,18 @@ def test_flaky_history_from_other_revisions_marks_but_does_not_downgrade(reports
 
 def test_flaky_on_revision_reads_flipped_revisions(tmp_path):
     path = tmp_path / "flaky-report.json"
-    path.write_text(json.dumps({"flaky_tests": [
-        {"test_id": "a", "flipped_revisions": ["r1"]}, {"test_id": "b", "flipped_revisions": ["r2"]},
-        {"test_id": "c", "retry_flakes": 1}]}), encoding="utf-8")
+    path.write_text(
+        json.dumps(
+            {
+                "flaky_tests": [
+                    {"test_id": "a", "flipped_revisions": ["r1"]},
+                    {"test_id": "b", "flipped_revisions": ["r2"]},
+                    {"test_id": "c", "retry_flakes": 1},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
     assert ft.load_flaky_on_revision(path, "r1") == ["a"]
     assert ft.load_flaky_on_revision(path, "") == []
 
@@ -245,8 +305,20 @@ def test_markdown_for_green_run():
 
 def test_cli_writes_outputs_and_exits_zero(reports, tmp_path):
     md, js = tmp_path / "out" / "triage.md", tmp_path / "out" / "triage.json"
-    code = ft.main(["--junit-xml", str(reports[0]), "--playwright-json", str(reports[1]),
-                    "--run-url", RUN_URL, "--output-markdown", str(md), "--output-json", str(js)])
+    code = ft.main(
+        [
+            "--junit-xml",
+            str(reports[0]),
+            "--playwright-json",
+            str(reports[1]),
+            "--run-url",
+            RUN_URL,
+            "--output-markdown",
+            str(md),
+            "--output-json",
+            str(js),
+        ]
+    )
     assert code == 0
     assert json.loads(js.read_text())["failed_tests"] == 6
     assert "CI failure triage" in md.read_text()
@@ -258,8 +330,18 @@ def test_cli_never_fails_on_missing_or_corrupt_reports(tmp_path):
     flaky = tmp_path / "flaky.json"
     flaky.write_text("[oops", encoding="utf-8")
     js = tmp_path / "triage.json"
-    code = ft.main(["--junit-xml", str(tmp_path / "missing.xml"), "--playwright-json", str(bad),
-                    "--flaky-json", str(flaky), "--output-json", str(js)])
+    code = ft.main(
+        [
+            "--junit-xml",
+            str(tmp_path / "missing.xml"),
+            "--playwright-json",
+            str(bad),
+            "--flaky-json",
+            str(flaky),
+            "--output-json",
+            str(js),
+        ]
+    )
     report = json.loads(js.read_text())
     assert code == 0
     assert len(report["warnings"]) == 3
@@ -284,27 +366,60 @@ def test_ci_pipeline_flaky_report_marks_triage_cluster(tmp_path):
     def junit(status):
         body = "" if status == "passed" else '<failure message="AssertionError: timed out">tb</failure>'
         path = tmp_path / f"junit-{status}.xml"
-        path.write_text('<?xml version="1.0"?><testsuites><testsuite name="pytest">'
-                        f'<testcase classname="tests.api.test_seat" name="test_hold" time="0.1">{body}</testcase>'
-                        "</testsuite></testsuites>", encoding="utf-8")
+        path.write_text(
+            '<?xml version="1.0"?><testsuites><testsuite name="pytest">'
+            f'<testcase classname="tests.api.test_seat" name="test_hold" time="0.1">{body}</testcase>'
+            "</testsuite></testsuites>",
+            encoding="utf-8",
+        )
         return path
 
     history = tmp_path / "history.json"
     rev = "b" * 40
     for attempt, status in ((1, "failed"), (2, "passed")):
-        assert flaky_tests.main(["record", "--history", str(history), "--junit-xml", str(junit(status)),
-                                 "--revision", rev, "--run-id", "7", "--attempt", str(attempt)]) == 0
+        assert (
+            flaky_tests.main(
+                [
+                    "record",
+                    "--history",
+                    str(history),
+                    "--junit-xml",
+                    str(junit(status)),
+                    "--revision",
+                    rev,
+                    "--run-id",
+                    "7",
+                    "--attempt",
+                    str(attempt),
+                ]
+            )
+            == 0
+        )
     quarantine = tmp_path / "quarantine.json"
     quarantine.write_text(json.dumps({"quarantined_tests": []}), encoding="utf-8")
     flaky_json = tmp_path / "flaky-report.json"
-    flaky_tests.main(["report", "--history", str(history), "--quarantine", str(quarantine),
-                      "--output-json", str(flaky_json)])
+    flaky_tests.main(
+        ["report", "--history", str(history), "--quarantine", str(quarantine), "--output-json", str(flaky_json)]
+    )
 
     test_id = flaky_tests.pytest_test_id("tests.api.test_seat", "test_hold")
     triage_json = tmp_path / "triage.json"
     for revision, downgraded in ((rev, True), ("c" * 40, False)):
-        assert ft.main(["--junit-xml", str(junit("failed")), "--flaky-json", str(flaky_json),
-                        "--revision", revision, "--output-json", str(triage_json)]) == 0
+        assert (
+            ft.main(
+                [
+                    "--junit-xml",
+                    str(junit("failed")),
+                    "--flaky-json",
+                    str(flaky_json),
+                    "--revision",
+                    revision,
+                    "--output-json",
+                    str(triage_json),
+                ]
+            )
+            == 0
+        )
         clusters = json.loads(triage_json.read_text())["clusters"]
         assert len(clusters) == 1
         assert clusters[0]["known_flaky_tests"] == [test_id]

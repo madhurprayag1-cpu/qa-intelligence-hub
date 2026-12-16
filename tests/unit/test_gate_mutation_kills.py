@@ -7,6 +7,7 @@ comparison/count/fallback" from "the tests merely execute the code".
 
 All data is synthetic and deterministic.
 """
+
 import json
 import sys
 from datetime import date, timedelta
@@ -65,6 +66,7 @@ def at_threshold_input(policy) -> QualityGateInput:
 def _nudge(field, delta):
     def apply(inp, p):
         setattr(inp, field, getattr(inp, field) + delta)
+
     return apply
 
 
@@ -199,15 +201,29 @@ def test_unset_optional_signals_are_not_evaluated():
 
 def test_signals_payload_is_complete_and_exact():
     inp = QualityGateInput(
-        total_tests=10, passed_tests=7, failed_tests=2, skipped_tests=1,
-        critical_defects=1, contract_failures=2, security_vulnerabilities=3,
-        critical_security_vulnerabilities=4, pci_dss_violations=5, security_compliance_rate=0.5,
+        total_tests=10,
+        passed_tests=7,
+        failed_tests=2,
+        skipped_tests=1,
+        critical_defects=1,
+        contract_failures=2,
+        security_vulnerabilities=3,
+        critical_security_vulnerabilities=4,
+        pci_dss_violations=5,
+        security_compliance_rate=0.5,
         security_findings=[{"category": "XSS"}],
-        rag_groundedness_score=0.1, rag_context_relevance_score=0.2,
-        rag_citation_accuracy_score=0.3, rag_truthful_refusal_score=0.4,
-        flaky_tests=2, flaky_test_ids=["t1", "t2"], quarantined_test_ids=["t2"],
-        quarantine_errors=["q-err"], untested_high_risk_requirements=["REQ-1"],
-        traceability_errors=["t-err"], mutation_score=0.3, mutation_regressions=["m-reg"],
+        rag_groundedness_score=0.1,
+        rag_context_relevance_score=0.2,
+        rag_citation_accuracy_score=0.3,
+        rag_truthful_refusal_score=0.4,
+        flaky_tests=2,
+        flaky_test_ids=["t1", "t2"],
+        quarantined_test_ids=["t2"],
+        quarantine_errors=["q-err"],
+        untested_high_risk_requirements=["REQ-1"],
+        traceability_errors=["t-err"],
+        mutation_score=0.3,
+        mutation_regressions=["m-reg"],
         mutation_errors=["m-err"],
     )
     result = evaluate_policy_gate(inp, PRESET_POLICIES["STAGING_STANDARD"])
@@ -249,8 +265,9 @@ def test_signals_payload_is_complete_and_exact():
 def test_flaky_violation_names_at_most_five_unquarantined_tests():
     ids = [f"t{i}" for i in range(7)]
     p = PRESET_POLICIES["STAGING_STANDARD"]  # honors quarantine, max 2
-    inp = QualityGateInput(total_tests=1, passed_tests=1, flaky_tests=7, flaky_test_ids=ids,
-                           quarantined_test_ids=["t0"])
+    inp = QualityGateInput(
+        total_tests=1, passed_tests=1, flaky_tests=7, flaky_test_ids=ids, quarantined_test_ids=["t0"]
+    )
     result = evaluate_policy_gate(inp, p)
     assert result.violations == ["Found 6 flaky tests, threshold is 2: t1, t2, t3, t4, t5"]
 
@@ -261,15 +278,21 @@ def test_flaky_violation_without_ids_has_no_name_suffix():
     assert result.violations == ["Found 1 flaky tests, threshold is 0"]
 
 
-@pytest.mark.parametrize("policy_name,expected_pass", [
-    ("PRODUCTION_STRICT", False), ("STAGING_STANDARD", True), ("DEV_PR_FAST", True),
-])
+@pytest.mark.parametrize(
+    "policy_name,expected_pass",
+    [
+        ("PRODUCTION_STRICT", False),
+        ("STAGING_STANDARD", True),
+        ("DEV_PR_FAST", True),
+    ],
+)
 def test_quarantine_only_discounts_flakes_where_policy_honors_it(policy_name, expected_pass):
     p = PRESET_POLICIES[policy_name]
     extra = p.max_flaky_tests + 1
     ids = [f"t{i}" for i in range(extra)]
-    inp = QualityGateInput(total_tests=1, passed_tests=1, flaky_tests=extra, flaky_test_ids=ids,
-                           quarantined_test_ids=["t0", "not-flaky"])
+    inp = QualityGateInput(
+        total_tests=1, passed_tests=1, flaky_tests=extra, flaky_test_ids=ids, quarantined_test_ids=["t0", "not-flaky"]
+    )
     result = evaluate_policy_gate(inp, p)
     assert result.passed is expected_pass
     assert result.signals["quarantined_flaky_test_ids"] == (["t0"] if expected_pass else [])
@@ -277,8 +300,13 @@ def test_quarantine_only_discounts_flakes_where_policy_honors_it(policy_name, ex
 
 def test_quarantine_never_drives_counted_flakes_negative():
     p = PRESET_POLICIES["STAGING_STANDARD"]
-    inp = QualityGateInput(total_tests=1, passed_tests=1, flaky_tests=0, flaky_test_ids=["a", "b", "c"],
-                           quarantined_test_ids=["a", "b", "c"])
+    inp = QualityGateInput(
+        total_tests=1,
+        passed_tests=1,
+        flaky_tests=0,
+        flaky_test_ids=["a", "b", "c"],
+        quarantined_test_ids=["a", "b", "c"],
+    )
     assert evaluate_policy_gate(inp, p).passed
 
 
@@ -409,8 +437,17 @@ def test_rag_count_aliases(prefix, suffix):
 
 
 def test_rag_count_alias_priority():
-    data = {"total_queries": 3, "total_tests": 4, "total": 5,
-            "passed_tests": 2, "passed": 1, "failed_tests": 1, "failed": 9, "skipped_tests": 0, "skipped": 9}
+    data = {
+        "total_queries": 3,
+        "total_tests": 4,
+        "total": 5,
+        "passed_tests": 2,
+        "passed": 1,
+        "failed_tests": 1,
+        "failed": 9,
+        "skipped_tests": 0,
+        "skipped": 9,
+    }
     inp = parse_rag_eval_json(json.dumps(data))
     assert (inp.total_tests, inp.passed_tests, inp.failed_tests, inp.skipped_tests) == (3, 2, 1, 0)
 
@@ -506,9 +543,15 @@ def test_security_empty_report_is_one_clean_scan():
 
 def test_security_explicit_counts_override_findings(tmp_path):
     data = {
-        "findings": FINDINGS, "total_scans": 9, "failed_scans": 2, "passed_scans": 5,
-        "critical_vulnerabilities": 3, "pci_dss_violations": 1, "vulnerabilities_count": 7,
-        "compliance_rate": 0.25, "status": "FAILED",
+        "findings": FINDINGS,
+        "total_scans": 9,
+        "failed_scans": 2,
+        "passed_scans": 5,
+        "critical_vulnerabilities": 3,
+        "pci_dss_violations": 1,
+        "vulnerabilities_count": 7,
+        "compliance_rate": 0.25,
+        "status": "FAILED",
     }
     inp = parse_security_scan_json(write_json(tmp_path, "sec.json", data))
     assert (inp.total_tests, inp.passed_tests, inp.failed_tests) == (9, 5, 2)
@@ -559,9 +602,11 @@ def test_cli_no_evidence_blocks(monkeypatch):
 
 
 RAG_REPORT = {
-    "total_queries": 1, "passed_queries": 1, "failed_queries": 0, "skipped_queries": 0,
-    "metrics": {"groundedness": 0.91, "context_relevance": 0.82, "citation_accuracy": 0.93,
-                "truthful_refusal": 0.94},
+    "total_queries": 1,
+    "passed_queries": 1,
+    "failed_queries": 0,
+    "skipped_queries": 0,
+    "metrics": {"groundedness": 0.91, "context_relevance": 0.82, "citation_accuracy": 0.93, "truthful_refusal": 0.94},
 }
 
 
@@ -570,8 +615,12 @@ def test_cli_rag_report_supplies_counts_and_scores_when_no_test_report(tmp_path,
     code, inp, _ = run_capture(monkeypatch, ["--rag-json", rag])
     assert code == 0
     assert (inp.total_tests, inp.passed_tests, inp.failed_tests, inp.skipped_tests) == (1, 1, 0, 0)
-    assert (inp.rag_groundedness_score, inp.rag_context_relevance_score,
-            inp.rag_citation_accuracy_score, inp.rag_truthful_refusal_score) == (0.91, 0.82, 0.93, 0.94)
+    assert (
+        inp.rag_groundedness_score,
+        inp.rag_context_relevance_score,
+        inp.rag_citation_accuracy_score,
+        inp.rag_truthful_refusal_score,
+    ) == (0.91, 0.82, 0.93, 0.94)
 
 
 def test_cli_rag_counts_fill_every_count_field(tmp_path, monkeypatch):
@@ -582,8 +631,7 @@ def test_cli_rag_counts_fill_every_count_field(tmp_path, monkeypatch):
 
 def test_cli_rag_counts_do_not_replace_test_report_counts(tmp_path, monkeypatch):
     junit = write_junit(tmp_path, tests=6)
-    rag = write_json(tmp_path, "rag.json", {**RAG_REPORT, "total_queries": 3, "passed_queries": 0,
-                                            "failed_queries": 3})
+    rag = write_json(tmp_path, "rag.json", {**RAG_REPORT, "total_queries": 3, "passed_queries": 0, "failed_queries": 3})
     code, inp, _ = run_capture(monkeypatch, ["--junit-xml", junit, "--rag-json", rag])
     assert code == 0 and (inp.total_tests, inp.passed_tests, inp.failed_tests) == (6, 6, 0)
     assert inp.rag_groundedness_score == 0.91
@@ -591,21 +639,39 @@ def test_cli_rag_counts_do_not_replace_test_report_counts(tmp_path, monkeypatch)
 
 def test_cli_rag_flags_override_report_scores(tmp_path, monkeypatch):
     rag = write_json(tmp_path, "rag.json", RAG_REPORT)
-    code, inp, _ = run_capture(monkeypatch, [
-        "--rag-json", rag, "--rag-groundedness", "0.11", "--rag-context-relevance", "0.12",
-        "--rag-citation-accuracy", "0.13", "--rag-truthful-refusal", "0.14",
-    ])
+    code, inp, _ = run_capture(
+        monkeypatch,
+        [
+            "--rag-json",
+            rag,
+            "--rag-groundedness",
+            "0.11",
+            "--rag-context-relevance",
+            "0.12",
+            "--rag-citation-accuracy",
+            "0.13",
+            "--rag-truthful-refusal",
+            "0.14",
+        ],
+    )
     assert code == 1
-    assert (inp.rag_groundedness_score, inp.rag_context_relevance_score,
-            inp.rag_citation_accuracy_score, inp.rag_truthful_refusal_score) == (0.11, 0.12, 0.13, 0.14)
+    assert (
+        inp.rag_groundedness_score,
+        inp.rag_context_relevance_score,
+        inp.rag_citation_accuracy_score,
+        inp.rag_truthful_refusal_score,
+    ) == (0.11, 0.12, 0.13, 0.14)
 
 
-@pytest.mark.parametrize("flag,threshold_attr", [
-    ("--rag-score", "min_rag_groundedness"),
-    ("--rag-relevance", "min_rag_context_relevance"),
-    ("--rag-citations", "min_rag_citation_accuracy"),
-    ("--rag-refusal", "min_rag_truthful_refusal"),
-])
+@pytest.mark.parametrize(
+    "flag,threshold_attr",
+    [
+        ("--rag-score", "min_rag_groundedness"),
+        ("--rag-relevance", "min_rag_context_relevance"),
+        ("--rag-citations", "min_rag_citation_accuracy"),
+        ("--rag-refusal", "min_rag_truthful_refusal"),
+    ],
+)
 @pytest.mark.parametrize("policy_name", POLICY_NAMES)
 def test_cli_rag_flag_boundary_per_policy(policy_name, flag, threshold_attr):
     floor = getattr(PRESET_POLICIES[policy_name], threshold_attr)
@@ -637,19 +703,34 @@ def test_cli_security_findings_flag_takes_the_larger_count(tmp_path, monkeypatch
 
 
 def test_cli_security_findings_flag_alone_blocks(monkeypatch):
-    code, inp, _ = run_capture(monkeypatch, ["--total", "1", "--passed", "1", "--failed", "0",
-                                             "--security-findings", "1"])
+    code, inp, _ = run_capture(
+        monkeypatch, ["--total", "1", "--passed", "1", "--failed", "0", "--security-findings", "1"]
+    )
     assert code == 1 and inp.security_vulnerabilities == 1
 
 
 def test_cli_manual_overrides_replace_report_values(tmp_path, monkeypatch):
     junit = write_junit(tmp_path, tests=10, failures=5)
     sec = write_json(tmp_path, "sec.json", {"findings": FINDINGS[1:3]})  # 1 critical, 2 PCI
-    code, inp, _ = run_capture(monkeypatch, [
-        "--junit-xml", junit, "--security-json", sec,
-        "--total", "8", "--passed", "8", "--failed", "0",
-        "--critical-security", "0", "--pci-violations", "0",
-    ])
+    code, inp, _ = run_capture(
+        monkeypatch,
+        [
+            "--junit-xml",
+            junit,
+            "--security-json",
+            sec,
+            "--total",
+            "8",
+            "--passed",
+            "8",
+            "--failed",
+            "0",
+            "--critical-security",
+            "0",
+            "--pci-violations",
+            "0",
+        ],
+    )
     assert (inp.total_tests, inp.passed_tests, inp.failed_tests) == (8, 8, 0)
     assert inp.critical_security_vulnerabilities == 0 and inp.pci_dss_violations == 0
     assert inp.security_vulnerabilities == 2
@@ -657,18 +738,35 @@ def test_cli_manual_overrides_replace_report_values(tmp_path, monkeypatch):
 
 
 def test_cli_manual_counts_and_defects(monkeypatch):
-    code, inp, _ = run_capture(monkeypatch, [
-        "--policy", "DEV_PR_FAST", "--total", "10", "--passed", "9", "--failed", "1",
-        "--critical-defects", "0", "--contract-failures", "2",
-        "--critical-security", "0", "--pci-violations", "0",
-    ])
+    code, inp, _ = run_capture(
+        monkeypatch,
+        [
+            "--policy",
+            "DEV_PR_FAST",
+            "--total",
+            "10",
+            "--passed",
+            "9",
+            "--failed",
+            "1",
+            "--critical-defects",
+            "0",
+            "--contract-failures",
+            "2",
+            "--critical-security",
+            "0",
+            "--pci-violations",
+            "0",
+        ],
+    )
     assert code == 0
     assert (inp.total_tests, inp.passed_tests, inp.failed_tests) == (10, 9, 1)
     assert inp.contract_failures == 2 and inp.critical_defects == 0
 
 
-@pytest.mark.parametrize("flag", ["--critical-defects", "--contract-failures",
-                                  "--critical-security", "--pci-violations"])
+@pytest.mark.parametrize(
+    "flag", ["--critical-defects", "--contract-failures", "--critical-security", "--pci-violations"]
+)
 def test_cli_count_flags_block_strict(flag, monkeypatch):
     code, inp, _ = run_capture(monkeypatch, ["--total", "1", "--passed", "1", "--failed", "0", flag, "1"])
     assert code == 1
@@ -678,11 +776,14 @@ def test_cli_count_flags_block_strict(flag, monkeypatch):
 def test_cli_selects_requested_policy(policy_name, monkeypatch):
     p = PRESET_POLICIES[policy_name]
     passed = round(p.min_pass_rate * 100)
-    code, _, result = run_capture(monkeypatch, ["--policy", policy_name, "--total", "100",
-                                                "--passed", str(passed), "--failed", str(100 - passed)])
+    code, _, result = run_capture(
+        monkeypatch, ["--policy", policy_name, "--total", "100", "--passed", str(passed), "--failed", str(100 - passed)]
+    )
     assert code == 0 and result.policy_name == policy_name
-    code, _, _ = run_capture(monkeypatch, ["--policy", policy_name, "--total", "100",
-                                           "--passed", str(passed - 1), "--failed", str(101 - passed)])
+    code, _, _ = run_capture(
+        monkeypatch,
+        ["--policy", policy_name, "--total", "100", "--passed", str(passed - 1), "--failed", str(101 - passed)],
+    )
     assert code == 1
 
 
@@ -710,8 +811,9 @@ def _history(tmp_path, *runs):
 
 
 def _run(results, attempt, revision=SHA, run_id="7"):
-    return ft.build_run(results, revision=revision, run_id=run_id, attempt=attempt,
-                        recorded_at="2026-12-01T00:00:00+00:00")
+    return ft.build_run(
+        results, revision=revision, run_id=run_id, attempt=attempt, recorded_at="2026-12-01T00:00:00+00:00"
+    )
 
 
 def test_cli_flaky_history_adds_only_new_flaky_ids(tmp_path, monkeypatch):
@@ -723,17 +825,24 @@ def test_cli_flaky_history_adds_only_new_flaky_ids(tmp_path, monkeypatch):
         _run({a: ft.PASS, b: ft.PASS, c: ft.PASS}, attempt=2),
         _run({c: ft.FAIL}, attempt=1, revision="d" * 40, run_id="8"),  # other revision: ignored
     )
-    code, inp, _ = run_capture(monkeypatch, ["--policy", "DEV_PR_FAST", "--playwright-json", pw,
-                                             "--flaky-history", history, "--revision", SHA])
+    code, inp, _ = run_capture(
+        monkeypatch, ["--policy", "DEV_PR_FAST", "--playwright-json", pw, "--flaky-history", history, "--revision", SHA]
+    )
     assert inp.flaky_test_ids == [a, b]
     assert inp.flaky_tests == 2  # 1 from the report + 1 new from history (a is not double counted)
 
 
 def test_cli_quarantine_registry_is_loaded(tmp_path, monkeypatch):
     today = date.today()
-    entry = {"test_id": "pytest::x::test_a", "owner": "qa", "issue": "https://example.invalid/1",
-             "reason": "synthetic", "priority": "P3", "added": (today - timedelta(days=1)).isoformat(),
-             "expires": (today + timedelta(days=30)).isoformat()}
+    entry = {
+        "test_id": "pytest::x::test_a",
+        "owner": "qa",
+        "issue": "https://example.invalid/1",
+        "reason": "synthetic",
+        "priority": "P3",
+        "added": (today - timedelta(days=1)).isoformat(),
+        "expires": (today + timedelta(days=30)).isoformat(),
+    }
     q = write_json(tmp_path, "q.json", {"schema_version": 1, "entries": [entry, dict(entry, test_id="pytest::x::b")]})
     code, inp, _ = run_capture(monkeypatch, ["--total", "1", "--passed", "1", "--failed", "0", "--quarantine", q])
     assert code == 0
@@ -742,10 +851,12 @@ def test_cli_quarantine_registry_is_loaded(tmp_path, monkeypatch):
 
 
 def test_cli_traceability_report_is_ingested(tmp_path, monkeypatch):
-    report = write_json(tmp_path, "t.json", {"gaps": [{"id": "REQ-1", "risk": "HIGH", "status": "FAILED"}],
-                                             "errors": ["e1"]})
-    code, inp, _ = run_capture(monkeypatch, ["--total", "1", "--passed", "1", "--failed", "0",
-                                             "--traceability-json", report])
+    report = write_json(
+        tmp_path, "t.json", {"gaps": [{"id": "REQ-1", "risk": "HIGH", "status": "FAILED"}], "errors": ["e1"]}
+    )
+    code, inp, _ = run_capture(
+        monkeypatch, ["--total", "1", "--passed", "1", "--failed", "0", "--traceability-json", report]
+    )
     assert code == 1
     assert inp.untested_high_risk_requirements == ["REQ-1 (HIGH): FAILED"]
     assert inp.traceability_errors == ["e1"]
@@ -760,8 +871,11 @@ def test_parse_traceability_json_variants(tmp_path):
     assert parse_traceability_json(failed) == ([], ["report marked as failed"])
     blocking = write_json(tmp_path, "blocking.json", {"passed": False, "blocking": ["stale", 3]})
     assert parse_traceability_json(blocking) == ([], ["stale", "3"])
-    with_gap = write_json(tmp_path, "gap.json", {"passed": False, "blocking": ["x"],
-                                                 "gaps": [{"id": "R", "risk": "HIGH", "status": "NO TESTS"}]})
+    with_gap = write_json(
+        tmp_path,
+        "gap.json",
+        {"passed": False, "blocking": ["x"], "gaps": [{"id": "R", "risk": "HIGH", "status": "NO TESTS"}]},
+    )
     assert parse_traceability_json(with_gap) == (["R (HIGH): NO TESTS"], [])
     with_err = write_json(tmp_path, "err.json", {"passed": False, "blocking": ["x"], "errors": [5]})
     assert parse_traceability_json(with_err) == ([], ["5"])
@@ -779,8 +893,7 @@ class _FakeCheckpointReport:
 
 
 @pytest.mark.parametrize("status,expected_code", [("PASSED", 0), ("FAILED", 1), ("BLOCKED", 1)])
-def test_cli_task_checkpoint_forwards_inputs_and_maps_exit_code(tmp_path, monkeypatch, capsys,
-                                                                status, expected_code):
+def test_cli_task_checkpoint_forwards_inputs_and_maps_exit_code(tmp_path, monkeypatch, capsys, status, expected_code):
     import task_checkpoint
 
     calls = []
@@ -791,33 +904,59 @@ def test_cli_task_checkpoint_forwards_inputs_and_maps_exit_code(tmp_path, monkey
 
     monkeypatch.setattr(task_checkpoint, "evaluate_task_checkpoint", fake)
     out = tmp_path / "nested" / "dir" / "cp.md"
-    code = run_cli([
-        "--task-checkpoint", "TASK-42", "--junit-xml", "j.xml", "--playwright-json", "p.json",
-        "--security-json", "s.json", "--rag-json", "r.json",
-        "--total", "5", "--passed", "4", "--failed", "1", "--output-markdown", str(out),
-    ])
+    code = run_cli(
+        [
+            "--task-checkpoint",
+            "TASK-42",
+            "--junit-xml",
+            "j.xml",
+            "--playwright-json",
+            "p.json",
+            "--security-json",
+            "s.json",
+            "--rag-json",
+            "r.json",
+            "--total",
+            "5",
+            "--passed",
+            "4",
+            "--failed",
+            "1",
+            "--output-markdown",
+            str(out),
+        ]
+    )
     assert code == expected_code
-    assert calls == [{
-        "task_name": "TASK-42", "junit_xml": "j.xml", "playwright_json": "p.json",
-        "security_json": "s.json", "rag_json": "r.json",
-        "total_override": 5, "passed_override": 4, "failed_override": 1,
-    }]
+    assert calls == [
+        {
+            "task_name": "TASK-42",
+            "junit_xml": "j.xml",
+            "playwright_json": "p.json",
+            "security_json": "s.json",
+            "rag_json": "r.json",
+            "total_override": 5,
+            "passed_override": 4,
+            "failed_override": 1,
+        }
+    ]
     assert out.read_text(encoding="utf-8") == f"```text\nCHECKPOINT {status}\n```\n"
     assert capsys.readouterr().out == f"\nCHECKPOINT {status}\n\n"
     # The output directory now exists; a second run must overwrite, not fail.
     assert run_cli(["--task-checkpoint", "TASK-42", "--output-markdown", str(out)]) == expected_code
 
 
-@pytest.mark.parametrize("flag,label", [
-    ("--flaky-history", "flaky history not found"),
-    ("--traceability-json", "traceability report not found"),
-    ("--mutation-json", "mutation report not found"),
-])
+@pytest.mark.parametrize(
+    "flag,label",
+    [
+        ("--flaky-history", "flaky history not found"),
+        ("--traceability-json", "traceability report not found"),
+        ("--mutation-json", "mutation report not found"),
+    ],
+)
 def test_cli_missing_evidence_fails_closed_on_stderr(tmp_path, monkeypatch, capsys, flag, label):
     missing = str(tmp_path / "absent.json")
     extra = ["--revision", SHA] if flag == "--flaky-history" else []
-    code, inp, _ = run_capture(monkeypatch, ["--total", "1", "--passed", "1", "--failed", "0",
-                                             flag, missing, *extra])
+    code, inp, _ = run_capture(monkeypatch, ["--total", "1", "--passed", "1", "--failed", "0", flag, missing, *extra])
     assert code == 1 and inp is None  # blocked before evaluation
     captured = capsys.readouterr()
     assert captured.err == f"Quality gate BLOCKED: {label}: {missing}\n"

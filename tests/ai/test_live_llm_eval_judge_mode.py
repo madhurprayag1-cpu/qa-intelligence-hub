@@ -5,6 +5,7 @@ settle (judge mode "borderline", capped by judge.max_calls_nightly); the weekly 
 grades the whole set ("full"). A judge call still rate-limited after the retries is
 skipped and never fails the run. Hermetic: fake providers only, no real model.
 """
+
 import json
 
 import httpx
@@ -54,8 +55,9 @@ class JudgeRateLimited(OfflineProvider):
                 if self.as_text:  # Gemini turns HTTP errors into answer text
                     return AIResponse(text="[Gemini API Error 429]: RESOURCE_EXHAUSTED", model="x", provider="x")
                 request = httpx.Request("POST", "https://provider.invalid/v1")
-                raise httpx.HTTPStatusError("rate limited", request=request,
-                                            response=httpx.Response(429, request=request))
+                raise httpx.HTTPStatusError(
+                    "rate limited", request=request, response=httpx.Response(429, request=request)
+                )
         return await super().generate(prompt, system=system, temperature=temperature)
 
 
@@ -80,6 +82,7 @@ async def _eval_calls_without_judge(tmp_path):
 
 # --- selection ---------------------------------------------------------------------------
 
+
 @pytest.mark.anyio
 async def test_borderline_selection_is_capped_deterministic_and_only_unsettled_items():
     items = calibration_set()
@@ -98,6 +101,7 @@ async def test_borderline_selection_is_capped_deterministic_and_only_unsettled_i
 
 
 # --- modes in a run ----------------------------------------------------------------------
+
 
 @pytest.mark.anyio
 async def test_borderline_mode_judges_at_most_five_items(tmp_path):
@@ -148,6 +152,7 @@ async def test_no_borderline_items_means_zero_calls_and_is_not_a_failure(tmp_pat
 
 # --- rate limits ------------------------------------------------------------------------
 
+
 @pytest.mark.anyio
 @pytest.mark.parametrize("as_text", [False, True], ids=["http_429", "gemini_error_text_429"])
 async def test_judge_429_after_retries_skips_items_and_keeps_the_run_status(tmp_path, as_text):
@@ -180,8 +185,7 @@ async def test_first_judge_call_rate_limited_reports_zero_judged(tmp_path):
 def test_main_exits_zero_when_only_the_judge_is_rate_limited(tmp_path, monkeypatch):
     monkeypatch.setitem(live.PROVIDER_CLASSES, "gemini", JudgeRateLimited)
     out = tmp_path / "report.json"
-    code = live.main(["--config", str(_config(tmp_path)), "--output-json", str(out)],
-                     env={"GEMINI_API_KEY": FAKE_KEY})
+    code = live.main(["--config", str(_config(tmp_path)), "--output-json", str(out)], env={"GEMINI_API_KEY": FAKE_KEY})
     report = json.loads(out.read_text())
     assert code == 0 and report["status"] == "passed"
     assert report["judge_calibration"]["status"] == "rate_limited"
@@ -207,44 +211,54 @@ async def test_budgeted_provider_marks_exhausted_429_as_rate_limited(tmp_path):
 
 # --- configuration and CLI ----------------------------------------------------------------
 
+
 def test_repository_config_runs_borderline_with_five_calls_at_most():
     settings = live.load_settings(live.DEFAULT_CONFIG, {})
     assert settings.judge_enabled is True
     assert settings.judge_mode == "borderline" and settings.judge_max_calls == 5
 
 
-@pytest.mark.parametrize("judge, expected", [
-    ({"enabled": True}, (True, "borderline", 5)),
-    ({"enabled": False}, (False, "off", 5)),
-    ({}, (False, "off", 5)),
-    ({"enabled": True, "mode": "full"}, (True, "full", 5)),
-    ({"enabled": True, "max_calls_nightly": 0}, (True, "borderline", 0)),
-])
+@pytest.mark.parametrize(
+    "judge, expected",
+    [
+        ({"enabled": True}, (True, "borderline", 5)),
+        ({"enabled": False}, (False, "off", 5)),
+        ({}, (False, "off", 5)),
+        ({"enabled": True, "mode": "full"}, (True, "full", 5)),
+        ({"enabled": True, "max_calls_nightly": 0}, (True, "borderline", 0)),
+    ],
+)
 def test_judge_config_backward_compatible(tmp_path, judge, expected):
     settings = _settings(tmp_path, judge=judge)
     assert (settings.judge_enabled, settings.judge_mode, settings.judge_max_calls) == expected
 
 
-@pytest.mark.parametrize("judge", [
-    {"enabled": "yes"},
-    {"enabled": True, "mode": "sometimes"},
-    {"enabled": True, "mode": "off"},
-    {"enabled": True, "max_calls_nightly": -1},
-    {"enabled": True, "max_calls_nightly": 2.5},
-    {"enabled": True, "max_calls_nightly": True},
-    [],
-])
+@pytest.mark.parametrize(
+    "judge",
+    [
+        {"enabled": "yes"},
+        {"enabled": True, "mode": "sometimes"},
+        {"enabled": True, "mode": "off"},
+        {"enabled": True, "max_calls_nightly": -1},
+        {"enabled": True, "max_calls_nightly": 2.5},
+        {"enabled": True, "max_calls_nightly": True},
+        [],
+    ],
+)
 def test_invalid_judge_config_is_refused(tmp_path, judge):
     with pytest.raises(live.ConfigError):
         _settings(tmp_path, judge=judge)
 
 
-@pytest.mark.parametrize("config_judge, flag, expected", [
-    ({"enabled": False}, "full", (True, "full")),
-    ({"enabled": False}, "borderline", (True, "borderline")),
-    ({"enabled": True, "mode": "full"}, "borderline", (True, "borderline")),
-    ({"enabled": True}, "off", (False, "off")),
-])
+@pytest.mark.parametrize(
+    "config_judge, flag, expected",
+    [
+        ({"enabled": False}, "full", (True, "full")),
+        ({"enabled": False}, "borderline", (True, "borderline")),
+        ({"enabled": True, "mode": "full"}, "borderline", (True, "borderline")),
+        ({"enabled": True}, "off", (False, "off")),
+    ],
+)
 def test_cli_judge_mode_overrides_config(tmp_path, config_judge, flag, expected):
     settings = _settings(tmp_path, judge_mode=flag, judge=config_judge)
     assert (settings.judge_enabled, settings.judge_mode) == expected
@@ -253,8 +267,10 @@ def test_cli_judge_mode_overrides_config(tmp_path, config_judge, flag, expected)
 def test_main_passes_judge_mode_flag(tmp_path, monkeypatch):
     monkeypatch.setitem(live.PROVIDER_CLASSES, "gemini", OfflineProvider)
     out = tmp_path / "report.json"
-    code = live.main(["--config", str(_config(tmp_path)), "--output-json", str(out), "--judge-mode", "full"],
-                     env={"GEMINI_API_KEY": FAKE_KEY})
+    code = live.main(
+        ["--config", str(_config(tmp_path)), "--output-json", str(out), "--judge-mode", "full"],
+        env={"GEMINI_API_KEY": FAKE_KEY},
+    )
     assert code == 0
     assert json.loads(out.read_text())["judge_calibration"]["items_judged"] == len(calibration_set())
     with pytest.raises(SystemExit):
@@ -262,6 +278,7 @@ def test_main_passes_judge_mode_flag(tmp_path, monkeypatch):
 
 
 # --- report, history and workflow ---------------------------------------------------------
+
 
 @pytest.mark.anyio
 async def test_markdown_and_history_record_the_judge_mode(tmp_path):
@@ -282,15 +299,26 @@ async def test_markdown_and_history_record_the_judge_mode(tmp_path):
 
 
 def test_history_entry_without_judge_has_no_mode(tmp_path):
-    report = {"status": "passed", "provider": "gemini", "model": "m",
-              "metadata": {"run_id": "1", "revision": "abc", "evaluated_at": "2026-12-15T00:00:00+00:00"}}
+    report = {
+        "status": "passed",
+        "provider": "gemini",
+        "model": "m",
+        "metadata": {"run_id": "1", "revision": "abc", "evaluated_at": "2026-12-15T00:00:00+00:00"},
+    }
     entry = live.history_entry(report)
     assert entry["judge_mode"] is None and entry["judge_agreement"] is None
 
 
 def test_reports_from_before_judge_modes_still_render_as_full():
-    old = {"status": "completed", "agreement": 0.9583, "agreed": 23, "total": 24, "unparseable": 0,
-           "model_calls": 24, "cost_usd_est": 0.0012}
+    old = {
+        "status": "completed",
+        "agreement": 0.9583,
+        "agreed": 23,
+        "total": 24,
+        "unparseable": 0,
+        "model_calls": 24,
+        "cost_usd_est": 0.0012,
+    }
     line = live.render_judge(old)
     assert "mode full, 24 of 24 items judged" in line and "agreement 0.9583 (23/24)" in line
 

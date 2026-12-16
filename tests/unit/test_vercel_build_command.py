@@ -4,6 +4,7 @@ Vercel runs vercel.json ``buildCommand`` for every production build, so it must
 not call the migration script or Alembic. Production migrations run only from
 the migrate-production workflow that the nightly gated deploy triggers.
 """
+
 import json
 from pathlib import Path
 

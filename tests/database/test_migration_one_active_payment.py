@@ -300,7 +300,11 @@ def test_refuses_when_duplicates_exist_and_changes_nothing(scratch_url, alembic_
     # The owner resolves the duplicates; the next run creates the index.
     eng = create_engine(scratch_url)
     with eng.begin() as conn:
-        conn.execute(text("UPDATE payments SET status = 'CANCELLED' WHERE transaction_reference IN ('TXN-SECRET-2', 'TXN-SECRET-4')"))
+        conn.execute(
+            text(
+                "UPDATE payments SET status = 'CANCELLED' WHERE transaction_reference IN ('TXN-SECRET-2', 'TXN-SECRET-4')"
+            )
+        )
     eng.dispose()
     assert upgrade_with_guards(scratch_url, log=lambda _l: None) == _head()
     assert _index(scratch_url) is not None

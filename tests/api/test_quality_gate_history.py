@@ -28,7 +28,6 @@ def test_client_with_db():
     Base.metadata.create_all(engine)
     TestingSession = sessionmaker(bind=engine)
 
-
     def override_get_db():
         db = TestingSession()
         try:

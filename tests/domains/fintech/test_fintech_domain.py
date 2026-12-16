@@ -52,6 +52,7 @@ def client():
 
 # --- 1. Domain Pack Registration & Metadata Invariants ---
 
+
 @pytest.mark.requirement("REQ-FT-PACK-001")
 def test_fintech_domain_pack_registered():
     """Verify FinTech domain pack auto-registers with central registry and adheres to contract."""
@@ -94,6 +95,7 @@ def test_fintech_domain_pack_registered():
 
 
 # --- 2. Synthetic Test Data Factories ---
+
 
 @pytest.mark.requirement("REQ-FT-DATA-001")
 def test_account_factory_build_and_batch():
@@ -242,6 +244,7 @@ def test_fx_calculator_precision():
 
 # --- 3. FinTech REST API Lifecycle ---
 
+
 @pytest.mark.requirement("REQ-FT-ACCT-001")
 def test_fintech_api_account_lifecycle(client: TestClient):
     """Verify POST and GET /fintech/accounts endpoints."""
@@ -362,6 +365,7 @@ def test_fintech_api_fraud_evaluation(client: TestClient):
 
 
 # --- 4. Intentional Defect Injection & Detection Verification ---
+
 
 @pytest.mark.requirement("REQ-FT-DEFECT-001")
 def test_defect_def_ft_001_double_debit_detected(client: TestClient):
@@ -523,6 +527,7 @@ def test_fintech_defects_catalog_endpoint(client: TestClient):
 
 # --- 5. Domain RAG Knowledge Base & Cross-Domain Isolation ---
 
+
 @pytest.mark.requirement("REQ-FT-RAG-001")
 def test_fintech_knowledge_docs_provider():
     """Verify synthetic FinTech knowledge provider conforms to contract."""
@@ -565,6 +570,7 @@ async def test_fintech_rag_isolated_query():
 
 
 # --- 6. Smart Regression Selector Integration & Cross-Domain Isolation ---
+
 
 @pytest.mark.requirement("REQ-FT-REGR-001")
 def test_fintech_smart_regression_selector():

@@ -17,6 +17,7 @@ The race tests run on whatever database the suite uses: PostgreSQL in CI
 (DATABASE_URL set) and otherwise a temporary SQLite file with real separate
 connections (the shared in-memory fixture cannot model two transactions).
 """
+
 from __future__ import annotations
 
 import logging
@@ -93,6 +94,7 @@ def api(client):
 # --------------------------------------------------------------------------
 # P1-2: ownership on every read and write
 # --------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "intruder",
@@ -173,6 +175,7 @@ def test_duplicate_iban_is_409_not_a_silent_success(api):
 # P1-1: no fail-open fallbacks
 # --------------------------------------------------------------------------
 
+
 def test_customer_without_accounts_lists_nothing(api):
     _open(api, OWNER)  # someone else's data exists
 
@@ -252,6 +255,7 @@ def test_failed_account_write_is_503_never_201(broken_db):
 # M3: pagination
 # --------------------------------------------------------------------------
 
+
 def test_account_and_transaction_lists_are_paginated(api):
     user = auth_headers_for_user(_user())
     ids = [_open(api, user, balance=100.0) for _ in range(3)]
@@ -278,6 +282,7 @@ def test_list_limits_are_bounded(api, path, params):
 # --------------------------------------------------------------------------
 # P1-3: the database is the ledger; concurrent transfers cannot overdraw
 # --------------------------------------------------------------------------
+
 
 @pytest.fixture
 def race_db(tmp_path):
@@ -336,9 +341,13 @@ def _ledger(factory, *account_ids: str):
                 select(FinTechAccountModel).where(FinTechAccountModel.account_id.in_(account_ids))
             ).scalars()
         }
-        txns = db.execute(
-            select(FinTechTransactionModel).where(FinTechTransactionModel.source_account_id.in_(account_ids))
-        ).scalars().all()
+        txns = (
+            db.execute(
+                select(FinTechTransactionModel).where(FinTechTransactionModel.source_account_id.in_(account_ids))
+            )
+            .scalars()
+            .all()
+        )
     return balances, len(txns)
 
 

@@ -10,6 +10,7 @@ run at a time.
 Plain-text parsing by indentation, like tests/unit/test_ci_hygiene.py: CI's
 backend job does not install PyYAML.
 """
+
 from __future__ import annotations
 
 import re
@@ -32,7 +33,7 @@ def _block(lines: list[str], key: str, indent: int) -> list[str]:
     for start, line in enumerate(lines):
         if line.rstrip() == head or line.startswith(head + " "):
             out = []
-            for following in lines[start + 1:]:
+            for following in lines[start + 1 :]:
                 stripped = following.strip()
                 if stripped and not stripped.startswith("#") and len(following) - len(following.lstrip()) <= indent:
                     break
@@ -58,7 +59,7 @@ def _run_script(step: str) -> str:
         return ""
     if match.group(1).strip() != "|":
         return match.group(1)
-    return step[match.end():]
+    return step[match.end() :]
 
 
 def _step_index(steps: list[str], needle: str) -> int:
@@ -169,8 +170,7 @@ def test_permissions_are_minimal():
     top = [line for line in _block(LINES, "permissions", 0) if line.strip() and not line.lstrip().startswith("#")]
     assert top == ["  contents: read"]
     job_permissions = [
-        line.split("#")[0].rstrip()
-        for line in _block(_block(_block(LINES, "jobs", 0), "migrate", 2), "permissions", 4)
+        line.split("#")[0].rstrip() for line in _block(_block(_block(LINES, "jobs", 0), "migrate", 2), "permissions", 4)
     ]
     assert [line for line in job_permissions if line] == ["      contents: read", "      checks: read"]
     writes = [line.strip() for line in LINES if re.search(r":\s*write\b", line)]

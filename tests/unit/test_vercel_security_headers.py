@@ -94,13 +94,25 @@ def test_api_docs_keep_only_framing_protection():
 def test_one_enforced_csp_per_path():
     """The two CSP blocks split every path between them, so no path gets two or none."""
     assert "Content-Security-Policy" not in _all_routes_headers()
-    csp_blocks = [b["source"] for b in CONFIG["headers"] if any(
-        h["key"] == "Content-Security-Policy" for h in b["headers"])]
+    csp_blocks = [
+        b["source"] for b in CONFIG["headers"] if any(h["key"] == "Content-Security-Policy" for h in b["headers"])
+    ]
     assert sorted(csp_blocks) == sorted([APP_CSP_SOURCE, API_DOCS_CSP_SOURCE])
     app, docs = _source_regex(APP_CSP_SOURCE), _source_regex(API_DOCS_CSP_SOURCE)
-    for path in ["/", "/index.html", "/assets/index-abc.js", "/fonts/Inter-Regular.woff2", "/404.html",
-                 "/no-such-page", "/health", "/qa/evidence/latest", "/openapi.json", "/docsx", "/redocly",
-                 "/_vercel/insights/script.js"]:
+    for path in [
+        "/",
+        "/index.html",
+        "/assets/index-abc.js",
+        "/fonts/Inter-Regular.woff2",
+        "/404.html",
+        "/no-such-page",
+        "/health",
+        "/qa/evidence/latest",
+        "/openapi.json",
+        "/docsx",
+        "/redocly",
+        "/_vercel/insights/script.js",
+    ]:
         assert app.match(path) and not docs.match(path), path
     for path in ["/docs", "/docs/", "/redoc", "/docs/oauth2-redirect", "/DOCS"]:
         assert docs.match(path) and not app.match(path), path

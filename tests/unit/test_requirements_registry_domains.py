@@ -3,6 +3,7 @@
 E-commerce had none. Airline requirements use functional areas (booking,
 payment, ...) instead of a domain area, so it is checked by those areas.
 """
+
 import json
 from pathlib import Path
 

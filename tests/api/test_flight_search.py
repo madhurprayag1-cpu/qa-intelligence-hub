@@ -55,7 +55,6 @@ def test_list_all_flights(client):
     assert len(flights) >= 12
 
 
-
 @pytest.mark.requirement("REQ-SEARCH-001")
 def test_flight_search_is_scoped_to_requested_calendar_day(client):
     response = client.get("/search/flights?origin=ATH&destination=SKG&travel_date=2026-10-15")
@@ -72,14 +71,8 @@ def test_flight_search_has_next_day_and_long_range_future_coverage(client):
     # not around the day the tests run.
     today = SCHEDULE_ANCHOR
     for offset_days in (1, 365, 730, 1095):
-        travel_date = (
-            shift_years(today, 3)
-            if offset_days == 1095
-            else today + timedelta(days=offset_days)
-        )
-        response = client.get(
-            f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date.isoformat()}"
-        )
+        travel_date = shift_years(today, 3) if offset_days == 1095 else today + timedelta(days=offset_days)
+        response = client.get(f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date.isoformat()}")
         assert response.status_code == 200
         flights = response.json()
         assert len(flights) >= 2, f"No schedule coverage for {travel_date}"
@@ -92,9 +85,7 @@ def test_flight_search_has_historical_coverage(client):
     today = SCHEDULE_ANCHOR
     for offset_days in (365, 730):
         travel_date = today - timedelta(days=offset_days)
-        response = client.get(
-            f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date.isoformat()}"
-        )
+        response = client.get(f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date.isoformat()}")
         assert response.status_code == 200
         flights = response.json()
         assert len(flights) >= 2, f"No historical schedule coverage for {travel_date}"
@@ -110,8 +101,6 @@ def test_flight_search_outside_seeded_future_window_is_empty(client):
     # window (tomorrow .. today + ROLLING_SCHEDULE_DAYS).
     last_seeded = max(shift_years(SCHEDULE_ANCHOR, 3), rolling_schedule_window()[1])
     travel_date = last_seeded + timedelta(days=1)
-    response = client.get(
-        f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date.isoformat()}"
-    )
+    response = client.get(f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date.isoformat()}")
     assert response.status_code == 200
     assert response.json() == []

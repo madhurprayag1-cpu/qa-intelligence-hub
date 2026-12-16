@@ -34,7 +34,6 @@ def sqlite_db_override():
     app.dependency_overrides.pop(get_db, None)
 
 
-
 def test_openapi_schema_endpoint():
     """Verify OpenAPI specification is exposed and adheres to standard schema."""
     resp = client.get("/openapi.json")
@@ -147,4 +146,3 @@ def test_quality_gate_api_contract_validation():
     assert isinstance(data["violations"], list)
     assert "signals" in data
     assert "evaluated_at" in data
-

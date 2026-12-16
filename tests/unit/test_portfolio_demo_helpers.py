@@ -91,10 +91,17 @@ def test_summarize_report_one_failure_fails_overall():
 def test_report_to_json_dict_shape():
     report = _summarize_report([_result("A", "FAILED")], 2.0)
     out = report_to_json_dict(report)
-    assert list(out) == ["overall_status", "total_modules", "passed_modules", "failed_modules",
-                         "total_duration_ms", "modules"]
-    assert out["modules"] == [{"module_id": "A", "title": "T A", "status": "FAILED", "elapsed_ms": 1.0,
-                               "summary": "s", "details": {}}]
+    assert list(out) == [
+        "overall_status",
+        "total_modules",
+        "passed_modules",
+        "failed_modules",
+        "total_duration_ms",
+        "modules",
+    ]
+    assert out["modules"] == [
+        {"module_id": "A", "title": "T A", "status": "FAILED", "elapsed_ms": 1.0, "summary": "s", "details": {}}
+    ]
     json.dumps(out)  # serializable
 
 
@@ -115,8 +122,7 @@ def test_check_defect_catalogs_counts_each_domain():
 
 def test_check_defect_catalogs_names_the_short_domain(monkeypatch):
     real_get = portfolio_demo.domain_registry.get
-    monkeypatch.setattr(portfolio_demo.domain_registry, "get",
-                        lambda d: None if d == "fintech" else real_get(d))
+    monkeypatch.setattr(portfolio_demo.domain_registry, "get", lambda d: None if d == "fintech" else real_get(d))
     with pytest.raises(AssertionError, match="Expected 6 fintech defects, found 0"):
         _check_defect_catalogs()
 
@@ -130,5 +136,9 @@ def test_check_regression_selector_returns_pytest_plan():
 def test_check_quality_gate_approves_green_candidate():
     summary, details = _check_quality_gate()
     assert "APPROVED" in summary
-    assert details == {"policy_tier": "PRODUCTION_STRICT", "gate_verdict": "PASSED",
-                       "pass_rate": "100.0%", "violations_count": 0}
+    assert details == {
+        "policy_tier": "PRODUCTION_STRICT",
+        "gate_verdict": "PASSED",
+        "pass_rate": "100.0%",
+        "violations_count": 0,
+    }

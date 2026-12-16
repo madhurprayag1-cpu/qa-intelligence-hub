@@ -19,11 +19,7 @@ def _spec():
                         {"name": "expand", "in": "query", "required": False, "schema": {"type": "string"}},
                     ],
                     "responses": {
-                        "200": {
-                            "content": {
-                                "application/json": {"schema": {"$ref": "#/components/schemas/Booking"}}
-                            }
-                        },
+                        "200": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Booking"}}}},
                         "404": {"description": "not found"},
                     },
                 },
@@ -32,11 +28,11 @@ def _spec():
                 "post": {
                     "requestBody": {
                         "required": True,
-                        "content": {
-                            "application/json": {"schema": {"$ref": "#/components/schemas/BookingCreate"}}
-                        },
+                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BookingCreate"}}},
                     },
-                    "responses": {"201": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Booking"}}}}},
+                    "responses": {
+                        "201": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Booking"}}}}
+                    },
                 }
             },
         },
@@ -91,7 +87,10 @@ def test_added_path_is_info_only():
 @pytest.mark.parametrize(
     "mutate, rule",
     [
-        (lambda s: s["paths"]["/bookings/{booking_id}"]["get"]["parameters"][1].update(required=True), "parameter-became-required"),
+        (
+            lambda s: s["paths"]["/bookings/{booking_id}"]["get"]["parameters"][1].update(required=True),
+            "parameter-became-required",
+        ),
         (lambda s: s["paths"]["/bookings/{booking_id}"]["get"]["parameters"].pop(1), "parameter-removed"),
         (
             lambda s: s["paths"]["/bookings/{booking_id}"]["get"]["parameters"].append(
@@ -100,19 +99,38 @@ def test_added_path_is_info_only():
             "required-parameter-added",
         ),
         (lambda s: s["components"]["schemas"]["Booking"]["properties"].pop("status"), "response-property-removed"),
-        (lambda s: s["components"]["schemas"]["Booking"]["required"].remove("status"), "response-property-became-optional"),
-        (lambda s: s["components"]["schemas"]["Booking"]["properties"]["id"].update(type="string"), "type-changed"),
-        (lambda s: s["components"]["schemas"]["Booking"]["properties"]["status"]["enum"].append("PENDING"), "response-enum-value-added"),
         (
-            lambda s: s["components"]["schemas"]["Booking"]["properties"].update(id={"anyOf": [{"type": "integer"}, {"type": "null"}]}),
+            lambda s: s["components"]["schemas"]["Booking"]["required"].remove("status"),
+            "response-property-became-optional",
+        ),
+        (lambda s: s["components"]["schemas"]["Booking"]["properties"]["id"].update(type="string"), "type-changed"),
+        (
+            lambda s: s["components"]["schemas"]["Booking"]["properties"]["status"]["enum"].append("PENDING"),
+            "response-enum-value-added",
+        ),
+        (
+            lambda s: s["components"]["schemas"]["Booking"]["properties"].update(
+                id={"anyOf": [{"type": "integer"}, {"type": "null"}]}
+            ),
             "response-became-nullable",
         ),
         (lambda s: s["components"]["schemas"]["Leg"]["properties"].pop("flight"), "response-property-removed"),
-        (lambda s: s["components"]["schemas"]["BookingCreate"]["required"].append("cabin"), "request-property-became-required"),
-        (lambda s: s["components"]["schemas"]["BookingCreate"]["properties"]["cabin"]["enum"].remove("BUSINESS"), "request-enum-value-removed"),
-        (lambda s: s["components"]["schemas"]["BookingCreate"]["properties"]["flight_id"].update(minimum=10), "request-constraint-tightened"),
         (
-            lambda s: s["components"]["schemas"]["BookingCreate"]["properties"].update(remarks={"type": "string", "maxLength": 200}),
+            lambda s: s["components"]["schemas"]["BookingCreate"]["required"].append("cabin"),
+            "request-property-became-required",
+        ),
+        (
+            lambda s: s["components"]["schemas"]["BookingCreate"]["properties"]["cabin"]["enum"].remove("BUSINESS"),
+            "request-enum-value-removed",
+        ),
+        (
+            lambda s: s["components"]["schemas"]["BookingCreate"]["properties"]["flight_id"].update(minimum=10),
+            "request-constraint-tightened",
+        ),
+        (
+            lambda s: s["components"]["schemas"]["BookingCreate"]["properties"].update(
+                remarks={"type": "string", "maxLength": 200}
+            ),
             "request-null-no-longer-accepted",
         ),
         (lambda s: s["paths"]["/bookings/{booking_id}"]["get"]["responses"].pop("200"), "success-response-removed"),
@@ -159,10 +177,16 @@ def test_allowlist_approves_only_listed_ids(tmp_path):
     removed = next(f for f in findings if f.rule == "path-removed")
 
     allowlist = tmp_path / "allow.json"
-    allowlist.write_text(json.dumps({"approved_breaking_changes": [
-        {"id": removed.id, "reason": "endpoint retired, UI migrated"},
-        {"id": "stale::GET /x::operation", "reason": "old"},
-    ]}))
+    allowlist.write_text(
+        json.dumps(
+            {
+                "approved_breaking_changes": [
+                    {"id": removed.id, "reason": "endpoint retired, UI migrated"},
+                    {"id": "stale::GET /x::operation", "reason": "old"},
+                ]
+            }
+        )
+    )
     report = od.build_report(findings, od.load_allowlist(allowlist))
     assert not report["passed"]
     assert [r["rule"] for r in report["approved"]] == ["path-removed"]
@@ -192,7 +216,21 @@ def test_cli_exit_codes(tmp_path):
     report = tmp_path / "r.json"
 
     assert od.main(["diff", "--base", str(base), "--head", str(base), "--allowlist", str(empty_allow)]) == 0
-    assert od.main(["diff", "--base", str(base), "--head", str(head), "--allowlist", str(empty_allow),
-                    "--output-json", str(report)]) == 1
+    assert (
+        od.main(
+            [
+                "diff",
+                "--base",
+                str(base),
+                "--head",
+                str(head),
+                "--allowlist",
+                str(empty_allow),
+                "--output-json",
+                str(report),
+            ]
+        )
+        == 1
+    )
     assert json.loads(report.read_text())["summary"]["blocking"] == 1
     assert od.main(["diff", "--base", str(tmp_path / "missing.json"), "--head", str(head)]) == 2

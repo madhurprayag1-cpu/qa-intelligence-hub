@@ -42,14 +42,38 @@ ALLOWED_HOSTS = LOCAL_HOSTS | {
 UTC = timezone.utc
 # (id, practitioner, start text, end text, expected start_at, expected end_at)
 APPOINTMENTS = [
-    ("APT-Z", "Practitioner/A", "2026-01-01T09:00:00Z", "2026-01-01T09:30:00Z",
-     datetime(2026, 1, 1, 9, 0, tzinfo=UTC), datetime(2026, 1, 1, 9, 30, tzinfo=UTC)),
-    ("APT-NAIVE", "Practitioner/A", "2026-01-01T10:00:00", "2026-01-01T10:30:00",
-     datetime(2026, 1, 1, 10, 0, tzinfo=UTC), datetime(2026, 1, 1, 10, 30, tzinfo=UTC)),
-    ("APT-OFFSET", "Practitioner/A", "2026-01-01T16:30:00+05:30", "2026-01-01T17:00:00+05:30",
-     datetime(2026, 1, 1, 11, 0, tzinfo=UTC), datetime(2026, 1, 1, 11, 30, tzinfo=UTC)),
-    ("APT-WORDS", "Practitioner/A", "next tuesday", "2026-01-01T12:30:00Z", None,
-     datetime(2026, 1, 1, 12, 30, tzinfo=UTC)),
+    (
+        "APT-Z",
+        "Practitioner/A",
+        "2026-01-01T09:00:00Z",
+        "2026-01-01T09:30:00Z",
+        datetime(2026, 1, 1, 9, 0, tzinfo=UTC),
+        datetime(2026, 1, 1, 9, 30, tzinfo=UTC),
+    ),
+    (
+        "APT-NAIVE",
+        "Practitioner/A",
+        "2026-01-01T10:00:00",
+        "2026-01-01T10:30:00",
+        datetime(2026, 1, 1, 10, 0, tzinfo=UTC),
+        datetime(2026, 1, 1, 10, 30, tzinfo=UTC),
+    ),
+    (
+        "APT-OFFSET",
+        "Practitioner/A",
+        "2026-01-01T16:30:00+05:30",
+        "2026-01-01T17:00:00+05:30",
+        datetime(2026, 1, 1, 11, 0, tzinfo=UTC),
+        datetime(2026, 1, 1, 11, 30, tzinfo=UTC),
+    ),
+    (
+        "APT-WORDS",
+        "Practitioner/A",
+        "next tuesday",
+        "2026-01-01T12:30:00Z",
+        None,
+        datetime(2026, 1, 1, 12, 30, tzinfo=UTC),
+    ),
     ("APT-IMPOSSIBLE", "Practitioner/A", "2026-13-45T09:00:00Z", "2026-13-45T09:30:00Z", None, None),
     ("APT-REVERSED", "Practitioner/A", "2026-01-01T15:00:00Z", "2026-01-01T14:00:00Z", None, None),
 ]
@@ -205,10 +229,7 @@ if _scratch_database_allowed():
             with engine.connect() as conn:
                 return set(
                     conn.execute(
-                        text(
-                            "SELECT conname FROM pg_constraint "
-                            "WHERE conrelid = 'healthcare_appointments'::regclass"
-                        )
+                        text("SELECT conname FROM pg_constraint WHERE conrelid = 'healthcare_appointments'::regclass")
                     ).scalars()
                 )
         finally:
@@ -229,7 +250,5 @@ if _scratch_database_allowed():
         command.upgrade(config, REVISION)
 
         assert EXCLUDE_NAME not in _constraints(scratch_postgres)
-        assert any(
-            "overlap another booking" in m and "NOT added" in m for m in _warnings(caplog)
-        ), _warnings(caplog)
+        assert any("overlap another booking" in m and "NOT added" in m for m in _warnings(caplog)), _warnings(caplog)
         command.downgrade(config, PREVIOUS)  # DROP CONSTRAINT IF EXISTS: no failure

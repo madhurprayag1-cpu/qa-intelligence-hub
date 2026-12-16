@@ -119,8 +119,8 @@ def test_playwright_json_parser():
     assert parsed.flaky_tests == 1
 
 
-
 # --- Regression: parser bugs found by mutation testing (PR 125) ---
+
 
 def test_parse_junit_inline_content_longer_than_a_file_name_is_parsed():
     """Inline XML past the 255-byte file-name limit must not be treated as a path."""
@@ -148,10 +148,12 @@ def test_parse_junit_testsuites_root_totals_are_not_double_counted():
     """A <testsuites> root that repeats its children's totals counts each test once."""
     from quality_gate import parse_junit_xml
 
-    xml = ('<testsuites tests="5" failures="1" errors="1" skipped="1">'
-           '<testsuite tests="3" failures="1" errors="0" skipped="1"/>'
-           '<testsuite tests="2" failures="0" errors="1" skipped="0"/>'
-           '</testsuites>')
+    xml = (
+        '<testsuites tests="5" failures="1" errors="1" skipped="1">'
+        '<testsuite tests="3" failures="1" errors="0" skipped="1"/>'
+        '<testsuite tests="2" failures="0" errors="1" skipped="0"/>'
+        "</testsuites>"
+    )
     parsed = parse_junit_xml(xml)
     assert (parsed.total_tests, parsed.failed_tests, parsed.skipped_tests, parsed.passed_tests) == (5, 2, 1, 2)
 

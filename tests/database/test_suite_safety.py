@@ -167,14 +167,23 @@ def _run_pytest(tmp_path: Path, test_body: str, **env_overrides: str) -> subproc
         for k, v in os.environ.items()
         if k not in {"DATABASE_URL", "PGHOST", ALLOW_NON_LOCAL_ENV, REQUIRE_POSTGRES_ENV, "PYTEST_ADDOPTS"}
     }
-    env["PYTHONPATH"] = os.pathsep.join(
-        str(REPO_ROOT / p) for p in (".", "backend", "qa-engine", "ai-engine")
-    )
+    env["PYTHONPATH"] = os.pathsep.join(str(REPO_ROOT / p) for p in (".", "backend", "qa-engine", "ai-engine"))
     env.update(env_overrides)
     return subprocess.run(
         [
-            sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
-            "-c", os.devnull, "--rootdir", str(tmp_path), "-p", "tests.conftest", str(test_file),
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "-c",
+            os.devnull,
+            "--rootdir",
+            str(tmp_path),
+            "-p",
+            "tests.conftest",
+            str(test_file),
         ],
         cwd=tmp_path,
         env=env,

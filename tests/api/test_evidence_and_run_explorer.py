@@ -63,7 +63,9 @@ def test_list_tests_endpoint_with_status_filtering(client: TestClient):
     search_resp = client.get("/qa/tests?search=airlines&limit=10")
     assert search_resp.status_code == 200
     for t in search_resp.json()["tests"]:
-        assert "airline" in t["test_id"].lower() or "airline" in t["test_name"].lower() or "airline" in t["domain"].lower()
+        assert (
+            "airline" in t["test_id"].lower() or "airline" in t["test_name"].lower() or "airline" in t["domain"].lower()
+        )
 
 
 def test_get_individual_test_details_and_assertions(client: TestClient):
@@ -156,7 +158,6 @@ def test_negative_cases_and_error_handling(client: TestClient):
         json={"flight_id": 1, "passenger_name": "Attacker", "passenger_email": "attacker@evil.com", "seats": 1},
     )
     assert bad_token.status_code == 401
-
 
 
 def test_serving_revision_verification_endpoint(client: TestClient):

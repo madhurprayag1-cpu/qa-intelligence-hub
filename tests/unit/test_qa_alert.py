@@ -1,4 +1,5 @@
 """Unit tests for qa-engine/qa_alert.py (one GitHub issue per alert source)."""
+
 import json
 
 import pytest
@@ -61,8 +62,19 @@ class FakeHttp:
 
 
 def _run(http, status="failure", env=None, extra=None):
-    argv = ["--source", "post-deploy-smoke", "--status", status, "--title", "Smoke failed",
-            "--run-url", RUN_URL, "--revision", "abc123", *(extra or [])]
+    argv = [
+        "--source",
+        "post-deploy-smoke",
+        "--status",
+        status,
+        "--title",
+        "Smoke failed",
+        "--run-url",
+        RUN_URL,
+        "--revision",
+        "abc123",
+        *(extra or []),
+    ]
     return qa_alert.main(argv, request=http, env=dict(ENV if env is None else env))
 
 
@@ -103,8 +115,11 @@ def test_second_failure_comments_instead_of_duplicate():
 
 
 def test_marker_match_ignores_other_sources_and_pull_requests_and_pages():
-    page1 = [_issue(1, "<!-- qa-alert-source: nightly-performance -->"),
-             _issue(2, f"{MARKER}", pull_request=True), _issue(3, None)]
+    page1 = [
+        _issue(1, "<!-- qa-alert-source: nightly-performance -->"),
+        _issue(2, f"{MARKER}", pull_request=True),
+        _issue(3, None),
+    ]
     page2 = [_issue(9, f"{MARKER}\nbody")]
     http = FakeHttp(open_pages=[page1, page2])
     assert _run(http) == 0
@@ -126,7 +141,9 @@ def test_success_closes_open_issue():
     assert _run(http, status="success") == 0
     writes = http.writes()
     assert [(c["method"], c["url"]) for c in writes] == [
-        ("POST", f"{API}/issues/7/comments"), ("PATCH", f"{API}/issues/7")]
+        ("POST", f"{API}/issues/7/comments"),
+        ("PATCH", f"{API}/issues/7"),
+    ]
     assert writes[0]["payload"] == {"body": f"Recovered in {RUN_URL}"}
     assert writes[1]["payload"] == {"state": "closed", "state_reason": "completed"}
 

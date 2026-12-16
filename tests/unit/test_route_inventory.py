@@ -7,6 +7,7 @@ tuple. Path parameters match either a literal segment or an f-string
 placeholder. Operations still without a test must be listed in
 ``UNTESTED_ALLOWLIST`` with a reason; stale allow-list entries fail too.
 """
+
 import re
 from pathlib import Path
 
@@ -26,11 +27,7 @@ _PARAM = r"(?:\{[^}]*\}|[^\"'/?\s{}]+)"
 
 
 def _api_operations() -> set[tuple[str, str]]:
-    return {
-        (method.upper(), path)
-        for path, operations in app.openapi()["paths"].items()
-        for method in operations
-    }
+    return {(method.upper(), path) for path, operations in app.openapi()["paths"].items() for method in operations}
 
 
 def _test_source() -> str:

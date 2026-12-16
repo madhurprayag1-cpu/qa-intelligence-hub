@@ -3,6 +3,7 @@
 Readiness must reflect the real database: a probe that returns "healthy"
 while the database is down hides outages from deploy checks.
 """
+
 from types import SimpleNamespace
 
 import pytest
@@ -25,9 +26,7 @@ class _BrokenSession:
         return _postgres_bind()
 
     def execute(self, *args, **kwargs):
-        raise OperationalError(
-            "SELECT 1", {}, Exception("could not connect to server at db.internal:5432")
-        )
+        raise OperationalError("SELECT 1", {}, Exception("could not connect to server at db.internal:5432"))
 
     def close(self):
         pass

@@ -1,4 +1,5 @@
 """Booking and payment state rules (roadmap P1-4) and booking-reference clashes (P1-10)."""
+
 import uuid
 from types import SimpleNamespace
 

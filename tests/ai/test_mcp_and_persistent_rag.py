@@ -29,7 +29,6 @@ def test_mcp_jsonrpc_tools_list_dispatch():
     assert len(res["result"]["tools"]) >= 5
 
 
-
 def test_mcp_call_diagnose_defect():
     args = {
         "log_text": "Transaction failed: 3DS_AUTH_FAILED for booking QAH-9912. Bank ACS rejected challenge.",
@@ -100,4 +99,3 @@ def test_mcp_unknown_runtime_environment_fails_closed(monkeypatch):
 def test_mcp_release_report_rejects_invalid_telemetry(telemetry, error):
     with pytest.raises(ValueError, match=error):
         call_tool("generate_release_report", telemetry)
-

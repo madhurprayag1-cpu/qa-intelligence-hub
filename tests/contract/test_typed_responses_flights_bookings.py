@@ -12,6 +12,7 @@ what FastAPI sent while the route had no response_model (``jsonable_encoder``
 GET /flights and GET /flights/search keep their two different shapes (the
 list view nests airline and airports; search returns codes), both typed.
 """
+
 import asyncio
 import secrets
 from types import SimpleNamespace
@@ -79,8 +80,18 @@ def test_flight_list_schema_nests_airline_and_airports():
     components = app.openapi()["components"]["schemas"]
     item = components["FlightListItem"]["properties"]
     assert list(item) == [
-        "id", "flight_number", "airline", "origin", "destination", "departure_time", "arrival_time",
-        "duration_minutes", "total_seats", "available_seats", "base_price", "active",
+        "id",
+        "flight_number",
+        "airline",
+        "origin",
+        "destination",
+        "departure_time",
+        "arrival_time",
+        "duration_minutes",
+        "total_seats",
+        "available_seats",
+        "base_price",
+        "active",
     ]
     assert item["airline"] == {"$ref": "#/components/schemas/FlightAirlineRef"}
     assert item["origin"] == {"$ref": "#/components/schemas/FlightAirportRef"}
@@ -91,6 +102,7 @@ def test_flight_list_schema_nests_airline_and_airports():
 # ---------------------------------------------------------------------------
 # Real responses: same bytes as the untyped route sent
 # ---------------------------------------------------------------------------
+
 
 def test_flight_list_bytes_unchanged(client, db_session):
     response = client.get("/flights")
@@ -118,16 +130,27 @@ def test_ancillary_catalog_bytes_unchanged(client):
 
 @pytest.fixture
 def owned_booking(client, db_session):
-    owner = User(id=97000 + secrets.randbelow(900), email=f"typed-{secrets.token_hex(3)}@example.com",
-                 name="Typed Booker", role="passenger")
+    owner = User(
+        id=97000 + secrets.randbelow(900),
+        email=f"typed-{secrets.token_hex(3)}@example.com",
+        name="Typed Booker",
+        role="passenger",
+    )
     headers = auth_headers_for_user(owner)
     flight_id = db_session.execute(
         select(Flight.id).where(Flight.active.is_(True), Flight.available_seats >= 2).order_by(Flight.id).limit(1)
     ).scalar_one()
-    created = client.post("/bookings", headers=headers, json={
-        "flight_id": flight_id, "passenger_name": "Typed Booker", "passenger_email": owner.email, "seats": 1,
-        "ancillaries": {"baggage_tier": 1, "seat_preference": "WINDOW_AISLE", "meal_preference": "VEGAN"},
-    })
+    created = client.post(
+        "/bookings",
+        headers=headers,
+        json={
+            "flight_id": flight_id,
+            "passenger_name": "Typed Booker",
+            "passenger_email": owner.email,
+            "seats": 1,
+            "ancillaries": {"baggage_tier": 1, "seat_preference": "WINDOW_AISLE", "meal_preference": "VEGAN"},
+        },
+    )
     assert created.status_code == 201, created.text
     return owner, headers, created.json()["id"]
 
