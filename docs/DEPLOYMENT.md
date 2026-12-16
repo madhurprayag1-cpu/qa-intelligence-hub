@@ -141,6 +141,22 @@ curl --fail --silent --show-error "$BASE_URL/qa/evidence/latest?limit=1" | jq '{
 
 Compare `serving_sha` from `/qa/release/serving-revision` with the exact Git SHA for the production Vercel deployment. A READY deployment alone is not sufficient for certification. Record the endpoint status codes, serving SHA, deployment ID, and smoke timestamp. Runtime metrics are process-instance scoped, not durable monitoring.
 
+### Automated same-IP rate-limit check (runs last in the post-deploy smoke)
+
+The post-deploy smoke workflow sets `SMOKE_RATE_LIMIT_CHECKS=true`, so after every other check (and the revision check) `qa-engine/deploy_smoke.py` runs the `rate_limit_checks` of the `production` profile in `.qa/deploy-smoke.json`. All requests come from the one GitHub runner, one after another. They prove the app-level limits of `backend/app/core/rate_limit.py` (fixed window = calendar minute, shared across instances):
+
+| Check | Requests (one window) | Must see |
+|---|---|---|
+| `ai-rate-limit-same-ip` | 21 × `GET /ai/providers` | requests 1-20 answer 200, request 21 answers 429 with `Retry-After` 1-60 |
+| `qa-post-rate-limit-same-ip` | 31 × `POST` with body `[]`, rotating `/qa/self-heal/selector`, `/qa/regression/impact`, `/qa/reporting/release-report` | requests 1-30 answer 422, request 31 answers 429 with `Retry-After` 1-60 |
+
+- **Window placement.** Each burst waits for the runner clock to reach second 2 of a minute, then sends its requests; it must end at least 1 s before the next minute. A burst that crosses a minute boundary (runner clock, or the servers' `Date` headers span two minutes), meets a bucket that already had hits (429 before the last request), or gets a network error or 5xx, is INCONCLUSIVE and is repeated once in the next minute; a second INCONCLUSIVE fails the check. A burst stops at the first unexpected status.
+- **Why the POST burst writes nothing.** The `/qa` limiter is a router dependency; FastAPI resolves it before it validates the body, so each request is counted, then rejected with 422 because a JSON array is not a valid body for any of the three routes. The route handler never runs. The only write is the limiter's own counter row (hashed client key + count), which every limited request writes, including `GET /ai/providers`. Proven by `tests/unit/test_deploy_smoke_rate_limit_routes.py` (row counts of every table except `rate_limit_counters` unchanged; handlers not entered; 31 requests counted). Other `POST /qa` routes are refused with 403 by the production guard before routing and are never counted, so they cannot prove the limit. Malformed JSON is rejected before dependencies run and is also not counted, which is why the body is valid JSON.
+- **Why three paths.** The production guard also has an in-process limit of 30 POSTs per path per instance (`Retry-After: 60`). Rotating three paths keeps each path at 11 or fewer, so the 429 on request 31 can only come from the shared limiter.
+- **A failure fails the smoke job** (and alerts like any other check). The step summary shows, per window, the status counts, the second of the minute the burst started, and the `Retry-After` value.
+
+Run it by hand against production (after this change is on `main`): `gh workflow run post-deploy-smoke.yml --repo "$REPO" --ref main` (profile `production`, empty URL = production domain), or the REST call `POST /repos/{owner}/{repo}/actions/workflows/post-deploy-smoke.yml/dispatches` with `{"ref": "main"}`. Locally: add `--rate-limit-checks` to the `deploy_smoke.py` command. Do not run it twice in parallel from the same IP: both runs share one budget, so each would see an early 429 (INCONCLUSIVE, then FAIL).
+
 ### End-to-end verification: isolated test environment only
 
 Run Playwright E2E and any POST/PUT/DELETE workflow tests against the CI database, local Docker environment, or a dedicated staging environment—not production. The production smoke sequence must remain read-only.
