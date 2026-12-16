@@ -194,11 +194,25 @@ def at_previous_release(scratch_url, monkeypatch):
 
 
 def _block_live_tables(conn):
-    """Hold every application table, as long-running live traffic would.
+    """Hold the database as long-running live traffic would, so ANY head migration blocks.
 
-    Locks all tables, not one named table, so the test keeps blocking the
-    newest migration whichever tables it alters (a hard-coded "flights" lock
-    stopped blocking anything once the head migration moved elsewhere).
+    Two locks, both held until the test rolls this session back:
+
+    * every application table IN ACCESS EXCLUSIVE MODE, so a head migration
+      that alters an existing table blocks on its first DDL statement;
+    * ``alembic_version`` IN SHARE MODE. SHARE does not conflict with the
+      ACCESS SHARE lock of the ``SELECT version_num`` that upgrade_with_guards
+      (MigrationContext.get_current_heads) runs first, so the upgrade still
+      reads the revision and runs the migration's DDL. But every upgrade ends
+      with ``UPDATE alembic_version`` (Alembic's HeadMaintainer), which needs
+      ROW EXCLUSIVE, and SHARE conflicts with that. So a head migration that
+      only creates new tables (nothing else to block on) still blocks, on the
+      version write, after its DDL ran inside the guarded transaction.
+
+    Either way the blocked statement is cut off by the guard under test:
+    lock_timeout raises 55P03, statement_timeout raises 57014, and the whole
+    upgrade (DDL included) is rolled back. Hard-coding one table (as an older
+    "flights" lock did) stopped blocking anything once the head moved elsewhere.
     """
     conn.begin()
     tables = (
@@ -214,24 +228,38 @@ def _block_live_tables(conn):
     )
     assert tables, "the previous release must have created tables"
     conn.execute(text(f"LOCK TABLE {', '.join(tables)} IN ACCESS EXCLUSIVE MODE"))
+    conn.execute(text("LOCK TABLE alembic_version IN SHARE MODE"))
+
+
+def _public_tables(url):
+    engine = create_engine(url)
+    try:
+        with engine.connect() as conn:
+            return set(conn.execute(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")).scalars())
+    finally:
+        engine.dispose()
 
 
 def test_lock_timeout_stops_ddl_blocked_by_live_traffic(at_previous_release, other_session):
+    tables_before = _public_tables(at_previous_release)
     _block_live_tables(other_session)
     with pytest.raises(OperationalError) as excinfo:
         upgrade_with_guards(at_previous_release, lock_timeout="300ms", log=_quiet)
     assert excinfo.value.orig.sqlstate == "55P03"  # lock_not_available
     other_session.rollback()
     assert _revisions(at_previous_release) == [PREVIOUS]  # whole upgrade rolled back
+    assert _public_tables(at_previous_release) == tables_before  # its DDL too
 
 
 def test_statement_timeout_stops_a_stuck_statement(at_previous_release, other_session):
+    tables_before = _public_tables(at_previous_release)
     _block_live_tables(other_session)
     with pytest.raises(OperationalError) as excinfo:
         upgrade_with_guards(at_previous_release, lock_timeout="60s", statement_timeout="300ms", log=_quiet)
     assert excinfo.value.orig.sqlstate == "57014"  # query_canceled
     other_session.rollback()
     assert _revisions(at_previous_release) == [PREVIOUS]
+    assert _public_tables(at_previous_release) == tables_before
 
 
 def test_upgrade_from_previous_release_succeeds_with_default_guards(at_previous_release):
