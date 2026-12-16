@@ -30,7 +30,7 @@ const PLANS = [plan("PLAN-BASIC", "Basic 5G"), plan("PLAN-MAX", "Max 5G")];
 function subscriber(overrides: Partial<TelecomSubscriber> = {}): TelecomSubscriber {
   return {
     subscriber_id: "SUB-15550100042",
-    msisdn: "+1-555-010-0042",
+    msisdn: "+15550100042",
     sim: { iccid: "8901***0720", imsi: "3104*****6789" },
     plan: PLANS[1]!,
     status: "active",
@@ -161,21 +161,40 @@ describe("TelecomView main actions", () => {
     await user.click(screen.getByTestId("submit-provision-btn"));
 
     expect(await screen.findByTestId("telecom-success-banner")).toHaveTextContent(
-      "Subscriber line +1-555-010-0042 provisioned successfully on Max 5G ($50.00 balance).",
+      "Subscriber line +15550100042 provisioned successfully on Max 5G ($50.00 balance).",
     );
     expect(screen.getByTestId("subscriber-imsi")).toHaveTextContent("3104*****6789");
     expect(screen.getByTestId("subscriber-balance")).toHaveTextContent("$50.00");
     const [[, init]] = callsTo(fetchMock, "POST", "/telecom/subscribers") as [[string, RequestInit]];
     expect(requestJsonBody(init)).toMatchObject({
       subscriber_id: "SUB-15550100042",
-      msisdn: "+1-555-010-0042",
+      msisdn: "+15550100042",
       plan: { plan_id: "PLAN-MAX" },
       balance: 25,
       roaming_allowed: false,
     });
     await waitFor(() => expect(callsTo(fetchMock, "GET", "/cdrs")).toHaveLength(1));
     // The swap form follows the provisioned line.
-    expect(screen.getByTestId("input-swap-msisdn")).toHaveValue("+1-555-010-0042");
+    expect(screen.getByTestId("input-swap-msisdn")).toHaveValue("+15550100042");
+  });
+
+  it("pre-fills MSISDNs that the API's E.164 check accepts, so the default provision is not a 422", async () => {
+    // Mirrors domains/telecom/models.py Subscriber.validate_msisdn: a leading "+" and digits only.
+    // E.164 also caps the number at 15 digits and never starts with 0.
+    const e164 = /^\+[1-9]\d{6,14}$/;
+    const fetchMock = stubTelecom();
+    const user = userEvent.setup();
+
+    render(<TelecomView />);
+    await screen.findByTestId("plan-card-PLAN-MAX");
+    expect(screen.getByTestId("input-msisdn")).toHaveValue("+15550100042");
+    expect(screen.getByTestId<HTMLInputElement>("input-msisdn").value).toMatch(e164);
+    expect(screen.getByTestId<HTMLInputElement>("input-swap-msisdn").value).toMatch(e164);
+
+    await user.click(screen.getByTestId("submit-provision-btn"));
+    await screen.findByTestId("active-subscriber-card");
+    const [[, init]] = callsTo(fetchMock, "POST", "/telecom/subscribers") as [[string, RequestInit]];
+    expect((requestJsonBody(init) as { msisdn: string }).msisdn).toMatch(e164);
   });
 
   it("shows the API error when provisioning fails", async () => {
@@ -221,17 +240,17 @@ describe("TelecomView main actions", () => {
     await user.click(screen.getByTestId("submit-transition-btn"));
 
     expect(await screen.findByTestId("telecom-success-banner")).toHaveTextContent(
-      "Subscriber +1-555-010-0042 transitioned to status: suspended.",
+      "Subscriber +15550100042 transitioned to status: suspended.",
     );
     expect(screen.getByTestId("subscriber-status")).toHaveTextContent("STATUS: suspended");
     const [[url, init]] = callsTo(fetchMock, "POST", "/status") as [[string, RequestInit]];
-    expect(url).toContain(encodeURIComponent("+1-555-010-0042"));
+    expect(url).toContain(encodeURIComponent("+15550100042"));
     expect(requestJsonBody(init)).toEqual({ target_status: "SUSPENDED" });
   });
 
   it("reports a CPNI leak when the profile carries a diagnostic trace", async () => {
     const fetchMock = stubTelecom((url, init) =>
-      (init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+1-555-010-0042"))
+      (init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+15550100042"))
         ? jsonResponse(
             subscriber({
               _diagnostic_trace: { unmasked_imsi: "310410123456789", unmasked_iccid: "89014103211118510720" },
@@ -249,14 +268,14 @@ describe("TelecomView main actions", () => {
     expect(await screen.findByTestId("cpni-leak-alert")).toHaveTextContent("310410123456789");
     expect(screen.getByTestId("telecom-success-banner")).toHaveTextContent("CPNI DIAGNOSTIC LEAK");
     const profileCalls = fetchMock.mock.calls.filter(
-      ([url, init]) => (init?.method ?? "GET") === "GET" && requestUrl(url).endsWith(encodeURIComponent("+1-555-010-0042")),
+      ([url, init]) => (init?.method ?? "GET") === "GET" && requestUrl(url).endsWith(encodeURIComponent("+15550100042")),
     ) as Array<[string, RequestInit]>;
     expect(requestHeader(profileCalls[0]?.[1], "X-Simulate-Defect")).toBe("DEF-TC-006");
   });
 
   it("confirms masking when the profile has no diagnostic trace", async () => {
     stubTelecom((url, init) =>
-      (init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+1-555-010-0042"))
+      (init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+15550100042"))
         ? jsonResponse(subscriber())
         : undefined,
     );
@@ -275,7 +294,7 @@ describe("TelecomView main actions", () => {
       if (init?.method === "POST" && url.endsWith("/sim-swap")) {
         return jsonResponse({ status: "COMPLETED", twin_sim_active: false, old_iccid_deactivated: true });
       }
-      if ((init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+1-555-010-0042"))) {
+      if ((init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+15550100042"))) {
         return jsonResponse(subscriber({ sim: { iccid: "8901***0999", imsi: "3104*****9999" } }));
       }
       return undefined;
@@ -288,7 +307,7 @@ describe("TelecomView main actions", () => {
 
     expect(await screen.findByTestId("sim-swap-status")).toHaveTextContent("STATUS: COMPLETED");
     expect(screen.getByTestId("swap-result-box")).toHaveTextContent("OLD SIM DEACTIVATED");
-    expect(screen.getByTestId("telecom-success-banner")).toHaveTextContent("SIM Swap Completed for +1-555-010-0042");
+    expect(screen.getByTestId("telecom-success-banner")).toHaveTextContent("SIM Swap Completed for +15550100042");
     expect(await screen.findByTestId("subscriber-imsi")).toHaveTextContent("3104*****9999");
     const [[, init]] = callsTo(fetchMock, "POST", "/sim-swap") as [[string, RequestInit]];
     expect(requestJsonBody(init)).toEqual({ new_iccid: "89014103299998510999", new_imsi: "310410999999999" });
@@ -299,7 +318,7 @@ describe("TelecomView main actions", () => {
       if (init?.method === "POST" && url.endsWith("/sim-swap")) {
         return jsonResponse({ status: "COMPLETED", twin_sim_active: true });
       }
-      if ((init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+1-555-010-0042"))) {
+      if ((init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+15550100042"))) {
         return jsonResponse({ detail: "subscriber store offline" }, 503);
       }
       return undefined;
@@ -324,7 +343,7 @@ describe("TelecomView main actions", () => {
         rated = true;
         return jsonResponse({
           cdr_id: "CDR-1",
-          msisdn: "+1-555-010-0042",
+          msisdn: "+15550100042",
           rated_amount: 1.5,
           billed: true,
           status: "RATED",
@@ -335,7 +354,7 @@ describe("TelecomView main actions", () => {
         return jsonResponse([
           {
             cdr_id: "CDR-1",
-            msisdn: "+1-555-010-0042",
+            msisdn: "+15550100042",
             call_type: "voice",
             destination: "+1-555-019-9999",
             duration_seconds: 120,
@@ -362,7 +381,7 @@ describe("TelecomView main actions", () => {
     expect(history).toHaveTextContent("CDR-1");
     expect(history).toHaveTextContent("120s");
     const [[, init]] = callsTo(fetchMock, "POST", "/telecom/cdr/rate") as [[string, RequestInit]];
-    expect(requestJsonBody(init)).toMatchObject({ cdr: { msisdn: "+1-555-010-0042", call_type: "voice" } });
+    expect(requestJsonBody(init)).toMatchObject({ cdr: { msisdn: "+15550100042", call_type: "voice" } });
   });
 
   it("shows an error with a retry when the usage history fails to load", async () => {

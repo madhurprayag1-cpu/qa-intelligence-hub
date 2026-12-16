@@ -1,13 +1,13 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 5040,
+    "total_capabilities": 5043,
     "by_domain": {
       "airline": 68,
       "healthcare": 133,
       "fintech": 99,
       "ecommerce": 140,
-      "telecom": 76,
+      "telecom": 79,
       "platform": 4524
     },
     "by_layer": {
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 97,
       "SECURITY": 1446,
-      "UNIT": 1496,
+      "UNIT": 1499,
       "UI_E2E": 162
     },
     "by_priority": {
-      "HIGH": 4749,
+      "HIGH": 4752,
       "CRITICAL": 291
     },
     "by_status": {
       "VERIFIED": 658,
-      "UNVERIFIED": 4382
+      "UNVERIFIED": 4385
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-49073700476-8427393D",
@@ -75365,6 +75365,54 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/unit/test_task_checkpoint_helpers.py::test_checkpoint_parser_has_every_mode",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-TC-TEST_FORM_DEFAULT_MSISDN_PAS",
+      "domain": "telecom",
+      "feature": "Form Default Msisdn Passes Api Validator",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Form Default Msisdn Passes Api Validator in TELECOM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Form Default Msisdn Passes Api Validator without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_form_default_msisdn_passes_api_validator[msisdn]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-TC-TEST_FORM_DEFAULT_MSISDN_PAS_1",
+      "domain": "telecom",
+      "feature": "Form Default Msisdn Passes Api Validator",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Form Default Msisdn Passes Api Validator in TELECOM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Form Default Msisdn Passes Api Validator without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_form_default_msisdn_passes_api_validator[swapMsisdn]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-TC-TEST_HYPHENATED_MSISDN_IS_ST",
+      "domain": "telecom",
+      "feature": "Hyphenated Msisdn Is Still Rejected",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "NEGATIVE",
+      "description": "Verification of Hyphenated Msisdn Is Still Rejected in TELECOM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Hyphenated Msisdn Is Still Rejected without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_hyphenated_msisdn_is_still_rejected",
       "current_status": "UNVERIFIED"
     },
     {

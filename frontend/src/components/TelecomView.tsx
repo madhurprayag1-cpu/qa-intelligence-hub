@@ -62,7 +62,7 @@ function TelecomViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
   const [selectedPlanId, setSelectedPlanId] = useState<string>("PLAN-5G-UNLIMITED");
 
   // State: Subscriber Provisioning
-  const [msisdn, setMsisdn] = useState("+1-555-010-0042");
+  const [msisdn, setMsisdn] = useState("+15550100042");
   const [iccid, setIccid] = useState("89014103211118510720");
   const [imsi, setImsi] = useState("310410123456789");
   const [balance, setBalance] = useState("50.00");
@@ -75,7 +75,7 @@ function TelecomViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
   const [lifecycleDefect, setLifecycleDefect] = useState<string>("");
 
   // State: SIM Swap
-  const [swapMsisdn, setSwapMsisdn] = useState("+1-555-010-0042");
+  const [swapMsisdn, setSwapMsisdn] = useState("+15550100042");
   const [swapNewIccid, setSwapNewIccid] = useState("89014103299998510999");
   const [swapNewImsi, setSwapNewImsi] = useState("310410999999999");
   const [swapDefect, setSwapDefect] = useState<string>("");
