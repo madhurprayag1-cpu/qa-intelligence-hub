@@ -1,6 +1,6 @@
 {
   "domain": "platform",
-  "total_count": 4394,
+  "total_count": 4398,
   "capabilities": [
     {
       "id": "CAP-PLT-TEST_HEALTH_CHECK",
@@ -20705,6 +20705,70 @@
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/regression/test_regression_selector.py::test_regression_tag_registry_interoperability",
       "current_status": "VERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_EFFECTIVE_FILE_MAP_FALL",
+      "domain": "platform",
+      "feature": "Effective File Map Falls Back And Warns When Registry Fails",
+      "layer": "REGRESSION",
+      "priority": "HIGH",
+      "test_type": "NEGATIVE",
+      "description": "Verification of Effective File Map Falls Back And Warns When Registry Fails in PLATFORM domain under REGRESSION layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Effective File Map Falls Back And Warns When Registry Fails without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/regression/test_regression_selector.py::test_effective_file_map_falls_back_and_warns_when_registry_fails",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_ACTIVE_DOMAIN_FALLS_BAC",
+      "domain": "platform",
+      "feature": "Active Domain Falls Back To Airline And Warns",
+      "layer": "REGRESSION",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Active Domain Falls Back To Airline And Warns in PLATFORM domain under REGRESSION layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Active Domain Falls Back To Airline And Warns without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/regression/test_regression_selector.py::test_active_domain_falls_back_to_airline_and_warns",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REGISTRY_IMPORT_FAILURE",
+      "domain": "platform",
+      "feature": "Registry Import Failure Keeps Given Domain And Warns",
+      "layer": "REGRESSION",
+      "priority": "HIGH",
+      "test_type": "NEGATIVE",
+      "description": "Verification of Registry Import Failure Keeps Given Domain And Warns in PLATFORM domain under REGRESSION layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Registry Import Failure Keeps Given Domain And Warns without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/regression/test_regression_selector.py::test_registry_import_failure_keeps_given_domain_and_warns",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_SCOPED_PATTERNS_FALL_BA",
+      "domain": "platform",
+      "feature": "Scoped Patterns Fall Back To Core And Warn",
+      "layer": "REGRESSION",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Scoped Patterns Fall Back To Core And Warn in PLATFORM domain under REGRESSION layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Scoped Patterns Fall Back To Core And Warn without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/regression/test_regression_selector.py::test_scoped_patterns_fall_back_to_core_and_warn",
+      "current_status": "UNVERIFIED"
     },
     {
       "id": "CAP-PLT-TEST_PROVIDER_TIMEOUT_NEVER_",
