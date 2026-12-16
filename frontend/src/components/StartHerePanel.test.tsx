@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
 import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -127,5 +129,49 @@ describe("StartHerePanel", () => {
 
     act(() => result.current.reopen());
     expect(result.current.open).toBe(true);
+  });
+});
+
+// Read from disk: Vitest turns CSS imports (even ?raw) into empty modules.
+// A helper, not a literal new URL(...): Vite rewrites literal asset URLs.
+const fromHere = (rel: string) => decodeURIComponent(new URL(rel, import.meta.url).pathname);
+const indexCss = readFileSync(fromHere("../index.css"), "utf8");
+const cssRule = (selector: string): string => {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(indexCss);
+  return match?.[1] ?? "";
+};
+
+/*
+ * The panel sits above every element the visual baselines snapshot
+ * (tests/ui/visual/key_journeys_visual.spec.ts). Main's panel was 6 lines of
+ * 14px x 1.6 = 22.4px plus whole pixels, so content below it sits at a
+ * fractional y. A different fraction moves it by a sub-pixel amount and the
+ * snapshots differ (boxes 1px shorter, anti-aliasing changes). These checks
+ * keep the panel at exactly 6 such lines with everything else whole pixels.
+ */
+describe("StartHerePanel height keeps the visual baselines' sub-pixel offset", () => {
+  it("gives the tour rows whole-pixel line-heights", () => {
+    expect(cssRule(".intro-tour-title")).toMatch(/line-height:\s*22px;/);
+    expect(cssRule(".intro-tour-text")).toMatch(/line-height:\s*20px;/);
+    expect(cssRule(".intro-tour-btn")).toMatch(/line-height:\s*16px;/);
+  });
+
+  it("keeps exactly five text blocks on the panel's 22.4px line-height (about wraps to 2 lines: 6 lines)", () => {
+    render(<Harness />);
+    const panel = screen.getByTestId("intro-panel");
+    const inheriting = Array.from(panel.children).filter((el) => el.tagName === "P" || el.tagName === "H3");
+    expect(inheriting.map((el) => el.getAttribute("data-testid") ?? el.tagName)).toEqual([
+      "intro-panel-about",
+      "intro-panel-author",
+      "H3",
+      "intro-tour-hint",
+      "P",
+    ]);
+    // None of them overrides the panel's line-height.
+    for (const selector of [".intro-panel-text", ".intro-panel-subtitle", ".intro-tour-hint"]) {
+      expect(cssRule(selector)).not.toMatch(/line-height/);
+    }
+    expect(cssRule(".intro-panel")).toMatch(/font-size:\s*14px;[\s\S]*line-height:\s*1\.6;/);
   });
 });
