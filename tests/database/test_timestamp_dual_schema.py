@@ -8,7 +8,7 @@ minutes. That code must therefore give identical answers on both schemas.
 These tests build one scratch PostgreSQL database at head, whose default
 session time zone is deliberately not UTC (Asia/Kolkata, +05:30), load rows
 with known UTC timestamps, and run the same API calls with the columns as
-``timestamp`` (downgraded to c4d5e6f7a8b9) and as ``timestamptz`` (upgraded
+``timestamp`` (downgraded to f7a8b9c0d1e2) and as ``timestamptz`` (upgraded
 through the real revision d5e6f7a8b9c0), so they also prove that the API
 answers exactly the same before and after that migration. They check that:
 
@@ -52,7 +52,7 @@ from app.main import app
 from tests.conftest import auth_headers
 from tests.database.test_migration_roundtrip import MIGRATIONS_DIR, _scratch_database_allowed
 
-# Every timestamp column that was naive at c4d5e6f7a8b9 (d5e6f7a8b9c0 makes them timestamptz).
+# Every timestamp column that was naive at f7a8b9c0d1e2 (d5e6f7a8b9c0 makes them timestamptz).
 NAIVE_TIMESTAMP_COLUMNS = (
     ("airlines", "created_at"),
     ("airports", "created_at"),
@@ -109,7 +109,7 @@ def test_dual_schema_tests_are_defined_on_ci_postgres():
 
 
 TIMESTAMPTZ_REVISION = "d5e6f7a8b9c0"  # converts these columns (phase 2)
-NAIVE_REVISION = "c4d5e6f7a8b9"  # its parent: the columns are naive there
+NAIVE_REVISION = "f7a8b9c0d1e2"  # its parent: the columns are naive there
 
 
 def migrate_schema(url: str, to: str) -> None:

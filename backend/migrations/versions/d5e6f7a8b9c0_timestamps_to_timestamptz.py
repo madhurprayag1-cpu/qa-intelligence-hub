@@ -1,7 +1,7 @@
 """timestamps: naive timestamp columns become timestamptz (UTC instants kept)
 
 Revision ID: d5e6f7a8b9c0
-Revises: c4d5e6f7a8b9
+Revises: f7a8b9c0d1e2
 Create Date: 2026-12-15 23:00:00.000000
 
 Roadmap P2-7, phase 2 ("expand/contract move to timestamptz"). Every
@@ -18,8 +18,8 @@ since phase 1 ``app.core.timeutil.utc_now()`` in a session pinned to UTC), so
 value keeps exactly the instant it meant, whatever the session time zone of
 the migration is. NULLs stay NULL. Column defaults (``now()``), indexes and the
 flights unique constraint are kept; PostgreSQL rebuilds them on the new type.
-The three healthcare columns that are already timestamptz (``effective_at``,
-``start_at``, ``end_at``) are not touched.
+The columns that are already timestamptz (healthcare ``effective_at``,
+``start_at``, ``end_at`` and ``users.created_at``) are not touched.
 
 Code compatibility: phase 1 (the commit that added app/core/timeutil.py) reads
 both naive and aware values and keeps the API's text byte-identical (naive
@@ -34,8 +34,10 @@ that table) held until the migration transaction commits; vercel_migrate.py
 runs the whole upgrade in one transaction. Each table is altered by one
 statement (all of its columns at once), so it is rewritten once. Tables are
 taken in a fixed order; ``lock_timeout`` (10s, vercel_migrate.py) bounds the
-wait for each lock and ``statement_timeout`` (300s) the whole step, so a busy
-table makes the deploy fail and roll back instead of blocking traffic. The
+wait for each table lock and ``statement_timeout`` (300s) each ALTER
+statement (PostgreSQL applies both per lock wait / per statement, not to the
+whole upgrade), so a busy table or a runaway rewrite makes the deploy fail
+and roll back instead of blocking traffic. The
 duration grows with row count: tests/database/test_migration_volume.py runs
 it at tens of thousands of rows within its budget; at today's production
 volume it takes seconds. Run it in the nightly window.
@@ -54,11 +56,13 @@ from typing import Sequence, Union
 from alembic import op
 
 revision: str = "d5e6f7a8b9c0"
-down_revision: Union[str, Sequence[str], None] = "c4d5e6f7a8b9"
+down_revision: Union[str, Sequence[str], None] = "f7a8b9c0d1e2"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-# Frozen list (no app import): every naive timestamp column at c4d5e6f7a8b9.
+# Frozen list (no app import): every naive timestamp column at f7a8b9c0d1e2
+# (users.created_at, added by e6f7a8b9c0d1, is already timestamptz; the
+# rate_limit_counters table, f7a8b9c0d1e2, has no timestamp column).
 COLUMNS: dict[str, tuple[str, ...]] = {
     "airlines": ("created_at",),
     "airports": ("created_at",),

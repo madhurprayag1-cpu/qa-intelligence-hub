@@ -2,7 +2,7 @@
 
 These tests check that:
 
-* the revision converts exactly the columns that are naive at c4d5e6f7a8b9
+* the revision converts exactly the columns that are naive at f7a8b9c0d1e2
   (its frozen list matches the schema, and the models now declare every
   DateTime column with ``timezone=True``);
 * upgrade, through the production path (vercel_migrate.upgrade_with_guards),
@@ -41,13 +41,14 @@ from tests.database.test_migration_roundtrip import MIGRATIONS_DIR, _scratch_dat
 from vercel_migrate import upgrade_with_guards
 
 REVISION = "d5e6f7a8b9c0"
-PREVIOUS = "c4d5e6f7a8b9"
+PREVIOUS = "f7a8b9c0d1e2"
 MIGRATION_FILE = MIGRATIONS_DIR / "versions" / f"{REVISION}_timestamps_to_timestamptz.py"
 SERVER_TIME_ZONE = "America/New_York"
 ALREADY_AWARE = {
     ("healthcare_observations", "effective_at"),
     ("healthcare_appointments", "start_at"),
     ("healthcare_appointments", "end_at"),
+    ("users", "created_at"),  # created as timestamptz by e6f7a8b9c0d1
 }
 STAMP = datetime(2026, 3, 4, 5, 6, 7, 123456)
 LATE = datetime(2026, 12, 31, 23, 59, 59, 999999)
