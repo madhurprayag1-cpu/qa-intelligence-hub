@@ -15,6 +15,7 @@ from app.core.ai_provider import MockAIProvider
 from app.core.production_safety import PUBLIC_READ_ONLY_POST_PATHS
 from app.core.config import settings
 from app.core.production_safety import ProductionSafetyMiddleware
+from app.core import rate_limit
 from app.routers import ai as ai_router
 from llm_guardrails import (
     DEFAULT_RAG_SYSTEM_PROMPT,
@@ -380,7 +381,8 @@ def test_llm10_public_ai_query_is_rate_limited_in_production(client, monkeypatch
     try:
         statuses = [
             client.post("/ai/rag/query", json={"question": "baggage allowance"}).status_code
-            for _ in range(ProductionSafetyMiddleware.MAX_REQUESTS_PER_WINDOW + 1)
+            # The /ai/* budget (W21 RL1: 20/min, shared store) is below the middleware's per-path POST limit.
+            for _ in range(rate_limit.rate_limit_settings.ai_per_minute + 1)
         ]
     finally:
         ProductionSafetyMiddleware.reset_rate_limits()
@@ -392,6 +394,10 @@ def test_llm10_public_ai_query_is_rate_limited_in_production(client, monkeypatch
 def production_ai_limits(monkeypatch):
     monkeypatch.setattr(settings, "environment", "production")
     monkeypatch.setattr(ProductionSafetyMiddleware, "MAX_REQUESTS_PER_WINDOW", 4)
+    # W21 RL1: the /ai/* budget lives in app/core/rate_limit.py. Same limit, and a clock
+    # frozen at a window start so Retry-After (seconds to window end) is exactly 60.
+    monkeypatch.setattr(rate_limit.rate_limit_settings, "ai_per_minute", 4)
+    monkeypatch.setattr(rate_limit, "shared_limiter", rate_limit.SharedRateLimiter(clock=lambda: 1_800_000_000.0))
     ProductionSafetyMiddleware.reset_rate_limits()
     yield
     ProductionSafetyMiddleware.reset_rate_limits()
