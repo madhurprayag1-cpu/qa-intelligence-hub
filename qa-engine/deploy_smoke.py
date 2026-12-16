@@ -26,11 +26,29 @@ of the checks themselves must still serve the expected commit, so the checks
 never pass on whatever older build happened to answer. Every value read is
 kept as ``revision_observations``.
 
+Same-IP rate limits (``--rate-limit-checks``, env ``SMOKE_RATE_LIMIT_CHECKS``;
+the workflow sets it): after every other check and the revision check, each
+``rate_limit_checks`` entry of the profile sends ``limit + 1`` requests from
+this one client inside ONE fixed window of the API's limiter
+(``backend/app/core/rate_limit.py``: window = calendar minute). The first
+``limit`` must answer ``expect_status`` and the last must be 429 with a
+``Retry-After`` of 1..window seconds. The burst starts ``RATE_LIMIT_START_OFFSET_S``
+seconds after a window boundary (waiting for that clock boundary, not a fixed
+test sleep). A window roll during the burst (runner clock or the servers'
+``Date`` headers) or a 429 before the last request (the bucket already had
+hits) is INCONCLUSIVE: the burst is repeated once in the next window, then
+the check fails. It runs last, so a spent budget cannot break other checks.
+
 Exit codes: 0 every check passed, 1 a check failed, 2 bad input (config,
 profile or a URL that is not allowed).
 
 Safety:
-- Only GET requests, so it never changes deployed state.
+- The regular checks are GET requests only, so they never change deployed
+  state. A rate-limit check may POST, but only a body the API rejects with a
+  4xx (``expect_status``) before the route handler runs; the burst stops at
+  the first other status. The only thing a counted request writes is the
+  limiter's own counter (a hashed client key and a count), which any request
+  to a limited route writes.
 - The base URL must be https and its host must fully match one of the
   config's ``allowed_host_patterns``: this project's own Vercel hosts, not
   any ``*.vercel.app`` (blocks SSRF via a forged URL).
@@ -44,8 +62,10 @@ Safety:
 from __future__ import annotations
 
 import argparse
+import email.utils
 import http.client
 import json
+import math
 import os
 import re
 import sys
@@ -89,6 +109,15 @@ KNOWN_CHECK_KEYS = {
 # Statuses worth retrying: a deployment that is still warming up or a
 # transient edge error. 4xx responses are deterministic and fail at once.
 RETRYABLE_STATUSES = {0, 502, 503, 504}
+# Rate-limit checks: config keys, and how the burst is placed in a window.
+KNOWN_RATE_LIMIT_KEYS = {"name", "method", "paths", "json_body", "limit", "window_seconds", "expect_status"}
+RATE_LIMIT_METHODS = {"GET", "POST"}
+# Start this many seconds after a window boundary and finish at least
+# RATE_LIMIT_MARGIN_S before the next one, so a small clock difference between
+# the runner and the API cannot move part of the burst into another window.
+RATE_LIMIT_START_OFFSET_S = 2.0
+RATE_LIMIT_MARGIN_S = 1.0
+RATE_LIMIT_WINDOWS = 2  # first try + one retry in the next window after an INCONCLUSIVE one
 REVISION_PATH = "/health"
 REVISION_CHECK_NAME = "deployed-revision"
 UNKNOWN_REVISION = "unknown"
@@ -122,9 +151,13 @@ class CheckResult:
     # failure is reported as a warning and never fails the run. Used while a
     # deployed behaviour change waits for the nightly promotion.
     blocking: bool = True
+    # Informational evidence (rate-limit checks: what each burst observed).
+    notes: List[str] = field(default_factory=list)
 
 
 Fetcher = Callable[[str], HttpResult]
+# (url, method, body) -> response; used only by the rate-limit checks.
+Sender = Callable[[str, str, Optional[bytes]], HttpResult]
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -133,12 +166,24 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def make_fetcher(timeout_s: float) -> Fetcher:
-    opener = urllib.request.build_opener(_NoRedirect())
-    # identity encoding keeps Content-Length comparable with the bytes read.
-    headers = {"User-Agent": USER_AGENT, "Accept": "*/*", "Accept-Encoding": "identity"}
+    send = make_sender(timeout_s)
 
     def fetch(url: str) -> HttpResult:
-        request = urllib.request.Request(url, headers=headers, method="GET")
+        return send(url, "GET", None)
+
+    return fetch
+
+
+def make_sender(timeout_s: float) -> Sender:
+    opener = urllib.request.build_opener(_NoRedirect())
+    # identity encoding keeps Content-Length comparable with the bytes read.
+    base_headers = {"User-Agent": USER_AGENT, "Accept": "*/*", "Accept-Encoding": "identity"}
+
+    def send(url: str, method: str, payload: Optional[bytes]) -> HttpResult:
+        headers = dict(base_headers)
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(url, data=payload, headers=headers, method=method)
         started = time.perf_counter()
         try:
             with opener.open(request, timeout=timeout_s) as response:
@@ -157,7 +202,7 @@ def make_fetcher(timeout_s: float) -> Fetcher:
         lowered = {k.lower(): v for k, v in (raw_headers.items() if raw_headers else [])}
         return HttpResult(status, lowered, body, _elapsed_ms(started), _incomplete_body(lowered, body))
 
-    return fetch
+    return send
 
 
 def _incomplete_body(headers: Dict[str, str], body: bytes) -> Optional[str]:
@@ -205,7 +250,40 @@ def load_profile(config_path: Path, profile: str) -> Dict[str, Any]:
             re.compile(pattern)
         except re.error as exc:
             raise SmokeConfigError(f"invalid allowed_host_patterns entry {pattern!r}: {exc}") from exc
-    return {"checks": checks, "allowed_host_patterns": patterns}
+    rate_limit_checks = profiles[profile].get("rate_limit_checks") or []
+    for check in rate_limit_checks:
+        _validate_rate_limit_check(check)
+    return {"checks": checks, "allowed_host_patterns": patterns, "rate_limit_checks": rate_limit_checks}
+
+
+def _validate_rate_limit_check(check: Dict[str, Any]) -> None:
+    name = check.get("name")
+    unknown = set(check) - KNOWN_RATE_LIMIT_KEYS
+    if unknown:
+        raise SmokeConfigError(f"rate-limit check {name!r} has unknown keys {sorted(unknown)}")
+    paths = check.get("paths")
+    if not name or not isinstance(paths, list) or not paths or not all(str(p).startswith("/") for p in paths):
+        raise SmokeConfigError(f"rate-limit check {name!r} needs a name and paths starting with /")
+    for key in ("limit", "window_seconds", "expect_status"):
+        value = check.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise SmokeConfigError(f"rate-limit check {name!r}: {key} must be a positive integer")
+    if check["expect_status"] == 429:
+        raise SmokeConfigError(f"rate-limit check {name!r}: expect_status is the status below the limit, not 429")
+    method = check.get("method")
+    if method not in RATE_LIMIT_METHODS:
+        raise SmokeConfigError(f"rate-limit check {name!r}: method must be one of {sorted(RATE_LIMIT_METHODS)}")
+    if method == "GET" and "json_body" in check:
+        raise SmokeConfigError(f"rate-limit check {name!r}: a GET sends no json_body")
+    if method == "POST":
+        # Write-free by construction: a POST must send a body the API rejects
+        # (4xx) before the route handler runs, so it can never create data.
+        if "json_body" not in check:
+            raise SmokeConfigError(f"rate-limit check {name!r}: a POST needs json_body")
+        if not 400 <= check["expect_status"] < 500:
+            raise SmokeConfigError(
+                f"rate-limit check {name!r}: a POST must expect a 4xx rejection, got {check['expect_status']}"
+            )
 
 
 def validate_base_url(base_url: str, allowed_patterns: List[str]) -> str:
@@ -364,6 +442,163 @@ def run_checks(
             )
         )
     return results
+
+
+def _date_header_epoch(result: HttpResult) -> Optional[float]:
+    """The response's ``Date`` header (server clock, 1 s resolution) as epoch seconds."""
+    value = result.headers.get("date")
+    if not value:
+        return None
+    try:
+        return email.utils.parsedate_to_datetime(value).timestamp()
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def _retry_after(result: HttpResult) -> Optional[int]:
+    value = result.headers.get("retry-after", "").strip()
+    return int(value) if value.isdigit() else None
+
+
+def _wait_for_window_start(window_s: int, clock: Callable[[], float], sleep: Callable[[float], None]) -> float:
+    """Sleep until RATE_LIMIT_START_OFFSET_S after the next window boundary; return that start.
+
+    The API's fixed window starts at ``int(now // window) * window`` (epoch
+    seconds), so waiting for that clock boundary is what places the burst in
+    one window; it is not a fixed delay hiding a race.
+    """
+    now = clock()
+    start = math.floor(now / window_s) * window_s + RATE_LIMIT_START_OFFSET_S
+    if start < now:
+        start += window_s
+    sleep(start - now)
+    return start
+
+
+@dataclass
+class _Burst:
+    outcome: str  # "pass", "fail" or "inconclusive"
+    reasons: List[str]
+    last_status: int
+    sent: int
+    note: str
+
+
+def _rate_limit_burst(
+    base_url: str, check: Dict[str, Any], send: Sender, clock: Callable[[], float], sleep: Callable[[float], None]
+) -> _Burst:
+    """One burst of ``limit + 1`` requests inside one window, classified."""
+    limit, window, expected = check["limit"], check["window_seconds"], check["expect_status"]
+    payload = json.dumps(check["json_body"]).encode() if "json_body" in check else None
+    _wait_for_window_start(window, clock, sleep)
+    statuses: List[int] = []
+    server_windows = set()
+    first_sent = clock()
+    last_done = first_sent
+    last: Optional[HttpResult] = None
+    for index in range(limit + 1):
+        path = check["paths"][index % len(check["paths"])]
+        last = send(urljoin(base_url, path), check["method"], payload)
+        last_done = clock()
+        statuses.append(last.status)
+        served_at = _date_header_epoch(last)
+        if served_at is not None:
+            server_windows.add(math.floor(served_at / window))
+        number = index + 1
+        if last.status == 429 and number <= limit:
+            break  # counted before this burst: retried in a fresh window
+        if last.status not in (expected, 429):
+            break  # stop at once: never keep sending after an unexpected answer
+    assert last is not None  # limit >= 1 (validated)
+    number = len(statuses)
+    window_id = math.floor(first_sent / window)
+    rolled = (
+        math.floor((first_sent - RATE_LIMIT_MARGIN_S) / window) != window_id
+        or math.floor((last_done + RATE_LIMIT_MARGIN_S) / window) != window_id
+        or len(server_windows) > 1
+    )
+    counts = ", ".join(f"{statuses.count(s)}x{s}" for s in dict.fromkeys(statuses))
+    retry_after = _retry_after(last) if last.status == 429 else None
+    note = (
+        f"{number} {check['method']} in {round(last_done - first_sent, 1)} s from second "
+        f"{round(first_sent % window, 1)} of the window: {counts}"
+        + (f"; Retry-After {last.headers.get('retry-after')!r}" if last.status == 429 else "")
+    )
+
+    def result(outcome: str, *reasons: str) -> _Burst:
+        return _Burst(outcome, list(reasons), last.status, number, note)
+
+    if last.status == 0 or last.status >= 500:
+        detail = last.error or f"status {last.status}"
+        return result("inconclusive", f"request {number} failed ({detail}): unknown whether it was counted")
+    if last.status not in (expected, 429):
+        return result(
+            "fail", f"request {number} returned {last.status}, expected {expected} (or 429 as request {limit + 1})"
+        )
+    if rolled:
+        return result("inconclusive", "the burst crossed a window boundary (runner clock or server Date headers)")
+    if number <= limit:
+        return result(
+            "inconclusive", f"429 at request {number} of {limit + 1}: the bucket already had hits this window"
+        )
+    if last.status != 429:
+        return result(
+            "fail", f"request {number} returned {last.status}, expected 429: the {limit}/window limit was not enforced"
+        )
+    if retry_after is None or not 1 <= retry_after <= window:
+        return result(
+            "fail", f"429 without a valid Retry-After (got {last.headers.get('retry-after')!r}, need 1..{window})"
+        )
+    return result("pass")
+
+
+def run_rate_limit_check(
+    base_url: str,
+    check: Dict[str, Any],
+    send: Sender,
+    clock: Callable[[], float] = time.time,
+    sleep: Callable[[float], None] = time.sleep,
+) -> CheckResult:
+    """Prove one client gets ``limit`` requests per window and a 429 for the next one.
+
+    An INCONCLUSIVE burst is repeated once in the next window, then it fails.
+    """
+    notes: List[str] = []
+    burst = None
+    started = clock()
+    for window_number in range(1, RATE_LIMIT_WINDOWS + 1):
+        burst = _rate_limit_burst(base_url, check, send, clock, sleep)
+        reasons = f" ({'; '.join(burst.reasons)})" if burst.reasons else ""
+        notes.append(f"window {window_number}: {burst.outcome.upper()}: {burst.note}{reasons}")
+        if burst.outcome != "inconclusive":
+            break
+    assert burst is not None
+    failures = list(burst.reasons)
+    if burst.outcome == "inconclusive":
+        failures.insert(0, f"INCONCLUSIVE in {RATE_LIMIT_WINDOWS} windows")
+    return CheckResult(
+        check["name"],
+        ",".join(check["paths"]),
+        burst.outcome == "pass",
+        burst.last_status,
+        round((clock() - started) * 1000, 1),
+        window_number,
+        failures,
+        notes=notes,
+    )
+
+
+def run_rate_limit_checks(
+    base_url: str,
+    checks: List[Dict[str, Any]],
+    send: Sender,
+    clock: Optional[Callable[[], float]] = None,
+    sleep: Optional[Callable[[float], None]] = None,
+) -> List[CheckResult]:
+    # Resolved per call so tests can patch time.time / time.sleep.
+    clock = clock or time.time
+    sleep = sleep or time.sleep
+    return [run_rate_limit_check(base_url, check, send, clock, sleep) for check in checks]
 
 
 def served_revision(result: Optional[HttpResult]) -> str:
@@ -559,6 +794,8 @@ def render_markdown(report: Dict[str, Any]) -> str:
         outcome = "pass" if check["passed"] else "; ".join(check["failures"]).replace("|", "\\|")
         if not check["passed"] and not check.get("blocking", True):
             outcome = f"⚠️ warning (non-blocking): {outcome}"
+        if check.get("notes"):
+            outcome += " · " + "; ".join(check["notes"]).replace("|", "\\|")
         lines.append(
             f"| {check['name']} | `{check['url_path']}` | {check['status']} | "
             f"{check['latency_ms']} | {check['attempts']} | {outcome} |"
@@ -592,6 +829,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         "revision is not served yet (bounded wait: polls x interval)",
     )
     parser.add_argument("--revision-poll-interval", type=float, default=15.0, help="seconds between those reads")
+    parser.add_argument(
+        "--rate-limit-checks",
+        action="store_true",
+        default=os.environ.get("SMOKE_RATE_LIMIT_CHECKS", "").strip().lower() in {"1", "true", "yes"},
+        help="also run the profile's same-IP rate-limit checks, last (each takes up to two minutes)",
+    )
     parser.add_argument("--output-json", type=Path)
     parser.add_argument("--output-markdown", type=Path)
     args = parser.parse_args(argv)
@@ -615,6 +858,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         attempts,
         args.retry_delay,
     )
+    if args.rate_limit_checks:
+        # Last: a spent budget must not break the checks above.
+        results.extend(run_rate_limit_checks(base_url, profile["rate_limit_checks"], make_sender(args.timeout)))
     report = build_report(
         base_url, args.profile, results, served, args.expected_revision, args.warn_revision, observations
     )

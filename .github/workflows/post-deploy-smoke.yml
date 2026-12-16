@@ -5,8 +5,17 @@ name: Post-Deploy Smoke
 # what Vercel actually serves is healthy: API health, SPA shell and bundles,
 # SPA deep links, one read-only API route per domain (airline, fintech,
 # healthcare, telecom, ecommerce), the latest QA evidence and the OpenAPI
-# contract. Every check is a read-only GET. This workflow never triggers a
-# deployment.
+# contract. Every one of those checks is a read-only GET. This workflow never
+# triggers a deployment.
+#
+# Same-IP rate limits (W22 SM1), run LAST so a spent budget cannot break the
+# checks above: from this one runner, 21 GET /ai/providers inside one fixed
+# minute window must give 20 non-429 answers and then a 429 with Retry-After
+# >= 1; 31 POSTs to the allowlisted /qa routes with a body every route rejects
+# with 422 before its handler runs (no data is written) must end in a 429.
+# A burst that crosses a minute boundary, or meets a bucket that already had
+# hits, is INCONCLUSIVE and repeated once in the next minute, then it fails.
+# A failure fails this job (and alerts like any other check).
 #
 # Promotion gate (docs/DEPLOYMENT.md, "Promoting to production"): after the
 # 8 PM promotion, dispatch this workflow with the promoted SHA
@@ -71,7 +80,9 @@ jobs:
       (github.event.deployment_status.state == 'success' &&
        github.event.deployment.environment == 'Production')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 10 minutes before the rate-limit checks; they add up to ~4 more (two
+    # checks, each up to two minute-windows, including the wait for a boundary).
+    timeout-minutes: 15
     outputs:
       # Validated SHA (or empty); the alert job uses this, never the raw payload.
       expected_revision: ${{ steps.target.outputs.expected_revision }}
@@ -157,6 +168,8 @@ jobs:
           SMOKE_REVISION: ${{ steps.target.outputs.revision }}
           SMOKE_EXPECTED_REVISION: ${{ steps.target.outputs.expected_revision }}
           SMOKE_WARN_REVISION: ${{ steps.target.outputs.warn_revision }}
+          # Run the profile's same-IP rate-limit checks after the other checks.
+          SMOKE_RATE_LIMIT_CHECKS: "true"
         run: |
           mkdir -p smoke
           python qa-engine/deploy_smoke.py \
