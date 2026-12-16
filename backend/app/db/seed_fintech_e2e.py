@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app.core.auth import DEMO_USERS
 from app.db.database import SessionLocal
+from app.db.seed_users import ensure_demo_users
 from app.models.fintech import FinTechAccountModel
 
 
@@ -54,6 +55,8 @@ def seed_fintech_e2e_accounts() -> int:
     passenger_id = int(DEMO_USERS[E2E_PASSENGER_EMAIL]["id"])
     db = SessionLocal()
     try:
+        # The accounts reference users.id (owner_user_id FK): the owner must exist first.
+        ensure_demo_users(db)
         owned_account_ids: list[str] = list(
             db.execute(
                 select(FinTechAccountModel.account_id).where(

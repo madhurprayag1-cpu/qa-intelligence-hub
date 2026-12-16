@@ -26,6 +26,7 @@ from app.models.flight import Flight
 from app.models.booking import Booking
 from app.models.payment import Payment, PaymentMethod, PaymentStatus, ThreeDSStatus
 from app.models.rag_chunk import RAGChunkModel
+from app.models.user import UserModel
 from app.models.quality_gate_run import QualityGateRunModel
 from app.models.healthcare import (
     HealthcarePatientModel,
@@ -69,11 +70,21 @@ def db_engine():
     engine.dispose()
 
 
+# owner_user_id values the tests below store.
+TEST_OWNER_IDS = (501, 502, 601, 701, 702, 703, 801, 901)
+
+
 @pytest.fixture
 def db_session(db_engine):
     """Provide a clean transactional session for database testing."""
     TestingSession = sessionmaker(bind=db_engine, autoflush=False, autocommit=False)
     session = TestingSession()
+    # owner_user_id is a foreign key to users.id: the owners these tests use exist first.
+    session.add_all(
+        UserModel(id=uid, email=f"owner-{uid}@users.invalid", name=f"Owner {uid}", source="legacy")
+        for uid in TEST_OWNER_IDS
+    )
+    session.commit()
     try:
         yield session
     finally:

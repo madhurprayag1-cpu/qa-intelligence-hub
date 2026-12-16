@@ -16,6 +16,21 @@ from app.core.ai_provider import AIProvider, AIResponse, MockAIProvider
 from calibration_set import calibration_set
 from llm_judge import FakeJudgeProvider, borderline_items, scorer_judges
 
+
+def _no_network(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(403, json={"error": {"status": "PERMISSION_DENIED", "message": "network disabled in tests"}})
+
+
+@pytest.fixture(autouse=True)
+def _no_real_embedding_calls(monkeypatch):
+    """main() builds real Gemini embeddings when GEMINI_API_KEY is set; keep every test offline.
+
+    Each embedding call is refused (HTTP 403, not retried) and the run falls back to the
+    mock embedder. The real path is tested in test_live_llm_eval_embeddings.py.
+    """
+    monkeypatch.setattr(live, "EMBEDDING_HTTP_TRANSPORT", httpx.MockTransport(_no_network))
+
+
 FAKE_KEY = "test-key-not-a-secret"
 # Today's borderline items in selection order: CAL-11 is the one the gated
 # groundedness scorer gets wrong; the rest are where term_groundedness disagrees.

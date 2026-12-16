@@ -1,3 +1,4 @@
+from app.models.user import UserModel
 from app.models.airline import Airline
 from app.models.airport import Airport
 from app.models.flight import Flight
@@ -5,6 +6,7 @@ from app.models.booking import Booking
 from app.models.payment import Payment
 from app.models.quality_gate_run import QualityGateRunModel
 from app.models.rag_chunk import RAGChunkModel
+from app.models.rate_limit import RateLimitCounterModel
 from app.models.healthcare import (
     HealthcarePatientModel,
     HealthcareObservationModel,
@@ -30,6 +32,7 @@ from app.models.lifecycle import (
 )
 
 __all__ = [
+    "UserModel",
     "Airline",
     "Airport",
     "Flight",
@@ -37,6 +40,7 @@ __all__ = [
     "Payment",
     "QualityGateRunModel",
     "RAGChunkModel",
+    "RateLimitCounterModel",
     "HealthcarePatientModel",
     "HealthcareObservationModel",
     "HealthcareAppointmentModel",

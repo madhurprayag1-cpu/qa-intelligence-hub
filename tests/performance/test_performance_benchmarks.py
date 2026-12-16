@@ -1,3 +1,4 @@
+import gc
 import statistics
 from datetime import date, timedelta
 import time
@@ -11,16 +12,38 @@ def test_flight_search_latency_and_throughput(client: TestClient):
     Measures p50 and p95 latency under sequential and concurrent loads.
     Enforces p95 < 250ms threshold on search endpoint.
     """
-    iterations = 25
+    # Same percentile and 250 ms budget as before, from more samples (PF1, CI
+    # run 49799475246 attempt 2: p50 10 ms, p95 265 ms). statistics.quantiles
+    # over 25 samples puts p95 at 0.3 x 2nd-slowest + 0.7 x slowest, so a
+    # single slow request (one runner stall) failed the test on its own. Over
+    # 200 samples p95 sits between the 190th and 191st values: it fails only
+    # if about 10 requests (5%) are slow, which needs a real slowdown.
+    iterations = 200
     latencies_ms = []
     travel_date = (date.today() + timedelta(days=1)).isoformat()
+    url = f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date}"
 
-    for _ in range(iterations):
-        start = time.perf_counter()
-        res = client.get(f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date}")
-        duration = (time.perf_counter() - start) * 1000.0
-        assert res.status_code == 200
-        latencies_ms.append(duration)
+    # Warm up before measuring, as the stress test does: the first requests
+    # pay one-off costs (DB connection, ORM and route setup), not latency.
+    for _ in range(5):
+        assert client.get(url).status_code == 200
+
+    # Keep the test session's own heap (about 300k objects by this point in a
+    # full run: collected test modules, fixtures, coverage data) out of the
+    # measurement. A full gen-2 collection over it took 150-210 ms locally and
+    # more on a shared runner. Objects the requests allocate are still
+    # collected and timed as usual; the pre-existing heap is unfrozen after.
+    gc.collect()
+    gc.freeze()
+    try:
+        for _ in range(iterations):
+            start = time.perf_counter()
+            res = client.get(url)
+            duration = (time.perf_counter() - start) * 1000.0
+            assert res.status_code == 200
+            latencies_ms.append(duration)
+    finally:
+        gc.unfreeze()
 
     p50 = statistics.median(latencies_ms)
     p95 = statistics.quantiles(latencies_ms, n=20)[18]  # 95th percentile

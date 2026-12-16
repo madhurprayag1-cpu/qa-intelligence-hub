@@ -22,8 +22,9 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from app.core.rate_limit import enforce_qa_post_rate_limit
 from app.schemas.llm_eval import (
     LlmEvalConfigured,
     LlmEvalDomain,
@@ -35,7 +36,8 @@ from app.schemas.llm_eval import (
     LlmEvalUsage,
 )
 
-router = APIRouter(prefix="/qa/llm-eval", tags=["qa"])
+# POSTs here share the POST /qa/* budget of app/core/rate_limit.py (GETs are not counted).
+router = APIRouter(prefix="/qa/llm-eval", tags=["qa"], dependencies=[Depends(enforce_qa_post_rate_limit)])
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CONFIG_FILE = ".qa/live-llm-eval.json"

@@ -79,7 +79,12 @@ class EcomOrderModel(Base):
     )
 
     order_id: Mapped[str] = mapped_column(String(32), primary_key=True)
-    owner_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # FK to users.id (migration e6f7a8b9c0d1, gap-review S2).
+    owner_user_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="RESTRICT", name="fk_ecommerce_orders_owner_user_id_users"),
+        nullable=True,
+    )
     customer_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     customer_email: Mapped[str] = mapped_column(String(255), nullable=False)
     items: Mapped[List[Dict[str, Any]]] = mapped_column(JSON, nullable=False)

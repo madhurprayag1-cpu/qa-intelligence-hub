@@ -2,6 +2,8 @@ import React, { Suspense, lazy, useEffect, useState } from "react";
 import { ensureAuthSession, fetchAIProvidersStatus, fetchHealth } from "./api";
 import type { AIProviderStatusData, HealthStatus } from "./types";
 import { StartHerePanel } from "./components/StartHerePanel";
+import { START_HERE_BUTTON_ID, useStartHere } from "./components/startHere";
+import type { TourStepId } from "./components/startHere";
 import { ReadOnlyDemoContext } from "./components/ReadOnlyDemoContext";
 import { StatusBanner } from "./components/SectionBanners";
 import { useAirlineBooking } from "./airline/useAirlineBooking";
@@ -153,6 +155,42 @@ function AppShell() {
       .catch(() => {});
   }, []);
 
+  // Start here panel: first-visit intro with a short tour (gap review M15).
+  const { open: startHereOpen, dismiss: dismissStartHere, reopen: reopenStartHere, focusRequest: startHereFocus } =
+    useStartHere();
+  const { qaSubTab, setQaSubTab } = qaPlatform;
+  const goToTourStep = (step: TourStepId) => {
+    switch (step) {
+      case "flights":
+        navigate({ domain: "airline", tab: "flights" });
+        break;
+      case "manage":
+        navigate({ domain: "airline", tab: "manage" });
+        break;
+      case "domains":
+        navigate({ domain: "healthcare", tab: "flights" });
+        break;
+      case "qa-overview":
+      case "qa-tests":
+        // Set the sub-tab first: the QA view writes it into the URL when it opens.
+        setQaSubTab(step === "qa-tests" ? "tests" : "overview");
+        navigate({ domain: activeDomain, tab: "qa-platform" });
+        break;
+    }
+  };
+  const currentTourStep: TourStepId | null =
+    activeTab === "qa-platform"
+      ? qaSubTab === "overview"
+        ? "qa-overview"
+        : qaSubTab === "tests"
+        ? "qa-tests"
+        : null
+      : activeDomain !== "airline"
+      ? "domains"
+      : activeTab === "manage"
+      ? "manage"
+      : "flights";
+
   const { setLookupQuery } = manageBooking;
   const openInTracker = (reference: string) => {
     setLookupQuery(reference);
@@ -214,6 +252,17 @@ function AppShell() {
                   <span className="theme-toggle-text">Dark Mode</span>
                 </>
               )}
+            </button>
+            <button
+              type="button"
+              id={START_HERE_BUTTON_ID}
+              className="start-here-btn"
+              data-testid="start-here-open"
+              onClick={reopenStartHere}
+              title="What this site is, who built it, and a short tour"
+            >
+              <span className="theme-toggle-icon" aria-hidden="true">🧭</span>
+              <span className="theme-toggle-text">Start here</span>
             </button>
             <div className="status-pill" data-testid="health-status-pill">
               <span className={`status-dot ${health?.status === "healthy" ? "online" : "offline"}`} />
@@ -279,7 +328,13 @@ function AppShell() {
       {/* Main Content */}
       <main className="app-container">
         <div role="tabpanel" id="domain-tabpanel" aria-labelledby={`domain-tab-${activeDomain}`}>
-        <StartHerePanel />
+        <StartHerePanel
+          open={startHereOpen}
+          onDismiss={dismissStartHere}
+          onTourStep={goToTourStep}
+          currentStep={currentTourStep}
+          focusRequest={startHereFocus}
+        />
 
         {/* Navigation Tabs (WAI-ARIA tabs: roving tabindex, arrow keys move focus) */}
         <div className="nav-tabs" role="tablist" aria-label="Main Navigation">

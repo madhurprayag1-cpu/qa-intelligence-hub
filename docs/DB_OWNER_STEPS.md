@@ -40,6 +40,33 @@ Migration `b3c4d5e6f7a8` (same run, right after) also fills
   skipped ...` (counts only). Its downgrade does nothing. Running the script by
   hand is now optional: its dry run re-checks and lists skipped orders by id.
 
+Migration `e6f7a8b9c0d1` (gap-review S2) is applied by the same nightly
+`migrate-production` step (the workflow added in PR 243), never by a merge or
+a build. It creates the `users` table, inserts the four demo users and adds
+`owner_user_id -> users.id` (`ON DELETE RESTRICT`, fully validated) on
+`bookings`, `healthcare_patients`, `fintech_accounts`, `telecom_subscribers`
+and `ecommerce_orders`:
+
+- **Legacy owners backfill**: every distinct `owner_user_id` in those tables
+  that has no user gets one `users` row with `source = 'legacy'` (email
+  `legacy-user-<id>@users.invalid`, role empty). No owner row is changed or
+  deleted. The run log shows counts only: `users: 4 demo users inserted; N
+  legacy users backfilled for M orphan rows (bookings=..., ...)`.
+- **Locks**: the five tables are held in `SHARE ROW EXCLUSIVE` mode until the
+  transaction commits (reads go on, writes wait, bounded by the run's
+  `lock_timeout`); at today's volume that is well under a second.
+- **Nothing to do by hand.** To list the legacy owners afterwards:
+  `SELECT id, created_at FROM users WHERE source = 'legacy' ORDER BY id;`.
+  Deleting a user who still owns rows fails (RESTRICT) by design.
+
+Migration `f7a8b9c0d1e2` (wave 21, app-level rate limits) runs with the same
+nightly `migrate-production` step. It only adds one new, empty table,
+`rate_limit_counters` (bucket, HMAC of the client IP, window start, count;
+primary key on the first three) and an index on `window_start`. No existing
+table or row is read, changed or locked. **Nothing to do by hand.** Until it
+has run, the app limits per instance with its in-process fallback. Its
+downgrade drops the table (only short-lived counters are lost).
+
 So after that run you only need this page when the log lists a constraint
 `left unvalidated`: run step 1 to see its violating rows, fix them (step 2),
 then step 3 validates the rest. The skipped UNIQUE / exclusion constraints

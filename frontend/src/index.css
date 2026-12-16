@@ -353,7 +353,8 @@ body {
 }
 
 /* Theme Toggle Button */
-.theme-toggle-btn {
+.theme-toggle-btn,
+.start-here-btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -369,14 +370,16 @@ body {
   user-select: none;
 }
 
-.theme-toggle-btn:hover {
+.theme-toggle-btn:hover,
+.start-here-btn:hover {
   background: var(--bg-card-hover);
   border-color: var(--border-highlight);
   box-shadow: var(--shadow-sm);
   transform: translateY(-1px);
 }
 
-.theme-toggle-btn:focus-visible {
+.theme-toggle-btn:focus-visible,
+.start-here-btn:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
   box-shadow: 0 0 0 3px var(--primary-glow);
@@ -1899,15 +1902,95 @@ body {
   color: var(--text-secondary);
 }
 
-.intro-panel-steps {
-  margin: 8px 0 0;
-  padding-left: 20px;
-  color: var(--text-secondary);
-}
-
 .intro-panel a {
   color: var(--blue-text);
   text-decoration: underline;
+}
+
+.intro-panel-title:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.intro-panel-subtitle {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 14px 0 0;
+  color: var(--text-primary);
+}
+
+.intro-tour-hint {
+  margin-top: 2px;
+}
+
+/*
+ * Panel height and the visual baselines (tests/ui/visual): the panel sits
+ * above every snapshotted element, so the fractional part of its height moves
+ * them by a sub-pixel amount. Main's panel was 6 lines of 14px x 1.6 (22.4px)
+ * plus whole pixels. This panel keeps exactly 6 such lines (about x2, author,
+ * subtitle, hint, link) and gives every other line a whole-pixel line-height,
+ * so its height keeps main's fraction and the content below renders as before.
+ */
+/* Quick tour: one row per stop, its text left and its button right. */
+.intro-tour {
+  list-style: decimal;
+  margin: 8px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+}
+
+.intro-tour-step {
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.intro-tour-step::marker {
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+
+.intro-tour-step.current {
+  border-color: var(--border-highlight);
+}
+
+.intro-tour-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.intro-tour-copy {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.intro-tour-title {
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--text-primary);
+}
+
+.intro-tour-text {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.intro-tour-btn {
+  padding: 6px 12px;
+  font-size: 13px;
+  line-height: 16px;
+  flex: 0 0 auto;
+}
+
+.intro-tour-btn[aria-current="step"] {
+  border-color: var(--border-highlight);
 }
 
 /* Phone layout: everything fits a 375px-wide screen without sideways scrolling. */

@@ -12,7 +12,13 @@ class HealthcarePatientModel(Base):
     __tablename__ = "healthcare_patients"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)  # MRN
-    owner_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # FK to users.id (migration e6f7a8b9c0d1, gap-review S2).
+    owner_user_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="RESTRICT", name="fk_healthcare_patients_owner_user_id_users"),
+        nullable=True,
+        index=True,
+    )
     family_name: Mapped[str] = mapped_column(String(100), nullable=False)
     given_names: Mapped[List[str]] = mapped_column(JSON, default=list, nullable=False)
     gender: Mapped[str] = mapped_column(String(20), nullable=False)

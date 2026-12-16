@@ -32,7 +32,13 @@ class Booking(Base):
     flight_id: Mapped[int] = mapped_column(ForeignKey("flights.id"), index=True)
     passenger_name: Mapped[str] = mapped_column(String(120))
     passenger_email: Mapped[str] = mapped_column(String(255))
-    owner_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # FK to users.id (migration e6f7a8b9c0d1, gap-review S2).
+    owner_user_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="RESTRICT", name="fk_bookings_owner_user_id_users"),
+        nullable=True,
+        index=True,
+    )
     seats: Mapped[int] = mapped_column(Integer, default=1)
     base_fare: Mapped[float] = mapped_column(Numeric(10, 2), default=0.0)
     ancillary_amount: Mapped[float] = mapped_column(Numeric(10, 2), default=0.0)

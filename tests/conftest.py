@@ -33,6 +33,7 @@ from app.main import app
 from app.models.airline import Airline
 from app.models.airport import Airport
 from app.models.flight import Flight
+from app.models.user import UserModel
 from app.core.auth import DEMO_USERS, User, create_access_token
 from app.db.seed import AIRLINES
 from app.db.seed_airports import AIRPORTS
@@ -151,8 +152,36 @@ def auth_headers(email: str = "passenger@qahub.io") -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def ensure_user_row(user_id: int) -> None:
+    """Give a synthetic test identity its ``users`` row (gap-review S2).
+
+    owner_user_id is a foreign key to users.id, so an identity that is not a
+    demo user needs a row before the API can store records it owns. Insert-only
+    and idempotent; the row uses an undeliverable address of its own (the
+    token's email may repeat across ids) and is never a demo user.
+    """
+    bind = _app_engine if "DATABASE_URL" in os.environ else _offline_engine
+    if bind.dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert as dialect_insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert as dialect_insert
+    row = {
+        "id": int(user_id),
+        "email": f"test-user-{int(user_id)}@users.invalid",
+        "name": f"Test user {int(user_id)}",
+        "source": "legacy",
+    }
+    with bind.begin() as conn:
+        conn.execute(dialect_insert(UserModel.__table__).values(**row).on_conflict_do_nothing(index_elements=["id"]))
+
+
 def auth_headers_for_user(user: User) -> dict[str, str]:
-    """Issue a signed test identity without adding a production/demo account."""
+    """Issue a signed test identity without adding a production/demo account.
+
+    The identity gets a ``users`` row (test data only), so records it creates
+    satisfy the owner_user_id foreign key.
+    """
+    ensure_user_row(user.id)
     return {"Authorization": f"Bearer {create_access_token(user)}"}
 
 
