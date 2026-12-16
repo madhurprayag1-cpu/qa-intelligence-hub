@@ -47,7 +47,7 @@ mypy                    # backend/app, settings in mypy.ini
 A blind `except Exception` (ruff BLE001) must log with context or catch a narrower type; tests are exempt. Intentional re-exports use `__all__` or `import x as x`. Any `# noqa` or `# type: ignore` needs a specific code and a short reason.
 
 ## Pre-commit hooks
-[`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs the cheap CI checks on your staged files before each commit: trailing whitespace, end-of-file newline, merge-conflict markers, `ruff check` (rules in `ruff.toml`), Gitleaks secret scan, and the GitHub Actions SHA-pin check (`qa-engine/action_pins.py`, only when a workflow changes).
+[`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs the cheap CI checks on your staged files before each commit: trailing whitespace, end-of-file newline, merge-conflict markers, `ruff check` (rules in `ruff.toml`), `ruff format`, Gitleaks secret scan, and the GitHub Actions SHA-pin check (`qa-engine/action_pins.py`, only when a workflow changes).
 
 ```bash
 pip install pre-commit

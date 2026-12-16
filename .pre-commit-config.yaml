@@ -24,9 +24,10 @@ repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: 38633d9dcfcefeec97cfd6ca7d3466f08dd696d4  # frozen: v0.17.7
     hooks:
-      # Lint only, with the rules in ruff.toml. The repo does not use
-      # `ruff format`, so no format hook.
+      # Lint with the rules in ruff.toml, then `ruff format` (CI runs
+      # `ruff format --check .`, so unformatted files fail there too).
       - id: ruff-check
+      - id: ruff-format
 
   - repo: https://github.com/gitleaks/gitleaks
     rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1
