@@ -468,27 +468,3 @@
   color: var(--text-secondary);
   margin-bottom: 3px;
 }
-
-/*
- * Phone layout, same breakpoint and treatment as index.css. The shell's phone
- * rules select inline grids ([style*="grid-template-columns"]) and flex rows
- * ([style*="display: flex"]) by their style attribute. These classes used to
- * be inline styles (P3-1 moved them here), so they get the same treatment.
- */
-@media (max-width: 640px) {
-  .test-explorer-container .tx-assertion-values,
-  .test-explorer-container .tx-evidence-meta-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .test-explorer-container .tx-title-row,
-  .test-explorer-container .tx-search-form,
-  .test-explorer-container .tx-capability-head,
-  .test-explorer-container .tx-assertion-head,
-  .test-explorer-container .tx-assertions-title,
-  .test-explorer-container .tx-masking-notice,
-  .test-explorer-container .tx-modal-head,
-  .test-explorer-container .tx-pagination {
-    flex-wrap: wrap;
-  }
-}
