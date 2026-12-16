@@ -291,6 +291,52 @@ describe("App", () => {
 
     expect(screen.getByTestId("intro-panel")).toBeInTheDocument();
   });
+
+  it("reopens the start here panel from the header after it was dismissed", async () => {
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+    const reopen = screen.getByRole("button", { name: "Start here" });
+
+    await user.click(screen.getByTestId("intro-panel-dismiss"));
+    expect(screen.queryByTestId("intro-panel")).not.toBeInTheDocument();
+    expect(reopen).toHaveFocus();
+
+    await user.click(reopen);
+    expect(screen.getByTestId("intro-panel")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Start here" })).toHaveFocus();
+  });
+
+  it("navigates to each area from the start here tour", async () => {
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+    expect(screen.getByTestId("intro-tour-go-flights")).toHaveAttribute("aria-current", "step");
+
+    await user.click(screen.getByTestId("intro-tour-go-manage"));
+    expect(screen.getByTestId("tab-manage")).toHaveAttribute("aria-selected", "true");
+    expect(window.location.search).toBe("?tab=manage");
+
+    await user.click(screen.getByTestId("intro-tour-go-domains"));
+    expect(screen.getByTestId("domain-select-healthcare")).toHaveAttribute("aria-selected", "true");
+    expect(window.location.search).toBe("?domain=healthcare");
+
+    await user.click(screen.getByTestId("intro-tour-go-qa-tests"));
+    expect(screen.getByTestId("tab-qa-platform")).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByTestId("qa-subtab-tests")).toHaveClass("active");
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get("subtab")).toBe("tests"));
+    expect(screen.getByTestId("intro-tour-go-qa-tests")).toHaveAttribute("aria-current", "step");
+
+    await user.click(screen.getByTestId("intro-tour-go-qa-overview"));
+    expect(screen.getByTestId("qa-subtab-overview")).toHaveClass("active");
+
+    await user.click(screen.getByTestId("intro-tour-go-flights"));
+    expect(screen.getByTestId("domain-select-airline")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("tab-flights")).toHaveAttribute("aria-selected", "true");
+    expect(window.location.search).toBe("");
+  });
 });
 
 /** The requests only the QA Architecture & Quality Gates section needs. */

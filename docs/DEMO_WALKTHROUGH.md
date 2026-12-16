@@ -10,12 +10,16 @@ The hosted URL is documented as the production deployment in this repository. Be
 
 ## Start here
 
-The app opens on the Airline flight search. On a first visit a short **Start here** panel explains the site: a portfolio Quality Engineering project with five demo domains (Airline, Healthcare, FinTech, E-Commerce and Telecom) used as systems under test, plus a quality dashboard. All data is synthetic. Dismiss the panel to hide it; the browser remembers the choice.
+The app opens on the Airline flight search. On a first visit a **Start here** panel explains the site: QA Intelligence Hub is a QA portfolio built by Madhur Prayag, with five demo domains (Airline, Healthcare, FinTech, E-Commerce and Telecom) used as systems under test, plus a QA platform. All data is synthetic. The panel links to this GitHub repository. Dismiss it to hide it; the browser remembers the choice. The **Start here** button in the header opens it again.
 
-What to try first:
-1. Search flights in the Airline domain (for example ATH → SKG).
-2. Switch domains with the **Domain SUT** bar.
-3. Open **QA Architecture & Quality Gates**, then **Test Explorer**, to see stored CI test results.
+The panel has a five-step tour. Each step has a button that opens that area:
+1. **Search flights**: the Airline demo (for example ATH → SKG), booking and 3DS payment.
+2. **Track a booking**: look up a booking by its reference.
+3. **Try another domain**: opens the Healthcare demo; the **Domain SUT** bar switches between all five.
+4. **QA platform**: **QA Architecture & Quality Gates**, the architecture overview.
+5. **Stored CI results**: **Test Explorer**, the stored results of the CI test runs.
+
+The end-to-end spec `tests/ui/start_page.spec.ts` checks the panel's content, the tour, dismiss and reopen, the GitHub link, keyboard use and axe (light and dark themes).
 
 What the UI does and does not claim:
 - **Test Runner & Impact Simulator** is labelled **Simulated demo**. It returns generated example results; it does not run the real test suite. Real results come from CI.
@@ -77,5 +81,30 @@ This is an in-process portfolio demo, not a substitute for full GitHub CI, an ex
 ## Suggested dashboard exploration
 Use the running dashboard navigation to inspect the SUT/booking flows, test execution and evidence, domain packs, AI/RAG evaluation, defect analysis, DAST/security, performance, and quality-gate areas that exist in the deployed revision. Use synthetic records only.
 
-## Authentic screenshots
-A complete visual portfolio should include genuine captures from a running, verified revision: dashboard overview; synthetic booking flow; test run with revision ID; RAG provider mode; defect RCA evidence; and strict gate result. Store them under `docs/assets/`, redact tokens and personal/payment information, and never substitute generated mockups for real UI evidence. Screenshots are not embedded until authentic captures from a verified browser session are available.
+## Screenshots
+
+These are real captures of the app, not mockups. All data in them is synthetic.
+
+The four below are the Playwright visual-regression baselines from `tests/ui/visual/key_journeys_visual.spec.ts` (Linux, Chromium, light theme, 1280 px wide), made by the **Visual baselines** workflow in CI. The CI e2e job compares the running app against them on every pull request (1% tolerance), so they match the current UI. Each one shows one part of the page, not the full page.
+
+**Domain selector** (the five systems under test):
+
+![Domain selector bar with the five demo domains](screenshots/domain-selector.png)
+
+**QA Architecture & Quality Gates, architecture overview:**
+
+![QA platform architecture overview](screenshots/qa-platform-architecture-overview.png)
+
+**QA platform, engineered defect catalog** (the bar at the top is the sticky domain selector):
+
+![Engineered defect catalog in the QA platform](screenshots/qa-platform-defect-catalog.png)
+
+**Airline checkout, card payment form** (demo payment simulation; nothing is charged):
+
+![Airline checkout card payment form](screenshots/airline-checkout-payment-form.png)
+
+### Start here panel and full-page captures
+
+`tests/ui/screenshots.spec.ts` captures the Start here panel (light and dark theme), the home page on a first visit and the Test Explorer during the CI e2e job. It writes them to `test-results/docs-screenshots/` (file names end with the browser project, for example `start-here-panel-light-chromium.png`), which CI uploads in the `ci-evidence-e2e` artifact. To add them here, download that artifact from a green CI run, copy the files into `docs/screenshots/` and link them in this section.
+
+Rules for any new screenshot: capture it from the running app (never a generated mockup), use synthetic data only, and remove tokens and personal or payment details.
