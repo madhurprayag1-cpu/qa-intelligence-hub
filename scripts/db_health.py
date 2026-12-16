@@ -362,7 +362,7 @@ def main(
             raise HealthError(f"could not connect ({type(exc).__name__}): {_redact(str(exc), url)}") from None
         try:
             report = collect(conn, args.top_tables, args.top_queries, args.min_calls)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - message redacted below
             raise HealthError(f"query failed ({type(exc).__name__}): {_redact(str(exc), url)}") from None
         finally:
             try:
