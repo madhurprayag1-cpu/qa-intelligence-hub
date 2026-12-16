@@ -15,7 +15,9 @@
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Test quality metrics](docs/QUALITY_METRICS.md)
 - [All docs, grouped (docs index)](docs/README.md) · [Agent guide](AGENTS.md)
 
-**Start here:** the live app opens with a short "Start here" panel; the [demo walkthrough](docs/DEMO_WALKTHROUGH.md#start-here) lists what to try first.
+**Start here:** the live app opens with a "Start here" panel (what the site is, who built it, a 5-step tour); the header's **Start here** button reopens it. See the [demo walkthrough](docs/DEMO_WALKTHROUGH.md#start-here) and its [screenshots](docs/DEMO_WALKTHROUGH.md#screenshots).
+
+![QA platform architecture overview](docs/screenshots/qa-platform-architecture-overview.png)
 
 **Deterministic demo:** `python qa-engine/portfolio_demo.py` (add `--json` for machine-readable output). See the walkthrough for setup and demo boundaries.
 
