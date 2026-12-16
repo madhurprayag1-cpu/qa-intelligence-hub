@@ -19,6 +19,7 @@ from domain_registry import domain_registry
 
 router = APIRouter()
 
+
 @router.get("/runtime/metrics", response_model=QaRuntimeMetrics, dependencies=[AUTHENTICATED])
 def get_runtime_metrics():
     """Return explicitly process-scoped runtime telemetry for diagnostics."""

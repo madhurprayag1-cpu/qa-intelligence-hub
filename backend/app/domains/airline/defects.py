@@ -4,6 +4,7 @@ The airline pack keeps its defects in a domain module like the other four
 domains. ``app.core.defects`` re-exports everything here so older imports keep
 working.
 """
+
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional

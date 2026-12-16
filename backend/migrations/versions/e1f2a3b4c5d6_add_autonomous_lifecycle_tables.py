@@ -50,7 +50,9 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         sa.UniqueConstraint("observation_id", name="uq_production_observations_observation_id"),
     )
-    op.create_index("ix_production_observations_observation_id", "production_observations", ["observation_id"], unique=True)
+    op.create_index(
+        "ix_production_observations_observation_id", "production_observations", ["observation_id"], unique=True
+    )
     op.create_index("ix_production_observations_source", "production_observations", ["source"])
     op.create_index("ix_production_observations_signal", "production_observations", ["signal"])
     op.create_index("ix_production_observations_status", "production_observations", ["status"])

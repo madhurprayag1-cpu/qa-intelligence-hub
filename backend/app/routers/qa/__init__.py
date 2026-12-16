@@ -107,10 +107,8 @@ for _module in (pipeline, lifecycle, runtime, catalog, evidence):
     router.include_router(_module.router)
 
 
-
 def __getattr__(name):
     # Read the live catalog cache (it is rebound on every reload), not a stale copy.
     if name == "_catalog_cache":
         return catalog._catalog_cache
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-

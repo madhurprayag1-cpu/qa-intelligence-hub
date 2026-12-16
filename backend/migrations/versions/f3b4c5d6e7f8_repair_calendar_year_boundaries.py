@@ -48,19 +48,11 @@ def upgrade() -> None:
         _shift_years(SCHEDULE_ANCHOR, 3),
     }
 
-    airline_ids = {
-        row.code: row.id
-        for row in bind.execute(sa.select(airlines.c.code, airlines.c.id))
-    }
-    airport_ids = {
-        row.code: row.id
-        for row in bind.execute(sa.select(airports.c.code, airports.c.id))
-    }
+    airline_ids = {row.code: row.id for row in bind.execute(sa.select(airlines.c.code, airlines.c.id))}
+    airport_ids = {row.code: row.id for row in bind.execute(sa.select(airports.c.code, airports.c.id))}
     existing_keys = {
         (row.flight_number, row.departure_time)
-        for row in bind.execute(
-            sa.select(flights.c.flight_number, flights.c.departure_time)
-        )
+        for row in bind.execute(sa.select(flights.c.flight_number, flights.c.departure_time))
     }
 
     seeded_at = datetime.utcnow()

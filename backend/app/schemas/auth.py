@@ -1,4 +1,5 @@
 """Response models for the auth router (app/routers/auth.py)."""
+
 from pydantic import BaseModel
 
 

@@ -38,6 +38,7 @@ RETURN_STATUSES = ("REQUESTED", "ITEM_INSPECTED", "REFUND_PROCESSED", "REJECTED"
 
 class EcomProductModel(Base):
     """Persistent storage for E-Commerce Product Catalog."""
+
     __tablename__ = "ecommerce_products"
     # CHECKs from migrations c8d9e0f1a2b3 and e5f6a7b8c9d0 (NOT VALID on
     # PostgreSQL). The OVERSELLING_RACE demo defect no longer writes negative
@@ -60,6 +61,7 @@ class EcomProductModel(Base):
 
 class EcomOrderModel(Base):
     """Persistent storage for E-Commerce Orders."""
+
     __tablename__ = "ecommerce_orders"
     # Migration c8d9e0f1a2b3: "my orders, newest first" index (replaces the
     # single-column owner_user_id index, its prefix) and CHECKs.
@@ -105,6 +107,7 @@ class EcomOrderModel(Base):
 
 class EcomReturnModel(Base):
     """Persistent storage for E-Commerce Product Returns and Refunds."""
+
     __tablename__ = "ecommerce_returns"
     # CHECKs from migration c8d9e0f1a2b3 (NOT VALID on PostgreSQL).
     __table_args__ = (
@@ -144,6 +147,7 @@ class EcomOrderLineModel(Base):
     that is not in the catalog (it tracks no stock for it), so a foreign key
     would turn those checkouts into errors.
     """
+
     __tablename__ = "ecommerce_order_lines"
     __table_args__ = (
         UniqueConstraint("order_id", "line_no", name="uq_ecommerce_order_lines_order_line_no"),

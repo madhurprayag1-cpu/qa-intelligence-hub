@@ -55,6 +55,7 @@ Run from ``backend/``, as the migrate-production workflow does::
     VERCEL_ENV=production DATABASE_URL=... python3 vercel_migrate.py --check
     VERCEL_ENV=production DATABASE_URL=... python3 vercel_migrate.py --apply
 """
+
 from __future__ import annotations
 
 import argparse
@@ -116,8 +117,7 @@ def resolve_database_url(env: Mapping[str, str]) -> str:
         raise MigrationRefused("DATABASE_URL is not a valid database URL.") from None
     if backend != "postgresql":
         raise MigrationRefused(
-            f"DATABASE_URL points at '{backend}', not PostgreSQL. Production "
-            "migrations run only against PostgreSQL."
+            f"DATABASE_URL points at '{backend}', not PostgreSQL. Production migrations run only against PostgreSQL."
         )
     return url
 
@@ -167,9 +167,7 @@ def describe(current_heads: Iterable[str]) -> str:
 def _set_local(connection, name: str, value: str) -> None:
     from sqlalchemy import text
 
-    connection.execute(
-        text("SELECT set_config(:name, :value, true)"), {"name": name, "value": value}
-    )
+    connection.execute(text("SELECT set_config(:name, :value, true)"), {"name": name, "value": value})
 
 
 def _sqlstate(exc: BaseException) -> str | None:
@@ -184,14 +182,11 @@ def _acquire_lock(connection, wait_timeout: str) -> None:
     _set_local(connection, "lock_timeout", wait_timeout)
     _set_local(connection, "statement_timeout", "0")
     try:
-        connection.execute(
-            text("SELECT pg_advisory_xact_lock(:key)"), {"key": MIGRATION_LOCK_KEY}
-        )
+        connection.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": MIGRATION_LOCK_KEY})
     except OperationalError as exc:
         if _sqlstate(exc) == _LOCK_NOT_AVAILABLE:
             raise MigrationRefused(
-                f"another deploy held the migration lock for longer than {wait_timeout}. "
-                "Let it finish, then redeploy."
+                f"another deploy held the migration lock for longer than {wait_timeout}. Let it finish, then redeploy."
             ) from None
         raise
 
@@ -233,9 +228,7 @@ def upgrade_with_guards(
             def _upgrade(rev, _context):
                 return script._upgrade_revs(target, rev)
 
-            with EnvironmentContext(
-                config, script, fn=_upgrade, destination_rev=target
-            ) as environment:
+            with EnvironmentContext(config, script, fn=_upgrade, destination_rev=target) as environment:
                 environment.configure(connection=connection)
                 with environment.begin_transaction():
                     environment.run_migrations()
@@ -343,8 +336,7 @@ def main(
     vercel_env = env.get("VERCEL_ENV", "").strip() or "<unset>"
     if not should_run_migrations(env):
         print(
-            f"[QAH] Skipping database migrations: VERCEL_ENV={vercel_env} "
-            "(migrations run only for production).",
+            f"[QAH] Skipping database migrations: VERCEL_ENV={vercel_env} (migrations run only for production).",
             flush=True,
         )
         return 0

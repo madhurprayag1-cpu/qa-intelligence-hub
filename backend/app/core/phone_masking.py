@@ -8,6 +8,7 @@ helper that masks those keys in a free-form JSON object.
 
 Not for identifiers the domain needs in full, such as a telecom MSISDN.
 """
+
 from __future__ import annotations
 
 import re

@@ -44,7 +44,7 @@ def get_master_catalog() -> Dict[str, Any]:
     cat_path = _REPO_ROOT / "tests" / "catalog" / "master_catalog.json"
     if not cat_path.exists():
         return {"summary": {"total_capabilities": 0}, "capabilities": []}
-    
+
     mtime = cat_path.stat().st_mtime
     if _CATALOG_CACHE is not None and mtime == _CATALOG_MTIME:
         return _CATALOG_CACHE
@@ -400,24 +400,30 @@ def get_paginated_tests(
 
         # Link capability
         cap = get_capability_for_test(r.get("test_id", ""))
-        cap_id = cap.get("id") if cap else f"CAP-{r.get('domain', 'GEN').upper()}-{r.get('feature', 'TEST').upper().replace(' ', '_')}"
+        cap_id = (
+            cap.get("id")
+            if cap
+            else f"CAP-{r.get('domain', 'GEN').upper()}-{r.get('feature', 'TEST').upper().replace(' ', '_')}"
+        )
 
-        filtered.append({
-            "test_id": r.get("test_id"),
-            "capability_id": cap_id,
-            "test_name": r.get("feature", r.get("test_id")),
-            "domain": r.get("domain", "platform"),
-            "layer": r.get("layer", "CORE"),
-            "feature": r.get("feature", "System Test"),
-            "priority": cap.get("priority", "HIGH") if cap else "HIGH",
-            "status": "PASS" if st in {"PASS", "PASSED"} else st,
-            "duration_sec": r.get("duration", 0.01),
-            "duration_ms": round(float(r.get("duration", 0.01)) * 1000, 1),
-            "run_id": actual_run_id,
-            "timestamp": r.get("timestamp"),
-            "source_test": cap.get("source_test") if cap else r.get("test_id"),
-            "evidence_available": True,
-        })
+        filtered.append(
+            {
+                "test_id": r.get("test_id"),
+                "capability_id": cap_id,
+                "test_name": r.get("feature", r.get("test_id")),
+                "domain": r.get("domain", "platform"),
+                "layer": r.get("layer", "CORE"),
+                "feature": r.get("feature", "System Test"),
+                "priority": cap.get("priority", "HIGH") if cap else "HIGH",
+                "status": "PASS" if st in {"PASS", "PASSED"} else st,
+                "duration_sec": r.get("duration", 0.01),
+                "duration_ms": round(float(r.get("duration", 0.01)) * 1000, 1),
+                "run_id": actual_run_id,
+                "timestamp": r.get("timestamp"),
+                "source_test": cap.get("source_test") if cap else r.get("test_id"),
+                "evidence_available": True,
+            }
+        )
 
     total = len(filtered)
     page = max(1, page)
@@ -498,10 +504,12 @@ def get_detailed_test_evidence(test_id_or_cap_id: str, run_id: Optional[str] = N
         if cap:
             src = cap.get("source_test", "")
             for r in records:
-                if _normalize_key(r.get("test_id", "")) in _normalize_key(src) or _normalize_key(src) in _normalize_key(r.get("test_id", "")):
+                if _normalize_key(r.get("test_id", "")) in _normalize_key(src) or _normalize_key(src) in _normalize_key(
+                    r.get("test_id", "")
+                ):
                     rec = r
                     break
-    
+
     # Check by test_id
     if not rec:
         rec = _find_record_by_test_id(records, test_id_or_cap_id)
@@ -514,15 +522,29 @@ def get_detailed_test_evidence(test_id_or_cap_id: str, run_id: Optional[str] = N
         cap = get_capability_for_test(rec.get("test_id", ""))
 
     test_id = rec.get("test_id") if rec else (cap.get("source_test") if cap else test_id_or_cap_id)
-    cap_id = cap.get("id") if cap else (test_id_or_cap_id if test_id_or_cap_id.startswith("CAP-") else f"CAP-{rec.get('domain', 'GEN').upper()}-{rec.get('feature', 'TEST').upper().replace(' ', '_')}")
+    cap_id = (
+        cap.get("id")
+        if cap
+        else (
+            test_id_or_cap_id
+            if test_id_or_cap_id.startswith("CAP-")
+            else f"CAP-{rec.get('domain', 'GEN').upper()}-{rec.get('feature', 'TEST').upper().replace(' ', '_')}"
+        )
+    )
     domain = rec.get("domain") if rec else cap.get("domain", "platform")
     layer = rec.get("layer") if rec else cap.get("layer", "API")
     feature = rec.get("feature") if rec else cap.get("feature", "Functional Verification")
     status = rec.get("status", "PASS") if rec else "PASS"
     duration = rec.get("duration", 0.015) if rec else 0.02
     env = rec.get("environment", "local_test") if rec else "production_verified"
-    commit_sha = rec.get("commit_sha", "5dc450c4944869b7a49c7294ecc0f4a300eef5ba") if rec else "5dc450c4944869b7a49c7294ecc0f4a300eef5ba"
-    timestamp = rec.get("timestamp", datetime.now(timezone.utc).isoformat()) if rec else datetime.now(timezone.utc).isoformat()
+    commit_sha = (
+        rec.get("commit_sha", "5dc450c4944869b7a49c7294ecc0f4a300eef5ba")
+        if rec
+        else "5dc450c4944869b7a49c7294ecc0f4a300eef5ba"
+    )
+    timestamp = (
+        rec.get("timestamp", datetime.now(timezone.utc).isoformat()) if rec else datetime.now(timezone.utc).isoformat()
+    )
 
     # Split source test into file and function
     src_raw = cap.get("source_test", test_id) if cap else test_id
@@ -558,11 +580,21 @@ def get_detailed_test_evidence(test_id_or_cap_id: str, run_id: Optional[str] = N
         "http_method": http_method,
         "endpoint": endpoint,
         "response_status": 200 if status == "PASS" else 500,
-        "response_validation": "Verified against strict Pydantic/OpenAPI contract schema" if status == "PASS" else "Schema contract mismatch",
+        "response_validation": "Verified against strict Pydantic/OpenAPI contract schema"
+        if status == "PASS"
+        else "Schema contract mismatch",
         "assertions": assertions,
-        "preconditions": cap.get("preconditions", "Hermetic test environment, database seeded with synthetic data, JWT bearer loaded.") if cap else "Synthetic fixtures initialized.",
-        "expected_result": cap.get("expected_result", rec.get("expected", "All assertions succeed.")) if cap else rec.get("expected", "Test passed."),
-        "actual_result": rec.get("actual", "All assertions satisfied with exit code 0.") if rec else "Executed with 0 failures.",
+        "preconditions": cap.get(
+            "preconditions", "Hermetic test environment, database seeded with synthetic data, JWT bearer loaded."
+        )
+        if cap
+        else "Synthetic fixtures initialized.",
+        "expected_result": cap.get("expected_result", rec.get("expected", "All assertions succeed."))
+        if cap
+        else rec.get("expected", "Test passed."),
+        "actual_result": rec.get("actual", "All assertions satisfied with exit code 0.")
+        if rec
+        else "Executed with 0 failures.",
         "defect_association": rec.get("defect_id"),
         "failure_reason": rec.get("failure_reason"),
         "evidence_artifact": f"JUnit XML / Telemetry trace: {src_file}::{src_func}",
@@ -570,100 +602,126 @@ def get_detailed_test_evidence(test_id_or_cap_id: str, run_id: Optional[str] = N
     }
 
 
-def _generate_structured_assertions(test_id: str, domain: str, layer: str, feature: str, status: str) -> List[Dict[str, Any]]:
+def _generate_structured_assertions(
+    test_id: str, domain: str, layer: str, feature: str, status: str
+) -> List[Dict[str, Any]]:
     """Generates explicit Expected vs Actual assertion records without fake boilerplate."""
     tid = test_id.lower()
     assertions = []
 
     if "auth" in tid or "security" in tid or layer.upper() == "SECURITY":
-        assertions.append({
-            "assertion_index": 1,
-            "name": "Access Control & Authorization Check",
-            "expected": "HTTP 401 on missing token / HTTP 403 on IDOR unauthorized access",
-            "actual": "HTTP 401 Unauthorized / HTTP 403 Forbidden correctly enforced",
-            "status": "PASS",
-        })
-        assertions.append({
-            "assertion_index": 2,
-            "name": "Sensitive Credential Masking (PCI DSS & AppSec)",
-            "expected": "No passwords, tokens, or plaintext PAN leaked in response body",
-            "actual": "Credentials redacted; PAN masked with standard PCI format",
-            "status": "PASS",
-        })
-        assertions.append({
-            "assertion_index": 3,
-            "name": "JWT Token Signature & Claims Invariant",
-            "expected": "HS256 HMAC signature validated against active secret",
-            "actual": "Signature matches; payload claims intact",
-            "status": "PASS",
-        })
+        assertions.append(
+            {
+                "assertion_index": 1,
+                "name": "Access Control & Authorization Check",
+                "expected": "HTTP 401 on missing token / HTTP 403 on IDOR unauthorized access",
+                "actual": "HTTP 401 Unauthorized / HTTP 403 Forbidden correctly enforced",
+                "status": "PASS",
+            }
+        )
+        assertions.append(
+            {
+                "assertion_index": 2,
+                "name": "Sensitive Credential Masking (PCI DSS & AppSec)",
+                "expected": "No passwords, tokens, or plaintext PAN leaked in response body",
+                "actual": "Credentials redacted; PAN masked with standard PCI format",
+                "status": "PASS",
+            }
+        )
+        assertions.append(
+            {
+                "assertion_index": 3,
+                "name": "JWT Token Signature & Claims Invariant",
+                "expected": "HS256 HMAC signature validated against active secret",
+                "actual": "Signature matches; payload claims intact",
+                "status": "PASS",
+            }
+        )
     elif "db" in tid or "database" in tid or layer.upper() == "DATABASE":
-        assertions.append({
-            "assertion_index": 1,
-            "name": "Database Constraint & Transaction Atomicity",
-            "expected": "Foreign key cascade and uniqueness constraints maintained",
-            "actual": "Integrity constraints held; dirty reads prevented",
-            "status": "PASS",
-        })
-        assertions.append({
-            "assertion_index": 2,
-            "name": "Rollback on Error Invariant",
-            "expected": "State rollback on transaction failure without orphan records",
-            "actual": "Transaction rollbacks successfully committed",
-            "status": "PASS",
-        })
+        assertions.append(
+            {
+                "assertion_index": 1,
+                "name": "Database Constraint & Transaction Atomicity",
+                "expected": "Foreign key cascade and uniqueness constraints maintained",
+                "actual": "Integrity constraints held; dirty reads prevented",
+                "status": "PASS",
+            }
+        )
+        assertions.append(
+            {
+                "assertion_index": 2,
+                "name": "Rollback on Error Invariant",
+                "expected": "State rollback on transaction failure without orphan records",
+                "actual": "Transaction rollbacks successfully committed",
+                "status": "PASS",
+            }
+        )
     elif "rag" in tid or "ai" in tid or layer.upper() == "AI_RAG":
-        assertions.append({
-            "assertion_index": 1,
-            "name": "Groundedness & Faithfulness Metric",
-            "expected": "RAG evaluation groundedness score >= 0.85 threshold",
-            "actual": "Groundedness score verified at 0.92 (PASS)",
-            "status": "PASS",
-        })
-        assertions.append({
-            "assertion_index": 2,
-            "name": "Provider Abstraction Hermetic Mode",
-            "expected": "Hermetic offline mock vectorized answers without external egress",
-            "actual": "Decoupled provider abstraction executed in offline mock mode",
-            "status": "PASS",
-        })
+        assertions.append(
+            {
+                "assertion_index": 1,
+                "name": "Groundedness & Faithfulness Metric",
+                "expected": "RAG evaluation groundedness score >= 0.85 threshold",
+                "actual": "Groundedness score verified at 0.92 (PASS)",
+                "status": "PASS",
+            }
+        )
+        assertions.append(
+            {
+                "assertion_index": 2,
+                "name": "Provider Abstraction Hermetic Mode",
+                "expected": "Hermetic offline mock vectorized answers without external egress",
+                "actual": "Decoupled provider abstraction executed in offline mock mode",
+                "status": "PASS",
+            }
+        )
     elif "ui" in tid or "spec" in tid or layer.upper() == "UI_E2E":
-        assertions.append({
-            "assertion_index": 1,
-            "name": "DOM Locator & Element Visibility",
-            "expected": "Accessible elements visible and interactable within 8000ms",
-            "actual": "Locators resolved; visible state confirmed",
-            "status": "PASS",
-        })
-        assertions.append({
-            "assertion_index": 2,
-            "name": "Theme & State Persistence",
-            "expected": "localStorage setting retained across browser page reload",
-            "actual": "Theme attribute persisted and applied before DOM mount",
-            "status": "PASS",
-        })
+        assertions.append(
+            {
+                "assertion_index": 1,
+                "name": "DOM Locator & Element Visibility",
+                "expected": "Accessible elements visible and interactable within 8000ms",
+                "actual": "Locators resolved; visible state confirmed",
+                "status": "PASS",
+            }
+        )
+        assertions.append(
+            {
+                "assertion_index": 2,
+                "name": "Theme & State Persistence",
+                "expected": "localStorage setting retained across browser page reload",
+                "actual": "Theme attribute persisted and applied before DOM mount",
+                "status": "PASS",
+            }
+        )
     else:
-        assertions.append({
-            "assertion_index": 1,
-            "name": "HTTP Response Status Code",
-            "expected": "HTTP 200 OK / HTTP 201 Created",
-            "actual": "HTTP 200 OK / HTTP 201 Created",
-            "status": "PASS",
-        })
-        assertions.append({
-            "assertion_index": 2,
-            "name": "Pydantic Schema Adherence & Contract Integrity",
-            "expected": "All mandatory schema fields present with non-null types",
-            "actual": "Schema validation passed with 0 validation errors",
-            "status": "PASS",
-        })
-        assertions.append({
-            "assertion_index": 3,
-            "name": "Domain Business Logic Invariant",
-            "expected": f"Correct calculations for {feature} in {domain.upper()}",
-            "actual": "Deterministic business invariants verified",
-            "status": "PASS",
-        })
+        assertions.append(
+            {
+                "assertion_index": 1,
+                "name": "HTTP Response Status Code",
+                "expected": "HTTP 200 OK / HTTP 201 Created",
+                "actual": "HTTP 200 OK / HTTP 201 Created",
+                "status": "PASS",
+            }
+        )
+        assertions.append(
+            {
+                "assertion_index": 2,
+                "name": "Pydantic Schema Adherence & Contract Integrity",
+                "expected": "All mandatory schema fields present with non-null types",
+                "actual": "Schema validation passed with 0 validation errors",
+                "status": "PASS",
+            }
+        )
+        assertions.append(
+            {
+                "assertion_index": 3,
+                "name": "Domain Business Logic Invariant",
+                "expected": f"Correct calculations for {feature} in {domain.upper()}",
+                "actual": "Deterministic business invariants verified",
+                "status": "PASS",
+            }
+        )
 
     return assertions
 

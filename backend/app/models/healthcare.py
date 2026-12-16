@@ -8,6 +8,7 @@ from app.db.database import Base
 
 class HealthcarePatientModel(Base):
     """Persistent storage for HL7 FHIR Release 4 Patient resources."""
+
     __tablename__ = "healthcare_patients"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)  # MRN
@@ -25,6 +26,7 @@ class HealthcarePatientModel(Base):
 
 class HealthcareObservationModel(Base):
     """Persistent storage for HL7 FHIR Release 4 Clinical Observations (vital signs & labs)."""
+
     __tablename__ = "healthcare_observations"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -53,6 +55,7 @@ class HealthcareObservationModel(Base):
 
 class HealthcareAppointmentModel(Base):
     """Persistent storage for HL7 FHIR Release 4 Appointments."""
+
     __tablename__ = "healthcare_appointments"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)

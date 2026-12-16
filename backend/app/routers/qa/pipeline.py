@@ -167,17 +167,94 @@ def get_test_layers(include_all: bool = False):
         if data is not None:
             by_layer = data.get("summary", {}).get("by_layer", {})
             full_layers = [
-                {"id": "database", "name": "Database Invariants", "path": "tests/database/", "test_count": by_layer.get("DATABASE", 18), "description": "Foreign keys, transaction rollbacks, uniqueness, atomic inventory, and RAG chunk persistence", "layer_type": "Data Integrity"},
-                {"id": "regression", "name": "Regression Selector", "path": "tests/regression/", "test_count": by_layer.get("REGRESSION", 12), "description": "Git diff impact analysis, multi-file PR union resolution, and tag filtering", "layer_type": "Impact Analysis"},
-                {"id": "contract", "name": "OpenAPI Contract", "path": "tests/contract/", "test_count": by_layer.get("CONTRACT", 5), "description": "OpenAPI schema adherence, catalog schemas, and parameter boundary contracts", "layer_type": "Contract Governance"},
-                {"id": "unit", "name": "Unit & Quality Gate", "path": "tests/unit/", "test_count": by_layer.get("UNIT", 68), "description": "Policy engine math, parsers (JUnit/Playwright), test data factories, and AI unit logic", "layer_type": "Component Unit"},
-                {"id": "api", "name": "REST API Suite", "path": "tests/api/", "test_count": by_layer.get("API", 66), "description": "Full SUT flight search, bookings, 3DS payments, ancillaries, cancellations, and defect injection", "layer_type": "Integration API"},
-                {"id": "security", "name": "Security & RBAC", "path": "tests/security/", "test_count": by_layer.get("SECURITY", 41), "description": "SQL injection, XSS sanitization, PCI DSS PAN masking, JWT validation, and IDOR protection", "layer_type": "AppSec Verification"},
-                {"id": "ai", "name": "AI & RAG Platform", "path": "tests/ai/", "test_count": by_layer.get("AI_RAG", 67), "description": "Provider abstraction, groundedness evaluator, hallucination detection, 10D RAG dataset, and MCP tool protocols", "layer_type": "AI Reliability"},
-                {"id": "agents", "name": "Specialist Agents", "path": "tests/agents/", "test_count": by_layer.get("AGENTS", 44), "description": "Defect RCA agent benchmark accuracy and Security Testing Agent attack vector probes", "layer_type": "Agentic Evaluation"},
-                {"id": "domain", "name": "Domain Packs", "path": "domains/", "test_count": by_layer.get("DOMAIN_PACK", 83), "description": "Multi-industry domain validation: Airline NDC, Healthcare HL7/FHIR, Fintech ISO20022, Ecommerce, Telecom", "layer_type": "Domain Engineering"},
-                {"id": "ui", "name": "Playwright UI & E2E", "path": "tests/ui/", "test_count": by_layer.get("UI_E2E", 66), "description": "Playwright browser automation: bookings, payment flows, self-healing, multi-domain E2E journeys", "layer_type": "End-to-End UI"},
-                {"id": "performance", "name": "Performance Benchmarks", "path": "tests/performance/", "test_count": by_layer.get("PERFORMANCE", 6), "description": "Latency percentiles (p95 < 250ms), concurrent load throughput, and observability overhead", "layer_type": "Performance SLA"},
+                {
+                    "id": "database",
+                    "name": "Database Invariants",
+                    "path": "tests/database/",
+                    "test_count": by_layer.get("DATABASE", 18),
+                    "description": "Foreign keys, transaction rollbacks, uniqueness, atomic inventory, and RAG chunk persistence",
+                    "layer_type": "Data Integrity",
+                },
+                {
+                    "id": "regression",
+                    "name": "Regression Selector",
+                    "path": "tests/regression/",
+                    "test_count": by_layer.get("REGRESSION", 12),
+                    "description": "Git diff impact analysis, multi-file PR union resolution, and tag filtering",
+                    "layer_type": "Impact Analysis",
+                },
+                {
+                    "id": "contract",
+                    "name": "OpenAPI Contract",
+                    "path": "tests/contract/",
+                    "test_count": by_layer.get("CONTRACT", 5),
+                    "description": "OpenAPI schema adherence, catalog schemas, and parameter boundary contracts",
+                    "layer_type": "Contract Governance",
+                },
+                {
+                    "id": "unit",
+                    "name": "Unit & Quality Gate",
+                    "path": "tests/unit/",
+                    "test_count": by_layer.get("UNIT", 68),
+                    "description": "Policy engine math, parsers (JUnit/Playwright), test data factories, and AI unit logic",
+                    "layer_type": "Component Unit",
+                },
+                {
+                    "id": "api",
+                    "name": "REST API Suite",
+                    "path": "tests/api/",
+                    "test_count": by_layer.get("API", 66),
+                    "description": "Full SUT flight search, bookings, 3DS payments, ancillaries, cancellations, and defect injection",
+                    "layer_type": "Integration API",
+                },
+                {
+                    "id": "security",
+                    "name": "Security & RBAC",
+                    "path": "tests/security/",
+                    "test_count": by_layer.get("SECURITY", 41),
+                    "description": "SQL injection, XSS sanitization, PCI DSS PAN masking, JWT validation, and IDOR protection",
+                    "layer_type": "AppSec Verification",
+                },
+                {
+                    "id": "ai",
+                    "name": "AI & RAG Platform",
+                    "path": "tests/ai/",
+                    "test_count": by_layer.get("AI_RAG", 67),
+                    "description": "Provider abstraction, groundedness evaluator, hallucination detection, 10D RAG dataset, and MCP tool protocols",
+                    "layer_type": "AI Reliability",
+                },
+                {
+                    "id": "agents",
+                    "name": "Specialist Agents",
+                    "path": "tests/agents/",
+                    "test_count": by_layer.get("AGENTS", 44),
+                    "description": "Defect RCA agent benchmark accuracy and Security Testing Agent attack vector probes",
+                    "layer_type": "Agentic Evaluation",
+                },
+                {
+                    "id": "domain",
+                    "name": "Domain Packs",
+                    "path": "domains/",
+                    "test_count": by_layer.get("DOMAIN_PACK", 83),
+                    "description": "Multi-industry domain validation: Airline NDC, Healthcare HL7/FHIR, Fintech ISO20022, Ecommerce, Telecom",
+                    "layer_type": "Domain Engineering",
+                },
+                {
+                    "id": "ui",
+                    "name": "Playwright UI & E2E",
+                    "path": "tests/ui/",
+                    "test_count": by_layer.get("UI_E2E", 66),
+                    "description": "Playwright browser automation: bookings, payment flows, self-healing, multi-domain E2E journeys",
+                    "layer_type": "End-to-End UI",
+                },
+                {
+                    "id": "performance",
+                    "name": "Performance Benchmarks",
+                    "path": "tests/performance/",
+                    "test_count": by_layer.get("PERFORMANCE", 6),
+                    "description": "Latency percentiles (p95 < 250ms), concurrent load throughput, and observability overhead",
+                    "layer_type": "Performance SLA",
+                },
             ]
             total_capabilities = sum(l["test_count"] for l in full_layers)
             return {
@@ -297,9 +374,7 @@ async def generate_release_report(req: GenerateReleaseReportRequest):
     """Summarize caller telemetry without issuing production release approval."""
     agent = ReportingAgent()
     context = req.model_dump(exclude_unset=True)
-    context["policy_name"] = (
-        req.policy_name if req.policy_name in PRESET_POLICIES else "Unrecognized policy"
-    )
+    context["policy_name"] = req.policy_name if req.policy_name in PRESET_POLICIES else "Unrecognized policy"
     context["advisory_only"] = True
     run = await agent.execute(
         task="Summarize unverified release telemetry",
@@ -348,7 +423,9 @@ async def self_heal_selector(req: SelfHealSelectorRequest):
 
 
 class PerformanceStressTestRequest(BaseModel):
-    endpoint: str = Field(default="/search/flights?origin=ATH&destination=SKG", max_length=500, description="API route to stress test")
+    endpoint: str = Field(
+        default="/search/flights?origin=ATH&destination=SKG", max_length=500, description="API route to stress test"
+    )
     total_requests: int = Field(default=30, ge=5, le=300, description="Total requests to dispatch")
     concurrency: int = Field(default=6, ge=1, le=30, description="Concurrent async virtual users")
 
@@ -399,6 +476,7 @@ def trigger_orchestrator_loop(req: OrchestratorRunRequest):
     if not settings.qa_orchestrator_run_enabled:
         raise HTTPException(status_code=503, detail=ORCHESTRATOR_RUN_DISABLED_DETAIL)
     from orchestrator import MasterAgentOrchestrator
+
     orchestrator = MasterAgentOrchestrator()
     report = orchestrator.run_autonomous_loop(
         policy_name=req.policy_name,

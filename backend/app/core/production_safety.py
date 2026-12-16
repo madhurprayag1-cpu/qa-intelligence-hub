@@ -6,6 +6,7 @@ State-changing and sensitive data endpoints are denied at the application edge.
 The in-process limiter is defense-in-depth; use Vercel Firewall for distributed
 edge rate limiting across serverless instances.
 """
+
 from collections import defaultdict, deque
 import os
 import re
@@ -148,15 +149,11 @@ class ProductionSafetyMiddleware(BaseHTTPMiddleware):
 
         # Never honor test-only defect or caller-supplied role headers in prod.
         request.scope["headers"] = [
-            (name, value)
-            for name, value in request.scope.get("headers", [])
-            if name.lower() not in _BLOCKED_HEADERS
+            (name, value) for name, value in request.scope.get("headers", []) if name.lower() not in _BLOCKED_HEADERS
         ]
 
         if method in {"GET", "HEAD"} and any(pattern.fullmatch(path) for pattern in _SENSITIVE_GET_PATTERNS):
-            return self._secure_headers(
-                JSONResponse(status_code=404, content={"detail": "Not found"})
-            )
+            return self._secure_headers(JSONResponse(status_code=404, content={"detail": "Not found"}))
 
         if method in {"POST", "PUT", "PATCH", "DELETE"}:
             if method != "POST" or path not in PUBLIC_READ_ONLY_POST_PATHS:

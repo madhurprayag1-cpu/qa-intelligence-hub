@@ -11,6 +11,7 @@ from app.schemas.flight_search import FlightSearchResult
 
 router = APIRouter(prefix="/search", tags=["flight-search"])
 
+
 @router.get("/flights", response_model=list[FlightSearchResult])
 def search_flights(
     request: Request,

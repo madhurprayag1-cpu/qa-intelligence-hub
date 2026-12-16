@@ -20,6 +20,7 @@ naive ISO 8601 string, ``2026-10-15T09:00:00`` or ``2026-10-15T09:00:00.123456``
 ``isoformat_utc_z`` keeps the ``...Z`` text of the few fields that appended a
 literal ``Z``.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone

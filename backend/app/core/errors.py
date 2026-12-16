@@ -10,6 +10,7 @@ only) use one JSON shape,
 ``{"detail", "error_code", "request_id"}``, so a client always gets JSON it can
 show and a request ID it can quote, never a plain-text 500 or a stack trace.
 """
+
 from __future__ import annotations
 
 import logging
@@ -26,8 +27,7 @@ logger = logging.getLogger("qahub.errors")
 Loc = Sequence[Union[str, int]]
 
 STORAGE_ERROR_MESSAGE = (
-    "A value cannot be stored: a number is out of range, a text is too long, "
-    "or a text contains a NUL character."
+    "A value cannot be stored: a number is out of range, a text is too long, or a text contains a NUL character."
 )
 
 

@@ -27,7 +27,9 @@ from app.schemas.booking import AncillaryCatalog, BookingCancelResponse, Booking
 from app.schemas.common import ErrorDetail
 
 # 403, not 503: the action is turned off here; retrying later will not help.
-_TURNED_OFF_RESPONSES = {403: {"model": ErrorDetail, "description": "Turned off on this deployment (not a temporary outage)."}}
+_TURNED_OFF_RESPONSES = {
+    403: {"model": ErrorDetail, "description": "Turned off on this deployment (not a temporary outage)."}
+}
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 
@@ -168,7 +170,10 @@ def create_booking(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     idempotency_key: str | None = Header(
-        default=None, alias="Idempotency-Key", min_length=1, max_length=255,
+        default=None,
+        alias="Idempotency-Key",
+        min_length=1,
+        max_length=255,
         description=IDEMPOTENCY_KEY_DESCRIPTION,
     ),
 ):
@@ -176,7 +181,10 @@ def create_booking(
     if settings.environment.lower() in {"production", "prod"} and current_user.email != "passenger@qahub.io":
         raise HTTPException(status_code=403, detail="Booking is disabled until production authentication is configured")
     return idempotent_create(
-        "POST /bookings", idempotency_key, current_user, payload,
+        "POST /bookings",
+        idempotency_key,
+        current_user,
+        payload,
         lambda: _create_booking(payload, request, current_user, db),
     )
 
@@ -292,9 +300,7 @@ def get_booking_by_reference(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    booking = db.execute(
-        select(Booking).where(Booking.reference == reference.upper())
-    ).scalar_one_or_none()
+    booking = db.execute(select(Booking).where(Booking.reference == reference.upper())).scalar_one_or_none()
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found")
     assert_booking_access(current_user, booking, BOOKING_READ_ROLES)
@@ -325,9 +331,7 @@ def cancel_booking(
     # Restore seat inventory on flight, never past its capacity: a booking
     # accepted by the OVERBOOKING_RACE simulation took fewer seats than it holds.
     if flight:
-        flight.available_seats = min(
-            flight.total_seats, max(0, flight.available_seats + seats_to_release)
-        )
+        flight.available_seats = min(flight.total_seats, max(0, flight.available_seats + seats_to_release))
 
     prev_status = booking.status
     booking.status = "CANCELLED"
@@ -360,5 +364,3 @@ def cancel_booking(
         refund_status=refund_status,
         refund_amount=refund_amount,
     )
-
-

@@ -68,7 +68,9 @@ def token_expiry_seconds() -> int:
         return value
     logger.warning(
         "JWT_EXPIRY_SECONDS must be an integer from %d to %d; using %d",
-        MIN_TOKEN_EXPIRY_SECONDS, MAX_TOKEN_EXPIRY_SECONDS, DEFAULT_TOKEN_EXPIRY_SECONDS,
+        MIN_TOKEN_EXPIRY_SECONDS,
+        MAX_TOKEN_EXPIRY_SECONDS,
+        DEFAULT_TOKEN_EXPIRY_SECONDS,
     )
     return DEFAULT_TOKEN_EXPIRY_SECONDS
 

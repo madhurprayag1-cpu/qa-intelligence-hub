@@ -1,6 +1,17 @@
 from datetime import datetime
 from decimal import Decimal
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.timeutil import utc_now
 from app.db.database import Base
@@ -8,6 +19,7 @@ from app.db.database import Base
 
 class FinTechAccountModel(Base):
     """Persistent storage for FinTech Bank Accounts."""
+
     __tablename__ = "fintech_accounts"
     # Mirrors migration d4e5f6a7b8c9 (unique IBAN) and a7c8d9e0f1b2 (a balance
     # can never go below zero). c8d9e0f1a2b3 dropped the plain iban index, an
@@ -33,6 +45,7 @@ class FinTechAccountModel(Base):
 
 class FinTechTransactionModel(Base):
     """Persistent storage for double-entry transactions."""
+
     __tablename__ = "fintech_transactions"
     # Migration c8d9e0f1a2b3: "account history, newest first" indexes (they
     # replace the single-column account indexes, their prefixes) and CHECKs.

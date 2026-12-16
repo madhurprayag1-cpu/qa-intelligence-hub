@@ -10,6 +10,7 @@ FHIR_SCHEMA_VALIDATION_FAILURE simulation can still let an invalid resource
 through. Types are strict (a number stays the number the client sent), and
 text, lists, extra keys and the whole body are capped (roadmap P2-9).
 """
+
 import json
 from typing import Annotated, Any, Dict, List, Optional, Union
 

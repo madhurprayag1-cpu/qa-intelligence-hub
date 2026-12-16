@@ -466,10 +466,7 @@ def list_patients(
         raise _db_unavailable(request, "patient list", db)
 
     is_admin = current_user.role == "admin"
-    return [
-        _patient_list_item(p, full_detail=is_admin or p.owner_user_id == current_user.id)
-        for p in patients
-    ]
+    return [_patient_list_item(p, full_detail=is_admin or p.owner_user_id == current_user.id) for p in patients]
 
 
 @router.get("/patients/{patient_id}", response_model=HealthcarePatient, responses={404: {"model": ErrorDetail}})
@@ -687,9 +684,7 @@ def list_observations(
             _assert_patient_access(current_user, patient)
             query = query.filter(HealthcareObservationModel.patient_id == target_id)
         elif not is_privileged(current_user, CLINICAL_ROLES):
-            query = query.filter(
-                HealthcareObservationModel.patient_id.in_(_owned_patient_ids(current_user))
-            )
+            query = query.filter(HealthcareObservationModel.patient_id.in_(_owned_patient_ids(current_user)))
         observations = (
             query.order_by(HealthcareObservationModel.effective_at.asc().nulls_last(), HealthcareObservationModel.id)
             .offset(offset)
@@ -723,13 +718,10 @@ def _find_practitioner_clash(
         raise _db_unavailable(request, "appointment conflict check", db)
 
 
-def _practitioner_conflict(
-    practitioner_ref: str, clash: Optional[HealthcareAppointmentModel]
-) -> HTTPException:
+def _practitioner_conflict(practitioner_ref: str, clash: Optional[HealthcareAppointmentModel]) -> HTTPException:
     if clash is None:
         detail = (
-            f"Practitioner calendar conflict: Practitioner '{practitioner_ref}' "
-            "is already booked in this time slot."
+            f"Practitioner calendar conflict: Practitioner '{practitioner_ref}' is already booked in this time slot."
         )
     else:
         detail = (
@@ -890,9 +882,7 @@ def list_appointments(
     try:
         query = db.query(HealthcareAppointmentModel)
         if not is_privileged(current_user, CLINICAL_ROLES):
-            query = query.filter(
-                HealthcareAppointmentModel.patient_id.in_(_owned_patient_ids(current_user))
-            )
+            query = query.filter(HealthcareAppointmentModel.patient_id.in_(_owned_patient_ids(current_user)))
         appointments = (
             query.order_by(HealthcareAppointmentModel.start_at.asc().nulls_last(), HealthcareAppointmentModel.id)
             .offset(offset)

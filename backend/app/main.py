@@ -43,9 +43,7 @@ from app.routers import (
 # Off unless SENTRY_DSN is set (docs/OBSERVABILITY_SETUP.md). No PII leaves the
 # process: send_default_pii=False, no request bodies or local variables are
 # captured, and _sentry_before_send strips what could still carry secrets.
-_SENSITIVE_HEADERS = frozenset(
-    {"authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key"}
-)
+_SENSITIVE_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key"})
 
 
 def _strip_query(url: Any) -> Any:
@@ -64,9 +62,7 @@ def _sentry_before_send(event: dict[str, Any], _hint: Any) -> dict[str, Any]:
         headers = request.get("headers")
         if isinstance(headers, dict):
             request["headers"] = {
-                name: value
-                for name, value in headers.items()
-                if name.lower() not in _SENSITIVE_HEADERS
+                name: value for name, value in headers.items() if name.lower() not in _SENSITIVE_HEADERS
             }
     breadcrumbs = event.get("breadcrumbs")
     values = breadcrumbs.get("values") if isinstance(breadcrumbs, dict) else breadcrumbs

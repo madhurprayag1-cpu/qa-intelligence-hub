@@ -253,7 +253,6 @@ def get_quality_gate_run(
     )
 
 
-
 class OverrideQualityGateRequest(BaseModel):
     override_reason: str = Field(min_length=5, max_length=255)
     target_release: ShortText = "v1.0.0"

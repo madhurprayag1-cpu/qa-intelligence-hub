@@ -1,6 +1,17 @@
 from datetime import datetime
 from decimal import Decimal
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.timeutil import utc_now
 from app.db.database import Base
@@ -13,6 +24,7 @@ SUBSCRIBER_STATUSES = ("pending_activation", "active", "suspended", "barred", "c
 
 class TelecomSubscriberModel(Base):
     """Persistent storage for Telecom mobile subscriber lines."""
+
     __tablename__ = "telecom_subscribers"
     # Mirrors migration d4e5f6a7b8c9 (unique constraints). c8d9e0f1a2b3 dropped
     # the plain msisdn/iccid/imsi indexes (exact duplicates of the unique
@@ -46,6 +58,7 @@ class TelecomSubscriberModel(Base):
 
 class TelecomCDRModel(Base):
     """Persistent storage for rated Call Detail Records."""
+
     __tablename__ = "telecom_cdrs"
     # Migration c8d9e0f1a2b3: "usage history, newest first" index (replaces the
     # single-column msisdn index, its prefix) and CHECKs.

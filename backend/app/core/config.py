@@ -130,8 +130,7 @@ def validate_settings(cfg: Settings, *, deployed: bool) -> None:
     problems: list[str] = []
     if cfg.qa_domain not in SUPPORTED_QA_DOMAINS:
         problems.append(
-            f"QA_DOMAIN {_echo(cfg.qa_domain)} is not supported; "
-            f"use one of: {', '.join(SUPPORTED_QA_DOMAINS)}"
+            f"QA_DOMAIN {_echo(cfg.qa_domain)} is not supported; use one of: {', '.join(SUPPORTED_QA_DOMAINS)}"
         )
     if deployed:
         if not cfg.database_url.strip().lower().startswith("postgresql"):

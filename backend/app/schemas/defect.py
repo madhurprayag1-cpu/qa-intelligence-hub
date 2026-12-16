@@ -1,4 +1,5 @@
 """Response models for the defect catalogues (GET /defects, GET /healthcare/defects)."""
+
 from typing import Dict
 
 from pydantic import BaseModel

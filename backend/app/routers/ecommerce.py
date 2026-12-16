@@ -84,7 +84,12 @@ _DB_UNAVAILABLE_DETAIL = "E-commerce storage is temporarily unavailable. Retry l
 class OrderStatusUpdate(BaseModel):
     """Body of PUT /ecommerce/orders/{order_id}/status."""
 
-    status: str = Field(..., min_length=1, max_length=40, description="Target OrderStatus value (PAID is an alias of PAYMENT_AUTHORIZED).")
+    status: str = Field(
+        ...,
+        min_length=1,
+        max_length=40,
+        description="Target OrderStatus value (PAID is an alias of PAYMENT_AUTHORIZED).",
+    )
 
 
 class RefundCreate(BaseModel):
@@ -493,7 +498,9 @@ def process_checkout(
                     shipping_cost=Decimal(str(shipping)),
                     tax_amount=Decimal(str(tax)),
                     total_amount=Decimal(str(total_amount)),
-                    shipping_tier=checkout_req.shipping_tier.value if hasattr(checkout_req.shipping_tier, "value") else str(checkout_req.shipping_tier),
+                    shipping_tier=checkout_req.shipping_tier.value
+                    if hasattr(checkout_req.shipping_tier, "value")
+                    else str(checkout_req.shipping_tier),
                     shipping_address=mask_phone_fields(checkout_req.shipping_address),  # stored copy: phones masked
                     payment_transaction_id=order.payment_transaction_id,
                 )

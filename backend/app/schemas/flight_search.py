@@ -1,4 +1,5 @@
 """Response models for the flight search router."""
+
 from pydantic import BaseModel
 
 from app.core.timeutil import NaiveUtcDateTime

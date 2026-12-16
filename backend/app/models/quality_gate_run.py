@@ -22,7 +22,9 @@ class QualityGateRunModel(Base):
         CheckConstraint("skipped_tests >= 0", name="ck_quality_gate_runs_skipped_tests_non_negative"),
         CheckConstraint("critical_defects >= 0", name="ck_quality_gate_runs_critical_defects_non_negative"),
         CheckConstraint("contract_failures >= 0", name="ck_quality_gate_runs_contract_failures_non_negative"),
-        CheckConstraint("security_vulnerabilities >= 0", name="ck_quality_gate_runs_security_vulnerabilities_non_negative"),
+        CheckConstraint(
+            "security_vulnerabilities >= 0", name="ck_quality_gate_runs_security_vulnerabilities_non_negative"
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

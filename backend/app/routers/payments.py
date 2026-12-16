@@ -26,7 +26,9 @@ from app.schemas.common import ErrorDetail
 from app.schemas.payment import PaymentCreate, PaymentResponse
 
 # 403, not 503: the action is turned off here; retrying later will not help.
-_TURNED_OFF_RESPONSES = {403: {"model": ErrorDetail, "description": "Turned off on this deployment (not a temporary outage)."}}
+_TURNED_OFF_RESPONSES = {
+    403: {"model": ErrorDetail, "description": "Turned off on this deployment (not a temporary outage)."}
+}
 
 router = APIRouter(prefix="/payments", tags=["payments"])
 
@@ -57,15 +59,23 @@ def create_payment(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     idempotency_key: str | None = Header(
-        default=None, alias="Idempotency-Key", min_length=1, max_length=255,
+        default=None,
+        alias="Idempotency-Key",
+        min_length=1,
+        max_length=255,
         description=IDEMPOTENCY_KEY_DESCRIPTION,
     ),
 ):
     """Pay a CONFIRMED booking. Send an Idempotency-Key header to make client retries safe."""
     if settings.environment.lower() in {"production", "prod"} and current_user.email != "passenger@qahub.io":
-        raise HTTPException(status_code=403, detail="Payments are disabled until production authentication is configured")
+        raise HTTPException(
+            status_code=403, detail="Payments are disabled until production authentication is configured"
+        )
     return idempotent_create(
-        "POST /payments", idempotency_key, current_user, payload,
+        "POST /payments",
+        idempotency_key,
+        current_user,
+        payload,
         lambda: _create_payment(payload, request, current_user, db),
     )
 
@@ -94,10 +104,12 @@ def _create_payment(payload: PaymentCreate, request: Request, current_user: User
     assert_booking_access(current_user, booking, BOOKING_WRITE_ROLES)
 
     active_payment = db.execute(
-        select(Payment.id).where(
+        select(Payment.id)
+        .where(
             Payment.booking_id == booking.id,
             Payment.status.in_(ACTIVE_PAYMENT_STATUSES),
-        ).limit(1)
+        )
+        .limit(1)
     ).first()
 
     if active_payment:
@@ -110,14 +122,11 @@ def _create_payment(payload: PaymentCreate, request: Request, current_user: User
         raise HTTPException(
             status_code=409,
             detail=(
-                f"Booking cannot be paid in status {booking.status}; "
-                f"only {PAYABLE_BOOKING_STATUS} bookings can be paid"
+                f"Booking cannot be paid in status {booking.status}; only {PAYABLE_BOOKING_STATUS} bookings can be paid"
             ),
         )
 
-    previous_attempts = db.execute(
-        select(func.count(Payment.id)).where(Payment.booking_id == booking.id)
-    ).scalar_one()
+    previous_attempts = db.execute(select(func.count(Payment.id)).where(Payment.booking_id == booking.id)).scalar_one()
 
     is_3ds = payload.method == PaymentMethod.CREDIT_CARD_3DS
 
@@ -135,18 +144,10 @@ def _create_payment(payload: PaymentCreate, request: Request, current_user: User
         method=payload.method.value,
         status=PaymentStatus.PROCESSING.value,
         three_ds_required=is_3ds,
-        three_ds_status=(
-            payload.three_ds_result.value
-            if is_3ds
-            else ThreeDSStatus.NOT_REQUIRED.value
-        ),
+        three_ds_status=(payload.three_ds_result.value if is_3ds else ThreeDSStatus.NOT_REQUIRED.value),
         authorization_status="PENDING",
-        transaction_reference=(
-            "TXN-" + secrets.token_hex(6).upper()
-        ),
-        provider_reference=(
-            "PROV-" + secrets.token_hex(6).upper()
-        ),
+        transaction_reference=("TXN-" + secrets.token_hex(6).upper()),
+        provider_reference=("PROV-" + secrets.token_hex(6).upper()),
         retry_count=previous_attempts,
     )
 
@@ -219,10 +220,7 @@ def get_payment(
     assert_booking_access(current_user, booking, BOOKING_READ_ROLES)
     # Latest attempt: a booking keeps its failed payments when a retry succeeds.
     payment = db.execute(
-        select(Payment)
-        .where(Payment.booking_id == booking_id)
-        .order_by(Payment.id.desc())
-        .limit(1)
+        select(Payment).where(Payment.booking_id == booking_id).order_by(Payment.id.desc()).limit(1)
     ).scalar_one_or_none()
 
     if not payment:

@@ -5,6 +5,7 @@ same order. Keys that only one branch of a route returns are optional and,
 with ``response_model_exclude_unset=True``, absent (not null) when the route
 does not send them.
 """
+
 from datetime import datetime
 from typing import Annotated, List, TypeVar, Union
 
