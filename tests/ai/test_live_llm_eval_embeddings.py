@@ -524,7 +524,7 @@ async def test_no_shadow_retrieval_without_real_embeddings_or_after_a_fallback(t
     assert report["metadata"]["shadow_retrieval_provider"] is None
 
 
-def test_repository_config_gates_the_deployed_retrieval():
+def test_deployed_retrieval_is_what_the_repository_config_gates():
     settings = live.load_settings(live.DEFAULT_CONFIG, {})
     assert settings.gated_retrieval_embedder == "mock"
 
