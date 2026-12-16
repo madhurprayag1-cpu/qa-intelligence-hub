@@ -497,6 +497,186 @@ class OpenAIProvider(_HTTPProvider):
         )
 
 
+# --- Real embeddings (gap review M12) -----------------------------------------
+DEFAULT_GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
+# batchEmbedContents accepts up to 100 requests per call.
+GEMINI_EMBED_BATCH_SIZE = 100
+# 768 is one of the sizes Google recommends for gemini-embedding-001 (default 3072);
+# it keeps responses small. Cosine similarity does not need normalised vectors.
+GEMINI_EMBED_DIMENSIONS = 768
+EMBED_CONNECT_TIMEOUT_S = 3.0
+EMBED_READ_TIMEOUT_S = 15.0
+EMBED_MAX_RETRIES = 1
+# Inputs over 2048 tokens are rejected; cut long texts well below that.
+_EMBED_MAX_CHARS = 6000
+_MODEL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9.\-]{0,80}$")
+GEMINI_EMBED_TASK_TYPES = frozenset(
+    {
+        "RETRIEVAL_QUERY",
+        "RETRIEVAL_DOCUMENT",
+        "SEMANTIC_SIMILARITY",
+        "CLASSIFICATION",
+        "CLUSTERING",
+        "QUESTION_ANSWERING",
+        "FACT_VERIFICATION",
+        "CODE_RETRIEVAL_QUERY",
+    }
+)
+
+
+class GeminiEmbeddingProvider(EmbeddingProvider):
+    """Real embeddings from the Gemini API (``batchEmbedContents``), synchronous like ``embed``.
+
+    Texts are sent in batches of ``batch_size`` (one HTTP call per batch), each with an
+    optional task type (for example ``RETRIEVAL_DOCUMENT`` for the corpus and
+    ``RETRIEVAL_QUERY`` for questions). Timeouts are small and retries few, because a
+    caller that cannot get real embeddings is expected to fall back to
+    MockEmbeddingProvider rather than wait. Every failure raises
+    ProviderUnavailableError (reason ``timeout``, ``transport_error``, ``rate_limited``,
+    ``upstream_error``, ``rejected`` or ``malformed_response``); its message never holds
+    the texts, the URL or the key. ``http_calls`` and ``texts_embedded`` count the work
+    done, so a caller can log it against the free-tier quota.
+
+    Not used by the app: only the opt-in live evaluation builds it.
+    """
+
+    provider_name = "gemini-embedding"
+
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str | None = None,
+        *,
+        task_type: str | None = None,
+        output_dimensionality: int | None = GEMINI_EMBED_DIMENSIONS,
+        batch_size: int = GEMINI_EMBED_BATCH_SIZE,
+        transport: httpx.BaseTransport | None = None,
+        connect_timeout_s: float = EMBED_CONNECT_TIMEOUT_S,
+        read_timeout_s: float = EMBED_READ_TIMEOUT_S,
+        max_retries: int = EMBED_MAX_RETRIES,
+        backoff_base_s: float = BACKOFF_BASE_S,
+        sleep: Callable[[float], Any] | None = None,
+    ):
+        self.api_key = settings.gemini_api_key if api_key is None else api_key
+        if not self.api_key:
+            raise ValueError("GeminiEmbeddingProvider needs a Gemini API key")
+        self.model = (model or DEFAULT_GEMINI_EMBEDDING_MODEL).strip()
+        if not _MODEL_NAME_RE.match(self.model):
+            raise ValueError("Gemini embedding model name must be lower-case letters, digits, '.' or '-'")
+        if task_type is not None and task_type not in GEMINI_EMBED_TASK_TYPES:
+            raise ValueError(f"Unknown Gemini embedding task type: {task_type}")
+        if not 1 <= batch_size <= GEMINI_EMBED_BATCH_SIZE:
+            raise ValueError(f"batch_size must be from 1 to {GEMINI_EMBED_BATCH_SIZE}")
+        self.task_type = task_type
+        self.output_dimensionality = output_dimensionality
+        self.batch_size = batch_size
+        self._transport = transport
+        self.connect_timeout_s = connect_timeout_s
+        self.read_timeout_s = read_timeout_s
+        self.max_retries = max(0, max_retries)
+        self.backoff_base_s = max(0.0, backoff_base_s)
+        self._sleep = sleep or time.sleep
+        self.http_calls = 0
+        self.texts_embedded = 0
+
+    def embed(self, texts: list[str], task_type: str | None = None) -> list[list[float]]:
+        return self.embed_tasks([(text, task_type or self.task_type) for text in texts])
+
+    def embed_tasks(self, items: list[tuple[str, str | None]]) -> list[list[float]]:
+        """Embed (text, task type) pairs; task types may differ within one batch."""
+        for _, task in items:
+            if task is not None and task not in GEMINI_EMBED_TASK_TYPES:
+                raise ValueError(f"Unknown Gemini embedding task type: {task}")
+        vectors: list[list[float]] = []
+        if not items:
+            return vectors
+        timeout = httpx.Timeout(self.read_timeout_s, connect=self.connect_timeout_s)
+        client_kwargs: dict[str, Any] = {"timeout": timeout}
+        if self._transport is not None:
+            client_kwargs["transport"] = self._transport
+        with httpx.Client(**client_kwargs) as client:
+            for start in range(0, len(items), self.batch_size):
+                vectors.extend(self._embed_batch(client, items[start : start + self.batch_size]))
+        return vectors
+
+    def _request(self, text: str, task_type: str | None) -> dict[str, Any]:
+        request: dict[str, Any] = {
+            "model": f"models/{self.model}",
+            "content": {"parts": [{"text": text[:_EMBED_MAX_CHARS] or " "}]},
+        }
+        if task_type:
+            request["taskType"] = task_type
+        if self.output_dimensionality:
+            request["outputDimensionality"] = self.output_dimensionality
+        return request
+
+    def _embed_batch(self, client: httpx.Client, batch: list[tuple[str, str | None]]) -> list[list[float]]:
+        # The key travels in a header, never in the URL.
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:batchEmbedContents"
+        headers = {"x-goog-api-key": self.api_key, "content-type": "application/json"}
+        payload = {"requests": [self._request(text, task) for text, task in batch]}
+        attempt = 0
+        while True:
+            attempt += 1
+            self.http_calls += 1
+            response: httpx.Response | None = None
+            try:
+                response = client.post(url, headers=headers, json=payload)
+            except httpx.TimeoutException:
+                error = ProviderUnavailableError(self.provider_name, "timeout", attempts=attempt)
+            except httpx.HTTPError:
+                error = ProviderUnavailableError(self.provider_name, "transport_error", attempts=attempt)
+            else:
+                status = response.status_code
+                if status < 400:
+                    vectors = self._parse(response, len(batch), attempt)
+                    self.texts_embedded += len(batch)
+                    return vectors
+                if status == 429:
+                    reason = "rate_limited"
+                elif status in RETRYABLE_STATUS:
+                    reason = "upstream_error"
+                else:
+                    reason = "rejected"
+                error = ProviderUnavailableError(self.provider_name, reason, status_code=status, attempts=attempt)
+            # Never log the texts, the response body, the URL or the key.
+            logger.warning(
+                "Embedding provider %s attempt %d failed: %s (status=%s)",
+                self.provider_name,
+                attempt,
+                error.reason,
+                error.status_code,
+            )
+            if not error.retryable or attempt > self.max_retries:
+                raise error from None
+            delay = self.backoff_base_s * (2 ** (attempt - 1))
+            if response is not None:
+                retry_after = _retry_after_seconds(response)
+                if retry_after is not None:
+                    delay = max(delay, retry_after)
+            delay = min(delay, MAX_BACKOFF_S)
+            if delay:
+                self._sleep(delay)
+
+    def _parse(self, response: httpx.Response, expected: int, attempt: int) -> list[list[float]]:
+        try:
+            embeddings = response.json()["embeddings"]
+            vectors = [[float(v) for v in item["values"]] for item in embeddings]
+            if len(vectors) != expected or not vectors[0] or len({len(v) for v in vectors}) != 1:
+                raise ValueError("unexpected embedding count or size")
+            if not all(math.isfinite(v) for vec in vectors for v in vec):
+                raise ValueError("non-finite embedding value")
+        except (ValueError, KeyError, IndexError, TypeError):
+            # Not retried: the same request would get the same shape.
+            raise ProviderUnavailableError(
+                self.provider_name,
+                "malformed_response",
+                status_code=response.status_code,
+                attempts=attempt,
+            ) from None
+        return vectors
+
+
 # Settings field holding each real provider's API key.
 _PROVIDER_KEY_SETTINGS = {
     "gemini": "gemini_api_key",
