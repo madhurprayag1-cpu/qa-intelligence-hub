@@ -32,6 +32,20 @@ python qa-engine/portfolio_demo.py --json
 
 The canonical CI run also validates PostgreSQL migrations/seeds, DAST, the RAG benchmark, frontend build, Playwright E2E, and the release checkpoint. A partial local run is not a substitute for required CI evidence.
 
+## Lint, format and type checks
+CI's `Lint (Python)` workflow ([`lint-python.yml`](.github/workflows/lint-python.yml)) runs these with pinned versions; run the same locally from the repository root:
+
+```bash
+pip install ruff==0.17.7 mypy==1.18.2
+pip install -r backend/requirements.txt   # so mypy sees the real library types
+
+ruff check .            # lint rules in ruff.toml (add --fix for safe autofixes)
+ruff format --check .   # formatting; run `ruff format .` to apply it
+mypy                    # backend/app, settings in mypy.ini
+```
+
+A blind `except Exception` (ruff BLE001) must log with context or catch a narrower type; tests are exempt. Intentional re-exports use `__all__` or `import x as x`. Any `# noqa` or `# type: ignore` needs a specific code and a short reason.
+
 ## Pre-commit hooks
 [`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs the cheap CI checks on your staged files before each commit: trailing whitespace, end-of-file newline, merge-conflict markers, `ruff check` (rules in `ruff.toml`), Gitleaks secret scan, and the GitHub Actions SHA-pin check (`qa-engine/action_pins.py`, only when a workflow changes).
 

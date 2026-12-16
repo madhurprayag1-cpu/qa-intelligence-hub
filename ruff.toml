@@ -1,20 +1,24 @@
-# Python lint gate (gap review M10). Run: ruff check .
-# CI pins the ruff version in .github/workflows/lint-python.yml.
+# Python lint and format gate (roadmap P1-1, gap review M10).
+# Run: ruff check .  and  ruff format --check .
+# CI pins the ruff version in .github/workflows/lint-python.yml (ruff==0.17.7).
 #
-# Ruff's default rule families (pycodestyle errors E4/E7/E9 + pyflakes F),
-# which catch syntax errors, undefined names, bare except, `== None`, etc.
-# The ignore list holds rules the existing code does not pass yet, so the
-# gate blocks new errors without a mass edit. Remove a rule from `ignore`
-# once its violations are fixed (counts as of ruff 0.17.7).
+# Rules: Ruff's default families (pycodestyle errors E4/E7/E9 + pyflakes F),
+# which catch syntax errors, undefined names, unused imports/variables, bare
+# except, `== None`, etc., plus BLE (blind `except Exception`). A blind except
+# must log with context or catch a narrower type. Tests may catch broadly.
+# Intentional re-exports use `__all__` or `import x as x`, not a blanket noqa;
+# any noqa needs a specific code and a short reason.
 target-version = "py313"
+line-length = 120
 
 [lint]
-select = ["E4", "E7", "E9", "F"]
+select = ["E4", "E7", "E9", "F", "BLE"]
 ignore = [
-    "E402", # module-import-not-at-top-of-file (100; sys.path setup before imports)
-    "E741", # ambiguous-variable-name (9)
-    "F401", # unused-import (162)
-    "F541", # f-string-missing-placeholders (6)
-    "F811", # redefined-while-unused (1)
-    "F841", # unused-variable (11)
+    "E402", # module-import-not-at-top-of-file: sys.path setup before imports
 ]
+
+[lint.per-file-ignores]
+"tests/**" = ["BLE001"]
+
+[format]
+# Defaults: double quotes, space indent.
