@@ -66,6 +66,87 @@ def test_claims_inside_or_beside_abstentions_are_still_scored(answer, unsupporte
     assert term_groundedness(answer, KYC_CONTEXT).score < 1.0
 
 
+# --- W22 LE1 review (PR 256): only the abstention itself is exempt -------------------------
+
+
+@pytest.mark.parametrize(
+    "answer, invented",
+    [
+        # Bot example: a claim joined to the abstention by "and".
+        (
+            "The context does not specify a Tier 3 limit and Tier 3 offers unlimited overdraft protection.",
+            {"unlimited", "overdraft", "protection"},
+        ),
+        # The same claim joined by a comma (comma splice).
+        (
+            "The context does not specify a Tier 3 limit, Tier 3 offers unlimited overdraft protection.",
+            {"unlimited", "overdraft", "protection"},
+        ),
+        # The claim before the abstention, joined by "and".
+        (
+            "Tier 3 offers unlimited overdraft protection and the context does not specify a daily limit.",
+            {"unlimited", "overdraft", "protection"},
+        ),
+    ],
+)
+def test_a_claim_joined_to_an_abstention_by_and_or_a_comma_is_scored(answer, invented):
+    assert invented <= set(unsupported_terms(answer, KYC_CONTEXT))
+    assert term_groundedness(answer, KYC_CONTEXT).score < CASES["RAG-DOM-FT-01"].min_groundedness
+
+
+def test_a_repeated_abstention_after_and_stays_exempt():
+    # "and does not list ..." repeats the abstention; its subject (the context) was named
+    # earlier in the clause, so its "not" is not a domain claim.
+    answer = "The context does not specify a Tier 3 limit and does not list a Tier 3 fee."
+    assert unsupported_terms(answer, KYC_CONTEXT) == []
+    assert term_groundedness(answer, KYC_CONTEXT).score == 1.0
+
+
+PLAN_CONTEXT = "The plan lists Basic and Premium. The policy covers domestic and international travel."
+
+
+@pytest.mark.parametrize(
+    "answer, unsupported",
+    [
+        # Bot example: "only lists" with the plan, not the source, as subject restricts the domain.
+        ("The plan only lists Basic.", ["only"]),
+        ("The plan lists only Basic.", ["only"]),
+        # Brief examples: a restriction with a non-meta verb is a claim term.
+        ("The policy only covers domestic travel.", ["only"]),
+        ("The plan only applies to Basic.", ["only", "applies"]),
+    ],
+)
+def test_a_domain_only_before_a_meta_verb_is_still_a_claim(answer, unsupported):
+    assert unsupported_terms(answer, PLAN_CONTEXT) == unsupported
+    assert term_groundedness(answer, PLAN_CONTEXT).score < 1.0
+
+
+def test_the_plan_only_lists_basic_fails_a_080_case_floor_again():
+    # Bot example: with "only" dropped the answer scored 1.0 and passed a 0.80 floor.
+    result = term_groundedness("The plan only lists Basic.", "The plan lists Basic and Premium.")
+    assert result.score < 0.80
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "The context only lists Basic and Premium.",
+        "The provided document only lists Basic and Premium.",
+        "The context lists only Basic and Premium.",
+        "The context does not give a price. It only lists Basic and Premium.",
+        "The source does not give a price, noting only that the plan lists Basic and Premium.",
+    ],
+)
+def test_only_with_the_source_as_subject_is_meta_language(answer):
+    assert unsupported_terms(answer, PLAN_CONTEXT) == []
+    assert groundedness(answer, PLAN_CONTEXT).score == 1.0
+
+
+def test_a_pronoun_without_a_named_source_is_not_meta_language():
+    # Nothing in the answer names the source, so "it" is the plan: the restriction is scored.
+    assert unsupported_terms("It only lists Basic.", PLAN_CONTEXT) == ["only"]
+
+
 def test_an_invented_sentence_next_to_an_abstention_still_fails_the_case_check():
     answer = (
         "The context does not specify a Tier 3 limit. Tier 3 Enhanced corporate accounts receive "
@@ -114,13 +195,66 @@ def test_std02_full_rule_without_the_acts_name_passes(std02_result):
 
 def test_std02_naming_hipaa_without_the_rule_now_fails(std02_result):
     answer = "The HIPAA Safe Harbor de-identification rule governs medical records."
-    assert _keyword_failures(std02_result, answer) == ["required_keyword:18"]
+    assert _keyword_failures(std02_result, answer) == ["required_keyword:18 identifiers"]
+
+
+def _std02_count_keyword():
+    return next(k for k in CASES["RAG-STD-02"].required_keywords if any("18" in form for form in k))
 
 
 def test_std02_number_matches_whole():
     from rag_dataset import keyword_present
 
-    keyword = next(k for k in CASES["RAG-STD-02"].required_keywords if "18" in k)
+    keyword = _std02_count_keyword()
     assert keyword_present(keyword, "Eighteen identifiers are removed.")
-    assert not keyword_present(keyword, "Records older than 180 days.")
-    assert not keyword_present(keyword, "Section 1.18 applies.")
+    assert not keyword_present(keyword, "Records older than 180 identifiers.")
+    assert not keyword_present(keyword, "Section 1.18 identifiers apply.")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "18 identifiers must be removed.",
+        "Under Safe Harbor, 18 explicit direct identifiers must be redacted.",
+        "All 18 HIPAA identifiers are removed.",
+        "Eighteen specific types of identifiers are removed.",
+    ],
+)
+def test_std02_count_bound_to_identifiers_passes(answer):
+    from rag_dataset import keyword_present
+
+    assert keyword_present(_std02_count_keyword(), answer)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        # PR 256 review example: the count describes contact details, not identifiers.
+        "Under HIPAA Safe Harbor de-identification, 18 direct patient contact details must be redacted.",
+        # The number and the word in different sentences are not bound.
+        "Data is kept for 18 months. Identifiers are removed.",
+        # More than 4 words between the count and "identifiers".
+        "There are 18 rules covering how hospitals handle direct personal identifiers.",
+    ],
+)
+def test_std02_count_not_bound_to_identifiers_fails(answer):
+    from rag_dataset import keyword_present
+
+    assert not keyword_present(_std02_count_keyword(), answer)
+
+
+def test_std02_bot_example_now_fails_the_case(std02_result):
+    answer = "Under HIPAA Safe Harbor de-identification, 18 direct patient contact details must be redacted."
+    assert _keyword_failures(std02_result, answer) == ["required_keyword:18 identifiers"]
+
+
+def test_proximity_keyword_rules():
+    from rag_dataset import keyword_label, keyword_present
+
+    assert keyword_label(("18 ~4 identifiers", "eighteen ~4 identifiers")) == "18 identifiers"
+    assert keyword_label("18 ~4 identifier*") == "18 identifier"
+    assert keyword_label("throttl*") == "throttl"
+    assert not keyword_present("18 ~2 identifier*", "18 nonidentifiers")
+    assert keyword_present("safe ~0 harbor", "Safe Harbor")
+    with pytest.raises(ValueError):
+        keyword_present("a ~1 b ~1 c", "a b c")

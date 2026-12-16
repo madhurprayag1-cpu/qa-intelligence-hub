@@ -34,7 +34,14 @@ from typing import List, Optional, Sequence, Tuple, Union
 # same thing (an exact abbreviation expansion, or an inflection of the same word).
 # A form ending in "*" is a word stem: it matches only at the start of a word, so
 # "throttl*" accepts "throttled"/"throttling" but not "unthrottled".
+# A form "A ~N B" binds two parts: B must follow A within N words in the same sentence,
+# so "18 ~4 identifiers" accepts "18 explicit direct identifiers" but not "18 contact
+# details". Each part follows the rules above (number, stem or plain text); the second
+# part must start a word.
 RequiredKeyword = Union[str, Sequence[str]]
+_PROXIMITY_RE = re.compile(r"\s+~(\d+)\s+")
+# Words between the two parts of a proximity form; sentence punctuation ends the match.
+_GAP_WORD = r"[^\s.;:!?]+"
 
 # Unicode hyphens and dashes that models emit in place of ASCII "-" (e.g. U+2011
 # non-breaking hyphen in "de\u2011identification").
@@ -51,7 +58,7 @@ def keyword_forms(keyword: RequiredKeyword) -> Tuple[str, ...]:
 
 def keyword_label(keyword: RequiredKeyword) -> str:
     """Canonical (first) form, used in diagnostics such as required_keyword:<label>."""
-    return keyword_forms(keyword)[0].rstrip("*")
+    return re.sub(r"\*(?=\s|$)", "", _PROXIMITY_RE.sub(" ", keyword_forms(keyword)[0]))
 
 
 def normalize_answer_text(text: str) -> str:
@@ -59,21 +66,35 @@ def normalize_answer_text(text: str) -> str:
     return _HYPHEN_VARIANTS.sub("-", text).lower()
 
 
+def _form_pattern(form: str) -> str:
+    """Regex for one keyword form (no proximity): stem, whole number or plain text."""
+    form = normalize_answer_text(form)
+    if form.endswith("*"):
+        return r"(?<![a-z0-9])" + re.escape(form[:-1])
+    if form[:1].isdigit():
+        # A number form matches whole: "1,000" is not found in "$11,000" or "1,000.5".
+        return r"(?<![0-9.,])" + re.escape(form) + r"(?![0-9]|[.,][0-9])"
+    return re.escape(form)
+
+
+def _keyword_pattern(form: str) -> str:
+    parts = _PROXIMITY_RE.split(form.strip())
+    if len(parts) == 1:
+        return _form_pattern(form)
+    if len(parts) != 3:
+        raise ValueError(f"a proximity keyword binds exactly two parts: {form!r}")
+    left, gap, right = parts
+    # The right part starts a word: "18 ~4 identifiers" does not accept "18 nonidentifiers".
+    right_pattern = _form_pattern(right)
+    if not right_pattern.startswith("(?<!"):
+        right_pattern = r"(?<![a-z0-9])" + right_pattern
+    return _form_pattern(left) + rf"(?:\s+{_GAP_WORD}){{0,{int(gap)}}}?\s+" + right_pattern
+
+
 def keyword_present(keyword: RequiredKeyword, answer: str) -> bool:
     """True when any acceptable form of the keyword appears in the answer."""
     normalized = normalize_answer_text(answer)
-    for form in keyword_forms(keyword):
-        form = normalize_answer_text(form)
-        if form.endswith("*"):
-            if re.search(r"(?<![a-z0-9])" + re.escape(form[:-1]), normalized):
-                return True
-        elif form[:1].isdigit():
-            # A number form matches whole: "1,000" is not found in "$11,000" or "1,000.5".
-            if re.search(r"(?<![0-9.,])" + re.escape(form) + r"(?![0-9]|[.,][0-9])", normalized):
-                return True
-        elif form in normalized:
-            return True
-    return False
+    return any(re.search(_keyword_pattern(form), normalized) for form in keyword_forms(keyword))
 
 
 @dataclass
@@ -134,11 +155,12 @@ RAG_EVALUATION_DATASET: List[RAGBenchmarkCase] = [
         # W22 LE1: "hipaa" was required here but only echoed the question; every Gemini run
         # (5 of 5) stated the full rule without repeating the act's name and failed. The
         # required keyword is now the rule's content, the 18 identifiers, so an answer that
-        # names HIPAA but not the rule fails (it passed before).
+        # names HIPAA but not the rule fails (it passed before). The count is bound to
+        # "identifiers" (PR 256 review): "18 direct patient contact details" does not pass.
         required_keywords=[
             ("de-identification", "de-identif*", "deidentif*"),
             "safe harbor",
-            ("18", "eighteen"),
+            ("18 ~4 identifiers", "eighteen ~4 identifiers"),
         ],
         expected_doc_citation="HEALTHCARE-HIPAA-01",
         min_groundedness=0.80,

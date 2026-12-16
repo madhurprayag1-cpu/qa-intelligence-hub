@@ -52,17 +52,19 @@ concurrency:
 jobs:
   live-llm-eval:
     name: Live LLM RAG evaluation (budgeted)
-    # The schedule runs on the default branch only, and only once the owner opts in
-    # (LIVE_LLM_EVAL_ENABLED). A manual dispatch may run on any branch of this
-    # repository so an eval change can be verified before merge (W22 LE1): only users
-    # with write access can dispatch, and they can already add a workflow on a branch,
-    # so the old default-branch-only guard protected no secret. Fork pull requests
-    # never get secrets and cannot dispatch. The alert job below stays schedule-only,
-    # and a branch run's history cache is scoped to that branch.
+    # Least privilege (PR 256 review): this is the only job that receives the provider
+    # API keys, and it runs on the default branch only, for both triggers. The schedule
+    # also needs the owner's opt-in (LIVE_LLM_EVAL_ENABLED); a manual dispatch on the
+    # default branch runs without it. A dispatch from any other branch gets no secret:
+    # the branch-dispatch-refused job below fails it with a notice. Branch changes to the
+    # evaluation are verified without keys by PR CI (tests/ai, mocked providers).
+    # Not covered by this file: a write user can push a different workflow to a branch,
+    # so the provider keys are only fully fenced when they are stored as secrets of an
+    # environment whose deployment branches are limited to the default branch (owner
+    # setting, see docs/LLM_EVAL.md).
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-      vars.LIVE_LLM_EVAL_ENABLED == 'true')
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name == 'workflow_dispatch' || vars.LIVE_LLM_EVAL_ENABLED == 'true')
     runs-on: ubuntu-latest
     # Paced free-tier calls plus 429/503 retries can take well over 15 minutes.
     timeout-minutes: 40
@@ -138,6 +140,24 @@ jobs:
           path: llm-eval-results/
           if-no-files-found: warn
           retention-days: 30
+
+  branch-dispatch-refused:
+    name: Live evaluation refused on a non-default branch
+    # No secrets, no checkout, no code from the branch: it only explains why the live
+    # run did not start and fails, so a branch dispatch is never mistaken for a pass.
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Refuse the live evaluation outside the default branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          echo "::error title=Live LLM evaluation not run::The live evaluation uses the provider API keys and runs only on $DEFAULT_BRANCH (dispatched on $GITHUB_REF). Verify branch changes with PR CI (tests/ai, mocked providers) and dispatch on $DEFAULT_BRANCH after merge."
+          echo "## Live LLM evaluation: NOT RUN (dispatched outside $DEFAULT_BRANCH; provider keys are default-branch only)" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
 
   alert:
     name: Alert on failure or recovery

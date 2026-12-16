@@ -349,3 +349,67 @@ def test_workflow_runs_borderline_daily_and_full_weekly():
     # Untrusted dispatch input only reaches the script through env, validated by case.
     assert "${{ inputs.judge_mode }}" not in workflow.split("run: |", 1)[1]
     assert "vars.LIVE_LLM_EVAL_ENABLED == 'true'" in workflow
+
+
+# --- PR 256 review: provider keys only on the default branch -----------------------------------
+
+_DEFAULT_REF = "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+_NOT_DEFAULT_REF = "github.ref != format('refs/heads/{0}', github.event.repository.default_branch)"
+
+
+def _workflow_jobs() -> dict[str, str]:
+    """The text of each job under ``jobs:`` (keys at two-space indent), so a test can see per job."""
+    lines = (live.ROOT / ".github" / "workflows" / "nightly-llm-eval.yml").read_text().splitlines()
+    jobs: dict[str, list[str]] = {}
+    current = None
+    for line in lines[lines.index("jobs:") + 1 :]:
+        if line.startswith("  ") and not line.startswith("   ") and line.rstrip().endswith(":"):
+            current = line.strip()[:-1]
+            jobs[current] = []
+        elif current is not None:
+            jobs[current].append(line)
+    return {name: "\n".join(lines) for name, lines in jobs.items()}
+
+
+def _job_if(job_text: str) -> str:
+    """The job-level ``if:`` expression, folded to one line."""
+    lines = job_text.split("\n")
+    start = next(i for i, line in enumerate(lines) if line.startswith("    if:"))
+    expression = []
+    for line in lines[start + 1 :]:
+        if not line.startswith("      "):
+            break
+        expression.append(line.strip())
+    return " ".join(expression)
+
+
+def test_only_the_default_branch_job_receives_provider_secrets():
+    jobs = _workflow_jobs()
+    secret_jobs = {name for name, text in jobs.items() if "secrets." in text}
+    # The alert job only forwards the Slack webhook to the reusable alert workflow.
+    assert secret_jobs == {"live-llm-eval", "alert"}
+    assert "_API_KEY" not in jobs["alert"]
+    live_if = _job_if(jobs["live-llm-eval"])
+    # The default-branch condition is ANDed in front of both triggers, so no trigger can
+    # run the secret-bearing job on another ref.
+    assert live_if.startswith(_DEFAULT_REF + " && ("), live_if
+    assert live_if.endswith("(github.event_name == 'workflow_dispatch' || vars.LIVE_LLM_EVAL_ENABLED == 'true')")
+    for key in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"):
+        assert f"{key}: ${{{{ secrets.{key} }}}}" in jobs["live-llm-eval"]
+
+
+def test_a_dispatch_from_another_branch_fails_with_a_notice_and_no_secrets():
+    jobs = _workflow_jobs()
+    refused = jobs["branch-dispatch-refused"]
+    assert _job_if(refused) == f"github.event_name == 'workflow_dispatch' && {_NOT_DEFAULT_REF}"
+    assert "secrets." not in refused and "uses:" not in refused, "no secret and no branch code"
+    assert "::error title=Live LLM evaluation not run::" in refused and "exit 1" in refused
+    # Untrusted values reach the shell through env, never as an expression in run.
+    assert "${{" not in refused.split("run: |", 1)[1]
+
+
+def test_the_schedule_still_needs_the_opt_in_and_alerts_stay_schedule_only():
+    jobs = _workflow_jobs()
+    assert "vars.LIVE_LLM_EVAL_ENABLED == 'true'" in _job_if(jobs["live-llm-eval"])
+    alert_if = _job_if(jobs["alert"])
+    assert "github.event_name == 'schedule'" in alert_if and "needs.live-llm-eval.result != 'skipped'" in alert_if

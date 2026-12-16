@@ -335,6 +335,7 @@ def test_history_records_the_embedder_and_trend_flags_a_change(tmp_path, monkeyp
     assert code == 0
     entry = json.loads(history.read_text())["runs"][-1]
     assert entry["embedding_provider"] == "gemini:gemini-embedding-001"
+    assert entry["embedding_metrics_provider"] == "gemini:gemini-embedding-001"
     assert entry["embedding_fallback"] is False and entry["embedding_http_calls"] == 2
     assert "reference_similarity" in entry["scores"] and "embedding_groundedness" in entry["scores"]
     assert report["trend"]["comparable"] is False, "mock -> real embeddings is not like-for-like"
@@ -343,6 +344,134 @@ def test_history_records_the_embedder_and_trend_flags_a_change(tmp_path, monkeyp
     code, report = _main(tmp_path, monkeypatch, FakeEmbeddingAPI(), env, history=history, **real)
     assert report["trend"]["comparable"] is True
     assert "embedding_fallback_reason" not in json.dumps(json.loads(history.read_text()))
+
+
+# --- PR 256 review: embedding-metric trends compare only the same metrics embedder ------------
+
+GEMINI_NAME = "gemini:gemini-embedding-001"
+
+
+def _trend_entry(run_id, metrics_embedder="absent", retrieval=MOCK_EMBEDDING_NAME, score=0.9):
+    entry = {
+        "run_id": run_id,
+        "status": "passed",
+        "prompt_set_hash": "h",
+        "model_version_reported": "m",
+        "embedding_provider": retrieval,
+        "scores": {"case_pass_rate": 1.0, "reference_similarity": score, "embedding_groundedness": score},
+    }
+    if metrics_embedder != "absent":
+        entry["embedding_metrics_provider"] = metrics_embedder
+    return entry
+
+
+def test_trend_omits_embedding_metric_deltas_when_the_metrics_embedder_changed():
+    # Bot scenario: retrieval stays on the mock, the metrics move from Gemini to the mock.
+    trend = live.compute_trend(
+        _trend_entry("1", GEMINI_NAME, score=0.9), _trend_entry("2", MOCK_EMBEDDING_NAME, score=0.4)
+    )
+    assert trend["comparable"] is True, "retrieval, prompts and model did not change"
+    assert trend["embedding_metrics_comparable"] is False
+    assert set(trend["scores"]) == {"case_pass_rate"}
+    assert trend["omitted_metrics"] == ["reference_similarity", "embedding_groundedness"]
+    line = live.render_trend(trend)
+    assert "reference_similarity, embedding_groundedness not compared" in line
+    assert f"({GEMINI_NAME} -> {MOCK_EMBEDDING_NAME})" in line
+
+
+@pytest.mark.parametrize(
+    "previous, current",
+    [
+        (_trend_entry("1", GEMINI_NAME), _trend_entry("2", GEMINI_NAME, score=0.8)),
+        (_trend_entry("1", MOCK_EMBEDDING_NAME), _trend_entry("2", MOCK_EMBEDDING_NAME, score=0.8)),
+    ],
+)
+def test_trend_compares_embedding_metrics_from_the_same_metrics_embedder(previous, current):
+    trend = live.compute_trend(previous, current)
+    assert trend["embedding_metrics_comparable"] is True and trend["omitted_metrics"] == []
+    assert trend["scores"]["reference_similarity"]["delta"] == -0.1
+    assert "not compared" not in live.render_trend(trend)
+
+
+def test_trend_treats_an_unrecorded_metrics_embedder_as_unknown():
+    # Written after M12 (has embedding_provider) but before the metrics embedder was recorded.
+    trend = live.compute_trend(_trend_entry("1"), _trend_entry("2", MOCK_EMBEDDING_NAME))
+    assert trend["embedding_metrics_comparable"] is False
+    assert "reference_similarity" not in trend["scores"]
+    assert "(not recorded -> mock" in live.render_trend(trend)
+    # Written before M12 (no embedding fields at all): every score used the mock.
+    old = _trend_entry("1")
+    del old["embedding_provider"]
+    assert live.compute_trend(old, _trend_entry("2", MOCK_EMBEDDING_NAME))["embedding_metrics_comparable"] is True
+
+
+def test_history_records_the_metrics_embedder_and_a_fallback_run_is_not_compared(tmp_path, monkeypatch):
+    history = tmp_path / "h.json"
+    env = {"GEMINI_API_KEY": FAKE_KEY}  # repository config: mock gate, real metrics
+    code, report = _main(tmp_path, monkeypatch, FakeEmbeddingAPI(), env, history=history)
+    assert code == 0
+    entry = json.loads(history.read_text())["runs"][-1]
+    assert entry["embedding_provider"] == MOCK_EMBEDDING_NAME
+    assert entry["embedding_metrics_provider"] == GEMINI_NAME
+
+    # Next run: the embedding API is over quota, so the metrics fall back to the mock.
+    code, report = _main(tmp_path, monkeypatch, FakeEmbeddingAPI(failures={1: 429, 2: 429}), env, history=history)
+    assert code == 0
+    assert json.loads(history.read_text())["runs"][-1]["embedding_metrics_provider"] == MOCK_EMBEDDING_NAME
+    trend = report["trend"]
+    assert trend["comparable"] is True and trend["embedding_metrics_comparable"] is False
+    assert "reference_similarity" not in trend["scores"] and "embedding_groundedness" not in trend["scores"]
+    assert "case_pass_rate" in trend["scores"]
+
+
+# --- PR 256 review: the suggested floor separates the raw scores --------------------------------
+
+
+def _separability_rows(answerable, refusal):
+    rows = []
+    for case_id, expected_refusal, top in (("A", False, answerable), ("R", True, refusal)):
+        rows.append(
+            {
+                "id": case_id,
+                "expected_refusal": expected_refusal,
+                "guardrail_flagged": False,
+                "top_similarity": round(top, 4),
+                "refused": expected_refusal,
+                "refusal_correct": True,
+                "citation_accuracy": 1.0,
+            }
+        )
+    return rows, {"A": answerable, "R": refusal}
+
+
+@pytest.mark.parametrize(
+    "answerable, refusal",
+    [
+        (0.5003, 0.5002),  # bot example: the 4-digit midpoint 0.50025 rounds down to 0.5002
+        (0.500204, 0.500196),  # both show as 0.5002, but the raw scores are separable
+        (0.71, 0.70),
+    ],
+)
+def test_suggested_floor_keeps_answerable_and_drops_refusal(answerable, refusal):
+    rows, raw = _separability_rows(answerable, refusal)
+    sep = embedding_eval._shadow_summary(rows, 0.6, GEMINI_NAME, raw)["separability"]
+    assert sep["separable"] is True and sep["margin"] > 0
+    floor = sep["suggested_floor"]
+    # VectorIndex.search keeps score >= floor: the refusal must be below, the answerable at or above.
+    assert refusal < floor <= answerable
+
+
+def test_suggested_floor_is_none_when_raw_scores_overlap():
+    rows, raw = _separability_rows(0.500196, 0.500204)  # both show as 0.5002
+    sep = embedding_eval._shadow_summary(rows, 0.6, GEMINI_NAME, raw)["separability"]
+    assert sep["separable"] is False and sep["suggested_floor"] is None and sep["margin"] < 0
+
+
+def test_separating_floor_rounds_to_the_fewest_safe_digits():
+    assert embedding_eval._separating_floor(0.71, 0.70) == 0.705
+    assert embedding_eval._separating_floor(0.5, 0.5) is None
+    floor = embedding_eval._separating_floor(0.5003, 0.5002)
+    assert floor is not None and 0.5002 < floor <= 0.5003
 
 
 def test_history_entry_from_an_old_report_still_loads(tmp_path):

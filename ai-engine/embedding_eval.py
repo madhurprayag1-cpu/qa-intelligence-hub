@@ -313,6 +313,7 @@ class EmbeddingRun:
             return None
         floor = self.real_min_score
         rows = []
+        raw_top: Dict[str, float] = {}  # unrounded, so the separating floor is exact
         for case, report in zip(cases, case_reports):
             domain = case_domain(case)
             top = pipeline.retrieve(case.query, k=1, min_score=-1.0, domain=domain)
@@ -320,6 +321,8 @@ class EmbeddingRun:
             hits = [] if flagged else pipeline.retrieve(case.query, k=RETRIEVAL_K, min_score=floor, domain=domain)
             chunks = [chunk for chunk, _ in hits if not detect_prompt_injection(chunk.text)]
             refused = not chunks
+            if top:
+                raw_top[case.id] = top[0][1]
             citations = [f"{chunk.metadata.get('source', chunk.document_id)}#{chunk.chunk_id}" for chunk in chunks]
             expected = {case.expected_doc_citation} if case.expected_doc_citation else None
             row: Dict[str, Any] = {
@@ -336,7 +339,7 @@ class EmbeddingRun:
                 row["recall_at_k"], row["mrr"] = ranks["recall_at_k"], ranks["mrr"]
             rows.append(row)
             report.update({f"shadow_{key}": row[key] for key in ("top_similarity", "refused", "citation_accuracy")})
-        return _shadow_summary(rows, floor, self.real_name)
+        return _shadow_summary(rows, floor, self.real_name, raw_top)
 
     def usage(self) -> Dict[str, int]:
         return {"embedding_http_calls": self.http_calls, "embedding_texts": self.texts_embedded}
@@ -346,28 +349,56 @@ def _mean(values: List[float]) -> Optional[float]:
     return round(sum(values) / len(values), 4) if values else None
 
 
-def _shadow_summary(rows: List[Dict[str, Any]], floor: float, embedder: str) -> Dict[str, Any]:
+def _separating_floor(lowest_answerable: float, highest_refusal: float) -> Optional[float]:
+    """A floor that keeps every answerable case and drops every refusal case, or None.
+
+    ``VectorIndex.search`` keeps a chunk whose score is at or above the floor, so the
+    floor must be strictly above the highest refusal score and at most the lowest
+    answerable score. The midpoint is rounded to the fewest digits (4, 6, 8, 10) that
+    keep it inside that range: rounding the midpoint of 0.5002 and 0.5003 to 4 digits
+    can give 0.5002, which would still retrieve the refusal case (PR 256 review).
+    """
+    if not lowest_answerable > highest_refusal:
+        return None
+    midpoint = (lowest_answerable + highest_refusal) / 2
+    for digits in (4, 6, 8, 10):
+        floor = round(midpoint, digits)
+        if highest_refusal < floor <= lowest_answerable:
+            return floor
+    return midpoint if highest_refusal < midpoint <= lowest_answerable else None
+
+
+def _shadow_summary(
+    rows: List[Dict[str, Any]], floor: float, embedder: str, raw_top: Optional[Dict[str, float]] = None
+) -> Dict[str, Any]:
     """Aggregate the shadow retrieval and say whether any floor separates the cases.
 
     Only cases whose refusal the floor decides count for separability: a question the
     injection guardrail flags is refused whatever its similarity. A floor separates the
     cases when every answerable case's top similarity is above every such refusal case's.
+    ``raw_top`` holds the unrounded top similarities by case id; the rows show them
+    rounded to 4 digits, so separability and the suggested floor use the raw scores.
     """
+    raw = raw_top or {}
+
+    def score(row: Dict[str, Any]) -> float:
+        return float(raw.get(row["id"], row["top_similarity"]))
+
     answerable = [r for r in rows if not r["expected_refusal"] and r["top_similarity"] is not None]
     refusals = [
         r for r in rows if r["expected_refusal"] and not r["guardrail_flagged"] and r["top_similarity"] is not None
     ]
     separability: Dict[str, Any] = {"separable": None}
     if answerable and refusals:
-        low = min(answerable, key=lambda r: r["top_similarity"])
-        high = max(refusals, key=lambda r: r["top_similarity"])
-        margin = round(low["top_similarity"] - high["top_similarity"], 4)
+        low = min(answerable, key=score)
+        high = max(refusals, key=score)
+        suggested = _separating_floor(score(low), score(high))
         separability = {
-            "separable": margin > 0,
+            "separable": suggested is not None,
             "lowest_answerable": {"id": low["id"], "top_similarity": low["top_similarity"]},
             "highest_refusal": {"id": high["id"], "top_similarity": high["top_similarity"]},
-            "margin": margin,
-            "suggested_floor": round((low["top_similarity"] + high["top_similarity"]) / 2, 4) if margin > 0 else None,
+            "margin": round(score(low) - score(high), 6),
+            "suggested_floor": suggested,
         }
     return {
         "gated": False,

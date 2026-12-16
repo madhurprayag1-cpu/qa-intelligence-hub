@@ -232,31 +232,68 @@ def _is_claim_word(word: str) -> bool:
 # "only" that restricts what the source says ("the context only identifies Tier 3 as
 # corporate", "noting only that ...") is answer meta-language like "states" or "notes",
 # not a domain restriction. The restrictor and the meta verb next to it are not claim
-# terms. A domain "only" ("only Tier 1 has a limit") is still a claim term.
+# terms, but only when the subject is the source: a meta noun ("context", "document",
+# ...) right before the pair, a pronoun ("it", "which") or a participle ("noting only")
+# after a meta noun named earlier in the answer. A domain "only" ("only Tier 1 has a
+# limit", "The plan only lists Basic.", "The policy only covers X") is still a claim term
+# (W22 LE1 review: a meta verb alone does not make the restriction meta-language).
 _META_RESTRICTORS = frozenset({"only", "merely", "solely"})
 _META_VERB_RE = re.compile(
     r"identif(?:y|ies|ied|ying)|describ(?:e|es|ed|ing)|outlin(?:e|es|ed|ing)|not(?:e|es|ed|ing)"
     r"|stat(?:e|es|ed|ing)|mention(?:s|ed|ing)?|list(?:s|ed|ing)?|specif(?:y|ies|ied|ying)"
     r"|indicat(?:e|es|ed|ing)|say(?:s|ing)?|said"
 )
+# Pronouns that stand for a source named earlier ("The context ... . It only lists ...").
+_META_PRONOUNS = frozenset({"it", "which"})
+# How many tokens before the pair may hold the meta noun ("the provided context only ...").
+_META_SUBJECT_WINDOW = 3
+# Punctuation that ends the subject search: a meta noun in another clause is not the subject.
+_SUBJECT_BOUNDARY_RE = re.compile(r"[.,;:!?()\n]")
 
 
-def _claim_words(answer: str) -> list[str]:
-    """Lowercased answer terms that groundedness checks against the context."""
-    tokens = _TOKEN_RE.findall(_normalise(answer))
+def _is_meta_noun(token: str) -> bool:
+    return _META_NOUN_RE.fullmatch(token) is not None
+
+
+def _source_is_subject(text: str, spans: list[re.Match[str]], start: int, meta_antecedent: bool) -> bool:
+    """True when the source ("the context", "it" after "the context") is the subject at ``start``."""
+    tokens = [m.group() for m in spans]
+    for j in range(start - 1, max(start - 1 - _META_SUBJECT_WINDOW, -1), -1):
+        if _SUBJECT_BOUNDARY_RE.search(text, spans[j].end(), spans[j + 1].start()):
+            break
+        if _is_meta_noun(tokens[j]):
+            return True
+    named_before = meta_antecedent or any(_is_meta_noun(t) for t in tokens[:start])
+    if not named_before:
+        return False
+    adjacent = start > 0 and not _SUBJECT_BOUNDARY_RE.search(text, spans[start - 1].end(), spans[start].start())
+    if adjacent and tokens[start - 1] in _META_PRONOUNS:
+        return True  # "it only identifies", "which only lists"
+    return tokens[start].endswith("ing")  # participle: "..., noting only that"
+
+
+def _claim_words(answer: str, meta_antecedent: bool = False) -> list[str]:
+    """Lowercased answer terms that groundedness checks against the context.
+
+    ``meta_antecedent``: a meta noun ("the context") was named in an earlier sentence
+    of the same answer, so "It only identifies ..." can refer to the source.
+    """
+    text = _normalise(answer)
+    spans = list(_TOKEN_RE.finditer(text))
+    tokens = [m.group() for m in spans]
     meta = set()
     for i, token in enumerate(tokens[:-1]):
         nxt = tokens[i + 1]
-        if token in _META_RESTRICTORS and _META_VERB_RE.fullmatch(nxt):
-            meta.update((i, i + 1))  # "only identifies"
-        elif _META_VERB_RE.fullmatch(token) and nxt in _META_RESTRICTORS:
-            meta.update((i, i + 1))  # "noting only"
+        restrictor_first = token in _META_RESTRICTORS and _META_VERB_RE.fullmatch(nxt)  # "only identifies"
+        verb_first = _META_VERB_RE.fullmatch(token) and nxt in _META_RESTRICTORS  # "noting only"
+        if (restrictor_first or verb_first) and _source_is_subject(text, spans, i, meta_antecedent):
+            meta.update((i, i + 1))
     return [w for i, w in enumerate(tokens) if i not in meta and _is_claim_word(w)]
 
 
-def _distinct_claim_words(answer: str) -> list[str]:
+def _distinct_claim_words(answer: str, meta_antecedent: bool = False) -> list[str]:
     """Claim terms in first-seen order, each once, so repetition cannot inflate the score."""
-    return list(dict.fromkeys(_claim_words(answer)))
+    return list(dict.fromkeys(_claim_words(answer, meta_antecedent)))
 
 
 def _stem_variants(word: str) -> list[str]:
@@ -319,22 +356,39 @@ def unsupported_terms(answer: str, context: str, limit: int = 12) -> list[str]:
 
 
 def _term_claim_words(answer: str, context_norm: str) -> list[str]:
-    """Distinct claim terms of the answer, leaving out abstention clauses.
+    """Distinct claim terms of the answer, leaving out abstentions.
 
-    An abstention clause only says the source is silent ("The context does not specify a
-    Tier 3 limit"); the claim-level check (``check_claims``) already leaves such
-    sentences unscored. Term-level scoring used to count their "not" as an unsupported
-    claim term, so the most truthful answer to a question the context cannot fully
-    answer failed (W22 LE1, RAG-DOM-FT-01). The same rule decides what is an
-    abstention, applied per clause so a claim joined by "but" is still scored, and a
-    clause that states a number the context does not contain is never an abstention.
+    An abstention only says the source is silent ("The context does not specify a Tier 3
+    limit"); the claim-level check (``check_claims``) already leaves such sentences
+    unscored. Term-level scoring used to count their "not" as an unsupported claim
+    term, so the most truthful answer to a question the context cannot fully answer
+    failed (W22 LE1, RAG-DOM-FT-01). The same rule decides what is an abstention, and
+    only the abstention itself is left out:
+
+    - clauses are split at contrast words ("but", "whereas"), so a claim joined by
+      "but" is scored;
+    - an abstention clause is split again at commas and "and", so a claim joined by
+      "and" or a comma ("... does not specify a Tier 3 limit and Tier 3 offers
+      unlimited overdraft") is scored; a part that repeats the abstention without its
+      meta noun ("and does not list fees") is still an abstention;
+    - a part that states a number the context does not contain is never an abstention.
     """
-    kept = []
+    words: list[str] = []
+    meta_named = False
     for sentence in _SENTENCE_SPLIT_RE.split(answer.translate(_HYPHEN_CHARS)):
         for clause in _CLAUSE_SPLIT_RE.split(_normalise(sentence)):
-            if clause.strip() and not _is_abstention(clause, context_norm):
-                kept.append(clause)
-    return _distinct_claim_words("\n".join(kept))
+            if not clause.strip():
+                continue
+            parts = [clause]
+            if _is_abstention(clause, context_norm):
+                parts = _ABSTENTION_PART_SPLIT_RE.split(clause)
+            clause_meta = False
+            for part in parts:
+                clause_meta = clause_meta or _META_NOUN_RE.search(part) is not None
+                if part.strip() and not _is_abstention(part, context_norm, meta_in_scope=clause_meta):
+                    words.extend(_claim_words(part, meta_antecedent=meta_named or clause_meta))
+            meta_named = meta_named or clause_meta
+    return list(dict.fromkeys(words))
 
 
 def term_groundedness(answer: str, context: str, threshold: float = 0.75) -> Evaluation:
@@ -458,6 +512,10 @@ _ANY_NEGATION_RE = re.compile(_NEGATION_GROUP_RE.pattern + r"|(?<![a-z0-9_])(?:n
 # Clause boundaries inside a context sentence: a contrast word joins two claims of
 # opposite polarity ("X is included, but Y is not"), so each side is its own clause.
 _CLAUSE_SPLIT_RE = re.compile(r",?\s+(?:but|whereas|while|although|though)\s+|,\s*(?:however|yet)\s+")
+# Inside an abstention clause, "and" and commas can join a claim to the abstention
+# ("The context does not specify a Tier 3 limit and Tier 3 offers ..."): term-level
+# scoring splits the clause there so only the abstention part is left out.
+_ABSTENTION_PART_SPLIT_RE = re.compile(r",\s*(?:and\s+)?|\s+and\s+")
 # A context clause must support at least this many of an answer sentence's terms
 # before its polarity is compared with the sentence's.
 _POLARITY_MIN_SHARED_TERMS = 2
@@ -558,14 +616,16 @@ def _claim_term_supported(word: str, context_norm: str) -> bool:
     return _is_supported(word, context_norm)
 
 
-def _is_abstention(text: str, context_norm: str) -> bool:
+def _is_abstention(text: str, context_norm: str, meta_in_scope: bool = False) -> bool:
     """True when ``text`` only says the source is silent and states no number the context lacks.
 
     Needs both a "does not say" phrase and a meta noun ("context", "document", ...), so a
     domain negation such as "NDC 21.3 does not define ancillaries" is still a claim.
+    ``meta_in_scope``: the meta noun was named earlier in the same clause ("The context
+    does not specify a limit and does not list fees").
     """
     text_norm = _normalise(text)
-    if not (_ABSTENTION_RE.search(text_norm) and _META_NOUN_RE.search(text_norm)):
+    if not (_ABSTENTION_RE.search(text_norm) and (meta_in_scope or _META_NOUN_RE.search(text_norm))):
         return False
     numbers = {n for w in _claim_words(text_norm) for n in _numbers_in(w)}
     return all(_number_supported(n, context_norm) for n in numbers)
@@ -595,8 +655,10 @@ def check_claims(answer: str, context: str, sentence_threshold: float = 0.75) ->
     context_norm = _normalise(context)
     clauses = _context_clauses(context)
     checks: list[ClaimCheck] = []
+    meta_named = False  # a meta noun named in an earlier sentence ("The context ... . It only lists ...")
     for sentence in split_claims(answer):
-        words = _distinct_claim_words(sentence)
+        words = _distinct_claim_words(sentence, meta_antecedent=meta_named)
+        meta_named = meta_named or _META_NOUN_RE.search(_normalise(sentence)) is not None
         if not words:
             continue
         sentence_norm = _normalise(sentence)
@@ -770,8 +832,10 @@ def embedding_claims(answer: str) -> list[str]:
     are abstentions ("The context does not specify ...") that state no number.
     """
     claims = []
+    meta_named = False
     for sentence in split_claims(answer):
-        words = _distinct_claim_words(sentence)
+        words = _distinct_claim_words(sentence, meta_antecedent=meta_named)
+        meta_named = meta_named or _META_NOUN_RE.search(_normalise(sentence)) is not None
         if not words:
             continue
         sentence_norm = _normalise(sentence)

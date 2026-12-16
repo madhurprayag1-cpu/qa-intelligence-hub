@@ -1050,6 +1050,9 @@ TREND_METRICS = (
     )
 )
 _SCORED_STATUSES = (STATUS_PASSED, STATUS_FAILED)
+# Scored with the metrics embedder, which can differ from the retrieval embedder (mock
+# gate + real metrics). Their deltas compare only runs whose metrics embedder matches.
+EMBEDDING_TREND_METRICS = ("reference_similarity", "embedding_groundedness")
 
 
 def history_entry(report: Dict[str, Any]) -> Dict[str, Any]:
@@ -1081,6 +1084,8 @@ def history_entry(report: Dict[str, Any]) -> Dict[str, Any]:
         "model_calls": report.get("usage", {}).get("model_calls"),
         # Which embedder retrieval used; the fallback reason itself stays in the report.
         "embedding_provider": meta.get("embedding_provider", MOCK_EMBEDDING_NAME),
+        # Which embedder scored reference_similarity and embedding_groundedness.
+        "embedding_metrics_provider": meta.get("embedding_metrics_provider", MOCK_EMBEDDING_NAME),
         "embedding_fallback": bool(meta.get("embedding_fallback_reason")),
         "embedding_http_calls": report.get("usage", {}).get("embedding_http_calls"),
         # Agreement over the judged items only; a borderline run judges the hard items,
@@ -1111,13 +1116,31 @@ def load_history(path: Path) -> Tuple[Dict[str, Any], str]:
     return data, ""
 
 
+def _metrics_embedder(entry: Dict[str, Any]) -> Optional[str]:
+    """The embedder that scored the embedding metrics of a history entry, or None if unknown."""
+    if "embedding_metrics_provider" in entry:
+        return entry["embedding_metrics_provider"]
+    if "embedding_provider" not in entry:
+        return MOCK_EMBEDDING_NAME  # written before M12: every score used the mock
+    return None  # written after M12 but before the metrics embedder was recorded
+
+
 def compute_trend(previous: Optional[Dict[str, Any]], current: Dict[str, Any], note: str = "") -> Dict[str, Any]:
     if previous is None:
         return {"previous_run_id": None, "note": note or "first recorded run"}
+    previous_metrics_embedder, current_metrics_embedder = _metrics_embedder(previous), _metrics_embedder(current)
+    # Embedding-metric deltas are like-for-like only when the same embedder scored both
+    # runs: with the mock gate, retrieval can stay on the mock while the metrics move
+    # between real vectors and the hashed-term fallback (PR 256 review).
+    metrics_comparable = previous_metrics_embedder is not None and previous_metrics_embedder == current_metrics_embedder
     deltas = {}
+    omitted = []
     for name in TREND_METRICS:
         now, before = current["scores"].get(name), previous.get("scores", {}).get(name)
         if isinstance(now, (int, float)) and isinstance(before, (int, float)):
+            if name in EMBEDDING_TREND_METRICS and not metrics_comparable:
+                omitted.append(name)
+                continue
             deltas[name] = {"actual": now, "previous": before, "delta": round(now - before, 4)}
     return {
         "previous_run_id": previous.get("run_id"),
@@ -1129,6 +1152,10 @@ def compute_trend(previous: Optional[Dict[str, Any]], current: Dict[str, Any], n
             and previous.get("embedding_provider", MOCK_EMBEDDING_NAME)
             == current.get("embedding_provider", MOCK_EMBEDDING_NAME)
         ),
+        "embedding_metrics_comparable": metrics_comparable,
+        "previous_embedding_metrics_provider": previous_metrics_embedder,
+        "embedding_metrics_provider": current_metrics_embedder,
+        "omitted_metrics": omitted,
         "scores": deltas,
         "cost_usd_est": current.get("cost_usd_est"),
         "previous_cost_usd_est": previous.get("cost_usd_est"),
@@ -1163,6 +1190,12 @@ def render_trend(trend: Dict[str, Any]) -> str:
     )
     if not trend.get("comparable"):
         line += " The prompt set, reported model version or embedder changed since then, so this is not like-for-like."
+    if trend.get("omitted_metrics"):
+        before = trend.get("previous_embedding_metrics_provider") or "not recorded"
+        line += (
+            f" {', '.join(trend['omitted_metrics'])} not compared: the metrics embedder changed"
+            f" ({before} -> {trend.get('embedding_metrics_provider')})."
+        )
     return line
 
 

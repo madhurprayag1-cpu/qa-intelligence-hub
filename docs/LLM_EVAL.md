@@ -15,8 +15,14 @@ What the repo measures about its LLM features, what runs where, and what is synt
 | Embedding path and fallbacks | Every CI run | No (fake HTTP API) | `tests/ai/test_live_llm_eval_embeddings.py`, `tests/unit/test_gemini_embedding_provider.py` |
 
 The nightly runs only on the default branch, only when the repository variable
-`LIVE_LLM_EVAL_ENABLED` is `true` (or on a manual run), and only when the provider's
-key secret is set. Without the key it writes a `SKIPPED` report, which is not a pass.
+`LIVE_LLM_EVAL_ENABLED` is `true` (or on a manual run on the default branch), and only
+when the provider's key secret is set. Without the key it writes a `SKIPPED` report,
+which is not a pass. A manual run dispatched from any other branch gets no provider key:
+the `branch-dispatch-refused` job fails it with a notice. Verify eval changes on a branch
+with PR CI (`tests/ai`, mocked providers). This file cannot stop a write user from
+pushing a different workflow to a branch; to fence the keys fully, the owner can move them
+to secrets of a GitHub environment whose deployment branches are limited to the default
+branch and add `environment:` to the `live-llm-eval` job (not done: repository setting).
 
 ## The nightly live run
 
@@ -143,7 +149,9 @@ RAG-PARA-01, scores 0.6213, below RAG-ADV-02, so **no floor separates the cases*
 similarity floor cannot decide those refusals with real embeddings. The shadow summary
 checks this every run (`separability`: lowest answerable vs highest refusal case whose
 refusal the floor decides; a question the injection guardrail flags is left out) and names
-a midpoint floor once one exists. Set `gated_retrieval_embedder` to `real` only after the
+a midpoint floor once one exists. Separability and the floor use the unrounded scores, and
+the floor is rounded to the fewest digits that keep it above the highest refusal score and
+at or below the lowest answerable score (retrieval keeps scores at or above the floor). Set `gated_retrieval_embedder` to `real` only after the
 shadow shows a separating floor with margin, or after the pipeline refuses such requests
 by policy rather than by similarity.
 
@@ -170,8 +178,10 @@ summary says so.
 
 Each entry holds: run id, commit, time, status, provider, model, reported model version,
 prompt-set hash, sampling, case pass rate and metric scores, per-domain pass rates,
-estimated cost, call count, the embedder (`embedding_provider`, `embedding_fallback`
-true/false, `embedding_http_calls`; the fallback reason stays in the report only) and the LLM judge's mode (`judge_mode`), items judged
+estimated cost, call count, the embedders (`embedding_provider` for retrieval,
+`embedding_metrics_provider` for `reference_similarity` and `embedding_groundedness`,
+`embedding_fallback` true/false, `embedding_http_calls`; the fallback reason stays in the
+report only) and the LLM judge's mode (`judge_mode`), items judged
 (`judge_items_judged` of `judge_items_total`), calls and agreement. It never holds
 answers, failure reasons or keys. Compare `judge_agreement` only between runs with the
 same `judge_mode`: a borderline run judges only the hard items, so its agreement is
@@ -186,7 +196,12 @@ Trend vs previous run 123 (2026-12-13T03:43:00+00:00): case_pass_rate 0.9 (+0.1)
 
 If the prompt-set hash, the reported model version or the embedder changed, the line says
 the comparison is not like-for-like. History entries written before the embedding change
-have no `embedding_provider`; they count as `mock_hashed_terms`. To read the history, download the artifact and open
+have no `embedding_provider`; they count as `mock_hashed_terms`. The deltas of
+`reference_similarity` and `embedding_groundedness` are shown only when the same
+embedder scored both runs (`embedding_metrics_provider`); otherwise the line says they
+were not compared (for example Gemini on one night and the mock fallback the next, while
+retrieval stays on the mock). Entries with `embedding_provider` but no
+`embedding_metrics_provider` count as not recorded. To read the history, download the artifact and open
 the JSON; `runs` is oldest first.
 
 ## LLM-as-judge and calibration

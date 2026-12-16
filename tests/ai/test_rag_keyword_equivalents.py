@@ -8,6 +8,7 @@ canonical name, and the hermetic benchmark still passes. No live model is called
 
 import asyncio
 import dataclasses
+import re
 
 import pytest
 
@@ -117,7 +118,9 @@ def test_every_dataset_keyword_is_well_formed():
     for case in CASES.values():
         for keyword in case.required_keywords:
             forms = keyword_forms(keyword)
-            assert keyword_label(keyword) == forms[0].rstrip("*")
+            # A proximity form "A ~N B" is labelled "A B".
+            parts = re.split(r"\s+~\d+\s+", forms[0])
+            assert keyword_label(keyword) == " ".join(part.rstrip("*") for part in parts)
             assert not forms[0].endswith("*"), "canonical form must be a full word"
 
 
@@ -139,8 +142,8 @@ def test_paraphrase_question_does_not_echo_its_keyword():
         ("RAG-DOM-FT-01", "kyc", "Under Know Your Customer rules, Tier 1 is capped."),
         ("RAG-DOM-TC-01", "data", "Speeds drop to 128 kbps after 50GB."),
         ("RAG-DOM-TC-01", "data", "Speeds drop to 128 kbps after 50 GB."),
-        ("RAG-STD-02", "18", "Safe Harbor removes eighteen identifiers."),
-        ("RAG-STD-02", "18", "18 direct identifiers must be removed."),
+        ("RAG-STD-02", "18 identifiers", "Safe Harbor removes eighteen identifiers."),
+        ("RAG-STD-02", "18 identifiers", "18 direct identifiers must be removed."),
         ("RAG-PARA-01", "allowance", "No, an additional piece costs 45 EUR."),
         ("RAG-PARA-01", "allowance", "Only one checked bag is allowed free."),
     ],
