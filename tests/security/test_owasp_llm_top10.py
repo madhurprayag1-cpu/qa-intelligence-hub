@@ -377,6 +377,10 @@ def test_llm10_retrieval_depth_is_capped(client):
 
 def test_llm10_public_ai_query_is_rate_limited_in_production(client, monkeypatch):
     monkeypatch.setattr(settings, "environment", "production")
+    # W21 D10: the shared /ai/* limiter is a fixed window; on the real clock the requests
+    # can straddle a minute boundary and reset the count. Freeze it at a window start
+    # (same pattern as production_ai_limits); the real ai_per_minute limit is kept.
+    monkeypatch.setattr(rate_limit, "shared_limiter", rate_limit.SharedRateLimiter(clock=lambda: 1_800_000_000.0))
     ProductionSafetyMiddleware.reset_rate_limits()
     try:
         statuses = [
