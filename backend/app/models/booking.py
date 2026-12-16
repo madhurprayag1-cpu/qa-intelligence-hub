@@ -39,4 +39,4 @@ class Booking(Base):
     total_amount: Mapped[float] = mapped_column(Numeric(10, 2))
     status: Mapped[str] = mapped_column(String(30), default="CONFIRMED", index=True)
     ancillaries: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=dict, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

@@ -1,4 +1,4 @@
-"""Timestamps work the same on ``timestamp`` and ``timestamptz`` columns (roadmap P2-7, phase 1).
+"""Timestamps work the same on ``timestamp`` and ``timestamptz`` columns (roadmap P2-7).
 
 Production runs the nightly migrations before it promotes the new code, so
 when the revision that turns the naive timestamp columns into ``timestamptz``
@@ -7,10 +7,10 @@ minutes. That code must therefore give identical answers on both schemas.
 
 These tests build one scratch PostgreSQL database at head, whose default
 session time zone is deliberately not UTC (Asia/Kolkata, +05:30), load rows
-with known UTC timestamps, and run the same API calls with every naive
-timestamp column as ``timestamp`` and again converted to ``timestamptz``
-(``USING col AT TIME ZONE 'UTC'``, the conversion the phase 2 revision uses).
-They check that:
+with known UTC timestamps, and run the same API calls with the columns as
+``timestamp`` (downgraded to c4d5e6f7a8b9) and as ``timestamptz`` (upgraded
+through the real revision d5e6f7a8b9c0), so they also prove that the API
+answers exactly the same before and after that migration. They check that:
 
 * every stored timestamp the API returns is the same naive ISO 8601 text as
   today (``2026-03-04T05:06:07.123456``: no offset, no ``Z``) on both schemas,
@@ -52,7 +52,7 @@ from app.main import app
 from tests.conftest import auth_headers
 from tests.database.test_migration_roundtrip import MIGRATIONS_DIR, _scratch_database_allowed
 
-# Every timestamp column the models declare without a time zone (head c4d5e6f7a8b9).
+# Every timestamp column that was naive at c4d5e6f7a8b9 (d5e6f7a8b9c0 makes them timestamptz).
 NAIVE_TIMESTAMP_COLUMNS = (
     ("airlines", "created_at"),
     ("airports", "created_at"),
@@ -108,26 +108,21 @@ def test_dual_schema_tests_are_defined_on_ci_postgres():
         assert defined, "CI runs on PostgreSQL but the timestamp dual-schema tests are not defined"
 
 
-def convert_columns(conn, to: str) -> None:
-    """Turn every naive timestamp column into ``to`` (timestamp or timestamptz), keeping the UTC instant."""
-    current = dict(
-        conn.execute(
-            text(
-                "SELECT table_name || '.' || column_name, data_type FROM information_schema.columns "
-                "WHERE table_schema = 'public' AND data_type LIKE 'timestamp%'"
-            )
-        ).all()
-    )
-    for table, column in NAIVE_TIMESTAMP_COLUMNS:
-        is_tz = current[f"{table}.{column}"] == "timestamp with time zone"
-        if to == "timestamptz" and not is_tz:
-            conn.execute(
-                text(f"ALTER TABLE {table} ALTER COLUMN {column} TYPE timestamptz USING {column} AT TIME ZONE 'UTC'")
-            )
-        elif to == "timestamp" and is_tz:
-            conn.execute(
-                text(f"ALTER TABLE {table} ALTER COLUMN {column} TYPE timestamp USING {column} AT TIME ZONE 'UTC'")
-            )
+TIMESTAMPTZ_REVISION = "d5e6f7a8b9c0"  # converts these columns (phase 2)
+NAIVE_REVISION = "c4d5e6f7a8b9"  # its parent: the columns are naive there
+
+
+def migrate_schema(url: str, to: str) -> None:
+    """Put the scratch database on ``to``: "timestamp" (the parent revision) or "timestamptz" (the
+    converting revision), by running the real migration, so the API runs before and after it."""
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS_DIR))
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(settings, "database_url", url)  # Alembic's env.py reads it
+        if to == "timestamptz":
+            command.upgrade(config, TIMESTAMPTZ_REVISION)
+        else:
+            command.downgrade(config, NAIVE_REVISION)
 
 
 if _scratch_database_allowed():
@@ -323,8 +318,7 @@ if _scratch_database_allowed():
 
     @pytest.fixture(params=SCHEMAS)
     def schema(request, scratch):
-        with scratch["engine"].begin() as conn:
-            convert_columns(conn, request.param)
+        migrate_schema(scratch["url"], request.param)
         with serving(scratch):
             yield request.param
 
@@ -461,13 +455,11 @@ if _scratch_database_allowed():
         bodies = {}
         try:
             for target in SCHEMAS:
-                with scratch["engine"].begin() as conn:
-                    convert_columns(conn, target)
+                migrate_schema(scratch["url"], target)
                 with serving(scratch):
                     bodies[target] = [(name, _get(client, path, caller).content) for name, path, caller in reads]
         finally:
-            with scratch["engine"].begin() as conn:
-                convert_columns(conn, "timestamp")
+            migrate_schema(scratch["url"], "timestamptz")
         for (name, naive_body), (_, aware_body) in zip(bodies["timestamp"], bodies["timestamptz"]):
             assert naive_body == aware_body, name
         assert b"+00:00" not in b"".join(body for _, body in bodies["timestamptz"])

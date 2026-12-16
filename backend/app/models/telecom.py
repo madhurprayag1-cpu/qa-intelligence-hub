@@ -53,7 +53,7 @@ class TelecomSubscriberModel(Base):
     data_used_mb: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0.00"))
     roaming_allowed: Mapped[bool] = mapped_column(Boolean, default=False)
     kyc_verified: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
 class TelecomCDRModel(Base):
@@ -81,4 +81,4 @@ class TelecomCDRModel(Base):
     bytes_transferred: Mapped[int] = mapped_column(Integer, default=0)
     rated_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0.00"))
     billed: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

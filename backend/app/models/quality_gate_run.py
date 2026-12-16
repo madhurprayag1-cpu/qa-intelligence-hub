@@ -44,4 +44,4 @@ class QualityGateRunModel(Base):
     rag_groundedness_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     violations: Mapped[List[str] | None] = mapped_column(JSON, nullable=True, default=list)
     signals: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

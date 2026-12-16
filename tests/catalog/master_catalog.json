@@ -1,21 +1,21 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 4914,
+    "total_capabilities": 4919,
     "by_domain": {
       "airline": 68,
       "healthcare": 133,
       "fintech": 99,
       "ecommerce": 140,
       "telecom": 76,
-      "platform": 4398
+      "platform": 4403
     },
     "by_layer": {
       "API": 534,
       "AGENTS": 58,
       "AI_RAG": 447,
       "CONTRACT": 165,
-      "DATABASE": 278,
+      "DATABASE": 283,
       "DOMAIN_PACK": 222,
       "PERFORMANCE": 45,
       "REGRESSION": 16,
@@ -25,12 +25,12 @@
       "UI_E2E": 151
     },
     "by_priority": {
-      "HIGH": 4623,
+      "HIGH": 4628,
       "CRITICAL": 291
     },
     "by_status": {
       "VERIFIED": 658,
-      "UNVERIFIED": 4256
+      "UNVERIFIED": 4261
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-49073700476-8427393D",
@@ -22309,6 +22309,86 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/database/test_migration_roundtrip.py::test_models_match_migrated_schema",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_MIGRATION_CHAIN_AND_FIL",
+      "domain": "platform",
+      "feature": "Migration Chain And File",
+      "layer": "DATABASE",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Migration Chain And File in PLATFORM domain under DATABASE layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Migration Chain And File without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/database/test_migration_timestamptz.py::test_migration_chain_and_file",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_MODELS_DECLARE_EVERY_DA",
+      "domain": "platform",
+      "feature": "Models Declare Every Datetime Column With A Time Zone",
+      "layer": "DATABASE",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Models Declare Every Datetime Column With A Time Zone in PLATFORM domain under DATABASE layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Models Declare Every Datetime Column With A Time Zone without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/database/test_migration_timestamptz.py::test_models_declare_every_datetime_column_with_a_time_zone",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_STATEMENTS_CONVERT_EACH",
+      "domain": "platform",
+      "feature": "Statements Convert Each Table Once With An Explicit Utc",
+      "layer": "DATABASE",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Statements Convert Each Table Once With An Explicit Utc in PLATFORM domain under DATABASE layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Statements Convert Each Table Once With An Explicit Utc without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/database/test_migration_timestamptz.py::test_statements_convert_each_table_once_with_an_explicit_utc",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_UPGRADE_KEEPS_INSTANTS_",
+      "domain": "platform",
+      "feature": "Upgrade Keeps Instants And Downgrade Restores Values",
+      "layer": "DATABASE",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Upgrade Keeps Instants And Downgrade Restores Values in PLATFORM domain under DATABASE layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Upgrade Keeps Instants And Downgrade Restores Values without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/database/test_migration_timestamptz.py::test_upgrade_keeps_instants_and_downgrade_restores_values",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_INDEXES_CONSTRAINTS_AND",
+      "domain": "platform",
+      "feature": "Indexes Constraints And Defaults Survive",
+      "layer": "DATABASE",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Indexes Constraints And Defaults Survive in PLATFORM domain under DATABASE layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Indexes Constraints And Defaults Survive without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/database/test_migration_timestamptz.py::test_indexes_constraints_and_defaults_survive",
       "current_status": "UNVERIFIED"
     },
     {
