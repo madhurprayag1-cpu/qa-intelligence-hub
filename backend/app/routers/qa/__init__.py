@@ -24,8 +24,9 @@ The catalog cache lives in ``app.routers.qa.catalog``: patch it there.
 import json  # noqa: F401  (kept importable as app.routers.qa.json)
 import os  # noqa: F401  (kept importable as app.routers.qa.os)
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from app.core.rate_limit import enforce_qa_post_rate_limit
 from app.routers.qa import catalog, evidence, lifecycle, pipeline, runtime
 from app.routers.qa._common import (  # noqa: F401  (re-exported)
     _REPO_ROOT,
@@ -102,7 +103,8 @@ from app.routers.qa.runtime import (  # noqa: F401  (re-exported)
 from app.schemas.qa import TestItemResult, TestRunnerExecuteResponse  # noqa: F401  (re-exported)
 from domain_registry import UnsupportedDomainError, domain_registry  # noqa: F401  (re-exported)
 
-router = APIRouter(prefix="/qa", tags=["qa-engine"])
+# Every POST under /qa shares one per-client budget (app/core/rate_limit.py); GETs are not counted.
+router = APIRouter(prefix="/qa", tags=["qa-engine"], dependencies=[Depends(enforce_qa_post_rate_limit)])
 for _module in (pipeline, lifecycle, runtime, catalog, evidence):
     router.include_router(_module.router)
 

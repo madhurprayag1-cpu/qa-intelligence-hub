@@ -59,6 +59,14 @@ and `ecommerce_orders`:
   `SELECT id, created_at FROM users WHERE source = 'legacy' ORDER BY id;`.
   Deleting a user who still owns rows fails (RESTRICT) by design.
 
+Migration `f7a8b9c0d1e2` (wave 21, app-level rate limits) runs with the same
+nightly `migrate-production` step. It only adds one new, empty table,
+`rate_limit_counters` (bucket, HMAC of the client IP, window start, count;
+primary key on the first three) and an index on `window_start`. No existing
+table or row is read, changed or locked. **Nothing to do by hand.** Until it
+has run, the app limits per instance with its in-process fallback. Its
+downgrade drops the table (only short-lived counters are lost).
+
 So after that run you only need this page when the log lists a constraint
 `left unvalidated`: run step 1 to see its violating rows, fix them (step 2),
 then step 3 validates the rest. The skipped UNIQUE / exclusion constraints
