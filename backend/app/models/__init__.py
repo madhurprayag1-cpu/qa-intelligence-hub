@@ -1,3 +1,4 @@
+from app.models.user import UserModel
 from app.models.airline import Airline
 from app.models.airport import Airport
 from app.models.flight import Flight
@@ -30,6 +31,7 @@ from app.models.lifecycle import (
 )
 
 __all__ = [
+    "UserModel",
     "Airline",
     "Airport",
     "Flight",

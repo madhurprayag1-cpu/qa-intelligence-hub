@@ -19,6 +19,7 @@ from sqlalchemy.engine import make_url
 from app.db.database import Base
 from app.models.ecommerce import EcomOrderModel
 from app.models.healthcare import HealthcarePatientModel
+from app.models.user import UserModel
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "db" / "mask_stored_phones.py"
 _spec = importlib.util.spec_from_file_location("mask_stored_phones", SCRIPT)
@@ -26,7 +27,8 @@ masker = importlib.util.module_from_spec(_spec)
 sys.modules["mask_stored_phones"] = masker  # dataclasses resolve annotations through sys.modules
 _spec.loader.exec_module(masker)
 
-TABLES = [HealthcarePatientModel.__table__, EcomOrderModel.__table__]
+# users first: owner_user_id on both tables is a foreign key to users.id.
+TABLES = [UserModel.__table__, HealthcarePatientModel.__table__, EcomOrderModel.__table__]
 
 # Full numbers seeded below; none of them may ever show up in the script's output.
 RAW = ["+1 555 010 1111", "5550102222", "12", "+30 210 000 4444", "555-010-5555", "(555) 010 6666"]
