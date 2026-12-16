@@ -175,6 +175,42 @@ def test_unknown_path_must_be_a_real_404():
     assert _failures(_run(FakeSite(site))) == {"unknown-path-404": ["status 200, expected 404"]}
 
 
+def test_unknown_path_check_warns_until_promotion():
+    """Production keeps the soft 200 until the nightly promotion ships S29, so the
+    check is non-blocking for now: the run passes and the soft 404 shows as a warning."""
+    check = next(c for c in _production_checks() if c["name"] == "unknown-path-404")
+    assert check.get("blocking") is False
+    site = _healthy_site()
+    site[f"{BASE}{check['path']}"] = HttpResult(200, {"content-type": "text/html"}, HTML, 20.0)
+    report = build_report(BASE, "production", _run(FakeSite(site)))
+    assert report["verdict"] == "PASS"
+    assert report["summary"]["failed"] == 0 and report["summary"]["warnings"] == 1
+    markdown = render_markdown(report)
+    assert "1 non-blocking warning(s)" in markdown
+    assert "warning (non-blocking): status 200, expected 404" in markdown
+
+
+def test_every_other_production_check_is_blocking():
+    assert [c["name"] for c in _production_checks() if c.get("blocking", True) is False] == ["unknown-path-404"]
+
+
+def test_non_blocking_flag_must_be_a_boolean(tmp_path):
+    path = tmp_path / "smoke.json"
+    path.write_text(json.dumps({"schema_version": 1, "allowed_host_patterns": ["x"], "profiles": {
+        "p": {"checks": [{"name": "a", "path": "/", "blocking": "no"}]}}}), encoding="utf-8")
+    with pytest.raises(SmokeConfigError, match="blocking must be true or false"):
+        load_profile(path, "p")
+
+
+def test_blocking_failure_still_fails_next_to_a_warning():
+    site = _healthy_site()
+    site[f"{BASE}/smoke-check/no-such-page"] = HttpResult(200, {"content-type": "text/html"}, HTML, 20.0)
+    site[f"{BASE}/airports"] = _json([])
+    report = build_report(BASE, "production", _run(FakeSite(site)))
+    assert report["verdict"] == "FAIL"
+    assert report["summary"]["failed"] == 1 and report["summary"]["warnings"] == 1
+
+
 def test_spa_assets_are_fetched():
     site = FakeSite(_healthy_site())
     _run(site)
@@ -308,7 +344,7 @@ def test_report_records_revision_and_verdict(monkeypatch):
     assert report["verdict"] == "FAIL"
     assert report["revision"] == "abc123" and report["environment"] == "Production"
     total = len(_production_checks())
-    assert report["summary"] == {"total": total, "passed": total - 1, "failed": 1}
+    assert report["summary"] == {"total": total, "passed": total - 1, "failed": 1, "warnings": 0}
     markdown = render_markdown(report)
     assert "Post-deploy smoke: FAIL" in markdown and "`abc123`" in markdown
 
