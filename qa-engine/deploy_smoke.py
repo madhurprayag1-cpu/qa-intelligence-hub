@@ -141,6 +141,16 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 RATE_LIMIT_START_OFFSET_S = 2.0
 RATE_LIMIT_MARGIN_S = 1.0
 RATE_LIMIT_WINDOWS = 2  # first try + one retry in the next window after an INCONCLUSIVE one
+# Allowed difference, in seconds, between the 429's Retry-After and the value a
+# window_seconds fixed window gives on the runner clock (rate_limit.py:
+# ceil(window_end - now)). The expected range already spans the server deciding
+# anywhere between sending request limit+1 and receiving its answer, so this
+# only covers clock skew between runner and API plus ceil rounding. FACT: in the
+# six live bursts of runs 49848589234, 49850032799 and 49908811075 the observed
+# Retry-After was 0 or +1 s off the receipt-time value (52/52, 50/49, 54/54,
+# 52/52, 50/50, 52/52). 3 s leaves room for a skew several times that, and is far
+# below the >= 30 s gap any shorter window that divides the minute produces.
+RATE_LIMIT_RETRY_AFTER_TOLERANCE_S = 3
 REVISION_PATH = "/health"
 REVISION_CHECK_NAME = "deployed-revision"
 UNKNOWN_REVISION = "unknown"
@@ -559,6 +569,10 @@ def _rate_limit_burst(
       not used when the 429 is there: run 49848589234 (PR 254, job 153601296166) saw them span
       two minutes while the runner clock and Retry-After both put the burst
       inside one window.
+    * window length: the 429's ``Retry-After`` must match ``ceil(window_end -
+      now)`` for the configured window on the runner clock, within
+      RATE_LIMIT_RETRY_AFTER_TOLERANCE_S; otherwise production uses another
+      window (RATE_LIMIT_WINDOW_SECONDS), e.g. 30 s gives ~23-28 instead of ~53.
     """
     limit, window, expected = check["limit"], check["window_seconds"], check["expect_status"]
     payload = json.dumps(check["json_body"]).encode() if "json_body" in check else None
@@ -566,10 +580,11 @@ def _rate_limit_burst(
     statuses: List[int] = []
     served_at: List[float] = []
     first_sent = clock()
-    last_done = first_sent
+    last_sent = last_done = first_sent
     last: Optional[HttpResult] = None
     for index in range(limit + 1):
         path = check["paths"][index % len(check["paths"])]
+        last_sent = clock()
         last = send(urljoin(base_url, path), check["method"], payload)
         last_done = clock()
         statuses.append(last.status)
@@ -592,6 +607,12 @@ def _rate_limit_burst(
     date_rolled = len({math.floor(t / window) for t in served_at}) > 1
     counts = ", ".join(f"{statuses.count(s)}x{s}" for s in dict.fromkeys(statuses))
     retry_after = _retry_after(last) if last.status == 429 else None
+    # Retry-After this window gives for the 429, by the runner clock: the limiter
+    # decided between sending the request (most seconds left) and receiving the
+    # answer (fewest). Only used when the burst stayed in one runner window.
+    window_end = (window_id + 1) * window
+    # (rounded to the millisecond first, so float noise at epoch magnitude cannot add a second)
+    expected_ra = (math.ceil(round(window_end - last_done, 3)), math.ceil(round(window_end - last_sent, 3)))
     dates = ""
     if served_at:
         first, latest = (time.strftime("%H:%M:%S", time.gmtime(t)) for t in (min(served_at), max(served_at)))
@@ -599,7 +620,12 @@ def _rate_limit_burst(
     note = (
         f"{number} {check['method']} in {round(duration, 1)} s from second "
         f"{round(first_sent % window, 1)} of the window: {counts}"
-        + (f"; Retry-After {last.headers.get('retry-after')!r}" if last.status == 429 else "")
+        + (
+            f"; Retry-After {last.headers.get('retry-after')!r} (a {window} s window gives "
+            f"{expected_ra[0]}..{expected_ra[1]})"
+            if last.status == 429
+            else ""
+        )
         + dates
     )
 
@@ -639,6 +665,16 @@ def _rate_limit_burst(
             "inconclusive",
             f"Retry-After {retry_after} puts the limiter at >= {window - retry_after} s into its window, "
             f"less than the {round(duration, 1)} s burst: the first requests may be in the previous window",
+        )
+    low, high = expected_ra[0] - RATE_LIMIT_RETRY_AFTER_TOLERANCE_S, expected_ra[1] + RATE_LIMIT_RETRY_AFTER_TOLERANCE_S
+    if not low <= retry_after <= high:
+        return result(
+            "fail",
+            f"window mismatch: the 429 came at second {round(last_done - window_id * window, 1)} of a {window} s "
+            f"window on the runner clock, so Retry-After should be {expected_ra[0]}..{expected_ra[1]} "
+            f"(+/- {RATE_LIMIT_RETRY_AFTER_TOLERANCE_S} s for clock skew), got {retry_after}: production does not "
+            f"use a {window} s window",
+            config_hint(check),
         )
     return result("pass")
 

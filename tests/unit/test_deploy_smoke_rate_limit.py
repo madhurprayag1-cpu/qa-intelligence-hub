@@ -280,7 +280,8 @@ def test_window_roll_cannot_fake_a_pass():
         clock.now += 3.0 if len(calls) <= 21 else 0.2
         number = (len(calls) - 1) % 21 + 1
         if number == 21:
-            return HttpResult(429, {"retry-after": "30"}, b"", 1.0)
+            # Whole seconds to the end of the minute the 429 is answered in.
+            return HttpResult(429, {"retry-after": str(math.ceil(60 - clock.now % 60))}, b"", 1.0)
         return HttpResult(200, {}, b"{}", 1.0)
 
     result = run_rate_limit_check(BASE, AI_CHECK, scripted, clock, clock.sleep)
@@ -353,9 +354,19 @@ def test_invalid_retry_after_fails(value):
     assert result.failures[0].startswith("429 without a valid Retry-After")
 
 
-def test_retry_after_of_one_second_passes():
+def test_retry_after_of_one_second_passes_when_the_429_comes_at_the_window_end():
+    # Lower bound of the valid range: a slow burst (2.7 s per request) ends at
+    # second 58.7, 0.3 s inside the end margin, so 1 s left is consistent.
     clock = FakeClock()
-    assert _run(AI_CHECK, FixedWindowServer(clock, retry_after=lambda _n: "1"), clock).passed
+    result = _run(AI_CHECK, FixedWindowServer(clock, latency=lambda _n: 2.7, retry_after=lambda _n: "1"), clock)
+    assert result.passed and result.attempts == 1, result.failures
+
+
+def test_retry_after_of_one_second_early_in_the_window_is_a_window_mismatch():
+    # The same header value at second 6.2 of the window cannot come from a 60 s window.
+    clock = FakeClock()
+    result = _run(AI_CHECK, FixedWindowServer(clock, retry_after=lambda _n: "1"), clock)
+    assert not result.passed and result.failures[0].startswith("window mismatch")
 
 
 # --- SM-1: the limiter's clock (Retry-After) decides a window roll, not the edge Date -------
@@ -410,6 +421,102 @@ def test_retry_after_of_a_full_window_is_inconsistent_with_any_burst():
     clock = FakeClock()
     result = _run(AI_CHECK, FixedWindowServer(clock, retry_after=lambda _n: "60"), clock)
     assert not result.passed and result.failures[0] == "INCONCLUSIVE in 2 windows"
+
+
+# --- SM-1: the window length is checked from Retry-After (review thread 4953571090) ---------
+
+
+def _assert_window_mismatch(result, check, expected_range: str, got: int) -> None:
+    assert not result.passed and result.attempts == 1, result.notes
+    assert result.failures[0].startswith("window mismatch: the 429 came at second ")
+    assert f"Retry-After should be {expected_range} (+/- 3 s for clock skew), got {got}" in result.failures[0]
+    assert f"production does not use a {check['window_seconds']} s window" in result.failures[0]
+    _assert_names_config(result.failures[1], check)
+    assert "RATE_LIMIT_WINDOW_SECONDS" in result.failures[1]
+
+
+@pytest.mark.parametrize("production_window", [30, 20, 15, 10])
+def test_shorter_production_window_fails_as_window_mismatch(production_window):
+    # Config says 60 s, production RATE_LIMIT_WINDOW_SECONDS is shorter. The burst
+    # (second 2.0 to 6.2) sits inside one short window too, so 20x200 + 429 come
+    # back; only Retry-After (ceil(short_end - now)) shows the other window.
+    clock = FakeClock()
+    server = FixedWindowServer(clock, window=production_window)
+    result = _run(AI_CHECK, server, clock)
+    observed = math.ceil(production_window - 6.2)
+    _assert_window_mismatch(result, AI_CHECK, "54..54", observed)
+    assert len(server.calls) == 21  # no retry: a mismatch is not a window roll
+
+
+def test_bot_example_retry_after_28_after_a_quick_post_burst_fails():
+    # The review comment's case: a 30 s window, 429 with Retry-After 28. With
+    # 0.3 s per request the 429 comes at second 8.3, so 60 s gives 52.
+    clock = FakeClock()
+    send = _scripted(clock, ["28"])
+    result = _run(AI_CHECK, send, clock)
+    _assert_window_mismatch(result, AI_CHECK, "52..52", 28)
+
+
+def test_shorter_post_window_fails_as_window_mismatch():
+    clock = FakeClock()
+    server = FixedWindowServer(clock, limit=30, window=30, ok_status=422)
+    result = _run(QA_CHECK, server, clock)
+    # 31 requests x 0.2 s from second 2.0: the 429 at second 8.2.
+    _assert_window_mismatch(result, QA_CHECK, "52..52", math.ceil(30 - 8.2))
+
+
+def test_matching_window_passes_and_reports_the_expected_retry_after():
+    clock = FakeClock()
+    result = _run(AI_CHECK, FixedWindowServer(clock), clock)
+    assert result.passed and result.failures == []
+    assert "Retry-After '54' (a 60 s window gives 54..54)" in result.notes[0]
+
+
+@pytest.mark.parametrize("skew", [0.5, 1.0, 2.0, 2.9, -0.5])
+def test_clock_skew_within_the_tolerance_passes(skew):
+    # Positive skew = API clock ahead of the runner: Retry-After is smaller.
+    clock = FakeClock()
+    result = _run(AI_CHECK, FixedWindowServer(clock, skew=skew), clock)
+    assert result.passed and result.attempts == 1, result.failures
+
+
+def test_clock_skew_beyond_the_tolerance_fails():
+    # API clock 4.5 s ahead: Retry-After 50 < 54 - 3. More skew than the live
+    # runs ever showed (0-1 s); flagged rather than guessed.
+    clock = FakeClock()
+    result = _run(AI_CHECK, FixedWindowServer(clock, skew=4.5), clock)
+    _assert_window_mismatch(result, AI_CHECK, "54..54", 50)
+
+
+@pytest.mark.parametrize(("value", "passed"), [("51", True), ("50", False), ("54", True), ("55", True)])
+def test_retry_after_tolerance_boundaries(value, passed):
+    # 429 sent at second 6.0, answered at 6.2: a 60 s window gives 54; the
+    # band is 54 - 3 = 51 up to 54 + 3, the top capped earlier by the roll check.
+    clock = FakeClock()
+    result = _run(AI_CHECK, FixedWindowServer(clock, retry_after=lambda _n: value), clock)
+    assert result.passed is passed, result.failures
+    if not passed:
+        assert result.failures[0].startswith("window mismatch")
+
+
+def test_slow_last_request_widens_the_expected_range_to_its_send_time():
+    # Request 21 takes 4 s (sent at second 6.0, answered at 10.0): the limiter
+    # decided somewhere in between, so 50..54 are all consistent with 60 s.
+    clock = FakeClock()
+    server = FixedWindowServer(clock, latency=lambda n: 4.0 if n == 21 else 0.2, retry_after=lambda _n: "54")
+    result = _run(AI_CHECK, server, clock)
+    assert result.passed, result.failures
+    assert "(a 60 s window gives 50..54)" in result.notes[0]
+
+
+def test_window_mismatch_is_judged_after_the_window_roll_check():
+    # Retry-After 58 after a 6.3 s burst is a roll (INCONCLUSIVE, retried), not a
+    # window mismatch, even though 58 is outside 52 +/- 3.
+    clock = FakeClock()
+    send = _scripted(clock, ["58", "58"])
+    result = _run(AI_CHECK, send, clock)
+    assert not result.passed and result.failures[0] == "INCONCLUSIVE in 2 windows"
+    assert not any("window mismatch" in f for f in result.failures)
 
 
 # --- SM-2: POST burst is write-free by construction ------------------------------------------
