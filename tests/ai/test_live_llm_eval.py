@@ -490,7 +490,7 @@ async def test_summary_lists_retrieval_per_case_without_answers(tmp_path):
     secret_answer = "Passengers receive a free unicorn upgrade on Mars routes."
     report = await live.run_live_eval(_settings(tmp_path), FixedTextStub(secret_answer))
     markdown = live.render_markdown(report)
-    assert "Retrieval per case (embedder `mock_hashed_terms`, floor 0.25):" in markdown
+    assert "Retrieval per case (gated embedder `mock_hashed_terms`, floor 0.25):" in markdown
     for case in report["cases"]:
         assert isinstance(case["expected_refusal"], bool) and isinstance(case["refused"], bool)
         assert f"| {case['id']} | {case['domain']} |" in markdown

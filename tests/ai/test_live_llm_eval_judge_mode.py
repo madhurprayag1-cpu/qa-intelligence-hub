@@ -34,7 +34,8 @@ def _no_real_embedding_calls(monkeypatch):
 FAKE_KEY = "test-key-not-a-secret"
 # Today's borderline items in selection order: CAL-11 is the one the gated
 # groundedness scorer gets wrong; the rest are where term_groundedness disagrees.
-EXPECTED_BORDERLINE = ["CAL-11", "CAL-12", "CAL-16", "CAL-24", "CAL-13", "CAL-17", "CAL-14", "CAL-18", "CAL-15"]
+# CAL-24 (abstention) is settled since W22 LE1: term_groundedness now agrees with its label.
+EXPECTED_BORDERLINE = ["CAL-11", "CAL-12", "CAL-16", "CAL-13", "CAL-17", "CAL-14", "CAL-18", "CAL-15"]
 
 
 def _is_judge_prompt(prompt):

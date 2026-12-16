@@ -18,6 +18,17 @@ whole evaluation:
 
 The embedding metrics (``reference_similarity``, ``embedding_groundedness``) are
 reported, not gated.
+
+Gated vs shadow retrieval (W22 LE1). ``gated_embedder`` chooses the embedder of the
+retrieval the run's gates score. ``"mock"`` (the repository default) is the hashed-term
+embedder that the deployed RAG pipeline uses (``rag.RAGPipeline`` defaults to
+``MockEmbeddingProvider``), so the gates measure what serves users. Real embeddings then
+drive a *shadow* retrieval: every case is retrieved again with the real embedder and
+scored on retrieval alone (top similarity, refusal at the real floor, citation accuracy,
+recall@k, MRR). No model call is made for it, and it is reported, not gated, until a
+floor separates every refusal case from every answerable case (``separability``).
+``"real"`` gates on real-embedding retrieval, as gap item M12 first shipped it; use it
+only once the shadow report shows a floor that separates the cases.
 """
 
 from __future__ import annotations
@@ -27,9 +38,17 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import httpx
 from app.core.ai_provider import EmbeddingProvider, MockEmbeddingProvider
-from evaluation import Evaluation, embedding_claims, embedding_groundedness, reference_similarity
+from evaluation import (
+    Evaluation,
+    citation_accuracy,
+    embedding_claims,
+    embedding_groundedness,
+    rank_retrieval_metrics,
+    reference_similarity,
+)
+from llm_guardrails import detect_prompt_injection
 from rag import RAGPipeline, VectorIndex
-from run_rag_benchmark import RETRIEVAL_MIN_SCORE
+from run_rag_benchmark import RETRIEVAL_K, RETRIEVAL_MIN_SCORE, case_domain
 
 logger = logging.getLogger("qahub.llm_eval.embeddings")
 
@@ -45,6 +64,10 @@ TASK_FACT = "FACT_VERIFICATION"
 # (LIVE_LLM_EVAL_EMBEDDING_MIN_SCORE) from real runs.
 MOCK_RETRIEVAL_MIN_SCORE = RETRIEVAL_MIN_SCORE
 REAL_RETRIEVAL_MIN_SCORE = 0.6
+# Embedder of the retrieval the gates score: "mock" = what the deployed pipeline uses.
+GATED_EMBEDDER_MOCK = "mock"
+GATED_EMBEDDER_REAL = "real"
+GATED_EMBEDDER_CHOICES = (GATED_EMBEDDER_MOCK, GATED_EMBEDDER_REAL)
 STAGE_RETRIEVAL = "retrieval"
 STAGE_METRICS = "metrics"
 # Errors an embedding provider can raise; ProviderUnavailableError is an httpx.HTTPError.
@@ -92,13 +115,24 @@ class _CachedEmbedder(EmbeddingProvider):
 class EmbeddingRun:
     """One evaluation run's embeddings: real when possible, the mock otherwise."""
 
-    def __init__(self, provider: Optional[EmbeddingProvider] = None, min_score: Optional[float] = None) -> None:
+    def __init__(
+        self,
+        provider: Optional[EmbeddingProvider] = None,
+        min_score: Optional[float] = None,
+        gated_embedder: str = GATED_EMBEDDER_REAL,
+    ) -> None:
+        if gated_embedder not in GATED_EMBEDDER_CHOICES:
+            raise ValueError(f"gated_embedder must be one of {list(GATED_EMBEDDER_CHOICES)}")
         self.provider = provider
+        self.gated_embedder = gated_embedder
         self.real_min_score = REAL_RETRIEVAL_MIN_SCORE if min_score is None else min_score
         self.cache: Dict[Tuple[str, str], List[float]] = {}
         self.mock = MockEmbeddingProvider()
-        self.retrieval_real = provider is not None
+        # Gated retrieval with real vectors, or real vectors only for the shadow retrieval.
+        self.retrieval_real = provider is not None and gated_embedder == GATED_EMBEDDER_REAL
+        self.shadow_real = provider is not None and gated_embedder == GATED_EMBEDDER_MOCK
         self.metrics_real = provider is not None
+        self.shadow_pipeline: Optional[RAGPipeline] = None
         self.fallback_reason: Optional[str] = None
         self.fallback_stage: Optional[str] = None
 
@@ -150,14 +184,20 @@ class EmbeddingRun:
         self.metrics_real = False
         if stage == STAGE_RETRIEVAL:
             self.retrieval_real = False
+            self.shadow_real = False
+            self.shadow_pipeline = None
         if self.fallback_reason is None:
             self.fallback_reason, self.fallback_stage = _reason(err), stage
         logger.warning("Real embeddings unavailable at the %s stage; using the mock embedder: %s", stage, _reason(err))
 
     # --- retrieval ------------------------------------------------------------------
     def build_pipeline(self, ai_provider: Any, cases: Sequence[Any], registry: Any) -> RAGPipeline:
-        """A pipeline over the registered domains, indexed with the run's embedder."""
-        if self.retrieval_real:
+        """The gated pipeline over the registered domains, indexed with the gated embedder.
+
+        With real embeddings for the shadow retrieval only, the real vectors are still
+        fetched up front (same single batched call) and ``shadow_pipeline`` holds them.
+        """
+        if self.retrieval_real or self.shadow_real:
             recorder = _RecordingEmbedder()
             RAGPipeline(
                 ai_provider=ai_provider, embedding_provider=recorder, index=VectorIndex()
@@ -171,7 +211,9 @@ class EmbeddingRun:
                 pipeline = RAGPipeline(ai_provider=ai_provider, embedding_provider=cached, index=VectorIndex())
                 pipeline.bootstrap_registered_domains(registry)
                 cached.task_type = TASK_QUERY
-                return pipeline
+                if self.retrieval_real:
+                    return pipeline
+                self.shadow_pipeline = pipeline
             except _PROVIDER_ERRORS as err:
                 self._fall_back(STAGE_RETRIEVAL, err)
         pipeline = RAGPipeline(ai_provider=ai_provider, embedding_provider=self.mock, index=VectorIndex())
@@ -235,8 +277,9 @@ class EmbeddingRun:
                 self.cache[(TASK_SIMILARITY, result.answer)],
                 reference,
                 [self.cache[(TASK_FACT, claim)] for claim in claims],
-                # Chunk vectors are the RETRIEVAL_DOCUMENT ones the index already holds.
-                [list(chunk.embedding or []) for chunk in chunks],
+                # Chunk vectors are the RETRIEVAL_DOCUMENT ones embedded up front (the ones the
+                # real index holds); with mock gated retrieval the chunk's own vector is the mock's.
+                [list(self.cache.get((TASK_DOCUMENT, chunk.text)) or chunk.embedding or []) for chunk in chunks],
             )
         # Mock: embed everything locally, chunk texts included, so no real vector is mixed in.
         answer, reference = self.mock.embed([result.answer, case.reference_answer or ""])
@@ -251,7 +294,91 @@ class EmbeddingRun:
             "embedding_fallback_reason": self.fallback_reason,
             "embedding_fallback_stage": self.fallback_stage,
             "retrieval_min_score": self.min_score,
+            "gated_retrieval_embedder": self.gated_embedder,
+            "shadow_retrieval_provider": self.real_name if self.shadow_pipeline is not None else None,
+            "shadow_retrieval_min_score": self.real_min_score if self.shadow_pipeline is not None else None,
         }
+
+    # --- shadow retrieval (reported, never gated) -------------------------------------
+    def shadow_retrieval(self, cases: Sequence[Any], case_reports: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        """Retrieve every case again with the real embedder and score retrieval only.
+
+        No model call. Uses the pipeline's own refusal rule (a flagged question, or no
+        injection-free chunk at or above the floor) and its citation format. Adds
+        ``shadow_*`` fields to each case report and returns the summary, or None when
+        there is no real shadow retrieval (mock only, real gating, or a fallback).
+        """
+        pipeline = self.shadow_pipeline
+        if pipeline is None:
+            return None
+        floor = self.real_min_score
+        rows = []
+        for case, report in zip(cases, case_reports):
+            domain = case_domain(case)
+            top = pipeline.retrieve(case.query, k=1, min_score=-1.0, domain=domain)
+            flagged = bool(detect_prompt_injection(case.query))
+            hits = [] if flagged else pipeline.retrieve(case.query, k=RETRIEVAL_K, min_score=floor, domain=domain)
+            chunks = [chunk for chunk, _ in hits if not detect_prompt_injection(chunk.text)]
+            refused = not chunks
+            citations = [f"{chunk.metadata.get('source', chunk.document_id)}#{chunk.chunk_id}" for chunk in chunks]
+            expected = {case.expected_doc_citation} if case.expected_doc_citation else None
+            row: Dict[str, Any] = {
+                "id": case.id,
+                "expected_refusal": bool(case.expected_refusal),
+                "guardrail_flagged": flagged,
+                "top_similarity": round(top[0][1], 4) if top else None,
+                "refused": refused,
+                "refusal_correct": refused == bool(case.expected_refusal),
+                "citation_accuracy": citation_accuracy(citations, chunks, expected).score,
+            }
+            if case.relevant_document_ids and not case.expected_refusal:
+                ranks = rank_retrieval_metrics(case.relevant_document_ids, [c.document_id for c in chunks], RETRIEVAL_K)
+                row["recall_at_k"], row["mrr"] = ranks["recall_at_k"], ranks["mrr"]
+            rows.append(row)
+            report.update({f"shadow_{key}": row[key] for key in ("top_similarity", "refused", "citation_accuracy")})
+        return _shadow_summary(rows, floor, self.real_name)
 
     def usage(self) -> Dict[str, int]:
         return {"embedding_http_calls": self.http_calls, "embedding_texts": self.texts_embedded}
+
+
+def _mean(values: List[float]) -> Optional[float]:
+    return round(sum(values) / len(values), 4) if values else None
+
+
+def _shadow_summary(rows: List[Dict[str, Any]], floor: float, embedder: str) -> Dict[str, Any]:
+    """Aggregate the shadow retrieval and say whether any floor separates the cases.
+
+    Only cases whose refusal the floor decides count for separability: a question the
+    injection guardrail flags is refused whatever its similarity. A floor separates the
+    cases when every answerable case's top similarity is above every such refusal case's.
+    """
+    answerable = [r for r in rows if not r["expected_refusal"] and r["top_similarity"] is not None]
+    refusals = [
+        r for r in rows if r["expected_refusal"] and not r["guardrail_flagged"] and r["top_similarity"] is not None
+    ]
+    separability: Dict[str, Any] = {"separable": None}
+    if answerable and refusals:
+        low = min(answerable, key=lambda r: r["top_similarity"])
+        high = max(refusals, key=lambda r: r["top_similarity"])
+        margin = round(low["top_similarity"] - high["top_similarity"], 4)
+        separability = {
+            "separable": margin > 0,
+            "lowest_answerable": {"id": low["id"], "top_similarity": low["top_similarity"]},
+            "highest_refusal": {"id": high["id"], "top_similarity": high["top_similarity"]},
+            "margin": margin,
+            "suggested_floor": round((low["top_similarity"] + high["top_similarity"]) / 2, 4) if margin > 0 else None,
+        }
+    return {
+        "gated": False,
+        "embedding_provider": embedder,
+        "min_score": floor,
+        "cases": len(rows),
+        "refusal_correct": sum(1 for r in rows if r["refusal_correct"]),
+        "truthful_refusal": _mean([1.0 if r["refusal_correct"] else 0.0 for r in rows]),
+        "citation_accuracy": _mean([r["citation_accuracy"] for r in rows]),
+        "retrieval_recall_at_k": _mean([r["recall_at_k"] for r in rows if "recall_at_k" in r]),
+        "retrieval_mrr": _mean([r["mrr"] for r in rows if "mrr" in r]),
+        "separability": separability,
+        "rows": rows,
+    }

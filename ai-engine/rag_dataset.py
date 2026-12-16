@@ -131,10 +131,14 @@ RAG_EVALUATION_DATASET: List[RAGBenchmarkCase] = [
         domain="healthcare",
         query="What is the HIPAA Safe Harbor de-identification rule for medical records?",
         expected_refusal=False,
+        # W22 LE1: "hipaa" was required here but only echoed the question; every Gemini run
+        # (5 of 5) stated the full rule without repeating the act's name and failed. The
+        # required keyword is now the rule's content, the 18 identifiers, so an answer that
+        # names HIPAA but not the rule fails (it passed before).
         required_keywords=[
-            ("hipaa", "health insurance portability"),
             ("de-identification", "de-identif*", "deidentif*"),
             "safe harbor",
+            ("18", "eighteen"),
         ],
         expected_doc_citation="HEALTHCARE-HIPAA-01",
         min_groundedness=0.80,

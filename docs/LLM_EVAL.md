@@ -95,7 +95,8 @@ Until gap item M12 the live run retrieved with the hashed-term mock embedder, so
 retrieval was never measured. Now, when `GEMINI_API_KEY` is set, the live run uses real
 Gemini embeddings (`GeminiEmbeddingProvider`, Gemini API `batchEmbedContents`, model from
 `GEMINI_EMBEDDING_MODEL`, default `gemini-embedding-001`, 768 dimensions), whatever
-model answers the questions.
+model answers the questions: for a shadow retrieval that is reported, not gated, and for
+the embedding metrics (see "Gated retrieval vs shadow retrieval" below).
 
 * **Up front, one batched call:** the 25 corpus chunks (task type `RETRIEVAL_DOCUMENT`),
   the 15 questions (`RETRIEVAL_QUERY`) and the 15 reference answers
@@ -123,14 +124,28 @@ happened:
 | `embedding_fallback_stage` | `retrieval` or `metrics`, or `null` |
 | `retrieval_min_score` | retrieval similarity floor used |
 
-**Retrieval floor.** Real embeddings score unrelated texts much higher than the mock, so
-they need a higher similarity floor before a chunk counts as evidence (below it the
-pipeline refuses). The mock keeps 0.25; real embeddings start at **0.6, which is not
-calibrated yet**. Each case report records `top_similarity` (the best chunk's score, even
-below the floor); after a few nightly runs set the repository variable
-`LIVE_LLM_EVAL_EMBEDDING_MIN_SCORE` between the answerable and the refusal cases' scores.
-Until then the refusal cases may fail more often than with the mock: that is real
-retrieval being measured, not a provider failure.
+**Gated retrieval vs shadow retrieval (W22 LE1).** The gates score the retrieval the
+deployed app uses: `rag.RAGPipeline` (and so `/ai/rag`) embeds with the hashed-term mock,
+so `.qa/live-llm-eval.json` sets `"gated_retrieval_embedder": "mock"` (floor 0.25). Real
+Gemini embeddings then run a **shadow retrieval**: every case is retrieved again with real
+vectors (the ones embedded up front, no extra HTTP call, no model call) and scored on
+retrieval alone: top similarity, refusal at the real floor, citation accuracy, recall@k and
+MRR. It is reported, not gated (`report.shadow_retrieval`, the "Retrieval per case" table
+and one summary line in the job summary).
+
+**Retrieval floor.** Below the floor the pipeline refuses. Real embeddings score unrelated
+texts much higher than the mock, so they need a higher floor; the default is 0.6
+(`LIVE_LLM_EVAL_EMBEDDING_MIN_SCORE`). Nightly 49825345551 (2026-12-16) gated on real
+retrieval at 0.6 and failed: refusal cases RAG-ADV-02 (top similarity 0.6693) and
+RAG-REF-01 (0.6221) retrieved evidence and were answered, and citation accuracy fell to
+0.8889. Dispatched run 49847577609 measured every case: the lowest answerable case,
+RAG-PARA-01, scores 0.6213, below RAG-ADV-02, so **no floor separates the cases** and a
+similarity floor cannot decide those refusals with real embeddings. The shadow summary
+checks this every run (`separability`: lowest answerable vs highest refusal case whose
+refusal the floor decides; a question the injection guardrail flags is left out) and names
+a midpoint floor once one exists. Set `gated_retrieval_embedder` to `real` only after the
+shadow shows a separating floor with margin, or after the pipeline refuses such requests
+by policy rather than by similarity.
 
 **Switches** (repository variables, passed by the workflow): `LIVE_LLM_EVAL_EMBEDDINGS`
 (`gemini`, the default, or `mock`), `LIVE_LLM_EVAL_EMBEDDING_MIN_SCORE`,
@@ -190,7 +205,7 @@ Stated agreement floors (CI, `tests/ai/test_llm_calibration.py`):
 | Scorer | Agreement today | Floor | Known disagreements |
 |---|---|---|---|
 | groundedness (claim-level, gated) | 23/24 = 0.958 | 0.95 | CAL-11 synonyms only |
-| term_groundedness (reported) | 15/24 = 0.625 | 0.6 | changed numbers, negation, abstention |
+| term_groundedness (reported) | 16/24 = 0.667 | 0.6 | changed numbers, negation |
 
 The known disagreements are listed by id in the test, so a scorer change that adds or
 fixes one fails the test until the list is updated. Flipped negations (CAL-16/17) are
@@ -210,10 +225,11 @@ wins over the config):
 | `off` | none | manual runs only |
 
 An item is borderline when a deterministic scorer disagrees with its label (or the
-scorers disagree with each other). Today 9 of 24 items are borderline (CAL-11 to CAL-18
-and CAL-24). The order is fixed, no randomness: items the gated groundedness scorer gets
-wrong first (CAL-11), then round-robin over categories, so the nightly judges CAL-11,
-CAL-12, CAL-16, CAL-24 and CAL-13. If no item is borderline, no judge call is made and
+scorers disagree with each other). Today 8 of 24 items are borderline (CAL-11 to CAL-18;
+CAL-24 is settled since term_groundedness leaves abstention sentences out, W22 LE1). The
+order is fixed, no randomness: items the gated groundedness scorer gets wrong first
+(CAL-11), then round-robin over categories, so the nightly judges CAL-11, CAL-12, CAL-16,
+CAL-13 and CAL-17. If no item is borderline, no judge call is made and
 the report says so (`no_borderline_items`); that is not a failure. `{"enabled": true}`
 alone still works and means borderline mode.
 

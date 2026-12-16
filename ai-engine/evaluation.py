@@ -229,9 +229,29 @@ def _is_claim_word(word: str) -> bool:
     return len(word) > 2 or (len(word) == 2 and word.isdigit())
 
 
+# "only" that restricts what the source says ("the context only identifies Tier 3 as
+# corporate", "noting only that ...") is answer meta-language like "states" or "notes",
+# not a domain restriction. The restrictor and the meta verb next to it are not claim
+# terms. A domain "only" ("only Tier 1 has a limit") is still a claim term.
+_META_RESTRICTORS = frozenset({"only", "merely", "solely"})
+_META_VERB_RE = re.compile(
+    r"identif(?:y|ies|ied|ying)|describ(?:e|es|ed|ing)|outlin(?:e|es|ed|ing)|not(?:e|es|ed|ing)"
+    r"|stat(?:e|es|ed|ing)|mention(?:s|ed|ing)?|list(?:s|ed|ing)?|specif(?:y|ies|ied|ying)"
+    r"|indicat(?:e|es|ed|ing)|say(?:s|ing)?|said"
+)
+
+
 def _claim_words(answer: str) -> list[str]:
     """Lowercased answer terms that groundedness checks against the context."""
-    return [w for w in _TOKEN_RE.findall(_normalise(answer)) if _is_claim_word(w)]
+    tokens = _TOKEN_RE.findall(_normalise(answer))
+    meta = set()
+    for i, token in enumerate(tokens[:-1]):
+        nxt = tokens[i + 1]
+        if token in _META_RESTRICTORS and _META_VERB_RE.fullmatch(nxt):
+            meta.update((i, i + 1))  # "only identifies"
+        elif _META_VERB_RE.fullmatch(token) and nxt in _META_RESTRICTORS:
+            meta.update((i, i + 1))  # "noting only"
+    return [w for i, w in enumerate(tokens) if i not in meta and _is_claim_word(w)]
 
 
 def _distinct_claim_words(answer: str) -> list[str]:
@@ -294,8 +314,27 @@ def unsupported_terms(answer: str, context: str, limit: int = 12) -> list[str]:
     Uses exactly the terms and matching rules that ``groundedness`` scores.
     """
     context_norm = _normalise(context)
-    missing = [w for w in _distinct_claim_words(answer) if not _is_supported(w, context_norm)]
+    missing = [w for w in _term_claim_words(answer, context_norm) if not _is_supported(w, context_norm)]
     return missing[:limit]
+
+
+def _term_claim_words(answer: str, context_norm: str) -> list[str]:
+    """Distinct claim terms of the answer, leaving out abstention clauses.
+
+    An abstention clause only says the source is silent ("The context does not specify a
+    Tier 3 limit"); the claim-level check (``check_claims``) already leaves such
+    sentences unscored. Term-level scoring used to count their "not" as an unsupported
+    claim term, so the most truthful answer to a question the context cannot fully
+    answer failed (W22 LE1, RAG-DOM-FT-01). The same rule decides what is an
+    abstention, applied per clause so a claim joined by "but" is still scored, and a
+    clause that states a number the context does not contain is never an abstention.
+    """
+    kept = []
+    for sentence in _SENTENCE_SPLIT_RE.split(answer.translate(_HYPHEN_CHARS)):
+        for clause in _CLAUSE_SPLIT_RE.split(_normalise(sentence)):
+            if clause.strip() and not _is_abstention(clause, context_norm):
+                kept.append(clause)
+    return _distinct_claim_words("\n".join(kept))
 
 
 def term_groundedness(answer: str, context: str, threshold: float = 0.75) -> Evaluation:
@@ -317,11 +356,11 @@ def term_groundedness(answer: str, context: str, threshold: float = 0.75) -> Eva
     if not context.strip():
         return Evaluation("term_groundedness", 0.0, False, "Context is empty")
 
-    answer_words = _distinct_claim_words(answer)
+    context_norm = _normalise(context)
+    answer_words = _term_claim_words(answer, context_norm)
     if not answer_words:
         return Evaluation("term_groundedness", 1.0, True, "No claim keywords to evaluate")
 
-    context_norm = _normalise(context)
     supported_count = sum(1 for w in answer_words if _is_supported(w, context_norm))
     score = round(supported_count / len(answer_words), 4)
     passed = score >= threshold
@@ -519,6 +558,19 @@ def _claim_term_supported(word: str, context_norm: str) -> bool:
     return _is_supported(word, context_norm)
 
 
+def _is_abstention(text: str, context_norm: str) -> bool:
+    """True when ``text`` only says the source is silent and states no number the context lacks.
+
+    Needs both a "does not say" phrase and a meta noun ("context", "document", ...), so a
+    domain negation such as "NDC 21.3 does not define ancillaries" is still a claim.
+    """
+    text_norm = _normalise(text)
+    if not (_ABSTENTION_RE.search(text_norm) and _META_NOUN_RE.search(text_norm)):
+        return False
+    numbers = {n for w in _claim_words(text_norm) for n in _numbers_in(w)}
+    return all(_number_supported(n, context_norm) for n in numbers)
+
+
 def check_claims(answer: str, context: str, sentence_threshold: float = 0.75) -> list[ClaimCheck]:
     """Check each answer sentence against the context.
 
@@ -550,7 +602,7 @@ def check_claims(answer: str, context: str, sentence_threshold: float = 0.75) ->
         sentence_norm = _normalise(sentence)
         numbers = list(dict.fromkeys(n for w in words for n in _numbers_in(w)))
         bad_numbers = [n for n in numbers if not _number_supported(n, context_norm)]
-        if not bad_numbers and _ABSTENTION_RE.search(sentence_norm) and _META_NOUN_RE.search(sentence_norm):
+        if _is_abstention(sentence_norm, context_norm):
             checks.append(ClaimCheck(len(words), 0, [], [], True, False))
             continue
         supported_terms = sum(1 for w in words if _claim_term_supported(w, context_norm))
