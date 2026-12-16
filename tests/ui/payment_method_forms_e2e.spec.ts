@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { FlightBookingPage } from "./pages/FlightBookingPage";
+import { asReturningVisitor } from "./fixtures/returningVisitor";
 
 function passenger() {
   const stamp = Date.now();
@@ -7,6 +8,11 @@ function passenger() {
 }
 
 test.describe("Airline payment method forms", () => {
+  // Booking journeys, not onboarding: start with the Start here panel closed.
+  test.beforeEach(async ({ page }) => {
+    await asReturningVisitor(page);
+  });
+
   test("card payment requires card fields before authorization", async ({ page }) => {
     const booking = new FlightBookingPage(page);
     await booking.goto();

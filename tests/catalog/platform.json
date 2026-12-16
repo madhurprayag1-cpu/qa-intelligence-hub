@@ -71807,7 +71807,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/payment_method_forms_e2e.spec.ts:10:3 - card payment requires card fields before authorization",
+      "source_test": "tests/ui/payment_method_forms_e2e.spec.ts:16:3 - card payment requires card fields before authorization",
       "current_status": "VERIFIED"
     },
     {
@@ -71823,7 +71823,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/payment_method_forms_e2e.spec.ts:29:3 - switching methods renders the correct details and cash confirmation",
+      "source_test": "tests/ui/payment_method_forms_e2e.spec.ts:35:3 - switching methods renders the correct details and cash confirmation",
       "current_status": "VERIFIED"
     },
     {

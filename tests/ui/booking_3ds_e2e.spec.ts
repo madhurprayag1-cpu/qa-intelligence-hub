@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { BookingTrackerPage } from "./pages/BookingTrackerPage";
 import { FlightBookingPage } from "./pages/FlightBookingPage";
+import { asReturningVisitor } from "./fixtures/returningVisitor";
 
 /**
  * Generates unique synthetic passenger data to guarantee test isolation
@@ -29,6 +30,11 @@ async function getAdminAuthHeaders(request: any): Promise<{ Authorization: strin
 }
 
 test.describe("Flight Booking & 3DS Payment E2E Suite", () => {
+  // Booking journeys, not onboarding: start with the Start here panel closed.
+  test.beforeEach(async ({ page }) => {
+    await asReturningVisitor(page);
+  });
+
   let activeBookingPage: FlightBookingPage | null = null;
 
   test.afterEach(async ({ request, page }) => {
