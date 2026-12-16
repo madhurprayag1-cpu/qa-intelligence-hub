@@ -34,11 +34,11 @@
           "max_latency_ms": 5000
         },
         {
-          "name": "spa-deep-link",
-          "path": "/smoke-check/deep-link",
-          "expect_status": 200,
+          "name": "unknown-path-404",
+          "path": "/smoke-check/no-such-page",
+          "expect_status": 404,
           "content_type": "text/html",
-          "body_contains": ["<div id=\"root\"></div>"],
+          "body_contains": ["Page not found"],
           "max_latency_ms": 5000
         },
         {

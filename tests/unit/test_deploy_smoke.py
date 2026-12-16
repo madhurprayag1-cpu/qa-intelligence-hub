@@ -24,6 +24,7 @@ HTML = (b'<!doctype html><html><head><title>QA Intelligence Hub</title>'
         b'<script type="module" crossorigin src="/assets/index-abc.js"></script>'
         b'<link rel="stylesheet" crossorigin href="/assets/index-def.css"></head>'
         b'<body><div id="root"></div></body></html>')
+NOT_FOUND_HTML = b'<!doctype html><html><head><title>Page not found</title></head><body></body></html>'
 HEALTH = {"status": "healthy", "service": "qa-intelligence-hub-api",
           "environment": "production", "public_demo_read_only": True}
 SECURITY_HEADERS = {"x-request-id": "req_1", "x-content-type-options": "nosniff", "x-frame-options": "DENY"}
@@ -50,7 +51,7 @@ def _healthy_site():
     return {
         f"{BASE}/health": _json(HEALTH, headers=SECURITY_HEADERS),
         f"{BASE}/": HttpResult(200, {"content-type": "text/html; charset=utf-8"}, HTML, 20.0),
-        f"{BASE}/smoke-check/deep-link": HttpResult(200, {"content-type": "text/html"}, HTML, 20.0),
+        f"{BASE}/smoke-check/no-such-page": HttpResult(404, {"content-type": "text/html"}, NOT_FOUND_HTML, 20.0),
         f"{BASE}/assets/index-abc.js": HttpResult(200, {"content-type": "text/javascript"}, b"x", 5.0),
         f"{BASE}/assets/index-def.css": HttpResult(200, {"content-type": "text/css"}, b"x", 5.0),
         f"{BASE}/airports": _json([{"code": "AMS", "name": "Schiphol", "city": "Amsterdam",
@@ -163,6 +164,15 @@ def test_healthy_deployment_passes_every_check():
     results = _run(FakeSite(_healthy_site()))
     assert _failures(results) == {}
     assert all(r.attempts == 1 for r in results)
+
+
+def test_unknown_path_must_be_a_real_404():
+    """S29: production smoke fails if an unknown path is a soft 404 (SPA shell with 200)."""
+    check = next(c for c in _production_checks() if c["name"] == "unknown-path-404")
+    assert check["expect_status"] == 404
+    site = _healthy_site()
+    site[f"{BASE}{check['path']}"] = HttpResult(200, {"content-type": "text/html"}, HTML, 20.0)
+    assert _failures(_run(FakeSite(site))) == {"unknown-path-404": ["status 200, expected 404"]}
 
 
 def test_spa_assets_are_fetched():

@@ -1,0 +1,30 @@
+/* NotFoundView: scoped under .not-found-view, its root; colours from index.css. */
+.not-found-view {
+  max-width: 36rem;
+  margin: 15vh auto;
+  padding: 2rem 1.5rem;
+  text-align: center;
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+}
+
+.not-found-view .not-found-code {
+  margin: 0;
+  font-size: 3rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.not-found-view h1 {
+  margin: 0.25rem 0 1rem;
+}
+
+.not-found-view code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.not-found-view a {
+  color: var(--primary);
+  font-weight: 600;
+}
