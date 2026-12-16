@@ -1,12 +1,17 @@
-import gc
 import statistics
 from datetime import date, timedelta
 import time
 import concurrent.futures
+from collections.abc import Callable
+
 from fastapi.testclient import TestClient
 
+from gc_isolation import frozen_session_heap
 
-def test_flight_search_latency_and_throughput(client: TestClient):
+
+def test_flight_search_latency_and_throughput(
+    client: TestClient, record_testsuite_property: Callable[[str, object], None]
+):
     """
     Performance Benchmark: Flight Search Latency & Concurrency (AGENTS.md Section 5 & 25).
     Measures p50 and p95 latency under sequential and concurrent loads.
@@ -28,25 +33,24 @@ def test_flight_search_latency_and_throughput(client: TestClient):
     for _ in range(5):
         assert client.get(url).status_code == 200
 
-    # Keep the test session's own heap (about 300k objects by this point in a
-    # full run: collected test modules, fixtures, coverage data) out of the
-    # measurement. A full gen-2 collection over it took 150-210 ms locally and
-    # more on a shared runner. Objects the requests allocate are still
-    # collected and timed as usual; the pre-existing heap is unfrozen after.
-    gc.collect()
-    gc.freeze()
-    try:
+    # Keep the test session's own heap out of the measurement: one full GC
+    # pass over it stops every thread for 200-400 ms and was the root cause of
+    # this test's flakes (see gc_isolation.py for the measurements). Objects
+    # the requests allocate are still collected and timed as usual.
+    with frozen_session_heap():
         for _ in range(iterations):
             start = time.perf_counter()
             res = client.get(url)
             duration = (time.perf_counter() - start) * 1000.0
             assert res.status_code == 200
             latencies_ms.append(duration)
-    finally:
-        gc.unfreeze()
 
     p50 = statistics.median(latencies_ms)
     p95 = statistics.quantiles(latencies_ms, n=20)[18]  # 95th percentile
+    # Keep the numbers in the JUnit report (CI evidence), so the headroom to
+    # the budget can be followed over runs, not only pass or fail.
+    record_testsuite_property("perf.flight_search_sequential.p50_ms", f"{p50:.2f}")
+    record_testsuite_property("perf.flight_search_sequential.p95_ms", f"{p95:.2f}")
 
     # Assert performance threshold
     assert p95 < 250.0, f"Flight search p95 latency exceeded threshold: {p95:.2f}ms (p50 {p50:.2f}ms)"
