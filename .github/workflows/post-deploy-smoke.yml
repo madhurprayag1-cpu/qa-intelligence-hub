@@ -16,7 +16,14 @@ name: Post-Deploy Smoke
 # A burst that crosses a window boundary (runner clock, or the limiter's own
 # clock read from Retry-After), or meets a bucket that already had
 # hits, is INCONCLUSIVE and repeated once in the next minute, then it fails.
-# A failure fails this job (and alerts like any other check).
+# A failure fails this job (and alerts like any other check). The expected
+# limits are the rate_limit_checks entries of .qa/deploy-smoke.json; each names
+# the RATE_LIMIT_* setting it must equal, so a production override needs the
+# same change there (a mismatch fails with a message naming the entry).
+# They run only when the served build contains the limiter commit
+# (rate_limit_min_revision, checked with git merge-base --is-ancestor against
+# this checkout's full history); an older build gets a non-blocking "skipped"
+# warning and a notice. If git cannot tell, they run (fail closed).
 #
 # Promotion gate (docs/DEPLOYMENT.md, "Promoting to production"): after the
 # 8 PM promotion, dispatch this workflow with the promoted SHA
@@ -99,6 +106,11 @@ jobs:
       DISPATCH_EXPECTED_REVISION: ${{ github.event.client_payload.expected_revision }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history: the rate-limit gate asks git whether the served
+          # revision contains the limiter commit (a shallow clone cannot tell).
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
@@ -169,7 +181,9 @@ jobs:
           SMOKE_REVISION: ${{ steps.target.outputs.revision }}
           SMOKE_EXPECTED_REVISION: ${{ steps.target.outputs.expected_revision }}
           SMOKE_WARN_REVISION: ${{ steps.target.outputs.warn_revision }}
-          # Run the profile's same-IP rate-limit checks after the other checks.
+          # Run the profile's same-IP rate-limit checks after the other checks,
+          # only when the served revision contains rate_limit_min_revision
+          # (the W21 limiter, d57f04d); otherwise a non-blocking "skipped" warning.
           SMOKE_RATE_LIMIT_CHECKS: "true"
         run: |
           mkdir -p smoke

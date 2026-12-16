@@ -11,6 +11,7 @@ import email.utils
 import json
 import math
 import re
+import subprocess
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -22,7 +23,9 @@ from deploy_smoke import (
     HttpResult,
     SmokeConfigError,
     build_report,
+    git_includes,
     load_profile,
+    rate_limit_gate,
     render_markdown,
     run_rate_limit_check,
 )
@@ -35,6 +38,7 @@ AI_CHECK = {
     "paths": ["/ai/providers"],
     "limit": 20,
     "window_seconds": 60,
+    "settings": {"limit": "RATE_LIMIT_AI_PER_MINUTE", "window_seconds": "RATE_LIMIT_WINDOW_SECONDS"},
     "expect_status": 200,
 }
 QA_PATHS = ["/qa/self-heal/selector", "/qa/regression/impact", "/qa/reporting/release-report"]
@@ -45,8 +49,10 @@ QA_CHECK = {
     "json_body": [],
     "limit": 30,
     "window_seconds": 60,
+    "settings": {"limit": "RATE_LIMIT_QA_POST_PER_MINUTE", "window_seconds": "RATE_LIMIT_WINDOW_SECONDS"},
     "expect_status": 422,
 }
+LIMITER_SHA = "d57f04d58cc443aaf0eca9e9fcf652bcf2402302"  # W21 #251: added backend/app/core/rate_limit.py
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "post-deploy-smoke.yml"
 
 
@@ -157,7 +163,82 @@ def test_no_429_on_request_21_fails_without_retry():
 
     assert not result.passed and result.attempts == 1
     assert result.status == 200 and len(server.calls) == 21
-    assert result.failures == ["request 21 returned 200, expected 429: the 20/window limit was not enforced"]
+    assert result.failures[0] == "request 21 returned 200, expected 429: the 20/window limit was not enforced"
+    assert len(result.failures) == 2
+    _assert_names_config(result.failures[1], AI_CHECK)
+    assert result.failures[1].startswith("either the limiter is off or production allows more than 20 per 60 s")
+
+
+def _assert_names_config(message: str, check) -> None:
+    """A limit mismatch message names the config entry and the API settings it must equal."""
+    assert f"rate_limit_checks entry {check['name']!r} in .qa/deploy-smoke.json" in message
+    assert check["settings"]["limit"] in message and "RATE_LIMIT_WINDOW_SECONDS" in message
+    assert "if production overrides those settings, set the entry to the same values" in message
+
+
+# --- review thread 1: production overrides RATE_LIMIT_* --------------------------------------
+
+
+def test_lower_production_limit_fails_with_a_limit_mismatch_naming_the_config():
+    # Production sets RATE_LIMIT_AI_PER_MINUTE=10: the first 429 is request 11
+    # in two fresh windows. That is not leftover hits, it is a config mismatch.
+    clock = FakeClock()
+    server = FixedWindowServer(clock, limit=10)
+    result = _run(AI_CHECK, server, clock)
+
+    assert not result.passed and result.attempts == 2 and len(server.calls) == 11 + 11
+    assert result.failures[0] == (
+        "limit mismatch: the first 429 came at request 11 in 2 fresh windows, expected at request 21: "
+        "production allows 10 per 60 s, not 20"
+    )
+    _assert_names_config(result.failures[1], AI_CHECK)
+
+
+def test_lower_production_post_limit_names_the_post_setting():
+    clock = FakeClock()
+    server = FixedWindowServer(clock, limit=12, ok_status=422)
+    result = _run(QA_CHECK, server, clock)
+    assert not result.passed and "production allows 12 per 60 s, not 30" in result.failures[0]
+    _assert_names_config(result.failures[1], QA_CHECK)
+    assert "RATE_LIMIT_QA_POST_PER_MINUTE" in result.failures[1]
+
+
+def test_higher_production_limit_fails_and_names_the_config():
+    # RATE_LIMIT_AI_PER_MINUTE=50: request 21 is a 200, never a false pass.
+    clock = FakeClock()
+    server = FixedWindowServer(clock, limit=50)
+    result = _run(AI_CHECK, server, clock)
+    assert not result.passed and result.attempts == 1 and len(server.calls) == 21
+    assert "production allows more than 20 per 60 s" in result.failures[1]
+    _assert_names_config(result.failures[1], AI_CHECK)
+
+
+def test_longer_production_window_fails_with_retry_after_and_names_the_config():
+    # RATE_LIMIT_WINDOW_SECONDS=120 and a burst at the start of a 120 s window:
+    # Retry-After ~114 is above the configured 60 s window.
+    clock = FakeClock(1_800_000_090.0)  # next minute 1_800_000_120 is also a 120 s boundary
+    server = FixedWindowServer(clock, window=120)
+    result = _run(AI_CHECK, server, clock)
+    assert not result.passed and result.failures[0].startswith("429 without a valid Retry-After (got '11")
+    assert result.failures[1].startswith("a Retry-After above 60 s means a longer window in production")
+    _assert_names_config(result.failures[1], AI_CHECK)
+
+
+def test_early_429s_at_different_positions_stay_inconclusive_with_a_config_hint():
+    # Leftover hits in the first window (prefill) and a lower limit: positions
+    # differ, so no mismatch is claimed, but the hint names the config.
+    clock = FakeClock()
+    server = FixedWindowServer(clock, limit=10, prefill=5)
+    result = _run(AI_CHECK, server, clock)
+    assert not result.passed and result.failures[0] == "INCONCLUSIVE in 2 windows"
+    assert result.failures[-1].startswith("if production enforces a lower limit, the expected values come from")
+    _assert_names_config(result.failures[-1], AI_CHECK)
+
+
+def test_matching_limits_have_no_config_hint():
+    clock = FakeClock()
+    result = _run(AI_CHECK, FixedWindowServer(clock), clock)
+    assert result.passed and not any("deploy-smoke.json" in n for n in result.notes)
 
 
 def test_unexpected_status_stops_the_burst_and_fails():
@@ -380,6 +461,12 @@ def _config(tmp_path, rate_limit_checks):
         ({"expect_status": 429}, "not 429"),
         ({"method": "DELETE"}, "method must be one of"),
         ({"json_body": {}}, "a GET sends no json_body"),
+        ({"settings": None}, "settings must map limit and window_seconds"),
+        ({"settings": {"limit": "RATE_LIMIT_AI_PER_MINUTE"}}, "settings must map limit and window_seconds"),
+        (
+            {"settings": {"limit": "AI_PER_MINUTE", "window_seconds": "RATE_LIMIT_WINDOW_SECONDS"}},
+            "settings must map limit and window_seconds",
+        ),
     ],
 )
 def test_invalid_get_rate_limit_check_is_rejected(tmp_path, change, message):
@@ -401,6 +488,41 @@ def test_post_rate_limit_check_must_be_rejected_by_the_api(tmp_path, change, mes
         check.pop(change["drop"])
     with pytest.raises(SmokeConfigError, match=message):
         load_profile(_config(tmp_path, [check]), "production")
+
+
+def test_missing_settings_key_is_rejected(tmp_path):
+    check = {k: v for k, v in AI_CHECK.items() if k != "settings"}
+    with pytest.raises(SmokeConfigError, match="settings must map limit and window_seconds"):
+        load_profile(_config(tmp_path, [check]), "production")
+
+
+@pytest.mark.parametrize("value", [None, "d57f04d", LIMITER_SHA.upper(), 123])
+def test_rate_limit_checks_need_the_full_limiter_sha(tmp_path, value):
+    config = json.loads(DEFAULT_CONFIG.read_text(encoding="utf-8"))
+    if value is None:
+        config["profiles"]["production"].pop("rate_limit_min_revision")
+    else:
+        config["profiles"]["production"]["rate_limit_min_revision"] = value
+    path = tmp_path / "smoke.json"
+    path.write_text(json.dumps(config), encoding="utf-8")
+    with pytest.raises(SmokeConfigError, match="rate_limit_min_revision must be the full 40-character SHA"):
+        load_profile(path, "production")
+
+
+def test_repository_config_settings_are_the_api_settings_with_these_defaults():
+    """Each entry names real RateLimitSettings env vars, and its values are their defaults."""
+    from app.core.rate_limit import RateLimitSettings
+
+    prefix = RateLimitSettings.model_config["env_prefix"]
+    fields = RateLimitSettings.model_fields
+    profile = load_profile(DEFAULT_CONFIG, "production")
+    for check in profile["rate_limit_checks"]:
+        for key, env_name in check["settings"].items():
+            assert env_name.startswith(prefix), env_name
+            field_name = env_name[len(prefix) :].lower()
+            assert field_name in fields, env_name
+            assert check[key] == fields[field_name].default, (check["name"], key)
+    assert profile["rate_limit_min_revision"] == LIMITER_SHA
 
 
 def test_repository_config_matches_the_api_limits_and_guard():
@@ -489,9 +611,19 @@ class _Router:
         return (self.ai if "/ai/" in url else self.qa)(url, method, payload)
 
 
-def _patch_rate_limit_run(monkeypatch, clock: FakeClock, **router_kwargs) -> _Router:
-    site = _healthy_get_site()
+def _patch_rate_limit_run(
+    monkeypatch,
+    clock: FakeClock,
+    served: Optional[str] = None,
+    includes: Optional[Callable[[str, str], Optional[bool]]] = None,
+    **router_kwargs,
+) -> _Router:
+    from test_deploy_smoke import _site_serving
+
+    site = _site_serving(served) if served else _healthy_get_site()
     router = _Router(clock, site, **router_kwargs)
+    if includes is not None:
+        monkeypatch.setattr(deploy_smoke, "git_includes", includes)
     original = deploy_smoke.run_rate_limit_checks
     monkeypatch.setattr(deploy_smoke, "make_fetcher", lambda *_a, **_k: site)
     monkeypatch.setattr(deploy_smoke, "make_sender", lambda *_a, **_k: router)
@@ -543,9 +675,167 @@ def test_report_keeps_rate_limit_notes():
 def test_workflow_runs_rate_limit_checks_and_stays_pinned():
     text = WORKFLOW.read_text(encoding="utf-8")
     assert 'SMOKE_RATE_LIMIT_CHECKS: "true"' in text
+    # The revision gate needs the full history (git merge-base --is-ancestor).
+    checkout = re.search(r"uses: actions/checkout@\S+.*?\n(\s+with:\n(?:\s{10}.*\n)+)", text)
+    assert checkout and "fetch-depth: 0" in checkout.group(1)
     refs = re.findall(r"uses:\s*([^\s#]+)", text)
     assert refs
     for ref in refs:
         if ref.startswith("./"):
             continue  # reusable workflow in this repository
         assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", ref), ref
+
+
+# --- review thread 2: run only against a build that contains the limiter ---------------------
+
+NEW_BUILD = "1111111111111111111111111111111111111111"
+OLD_BUILD = "2222222222222222222222222222222222222222"
+
+
+def _fake_history(ancestor: str, descendant: str) -> Optional[bool]:
+    assert ancestor == LIMITER_SHA
+    return {NEW_BUILD: True, OLD_BUILD: False}.get(descendant)
+
+
+def test_gate_runs_on_a_build_that_contains_the_limiter():
+    run, note = rate_limit_gate(NEW_BUILD, LIMITER_SHA, _fake_history)
+    assert run and note == "served revision 111111111111 contains the limiter (d57f04d)"
+
+
+def test_gate_skips_a_build_without_the_limiter_with_a_clear_reason():
+    run, note = rate_limit_gate(OLD_BUILD, LIMITER_SHA, _fake_history)
+    assert not run
+    assert note.startswith("SKIPPED: production serves 222222222222, which does not contain the rate limiter (d57f04d")
+    assert "rate_limit_min_revision in .qa/deploy-smoke.json" in note
+
+
+@pytest.mark.parametrize("served", ["unknown", "", "not-a-sha"])
+def test_gate_fails_closed_when_the_served_revision_is_unknown(served):
+    def never(*_a):
+        raise AssertionError("git asked about an unknown revision")
+
+    run, note = rate_limit_gate(served, LIMITER_SHA, never)
+    assert run and "checks run (fail closed)" in note
+
+
+def test_gate_fails_closed_when_git_cannot_tell():
+    run, note = rate_limit_gate("3333333", LIMITER_SHA, lambda *_a: None)
+    assert run and note.startswith("git could not tell whether served revision 3333333 contains the limiter")
+
+
+def test_gate_is_open_without_a_min_revision():
+    assert rate_limit_gate(OLD_BUILD, "", _fake_history) == (True, "")
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        env={
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.invalid",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.invalid",
+            "HOME": str(repo),
+            "PATH": "/usr/bin:/bin",
+        },
+    ).stdout.strip()
+
+
+@pytest.fixture
+def history(tmp_path):
+    """A real repository: before -> limiter -> after on main, and a side branch from before."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    shas = {}
+    for name in ("before", "limiter", "after"):
+        _git(repo, "commit", "-q", "--allow-empty", "-m", name)
+        shas[name] = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "-b", "side", shas["before"])
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "side")
+    shas["side"] = _git(repo, "rev-parse", "HEAD")
+    return repo, shas
+
+
+def test_git_includes_reads_the_real_history(history):
+    repo, shas = history
+    assert git_includes(shas["limiter"], shas["after"], repo) is True
+    assert git_includes(shas["limiter"], shas["limiter"], repo) is True
+    assert git_includes(shas["limiter"], shas["after"][:7], repo) is True  # short served SHA
+    assert git_includes(shas["limiter"], shas["before"], repo) is False
+    assert git_includes(shas["limiter"], shas["side"], repo) is False
+
+
+def test_git_includes_cannot_tell_an_unknown_commit_or_bad_input(history):
+    repo, shas = history
+    assert git_includes(shas["limiter"], "0" * 40, repo) is None
+    assert git_includes(shas["limiter"], "HEAD", repo) is None  # only SHA-shaped values reach git
+    assert git_includes(shas["limiter"], "--all", repo) is None
+
+
+def test_git_includes_cannot_tell_in_a_shallow_clone(history, tmp_path):
+    repo, shas = history
+    shallow = tmp_path / "shallow"
+    _git(tmp_path, "clone", "-q", "--depth", "1", "--branch", "main", f"file://{repo}", str(shallow))
+    # Only "after" is present; a shallow clone must never answer "not an ancestor".
+    assert git_includes(shas["limiter"], shas["after"], shallow) is None
+
+
+def test_git_includes_without_git_cannot_tell(monkeypatch, history):
+    repo, shas = history
+
+    def no_git(*_a, **_k):
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(deploy_smoke.subprocess, "run", no_git)
+    assert git_includes(shas["limiter"], shas["after"], repo) is None
+
+
+def test_old_build_skips_the_bursts_with_a_non_blocking_warning_and_a_notice(tmp_path, clean_env, capsys):
+    clock = FakeClock()
+    router = _patch_rate_limit_run(clean_env, clock, served=OLD_BUILD, includes=_fake_history)
+    clean_env.setenv("GITHUB_ACTIONS", "true")
+    code, report, markdown = _cli(tmp_path, clean_env, "--rate-limit-checks")
+
+    assert router.ai.calls == [] and router.qa.calls == []
+    assert code == 0 and report["verdict"] == "PASS"
+    gate = report["checks"][-1]
+    assert gate["name"] == "rate-limit-checks" and gate["passed"] is False and gate["blocking"] is False
+    assert gate["url_path"] == "ai-rate-limit-same-ip,qa-post-rate-limit-same-ip"
+    assert report["summary"]["warnings"] == 1
+    assert "warning (non-blocking): SKIPPED: production serves 222222222222" in markdown
+    assert "::notice title=Rate-limit checks skipped::SKIPPED: production serves" in capsys.readouterr().out
+
+
+def test_new_build_runs_the_bursts_and_records_the_gate(tmp_path, clean_env):
+    clock = FakeClock()
+    router = _patch_rate_limit_run(clean_env, clock, served=NEW_BUILD, includes=_fake_history)
+    code, report, _md = _cli(tmp_path, clean_env, "--rate-limit-checks")
+
+    assert code == 0 and len(router.ai.calls) == 21 and len(router.qa.calls) == 31
+    for check in report["checks"][-2:]:
+        assert check["notes"][0] == "served revision 111111111111 contains the limiter (d57f04d)"
+
+
+def test_new_build_without_the_limit_still_fails(tmp_path, clean_env):
+    # The gate never turns a missing limiter on a W21+ build into a pass.
+    clock = FakeClock()
+    _patch_rate_limit_run(clean_env, clock, served=NEW_BUILD, includes=_fake_history, ai_enforce=False)
+    code, report, _md = _cli(tmp_path, clean_env, "--rate-limit-checks")
+    assert code == 1 and report["verdict"] == "FAIL"
+    assert [c["name"] for c in report["checks"] if not c["passed"]] == ["ai-rate-limit-same-ip"]
+
+
+def test_unknown_served_revision_runs_the_bursts_fail_closed(tmp_path, clean_env):
+    clock = FakeClock()
+
+    def never(*_a):
+        raise AssertionError("git asked about an unknown revision")
+
+    router = _patch_rate_limit_run(clean_env, clock, includes=never)  # /health has no revision
+    code, report, _md = _cli(tmp_path, clean_env, "--rate-limit-checks")
+    assert code == 0 and len(router.ai.calls) == 21
+    assert "checks run (fail closed)" in report["checks"][-1]["notes"][0]

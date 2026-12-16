@@ -39,6 +39,20 @@ test sleep). A window roll during the burst (runner clock or the servers'
 hits) is INCONCLUSIVE: the burst is repeated once in the next window, then
 the check fails. It runs last, so a spent budget cannot break other checks.
 
+The expected ``limit`` and ``window_seconds`` live only in the config entry,
+which also names the API settings they must equal (``settings``, e.g.
+``RATE_LIMIT_AI_PER_MINUTE``; the API reads them from RATE_LIMIT_* environment
+variables and sends no limit header). If production overrides one, the entry
+must be changed to match: a first 429 at another request than ``limit + 1``
+then fails with a message that names the entry and the settings.
+
+Feature gate: the profile's ``rate_limit_min_revision`` is the commit that
+added the limiter. The checks run only when ``git merge-base --is-ancestor``
+shows that the revision production serves (``GET /health``) contains it; a
+build without it gets one non-blocking ``rate-limit-checks`` warning instead
+(a notice, not a pass). When git cannot tell (served revision unknown, commit
+missing from the checkout, shallow clone), the checks run: fail closed.
+
 Exit codes: 0 every check passed, 1 a check failed, 2 bad input (config,
 profile or a URL that is not allowed).
 
@@ -68,6 +82,7 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -110,8 +125,16 @@ KNOWN_CHECK_KEYS = {
 # transient edge error. 4xx responses are deterministic and fail at once.
 RETRYABLE_STATUSES = {0, 502, 503, 504}
 # Rate-limit checks: config keys, and how the burst is placed in a window.
-KNOWN_RATE_LIMIT_KEYS = {"name", "method", "paths", "json_body", "limit", "window_seconds", "expect_status"}
+KNOWN_RATE_LIMIT_KEYS = {"name", "method", "paths", "json_body", "limit", "window_seconds", "expect_status", "settings"}
 RATE_LIMIT_METHODS = {"GET", "POST"}
+# "settings" names the API setting (RATE_LIMIT_* env var of RateLimitSettings in
+# backend/app/core/rate_limit.py) that each of these values must equal.
+RATE_LIMIT_SETTING_KEYS = {"limit", "window_seconds"}
+_SETTING_NAME = re.compile(r"RATE_LIMIT_[A-Z0-9_]+")
+_FULL_SHA = re.compile(r"[0-9a-f]{40}")
+RATE_LIMIT_GATE_NAME = "rate-limit-checks"
+CONFIG_LABEL = ".qa/deploy-smoke.json"
+REPO_ROOT = Path(__file__).resolve().parent.parent
 # Start this many seconds after a window boundary and finish at least
 # RATE_LIMIT_MARGIN_S before the next one, so a small clock difference between
 # the runner and the API cannot move part of the burst into another window.
@@ -253,7 +276,20 @@ def load_profile(config_path: Path, profile: str) -> Dict[str, Any]:
     rate_limit_checks = profiles[profile].get("rate_limit_checks") or []
     for check in rate_limit_checks:
         _validate_rate_limit_check(check)
-    return {"checks": checks, "allowed_host_patterns": patterns, "rate_limit_checks": rate_limit_checks}
+    min_revision = profiles[profile].get("rate_limit_min_revision")
+    if rate_limit_checks or min_revision is not None:
+        # Required with rate-limit checks, so they can never run ungated.
+        if not isinstance(min_revision, str) or not _FULL_SHA.fullmatch(min_revision):
+            raise SmokeConfigError(
+                f"profile {profile!r}: rate_limit_min_revision must be the full 40-character SHA "
+                "of the commit that added the rate limiter"
+            )
+    return {
+        "checks": checks,
+        "allowed_host_patterns": patterns,
+        "rate_limit_checks": rate_limit_checks,
+        "rate_limit_min_revision": min_revision or "",
+    }
 
 
 def _validate_rate_limit_check(check: Dict[str, Any]) -> None:
@@ -270,6 +306,16 @@ def _validate_rate_limit_check(check: Dict[str, Any]) -> None:
             raise SmokeConfigError(f"rate-limit check {name!r}: {key} must be a positive integer")
     if check["expect_status"] == 429:
         raise SmokeConfigError(f"rate-limit check {name!r}: expect_status is the status below the limit, not 429")
+    settings = check.get("settings")
+    if (
+        not isinstance(settings, dict)
+        or set(settings) != RATE_LIMIT_SETTING_KEYS
+        or not all(isinstance(v, str) and _SETTING_NAME.fullmatch(v) for v in settings.values())
+    ):
+        raise SmokeConfigError(
+            f"rate-limit check {name!r}: settings must map limit and window_seconds to the API's "
+            "RATE_LIMIT_* setting names"
+        )
     method = check.get("method")
     if method not in RATE_LIMIT_METHODS:
         raise SmokeConfigError(f"rate-limit check {name!r}: method must be one of {sorted(RATE_LIMIT_METHODS)}")
@@ -482,6 +528,17 @@ class _Burst:
     last_status: int
     sent: int
     note: str
+    early_429_at: Optional[int] = None  # request number of a 429 before limit + 1
+
+
+def config_hint(check: Dict[str, Any]) -> str:
+    """Where the expected limit comes from, and which API settings it must match."""
+    settings = check["settings"]
+    return (
+        f"the expected values come from rate_limit_checks entry {check['name']!r} in {CONFIG_LABEL} "
+        f"(limit {check['limit']} = {settings['limit']}, window_seconds {check['window_seconds']} = "
+        f"{settings['window_seconds']}); if production overrides those settings, set the entry to the same values"
+    )
 
 
 def _rate_limit_burst(
@@ -559,19 +616,24 @@ def _rate_limit_burst(
     if runner_rolled:
         return result("inconclusive", "the burst crossed a window boundary on the runner clock")
     if number <= limit:
-        return result(
+        burst = result(
             "inconclusive", f"429 at request {number} of {limit + 1}: the bucket already had hits this window"
         )
+        burst.early_429_at = number
+        return burst
     if last.status != 429:
         if date_rolled:
             return result("inconclusive", "the server Date headers span two windows")
         return result(
-            "fail", f"request {number} returned {last.status}, expected 429: the {limit}/window limit was not enforced"
+            "fail",
+            f"request {number} returned {last.status}, expected 429: the {limit}/window limit was not enforced",
+            f"either the limiter is off or production allows more than {limit} per {window} s; {config_hint(check)}",
         )
     if retry_after is None or not 1 <= retry_after <= window:
-        return result(
-            "fail", f"429 without a valid Retry-After (got {last.headers.get('retry-after')!r}, need 1..{window})"
-        )
+        reasons = [f"429 without a valid Retry-After (got {last.headers.get('retry-after')!r}, need 1..{window})"]
+        if retry_after is not None and retry_after > window:
+            reasons.append(f"a Retry-After above {window} s means a longer window in production; {config_hint(check)}")
+        return result("fail", *reasons)
     if window - retry_after < duration:
         return result(
             "inconclusive",
@@ -593,18 +655,34 @@ def run_rate_limit_check(
     An INCONCLUSIVE burst is repeated once in the next window, then it fails.
     """
     notes: List[str] = []
-    burst = None
+    bursts: List[_Burst] = []
     started = clock()
     for window_number in range(1, RATE_LIMIT_WINDOWS + 1):
         burst = _rate_limit_burst(base_url, check, send, clock, sleep)
+        bursts.append(burst)
         reasons = f" ({'; '.join(burst.reasons)})" if burst.reasons else ""
         notes.append(f"window {window_number}: {burst.outcome.upper()}: {burst.note}{reasons}")
         if burst.outcome != "inconclusive":
             break
-    assert burst is not None
+    burst = bursts[-1]
     failures = list(burst.reasons)
     if burst.outcome == "inconclusive":
-        failures.insert(0, f"INCONCLUSIVE in {RATE_LIMIT_WINDOWS} windows")
+        early = {b.early_429_at for b in bursts}
+        if len(bursts) > 1 and len(early) == 1 and None not in early:
+            # The same early position in two fresh windows is not leftover
+            # hits: production enforces a lower limit than the config expects.
+            first = early.pop()
+            assert first is not None
+            failures = [
+                f"limit mismatch: the first 429 came at request {first} in {len(bursts)} fresh windows, expected "
+                f"at request {check['limit'] + 1}: production allows {first - 1} per {check['window_seconds']} s, "
+                f"not {check['limit']}",
+                config_hint(check),
+            ]
+        else:
+            failures.insert(0, f"INCONCLUSIVE in {RATE_LIMIT_WINDOWS} windows")
+            if any(b.early_429_at is not None for b in bursts):
+                failures.append(f"if production enforces a lower limit, {config_hint(check)}")
     return CheckResult(
         check["name"],
         ",".join(check["paths"]),
@@ -628,6 +706,55 @@ def run_rate_limit_checks(
     clock = clock or time.time
     sleep = sleep or time.sleep
     return [run_rate_limit_check(base_url, check, send, clock, sleep) for check in checks]
+
+
+def git_includes(ancestor: str, descendant: str, repo: Path = REPO_ROOT) -> Optional[bool]:
+    """Whether commit ``descendant`` contains ``ancestor`` (``git merge-base --is-ancestor``).
+
+    None when git cannot tell: git missing, a shallow clone (history cut off,
+    so "not an ancestor" could be false), or a commit not in the checkout.
+    """
+    if not (_REVISION_PATTERN.fullmatch(ancestor) and _REVISION_PATTERN.fullmatch(descendant)):
+        return None
+
+    def git(*args: str) -> "subprocess.CompletedProcess[str]":
+        return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=30, check=False)
+
+    try:
+        shallow = git("rev-parse", "--is-shallow-repository")
+        if shallow.returncode != 0 or shallow.stdout.strip() != "false":
+            return None
+        answer = git("merge-base", "--is-ancestor", ancestor, descendant)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return {0: True, 1: False}.get(answer.returncode)
+
+
+def rate_limit_gate(
+    served: str, min_revision: str, includes: Callable[[str, str], Optional[bool]] = git_includes
+) -> tuple[bool, str]:
+    """(run the rate-limit checks?, note): only on a served build that contains ``min_revision``.
+
+    Fail closed: when it cannot be decided, the checks run (a build without the
+    limiter then fails them loudly); they are skipped only on a proven older build.
+    """
+    if not min_revision:
+        return True, ""
+    short = min_revision[:7]
+    if not _REVISION_PATTERN.fullmatch(served):
+        return True, f"served revision unknown, so not known to lack the limiter ({short}): checks run (fail closed)"
+    answer = includes(min_revision, served)
+    if answer is None:
+        return True, (
+            f"git could not tell whether served revision {served[:12]} contains the limiter ({short}): "
+            "checks run (fail closed)"
+        )
+    if answer:
+        return True, f"served revision {served[:12]} contains the limiter ({short})"
+    return False, (
+        f"SKIPPED: production serves {served[:12]}, which does not contain the rate limiter "
+        f"({short}, rate_limit_min_revision in {CONFIG_LABEL}); the checks run once a build that contains it is served"
+    )
 
 
 def served_revision(result: Optional[HttpResult]) -> str:
@@ -887,9 +1014,22 @@ def main(argv: Optional[List[str]] = None) -> int:
         attempts,
         args.retry_delay,
     )
-    if args.rate_limit_checks:
-        # Last: a spent budget must not break the checks above.
-        results.extend(run_rate_limit_checks(base_url, profile["rate_limit_checks"], make_sender(args.timeout)))
+    if args.rate_limit_checks and profile["rate_limit_checks"]:
+        # Only against a build that contains the limiter (fail closed when unknown).
+        run_them, gate_note = rate_limit_gate(served, profile["rate_limit_min_revision"], git_includes)
+        if run_them:
+            # Last: a spent budget must not break the checks above.
+            limited = run_rate_limit_checks(base_url, profile["rate_limit_checks"], make_sender(args.timeout))
+            for result in limited:
+                if gate_note:
+                    result.notes.insert(0, gate_note)
+            results.extend(limited)
+        else:
+            # A visible, non-blocking warning, never a pass.
+            names = ",".join(c["name"] for c in profile["rate_limit_checks"])
+            results.append(CheckResult(RATE_LIMIT_GATE_NAME, names, False, 0, 0.0, 0, [gate_note], blocking=False))
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                print(f"::notice title=Rate-limit checks skipped::{gate_note}")
     report = build_report(
         base_url, args.profile, results, served, args.expected_revision, args.warn_revision, observations
     )
