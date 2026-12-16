@@ -1919,6 +1919,18 @@ body {
   color: var(--text-primary);
 }
 
+.intro-tour-hint {
+  margin-top: 2px;
+}
+
+/*
+ * Panel height and the visual baselines (tests/ui/visual): the panel sits
+ * above every snapshotted element, so the fractional part of its height moves
+ * them by a sub-pixel amount. Main's panel was 6 lines of 14px x 1.6 (22.4px)
+ * plus whole pixels. This panel keeps exactly 6 such lines (about x2, author,
+ * subtitle, hint, link) and gives every other line a whole-pixel line-height,
+ * so its height keeps main's fraction and the content below renders as before.
+ */
 /* Quick tour: one row per stop, its text left and its button right. */
 .intro-tour {
   list-style: decimal;
@@ -1960,17 +1972,20 @@ body {
 
 .intro-tour-title {
   font-weight: 600;
+  line-height: 22px;
   color: var(--text-primary);
 }
 
 .intro-tour-text {
   color: var(--text-secondary);
   font-size: 13px;
+  line-height: 20px;
 }
 
 .intro-tour-btn {
   padding: 6px 12px;
   font-size: 13px;
+  line-height: 16px;
   flex: 0 0 auto;
 }
 

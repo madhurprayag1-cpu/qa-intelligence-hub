@@ -70,6 +70,9 @@ export function StartHerePanel({
       <h3 className="intro-panel-subtitle" id="intro-tour-title">
         Quick tour
       </h3>
+      <p className="intro-panel-text intro-tour-hint" data-testid="intro-tour-hint">
+        Each button opens that part of the app.
+      </p>
       <ol className="intro-tour" aria-labelledby="intro-tour-title" data-testid="intro-tour">
         {TOUR_STEPS.map((step) => {
           const current = step.id === currentStep;
