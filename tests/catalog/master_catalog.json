@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 5086,
+    "total_capabilities": 5088,
     "by_domain": {
       "airline": 68,
       "healthcare": 133,
       "fintech": 99,
       "ecommerce": 140,
       "telecom": 76,
-      "platform": 4570
+      "platform": 4572
     },
     "by_layer": {
       "API": 548,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 97,
       "SECURITY": 1446,
-      "UNIT": 1542,
+      "UNIT": 1544,
       "UI_E2E": 162
     },
     "by_priority": {
-      "HIGH": 4795,
+      "HIGH": 4797,
       "CRITICAL": 291
     },
     "by_status": {
       "VERIFIED": 658,
-      "UNVERIFIED": 4428
+      "UNVERIFIED": 4430
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-49073700476-8427393D",
@@ -62360,35 +62360,67 @@
       "current_status": "UNVERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RETRY_AFTER_BOUNDS_PASS",
+      "id": "CAP-PLT-TEST_RETRY_AFTER_OF_ONE_SECO",
       "domain": "platform",
-      "feature": "Retry After Bounds Pass",
+      "feature": "Retry After Of One Second Passes",
       "layer": "UNIT",
       "priority": "HIGH",
       "test_type": "FUNCTIONAL",
-      "description": "Verification of Retry After Bounds Pass in PLATFORM domain under UNIT layer.",
+      "description": "Verification of Retry After Of One Second Passes in PLATFORM domain under UNIT layer.",
       "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Retry After Bounds Pass without unhandled exceptions.",
+      "expected_result": "Test assertion succeeds verifying Retry After Of One Second Passes without unhandled exceptions.",
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/unit/test_deploy_smoke_rate_limit.py::test_retry_after_bounds_pass[1]",
+      "source_test": "tests/unit/test_deploy_smoke_rate_limit.py::test_retry_after_of_one_second_passes",
       "current_status": "UNVERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RETRY_AFTER_BOUNDS_PASS_1",
+      "id": "CAP-PLT-TEST_RETRY_AFTER_SHOWING_A_W",
       "domain": "platform",
-      "feature": "Retry After Bounds Pass",
+      "feature": "Retry After Showing A Window Roll Is Inconclusive Then Passes",
       "layer": "UNIT",
       "priority": "HIGH",
       "test_type": "FUNCTIONAL",
-      "description": "Verification of Retry After Bounds Pass in PLATFORM domain under UNIT layer.",
+      "description": "Verification of Retry After Showing A Window Roll Is Inconclusive Then Passes in PLATFORM domain under UNIT layer.",
       "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Retry After Bounds Pass without unhandled exceptions.",
+      "expected_result": "Test assertion succeeds verifying Retry After Showing A Window Roll Is Inconclusive Then Passes without unhandled exceptions.",
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/unit/test_deploy_smoke_rate_limit.py::test_retry_after_bounds_pass[60]",
+      "source_test": "tests/unit/test_deploy_smoke_rate_limit.py::test_retry_after_showing_a_window_roll_is_inconclusive_then_passes",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_EDGE_DATE_HEADERS_DO_NO",
+      "domain": "platform",
+      "feature": "Edge Date Headers Do Not Override A Consistent Retry After",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Edge Date Headers Do Not Override A Consistent Retry After in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Edge Date Headers Do Not Override A Consistent Retry After without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_deploy_smoke_rate_limit.py::test_edge_date_headers_do_not_override_a_consistent_retry_after",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_RETRY_AFTER_OF_A_FULL_W",
+      "domain": "platform",
+      "feature": "Retry After Of A Full Window Is Inconsistent With Any Burst",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Retry After Of A Full Window Is Inconsistent With Any Burst in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Retry After Of A Full Window Is Inconsistent With Any Burst without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_deploy_smoke_rate_limit.py::test_retry_after_of_a_full_window_is_inconsistent_with_any_burst",
       "current_status": "UNVERIFIED"
     },
     {

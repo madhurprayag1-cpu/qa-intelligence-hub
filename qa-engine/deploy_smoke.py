@@ -487,12 +487,27 @@ class _Burst:
 def _rate_limit_burst(
     base_url: str, check: Dict[str, Any], send: Sender, clock: Callable[[], float], sleep: Callable[[float], None]
 ) -> _Burst:
-    """One burst of ``limit + 1`` requests inside one window, classified."""
+    """One burst of ``limit + 1`` requests inside one window, classified.
+
+    Window roll detection:
+    * runner clock: the burst must run from RATE_LIMIT_MARGIN_S after the window
+      start to RATE_LIMIT_MARGIN_S before its end;
+    * API clock, when the last answer is the 429: its ``Retry-After`` is
+      ``ceil(window_end - now)`` on the limiter's own clock, so at least
+      ``window - Retry-After`` seconds of that window had passed. Every earlier
+      request of the burst is in the same window only if that is at least the
+      burst's duration. Request N itself is in the window the 429 counted.
+    * without a 429 (nothing from the limiter's clock), the edge's ``Date``
+      headers: two different minutes there = INCONCLUSIVE, not a fail. They are
+      not used when the 429 is there: run 49848589234 (PR 254, job 153601296166) saw them span
+      two minutes while the runner clock and Retry-After both put the burst
+      inside one window.
+    """
     limit, window, expected = check["limit"], check["window_seconds"], check["expect_status"]
     payload = json.dumps(check["json_body"]).encode() if "json_body" in check else None
     _wait_for_window_start(window, clock, sleep)
     statuses: List[int] = []
-    server_windows = set()
+    served_at: List[float] = []
     first_sent = clock()
     last_done = first_sent
     last: Optional[HttpResult] = None
@@ -501,9 +516,9 @@ def _rate_limit_burst(
         last = send(urljoin(base_url, path), check["method"], payload)
         last_done = clock()
         statuses.append(last.status)
-        served_at = _date_header_epoch(last)
-        if served_at is not None:
-            server_windows.add(math.floor(served_at / window))
+        date = _date_header_epoch(last)
+        if date is not None:
+            served_at.append(date)
         number = index + 1
         if last.status == 429 and number <= limit:
             break  # counted before this burst: retried in a fresh window
@@ -511,18 +526,24 @@ def _rate_limit_burst(
             break  # stop at once: never keep sending after an unexpected answer
     assert last is not None  # limit >= 1 (validated)
     number = len(statuses)
+    duration = last_done - first_sent
     window_id = math.floor(first_sent / window)
-    rolled = (
+    runner_rolled = (
         math.floor((first_sent - RATE_LIMIT_MARGIN_S) / window) != window_id
         or math.floor((last_done + RATE_LIMIT_MARGIN_S) / window) != window_id
-        or len(server_windows) > 1
     )
+    date_rolled = len({math.floor(t / window) for t in served_at}) > 1
     counts = ", ".join(f"{statuses.count(s)}x{s}" for s in dict.fromkeys(statuses))
     retry_after = _retry_after(last) if last.status == 429 else None
+    dates = ""
+    if served_at:
+        first, latest = (time.strftime("%H:%M:%S", time.gmtime(t)) for t in (min(served_at), max(served_at)))
+        dates = f"; Date headers {first}..{latest} UTC"
     note = (
-        f"{number} {check['method']} in {round(last_done - first_sent, 1)} s from second "
+        f"{number} {check['method']} in {round(duration, 1)} s from second "
         f"{round(first_sent % window, 1)} of the window: {counts}"
         + (f"; Retry-After {last.headers.get('retry-after')!r}" if last.status == 429 else "")
+        + dates
     )
 
     def result(outcome: str, *reasons: str) -> _Burst:
@@ -535,19 +556,27 @@ def _rate_limit_burst(
         return result(
             "fail", f"request {number} returned {last.status}, expected {expected} (or 429 as request {limit + 1})"
         )
-    if rolled:
-        return result("inconclusive", "the burst crossed a window boundary (runner clock or server Date headers)")
+    if runner_rolled:
+        return result("inconclusive", "the burst crossed a window boundary on the runner clock")
     if number <= limit:
         return result(
             "inconclusive", f"429 at request {number} of {limit + 1}: the bucket already had hits this window"
         )
     if last.status != 429:
+        if date_rolled:
+            return result("inconclusive", "the server Date headers span two windows")
         return result(
             "fail", f"request {number} returned {last.status}, expected 429: the {limit}/window limit was not enforced"
         )
     if retry_after is None or not 1 <= retry_after <= window:
         return result(
             "fail", f"429 without a valid Retry-After (got {last.headers.get('retry-after')!r}, need 1..{window})"
+        )
+    if window - retry_after < duration:
+        return result(
+            "inconclusive",
+            f"Retry-After {retry_after} puts the limiter at >= {window - retry_after} s into its window, "
+            f"less than the {round(duration, 1)} s burst: the first requests may be in the previous window",
         )
     return result("pass")
 

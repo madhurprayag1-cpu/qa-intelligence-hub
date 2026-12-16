@@ -13,7 +13,8 @@ name: Post-Deploy Smoke
 # minute window must give 20 non-429 answers and then a 429 with Retry-After
 # >= 1; 31 POSTs to the allowlisted /qa routes with a body every route rejects
 # with 422 before its handler runs (no data is written) must end in a 429.
-# A burst that crosses a minute boundary, or meets a bucket that already had
+# A burst that crosses a window boundary (runner clock, or the limiter's own
+# clock read from Retry-After), or meets a bucket that already had
 # hits, is INCONCLUSIVE and repeated once in the next minute, then it fails.
 # A failure fails this job (and alerts like any other check).
 #

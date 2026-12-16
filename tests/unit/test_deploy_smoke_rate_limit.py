@@ -205,7 +205,7 @@ def test_window_roll_cannot_fake_a_pass():
     result = run_rate_limit_check(BASE, AI_CHECK, scripted, clock, clock.sleep)
     assert result.passed and result.attempts == 2 and len(calls) == 42
     assert result.notes[0].startswith("window 1: INCONCLUSIVE")
-    assert "crossed a window boundary" in result.notes[0]
+    assert "crossed a window boundary on the runner clock" in result.notes[0]
 
 
 def test_window_roll_seen_only_in_server_date_headers_is_inconclusive_then_fails():
@@ -218,7 +218,7 @@ def test_window_roll_seen_only_in_server_date_headers_is_inconclusive_then_fails
 
     assert not result.passed and result.attempts == 2
     assert result.failures[0] == "INCONCLUSIVE in 2 windows"
-    assert "crossed a window boundary (runner clock or server Date headers)" in result.notes[0]
+    assert "the server Date headers span two windows" in result.notes[0]
     # The next burst starts on the counts the skewed server still holds: an
     # early 429, inconclusive again, so the check fails instead of guessing.
     assert result.notes[1].startswith("window 2: INCONCLUSIVE")
@@ -272,10 +272,63 @@ def test_invalid_retry_after_fails(value):
     assert result.failures[0].startswith("429 without a valid Retry-After")
 
 
-@pytest.mark.parametrize("value", ["1", "60"])
-def test_retry_after_bounds_pass(value):
+def test_retry_after_of_one_second_passes():
     clock = FakeClock()
-    assert _run(AI_CHECK, FixedWindowServer(clock, retry_after=lambda _n: value), clock).passed
+    assert _run(AI_CHECK, FixedWindowServer(clock, retry_after=lambda _n: "1"), clock).passed
+
+
+# --- SM-1: the limiter's clock (Retry-After) decides a window roll, not the edge Date -------
+
+
+def _scripted(clock: FakeClock, retry_afters: List[str], dates: Optional[Callable[[int], float]] = None):
+    """20x200 then a 429 per burst; Retry-After per burst; Date header per request (optional)."""
+    calls: List[float] = []
+
+    def send(url: str, method: str, payload: Optional[bytes]) -> HttpResult:
+        calls.append(clock.now)
+        clock.now += 0.3
+        number = len(calls)
+        headers = {}
+        if dates:
+            headers["date"] = email.utils.formatdate(dates(number), usegmt=True)
+        if (number - 1) % 21 == 20:
+            headers["retry-after"] = retry_afters[(number - 1) // 21]
+            return HttpResult(429, headers, b"", 1.0)
+        return HttpResult(200, headers, b"{}", 1.0)
+
+    send.calls = calls  # type: ignore[attr-defined]
+    return send
+
+
+def test_retry_after_showing_a_window_roll_is_inconclusive_then_passes():
+    # The burst takes 6.3 s, but Retry-After 58 says the limiter was at most
+    # 2-3 s into its window at request 21: the first requests were counted in
+    # the previous window, so this 429 proves nothing.
+    clock = FakeClock()
+    send = _scripted(clock, ["58", "52"])
+    result = _run(AI_CHECK, send, clock)
+    assert result.passed and result.attempts == 2
+    assert "Retry-After 58 puts the limiter at >= 2 s into its window" in result.notes[0]
+    assert result.notes[1].startswith("window 2: PASS")
+
+
+def test_edge_date_headers_do_not_override_a_consistent_retry_after():
+    # Live case (run 49848589234): 20x200, then 429 with Retry-After 52 after a
+    # 6.3 s burst from second 2, while the edge Date headers spanned two minutes.
+    clock = FakeClock()
+    send = _scripted(clock, ["52"], dates=lambda n: 1_800_000_059.0 if n == 1 else 1_800_000_062.0 + n * 0.3)
+    result = _run(AI_CHECK, send, clock)
+    assert result.passed and result.attempts == 1
+    assert "Retry-After '52'" in result.notes[0]
+    assert "Date headers 08:00:59..08:01:" in result.notes[0]
+
+
+def test_retry_after_of_a_full_window_is_inconsistent_with_any_burst():
+    # Retry-After 60 means request 21 came within 1 s of the window start,
+    # which a burst of 21 sequential requests from second 2 cannot do.
+    clock = FakeClock()
+    result = _run(AI_CHECK, FixedWindowServer(clock, retry_after=lambda _n: "60"), clock)
+    assert not result.passed and result.failures[0] == "INCONCLUSIVE in 2 windows"
 
 
 # --- SM-2: POST burst is write-free by construction ------------------------------------------
