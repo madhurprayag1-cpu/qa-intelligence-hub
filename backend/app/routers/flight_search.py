@@ -39,6 +39,8 @@ def search_flights(
         # A travel date represents one calendar day, not an open-ended
         # lower-bound search. Keep historical and future schedule instances
         # independently searchable without leaking adjacent dates.
+        # Naive UTC bounds: the session time zone is pinned to UTC, so they
+        # select the same rows from a timestamp or a timestamptz column.
         day_start = datetime.combine(travel_date, time.min)
         day_end = day_start + timedelta(days=1)
         stmt = stmt.where(

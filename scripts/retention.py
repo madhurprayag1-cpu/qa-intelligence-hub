@@ -162,6 +162,9 @@ def run(conn: Connection, days: dict[str, int], now: datetime, apply: bool) -> l
     """Counts (and with apply deletes) per target inside the caller's transaction."""
     if conn.dialect.name == "postgresql":
         conn.execute(text(f"SET LOCAL statement_timeout = '{STATEMENT_TIMEOUT}'"))
+        # The cutoff is naive UTC. Pin the session time zone so it means the
+        # same instant against a timestamp and a timestamptz column (P2-7).
+        conn.execute(text("SET LOCAL TimeZone = 'UTC'"))
     existing = set(inspect(conn).get_table_names())
     results = []
     for target in TARGETS:
@@ -212,7 +215,7 @@ def main(argv: Sequence[str] | None = None, environ: dict[str, str] | None = Non
             print(refusal, file=sys.stderr)
             return EXIT_ERROR
 
-    # Timestamps are stored as naive UTC (models default to datetime.utcnow).
+    # Timestamps are UTC (naive columns, or timestamptz read in a UTC session).
     now = (
         datetime.fromisoformat(args.now)
         if args.now

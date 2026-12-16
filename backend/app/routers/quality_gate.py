@@ -1,7 +1,6 @@
 import json
 import logging
 import secrets
-from datetime import datetime
 import sys
 from pathlib import Path
 from typing import Annotated, Any, Dict, List, Optional
@@ -10,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from app.core.timeutil import isoformat_utc, utc_now
 from app.core.auth import User, require_roles
 from app.db.database import get_db
 from app.models.quality_gate_run import QualityGateRunModel
@@ -209,7 +209,7 @@ def list_quality_gate_runs(
             skipped=r.skipped_tests,
             violations=r.violations or [],
             signals=r.signals or {},
-            evaluated_at=r.created_at.isoformat(),
+            evaluated_at=isoformat_utc(r.created_at),
         )
         for r in runs
     ]
@@ -249,7 +249,7 @@ def get_quality_gate_run(
         skipped=record.skipped_tests,
         violations=record.violations or [],
         signals=record.signals or {},
-        evaluated_at=record.created_at.isoformat(),
+        evaluated_at=isoformat_utc(record.created_at),
     )
 
 
@@ -272,5 +272,5 @@ async def override_quality_gate(
         override_role=current_user.role,
         target_release=payload.target_release,
         reason=payload.override_reason,
-        audit_timestamp=datetime.utcnow().isoformat(),
+        audit_timestamp=isoformat_utc(utc_now()),
     )

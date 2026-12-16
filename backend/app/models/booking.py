@@ -3,6 +3,7 @@ from enum import Enum
 from typing import Any
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, JSON, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
+from app.core.timeutil import utc_now
 from app.db.database import Base
 from app.models._constraints import one_of
 
@@ -38,4 +39,4 @@ class Booking(Base):
     total_amount: Mapped[float] = mapped_column(Numeric(10, 2))
     status: Mapped[str] = mapped_column(String(30), default="CONFIRMED", index=True)
     ancillaries: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=dict, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

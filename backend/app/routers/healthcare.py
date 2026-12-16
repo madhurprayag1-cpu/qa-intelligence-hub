@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.timeutil import isoformat_utc, isoformat_utc_z, utc_now
 from app.core.auth import User, get_current_domain_user, get_current_user
 from app.core.concurrency import serialized
 from app.core.errors import require_finite, unprocessable
@@ -548,7 +549,7 @@ def erase_patient_personal_data(
     return {
         "id": patient_id,
         "erased_fields": ["name", "birthDate", "gender", "email", "phone", "ssn"],
-        "erased_at": datetime.utcnow().isoformat() + "Z",
+        "erased_at": isoformat_utc_z(utc_now()),
     }
 
 
@@ -606,7 +607,7 @@ def record_observation(
     if patient is not None:
         _assert_patient_access(current_user, patient)
 
-    effective_text = observation_data.get("effectiveDateTime", datetime.utcnow().isoformat())
+    effective_text = observation_data.get("effectiveDateTime", isoformat_utc(utc_now()))
     codings = (observation_data.get("code") or {}).get("coding") or [{}]
     coding = codings[0] if isinstance(codings[0], dict) else {}
     val_q = observation_data.get("valueQuantity") or {}

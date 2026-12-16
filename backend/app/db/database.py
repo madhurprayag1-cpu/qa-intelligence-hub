@@ -87,6 +87,25 @@ def transaction_timeouts(database_url: str) -> dict[str, str]:
     return timeouts
 
 
+# Session time zone every app transaction pins (roadmap P2-7). PostgreSQL uses
+# it whenever a value crosses between ``timestamp`` and ``timestamptz`` (a
+# naive parameter against a timestamptz column, an aware one against a
+# timestamp column) and for the offset of timestamptz values it returns. The
+# stored timestamps are UTC, so pin UTC instead of trusting the server or
+# role default (Neon: GMT; a self-hosted server may use local time).
+SESSION_TIME_ZONE = "UTC"
+
+
+def transaction_settings(database_url: str) -> dict[str, str]:
+    """Everything set at the start of each app transaction: the timeouts plus the time zone.
+
+    Empty for SQLite, which has neither.
+    """
+    if not database_url.startswith("postgresql"):
+        return {}
+    return {**transaction_timeouts(database_url), "TimeZone": SESSION_TIME_ZONE}
+
+
 def install_transaction_timeouts(target: Engine, timeouts: Mapping[str, str]) -> None:
     """Apply ``timeouts`` with SET LOCAL semantics at the start of each transaction.
 
@@ -115,7 +134,7 @@ def install_transaction_timeouts(target: Engine, timeouts: Mapping[str, str]) ->
 
 
 engine = create_engine(settings.database_url, **engine_kwargs(settings.database_url))
-install_transaction_timeouts(engine, transaction_timeouts(settings.database_url))
+install_transaction_timeouts(engine, transaction_settings(settings.database_url))
 
 SessionLocal = sessionmaker(
     bind=engine,

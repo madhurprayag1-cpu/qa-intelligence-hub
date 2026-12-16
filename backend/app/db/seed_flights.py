@@ -2,6 +2,7 @@ from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
 
+from app.core.timeutil import as_naive_utc
 from app.db.database import SessionLocal
 from app.models.airline import Airline
 from app.models.airport import Airport
@@ -241,14 +242,17 @@ def get_id(db, model, code: str) -> int:
 def _seed_rolling_schedule(db, today: date | None) -> None:
     """Insert the rolling window's schedule rows that are missing; never touch existing rows."""
     start, end = rolling_schedule_window(today)
-    existing = set(
-        db.execute(
+    # Departures compared as naive UTC: the driver returns aware values from a
+    # timestamptz column and naive ones from a timestamp column (P2-7).
+    existing = {
+        (flight_number, as_naive_utc(departure))
+        for flight_number, departure in db.execute(
             select(Flight.flight_number, Flight.departure_time).where(
                 Flight.departure_time >= datetime(start.year, start.month, start.day),
                 Flight.departure_time < datetime(end.year, end.month, end.day) + timedelta(days=1),
             )
         ).all()
-    )
+    }
     ids: dict[tuple[type, str], int] = {}
 
     def cached_id(model, code: str) -> int:

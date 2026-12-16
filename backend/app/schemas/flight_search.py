@@ -1,7 +1,7 @@
 """Response models for the flight search router."""
-from datetime import datetime
-
 from pydantic import BaseModel
+
+from app.core.timeutil import NaiveUtcDateTime
 
 
 class FlightSearchResult(BaseModel):
@@ -12,8 +12,8 @@ class FlightSearchResult(BaseModel):
     airline: str
     origin: str
     destination: str
-    departure_time: datetime
-    arrival_time: datetime
+    departure_time: NaiveUtcDateTime
+    arrival_time: NaiveUtcDateTime
     duration_minutes: int
     available_seats: int
     base_price: float

@@ -2,13 +2,13 @@
 
 import json
 import os
-from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.timeutil import isoformat_utc, utc_now
 from app.db.database import get_db
 from app.models.lifecycle import ProductionIncidentModel, ProductionObservationModel, RequirementTraceModel
 from app.routers.qa._common import (
@@ -80,7 +80,7 @@ async def analyze_requirement(
     record.test_scenarios = result.get("test_scenarios", [])
     record.status = result.get("traceability_status", "READY_FOR_IMPLEMENTATION")
     record.source_sha = source_sha
-    record.updated_at = datetime.utcnow()
+    record.updated_at = utc_now()
     db.commit()
 
     return {
@@ -125,8 +125,8 @@ def get_requirement_trace(requirement_id: str, db: Session = Depends(get_db)):
         "engineering_plan": record.engineering_plan,
         "status": record.status,
         "source_sha": record.source_sha,
-        "created_at": record.created_at.isoformat() if record.created_at else None,
-        "updated_at": record.updated_at.isoformat() if record.updated_at else None,
+        "created_at": isoformat_utc(record.created_at) if record.created_at else None,
+        "updated_at": isoformat_utc(record.updated_at) if record.updated_at else None,
     }
 
 
@@ -187,7 +187,7 @@ def create_engineering_plan(
     }
     record.engineering_plan = plan
     record.status = "PLAN_READY_FOR_CONTROLLED_IMPLEMENTATION"
-    record.updated_at = datetime.utcnow()
+    record.updated_at = utc_now()
     db.commit()
     return plan
 
@@ -228,7 +228,7 @@ async def record_production_observation(
     req: ProductionObservationRequest,
     db: Session = Depends(get_db),
 ):
-    observation_id = f"OBS-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{os.urandom(3).hex().upper()}"
+    observation_id = f"OBS-{utc_now().strftime('%Y%m%d%H%M%S')}-{os.urandom(3).hex().upper()}"
     serving_sha = req.serving_sha or os.getenv("VERCEL_GIT_COMMIT_SHA")
     observation = ProductionObservationModel(
         observation_id=observation_id,
@@ -256,7 +256,7 @@ async def record_production_observation(
             },
         )
         root_cause = run.output or "Production observation requires further investigation."
-        incident_id = f"INC-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{os.urandom(3).hex().upper()}"
+        incident_id = f"INC-{utc_now().strftime('%Y%m%d%H%M%S')}-{os.urandom(3).hex().upper()}"
         incident = ProductionIncidentModel(
             incident_id=incident_id,
             severity="CRITICAL" if status_upper == "CRITICAL" else "HIGH",
@@ -301,8 +301,8 @@ def list_production_incidents(status: ShortQuery = None, limit: PageSize = 50, d
                 "root_cause": r.root_cause,
                 "corrective_action": r.corrective_action,
                 "source_sha": r.source_sha,
-                "created_at": r.created_at.isoformat() if r.created_at else None,
-                "resolved_at": r.resolved_at.isoformat() if r.resolved_at else None,
+                "created_at": isoformat_utc(r.created_at) if r.created_at else None,
+                "resolved_at": isoformat_utc(r.resolved_at) if r.resolved_at else None,
             }
             for r in records
         ],
@@ -328,8 +328,8 @@ def get_production_incident(incident_id: str, db: Session = Depends(get_db)):
         "corrective_action": record.corrective_action,
         "evidence": record.evidence,
         "source_sha": record.source_sha,
-        "created_at": record.created_at.isoformat() if record.created_at else None,
-        "resolved_at": record.resolved_at.isoformat() if record.resolved_at else None,
+        "created_at": isoformat_utc(record.created_at) if record.created_at else None,
+        "resolved_at": isoformat_utc(record.resolved_at) if record.resolved_at else None,
     }
 
 
@@ -353,10 +353,10 @@ def resolve_production_incident(
         raise HTTPException(status_code=404, detail=f"Incident '{incident_id}' not found")
     record.status = "RESOLVED"
     record.corrective_action = req.corrective_action
-    record.resolved_at = datetime.utcnow()
+    record.resolved_at = utc_now()
     db.commit()
     return {
         "incident_id": record.incident_id,
         "status": record.status,
-        "resolved_at": record.resolved_at.isoformat(),
+        "resolved_at": isoformat_utc(record.resolved_at),
     }
