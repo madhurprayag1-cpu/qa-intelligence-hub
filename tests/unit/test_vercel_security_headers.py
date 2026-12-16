@@ -15,6 +15,7 @@ import base64
 import hashlib
 import json
 import re
+from html.parser import HTMLParser
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -134,9 +135,38 @@ def test_csp_is_report_only_and_restrictive():
     assert "'unsafe-inline'" not in csp["script-src"]
 
 
+class _InlineScripts(HTMLParser):
+    """Collects the body of every <script> without a src attribute (any tag case)."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self.bodies: list[str] = []
+        self._current: list[str] | None = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script" and not any(name == "src" for name, _ in attrs):
+            self._current = []
+
+    def handle_data(self, data):
+        if self._current is not None:
+            self._current.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self._current is not None:
+            self.bodies.append("".join(self._current))
+            self._current = None
+
+
+def _inline_scripts(html: str) -> list[str]:
+    parser = _InlineScripts()
+    parser.feed(html)
+    parser.close()
+    return parser.bodies
+
+
 def test_csp_script_hash_matches_inline_script_in_index_html():
     html = (REPO_ROOT / "frontend" / "index.html").read_text()
-    inline = re.findall(r"<script>(.*?)</script>", html, re.S)
+    inline = _inline_scripts(html)
     assert inline, "expected the inline theme script in frontend/index.html"
     report_only = _csp_directives(_all_routes_headers()["Content-Security-Policy-Report-Only"])
     enforced = _enforced_csp()
