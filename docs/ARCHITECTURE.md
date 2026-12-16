@@ -147,6 +147,27 @@ graph TD
 4. **Dynamic Selection**: The active domain is selected at runtime via the `QA_DOMAIN` environment variable (default: `airline`).
 5. **100% Synthetic Data & Public Standards**: All test entities, schemas, and workflows are purely synthetic, adhering to public industry specifications (IATA NDC, HL7 FHIR R4, ISO 20022, FTC E-Commerce, 3GPP Telecom). Zero employer-proprietary code, internal endpoints, or confidential business rules are represented.
 
+### Users and record owners
+
+Sign-in uses the code-defined demo users (`DEMO_USERS` in
+`backend/app/core/auth.py`; ids 101, 201, 301, 401). A token's `sub` is the
+demo user's id, and every route that creates an owned record sets
+`owner_user_id` from that token (or leaves it NULL).
+
+The `users` table (`backend/app/models/user.py`, migration `e6f7a8b9c0d1`)
+mirrors those demo users: `id` (the demo user id, not generated), `email`
+(unique), `name`, `role`, `source` (`demo`, or `legacy` for an owner id that
+older rows held before the table existed) and `created_at` (timestamptz). It
+stores no passwords; authentication does not read it.
+
+`owner_user_id` on `bookings`, `healthcare_patients`, `fintech_accounts`,
+`telecom_subscribers` and `ecommerce_orders` is a foreign key to `users.id`
+with `ON DELETE RESTRICT`, so a record can never name an owner that does not
+exist, and a user who still owns records cannot be deleted. Seeds that write
+owned rows add the demo users first (`backend/app/db/seed_users.py`,
+insert-only). A test identity with another id needs a `users` row before it
+writes owned records.
+
 ---
 
 ## 4. End-to-End Portfolio Demonstration Runner (`portfolio_demo.py`)

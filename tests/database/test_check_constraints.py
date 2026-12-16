@@ -413,6 +413,8 @@ def test_migration_conditions_match_the_models():
         "ck_ecommerce_order_lines_line_no_positive",
         "ck_ecommerce_order_lines_unit_price_non_negative",
         "ck_ecommerce_order_lines_quantity_positive",
+        # migration e6f7a8b9c0d1 (new users table, checked by test_users_owner_fk.py)
+        "ck_users_source",
     }
     model_names = {name for checks in model.values() for name in checks}
     # healthcare_* models are not covered by this migration.
