@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { FlightBookingPage } from "./pages/FlightBookingPage";
 
 /**
@@ -53,7 +53,11 @@ test.describe("Phone layout at 375px", () => {
     await expect(page.getByTestId("intro-panel")).toBeHidden();
   });
 
-  test("MOB-05: QA platform Run Explorer fits the screen and its controls take taps", async ({ page }) => {
+  test("MOB-05: QA platform Run Explorer fits the screen and its controls take taps", async ({ page, hasTouch }) => {
+    // Phone projects (Pixel 7, iPhone 14) have a touchscreen: send real touch
+    // input with tap(), because click() goes through page.mouse. tap() needs
+    // hasTouch, so desktop projects (no touchscreen) keep click().
+    const press = (target: Locator) => (hasTouch ? target.tap() : target.click());
     const booking = new FlightBookingPage(page);
     await booking.goto();
     await page.getByTestId("tab-qa-platform").click();
@@ -64,9 +68,9 @@ test.describe("Phone layout at 375px", () => {
     await expectNoHorizontalPageScroll(page);
     // A page wider than the screen let other panels sit on top of these
     // controls on a phone (nightly mobile-chrome run 49825107893).
-    await airlineCard.click();
+    await press(airlineCard);
     await expect(page.getByTestId("run-explorer-container")).toContainText("Domain: airline");
-    await page.locator('button[data-testid^="view-run-evidence-"]').first().click();
+    await press(page.locator('button[data-testid^="view-run-evidence-"]').first());
     await expect(page.getByRole("dialog")).toContainText("Verified Assertion Evidence");
   });
 
