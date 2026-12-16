@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 5111,
+    "total_capabilities": 5114,
     "by_domain": {
       "airline": 68,
       "healthcare": 133,
       "fintech": 99,
       "ecommerce": 140,
       "telecom": 76,
-      "platform": 4595
+      "platform": 4598
     },
     "by_layer": {
       "API": 548,
@@ -22,15 +22,15 @@
       "CORE": 97,
       "SECURITY": 1446,
       "UNIT": 1496,
-      "UI_E2E": 162
+      "UI_E2E": 165
     },
     "by_priority": {
-      "HIGH": 4814,
+      "HIGH": 4817,
       "CRITICAL": 297
     },
     "by_status": {
       "VERIFIED": 658,
-      "UNVERIFIED": 4453
+      "UNVERIFIED": 4456
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-49073700476-8427393D",
@@ -79528,6 +79528,22 @@
       "current_status": "UNVERIFIED"
     },
     {
+      "id": "CAP-PLT-UI-A11Y_MOTION_01__NO_HEADER_",
+      "domain": "platform",
+      "feature": "Motion in the always-visible header @a11y: A11Y-MOTION-01: no header animation runs forever",
+      "layer": "UI_E2E",
+      "priority": "HIGH",
+      "test_type": "E2E_JOURNEY",
+      "description": "Playwright browser E2E test verifying A11Y-MOTION-01: no header animation runs forever against DOM and backend APIs.",
+      "preconditions": "React frontend running on :5173, FastAPI backend running on :8000, Chromium browser headless.",
+      "expected_result": "User interaction flow completes with valid DOM assertions and zero browser console errors.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
+      "source_test": "tests/ui/accessibility/motion_a11y.spec.ts:13:3 - A11Y-MOTION-01: no header animation runs forever",
+      "current_status": "UNVERIFIED"
+    },
+    {
       "id": "CAP-PLT-UI-AF_01__SEARCH_500_SHOWS_TH",
       "domain": "platform",
       "feature": "Airline search under API faults: AF-01: search 500 shows the server error, never 'no flights', and a retry recovers",
@@ -80981,6 +80997,38 @@
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
       "source_test": "tests/ui/mobile_layout.spec.ts:46:3 - MOB-04: start here panel can be dismissed",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-UI-MOB_05__QA_PLATFORM_RUN_EX",
+      "domain": "platform",
+      "feature": "Phone layout at 375px: MOB-05: QA platform Run Explorer fits the screen and its controls take taps",
+      "layer": "UI_E2E",
+      "priority": "HIGH",
+      "test_type": "E2E_JOURNEY",
+      "description": "Playwright browser E2E test verifying MOB-05: QA platform Run Explorer fits the screen and its controls take taps against DOM and backend APIs.",
+      "preconditions": "React frontend running on :5173, FastAPI backend running on :8000, Chromium browser headless.",
+      "expected_result": "User interaction flow completes with valid DOM assertions and zero browser console errors.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
+      "source_test": "tests/ui/mobile_layout.spec.ts:56:3 - MOB-05: QA platform Run Explorer fits the screen and its controls take taps",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-UI-MOB_06__QA_PLATFORM_TEST_E",
+      "domain": "platform",
+      "feature": "Phone layout at 375px: MOB-06: QA platform Test Explorer fits the screen",
+      "layer": "UI_E2E",
+      "priority": "HIGH",
+      "test_type": "E2E_JOURNEY",
+      "description": "Playwright browser E2E test verifying MOB-06: QA platform Test Explorer fits the screen against DOM and backend APIs.",
+      "preconditions": "React frontend running on :5173, FastAPI backend running on :8000, Chromium browser headless.",
+      "expected_result": "User interaction flow completes with valid DOM assertions and zero browser console errors.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
+      "source_test": "tests/ui/mobile_layout.spec.ts:77:3 - MOB-06: QA platform Test Explorer fits the screen",
       "current_status": "UNVERIFIED"
     },
     {

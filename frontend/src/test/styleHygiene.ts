@@ -11,10 +11,18 @@ export function readSource(baseUrl: string, relativePath: string): string {
   return readFileSync(decodeURIComponent(new URL(relativePath, baseUrl).pathname), "utf8");
 }
 
-/** Every rule's selectors, comments removed. */
+/**
+ * Every rule's selectors, comments removed. At-rule preludes such as
+ * `@media (max-width: 640px)` are not selectors and are left out; the rules
+ * inside them are still listed.
+ */
 export function cssSelectors(css: string): string[] {
   const rules = css.replace(/\/\*[\s\S]*?\*\//g, "").match(/[^{}]+(?=\{)/g) ?? [];
-  return rules.flatMap((rule) => rule.split(",")).map((selector) => selector.trim()).filter(Boolean);
+  return rules
+    .filter((rule) => !rule.trim().startsWith("@"))
+    .flatMap((rule) => rule.split(","))
+    .map((selector) => selector.trim())
+    .filter(Boolean);
 }
 
 /**
