@@ -55,16 +55,67 @@ function isDataUsage(callType: string): boolean {
   return normalized === "data" || normalized === "roaming_data";
 }
 
-function TelecomViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: boolean } = {}) {
+/** A number in [0, 1). Injectable so tests get the same identifiers on every run. */
+export type RandomSource = () => number;
+
+const cryptoRandom: RandomSource = () => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32;
+
+/** A whole number in [0, size) from the random source (clamped, so a source that returns 1 stays in range). */
+function randomIndex(random: RandomSource, size: number): number {
+  return Math.min(size - 1, Math.floor(random() * size));
+}
+
+function randomDigits(random: RandomSource, count: number): string {
+  return Array.from({ length: count }, () => String(randomIndex(random, 10))).join("");
+}
+
+// NANP area codes: first digit 2-9, middle digit 0-8 (9 is kept for expansion),
+// N11 service codes left out. 712 codes, so 71,200 fictional numbers below.
+const AREA_CODES: readonly string[] = Array.from({ length: 800 }, (_, i) => String(200 + i)).filter(
+  (code) => code[1] !== "9" && code.slice(1) !== "11",
+);
+
+/**
+ * Synthetic, clearly fictional identifiers for one form, different per form.
+ *
+ * msisdn, iccid and imsi are each UNIQUE in telecom_subscribers, so one fixed
+ * default made the second user's default Provision (or SIM swap) answer 409.
+ * - MSISDN "+1 NXX 555 01XX": NANPA keeps 555-0100..0199 "reserved for
+ *   entertainment/advertising" (nanpa.com/numbering/555-line-numbers, read
+ *   2026-12-16; that this holds in every area code is an inference). "+" and
+ *   11 digits, as Subscriber.validate_msisdn (domains/telecom/models.py) wants.
+ * - IMSI "00101" + 10 digits: MCC 001 / MNC 01 is the "Test network" entry of
+ *   the E.212 list (en.wikipedia.org/wiki/Mobile_country_code, read 2026-12-16).
+ *   15 digits, as SIMCard.validate_imsi wants.
+ * - ICCID "8900101" + 13 digits: assumption, the same test network after the
+ *   "89" telecom prefix (no reserved ICCID range found). 20 digits; SIMCard
+ *   accepts 18-22.
+ */
+function syntheticTelecomLine(random: RandomSource) {
+  return {
+    msisdn: `+1${AREA_CODES[randomIndex(random, AREA_CODES.length)] ?? "201"}55501${randomDigits(random, 2)}`,
+    iccid: `8900101${randomDigits(random, 13)}`,
+    imsi: `00101${randomDigits(random, 10)}`,
+    swapIccid: `8900101${randomDigits(random, 13)}`,
+    swapImsi: `00101${randomDigits(random, 10)}`,
+  };
+}
+
+function TelecomViewInner({
+  readOnlyDemo: readOnlyDemoProp,
+  randomSource = cryptoRandom,
+}: { readOnlyDemo?: boolean; randomSource?: RandomSource } = {}) {
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
+  // Drawn once per form instance; what the user types replaces it.
+  const [defaults] = useState(() => syntheticTelecomLine(randomSource));
   // State: Plans & Selection
   const [plans, setPlans] = useState<TelecomPlan[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string>("PLAN-5G-UNLIMITED");
 
   // State: Subscriber Provisioning
-  const [msisdn, setMsisdn] = useState("+15550100042");
-  const [iccid, setIccid] = useState("89014103211118510720");
-  const [imsi, setImsi] = useState("310410123456789");
+  const [msisdn, setMsisdn] = useState(defaults.msisdn);
+  const [iccid, setIccid] = useState(defaults.iccid);
+  const [imsi, setImsi] = useState(defaults.imsi);
   const [balance, setBalance] = useState("50.00");
   const [roamingAllowed, setRoamingAllowed] = useState(true);
   const [activeSubscriber, setActiveSubscriber] = useState<TelecomSubscriber | null>(null);
@@ -75,9 +126,9 @@ function TelecomViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
   const [lifecycleDefect, setLifecycleDefect] = useState<string>("");
 
   // State: SIM Swap
-  const [swapMsisdn, setSwapMsisdn] = useState("+15550100042");
-  const [swapNewIccid, setSwapNewIccid] = useState("89014103299998510999");
-  const [swapNewImsi, setSwapNewImsi] = useState("310410999999999");
+  const [swapMsisdn, setSwapMsisdn] = useState(defaults.msisdn);
+  const [swapNewIccid, setSwapNewIccid] = useState(defaults.swapIccid);
+  const [swapNewImsi, setSwapNewImsi] = useState(defaults.swapImsi);
   const [swapDefect, setSwapDefect] = useState<string>("");
   const [swapResult, setSwapResult] = useState<TelecomSimSwapResult | null>(null);
 
@@ -948,7 +999,7 @@ function TelecomViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
 }
 
 /** Telecom view inside its own error boundary, so a render crash stays in this tab. */
-export function TelecomView(props: { readOnlyDemo?: boolean }) {
+export function TelecomView(props: { readOnlyDemo?: boolean; randomSource?: RandomSource }) {
   return (
     <ErrorBoundary name="Telecom">
       <TelecomViewInner {...props} />

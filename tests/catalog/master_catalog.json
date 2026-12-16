@@ -1,13 +1,13 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 5117,
+    "total_capabilities": 5120,
     "by_domain": {
       "airline": 68,
       "healthcare": 133,
       "fintech": 99,
       "ecommerce": 140,
-      "telecom": 79,
+      "telecom": 82,
       "platform": 4598
     },
     "by_layer": {
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 97,
       "SECURITY": 1446,
-      "UNIT": 1499,
+      "UNIT": 1502,
       "UI_E2E": 165
     },
     "by_priority": {
-      "HIGH": 4820,
+      "HIGH": 4823,
       "CRITICAL": 297
     },
     "by_status": {
       "VERIFIED": 658,
-      "UNVERIFIED": 4459
+      "UNVERIFIED": 4462
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-49073700476-8427393D",
@@ -76504,35 +76504,83 @@
       "current_status": "UNVERIFIED"
     },
     {
-      "id": "CAP-TC-TEST_FORM_DEFAULT_MSISDN_PAS",
+      "id": "CAP-TC-TEST_GENERATED_MSISDN_FORMAT",
       "domain": "telecom",
-      "feature": "Form Default Msisdn Passes Api Validator",
+      "feature": "Generated Msisdn Format Passes Api Validator",
       "layer": "UNIT",
       "priority": "HIGH",
       "test_type": "FUNCTIONAL",
-      "description": "Verification of Form Default Msisdn Passes Api Validator in TELECOM domain under UNIT layer.",
+      "description": "Verification of Generated Msisdn Format Passes Api Validator in TELECOM domain under UNIT layer.",
       "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Form Default Msisdn Passes Api Validator without unhandled exceptions.",
+      "expected_result": "Test assertion succeeds verifying Generated Msisdn Format Passes Api Validator without unhandled exceptions.",
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_form_default_msisdn_passes_api_validator[msisdn]",
+      "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_generated_msisdn_format_passes_api_validator[+12005550100]",
       "current_status": "UNVERIFIED"
     },
     {
-      "id": "CAP-TC-TEST_FORM_DEFAULT_MSISDN_PAS_1",
+      "id": "CAP-TC-TEST_GENERATED_MSISDN_FORMAT_1",
       "domain": "telecom",
-      "feature": "Form Default Msisdn Passes Api Validator",
+      "feature": "Generated Msisdn Format Passes Api Validator",
       "layer": "UNIT",
       "priority": "HIGH",
       "test_type": "FUNCTIONAL",
-      "description": "Verification of Form Default Msisdn Passes Api Validator in TELECOM domain under UNIT layer.",
+      "description": "Verification of Generated Msisdn Format Passes Api Validator in TELECOM domain under UNIT layer.",
       "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Form Default Msisdn Passes Api Validator without unhandled exceptions.",
+      "expected_result": "Test assertion succeeds verifying Generated Msisdn Format Passes Api Validator without unhandled exceptions.",
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_form_default_msisdn_passes_api_validator[swapMsisdn]",
+      "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_generated_msisdn_format_passes_api_validator[+19895550199]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-TC-TEST_GENERATED_SIM_FORMAT_PA",
+      "domain": "telecom",
+      "feature": "Generated Sim Format Passes Api Validator",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Generated Sim Format Passes Api Validator in TELECOM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Generated Sim Format Passes Api Validator without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_generated_sim_format_passes_api_validator[89001010000000000000-001010000000000]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-TC-TEST_GENERATED_SIM_FORMAT_PA_1",
+      "domain": "telecom",
+      "feature": "Generated Sim Format Passes Api Validator",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Generated Sim Format Passes Api Validator in TELECOM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Generated Sim Format Passes Api Validator without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_generated_sim_format_passes_api_validator[89001019999999999999-001019999999999]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-TC-TEST_FORM_HAS_NO_FIXED_IDENT",
+      "domain": "telecom",
+      "feature": "Form Has No Fixed Identifier Default",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Form Has No Fixed Identifier Default in TELECOM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Form Has No Fixed Identifier Default without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_form_has_no_fixed_identifier_default",
       "current_status": "UNVERIFIED"
     },
     {

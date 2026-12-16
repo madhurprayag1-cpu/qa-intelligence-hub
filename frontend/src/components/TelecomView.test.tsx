@@ -27,6 +27,13 @@ function plan(id: string, name: string): TelecomPlan {
 
 const PLANS = [plan("PLAN-BASIC", "Basic 5G"), plan("PLAN-MAX", "Max 5G")];
 
+// A random source that always answers 0.5, so the form's generated identifiers
+// are known: area code 356 of 712 ("600"), then every random digit is 5.
+const HALF = () => 0.5;
+const HALF_MSISDN = "+16005550155";
+const HALF_SWAP_ICCID = "89001015555555555555";
+const HALF_SWAP_IMSI = "001015555555555";
+
 function subscriber(overrides: Partial<TelecomSubscriber> = {}): TelecomSubscriber {
   return {
     subscriber_id: "SUB-15550100042",
@@ -153,7 +160,7 @@ describe("TelecomView main actions", () => {
     const fetchMock = stubTelecom();
     const user = userEvent.setup();
 
-    render(<TelecomView />);
+    render(<TelecomView randomSource={HALF} />);
     await user.click(await screen.findByTestId("plan-card-PLAN-MAX"));
     await user.clear(screen.getByTestId("input-subscriber-balance"));
     await user.type(screen.getByTestId("input-subscriber-balance"), "25");
@@ -167,8 +174,9 @@ describe("TelecomView main actions", () => {
     expect(screen.getByTestId("subscriber-balance")).toHaveTextContent("$50.00");
     const [[, init]] = callsTo(fetchMock, "POST", "/telecom/subscribers") as [[string, RequestInit]];
     expect(requestJsonBody(init)).toMatchObject({
-      subscriber_id: "SUB-15550100042",
-      msisdn: "+15550100042",
+      subscriber_id: "SUB-16005550155",
+      msisdn: HALF_MSISDN,
+      sim: { iccid: "89001015555555555555", imsi: "001015555555555" },
       plan: { plan_id: "PLAN-MAX" },
       balance: 25,
       roaming_allowed: false,
@@ -187,7 +195,6 @@ describe("TelecomView main actions", () => {
 
     render(<TelecomView />);
     await screen.findByTestId("plan-card-PLAN-MAX");
-    expect(screen.getByTestId("input-msisdn")).toHaveValue("+15550100042");
     expect(screen.getByTestId<HTMLInputElement>("input-msisdn").value).toMatch(e164);
     expect(screen.getByTestId<HTMLInputElement>("input-swap-msisdn").value).toMatch(e164);
 
@@ -294,23 +301,23 @@ describe("TelecomView main actions", () => {
       if (init?.method === "POST" && url.endsWith("/sim-swap")) {
         return jsonResponse({ status: "COMPLETED", twin_sim_active: false, old_iccid_deactivated: true });
       }
-      if ((init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+15550100042"))) {
+      if ((init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent(HALF_MSISDN))) {
         return jsonResponse(subscriber({ sim: { iccid: "8901***0999", imsi: "3104*****9999" } }));
       }
       return undefined;
     });
     const user = userEvent.setup();
 
-    render(<TelecomView />);
+    render(<TelecomView randomSource={HALF} />);
     await screen.findByTestId("plan-card-PLAN-BASIC");
     await user.click(screen.getByTestId("submit-swap-btn"));
 
     expect(await screen.findByTestId("sim-swap-status")).toHaveTextContent("STATUS: COMPLETED");
     expect(screen.getByTestId("swap-result-box")).toHaveTextContent("OLD SIM DEACTIVATED");
-    expect(screen.getByTestId("telecom-success-banner")).toHaveTextContent("SIM Swap Completed for +15550100042");
+    expect(screen.getByTestId("telecom-success-banner")).toHaveTextContent(`SIM Swap Completed for ${HALF_MSISDN}`);
     expect(await screen.findByTestId("subscriber-imsi")).toHaveTextContent("3104*****9999");
     const [[, init]] = callsTo(fetchMock, "POST", "/sim-swap") as [[string, RequestInit]];
-    expect(requestJsonBody(init)).toEqual({ new_iccid: "89014103299998510999", new_imsi: "310410999999999" });
+    expect(requestJsonBody(init)).toEqual({ new_iccid: HALF_SWAP_ICCID, new_imsi: HALF_SWAP_IMSI });
   });
 
   it("flags a twin SIM race and says when the line could not be reloaded", async () => {
@@ -318,14 +325,14 @@ describe("TelecomView main actions", () => {
       if (init?.method === "POST" && url.endsWith("/sim-swap")) {
         return jsonResponse({ status: "COMPLETED", twin_sim_active: true });
       }
-      if ((init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+15550100042"))) {
+      if ((init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent(HALF_MSISDN))) {
         return jsonResponse({ detail: "subscriber store offline" }, 503);
       }
       return undefined;
     });
     const user = userEvent.setup();
 
-    render(<TelecomView />);
+    render(<TelecomView randomSource={HALF} />);
     await screen.findByTestId("plan-card-PLAN-BASIC");
     await user.selectOptions(screen.getByTestId("select-swap-defect"), "SIM_SWAP_RACE");
     await user.click(screen.getByTestId("submit-swap-btn"));
@@ -397,5 +404,109 @@ describe("TelecomView main actions", () => {
     expect(error).toHaveTextContent("Usage history unavailable");
     expect(error).toHaveTextContent("CDR store down");
     expect(screen.getByTestId("cdrs-load-error-retry")).toBeInTheDocument();
+  });
+});
+
+/** Deterministic stand-in for the random source: a small linear congruential generator. */
+function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+/** The provisioning and SIM-swap identifiers the form starts with. */
+function formIdentifiers(container: HTMLElement) {
+  const value = (testId: string) => container.querySelector<HTMLInputElement>(`[data-testid="${testId}"]`)!.value;
+  return {
+    msisdn: value("input-msisdn"),
+    iccid: value("input-iccid"),
+    imsi: value("input-imsi"),
+    swapMsisdn: value("input-swap-msisdn"),
+    swapIccid: value("input-swap-iccid"),
+    swapImsi: value("input-swap-imsi"),
+  };
+}
+
+describe("TelecomView default identifiers (no 409 for the next user)", () => {
+  it("gives each form instance its own MSISDN, ICCID and IMSI", async () => {
+    // Every one of these is UNIQUE in telecom_subscribers, so a shared default
+    // makes the second user's default Provision (or SIM swap) answer 409.
+    stubTelecom();
+    const first = render(<TelecomView randomSource={seededRandom(1)} />);
+    const second = render(<TelecomView randomSource={seededRandom(2)} />);
+    await waitFor(() => expect(first.container.querySelector('[data-testid="plan-card-PLAN-MAX"]')).not.toBeNull());
+
+    const a = formIdentifiers(first.container);
+    const b = formIdentifiers(second.container);
+    expect(a.msisdn).not.toBe(b.msisdn);
+    expect(a.iccid).not.toBe(b.iccid);
+    expect(a.imsi).not.toBe(b.imsi);
+    expect(a.swapIccid).not.toBe(b.swapIccid);
+    expect(a.swapImsi).not.toBe(b.swapImsi);
+  });
+
+  it("generates identifiers that the API validators accept, in the fictional ranges", () => {
+    // Mirrors domains/telecom/models.py: Subscriber.validate_msisdn ("+" then
+    // digits, 8+ chars), SIMCard.validate_iccid (18-22 digits), validate_imsi (15 digits).
+    const apiMsisdn = /^\+\d{7,}$/;
+    const apiIccid = /^\d{18,22}$/;
+    const apiImsi = /^\d{15}$/;
+    // The form's own ranges (same patterns in tests/unit/test_telecom_frontend_msisdn_defaults.py):
+    // NANP fictional NXX-555-0100..0199, E.212 test network MCC 001 / MNC 01.
+    const fictionalMsisdn = /^\+1[2-9][0-8]\d55501\d\d$/;
+    const testIccid = /^8900101\d{13}$/;
+    const testImsi = /^00101\d{10}$/;
+    stubTelecom();
+
+    // Seeds plus both ends of the random source (0 and a source that answers 1).
+    const sources = [...[1, 2, 3, 4, 5, 6, 7, 8].map(seededRandom), () => 0, () => 1];
+    const seen = new Set<string>();
+    for (const source of sources) {
+      const { container, unmount } = render(<TelecomView randomSource={source} />);
+      const ids = formIdentifiers(container);
+      for (const msisdn of [ids.msisdn, ids.swapMsisdn]) {
+        expect(msisdn).toMatch(apiMsisdn);
+        expect(msisdn).toMatch(fictionalMsisdn);
+        expect(msisdn.slice(3, 5)).not.toBe("11"); // no N11 service code
+      }
+      for (const iccid of [ids.iccid, ids.swapIccid]) {
+        expect(iccid).toMatch(apiIccid);
+        expect(iccid).toMatch(testIccid);
+      }
+      for (const imsi of [ids.imsi, ids.swapImsi]) {
+        expect(imsi).toMatch(apiImsi);
+        expect(imsi).toMatch(testImsi);
+      }
+      seen.add(ids.msisdn);
+      unmount();
+    }
+    expect(seen.size).toBe(sources.length);
+  });
+
+  it("sends what the user typed, not the generated default", async () => {
+    const fetchMock = stubTelecom();
+    const user = userEvent.setup();
+
+    render(<TelecomView randomSource={seededRandom(9)} />);
+    await screen.findByTestId("plan-card-PLAN-MAX");
+    for (const [testId, typed] of [
+      ["input-msisdn", "+14155550123"],
+      ["input-iccid", "89014103211118510720"],
+      ["input-imsi", "310410123456789"],
+    ] as const) {
+      await user.clear(screen.getByTestId(testId));
+      await user.type(screen.getByTestId(testId), typed);
+    }
+    await user.click(screen.getByTestId("submit-provision-btn"));
+    await screen.findByTestId("active-subscriber-card");
+
+    const [[, init]] = callsTo(fetchMock, "POST", "/telecom/subscribers") as [[string, RequestInit]];
+    expect(requestJsonBody(init)).toMatchObject({
+      subscriber_id: "SUB-14155550123",
+      msisdn: "+14155550123",
+      sim: { iccid: "89014103211118510720", imsi: "310410123456789" },
+    });
   });
 });
