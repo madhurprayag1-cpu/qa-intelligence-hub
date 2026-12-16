@@ -113,8 +113,8 @@ exists but with a stated hole), **Open** (no control).
 
 | STRIDE | Threat | Control and evidence | Status |
 |---|---|---|---|
-| I | XSS steals the bearer token | Token kept in `localStorage` (readable by any script on the origin). React renders text; no `dangerouslySetInnerHTML` / `innerHTML` in `frontend/src`. `vercel.json` sets a Content-Security-Policy (plus a stricter report-only policy); fonts are self-hosted, so `index.html` loads no third-party CSS, and it has one inline script. | Partial |
-| T | Clickjacking of API responses | `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` on API responses (`_secure_headers`); `test_security_headers_are_set_on_public_responses`. The static frontend served by Vercel gets none of these from the repo. | Partial |
+| I | XSS steals the bearer token | Token kept in `localStorage` (readable by any script on the origin). React renders text; no `dangerouslySetInnerHTML` / `innerHTML` in `frontend/src`. `vercel.json` enforces `script-src 'self'` plus the hash of the one inline theme script (with `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`) on every path except `/docs` and `/redoc`, which keep only `frame-ancestors 'none'` because Swagger UI and ReDoc load CDN and inline scripts; the other directives (`default-src`, `style-src`, `font-src`, `img-src`, `connect-src`, `form-action`) are still report-only. Fonts are self-hosted, so `index.html` loads no third-party CSS. Evidence: `tests/unit/test_vercel_security_headers.py`. | Partial (token still in `localStorage`) |
+| T | Clickjacking of API responses | `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` on API responses (`_secure_headers`); `test_security_headers_are_set_on_public_responses`. `vercel.json` also sets HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy` and `Permissions-Policy` on every path served by Vercel, and CSP `frame-ancestors 'none'`. Unknown non-API paths get a real 404 (`dist/404.html`), not a soft 200 from an SPA catch-all. | Mitigated |
 
 ### TB7 Source, CI and deploy
 
@@ -171,8 +171,9 @@ unmasked `telecom` phone into `HealthcarePatientModel.phone_masked`, and
 mode; relies on Vercel Firewall for real limits (stated in
 `production_safety.py` docstring and `SECURITY_ENDPOINT_INVENTORY.md`).
 
-**F7. No Content-Security-Policy or HSTS** set by the app or `vercel.json`;
-bearer token in `localStorage`.
+**F7. Bearer token in `localStorage`.** Partly mitigated: `vercel.json` sets
+HSTS and enforces CSP `script-src` (except `/docs` and `/redoc`); the other
+CSP directives are still report-only.
 
 **F8. Access checks fail open on exceptions** in domain routers (TB3 E).
 

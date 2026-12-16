@@ -50,7 +50,7 @@ Checks live in `.qa/deploy-smoke.json`, one profile per environment. The
 |---|---|---|
 | `api-health` | `/health` | API down; wrong environment; production not read-only (`public_demo_read_only` must be `true`); missing `x-request-id`, `nosniff`, `X-Frame-Options: DENY` |
 | `spa-shell` | `/` | Broken frontend build: page must render the root element, and every `/assets/*.js`/`*.css` bundle it references must return 200 |
-| `spa-deep-link` | `/smoke-check/deep-link` | Broken SPA rewrite (deep links 404) |
+| `unknown-path-404` | `/smoke-check/no-such-page` | Unknown paths answering a soft 200: must return status 404 with the "Page not found" page (`dist/404.html`), not the app shell |
 | `db-backed-airports` | `/airports` | Airline domain: database unreachable or unseeded; API rewrite serving HTML instead of JSON |
 | `fintech-defect-catalog` | `/fintech/defects` | FinTech router not mounted or not rewritten to the API |
 | `healthcare-practitioners` | `/healthcare/practitioners` | Healthcare router not mounted or not rewritten to the API |
@@ -93,8 +93,8 @@ Exit codes of `qa-engine/deploy_smoke.py`: 0 pass, 1 a check failed,
   URLs and branch aliases (team scope `qa-intelligence-hub`), not any
   `*.vercel.app`. A forged URL cannot point the job at another host.
 - The production target is a fixed domain, never a URL from the event payload.
-- Asset checks require a JS/CSS content type, so a missing bundle that falls
-  through to the SPA `index.html` rewrite fails. A body shorter than its
+- Asset checks require a JS/CSS content type, so a missing bundle answered
+  with an HTML page (the 404 page or the app shell) fails. A body shorter than its
   `Content-Length` fails, so a truncated bundle is not reported healthy.
 - Redirects are not followed.
 - Event values reach the shell only through environment variables.

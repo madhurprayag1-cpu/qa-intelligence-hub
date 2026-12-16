@@ -13,7 +13,7 @@ idle is on Vercel plus Neon. These three runs cover that (gap review S8).
 | `cold-start` | How slow is the first request after idle? | Wait `probe.idle_s`, open a new connection, GET each path once (cold), then `warm_samples` warm rounds. First request <= `max_first_request_ms`, every cold request <= `max_cold_request_ms`, no failed request. Reports cold/warm ratio per path. |
 
 The thresholds are starting values. Tune them per target; a serverless
-deployment and a CI runner need different numbers (AGENTS.md section 24).
+deployment and a CI runner need different numbers (docs/ENGINEERING_PRINCIPLES.md section 24).
 
 ## Safety
 

@@ -13,6 +13,7 @@
 - [Architecture](docs/ARCHITECTURE.md) · [Deployment/local setup](docs/DEPLOYMENT.md) · [Demo walkthrough](docs/DEMO_WALKTHROUGH.md)
 - [Interview demonstration](docs/INTERVIEW_DEMO.md) · [Architecture presentation](docs/ARCHITECTURE_PRESENTATION.md) · [Interview questions](docs/INTERVIEW_QUESTIONS.md)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Test quality metrics](docs/QUALITY_METRICS.md)
+- [All docs, grouped (docs index)](docs/README.md) · [Agent guide](AGENTS.md)
 
 **Start here:** the live app opens with a short "Start here" panel; the [demo walkthrough](docs/DEMO_WALKTHROUGH.md#start-here) lists what to try first.
 
@@ -214,9 +215,11 @@ Complete deployment runbook and environment-variable reference: [`docs/DEPLOYMEN
 
 ## 📖 Engineering Documentation
 
+- [Documentation index (every doc, grouped)](docs/README.md)
 - [Architecture & Data Flow Diagrams](docs/ARCHITECTURE.md)
 - [Production Deployment Runbook](docs/DEPLOYMENT.md)
 - [Domain Pack Extension Guide](docs/domain-extension-guide.md)
 - [Project Roadmap & Milestones](docs/ROADMAP.md)
 - [Public API Security & Permission Inventory](docs/SECURITY_ENDPOINT_INVENTORY.md)
-- [Engineering Standards & Architectural Rules](AGENTS.md)
+- [Agent guide: how to run, test and contribute](AGENTS.md)
+- [Engineering Principles](docs/ENGINEERING_PRINCIPLES.md)
