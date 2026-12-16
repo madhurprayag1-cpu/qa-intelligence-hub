@@ -1,4 +1,7 @@
+import atexit
 import os
+import shutil
+import tempfile
 from contextlib import contextmanager
 from datetime import date, timedelta
 import pytest
@@ -24,9 +27,8 @@ if _db_safety_error:
 _REQUIRE_POSTGRES = postgres_required(os.environ)
 
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from app.db.database import Base, get_db, SessionLocal, engine as _app_engine
 from app.main import app
@@ -76,13 +78,57 @@ def hermetic_fixture_dates(today: date) -> set[date]:
     return set(schedule_fixture_dates(SCHEDULE_ANCHOR)) | {rolling_schedule_window(today)[0]}
 
 
+# Seconds a connection waits for SQLite's write lock before "database is
+# locked". Writers queue behind each other instead of failing at once.
+OFFLINE_SQLITE_BUSY_TIMEOUT_SECONDS = 30
+# Connections kept per thread-safe pool: enough for concurrent request tests
+# (8 threads) plus the sessions a test holds open itself.
+OFFLINE_SQLITE_POOL_SIZE = 10
+OFFLINE_SQLITE_MAX_OVERFLOW = 20
+
+
+def _offline_sqlite_url() -> str:
+    """A fresh SQLite file in a private temporary folder, removed when the run ends.
+
+    A file, not ``:memory:``: an in-memory database lives inside one
+    connection, so every session (on every thread) had to share that one
+    connection and its transaction (StaticPool). Concurrent requests then
+    committed, rolled back or read through each other's cursor: 500s and
+    segmentation faults (CF1). A file lets each thread use its own connection
+    while all of them see the same data. One file per pytest process, so
+    parallel runs never share it.
+    """
+    directory = tempfile.mkdtemp(prefix="qahub-offline-db-")
+    atexit.register(shutil.rmtree, directory, ignore_errors=True)
+    return f"sqlite:///{os.path.join(directory, 'offline.db')}"
+
+
+def _set_offline_sqlite_pragmas(dbapi_connection, _connection_record) -> None:
+    cursor = dbapi_connection.cursor()
+    try:
+        # WAL: readers do not wait for the writer, the writer does not wait
+        # for readers. synchronous=OFF: throwaway test data, skip fsyncs.
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA synchronous=OFF")
+    finally:
+        cursor.close()
+
+
 def _create_seeded_sqlite_engine():
-    """Create an in-memory SQLite engine seeded with flights, airlines, and airports."""
+    """Create a file-backed SQLite engine seeded with flights, airlines, and airports.
+
+    Each pooled connection is used by one thread at a time (the pool hands it
+    out and takes it back), so ``check_same_thread=False`` only lets a
+    connection move to another thread between uses, never during one.
+    """
     engine = create_engine(
-        "sqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
+        _offline_sqlite_url(),
+        connect_args={"check_same_thread": False, "timeout": OFFLINE_SQLITE_BUSY_TIMEOUT_SECONDS},
+        pool_size=OFFLINE_SQLITE_POOL_SIZE,
+        max_overflow=OFFLINE_SQLITE_MAX_OVERFLOW,
     )
+    event.listen(engine, "connect", _set_offline_sqlite_pragmas)
+    atexit.register(engine.dispose)
     Base.metadata.create_all(engine)
     TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
@@ -214,6 +260,15 @@ def authenticated_as(client, user: User):
 
 # Create session-scoped SQLite fallback engine for offline testing
 _offline_engine, _offline_session_factory = _create_seeded_sqlite_engine()
+
+if "DATABASE_URL" not in os.environ:
+    # Code that opens the app's SessionLocal directly (seeders, tests that set
+    # up rows before an API call) must reach the same database as the API's
+    # get_db override, not the app's default ./qa_intelligence.db, which has
+    # no tables ("no such table", CF1). sessionmaker.configure changes the
+    # factory in place, so modules that already imported SessionLocal follow.
+    # With DATABASE_URL set (CI, PostgreSQL) nothing changes.
+    SessionLocal.configure(bind=_offline_engine)
 
 
 def _get_offline_db():
