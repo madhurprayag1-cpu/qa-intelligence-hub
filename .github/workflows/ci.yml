@@ -52,6 +52,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate QA governance policies
         run: python qa-engine/policy_lint.py
+      - name: Agent file-ownership check (agent/<agent>/<task-id> branches only)
+        # docs/MULTI_AGENT_RULES.md: an agent branch may change only the paths
+        # its agent owns in .agents/ownership.json. Other branches pass.
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          python qa-engine/agent_ownership.py --validate
+          # HEAD is the PR merge commit; its first parent is the base it merged onto.
+          # The map is read from the base, so a PR cannot change its own rules.
+          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          python qa-engine/agent_ownership.py --branch "$HEAD_REF" --base HEAD^1 --exact-base --map-ref HEAD^1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"

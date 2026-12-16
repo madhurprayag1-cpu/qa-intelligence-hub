@@ -70,6 +70,7 @@ Steps only the repository owner takes (production, dashboards, secrets).
 | [ARCHITECTURE.md](ARCHITECTURE.md) | System architecture and data flow |
 | [ENGINEERING_PRINCIPLES.md](ENGINEERING_PRINCIPLES.md) | Engineering principles, sections 1 to 40 (moved from `AGENTS.md`) |
 | [AI_WORKFLOW.md](AI_WORKFLOW.md) | How AI coding agents work in this repository |
+| [MULTI_AGENT_RULES.md](MULTI_AGENT_RULES.md) | Rules for parallel agents: roles, file ownership, merge order, conflict resolution |
 | [domain-extension-guide.md](domain-extension-guide.md) | Domain-pack architecture: platform core vs. domain packs |
 | [FDE_ONBOARD_A_DOMAIN.md](FDE_ONBOARD_A_DOMAIN.md) | Checklist of every place a new domain touches, with a worked example |
 | [ROADMAP.md](ROADMAP.md) | Phases, milestones and status |

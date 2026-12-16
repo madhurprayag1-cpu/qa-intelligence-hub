@@ -16,6 +16,7 @@ PostgreSQL. All data is synthetic.
 | Engineering principles, sections 1 to 40 (architecture, testing, security, Definition of Done) | [docs/ENGINEERING_PRINCIPLES.md](docs/ENGINEERING_PRINCIPLES.md) |
 | Test strategy, test data, locators, coding standards, execution policy, Definition of Done | [docs/GOVERNANCE.md](docs/GOVERNANCE.md) |
 | Release quality-gate thresholds | [QUALITY_GATE.md](QUALITY_GATE.md) |
+| Multi-agent work: roles, file ownership, merge order, conflicts | [docs/MULTI_AGENT_RULES.md](docs/MULTI_AGENT_RULES.md) |
 | System context and boundaries | [SYSTEM_CONTEXT.md](SYSTEM_CONTEXT.md) |
 | Every other doc, grouped | [docs/README.md](docs/README.md) |
 
@@ -42,7 +43,7 @@ the numbers did not change when the sections moved there. Section 41
 | `requirements/registry.json`, `COVERAGE_MATRIX.md` | Requirements and the generated traceability matrix |
 | `scripts/` | SHA-green check, DB health, SLO report, frontend API types, owner SQL pack (`scripts/db/`) |
 | `.github/workflows/` | CI and scheduled workflows; actions pinned to commit SHAs |
-| `.agents/skills/` | Canonical agent skills; `.claude/skills/` holds exact copies (checked by a test) |
+| `.agents/` | Canonical agent skills (`.claude/skills/` holds exact copies, checked by a test); multi-agent ownership map and task board |
 | `docker/` | Compose files and Dockerfiles for local full-stack runs |
 
 ## Set up and run
@@ -201,6 +202,21 @@ the app. Work so the task finishes without them.
   AI Governance Addendum. Do everything else first and put the question last.
 - End with a short report: verdict first; what was merged, failed or blocked;
   any action left for the owner. Separate verified facts from inferences.
+
+## Multi-agent work (section 42)
+
+When more than one agent works on a task, follow
+[docs/MULTI_AGENT_RULES.md](docs/MULTI_AGENT_RULES.md). In short:
+
+- The main session is the orchestrator: it plans, assigns and tracks tasks in
+  `.agents/TASKS.md` and never builds. Workers, contract owner, integrator
+  and verifier are defined in `.claude/agents/`.
+- Each path has one owner in `.agents/ownership.json`. Workers edit only what
+  they own, on branch `agent/<agent>/<task-id>` in their own worktree. CI runs
+  `qa-engine/agent_ownership.py` on those branches and fails on any change
+  outside ownership.
+- Contract first, one PR merged at a time in the set order, the verifier
+  approves before merge, and conflicts follow the table in section 8 of that file.
 
 ## AI Governance Addendum
 

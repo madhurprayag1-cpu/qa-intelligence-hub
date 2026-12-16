@@ -1,0 +1,303 @@
+{
+  "_comment": "Who may edit which path when several agents work in parallel. Rules are checked in order; the first matching path wins. Owners: an agent name below; 'shared' (any worker, one task per file at a time); 'generated' (any worker may commit it, but only as the output of the regenerate command in AGENTS.md for its own change, never hand-edited); 'integrator' (shared manifests and agent config); 'human' (no agent edits it). See docs/MULTI_AGENT_RULES.md. qa-engine/agent_ownership.py enforces this map in CI for branches named agent/<agent>/<task-id>, using the map from the base branch.",
+  "agents": {
+    "orchestrator": "Plans, splits, assigns and tracks tasks. Edits only the task board files. Never builds.",
+    "contract-owner": "API contract: request/response schemas and contract tests. Merges first in any task that changes the API.",
+    "db-agent": "ORM models, Alembic migrations, seeds and database tests.",
+    "ai-agent": "AI/RAG engine, AI provider abstraction, AI and agent tests.",
+    "qa-engine-agent": "qa-engine tools: quality gate, catalog, OpenAPI diff, traceability, evidence, policy lint.",
+    "backend-agent": "FastAPI routers and core, Vercel entry point, domain packs, API/security/domain/regression/resilience/performance tests.",
+    "frontend-agent": "React/Vite frontend (except generated API types) and its Vitest tests.",
+    "e2e-agent": "Playwright specs and config.",
+    "devops-agent": "CI workflows, Docker, deploy config, scripts and tool configs.",
+    "docs-agent": "docs/ and top-level guides (except AGENTS.md and CLAUDE.md).",
+    "integrator": "Merges branches in order, owns shared manifests, lockfiles and agent config, resolves merge conflicts.",
+    "verifier": "Independent checker. Runs tests and reviews diffs. Edits nothing."
+  },
+  "rules": [
+    {
+      "path": ".agents/ownership.json",
+      "owner": "integrator"
+    },
+    {
+      "path": ".agents/TASKS.md",
+      "owner": "orchestrator"
+    },
+    {
+      "path": ".agents/PROGRESS.md",
+      "owner": "orchestrator"
+    },
+    {
+      "path": ".agents/DECISIONS.md",
+      "owner": "orchestrator"
+    },
+    {
+      "path": ".qa/openapi-breaking-allowlist.json",
+      "owner": "human"
+    },
+    {
+      "path": "LICENSE",
+      "owner": "human"
+    },
+    {
+      "path": "AGENTS.md",
+      "owner": "integrator"
+    },
+    {
+      "path": "CLAUDE.md",
+      "owner": "integrator"
+    },
+    {
+      "path": ".agents/**",
+      "owner": "integrator"
+    },
+    {
+      "path": ".claude/**",
+      "owner": "integrator"
+    },
+    {
+      "path": "package.json",
+      "owner": "integrator"
+    },
+    {
+      "path": "package-lock.json",
+      "owner": "integrator"
+    },
+    {
+      "path": "frontend/package.json",
+      "owner": "integrator"
+    },
+    {
+      "path": "frontend/package-lock.json",
+      "owner": "integrator"
+    },
+    {
+      "path": "requirements.txt",
+      "owner": "integrator"
+    },
+    {
+      "path": "backend/requirements*.txt",
+      "owner": "integrator"
+    },
+    {
+      "path": "COVERAGE_MATRIX.md",
+      "owner": "generated"
+    },
+    {
+      "path": "tests/catalog/**",
+      "owner": "generated"
+    },
+    {
+      "path": ".qa/openapi-baseline.json",
+      "owner": "generated"
+    },
+    {
+      "path": "frontend/src/generated/**",
+      "owner": "generated"
+    },
+    {
+      "path": ".qa/**",
+      "owner": "shared"
+    },
+    {
+      "path": "requirements/**",
+      "owner": "shared"
+    },
+    {
+      "path": "backend/app/schemas/**",
+      "owner": "contract-owner"
+    },
+    {
+      "path": "tests/contract/**",
+      "owner": "contract-owner"
+    },
+    {
+      "path": "backend/app/models/**",
+      "owner": "db-agent"
+    },
+    {
+      "path": "backend/app/db/**",
+      "owner": "db-agent"
+    },
+    {
+      "path": "backend/migrations/**",
+      "owner": "db-agent"
+    },
+    {
+      "path": "backend/alembic.ini",
+      "owner": "db-agent"
+    },
+    {
+      "path": "backend/vercel_migrate.py",
+      "owner": "db-agent"
+    },
+    {
+      "path": "tests/database/**",
+      "owner": "db-agent"
+    },
+    {
+      "path": "ai-engine/**",
+      "owner": "ai-agent"
+    },
+    {
+      "path": "backend/app/core/ai_provider.py",
+      "owner": "ai-agent"
+    },
+    {
+      "path": "tests/ai/**",
+      "owner": "ai-agent"
+    },
+    {
+      "path": "tests/agents/**",
+      "owner": "ai-agent"
+    },
+    {
+      "path": "qa-engine/**",
+      "owner": "qa-engine-agent"
+    },
+    {
+      "path": "backend/**",
+      "owner": "backend-agent"
+    },
+    {
+      "path": "api/**",
+      "owner": "backend-agent"
+    },
+    {
+      "path": "domains/**",
+      "owner": "backend-agent"
+    },
+    {
+      "path": "tests/api/**",
+      "owner": "backend-agent"
+    },
+    {
+      "path": "tests/security/**",
+      "owner": "backend-agent"
+    },
+    {
+      "path": "tests/domains/**",
+      "owner": "backend-agent"
+    },
+    {
+      "path": "tests/regression/**",
+      "owner": "backend-agent"
+    },
+    {
+      "path": "tests/resilience/**",
+      "owner": "backend-agent"
+    },
+    {
+      "path": "tests/performance/**",
+      "owner": "backend-agent"
+    },
+    {
+      "path": "frontend/**",
+      "owner": "frontend-agent"
+    },
+    {
+      "path": "tests/ui/**",
+      "owner": "e2e-agent"
+    },
+    {
+      "path": "playwright.config.ts",
+      "owner": "e2e-agent"
+    },
+    {
+      "path": ".github/**",
+      "owner": "devops-agent"
+    },
+    {
+      "path": "docker/**",
+      "owner": "devops-agent"
+    },
+    {
+      "path": "scripts/**",
+      "owner": "devops-agent"
+    },
+    {
+      "path": "vercel.json",
+      "owner": "devops-agent"
+    },
+    {
+      "path": "render.yaml",
+      "owner": "devops-agent"
+    },
+    {
+      "path": ".zap/**",
+      "owner": "devops-agent"
+    },
+    {
+      "path": ".pre-commit-config.yaml",
+      "owner": "devops-agent"
+    },
+    {
+      "path": "ruff.toml",
+      "owner": "devops-agent"
+    },
+    {
+      "path": "mypy.ini",
+      "owner": "devops-agent"
+    },
+    {
+      "path": "pytest.ini",
+      "owner": "devops-agent"
+    },
+    {
+      "path": ".coveragerc",
+      "owner": "devops-agent"
+    },
+    {
+      "path": ".gitleaksignore",
+      "owner": "devops-agent"
+    },
+    {
+      "path": ".grype.yaml",
+      "owner": "devops-agent"
+    },
+    {
+      "path": ".nvmrc",
+      "owner": "devops-agent"
+    },
+    {
+      "path": ".python-version",
+      "owner": "devops-agent"
+    },
+    {
+      "path": ".gitignore",
+      "owner": "devops-agent"
+    },
+    {
+      "path": "docs/**",
+      "owner": "docs-agent"
+    },
+    {
+      "path": "*.md",
+      "owner": "docs-agent"
+    },
+    {
+      "path": "tests/unit/**",
+      "owner": "shared"
+    },
+    {
+      "path": "tests/helpers/**",
+      "owner": "shared"
+    },
+    {
+      "path": "tests/conftest.py",
+      "owner": "shared"
+    },
+    {
+      "path": "tests/test_governance_controls.py",
+      "owner": "shared"
+    },
+    {
+      "path": "conftest.py",
+      "owner": "shared"
+    },
+    {
+      "path": "**",
+      "owner": "integrator"
+    }
+  ]
+}
