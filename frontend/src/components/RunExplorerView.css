@@ -450,3 +450,34 @@
   align-items: center;
   gap: 8px;
 }
+
+/*
+ * Phone layout, same breakpoint and treatment as index.css. The shell's phone
+ * rules select inline grids ([style*="grid-template-columns"]) and flex rows
+ * ([style*="display: flex"]) by their style attribute. These classes used to
+ * be inline styles (P3-1 moved them here), so without this block the 320px
+ * runs column plus the detail column made the page wider than a phone screen.
+ */
+@media (max-width: 640px) {
+  .run-explorer-container .rx-main-grid,
+  .run-explorer-container .rx-domain-grid,
+  .run-explorer-container .rx-stats-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .run-explorer-container .rx-main-grid > * {
+    min-width: 0;
+  }
+
+  .run-explorer-container .rx-title-row,
+  .run-explorer-container .rx-lookup-form,
+  .run-explorer-container .rx-row-between-top-mb-8,
+  .run-explorer-container .rx-row-between-top-mb-16,
+  .run-explorer-container .rx-panel-head,
+  .run-explorer-container .rx-run-item-head,
+  .run-explorer-container .rx-run-item-foot,
+  .run-explorer-container .rx-filter-form,
+  .run-explorer-container .rx-assertion-head {
+    flex-wrap: wrap;
+  }
+}

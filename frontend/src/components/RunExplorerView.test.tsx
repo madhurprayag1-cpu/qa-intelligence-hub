@@ -135,6 +135,19 @@ describe("RunExplorerView styles (P3-1)", () => {
     });
   });
 
+  it("collapses its multi-column grids to one column on a phone", () => {
+    // The shell's phone rules (index.css) match inline grids by their style
+    // attribute only; class-based grids need their own 640px rule, or the view
+    // is wider than a phone screen (nightly mobile-chrome run 49825107893).
+    const css = readSource(import.meta.url, "./RunExplorerView.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const start = css.indexOf("@media (max-width: 640px)");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const phone = css.slice(start);
+    for (const grid of ["rx-main-grid", "rx-domain-grid", "rx-stats-strip"]) {
+      expect(phone).toMatch(new RegExp(`\\.${grid}[^{]*\\{[^}]*grid-template-columns: minmax\\(0, 1fr\\)`));
+    }
+  });
+
   it("marks the selected run and domain with a class instead of inline colours", async () => {
     stubRunsBackend();
     render(<RunExplorerView />);
