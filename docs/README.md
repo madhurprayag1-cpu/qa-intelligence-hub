@@ -49,6 +49,7 @@ Steps only the repository owner takes (production, dashboards, secrets).
 | [SECURITY_ENDPOINT_INVENTORY.md](SECURITY_ENDPOINT_INVENTORY.md) | Route-level access policy for every public API operation |
 | [DAST.md](DAST.md) | OWASP ZAP API scan |
 | [SUPPLY_CHAIN.md](SUPPLY_CHAIN.md) | CI supply-chain controls: SHA pins, SBOM, image scan, audits |
+| [SECURITY_HEADERS.md](SECURITY_HEADERS.md) | Enforced and report-only CSP, real 404 for unknown paths, function maxDuration |
 
 ## Testing and quality
 
