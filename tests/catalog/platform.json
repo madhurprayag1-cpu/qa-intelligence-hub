@@ -1,6 +1,6 @@
 {
   "domain": "platform",
-  "total_count": 4524,
+  "total_count": 4527,
   "capabilities": [
     {
       "id": "CAP-PLT-TEST_HEALTH_CHECK",
@@ -20976,6 +20976,54 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/test_domain_switching.py::test_api_domain_status_and_per_request_selection",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_OBJECTS_FROM_BEFORE_THE",
+      "domain": "platform",
+      "feature": "Objects From Before The Window Are Frozen And Unfrozen After",
+      "layer": "PERFORMANCE",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Objects From Before The Window Are Frozen And Unfrozen After in PLATFORM domain under PERFORMANCE layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Objects From Before The Window Are Frozen And Unfrozen After without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/performance/test_gc_isolation.py::test_objects_from_before_the_window_are_frozen_and_unfrozen_after",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_GARBAGE_MADE_INSIDE_THE",
+      "domain": "platform",
+      "feature": "Garbage Made Inside The Window Is Still Collected",
+      "layer": "PERFORMANCE",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Garbage Made Inside The Window Is Still Collected in PLATFORM domain under PERFORMANCE layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Garbage Made Inside The Window Is Still Collected without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/performance/test_gc_isolation.py::test_garbage_made_inside_the_window_is_still_collected",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_AN_OUTER_FREEZE_IS_LEFT",
+      "domain": "platform",
+      "feature": "An Outer Freeze Is Left As It Was",
+      "layer": "PERFORMANCE",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of An Outer Freeze Is Left As It Was in PLATFORM domain under PERFORMANCE layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying An Outer Freeze Is Left As It Was without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/performance/test_gc_isolation.py::test_an_outer_freeze_is_left_as_it_was",
       "current_status": "UNVERIFIED"
     },
     {
