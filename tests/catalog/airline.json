@@ -1007,7 +1007,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/booking_3ds_e2e.spec.ts:91:3 - Scenario 1: Complete E2E Journey with 3DS SUCCESS authorization",
+      "source_test": "tests/ui/booking_3ds_e2e.spec.ts:85:3 - Scenario 1: Complete E2E Journey with 3DS SUCCESS authorization",
       "current_status": "VERIFIED"
     },
     {
@@ -1023,7 +1023,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/booking_3ds_e2e.spec.ts:114:3 - Scenario 2: 3DS FAILED authentication challenge simulation",
+      "source_test": "tests/ui/booking_3ds_e2e.spec.ts:108:3 - Scenario 2: 3DS FAILED authentication challenge simulation",
       "current_status": "VERIFIED"
     },
     {
@@ -1039,7 +1039,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/booking_3ds_e2e.spec.ts:138:3 - Scenario 3: Direct frictionless Credit Card payment",
+      "source_test": "tests/ui/booking_3ds_e2e.spec.ts:132:3 - Scenario 3: Direct frictionless Credit Card payment",
       "current_status": "VERIFIED"
     },
     {
@@ -1055,7 +1055,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/booking_3ds_e2e.spec.ts:161:3 - Scenario 4: Track booking by reference code in Booking Tracker",
+      "source_test": "tests/ui/booking_3ds_e2e.spec.ts:155:3 - Scenario 4: Track booking by reference code in Booking Tracker",
       "current_status": "VERIFIED"
     },
     {
@@ -1071,7 +1071,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/booking_3ds_e2e.spec.ts:192:3 - Scenario 5: Cancel booking and verify refund and status transition in tracker",
+      "source_test": "tests/ui/booking_3ds_e2e.spec.ts:186:3 - Scenario 5: Cancel booking and verify refund and status transition in tracker",
       "current_status": "VERIFIED"
     },
     {
@@ -1087,7 +1087,7 @@
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
-      "source_test": "tests/ui/booking_3ds_e2e.spec.ts:227:3 - Scenario 6: End-to-end booking with customized ancillary package and tracker verification",
+      "source_test": "tests/ui/booking_3ds_e2e.spec.ts:221:3 - Scenario 6: End-to-end booking with customized ancillary package and tracker verification",
       "current_status": "VERIFIED"
     }
   ]
