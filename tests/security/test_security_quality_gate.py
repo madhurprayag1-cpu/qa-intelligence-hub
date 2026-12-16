@@ -32,7 +32,6 @@ from cli_gate import generate_pr_markdown_report, run_cli
 from quality_gate import (
     PRESET_POLICIES,
     QualityGateInput,
-    QualityGatePolicy,
     evaluate_policy_gate,
     parse_security_scan_json,
 )

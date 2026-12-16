@@ -15,7 +15,6 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import create_engine, event, select
 from sqlalchemy import inspect as sa_inspect
-from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool

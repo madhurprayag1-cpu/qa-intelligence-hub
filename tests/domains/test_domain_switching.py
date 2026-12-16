@@ -13,7 +13,6 @@ Adheres strictly to AGENTS.md Sections 1-4, 5, 8, 10, 11, 18, and 37:
    process-wide switch/reset routes were removed (roadmap P3-7)
 """
 
-import os
 import pytest
 from fastapi.testclient import TestClient
 

@@ -30,7 +30,7 @@ def test_get_qa_layers(client: TestClient):
     assert data["total_layers"] == 9
     assert data["total_tests"] >= 120
 
-    layer_ids = [l["id"] for l in data["layers"]]
+    layer_ids = [layer["id"] for layer in data["layers"]]
     expected_layers = ["database", "regression", "contract", "unit", "api", "security", "ai", "agents", "performance"]
     for el in expected_layers:
         assert el in layer_ids
@@ -250,7 +250,7 @@ def test_get_qa_layers_include_all(client: TestClient):
 
     assert data["total_layers"] >= 11
     assert data["total_tests"] >= 450
-    layer_ids = [l["id"] for l in data["layers"]]
+    layer_ids = [layer["id"] for layer in data["layers"]]
     assert "domain" in layer_ids
     assert "ui" in layer_ids
 

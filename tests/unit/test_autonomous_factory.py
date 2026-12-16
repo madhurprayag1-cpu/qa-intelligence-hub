@@ -9,24 +9,18 @@ Adheres strictly to MASTER PROMPT Sections 2, 3, 4, 5, 6, 7, 10, 11:
 - Validates full closed-loop execution
 """
 
-import os
-import shutil
 import tempfile
 from pathlib import Path
-import pytest
 
 from autonomous.contracts import (
-    AgentDefinition,
     AgentPermission,
     AgentResult,
     ToolDefinition,
 )
 from autonomous.tools import ToolRegistry
 from autonomous.task_graph import TaskGraph, TaskNode
-from autonomous.goal_engine import GoalEngine, GoalDefinition
+from autonomous.goal_engine import GoalEngine
 from autonomous.state_store import StateStore
-from autonomous.agent_framework import AgentRegistry, BaseAutonomousAgent
-from autonomous.factory import AutonomousExecutionEngine
 
 
 def test_agent_contracts_and_serialization():

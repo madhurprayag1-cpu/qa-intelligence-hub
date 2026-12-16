@@ -3,8 +3,6 @@ from datetime import date, timedelta
 import time
 import concurrent.futures
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
-from app.models.flight import Flight
 
 
 def test_flight_search_latency_and_throughput(client: TestClient):
@@ -28,7 +26,7 @@ def test_flight_search_latency_and_throughput(client: TestClient):
     p95 = statistics.quantiles(latencies_ms, n=20)[18]  # 95th percentile
 
     # Assert performance threshold
-    assert p95 < 250.0, f"Flight search p95 latency exceeded threshold: {p95:.2f}ms"
+    assert p95 < 250.0, f"Flight search p95 latency exceeded threshold: {p95:.2f}ms (p50 {p50:.2f}ms)"
     assert len(latencies_ms) == iterations
 
 

@@ -21,7 +21,6 @@ Verifies:
    - Telecom subscriber FSM and rating engine deduction
 """
 
-import pytest
 from sqlalchemy.orm import Session
 
 from app.models.healthcare import (
@@ -29,12 +28,12 @@ from app.models.healthcare import (
     HealthcareObservationModel,
     HealthcarePatientModel,
 )
-from app.models.fintech import FinTechAccountModel, FinTechTransactionModel
+from app.models.fintech import FinTechAccountModel
 from app.models.ecommerce import EcomOrderModel, EcomProductModel, EcomReturnModel
 from app.models.telecom import TelecomCDRModel, TelecomSubscriberModel
 from domains.fintech.factories import AccountFactory
 from domains.telecom.factories import SubscriberFactory
-from tests.conftest import authenticated, auth_headers
+from tests.conftest import authenticated
 
 
 # ==============================================================================

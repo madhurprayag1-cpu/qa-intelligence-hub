@@ -21,7 +21,6 @@ if str(_REPO_ROOT / "qa-engine") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "qa-engine"))
 
 from cli_gate import run_cli as run_gate_cli
-from quality_gate import QualityGateInput
 from task_checkpoint import (
     CheckpointItem,
     TaskCheckpointReport,

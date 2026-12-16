@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from tests.conftest import auth_headers
 from domain_registry import DomainCapability, domain_registry
-from domains.fintech.defects import FINTECH_DEFECT_REGISTRY, FinTechDefectType
+from domains.fintech.defects import FinTechDefectType
 from domains.fintech.domain_pack import fintech_domain_pack
 from domains.fintech.factories import (
     AccountFactory,
@@ -30,13 +30,10 @@ from domains.fintech.factories import (
     TransferFactory,
 )
 from domains.fintech.knowledge import (
-    FINTECH_KNOWLEDGE_DOCS,
     get_fintech_knowledge_docs,
 )
 from domains.fintech.models import (
-    BankAccount,
     Currency,
-    ISO20022CreditTransfer,
     KYCTier,
     LedgerTransaction,
 )

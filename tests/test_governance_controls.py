@@ -326,7 +326,6 @@ def test_remediation_prod_alias_denied(monkeypatch):
 def test_orchestrator_invalidates_stale_junit_before_timeout(monkeypatch, tmp_path):
     import subprocess
     from orchestrator import ExecutionAgent
-    from pathlib import Path
 
     report = tmp_path / "stale.xml"
     report.write_text('<testsuite tests="1" failures="0"/>')

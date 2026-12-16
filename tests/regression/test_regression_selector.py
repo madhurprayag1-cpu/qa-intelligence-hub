@@ -9,8 +9,7 @@ Adheres strictly to AGENTS.md Section 11 (Regression Layer) & Section 12 (Test D
 - Verifies tag filtering interoperability with TestRegistry
 """
 
-import pytest
-from regression_selector import select_regression_tests, RegressionPlan, FILE_MAP
+from regression_selector import select_regression_tests, FILE_MAP
 from test_registry import TestRegistry, TestCase
 
 

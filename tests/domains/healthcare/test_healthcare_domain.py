@@ -18,16 +18,14 @@ from app.main import app
 from tests.conftest import auth_headers
 from app.routers.healthcare import reset_healthcare_store
 from domain_registry import DomainCapability, domain_registry
-from domains.healthcare.defects import HEALTHCARE_DEFECT_REGISTRY, HealthcareDefectType
+from domains.healthcare.defects import HealthcareDefectType
 from domains.healthcare.domain_pack import healthcare_domain_pack
 from domains.healthcare.factories import (
     AppointmentFactory,
-    ClinicalDosageCalculator,
     ObservationFactory,
     PatientFactory,
 )
 from domains.healthcare.knowledge import (
-    HEALTHCARE_KNOWLEDGE_DOCS,
     get_healthcare_knowledge_docs,
 )
 from domains.healthcare.models import (

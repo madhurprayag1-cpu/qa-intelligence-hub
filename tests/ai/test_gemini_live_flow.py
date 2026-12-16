@@ -1,7 +1,7 @@
 import pytest
 import httpx
-from app.core.ai_provider import GeminiProvider, AIResponse, ProviderUnavailableError
-from agents import DefectRCAAgent, RequirementAgent
+from app.core.ai_provider import GeminiProvider, ProviderUnavailableError
+from agents import DefectRCAAgent
 from rag import RAGPipeline
 
 

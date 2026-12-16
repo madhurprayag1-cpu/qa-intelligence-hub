@@ -13,18 +13,15 @@ from app.main import app
 from tests.conftest import auth_headers
 from app.routers.telecom import reset_telecom_store
 from domain_registry import DomainCapability, domain_registry
-from domains.telecom.defects import TELECOM_DEFECT_REGISTRY, TelecomDefectType
+from domains.telecom.defects import TelecomDefectType
 from domains.telecom.factories import (
     CDRFactory,
     PlanFactory,
     SIMFactory,
     SubscriberFactory,
-    get_telecom_factories,
 )
-from domains.telecom.knowledge import TELECOM_KNOWLEDGE_DOCS, get_telecom_rag_docs
+from domains.telecom.knowledge import get_telecom_rag_docs
 from domains.telecom.models import (
-    CallDetailRecord,
-    CallType,
     DataPlan,
     InvalidSubscriptionStateTransitionError,
     PlanType,

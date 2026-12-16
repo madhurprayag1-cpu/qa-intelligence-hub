@@ -20,14 +20,12 @@ from app.main import app
 from tests.conftest import auth_headers
 from app.models.ecommerce import EcomProductModel
 from app.routers.ecommerce import reset_ecommerce_store
-from domains.ecommerce.defects import ECOMMERCE_DEFECT_REGISTRY, EcommerceDefectType
+from domains.ecommerce.defects import EcommerceDefectType
 from domains.ecommerce.domain_pack import ecommerce_domain_pack
 from domains.ecommerce.factories import (
     CartFactory,
-    CartItemFactory,
     OrderFactory,
     ProductFactory,
-    PromoCodeFactory,
     ReturnFactory,
 )
 from domains.ecommerce.knowledge import get_ecommerce_knowledge_docs
@@ -40,7 +38,6 @@ from domains.ecommerce.models import (
     PromoCode,
     ShippingTier,
 )
-from domains.ecommerce.regression_map import ECOMMERCE_REGRESSION_PATTERNS
 
 # Product catalog writes are admin only (roadmap P1-6).
 CATALOG_ADMIN = auth_headers("admin@qahub.io")

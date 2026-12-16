@@ -15,7 +15,6 @@ Adheres strictly to AGENTS.md Sections 18, 19, 20, 24 and docs/ROADMAP.md:
 """
 
 import json
-from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
@@ -32,7 +31,6 @@ from evaluation import (
 from quality_gate import (
     PRESET_POLICIES,
     QualityGateInput,
-    QualityGatePolicy,
     evaluate_policy_gate,
     parse_rag_eval_json,
 )

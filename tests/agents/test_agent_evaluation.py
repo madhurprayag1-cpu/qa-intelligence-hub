@@ -4,7 +4,6 @@ from agent_evaluation import (
     AgentBenchmarkCase,
     evaluate_rca_agent,
 )
-from agents import DefectRCAAgent
 
 
 @pytest.mark.anyio
