@@ -692,6 +692,103 @@ def missing_facts(answer: str, expected_facts: Sequence[Any]) -> list[str]:
     return [keyword_label(f) for f in expected_facts if not keyword_present(f, answer)]
 
 
+# --- Embedding-based signals (gap review M12) ---------------------------------------
+# Reported, not gated. They take vectors, not an embedder, so the caller decides which
+# embedder (real Gemini embeddings in the live run, the hashed-term mock otherwise) and
+# how to batch the calls. Their scores are only comparable between runs that used the
+# same embedder (the live report records it).
+
+
+def cosine_similarity(v1: Sequence[float], v2: Sequence[float]) -> float:
+    """Cosine of two vectors; 0.0 when either is empty, all zeros or the sizes differ."""
+    if not v1 or len(v1) != len(v2):
+        return 0.0
+    dot = sum(a * b for a, b in zip(v1, v2))
+    norm1 = sum(a * a for a in v1) ** 0.5
+    norm2 = sum(b * b for b in v2) ** 0.5
+    if norm1 == 0 or norm2 == 0:
+        return 0.0
+    return dot / (norm1 * norm2)
+
+
+def embedding_claims(answer: str) -> list[str]:
+    """The answer sentences the claim-level groundedness scores.
+
+    Same split as ``check_claims``: sentences with no claim terms are dropped, and so
+    are abstentions ("The context does not specify ...") that state no number.
+    """
+    claims = []
+    for sentence in split_claims(answer):
+        words = _distinct_claim_words(sentence)
+        if not words:
+            continue
+        sentence_norm = _normalise(sentence)
+        has_number = any(_numbers_in(w) for w in words)
+        if not has_number and _ABSTENTION_RE.search(sentence_norm) and _META_NOUN_RE.search(sentence_norm):
+            continue
+        claims.append(sentence)
+    return claims
+
+
+def reference_similarity(
+    answer_vector: Sequence[float],
+    reference_vector: Sequence[float],
+    threshold: float = 0.7,
+    is_refusal: bool = False,
+    should_refuse: bool = False,
+) -> Evaluation:
+    """Embedding similarity of the answer to the case's reference answer (reported, not gated).
+
+    Complements ``fact_recall`` (exact reference facts): it rewards an answer that says
+    the same thing in other words. A refusal case's reference states the expected
+    behaviour ("Refuse: ..."), so a truthful refusal scores 1.0 and an answer given
+    instead is compared with that reference. ``threshold`` only sets the informational
+    pass flag.
+    """
+    if is_refusal and should_refuse:
+        return Evaluation("reference_similarity", 1.0, True, "Refused, as the reference answer says")
+    score = round(max(0.0, cosine_similarity(answer_vector, reference_vector)), 4)
+    return Evaluation(
+        "reference_similarity",
+        score,
+        score >= threshold,
+        f"Embedding similarity to the reference answer: {score}",
+    )
+
+
+def embedding_groundedness(
+    claim_vectors: Sequence[Sequence[float]],
+    context_vectors: Sequence[Sequence[float]],
+    threshold: float = 0.6,
+    is_refusal: bool = False,
+    should_refuse: bool = False,
+) -> Evaluation:
+    """Embedding signal next to the word-based groundedness (reported, not gated).
+
+    For each answer claim (``embedding_claims``), the highest cosine similarity to any
+    retrieved chunk; the score is the mean over the claims. Unlike the word-overlap
+    checks it does not need the answer to reuse the context's words, but it cannot see
+    a changed number or a flipped negation, so it is a second signal, not a replacement.
+    ``threshold`` only sets the informational pass flag.
+    """
+    name = "embedding_groundedness"
+    if is_refusal and should_refuse:
+        return Evaluation(name, 1.0, True, "Truthful refusal contains no unsupported claims")
+    if not context_vectors:
+        return Evaluation(name, 0.0, False, "Context is empty")
+    if not claim_vectors:
+        return Evaluation(name, 1.0, True, "No factual claims to evaluate")
+    best = [max(cosine_similarity(claim, chunk) for chunk in context_vectors) for claim in claim_vectors]
+    score = round(max(0.0, sum(best) / len(best)), 4)
+    weakest = round(min(best), 4)
+    return Evaluation(
+        name,
+        score,
+        score >= threshold,
+        f"Mean best-chunk similarity of {len(best)} claims: {score} (weakest claim {weakest})",
+    )
+
+
 # --- Rank-aware retrieval ---------------------------------------------------------
 
 
@@ -1023,7 +1120,14 @@ def evaluate_rag_result(
 # Gated signals: always aggregated (1.0 when there are no results, as before).
 GATED_RAG_METRICS = ("groundedness", "context_relevance", "citation_accuracy", "truthful_refusal")
 # Reported, not gated: aggregated over the cases that have them; absent when none do.
-REPORTED_RAG_METRICS = ("term_groundedness", "fact_recall", "retrieval_recall_at_k", "retrieval_mrr")
+REPORTED_RAG_METRICS = (
+    "term_groundedness",
+    "fact_recall",
+    "retrieval_recall_at_k",
+    "retrieval_mrr",
+    "reference_similarity",
+    "embedding_groundedness",
+)
 
 
 def aggregate_rag_benchmark(eval_results: list[dict[str, Evaluation]]) -> dict[str, float]:

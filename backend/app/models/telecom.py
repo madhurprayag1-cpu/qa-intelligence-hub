@@ -41,7 +41,13 @@ class TelecomSubscriberModel(Base):
     )
 
     subscriber_id: Mapped[str] = mapped_column(String(32), primary_key=True)
-    owner_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # FK to users.id (migration e6f7a8b9c0d1, gap-review S2).
+    owner_user_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="RESTRICT", name="fk_telecom_subscribers_owner_user_id_users"),
+        nullable=True,
+        index=True,
+    )
     msisdn: Mapped[str] = mapped_column(String(20), nullable=False)
     iccid: Mapped[str] = mapped_column(String(24), nullable=False)
     imsi: Mapped[str] = mapped_column(String(15), nullable=False)

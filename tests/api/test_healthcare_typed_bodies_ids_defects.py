@@ -31,7 +31,7 @@ from app.models.healthcare import (
 from app.routers import healthcare as healthcare_router
 from app.schemas import healthcare as healthcare_schemas
 from domains.healthcare.defects import HEALTHCARE_DEFECT_REGISTRY, HealthcareDefectType
-from tests.conftest import auth_headers
+from tests.conftest import auth_headers, ensure_user_row
 
 ADMIN = auth_headers("admin@qahub.io")
 PASSENGER = auth_headers("passenger@qahub.io")
@@ -182,6 +182,7 @@ def test_empty_body_still_gets_the_fhir_message(client, path, message):
 def old_counter_rows():
     """Rows at the IDs the old counter gave out first, owned by someone else."""
     other_owner = 990_000 + secrets.randbelow(9_000)
+    ensure_user_row(other_owner)  # owner_user_id is a foreign key to users.id
     with SessionLocal() as db:
         db.execute(delete(HealthcareAppointmentModel).where(HealthcareAppointmentModel.id == OLD_FIRST_APPOINTMENT_ID))
         db.execute(delete(HealthcareObservationModel).where(HealthcareObservationModel.id == OLD_FIRST_OBSERVATION_ID))

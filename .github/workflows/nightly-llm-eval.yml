@@ -9,7 +9,8 @@ name: Nightly Live LLM Evaluation
 # Default provider: Gemini free tier (secret GEMINI_API_KEY, free key from
 # Google AI Studio). Calls are paced and HTTP 429/503 retried per the config.
 # Optional repository variables: LIVE_LLM_EVAL_PROVIDER (gemini|claude|openai),
-# LIVE_LLM_EVAL_MODEL, LIVE_LLM_EVAL_BUDGET_USD.
+# LIVE_LLM_EVAL_MODEL, LIVE_LLM_EVAL_BUDGET_USD, LIVE_LLM_EVAL_EMBEDDINGS (gemini|mock),
+# LIVE_LLM_EVAL_EMBEDDING_MIN_SCORE, GEMINI_EMBEDDING_MODEL.
 # Score history: this workflow does not commit results, so the bounded run
 # history (last history_max_runs runs; scores, cost, model version, prompt-set
 # hash, no answers or keys) is carried between runs in the Actions cache and
@@ -17,6 +18,13 @@ name: Nightly Live LLM Evaluation
 # LLM judge: Monday to Saturday it grades only the calibration items the
 # deterministic scorers cannot settle (judge.max_calls_nightly, 5 calls at most);
 # on Sunday it grades the whole calibration set once (--judge-mode full).
+# Embeddings (gap review M12): with the GEMINI_API_KEY secret set, retrieval uses
+# real Gemini embeddings (repository variable GEMINI_EMBEDDING_MODEL, default
+# gemini-embedding-001): about 2 batched embedding calls per run. A quota or
+# availability error (429, 503, timeout) falls back to the mock embedder and is
+# recorded in the report; it never fails this job. LIVE_LLM_EVAL_EMBEDDINGS=mock
+# turns real embeddings off; LIVE_LLM_EVAL_EMBEDDING_MIN_SCORE tunes the retrieval
+# similarity floor used with them.
 on:
   schedule:
     - cron: "43 3 * * 1-6" # 03:43 UTC Monday-Saturday: judge borderline items only
@@ -55,6 +63,9 @@ jobs:
       LIVE_LLM_EVAL_PROVIDER: ${{ vars.LIVE_LLM_EVAL_PROVIDER }}
       LIVE_LLM_EVAL_MODEL: ${{ vars.LIVE_LLM_EVAL_MODEL }}
       LIVE_LLM_EVAL_BUDGET_USD: ${{ vars.LIVE_LLM_EVAL_BUDGET_USD }}
+      LIVE_LLM_EVAL_EMBEDDINGS: ${{ vars.LIVE_LLM_EVAL_EMBEDDINGS }}
+      LIVE_LLM_EVAL_EMBEDDING_MIN_SCORE: ${{ vars.LIVE_LLM_EVAL_EMBEDDING_MIN_SCORE }}
+      GEMINI_EMBEDDING_MODEL: ${{ vars.GEMINI_EMBEDDING_MODEL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

@@ -54,10 +54,28 @@ METRIC_METHODS = {
 }
 
 
-async def query_case(pipeline: RAGPipeline, case):
-    """Run one benchmark case through the pipeline with the benchmark's retrieval settings."""
-    domain = case.domain if case.domain not in ("cross_domain", "unsupported") else None
-    return await pipeline.query(question=case.query, k=RETRIEVAL_K, min_score=0.25, domain=domain)
+# Retrieval similarity floor for the hashed-term mock embedder.
+RETRIEVAL_MIN_SCORE = 0.25
+
+
+def case_domain(case) -> str | None:
+    """The domain a case's retrieval is scoped to (None searches every domain)."""
+    return case.domain if case.domain not in ("cross_domain", "unsupported") else None
+
+
+async def query_case(pipeline: RAGPipeline, case, min_score: float = RETRIEVAL_MIN_SCORE):
+    """Run one benchmark case through the pipeline with the benchmark's retrieval settings.
+
+    ``min_score`` is the retrieval similarity floor; it depends on the embedder (the live
+    run passes a higher one for real embeddings).
+    """
+    return await pipeline.query(question=case.query, k=RETRIEVAL_K, min_score=min_score, domain=case_domain(case))
+
+
+def is_pipeline_refusal(result) -> bool:
+    """A refusal counts only when the pipeline refused and returned no evidence, context or citations."""
+    no_evidence = not result.retrieved_chunks and not result.context_text.strip() and not result.citations
+    return bool(result.refusal and no_evidence)
 
 
 def score_case(case, result) -> tuple[dict, dict]:
@@ -70,8 +88,7 @@ def score_case(case, result) -> tuple[dict, dict]:
     answer_lower = result.answer.lower()
     # A refusal is valid only when the pipeline explicitly refuses and provides
     # no retrieved evidence, context, or citations.
-    no_evidence = not result.retrieved_chunks and not result.context_text.strip() and not result.citations
-    is_refusal = bool(result.refusal and no_evidence)
+    is_refusal = is_pipeline_refusal(result)
 
     # (name, passed) pairs; names say which check failed without storing the answer.
     named_checks: list[tuple[str, bool]] = []

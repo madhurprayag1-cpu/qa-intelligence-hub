@@ -11,6 +11,8 @@ What the repo measures about its LLM features, what runs where, and what is synt
 | Mock-vs-live parity | Every CI run | No (fake HTTP API) | `tests/ai/test_llm_calibration.py` |
 | Multi-agent handoff and tool-call harness | Every CI run | No | `ai-engine/agent_evaluation.py`, `tests/ai/test_agent_handoff_eval.py` |
 | Live LLM evaluation (+ LLM judge) | Nightly, opt-in (full judge pass on Sunday) | Yes, budgeted | `ai-engine/run_live_llm_eval.py`, `.github/workflows/nightly-llm-eval.yml` |
+| Real Gemini embeddings for the live run | Nightly, with the live run | Yes (about 2 batched calls), falls back to the mock | `ai-engine/embedding_eval.py`, `GeminiEmbeddingProvider` in `backend/app/core/ai_provider.py` |
+| Embedding path and fallbacks | Every CI run | No (fake HTTP API) | `tests/ai/test_live_llm_eval_embeddings.py`, `tests/unit/test_gemini_embedding_provider.py` |
 
 The nightly runs only on the default branch, only when the repository variable
 `LIVE_LLM_EVAL_ENABLED` is `true` (or on a manual run), and only when the provider's
@@ -71,8 +73,77 @@ its cases, for example:
 Thresholds not met: domain 'healthcare' case pass rate 0.5 < 1.0 (1/2 passed; failed: RAG-STD-02)
 ```
 
-`hallucination_rate`, `fact_recall`, `term_groundedness` and retrieval recall/MRR are
-reported, not gated.
+`hallucination_rate`, `fact_recall`, `term_groundedness`, retrieval recall/MRR,
+`reference_similarity` and `embedding_groundedness` are reported, not gated.
+
+## Reference answers
+
+Each of the 15 cases in `ai-engine/rag_dataset.py` has a `reference_answer` written from
+the corpus document it should retrieve (for a refusal case, the expected behaviour and
+why no document answers it). Two scores use it:
+
+| Score | How | Cases |
+|---|---|---|
+| `fact_recall` | share of the case's `expected_facts` (taken from the reference) that the answer states, exact matching | answerable (9) |
+| `reference_similarity` | cosine similarity of the answer's embedding to the reference answer's | all 15; a truthful refusal of a refusal case scores 1.0 |
+
+`tests/ai/test_rag_reference_answers.py` checks every reference fact against the corpus.
+
+## Embeddings: real retrieval in the live run
+
+Until gap item M12 the live run retrieved with the hashed-term mock embedder, so real
+retrieval was never measured. Now, when `GEMINI_API_KEY` is set, the live run uses real
+Gemini embeddings (`GeminiEmbeddingProvider`, Gemini API `batchEmbedContents`, model from
+`GEMINI_EMBEDDING_MODEL`, default `gemini-embedding-001`, 768 dimensions), whatever
+model answers the questions.
+
+* **Up front, one batched call:** the 25 corpus chunks (task type `RETRIEVAL_DOCUMENT`),
+  the 15 questions (`RETRIEVAL_QUERY`) and the 15 reference answers
+  (`SEMANTIC_SIMILARITY`). The corpus is embedded once per run.
+* **After the cases, one batched call:** the answers (`SEMANTIC_SIMILARITY`) and their
+  claims (`FACT_VERIFICATION`), for the embedding metrics. Truthful refusals are skipped.
+* **Calls per nightly run:** 2 HTTP calls and roughly 60 to 120 texts (a call retried
+  after a 429/503 counts again; at most one retry per call, so 4 at worst). Well inside the Gemini free
+  tier. The report records `usage.embedding_http_calls` and `usage.embedding_texts`, and
+  the job summary prints them.
+
+**Fallback, never a failure.** An HTTP 429, 503, a timeout (connect 3 s, read 15 s) or any
+other embedding error falls back to the mock embedder and the run carries on. If it
+happens up front, retrieval and the metrics use the mock; if it happens after the cases,
+retrieval stayed real and only the embedding metrics use the mock. Vectors of the two
+embedders are never compared with each other. The report's `metadata` says what
+happened:
+
+| Field | Meaning |
+|---|---|
+| `embedding_provider` | embedder retrieval used: `gemini:<model>` or `mock_hashed_terms` |
+| `embedding_metrics_provider` | embedder the embedding metrics used |
+| `embedding_requested` | embedder the run tried to use |
+| `embedding_fallback_reason` | why it fell back (for example `rate_limited, HTTP 429`), or `null` |
+| `embedding_fallback_stage` | `retrieval` or `metrics`, or `null` |
+| `retrieval_min_score` | retrieval similarity floor used |
+
+**Retrieval floor.** Real embeddings score unrelated texts much higher than the mock, so
+they need a higher similarity floor before a chunk counts as evidence (below it the
+pipeline refuses). The mock keeps 0.25; real embeddings start at **0.6, which is not
+calibrated yet**. Each case report records `top_similarity` (the best chunk's score, even
+below the floor); after a few nightly runs set the repository variable
+`LIVE_LLM_EVAL_EMBEDDING_MIN_SCORE` between the answerable and the refusal cases' scores.
+Until then the refusal cases may fail more often than with the mock: that is real
+retrieval being measured, not a provider failure.
+
+**Switches** (repository variables, passed by the workflow): `LIVE_LLM_EVAL_EMBEDDINGS`
+(`gemini`, the default, or `mock`), `LIVE_LLM_EVAL_EMBEDDING_MIN_SCORE`,
+`GEMINI_EMBEDDING_MODEL`. A bad value is a configuration error (exit 2).
+
+**Embedding metrics** (reported, not gated; compare only runs with the same embedder):
+
+| Metric | How |
+|---|---|
+| `reference_similarity` | answer vs reference answer, see above |
+| `embedding_groundedness` | for each answer claim (the same claims the claim-level `groundedness` scores), the best cosine similarity to any retrieved chunk; mean over the claims. It sits next to the word-overlap scores: it accepts paraphrase, but it cannot see a changed number or a flipped negation, so it does not replace them |
+
+With the mock embedder these two are a hashed-term (lexical) proxy, not semantic scores.
 
 ## History and trend
 
@@ -84,7 +155,8 @@ summary says so.
 
 Each entry holds: run id, commit, time, status, provider, model, reported model version,
 prompt-set hash, sampling, case pass rate and metric scores, per-domain pass rates,
-estimated cost, call count and the LLM judge's mode (`judge_mode`), items judged
+estimated cost, call count, the embedder (`embedding_provider`, `embedding_fallback`
+true/false, `embedding_http_calls`; the fallback reason stays in the report only) and the LLM judge's mode (`judge_mode`), items judged
 (`judge_items_judged` of `judge_items_total`), calls and agreement. It never holds
 answers, failure reasons or keys. Compare `judge_agreement` only between runs with the
 same `judge_mode`: a borderline run judges only the hard items, so its agreement is
@@ -97,8 +169,9 @@ error and budget runs are kept but skipped for comparison):
 Trend vs previous run 123 (2026-12-13T03:43:00+00:00): case_pass_rate 0.9 (+0.1), groundedness 0.75 (+0.05), ..., est. cost $0.0120 (previous $0.0100).
 ```
 
-If the prompt-set hash or the reported model version changed, the line says the
-comparison is not like-for-like. To read the history, download the artifact and open
+If the prompt-set hash, the reported model version or the embedder changed, the line says
+the comparison is not like-for-like. History entries written before the embedding change
+have no `embedding_provider`; they count as `mock_hashed_terms`. To read the history, download the artifact and open
 the JSON; `runs` is oldest first.
 
 ## LLM-as-judge and calibration

@@ -53,11 +53,25 @@ whole set (the weekly run); ``off`` makes no judge call. A judge call still
 rate-limited (HTTP 429/503) after the retries ends the judge pass early with the
 remaining items marked skipped; it never changes the run's status.
 
+Embeddings (gap review M12): when GEMINI_API_KEY is set, retrieval uses real Gemini
+embeddings (GeminiEmbeddingProvider, model GEMINI_EMBEDDING_MODEL, default
+gemini-embedding-001), whatever the answering provider. The corpus, the questions and
+the reference answers are embedded once, up front, in batched calls; the answers and
+their claims once more after the cases, for the embedding metrics
+(``reference_similarity``, ``embedding_groundedness``; reported, not gated). An HTTP
+429, 503, timeout or any other embedding error falls back to the hashed-term mock
+embedder and is recorded (``metadata.embedding_provider``,
+``metadata.embedding_fallback_reason``); it never fails the run. Embedding HTTP calls
+are counted in ``usage.embedding_http_calls``. LIVE_LLM_EVAL_EMBEDDINGS=mock keeps the
+mock embedder; LIVE_LLM_EVAL_EMBEDDING_MIN_SCORE sets the retrieval similarity floor
+used with real embeddings (see embedding_eval.py).
+
 Exit codes: 0 passed or skipped, 1 failed / budget exhausted / provider error,
 2 configuration error.
 
 Environment overrides: LIVE_LLM_EVAL_PROVIDER, LIVE_LLM_EVAL_MODEL,
-LIVE_LLM_EVAL_BUDGET_USD.
+LIVE_LLM_EVAL_BUDGET_USD, LIVE_LLM_EVAL_EMBEDDINGS, LIVE_LLM_EVAL_EMBEDDING_MIN_SCORE,
+GEMINI_EMBEDDING_MODEL.
 """
 
 from __future__ import annotations
@@ -67,6 +81,7 @@ import asyncio
 import dataclasses
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -85,15 +100,18 @@ for entry in (ROOT, ROOT / "backend", ROOT / "ai-engine", ROOT / "qa-engine"):
         sys.path.insert(0, str(entry))
 
 from app.core.ai_provider import (  # noqa: E402
+    DEFAULT_GEMINI_EMBEDDING_MODEL,
     AIProvider,
     AIResponse,
     ClaudeProvider,
+    EmbeddingProvider,
+    GeminiEmbeddingProvider,
     GeminiProvider,
-    MockEmbeddingProvider,
     OpenAIProvider,
 )
 from calibration_set import calibration_set  # noqa: E402
 from domain_registry import domain_registry  # noqa: E402
+from embedding_eval import MOCK_EMBEDDING_NAME, EmbeddingRun  # noqa: E402
 from evaluation import aggregate_rag_benchmark  # noqa: E402
 from llm_guardrails import DEFAULT_RAG_SYSTEM_PROMPT  # noqa: E402
 from llm_judge import (  # noqa: E402
@@ -105,9 +123,17 @@ from llm_judge import (  # noqa: E402
     borderline_items,
     summarize_verdicts,
 )
-from rag import RAGPipeline, VectorIndex  # noqa: E402
 from rag_dataset import get_evaluation_dataset  # noqa: E402
-from run_rag_benchmark import METRIC_METHODS, RETRIEVAL_K, query_case, score_case  # noqa: E402
+from run_rag_benchmark import (  # noqa: E402
+    METRIC_METHODS,
+    RETRIEVAL_K,
+    case_domain,
+    is_pipeline_refusal,
+    query_case,
+    score_case,
+)
+
+logger = logging.getLogger("qahub.llm_eval")
 
 DEFAULT_CONFIG = ROOT / ".qa" / "live-llm-eval.json"
 SUPPORTED_SCHEMA = 1
@@ -167,7 +193,28 @@ _RETRYABLE_STATUS = (429, 503)
 _RETRYABLE_TEXT = re.compile(r"^\[(Gemini|Claude|OpenAI)[^\]]*Error (429|503)\]")
 METRICS = ("groundedness", "context_relevance", "citation_accuracy", "truthful_refusal")
 # Reported in the summary but never gated (no thresholds in .qa/live-llm-eval.json).
-REPORTED_METRICS = ("fact_recall", "retrieval_recall_at_k", "retrieval_mrr", "term_groundedness", "hallucination_rate")
+REPORTED_METRICS = (
+    "fact_recall",
+    "reference_similarity",
+    "retrieval_recall_at_k",
+    "retrieval_mrr",
+    "term_groundedness",
+    "embedding_groundedness",
+    "hallucination_rate",
+)
+LIVE_METRIC_METHODS = {
+    **METRIC_METHODS,
+    "reference_similarity": "embedding_cosine_answer_vs_reference_answer",
+    "embedding_groundedness": "mean_best_retrieved_chunk_embedding_similarity_per_claim",
+}
+# Embeddings: "gemini" (default; used only when GEMINI_API_KEY is set) or "mock".
+EMBEDDINGS_ENV = "LIVE_LLM_EVAL_EMBEDDINGS"
+EMBEDDING_MIN_SCORE_ENV = "LIVE_LLM_EVAL_EMBEDDING_MIN_SCORE"
+EMBEDDING_KEY_ENV = "GEMINI_API_KEY"
+EMBEDDING_MODEL_ENV = "GEMINI_EMBEDDING_MODEL"
+EMBEDDING_CHOICES = ("gemini", "mock")
+# HTTP layer for GeminiEmbeddingProvider; None is the real network. Tests put a fake here.
+EMBEDDING_HTTP_TRANSPORT: Optional[httpx.BaseTransport] = None
 
 STATUS_PASSED = "passed"
 STATUS_FAILED = "failed"
@@ -530,11 +577,11 @@ def _base_report(settings: Optional[RunSettings], status: str, reason: str) -> D
             "run_id": os.environ.get("GITHUB_RUN_ID", "local"),
             "evaluated_at": datetime.now(timezone.utc).isoformat(),
             "cost_is_estimate": True,
-            # Retrieval uses the hermetic hashed-term embedder in the live run too: the
-            # backend has no real embedding provider yet, so retrieval metrics here
-            # measure that embedder, not a production one.
-            "embedding_provider": "mock_hashed_terms",
-            "metric_methods": METRIC_METHODS,
+            # Overwritten by a completed run with the embedder it really used (real
+            # Gemini embeddings or, after a fallback, the hashed-term mock).
+            "embedding_provider": MOCK_EMBEDDING_NAME,
+            "embedding_fallback_reason": None,
+            "metric_methods": LIVE_METRIC_METHODS,
             "sampling": {
                 "temperature": settings.temperature if settings else None,
                 "seed": settings.seed if settings and settings.seed_sent else None,
@@ -548,19 +595,23 @@ async def run_live_eval(
     settings: RunSettings,
     provider: AIProvider,
     dataset: Optional[list] = None,
+    embedding_provider: Optional[EmbeddingProvider] = None,
+    embedding_min_score: Optional[float] = None,
 ) -> Dict[str, Any]:
+    """Run the cases. ``embedding_provider`` None retrieves with the hashed-term mock."""
     budgeted = BudgetedProvider(inner=provider, settings=settings)
-    pipeline = RAGPipeline(ai_provider=budgeted, embedding_provider=MockEmbeddingProvider(), index=VectorIndex())
-    pipeline.bootstrap_registered_domains(domain_registry)
     cases = list(dataset if dataset is not None else get_evaluation_dataset())[: settings.max_cases]
     if not cases:
         raise ConfigError("Evaluation dataset is empty")
+    embeddings = EmbeddingRun(embedding_provider, min_score=embedding_min_score)
+    pipeline = embeddings.build_pipeline(budgeted, cases, domain_registry)
 
     evaluations, case_reports = [], []
+    run_cases, results, refusals = [], [], []
     status, reason = STATUS_PASSED, ""
     for case in cases:
         try:
-            result = await query_case(pipeline, case)
+            result = await query_case(pipeline, case, min_score=embeddings.min_score)
         except BudgetExhausted as err:
             status, reason = STATUS_BUDGET, str(err)
             break
@@ -568,8 +619,21 @@ async def run_live_eval(
             status, reason = STATUS_ERROR, f"{case.id}: {err}"
             break
         case_evals, case_report = score_case(case, result)
+        # Best similarity of any chunk, even below the floor: the data to calibrate it.
+        top = pipeline.retrieve(case.query, k=1, min_score=-1.0, domain=case_domain(case))
+        case_report["top_similarity"] = top[0][1] if top else None
         evaluations.append(case_evals)
         case_reports.append(case_report)
+        run_cases.append(case)
+        results.append(result)
+        refusals.append(is_pipeline_refusal(result))
+    embeddings.score(run_cases, results, refusals, evaluations, case_reports)
+    logger.info(
+        "Embeddings: %s, %d HTTP calls, %d texts embedded",
+        embeddings.retrieval_provider,
+        embeddings.http_calls,
+        embeddings.texts_embedded,
+    )
 
     not_run = [c.id for c in cases[len(case_reports) :]]
     metrics = aggregate_rag_benchmark(evaluations) if evaluations else {}
@@ -602,6 +666,7 @@ async def run_live_eval(
     latencies = [c["latency_ms"] for c in budgeted.calls]
     report = _base_report(settings, status, reason or "All thresholds met")
     report["metadata"]["prompt_set_hash"] = prompt_set_hash(cases)
+    report["metadata"].update(embeddings.metadata())
     report["metadata"]["model_version_reported"] = ", ".join(budgeted.model_versions) or NOT_REPORTED
     report.update(
         {
@@ -620,6 +685,7 @@ async def run_live_eval(
                 "latency_p50_ms": _percentile(latencies, 0.5),
                 "latency_p95_ms": _percentile(latencies, 0.95),
                 "rate_limit_retries": budgeted.rate_limit_retries_used,
+                **embeddings.usage(),
             },
             "cases": case_reports,
         }
@@ -806,6 +872,7 @@ def render_markdown(report: Dict[str, Any]) -> str:
         f"Cases {report['evaluated_cases']}/{report['total_cases']} evaluated, {report['passed_cases']} passed. "
         f"Model calls {usage['model_calls']}, est. cost ${usage['cost_usd_est']:.4f} of ${report['budget_usd']:.2f}, "
         f"latency p50 {usage['latency_p50_ms']} ms / p95 {usage['latency_p95_ms']} ms.",
+        render_embeddings(report),
         "",
         "| Signal | Threshold | Actual | Result |",
         "|---|---:|---:|---|",
@@ -837,6 +904,23 @@ def render_markdown(report: Dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def render_embeddings(report: Dict[str, Any]) -> str:
+    """One line: which embedder retrieval used, any fallback, and the embedding HTTP calls."""
+    meta, usage = report["metadata"], report.get("usage", {})
+    line = (
+        f"Embeddings: retrieval `{meta.get('embedding_provider', MOCK_EMBEDDING_NAME)}` "
+        f"(similarity floor {meta.get('retrieval_min_score')}), metrics "
+        f"`{meta.get('embedding_metrics_provider', MOCK_EMBEDDING_NAME)}`; "
+        f"{usage.get('embedding_http_calls', 0)} embedding HTTP calls, {usage.get('embedding_texts', 0)} texts."
+    )
+    if meta.get("embedding_fallback_reason"):
+        line += (
+            f" Fell back to the mock embedder at the {meta.get('embedding_fallback_stage')} stage: "
+            f"{meta['embedding_fallback_reason']} (not a failure)."
+        )
+    return line
+
+
 def _failure_reason(case: Dict[str, Any]) -> str:
     """One line on why a case failed: check names and scores only, never the answer."""
     parts = []
@@ -858,7 +942,16 @@ def _failure_reason(case: Dict[str, Any]) -> str:
     return f"{case['id']}: " + ("; ".join(parts) or "no failed check recorded")
 
 
-TREND_METRICS = ("case_pass_rate",) + METRICS + ("hallucination_rate", "fact_recall")
+TREND_METRICS = (
+    ("case_pass_rate",)
+    + METRICS
+    + (
+        "hallucination_rate",
+        "fact_recall",
+        "reference_similarity",
+        "embedding_groundedness",
+    )
+)
 _SCORED_STATUSES = (STATUS_PASSED, STATUS_FAILED)
 
 
@@ -889,6 +982,10 @@ def history_entry(report: Dict[str, Any]) -> Dict[str, Any]:
         "domains": {name: c["pass_rate"] for name, c in report.get("categories", {}).get("domain", {}).items()},
         "cost_usd_est": report.get("usage", {}).get("cost_usd_est"),
         "model_calls": report.get("usage", {}).get("model_calls"),
+        # Which embedder retrieval used; the fallback reason itself stays in the report.
+        "embedding_provider": meta.get("embedding_provider", MOCK_EMBEDDING_NAME),
+        "embedding_fallback": bool(meta.get("embedding_fallback_reason")),
+        "embedding_http_calls": report.get("usage", {}).get("embedding_http_calls"),
         # Agreement over the judged items only; a borderline run judges the hard items,
         # so compare judge_agreement only between runs with the same judge_mode.
         "judge_agreement": judge.get("agreement"),
@@ -931,6 +1028,9 @@ def compute_trend(previous: Optional[Dict[str, Any]], current: Dict[str, Any], n
         "comparable": (
             previous.get("prompt_set_hash") == current["prompt_set_hash"]
             and previous.get("model_version_reported") == current["model_version_reported"]
+            # Entries written before M12 have no embedding_provider: they all used the mock.
+            and previous.get("embedding_provider", MOCK_EMBEDDING_NAME)
+            == current.get("embedding_provider", MOCK_EMBEDDING_NAME)
         ),
         "scores": deltas,
         "cost_usd_est": current.get("cost_usd_est"),
@@ -965,7 +1065,7 @@ def render_trend(trend: Dict[str, Any]) -> str:
         + "."
     )
     if not trend.get("comparable"):
-        line += " The prompt set or reported model version changed since then, so this is not like-for-like."
+        line += " The prompt set, reported model version or embedder changed since then, so this is not like-for-like."
     return line
 
 
@@ -978,6 +1078,32 @@ def _write(report: Dict[str, Any], output_json: Optional[str], output_markdown: 
         Path(output_markdown).parent.mkdir(parents=True, exist_ok=True)
         Path(output_markdown).write_text(markdown, encoding="utf-8")
     print(markdown)
+
+
+def build_embedding_provider(env: Dict[str, str]) -> Tuple[Optional[EmbeddingProvider], Optional[float]]:
+    """The real embedder (or None for the mock) and the retrieval floor to use with it.
+
+    Real Gemini embeddings when GEMINI_API_KEY is set, unless LIVE_LLM_EVAL_EMBEDDINGS is
+    "mock". Builds the provider only; no call is made here.
+    """
+    choice = (env.get(EMBEDDINGS_ENV) or "gemini").strip().lower()
+    if choice not in EMBEDDING_CHOICES:
+        raise ConfigError(f"{EMBEDDINGS_ENV} must be one of {list(EMBEDDING_CHOICES)}")
+    raw_floor = (env.get(EMBEDDING_MIN_SCORE_ENV) or "").strip()
+    try:
+        min_score = float(raw_floor) if raw_floor else None
+    except ValueError as err:
+        raise ConfigError(f"{EMBEDDING_MIN_SCORE_ENV} must be a number from 0 to 1") from err
+    if min_score is not None and not 0 <= min_score <= 1:
+        raise ConfigError(f"{EMBEDDING_MIN_SCORE_ENV} must be a number from 0 to 1")
+    key = (env.get(EMBEDDING_KEY_ENV) or "").strip()
+    if choice == "mock" or not key:
+        return None, min_score
+    model = (env.get(EMBEDDING_MODEL_ENV) or "").strip() or DEFAULT_GEMINI_EMBEDDING_MODEL
+    try:
+        return GeminiEmbeddingProvider(api_key=key, model=model, transport=EMBEDDING_HTTP_TRANSPORT), min_score
+    except ValueError as err:
+        raise ConfigError(f"{EMBEDDING_MODEL_ENV}: {err}") from err
 
 
 def main(argv: Optional[List[str]] = None, env: Optional[Dict[str, str]] = None) -> int:
@@ -1019,7 +1145,10 @@ def main(argv: Optional[List[str]] = None, env: Optional[Dict[str, str]] = None)
         provider_kwargs["seed"] = settings.seed
     provider = PROVIDER_CLASSES[settings.provider](**provider_kwargs)
     try:
-        report = asyncio.run(run_live_eval(settings, provider))
+        embedder, min_score = build_embedding_provider(env)
+        report = asyncio.run(
+            run_live_eval(settings, provider, embedding_provider=embedder, embedding_min_score=min_score)
+        )
     except ConfigError as err:
         print(f"live-llm-eval: configuration error: {err}", file=sys.stderr)
         return 2

@@ -13,6 +13,20 @@ from app.core.ai_provider import AIProvider, AIResponse, MockAIProvider
 from rag_dataset import get_evaluation_dataset
 
 
+def _no_network(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(403, json={"error": {"status": "PERMISSION_DENIED", "message": "network disabled in tests"}})
+
+
+@pytest.fixture(autouse=True)
+def _no_real_embedding_calls(monkeypatch):
+    """main() builds real Gemini embeddings when GEMINI_API_KEY is set; keep every test offline.
+
+    Each embedding call is refused (HTTP 403, not retried) and the run falls back to the
+    mock embedder. The real path is tested in test_live_llm_eval_embeddings.py.
+    """
+    monkeypatch.setattr(live, "EMBEDDING_HTTP_TRANSPORT", httpx.MockTransport(_no_network))
+
+
 def _config(tmp_path, **overrides):
     config = json.loads(live.DEFAULT_CONFIG.read_text())
     # Hermetic tests must not wait for real rate-limit pacing.
