@@ -24,22 +24,20 @@ concurrency:
 
 jobs:
   e2e:
-    name: E2E (${{ matrix.project }})
+    name: E2E (${{ matrix.label }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         # project = Playwright project; browser = binary to install for it.
+        # TEMPORARY XB2 diagnostic matrix (diag branch only): A/B of workers and frontend mode.
         include:
-          - project: firefox
-            browser: firefox
-          - project: webkit
-            browser: webkit
-          - project: mobile-chrome
-            browser: chromium
-          - project: mobile-safari
-            browser: webkit
+          - { label: webkit-base, project: webkit, browser: webkit, workers: "4", frontend: "" }
+          - { label: webkit-preview, project: webkit, browser: webkit, workers: "4", frontend: "preview" }
+          - { label: webkit-w2, project: webkit, browser: webkit, workers: "2", frontend: "" }
+          - { label: msafari-base, project: mobile-safari, browser: webkit, workers: "4", frontend: "" }
+          - { label: msafari-preview, project: mobile-safari, browser: webkit, workers: "4", frontend: "preview" }
     env:
       PW_ALL_BROWSERS: "1"
       DATABASE_URL: postgresql+psycopg://qa_ci:ci-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/qa_intelligence
@@ -92,7 +90,19 @@ jobs:
           npm ci
           npx playwright install --with-deps "${{ matrix.browser }}"
       - name: Run Playwright E2E Suite
-        run: npx playwright test --project="${{ matrix.project }}"
+        env:
+          PW_WORKERS: ${{ matrix.workers }}
+          PW_FRONTEND: ${{ matrix.frontend }}
+        run: |
+          nproc; grep -m1 "model name" /proc/cpuinfo; free -m
+          (vmstat -n 5 > /tmp/vmstat.log 2>&1 &)
+          (while true; do echo "== $(date -u +%T)"; top -b -n 2 -d 2 -o %CPU -w 160 | awk '/^top -/{n++} n==2' | sed -n '1p;3p;7,16p'; sleep 13; done > /tmp/ps.log 2>&1 &)
+          npx playwright test --project="${{ matrix.project }}"
+      - name: XB2 resource monitor output (diagnostic)
+        if: ${{ always() }}
+        run: |
+          echo "### vmstat (5 s)"; cat /tmp/vmstat.log || true
+          echo "### ps top CPU (20 s)"; cat /tmp/ps.log || true
 
       - name: Evaluate E2E Release Quality Gate
         if: ${{ !cancelled() }}
@@ -113,7 +123,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: nightly-e2e-${{ matrix.project }}
+          name: nightly-e2e-${{ matrix.label }}
           path: |
             test-results/
             playwright-report/
