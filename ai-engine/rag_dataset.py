@@ -27,7 +27,7 @@ Adheres strictly to MASTER PROMPT Section 10, AGENTS.md Sections 10, 18, 19:
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import List, Optional, Sequence, Tuple, Union
 
 # A required keyword is either one string or a sequence of equivalent forms; the
 # check passes when any one form appears in the answer. Equivalents must mean the

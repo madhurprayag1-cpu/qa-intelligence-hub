@@ -5,7 +5,7 @@ Adheres strictly to the Master Architecture Directive:
 - Decouples regression pattern knowledge from the core regression selector.
 """
 
-from typing import Any, Dict, List
+from typing import Dict, List
 
 AIRLINE_REGRESSION_PATTERNS: Dict[str, Dict[str, List[str]]] = {
     "payments": {

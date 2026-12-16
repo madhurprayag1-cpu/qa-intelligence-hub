@@ -7,7 +7,6 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, and 14:
 """
 
 from datetime import datetime, timezone
-from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator

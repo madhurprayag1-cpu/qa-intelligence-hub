@@ -8,11 +8,14 @@ Adheres strictly to MASTER PROMPT Section 6:
 """
 
 import json
+import logging
 import os
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -41,7 +44,7 @@ class StateStore:
                 ["git", "branch", "--show-current"], cwd=str(_REPO_ROOT), text=True
             ).strip()
             return {"commit_sha": sha, "branch": branch}
-        except Exception:
+        except (OSError, subprocess.SubprocessError, ValueError):
             return {"commit_sha": "UNKNOWN", "branch": "UNKNOWN"}
 
     def persist_state(
@@ -96,7 +99,8 @@ class StateStore:
             return None
         try:
             return json.loads(self.state_file.read_text(encoding="utf-8"))
-        except Exception:
+        except (OSError, ValueError) as exc:
+            logger.warning("Ignoring unreadable state file %s: %s", self.state_file, exc)
             return None
 
     def record_event(

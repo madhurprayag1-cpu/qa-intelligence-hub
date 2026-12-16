@@ -12,7 +12,6 @@ import argparse
 import asyncio
 import json
 import sys
-from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -26,7 +25,7 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
+    except (OSError, ValueError):  # io.UnsupportedOperation, or a closed/detached stream
         pass
 
 
@@ -222,9 +221,9 @@ def run_cli(args_list: Optional[List[str]] = None) -> int:
         save_scan_report(report, args.output_json)
         print(f"DAST security scan report saved to: {args.output_json}")
 
-    print(f"\n=======================================================")
+    print("\n=======================================================")
     print(f"🛡️  DAST Security Scan Summary (Mode: {args.mode.upper()})")
-    print(f"=======================================================")
+    print("=======================================================")
     print(f"Status:                 {report['status']}")
     print(f"Total Probes:           {report['total_scans']}")
     print(f"Passed Probes:          {report['passed_scans']}")
@@ -233,7 +232,7 @@ def run_cli(args_list: Optional[List[str]] = None) -> int:
     print(f"Critical Flaws (OWASP): {report['critical_vulnerabilities']}")
     print(f"PCI DSS Violations:     {report['pci_dss_violations']}")
     print(f"Compliance Rate:        {report['compliance_rate']:.1%}")
-    print(f"=======================================================\n")
+    print("=======================================================\n")
 
     if args.mode == "gate" and report["vulnerabilities_count"] > 0 and args.fail_on_vulnerabilities:
         return 1

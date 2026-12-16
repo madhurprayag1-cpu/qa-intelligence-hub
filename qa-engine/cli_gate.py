@@ -37,7 +37,7 @@ from quality_gate import (
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
+    except (OSError, ValueError):  # io.UnsupportedOperation, or a closed/detached stream
         pass
 
 

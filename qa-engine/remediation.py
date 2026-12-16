@@ -27,7 +27,6 @@ if str(_REPO_ROOT / "ai-engine") not in sys.path:
 from quality_gate import (
     PRESET_POLICIES,
     QualityGateInput,
-    QualityGatePolicy,
     QualityGateResult,
     evaluate_policy_gate,
 )

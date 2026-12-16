@@ -8,7 +8,7 @@ Adheres strictly to MASTER PROMPT Section 5:
 """
 
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional
 
 from autonomous.contracts import AgentResult
 

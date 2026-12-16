@@ -7,6 +7,7 @@ Adheres to AGENTS.md Section 7:
 
 import asyncio
 import json
+import logging
 import os
 import sys
 import time
@@ -28,6 +29,8 @@ from agents import DefectRCAAgent, ReportingAgent, RequirementAgent, SecurityTes
 from governance_controls import authorize_action
 from quality_gate import PRESET_POLICIES, QualityGateInput, evaluate_policy_gate
 from rag import RAGPipeline
+
+logger = logging.getLogger(__name__)
 
 MCP_TOOLS = [
     {
@@ -393,6 +396,7 @@ def handle_jsonrpc(request: Dict[str, Any]) -> Dict[str, Any]:
                 "result": {"content": [{"type": "text", "text": json.dumps(res, indent=2)}]},
             }
         except Exception as e:
+            logger.debug("MCP tool %r failed", tool_name, exc_info=True)
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
@@ -419,6 +423,7 @@ if __name__ == "__main__":
             print(json.dumps(response))
             sys.stdout.flush()
         except Exception as err:
+            logger.debug("MCP request could not be handled", exc_info=True)
             err_resp = {"jsonrpc": "2.0", "error": {"code": -32700, "message": str(err)}}
             print(json.dumps(err_resp))
             sys.stdout.flush()

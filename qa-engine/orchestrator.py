@@ -19,6 +19,7 @@ Adheres strictly to MASTER PROMPT Sections 4, 5, 6, 16, 17, 19, 20, 21:
 import argparse
 import asyncio
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -37,15 +38,14 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
+    except (OSError, ValueError):  # io.UnsupportedOperation, or a closed/detached stream
         pass
 
-from catalog_manager import collect_all_capabilities, generate_and_save_catalogs
-from evidence_engine import EvidenceEngine, TestEvidenceRecord, EvidenceRunSummary, get_current_git_sha
+from catalog_manager import generate_and_save_catalogs
+from evidence_engine import EvidenceEngine, get_current_git_sha
 from quality_gate import (
     PRESET_POLICIES,
     QualityGateInput,
-    QualityGatePolicy,
     QualityGateResult,
     evaluate_policy_gate,
 )
@@ -53,6 +53,8 @@ from domain_registry import domain_registry
 from regression_selector import select_regression_tests
 from governance_controls import validate_execution_policy
 from process_control import run_with_process_tree_timeout
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -258,8 +260,8 @@ class SecurityAuditAgent:
             try:
                 with open(json_output_path, "r", encoding="utf-8") as f:
                     report_data = json.load(f)
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                logger.warning("Ignoring unreadable pytest JSON report %s: %s", json_output_path, exc)
 
         return {
             "status": status,
@@ -355,7 +357,6 @@ class MasterOrchestrator:
         phases: List[LoopPhaseResult] = []
 
         # 1. DISCOVER
-        p1_start = time.perf_counter()
         disc_res = self.discovery.run()
         phases.append(
             LoopPhaseResult(
@@ -364,7 +365,6 @@ class MasterOrchestrator:
         )
 
         # 2. PLAN
-        p2_start = time.perf_counter()
         plan_res = self.planning.run()
         phases.append(
             LoopPhaseResult(

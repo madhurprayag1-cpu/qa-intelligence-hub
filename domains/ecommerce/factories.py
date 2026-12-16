@@ -6,8 +6,8 @@ Adheres strictly to AGENTS.md Section 12 & Master Architecture Directive:
 - Covers Products, Customers, Carts, Orders, Returns, and Promo Codes.
 """
 
-from typing import Any, Dict, List, Optional
-from base_factories import IdentifierGenerator, PersonGenerator, SecurityPayloadGenerator
+from typing import List, Optional
+from base_factories import IdentifierGenerator, PersonGenerator
 from domains.ecommerce.models import (
     Cart,
     CartItem,

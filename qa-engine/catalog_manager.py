@@ -240,7 +240,7 @@ def classify_playwright_test(raw_line: str) -> Optional[CapabilityItem]:
         test_type="E2E_JOURNEY",
         description=f"Playwright browser E2E test verifying {scenario_part} against DOM and backend APIs.",
         preconditions="React frontend running on :5173, FastAPI backend running on :8000, Chromium browser headless.",
-        expected_result=f"User interaction flow completes with valid DOM assertions and zero browser console errors.",
+        expected_result="User interaction flow completes with valid DOM assertions and zero browser console errors.",
         automation_status="AUTOMATED",
         production_safe=True,
         evidence_requirement="Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",

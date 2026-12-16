@@ -55,7 +55,7 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
+    except (OSError, ValueError):  # io.UnsupportedOperation, or a closed/detached stream
         pass
 
 from quality_gate import (

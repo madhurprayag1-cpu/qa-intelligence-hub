@@ -8,9 +8,8 @@ Adheres strictly to AGENTS.md Sections 3, 8, 12, 13 and docs/ROADMAP.md Task 7.2
 - 100% synthetic, public-safe financial data with zero real banking secrets.
 """
 
-from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Literal, Optional
+from typing import List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 

@@ -15,11 +15,12 @@ import argparse
 import asyncio
 import inspect
 import json
+import logging
 import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Awaitable, Callable, Dict, List, Tuple, Union
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 for _d in ["", "backend", "ai-engine", "qa-engine"]:
@@ -30,16 +31,18 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
+    except (OSError, ValueError):  # io.UnsupportedOperation, or a closed/detached stream
         pass
 
 from app.core.ai_provider import MockAIProvider, MockEmbeddingProvider
 from agents import DefectRCAAgent, ReportingAgent, UIHealingAgent
-from domain_registry import DomainCapability, UnsupportedDomainError, domain_registry
+from domain_registry import UnsupportedDomainError, domain_registry
 from evaluation import groundedness
 from quality_gate import PRESET_POLICIES, QualityGateInput, evaluate_policy_gate
 from rag import RAGPipeline
 from regression_selector import select_regression_tests
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -90,6 +93,7 @@ async def _run_module(module_id: str, title: str, check: ModuleCheck) -> DemoMod
             details=details,
         )
     except Exception as exc:
+        logger.debug("Demo module %s failed", module_id, exc_info=True)
         return DemoModuleResult(
             module_id=module_id,
             title=title,

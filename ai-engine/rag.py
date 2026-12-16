@@ -7,7 +7,6 @@ from typing import Any
 from app.core.ai_provider import (
     AIProvider,
     EmbeddingProvider,
-    MockAIProvider,
     MockEmbeddingProvider,
     get_ai_provider,
 )
@@ -303,7 +302,7 @@ class RAGPipeline:
             refusal_msg = (
                 INJECTION_BLOCKED_ANSWER
                 if question_flags
-                else f"No relevant domain knowledge was found in the indexed sources to answer this question"
+                else "No relevant domain knowledge was found in the indexed sources to answer this question"
                 + (f" for domain '{domain}'." if domain else ".")
             )
             return RAGQueryResult(

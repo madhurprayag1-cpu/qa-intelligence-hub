@@ -8,26 +8,11 @@ Adheres strictly to AGENTS.md Section 12, docs/ROADMAP.md Task 7.1:
 """
 
 import secrets
-import string
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
-from base_factories import IdentifierGenerator, PersonGenerator
-from domains.healthcare.models import (
-    FHIRAddress,
-    FHIRAppointment,
-    FHIRAppointmentParticipant,
-    FHIRCodeableConcept,
-    FHIRCoding,
-    FHIRHumanName,
-    FHIRIdentifier,
-    FHIRObservation,
-    FHIRPatient,
-    FHIRQuantity,
-    FHIRTelecom,
-    HIPAAMasker,
-)
+from base_factories import PersonGenerator
 
 
 @dataclass

@@ -9,10 +9,13 @@ Adheres strictly to the Master Architecture Directive:
 - Active domain selectable via QA_DOMAIN environment variable (defaults to 'airline').
 """
 
+import logging
 import os
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 
 class DomainCapability(str, Enum):
@@ -187,7 +190,7 @@ class DomainRegistry:
             try:
                 importlib.import_module(f"domains.{pkg_name}.domain_pack")
             except Exception:
-                pass
+                logger.warning("Domain pack %r could not be loaded; skipping it", pkg_name, exc_info=True)
 
 
 # Global platform domain registry instance

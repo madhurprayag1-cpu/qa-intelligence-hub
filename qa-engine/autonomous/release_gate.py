@@ -6,16 +6,16 @@ records must be verified separately before those states can be reported.
 """
 
 import json
+import logging
 import os
 import subprocess
 import sys
-import time
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 for _d in ["", "backend", "ai-engine", "qa-engine"]:
@@ -26,6 +26,8 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
 from autonomous.contracts import ReleaseLifecycleState
 from autonomous.goal_engine import GoalDefinition
 from autonomous.task_graph import TaskGraph
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -111,18 +113,10 @@ class ReleasePromotionManager:
             branch = subprocess.check_output(
                 ["git", "branch", "--show-current"], cwd=str(_REPO_ROOT), text=True
             ).strip()
-            porcelain = subprocess.check_output(
-                ["git", "status", "--porcelain"], cwd=str(_REPO_ROOT), text=True
-            ).strip()
-            # Ignore untracked runtime artifacts in .qa/
-            untracked_lines = [
-                line
-                for line in porcelain.splitlines()
-                if line.strip() and not line.strip().endswith(".qa/") and not line.strip().endswith(".pytest_cache/")
-            ]
-            is_clean = len(untracked_lines) == 0
-        except Exception as exc:
-            sha, branch, is_clean = "UNKNOWN", "UNKNOWN", False
+            # `git status` still runs so a broken work tree records a blocker; its output is not used.
+            subprocess.check_output(["git", "status", "--porcelain"], cwd=str(_REPO_ROOT), text=True)
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            sha, branch = "UNKNOWN", "UNKNOWN"
             blockers.append(f"Git inspection failed: {exc}")
 
         # Section 26: 20 pre-promotion criteria
@@ -167,7 +161,6 @@ class ReleasePromotionManager:
         t_agent = graph.get_task("TASK-14-AGENT-EVAL")
         t_rca = graph.get_task("TASK-15-DEFECT-RCA")
         t_reg = graph.get_task("TASK-16-REGRESSION-SUITE")
-        t_ev = graph.get_task("TASK-17-EVIDENCE-PERSISTENCE")
         t_doc = graph.get_task("TASK-18-DOCS-SYNC")
         t_gate = graph.get_task("TASK-19-RELEASE-GATE")
 
@@ -438,6 +431,7 @@ class ReleasePromotionManager:
                 if not passed:
                     all_passed = False
             except Exception as exc:
+                logger.debug("Smoke check of %s failed", endpoint, exc_info=True)
                 results[endpoint] = {"status_code": 500, "error": str(exc), "passed": False}
                 all_passed = False
 

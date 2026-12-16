@@ -5,7 +5,7 @@ Adheres to AGENTS.md Section 5 & Master Architecture Directive:
 - Plugs dynamically into qa-engine/regression_selector.py without core modifications.
 """
 
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 ECOMMERCE_REGRESSION_PATTERNS: Dict[str, Dict[str, Any]] = {
     "ecommerce_catalog": {

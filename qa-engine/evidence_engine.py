@@ -27,15 +27,16 @@ Local orchestrator and factory runs never overwrite it.
 """
 
 import json
-import os
+import logging
 import re
 import subprocess
-import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 import xml.etree.ElementTree as ET
+
+logger = logging.getLogger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 # Committed CI evidence. Written only by CI (ci_evidence_snapshot.py), never by local runs.
@@ -86,7 +87,7 @@ def get_current_git_sha() -> str:
             ["git", "rev-parse", "HEAD"], cwd=str(_REPO_ROOT), text=True, stderr=subprocess.DEVNULL
         )
         return out.strip()
-    except Exception:
+    except (OSError, subprocess.SubprocessError, ValueError):
         return "UNKNOWN_COMMIT"
 
 
@@ -212,7 +213,8 @@ class EvidenceEngine:
         try:
             with open(json_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-        except Exception:
+        except (OSError, ValueError) as exc:
+            logger.warning("Ignoring unreadable Playwright report %s: %s", json_path, exc)
             return []
 
         suites = data.get("suites", [])
@@ -346,6 +348,7 @@ class EvidenceEngine:
             data["records"] = records
             return EvidenceRunSummary(**data)
         except Exception:
+            logger.warning("Ignoring unreadable evidence summary %s", latest_file, exc_info=True)
             return None
 
 

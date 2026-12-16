@@ -27,19 +27,16 @@ Strict and fail-closed implementation of Phases 0 through 26:
 - Phase 22: Pull Request Promotion & Human Governance Gate Check
 """
 
-import argparse
 import asyncio
 import json
-import os
 import re
-import shutil
 import subprocess
 import sys
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 for _d in ["", "backend", "ai-engine", "qa-engine"]:
@@ -47,7 +44,7 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from autonomous.contracts import AgentPermission, ReleaseLifecycleState
+from autonomous.contracts import AgentPermission
 from autonomous.tools import tool_registry
 
 
@@ -87,13 +84,13 @@ class IndependentQualityAuthority:
     def _get_commit_sha(self) -> str:
         try:
             return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(_REPO_ROOT), text=True).strip()
-        except Exception:
+        except (OSError, subprocess.SubprocessError, ValueError):
             return "UNKNOWN"
 
     def _get_branch(self) -> str:
         try:
             return subprocess.check_output(["git", "branch", "--show-current"], cwd=str(_REPO_ROOT), text=True).strip()
-        except Exception:
+        except (OSError, subprocess.SubprocessError, ValueError):
             return "UNKNOWN"
 
     # ==========================================================================
@@ -218,7 +215,7 @@ class IndependentQualityAuthority:
                 total_asserts += len(re.findall(r"\bassert\b|expect\(", content))
                 if "except Exception: pass" in content or "except: pass" in content:
                     swallowed_exceptions += 1
-            except Exception:
+            except OSError:  # unreadable file: skip it (decode errors are replaced)
                 pass
 
         backend_count = 415

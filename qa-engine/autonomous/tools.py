@@ -7,6 +7,7 @@ Adheres strictly to MASTER PROMPT Sections 10, 11, 15:
 """
 
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -24,6 +25,8 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
 from autonomous.contracts import AgentPermission, ToolDefinition
 from governance_controls import authorize_action, validate_execution_policy
 from process_control import run_with_process_tree_timeout
+
+logger = logging.getLogger(__name__)
 
 
 def _resolve_python() -> str:
@@ -198,6 +201,7 @@ class ToolRegistry:
         try:
             result = handler(**kwargs)
         except Exception as exc:
+            logger.debug("Tool %r failed", tool_name, exc_info=True)
             status = "FAILED"
             error_msg = str(exc)
 
@@ -406,7 +410,7 @@ class ToolRegistry:
                 try:
                     if query in full.read_text(encoding="utf-8", errors="ignore"):
                         matches.append(str(full.relative_to(_REPO_ROOT)).replace("\\", "/"))
-                except Exception:
+                except (OSError, ValueError):  # unreadable file, or a path outside the repo
                     pass
         return matches
 
@@ -424,7 +428,7 @@ class ToolRegistry:
             "commit_sha": sha_out,
             "branch": branch_out,
             "is_clean": len(porcelain_out) == 0,
-            "changed_files": [l.strip() for l in porcelain_out.splitlines() if l.strip()],
+            "changed_files": [line.strip() for line in porcelain_out.splitlines() if line.strip()],
         }
 
     def _tool_catalog(self, domain: Optional[str] = None) -> Dict[str, Any]:
@@ -550,8 +554,8 @@ class ToolRegistry:
         if out_json.exists():
             try:
                 data = json.loads(out_json.read_text(encoding="utf-8"))
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                logger.warning("Ignoring unreadable security scan report %s: %s", out_json, exc)
         return {
             "exit_code": p.returncode,
             "status": data.get("status", "SECURE" if p.returncode == 0 else "VULNERABLE"),

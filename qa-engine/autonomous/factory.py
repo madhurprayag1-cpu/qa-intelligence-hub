@@ -10,16 +10,14 @@ Adheres strictly to MASTER PROMPT Sections 1, 7, 8, 9, 16, 17, 18, 19, 20, 22, 2
 """
 
 import argparse
-import asyncio
 import json
-import os
 import sys
 import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 for _d in ["", "backend", "ai-engine", "qa-engine"]:
@@ -34,9 +32,9 @@ from autonomous.agent_framework import (
     _FACTORY_EVIDENCE_TASKS,
     agent_registry,
 )
-from autonomous.goal_engine import GoalDefinition, GoalEngine
+from autonomous.goal_engine import GoalEngine
 from autonomous.state_store import StateStore
-from autonomous.task_graph import TaskGraph, TaskNode
+from autonomous.task_graph import TaskGraph
 from autonomous.tools import ToolRegistry, tool_registry
 
 

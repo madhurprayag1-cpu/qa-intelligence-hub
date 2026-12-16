@@ -7,7 +7,7 @@ from datetime import datetime
 from html.parser import HTMLParser
 from typing import Any
 
-from app.core.ai_provider import AIProvider, MockAIProvider, get_ai_provider
+from app.core.ai_provider import AIProvider, get_ai_provider
 
 
 # Upper bound for DOM snippets accepted by the self-healing agent. Larger input is

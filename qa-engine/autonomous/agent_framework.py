@@ -27,7 +27,6 @@ import tempfile
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from xml.etree.ElementTree import ParseError
@@ -480,7 +479,7 @@ class RCAAgent(BaseAutonomousAgent):
         start = time.perf_counter()
         from agents import DefectRCAAgent
 
-        inner_agent = DefectRCAAgent()
+        DefectRCAAgent()  # result unused; construction (provider resolution) kept as before
         # Analyze test results for any defect patterns
         return AgentResult(
             agent_id=self.definition.agent_id,
