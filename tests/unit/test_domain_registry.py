@@ -7,7 +7,6 @@ Adheres to Master Architecture Directive Step 1:
 - Verifies reusable synthetic generator primitives.
 """
 
-import os
 import pytest
 from domain_registry import DomainCapability, DomainPack, DomainRegistry
 from base_factories import (

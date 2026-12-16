@@ -39,8 +39,13 @@ def _seed(conn, now=NOW, prefix="T"):
         )
         conn.execute(
             ProductionObservationModel.__table__.insert().values(
-                observation_id=f"{prefix}-OBS-{n}", source="s", signal="sig", status="ERROR", summary="x",
-                details={}, created_at=created,
+                observation_id=f"{prefix}-OBS-{n}",
+                source="s",
+                signal="sig",
+                status="ERROR",
+                summary="x",
+                details={},
+                created_at=created,
             )
         )
     incidents = [
@@ -52,8 +57,13 @@ def _seed(conn, now=NOW, prefix="T"):
     for incident_id, status, created, resolved in incidents:
         conn.execute(
             ProductionIncidentModel.__table__.insert().values(
-                incident_id=f"{prefix}-{incident_id}", severity="HIGH", status=status, summary="x",
-                evidence={}, created_at=created, resolved_at=resolved,
+                incident_id=f"{prefix}-{incident_id}",
+                severity="HIGH",
+                status=status,
+                summary="x",
+                evidence={},
+                created_at=created,
+                resolved_at=resolved,
             )
         )
 
@@ -169,9 +179,13 @@ def test_counts_and_deletes_on_the_suite_database():
             results = retention.run(conn, days, far_future, apply=False)
             assert all(r.matching is not None and r.matching >= 2 for r in results)
             retention.run(conn, days, far_future, apply=True)
-            left = conn.execute(
-                text("SELECT incident_id FROM production_incidents WHERE incident_id LIKE 'RETENTION-TEST-%'")
-            ).scalars().all()
+            left = (
+                conn.execute(
+                    text("SELECT incident_id FROM production_incidents WHERE incident_id LIKE 'RETENTION-TEST-%'")
+                )
+                .scalars()
+                .all()
+            )
             assert sorted(left) == ["RETENTION-TEST-OPEN-OLD", "RETENTION-TEST-RESOLVED-RECENTLY"]
         finally:
             transaction.rollback()

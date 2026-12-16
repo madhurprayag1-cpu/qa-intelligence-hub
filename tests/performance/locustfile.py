@@ -40,9 +40,7 @@ class AviationPassengerUser(HttpUser):
         self.flight_ids: list[int] = []
         self.auth_headers: dict[str, str] = {}
         self.staff_headers: dict[str, str] = {}
-        with self.client.post(
-            "/auth/demo-session", name="/auth/demo-session [POST]", catch_response=True
-        ) as response:
+        with self.client.post("/auth/demo-session", name="/auth/demo-session [POST]", catch_response=True) as response:
             if response.status_code == 200:
                 token = response.json().get("access_token")
                 self.auth_headers = {"Authorization": f"Bearer {token}"}

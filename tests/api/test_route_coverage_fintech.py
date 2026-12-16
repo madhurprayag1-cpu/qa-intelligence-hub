@@ -7,6 +7,7 @@ Business rules pinned here:
 - a malformed, null, non-finite, over-precise or oversized amount answers 422
   (roadmap P1-3: the body is a typed model and the amount a Decimal).
 """
+
 import pytest
 from fastapi.testclient import TestClient
 

@@ -95,6 +95,7 @@ def _sql_run(conn, fragment):
 
 # --- URL handling ------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "raw, expected",
     [
@@ -132,6 +133,7 @@ def test_redact_removes_credentials_and_host():
 
 # --- collection --------------------------------------------------------------
 
+
 def test_collect_reads_size_tables_and_reports_missing_extension():
     conn = FakeConnection(_answers())
     report = db_health.collect(conn, top_tables=5)
@@ -158,7 +160,7 @@ def test_collect_uses_exec_time_columns_on_postgres_13_and_later():
     assert query.query == "SELECT * FROM flights WHERE origin_id = $1"
     (sql,) = _sql_run(conn, "FROM pg_stat_statements")
     assert "mean_exec_time" in sql
-    assert ((sql, (2, 3)) in conn.executed)
+    assert (sql, (2, 3)) in conn.executed
 
 
 def test_collect_uses_legacy_columns_before_postgres_13():
@@ -189,16 +191,29 @@ def test_long_query_text_is_truncated():
 
 # --- thresholds --------------------------------------------------------------
 
+
 def _report(size_bytes, slow=()):
     return db_health.Report(
-        database="db", database_bytes=size_bytes, server_version_num=160004, table_count=0,
-        slow_queries_available=True, slow_queries_note="ok", slow_queries=list(slow),
+        database="db",
+        database_bytes=size_bytes,
+        server_version_num=160004,
+        table_count=0,
+        slow_queries_available=True,
+        slow_queries_note="ok",
+        slow_queries=list(slow),
     )
 
 
 @pytest.mark.parametrize(
     "size_mb, status, code",
-    [(100, "ok", 0), (358, "ok", 0), (359, "warning", 0), (435, "warning", 0), (436, "over_limit", 1), (600, "over_limit", 1)],
+    [
+        (100, "ok", 0),
+        (358, "ok", 0),
+        (359, "warning", 0),
+        (435, "warning", 0),
+        (436, "over_limit", 1),
+        (600, "over_limit", 1),
+    ],
 )
 def test_evaluate_against_plan_limit(size_mb, status, code):
     verdict = db_health.evaluate(_report(size_mb * MB), plan_limit_mb=512, warn_percent=70, fail_percent=85)
@@ -220,10 +235,12 @@ def test_evaluate_rejects_bad_thresholds(limit, warn, fail):
 
 # --- main --------------------------------------------------------------------
 
+
 def _run(capsys, argv, answers=None, env=None, connect=None):
     conn = FakeConnection(answers or _answers())
     code = db_health.main(
-        argv, env=env if env is not None else {"DB_HEALTH_DATABASE_URL": "postgresql://r:pw@h/db"},
+        argv,
+        env=env if env is not None else {"DB_HEALTH_DATABASE_URL": "postgresql://r:pw@h/db"},
         connect=connect or (lambda url: conn),
     )
     out, err = capsys.readouterr()
@@ -269,7 +286,8 @@ def test_database_url_flag_overrides_env(capsys):
     seen = []
     conn = FakeConnection(_answers())
     db_health.main(
-        ["--database-url", "postgres://flag/db"], env={"DB_HEALTH_DATABASE_URL": "postgresql://env/db"},
+        ["--database-url", "postgres://flag/db"],
+        env={"DB_HEALTH_DATABASE_URL": "postgresql://env/db"},
         connect=lambda url: seen.append(url) or conn,
     )
     capsys.readouterr()

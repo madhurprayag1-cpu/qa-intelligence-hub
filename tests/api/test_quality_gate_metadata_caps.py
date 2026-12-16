@@ -1,4 +1,5 @@
 """POST /quality-gate/evaluate caps its free-form metadata (roadmap P2-9)."""
+
 import pytest
 from fastapi.testclient import TestClient
 

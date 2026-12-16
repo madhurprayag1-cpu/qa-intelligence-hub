@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from tests.conftest import auth_headers
 from domain_registry import DomainCapability, domain_registry
-from domains.fintech.defects import FINTECH_DEFECT_REGISTRY, FinTechDefectType
+from domains.fintech.defects import FinTechDefectType
 from domains.fintech.domain_pack import fintech_domain_pack
 from domains.fintech.factories import (
     AccountFactory,
@@ -30,13 +30,10 @@ from domains.fintech.factories import (
     TransferFactory,
 )
 from domains.fintech.knowledge import (
-    FINTECH_KNOWLEDGE_DOCS,
     get_fintech_knowledge_docs,
 )
 from domains.fintech.models import (
-    BankAccount,
     Currency,
-    ISO20022CreditTransfer,
     KYCTier,
     LedgerTransaction,
 )
@@ -51,6 +48,7 @@ def client():
 
 
 # --- 1. Domain Pack Registration & Metadata Invariants ---
+
 
 @pytest.mark.requirement("REQ-FT-PACK-001")
 def test_fintech_domain_pack_registered():
@@ -94,6 +92,7 @@ def test_fintech_domain_pack_registered():
 
 
 # --- 2. Synthetic Test Data Factories ---
+
 
 @pytest.mark.requirement("REQ-FT-DATA-001")
 def test_account_factory_build_and_batch():
@@ -242,6 +241,7 @@ def test_fx_calculator_precision():
 
 # --- 3. FinTech REST API Lifecycle ---
 
+
 @pytest.mark.requirement("REQ-FT-ACCT-001")
 def test_fintech_api_account_lifecycle(client: TestClient):
     """Verify POST and GET /fintech/accounts endpoints."""
@@ -362,6 +362,7 @@ def test_fintech_api_fraud_evaluation(client: TestClient):
 
 
 # --- 4. Intentional Defect Injection & Detection Verification ---
+
 
 @pytest.mark.requirement("REQ-FT-DEFECT-001")
 def test_defect_def_ft_001_double_debit_detected(client: TestClient):
@@ -523,6 +524,7 @@ def test_fintech_defects_catalog_endpoint(client: TestClient):
 
 # --- 5. Domain RAG Knowledge Base & Cross-Domain Isolation ---
 
+
 @pytest.mark.requirement("REQ-FT-RAG-001")
 def test_fintech_knowledge_docs_provider():
     """Verify synthetic FinTech knowledge provider conforms to contract."""
@@ -565,6 +567,7 @@ async def test_fintech_rag_isolated_query():
 
 
 # --- 6. Smart Regression Selector Integration & Cross-Domain Isolation ---
+
 
 @pytest.mark.requirement("REQ-FT-REGR-001")
 def test_fintech_smart_regression_selector():

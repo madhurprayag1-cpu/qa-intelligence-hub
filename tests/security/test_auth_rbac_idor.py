@@ -266,4 +266,3 @@ def test_auth_demo_session_issuance_and_booking_authorization(client: TestClient
     )
     assert unauth_resp.status_code == 401
     assert "Missing Authorization Bearer token" in unauth_resp.json()["detail"]
-

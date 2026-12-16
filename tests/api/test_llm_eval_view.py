@@ -4,6 +4,7 @@ Hermetic: the report and history fixtures are produced by the real runner
 (ai-engine/run_live_llm_eval.py) with a stub provider, so a change to the
 runner's file format breaks these tests instead of silently blanking the panel.
 """
+
 import asyncio
 import json
 import shutil
@@ -110,16 +111,24 @@ def test_report_and_history_are_reported_as_written(client, qa_dir, runner_repor
     assert (run["provider"], run["model"]) == (report["provider"], report["model"])
     assert run["model_version_reported"] == meta["model_version_reported"]
     assert run["prompt_set_hash"] == meta["prompt_set_hash"] and run["prompt_set_hash"].startswith("sha256:")
-    assert (run["run_id"], run["revision"], run["evaluated_at"]) == (meta["run_id"], meta["revision"], meta["evaluated_at"])
+    assert (run["run_id"], run["revision"], run["evaluated_at"]) == (
+        meta["run_id"],
+        meta["revision"],
+        meta["evaluated_at"],
+    )
     assert (run["evaluated_cases"], run["total_cases"], run["passed_cases"]) == (
-        report["evaluated_cases"], report["total_cases"], report["passed_cases"]
+        report["evaluated_cases"],
+        report["total_cases"],
+        report["passed_cases"],
     )
     overall = {t["name"]: t for t in body["thresholds"]}
     expected = {name: t for name, t in report["thresholds"].items() if ":" not in name}
     assert set(overall) == set(expected) and "case_pass_rate" in overall
     for name, t in expected.items():
         assert (overall[name]["threshold"], overall[name]["actual"], overall[name]["passed"]) == (
-            t["threshold"], t["actual"], t["passed"]
+            t["threshold"],
+            t["actual"],
+            t["passed"],
         )
     domains = {d["name"]: d for d in body["domains"]}
     expected_domains = report["categories"]["domain"]
@@ -128,7 +137,11 @@ def test_report_and_history_are_reported_as_written(client, qa_dir, runner_repor
     for name, c in expected_domains.items():
         d = domains[name]
         assert (d["cases"], d["passed_cases"], d["pass_rate"], d["threshold"], d["passed"]) == (
-            c["cases"], c["passed"], c["pass_rate"], c["threshold"], c["passed_threshold"]
+            c["cases"],
+            c["passed"],
+            c["pass_rate"],
+            c["threshold"],
+            c["passed_threshold"],
         )
     usage = report["usage"]
     assert body["usage"] == {
@@ -191,8 +204,18 @@ def test_failure_reasons_case_details_and_answers_are_not_returned(client, qa_di
 
 
 def test_skipped_report_has_no_pass_verdict(client, qa_dir):
-    _write(qa_dir, llm_eval.REPORT_FILE, {"status": "skipped", "reason": "no key", "provider": "gemini",
-                                          "model": "gemini-3.1-flash-lite", "budget_usd": 0.25, "metadata": {}})
+    _write(
+        qa_dir,
+        llm_eval.REPORT_FILE,
+        {
+            "status": "skipped",
+            "reason": "no key",
+            "provider": "gemini",
+            "model": "gemini-3.1-flash-lite",
+            "budget_usd": 0.25,
+            "metadata": {},
+        },
+    )
 
     body = client.get("/qa/llm-eval/latest").json()
 
@@ -210,9 +233,11 @@ def test_repository_files_are_served(client):
     assert body["state"] in {"results", "no_results"}
     config = json.loads((REPO_ROOT / llm_eval.CONFIG_FILE).read_text(encoding="utf-8"))
     assert body["configured"]["domain_thresholds"] == config["category_thresholds"]["domain"]
-    expected_state = "results" if (REPO_ROOT / llm_eval.REPORT_FILE).exists() or (
-        REPO_ROOT / llm_eval.HISTORY_FILE
-    ).exists() else "no_results"
+    expected_state = (
+        "results"
+        if (REPO_ROOT / llm_eval.REPORT_FILE).exists() or (REPO_ROOT / llm_eval.HISTORY_FILE).exists()
+        else "no_results"
+    )
     assert body["state"] == expected_state
 
 

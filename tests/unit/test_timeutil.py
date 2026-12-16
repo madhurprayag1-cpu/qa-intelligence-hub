@@ -1,4 +1,5 @@
 """app.core.timeutil: one "now" and naive/aware-proof UTC helpers (roadmap P2-7)."""
+
 from datetime import datetime, timedelta, timezone
 
 import pytest

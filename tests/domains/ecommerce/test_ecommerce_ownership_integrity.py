@@ -10,6 +10,7 @@
 * P2-1: each X-Simulate-Defect value turns on exactly its own registry defect.
 * M3: list endpoints are paginated (limit default 50, max 200, offset).
 """
+
 from __future__ import annotations
 
 import uuid
@@ -29,9 +30,7 @@ from tests.conftest import auth_headers, auth_headers_for_user
 OWNER = auth_headers("passenger@qahub.io")  # demo passenger, id 101
 ADMIN = auth_headers("admin@qahub.io")
 QA = auth_headers("qa@qahub.io")
-OTHER = auth_headers_for_user(
-    User(id=9301, email="other.shopper@example.test", name="Other Shopper", role="passenger")
-)
+OTHER = auth_headers_for_user(User(id=9301, email="other.shopper@example.test", name="Other Shopper", role="passenger"))
 
 
 def _db():
@@ -127,6 +126,7 @@ def database_down():
 # P1-1: no fail-open fallbacks
 # --------------------------------------------------------------------------
 
+
 @pytest.mark.requirement("REQ-EC-AUTHZ-001")
 def test_list_orders_for_a_user_without_orders_is_empty(client):
     _order(client)  # someone else's order exists
@@ -190,6 +190,7 @@ def test_refund_database_failure_is_503(client, database_down):
 # --------------------------------------------------------------------------
 # P1-2: ownership on every order read and write, typed bodies
 # --------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize("caller", [OTHER, QA], ids=["other_passenger", "qa_engineer"])
 @pytest.mark.requirement("REQ-EC-AUTHZ-001")
@@ -264,6 +265,7 @@ def test_status_body_is_validated(client):
 # P1-3: guarded stock decrement and IDs that survive a cold start
 # --------------------------------------------------------------------------
 
+
 @pytest.mark.requirement("REQ-EC-STOCK-001")
 def test_checkout_cannot_oversell_stock_sold_elsewhere(client):
     """Memory says 5 in stock, the database (another instance sold 4) says 1."""
@@ -334,6 +336,7 @@ def test_refund_idempotency_survives_a_cold_start(client):
 # P2-1: one header turns on exactly one defect
 # --------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize("value", sorted(ECOMMERCE_DEFECT_REGISTRY))
 @pytest.mark.requirement("REQ-EC-DEFECT-001")
 def test_resolve_defect_accepts_registry_ids(value):
@@ -385,6 +388,7 @@ def test_unknown_defect_header_is_not_echoed_or_injected(client):
 # --------------------------------------------------------------------------
 # M3: pagination
 # --------------------------------------------------------------------------
+
 
 @pytest.mark.requirement("REQ-EC-CATALOG-001")
 def test_products_are_paginated(client):

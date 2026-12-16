@@ -1,4 +1,5 @@
 """Unit tests for qa-engine/qa_value_metrics.py (synthetic inputs only, no network)."""
+
 from __future__ import annotations
 
 import json
@@ -35,53 +36,110 @@ JUNIT_TWO_FAILURES = """<testsuite>
 
 @pytest.fixture()
 def inputs(tmp_path: Path) -> Path:
-    _write(tmp_path / qvm.HISTORY_FILE, {
-        "repository": "example/repo", "window_days": 14,
-        "source": {"ci_run_id": "10", "ci_run_url": "https://example.invalid/runs/10", "revision": "abc"},
-        "ci_runs": [
-            {"id": 10, "event": "push", "conclusion": "success"},
-            {"id": 9, "event": "push", "conclusion": "failure"},
-            {"id": 8, "event": "push", "conclusion": "cancelled"},
-            {"id": 7, "event": "pull_request", "conclusion": "failure"},
-        ],
-        "timed_runs": [
-            {"id": 7, "jobs": [
-                {"name": "backend", "conclusion": "success",
-                 "started_at": "2026-12-14T10:00:00Z", "completed_at": "2026-12-14T10:10:00Z"},
-                {"name": "regression-fast-lane", "conclusion": "success",
-                 "started_at": "2026-12-14T10:00:00Z", "completed_at": "2026-12-14T10:04:00Z"}]},
-            {"id": 6, "jobs": [  # fast lane failed: excluded, never guessed
-                {"name": "backend", "conclusion": "success",
-                 "started_at": "2026-12-14T10:00:00Z", "completed_at": "2026-12-14T10:10:00Z"},
-                {"name": "regression-fast-lane", "conclusion": "failure",
-                 "started_at": "2026-12-14T10:00:00Z", "completed_at": "2026-12-14T10:01:00Z"}]},
-        ],
-        "merged_prs": [
-            {"number": 1, "created_at": "2026-12-10T00:00:00Z", "merged_at": "2026-12-10T02:00:00Z"},
-            {"number": 2, "created_at": "2026-12-10T00:00:00Z", "merged_at": "2026-12-10T04:00:00Z"},
-            {"number": 3, "created_at": "2026-12-10T00:00:00Z", "merged_at": "2026-12-11T00:00:00Z"},
-        ],
-        "deployments": [{"environment": "Production"}] * 4 + [{"environment": "Preview"}] * 3,
-        "smoke_runs": [
-            {"event": "deployment_status", "conclusion": "success"},
-            {"event": "deployment_status", "conclusion": "failure"},
-            {"event": "deployment_status", "conclusion": "skipped"},
-            {"event": "schedule", "conclusion": "failure"},
-        ],
-    })
-    _art(tmp_path, "flaky-test-report", 10, "flaky-report.json",
-         {"runs_analyzed": 5, "flaky_tests": [{"test_id": "t1"}]})
-    _art(tmp_path, "flaky-test-report", 10, "history.json",
-         {"runs": [{"results": {"t1": "pass", "t2": "pass"}}, {"results": {"t3": "fail", "t4": "pass"}}]})
+    _write(
+        tmp_path / qvm.HISTORY_FILE,
+        {
+            "repository": "example/repo",
+            "window_days": 14,
+            "source": {"ci_run_id": "10", "ci_run_url": "https://example.invalid/runs/10", "revision": "abc"},
+            "ci_runs": [
+                {"id": 10, "event": "push", "conclusion": "success"},
+                {"id": 9, "event": "push", "conclusion": "failure"},
+                {"id": 8, "event": "push", "conclusion": "cancelled"},
+                {"id": 7, "event": "pull_request", "conclusion": "failure"},
+            ],
+            "timed_runs": [
+                {
+                    "id": 7,
+                    "jobs": [
+                        {
+                            "name": "backend",
+                            "conclusion": "success",
+                            "started_at": "2026-12-14T10:00:00Z",
+                            "completed_at": "2026-12-14T10:10:00Z",
+                        },
+                        {
+                            "name": "regression-fast-lane",
+                            "conclusion": "success",
+                            "started_at": "2026-12-14T10:00:00Z",
+                            "completed_at": "2026-12-14T10:04:00Z",
+                        },
+                    ],
+                },
+                {
+                    "id": 6,
+                    "jobs": [  # fast lane failed: excluded, never guessed
+                        {
+                            "name": "backend",
+                            "conclusion": "success",
+                            "started_at": "2026-12-14T10:00:00Z",
+                            "completed_at": "2026-12-14T10:10:00Z",
+                        },
+                        {
+                            "name": "regression-fast-lane",
+                            "conclusion": "failure",
+                            "started_at": "2026-12-14T10:00:00Z",
+                            "completed_at": "2026-12-14T10:01:00Z",
+                        },
+                    ],
+                },
+            ],
+            "merged_prs": [
+                {"number": 1, "created_at": "2026-12-10T00:00:00Z", "merged_at": "2026-12-10T02:00:00Z"},
+                {"number": 2, "created_at": "2026-12-10T00:00:00Z", "merged_at": "2026-12-10T04:00:00Z"},
+                {"number": 3, "created_at": "2026-12-10T00:00:00Z", "merged_at": "2026-12-11T00:00:00Z"},
+            ],
+            "deployments": [{"environment": "Production"}] * 4 + [{"environment": "Preview"}] * 3,
+            "smoke_runs": [
+                {"event": "deployment_status", "conclusion": "success"},
+                {"event": "deployment_status", "conclusion": "failure"},
+                {"event": "deployment_status", "conclusion": "skipped"},
+                {"event": "schedule", "conclusion": "failure"},
+            ],
+        },
+    )
+    _art(
+        tmp_path, "flaky-test-report", 10, "flaky-report.json", {"runs_analyzed": 5, "flaky_tests": [{"test_id": "t1"}]}
+    )
+    _art(
+        tmp_path,
+        "flaky-test-report",
+        10,
+        "history.json",
+        {"runs": [{"results": {"t1": "pass", "t2": "pass"}}, {"results": {"t3": "fail", "t4": "pass"}}]},
+    )
     _art(tmp_path, "failure-triage", 10, "failure-triage.json", {"failed_tests": 6, "clusters": [{}, {}]})
     _art(tmp_path, "failure-triage", 7, "failure-triage.json", {"failed_tests": 4, "clusters": [{}]})
     _art(tmp_path, "regression-fast-lane", 7, "plan.json", {"targets": ["tests/api/"], "full_suite": False})
     _art(tmp_path, "ci-evidence-backend", 7, "pytest-report.xml", JUNIT_TWO_FAILURES)
-    _art(tmp_path, "requirement-traceability", 10, "traceability.json", {
-        "requirements": [{"status": "COVERED"}, {"status": "COVERED"}, {"status": "FAILING"}, {"status": "NO TESTS"}],
-        "gaps": [{"id": "REQ-9"}], "block_risks": ["HIGH", "CRITICAL"]})
-    _art(tmp_path, "api-fuzz", 11, "summary.json",
-         {"test_cases": {"generated": 250}, "operations": {"tested": 40, "total": 42}, "new_findings": [], "known_findings": [{"id": "k"}]})
+    _art(
+        tmp_path,
+        "requirement-traceability",
+        10,
+        "traceability.json",
+        {
+            "requirements": [
+                {"status": "COVERED"},
+                {"status": "COVERED"},
+                {"status": "FAILING"},
+                {"status": "NO TESTS"},
+            ],
+            "gaps": [{"id": "REQ-9"}],
+            "block_risks": ["HIGH", "CRITICAL"],
+        },
+    )
+    _art(
+        tmp_path,
+        "api-fuzz",
+        11,
+        "summary.json",
+        {
+            "test_cases": {"generated": 250},
+            "operations": {"tested": 40, "total": 42},
+            "new_findings": [],
+            "known_findings": [{"id": "k"}],
+        },
+    )
     _art(tmp_path, "mutation-testing-evidence", 12, "mutmut-cicd-stats.json", {"killed": 75, "survived": 25})
     return tmp_path
 
@@ -92,7 +150,13 @@ def test_build_computes_every_metric_from_its_source(inputs: Path) -> None:
     assert report["schema_version"] == 1 and report["window_days"] == 14
     assert report["source"]["ci_run_id"] == "10"
     assert [s["id"] for s in report["sections"]] == [
-        "reliability", "triage", "speed", "coverage", "robustness", "delivery"]
+        "reliability",
+        "triage",
+        "speed",
+        "coverage",
+        "robustness",
+        "delivery",
+    ]
     assert m["flaky_tests"]["value"] == 1
     assert m["flaky_rate"]["value"] == 25.0  # 1 of 4 distinct tests in history
     assert m["quarantined_tests"]["value"] == 1
@@ -119,8 +183,7 @@ def test_build_computes_every_metric_from_its_source(inputs: Path) -> None:
 def test_missing_inputs_are_na_with_a_reason_never_zero(tmp_path: Path) -> None:
     report = qvm.build(tmp_path, None, now=NOW)
     m = _metrics(report)
-    assert all(x["status"] == "na" and x["display"] == "N/A" and x["value"] is None and x["detail"]
-               for x in m.values())
+    assert all(x["status"] == "na" and x["display"] == "N/A" and x["value"] is None and x["detail"] for x in m.values())
 
 
 def test_no_failures_gives_na_ratios_not_fake_percentages(tmp_path: Path) -> None:
@@ -163,25 +226,49 @@ def test_select_artifacts_respects_window_expiry_main_and_pairs() -> None:
     ]
     since = datetime(2026, 12, 1, tzinfo=timezone.utc)
     chosen = qvm.select_artifacts(artifacts, since, main_runs=[20, 10])
-    assert chosen == {"flaky-test-report": [20], "failure-triage": [30],
-                      "regression-fast-lane": [30], "ci-evidence-backend": [30]}
+    assert chosen == {
+        "flaky-test-report": [20],
+        "failure-triage": [30],
+        "regression-fast-lane": [30],
+        "ci-evidence-backend": [30],
+    }
 
 
 def test_fetch_history_pages_filters_and_keeps_only_needed_fields(tmp_path: Path) -> None:
     calls: List[Sequence[str]] = []
-    pr = {"number": 4, "created_at": "2026-12-12T00:00:00Z", "merged_at": "2026-12-12T01:00:00Z",
-          "updated_at": "2026-12-12T01:00:00Z", "title": "x"}
+    pr = {
+        "number": 4,
+        "created_at": "2026-12-12T00:00:00Z",
+        "merged_at": "2026-12-12T01:00:00Z",
+        "updated_at": "2026-12-12T01:00:00Z",
+        "title": "x",
+    }
     closed_unmerged = {**pr, "number": 5, "merged_at": None}
-    run = {"id": 1, "event": "pull_request", "conclusion": "success", "created_at": "2026-12-13T00:00:00Z",
-           "head_branch": "feature", "head_sha": "s"}
+    run = {
+        "id": 1,
+        "event": "pull_request",
+        "conclusion": "success",
+        "created_at": "2026-12-13T00:00:00Z",
+        "head_branch": "feature",
+        "head_sha": "s",
+    }
     old = {**run, "id": 0, "created_at": "2026-01-01T00:00:00Z"}
     responses = {
         "pulls": [pr, closed_unmerged],
         "ci.yml": {"workflow_runs": [run, old]},
         "post-deploy-smoke.yml": {"workflow_runs": []},
         "deployments": [{"environment": "Production", "sha": "s", "created_at": "2026-12-13T00:00:00Z"}],
-        "/jobs": {"jobs": [{"name": "backend", "started_at": "a", "completed_at": "b", "conclusion": "success",
-                            "steps": ["dropped"]}]},
+        "/jobs": {
+            "jobs": [
+                {
+                    "name": "backend",
+                    "started_at": "a",
+                    "completed_at": "b",
+                    "conclusion": "success",
+                    "steps": ["dropped"],
+                }
+            ]
+        },
     }
 
     def fake(args: Sequence[str]) -> str:
@@ -192,15 +279,30 @@ def test_fetch_history_pages_filters_and_keeps_only_needed_fields(tmp_path: Path
     history = qvm.fetch_history(fake, "example/repo", 30, NOW)
     assert [p["number"] for p in history["merged_prs"]] == [4]
     assert [r["id"] for r in history["ci_runs"]] == [1]
-    assert history["timed_runs"] == [{"id": 1, "jobs": [
-        {"name": "backend", "started_at": "a", "completed_at": "b", "conclusion": "success"}]}]
+    assert history["timed_runs"] == [
+        {"id": 1, "jobs": [{"name": "backend", "started_at": "a", "completed_at": "b", "conclusion": "success"}]}
+    ]
     assert all("per_page=100" in c[1] for c in calls)
 
 
 def test_cli_build_writes_json_and_markdown(inputs: Path, tmp_path: Path) -> None:
     out, md = tmp_path / "out" / "m.json", tmp_path / "out" / "m.md"
-    assert qvm.main(["build", "--input", str(inputs), "--quarantine", str(tmp_path / "missing.json"),
-                     "--output-json", str(out), "--output-markdown", str(md)]) == 0
+    assert (
+        qvm.main(
+            [
+                "build",
+                "--input",
+                str(inputs),
+                "--quarantine",
+                str(tmp_path / "missing.json"),
+                "--output-json",
+                str(out),
+                "--output-markdown",
+                str(md),
+            ]
+        )
+        == 0
+    )
     data = json.loads(out.read_text())
     assert _metrics(data)["quarantined_tests"]["status"] == "na"
     assert "QA value metrics" in md.read_text()

@@ -14,6 +14,7 @@ behaviour: the request fails with 503 and nothing is stored or leaked.
 - KG-RES-06: GET /ecommerce/products during an outage returns 503, not a
   stale in-memory catalog.
 """
+
 from __future__ import annotations
 
 import random
@@ -71,9 +72,7 @@ def test_patient_write_fails_closed_when_database_fails(api):
     patient_id = _patient_id()
 
     with database_fault(fail=True) as fault:
-        response = api.post(
-            "/healthcare/patients", json=_patient(patient_id, "Outage"), headers=auth_headers()
-        )
+        response = api.post("/healthcare/patients", json=_patient(patient_id, "Outage"), headers=auth_headers())
 
     assert fault.faulted >= 1
     assert response.status_code == 503
@@ -114,11 +113,7 @@ def test_subscriber_write_fails_closed_when_database_fails(api):
     assert fault.faulted >= 1
     assert response.status_code == 503
     with app_session() as db:
-        stored = (
-            db.query(TelecomSubscriberModel)
-            .filter(TelecomSubscriberModel.msisdn == subscriber.msisdn)
-            .first()
-        )
+        stored = db.query(TelecomSubscriberModel).filter(TelecomSubscriberModel.msisdn == subscriber.msisdn).first()
     assert stored is None
 
 

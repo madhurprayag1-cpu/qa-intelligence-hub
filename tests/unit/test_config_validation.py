@@ -1,4 +1,5 @@
 """P2-5: Settings is the only config source and bad configuration refuses to boot."""
+
 import os
 import subprocess
 import sys
@@ -110,13 +111,18 @@ def test_providers_take_keys_and_model_from_settings(monkeypatch):
 
 def _boot(**overrides) -> subprocess.CompletedProcess:
     env = {k: v for k, v in os.environ.items() if not k.startswith(("VERCEL", "QA_DOMAIN", "AI_PROVIDER"))}
-    env.update(ENVIRONMENT="development", PYTHONPATH=os.pathsep.join(
-        str(ROOT / p) for p in (".", "backend", "qa-engine", "ai-engine")
-    ))
+    env.update(
+        ENVIRONMENT="development",
+        PYTHONPATH=os.pathsep.join(str(ROOT / p) for p in (".", "backend", "qa-engine", "ai-engine")),
+    )
     env.update(overrides)
     return subprocess.run(
         [sys.executable, "-c", "import app.main"],
-        cwd=ROOT, env=env, capture_output=True, text=True, timeout=120,
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
     )
 
 

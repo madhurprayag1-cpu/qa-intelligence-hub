@@ -6,6 +6,7 @@ seen in its module stores. These tests make "another instance" by writing the
 row straight to the database (or clearing the in-memory store) and check that
 the catalog, the cart check, checkout and order reads all answer from it.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -68,6 +69,7 @@ def _catalog(client) -> dict:
 # Catalog
 # ---------------------------------------------------------------------------
 
+
 def test_catalog_lists_a_product_that_is_only_in_the_database(client, db_session):
     sku = _db_only_product(db_session)
     listed = _catalog(client)
@@ -84,7 +86,14 @@ def test_catalog_lists_a_product_that_is_only_in_the_database(client, db_session
 
 def test_catalog_shows_a_price_change_made_on_another_instance(client, db_session):
     sku = f"SKU-RPR-{uuid.uuid4().hex[:10].upper()}"
-    product = {"sku": sku, "name": "Repriced", "category": "BOOKS", "price": 10.0, "stock_quantity": 3, "is_active": True}
+    product = {
+        "sku": sku,
+        "name": "Repriced",
+        "category": "BOOKS",
+        "price": 10.0,
+        "stock_quantity": 3,
+        "is_active": True,
+    }
     assert client.post("/ecommerce/products", json=product, headers=ADMIN).status_code == 201
     row = db_session.get(EcomProductModel, sku)
     row.price, row.name, row.is_active = Decimal("14.00"), "Repriced elsewhere", False
@@ -98,7 +107,9 @@ def test_created_product_stores_its_weight_and_category_updates(client, db_sessi
     sku = f"SKU-WGT-{uuid.uuid4().hex[:10].upper()}"
     product = {"sku": sku, "name": "Heavy", "category": "BOOKS", "price": 10.0, "stock_quantity": 3, "weight_kg": 2.5}
     assert client.post("/ecommerce/products", json=product, headers=ADMIN).status_code == 201
-    assert client.post("/ecommerce/products", json={**product, "category": "HOME_GOODS"}, headers=ADMIN).status_code == 201
+    assert (
+        client.post("/ecommerce/products", json={**product, "category": "HOME_GOODS"}, headers=ADMIN).status_code == 201
+    )
     db_session.expire_all()
     row = db_session.get(EcomProductModel, sku)
     assert (row.weight_kg, row.category) == (Decimal("2.50"), "HOME_GOODS")
@@ -107,6 +118,7 @@ def test_created_product_stores_its_weight_and_category_updates(client, db_sessi
 # ---------------------------------------------------------------------------
 # Cart check (also typed, roadmap P1-2)
 # ---------------------------------------------------------------------------
+
 
 def test_cart_validate_finds_a_product_that_is_only_in_the_database(client, db_session):
     sku = _db_only_product(db_session)
@@ -138,7 +150,9 @@ def test_cart_validate_applies_seed_promos_even_when_the_store_was_emptied(clien
 
 
 def test_cart_validate_body_is_a_typed_model_in_openapi():
-    body = app.openapi()["paths"]["/ecommerce/cart/validate"]["post"]["requestBody"]["content"]["application/json"]["schema"]
+    body = app.openapi()["paths"]["/ecommerce/cart/validate"]["post"]["requestBody"]["content"]["application/json"][
+        "schema"
+    ]
     assert body == {"$ref": "#/components/schemas/CartValidateRequest"}
     schema = app.openapi()["components"]["schemas"]["CartValidateRequest"]
     assert set(schema["properties"]) == {"items", "shipping_tier", "promo_code"}
@@ -195,6 +209,7 @@ def test_cart_validate_caps_the_item_count(client):
 # Checkout
 # ---------------------------------------------------------------------------
 
+
 def test_checkout_decrements_stock_of_a_product_that_is_only_in_the_database(client, db_session):
     sku = _db_only_product(db_session, stock=3)
     resp = _checkout(client, sku, price=12.5, quantity=2)
@@ -219,6 +234,7 @@ def test_checkout_checks_the_price_stored_by_another_instance(client, db_session
 # Orders
 # ---------------------------------------------------------------------------
 
+
 def test_cached_order_shows_a_status_change_made_on_another_instance(client, db_session):
     sku = _db_only_product(db_session)
     order_id = _checkout(client, sku, price=12.5).json()["order_id"]
@@ -239,8 +255,11 @@ def test_cached_order_shows_a_status_change_made_on_another_instance(client, db_
 # GET /ecommerce/defects (roadmap P2-11)
 # ---------------------------------------------------------------------------
 
+
 def test_defects_route_declares_its_response_model():
-    schema = app.openapi()["paths"]["/ecommerce/defects"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+    schema = app.openapi()["paths"]["/ecommerce/defects"]["get"]["responses"]["200"]["content"]["application/json"][
+        "schema"
+    ]
     assert schema["type"] == "array"
     assert schema["items"] == {"$ref": "#/components/schemas/EcommerceDefectSummary"}
 
@@ -248,6 +267,8 @@ def test_defects_route_declares_its_response_model():
 def test_defects_body_is_unchanged_by_the_response_model(client):
     resp = client.get("/ecommerce/defects")
     assert resp.status_code == 200
-    legacy = JSONResponse(jsonable_encoder(ecommerce_router.defect_catalog(ecommerce_router.ECOMMERCE_DEFECT_REGISTRY))).body
+    legacy = JSONResponse(
+        jsonable_encoder(ecommerce_router.defect_catalog(ecommerce_router.ECOMMERCE_DEFECT_REGISTRY))
+    ).body
     assert resp.content == legacy
     assert [d["id"] for d in resp.json()] == [f"DEF-EC-00{n}" for n in range(1, 7)]

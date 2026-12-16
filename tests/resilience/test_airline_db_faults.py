@@ -20,6 +20,7 @@ Known gaps (today's behaviour, asserted so a fix must flip the test):
   (app.db.database.install_transaction_timeouts); see
   ``test_business_requests_set_a_statement_timeout``.
 """
+
 from __future__ import annotations
 
 import time
@@ -133,9 +134,7 @@ def test_booking_insert_failure_leaves_no_partial_write(api, bookable_flight_id)
     seats_before = _seats(bookable_flight_id)
 
     with database_fault(fail=True, when=statement_starts_with("INSERT INTO bookings")) as fault:
-        response = api.post(
-            "/bookings", json=_booking_payload(bookable_flight_id, email), headers=auth_headers()
-        )
+        response = api.post("/bookings", json=_booking_payload(bookable_flight_id, email), headers=auth_headers())
 
     assert fault.faulted >= 1
     assert response.status_code == 500
@@ -189,9 +188,7 @@ def test_slow_database_booking_still_decrements_seats_once(api, bookable_flight_
     seats_before = _seats(bookable_flight_id)
 
     with database_fault(delay_seconds=0.1, when=statement_starts_with("UPDATE flights")):
-        response = api.post(
-            "/bookings", json=_booking_payload(bookable_flight_id, email), headers=auth_headers()
-        )
+        response = api.post("/bookings", json=_booking_payload(bookable_flight_id, email), headers=auth_headers())
 
     assert response.status_code == 201, response.text
     assert response.json()["seats"] == 2

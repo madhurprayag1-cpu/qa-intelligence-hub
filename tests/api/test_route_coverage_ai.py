@@ -6,6 +6,7 @@ Business rules pinned here:
 - input caps (question length, k, min_score, log size, ID size) answer 422
   before any agent or retrieval work runs.
 """
+
 import pytest
 
 from domain_registry import domain_registry

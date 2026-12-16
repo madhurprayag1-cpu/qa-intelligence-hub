@@ -38,7 +38,8 @@ def execute_fixture(root, scenario, tool, **kwargs):
         artifact.write_text(
             '<testsuites><testsuite tests="1" failures="0" errors="0" '
             f'skipped="{int(skipped)}"><testcase classname="backend" name="unit">'
-            + ("<skipped />" if skipped else "") + '</testcase></testsuite></testsuites>',
+            + ("<skipped />" if skipped else "")
+            + "</testcase></testsuite></testsuites>",
             encoding="utf-8",
         )
     elif scenario not in {"stale_only", "missing"}:
@@ -49,12 +50,28 @@ def execute_fixture(root, scenario, tool, **kwargs):
             stats["skipped"] = 1
         if scenario == "playwright_flaky":
             stats["flaky"] = 1
-        artifact.write_text(json.dumps({
-            "stats": stats, "errors": [],
-            "suites": [{"file": "booking.spec.ts", "specs": [{
-                "title": "flow", "tests": [{"results": [{"status": "passed"}]}],
-            }]}] if scenario != "stats_without_records" else [],
-        }), encoding="utf-8")
+        artifact.write_text(
+            json.dumps(
+                {
+                    "stats": stats,
+                    "errors": [],
+                    "suites": [
+                        {
+                            "file": "booking.spec.ts",
+                            "specs": [
+                                {
+                                    "title": "flow",
+                                    "tests": [{"results": [{"status": "passed"}]}],
+                                }
+                            ],
+                        }
+                    ]
+                    if scenario != "stats_without_records"
+                    else [],
+                }
+            ),
+            encoding="utf-8",
+        )
     exit_code = 124 if scenario == "playwright_timeout" and not xml else 0
     return {"status": "SUCCESS", "result": {key: relative, "exit_code": exit_code, "passed": exit_code == 0}}
 
@@ -86,10 +103,18 @@ def test_factory_publishes_and_consumes_only_the_current_full_regression(candida
     assert release.execute(release_task, wrong).next_action == "BLOCK"
 
 
-@pytest.mark.parametrize("scenario", [
-    "pytest_skip", "playwright_skip", "playwright_flaky", "playwright_timeout", "stats_without_records", "stale_only",
-    "lost_pytest_artifact",
-])
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "pytest_skip",
+        "playwright_skip",
+        "playwright_flaky",
+        "playwright_timeout",
+        "stats_without_records",
+        "stale_only",
+        "lost_pytest_artifact",
+    ],
+)
 def test_factory_does_not_publish_partial_failed_or_stale_artifacts(candidate, monkeypatch, scenario):
     report_dir = candidate / "test-results"
     report_dir.mkdir()
@@ -137,10 +162,18 @@ def test_resumed_factory_does_not_skip_release_evidence_tasks():
     earlier = TaskNode("earlier", "Audit", "", "PlanningAgent", status="PASSED")
     graph.add_task(earlier)
     for task_id in _TASKS:
-        graph.add_task(TaskNode(
-            task_id, "Saved task", "", "EvidenceAgent", status="PASSED",
-            result={"status": "PASS"}, evidence_paths=["stale.json"], retries=2,
-        ))
+        graph.add_task(
+            TaskNode(
+                task_id,
+                "Saved task",
+                "",
+                "EvidenceAgent",
+                status="PASSED",
+                result={"status": "PASS"},
+                evidence_paths=["stale.json"],
+                retries=2,
+            )
+        )
     _reset_run_evidence_tasks(graph)
     assert graph.get_task("earlier").status == "PASSED"
     for task_id in _TASKS:

@@ -1,4 +1,5 @@
 """Exercise the release consumer with the real tool registry and stored evidence."""
+
 import json
 
 import pytest
@@ -27,15 +28,24 @@ def candidate(monkeypatch, tmp_path):
 def write_evidence(directory, **overrides):
     directory.mkdir()
     data = dict(
-        run_id="fixture", total_tests=10, passed_tests=10, failed_tests=0,
-        skipped_tests=0, pass_rate=100.0, total_duration_sec=1.0,
-        timestamp="2026-01-01T00:00:00+00:00", environment="isolated",
-        commit_sha=REVISION, execution_complete=True,
+        run_id="fixture",
+        total_tests=10,
+        passed_tests=10,
+        failed_tests=0,
+        skipped_tests=0,
+        pass_rate=100.0,
+        total_duration_sec=1.0,
+        timestamp="2026-01-01T00:00:00+00:00",
+        environment="isolated",
+        commit_sha=REVISION,
+        execution_complete=True,
     )
     (directory / "latest_evidence.json").write_text(json.dumps(data | overrides), encoding="utf-8")
 
 
-@pytest.mark.parametrize("scenario", ["missing", "denied", "malformed", "failed", "skipped", "stale", "empty", "partial"])
+@pytest.mark.parametrize(
+    "scenario", ["missing", "denied", "malformed", "failed", "skipped", "stale", "empty", "partial"]
+)
 def test_release_blocks_without_passing_candidate_evidence(candidate, monkeypatch, scenario):
     directory, agent, task = candidate
     if scenario == "denied":
@@ -53,7 +63,8 @@ def test_release_blocks_without_passing_candidate_evidence(candidate, monkeypatc
     elif scenario == "empty":
         write_evidence(directory, total_tests=0, passed_tests=0)
     monkeypatch.setattr(
-        ReleasePromotionManager, "execute_smoke_tests",
+        ReleasePromotionManager,
+        "execute_smoke_tests",
         lambda _: pytest.fail("current evidence is required before smoke checks"),
     )
     result = agent.execute(task)
@@ -69,7 +80,9 @@ def test_release_requires_both_current_evidence_and_smoke(candidate, monkeypatch
     directory, agent, task = candidate
     write_evidence(directory)
     monkeypatch.setattr(
-        ReleasePromotionManager, "execute_smoke_tests", lambda _: {"all_passed": smoke_passed},
+        ReleasePromotionManager,
+        "execute_smoke_tests",
+        lambda _: {"all_passed": smoke_passed},
     )
     result = agent.execute(task)
     assert result.status == ("PASS" if smoke_passed else "FAIL")

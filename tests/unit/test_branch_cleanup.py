@@ -1,4 +1,5 @@
 """Unit tests for qa-engine/branch_cleanup.py (delete branches already in main)."""
+
 import json
 import subprocess
 
@@ -17,16 +18,19 @@ def facts(name="feature/x", protected=False, open_pr=False, age=10.0, merged=Tru
     return bc.BranchFacts(name, protected, open_pr, age, merged)
 
 
-@pytest.mark.parametrize("branch_facts, expected_reason", [
-    (facts(name="main"), "default branch"),
-    (facts(protected=True), "protected"),
-    (facts(name="release/1"), "matches a keep pattern"),
-    (facts(open_pr=True), "has an open pull request"),
-    (facts(age=1.0), "younger than 3 days"),
-    (facts(age=None), "younger than 3 days"),
-    (facts(merged=False), "has changes not in the default branch"),
-    (facts(merged=None), "has changes not in the default branch"),
-])
+@pytest.mark.parametrize(
+    "branch_facts, expected_reason",
+    [
+        (facts(name="main"), "default branch"),
+        (facts(protected=True), "protected"),
+        (facts(name="release/1"), "matches a keep pattern"),
+        (facts(open_pr=True), "has an open pull request"),
+        (facts(age=1.0), "younger than 3 days"),
+        (facts(age=None), "younger than 3 days"),
+        (facts(merged=False), "has changes not in the default branch"),
+        (facts(merged=None), "has changes not in the default branch"),
+    ],
+)
 def test_decide_keeps_every_unsafe_or_unsure_branch(branch_facts, expected_reason):
     assert bc.decide(branch_facts, "main", 3, ["release/*"]) == (bc.KEEP, expected_reason)
 
@@ -100,8 +104,15 @@ def _pr(ref, repo="acme/hub"):
 
 
 def _options(**overrides):
-    values = {"repository": "acme/hub", "token": TOKEN, "api_url": "https://api.github.com",
-                  "min_age_days": 3.0, "keep_patterns": [], "only_branch": None, "dry_run": False}
+    values = {
+        "repository": "acme/hub",
+        "token": TOKEN,
+        "api_url": "https://api.github.com",
+        "min_age_days": 3.0,
+        "keep_patterns": [],
+        "only_branch": None,
+        "dry_run": False,
+    }
     values.update(overrides)
     return bc.Options(**values)
 
@@ -117,11 +128,23 @@ def scenario():
         {"name": "dependabot/npm/x", "protected": False},
         {"name": "fork-name-clash", "protected": False},
     ]
-    ages = {"main": 0, "fix/squashed": 5, "feature/wip": 9, "feature/conflict": 9,
-            "test/new": 0.5, "dependabot/npm/x": 9, "fork-name-clash": 9}
-    trees = {"fix/squashed": (0, MAIN_TREE), "feature/wip": (0, "w" * 40),
-             "feature/conflict": (1, "c" * 40), "test/new": (0, MAIN_TREE),
-             "dependabot/npm/x": (0, MAIN_TREE), "fork-name-clash": (0, MAIN_TREE)}
+    ages = {
+        "main": 0,
+        "fix/squashed": 5,
+        "feature/wip": 9,
+        "feature/conflict": 9,
+        "test/new": 0.5,
+        "dependabot/npm/x": 9,
+        "fork-name-clash": 9,
+    }
+    trees = {
+        "fix/squashed": (0, MAIN_TREE),
+        "feature/wip": (0, "w" * 40),
+        "feature/conflict": (1, "c" * 40),
+        "test/new": (0, MAIN_TREE),
+        "dependabot/npm/x": (0, MAIN_TREE),
+        "fork-name-clash": (0, MAIN_TREE),
+    }
     # An open PR from a fork with the same branch name must not protect our branch.
     api = FakeApi(branches, [_pr("dependabot/npm/x"), _pr("fork-name-clash", "evil/fork")])
     return api, FakeGit(ages, trees)
@@ -184,6 +207,7 @@ def test_api_error_is_raised_and_redacted(scenario):
 def test_git_failure_is_reported():
     def broken(args):
         return subprocess.CompletedProcess(args, 128, "", "fatal: bad object")
+
     with pytest.raises(bc.GitError, match="bad object"):
         bc.GitRepo(broken).fully_merged("x", "main")
 
@@ -194,12 +218,15 @@ def test_render_lists_every_branch():
     assert report.index("`a`") < report.index("`b`")
 
 
-@pytest.mark.parametrize("argv, env, message", [
-    ([], {"GITHUB_TOKEN": TOKEN}, "GITHUB_REPOSITORY"),
-    ([], {"GITHUB_REPOSITORY": "acme/hub"}, "GITHUB_TOKEN"),
-    (["--min-age-days", "-1"], ENV, "min-age-days"),
-    (["--branch", "bad branch;rm"], ENV, "--branch"),
-])
+@pytest.mark.parametrize(
+    "argv, env, message",
+    [
+        ([], {"GITHUB_TOKEN": TOKEN}, "GITHUB_REPOSITORY"),
+        ([], {"GITHUB_REPOSITORY": "acme/hub"}, "GITHUB_TOKEN"),
+        (["--min-age-days", "-1"], ENV, "min-age-days"),
+        (["--branch", "bad branch;rm"], ENV, "--branch"),
+    ],
+)
 def test_bad_input_exits_2(argv, env, message, capsys):
     assert bc.main(argv, env) == bc.EXIT_BAD_INPUT
     assert message in capsys.readouterr().err
@@ -208,7 +235,12 @@ def test_bad_input_exits_2(argv, env, message, capsys):
 def test_parse_options_defaults():
     opts = bc.parse_options(["--keep", "release/*"], ENV)
     assert (opts.min_age_days, opts.keep_patterns, opts.dry_run, opts.only_branch, opts.fetch) == (
-        3.0, ["release/*"], False, None, True)
+        3.0,
+        ["release/*"],
+        False,
+        None,
+        True,
+    )
     assert bc.parse_options(["--no-fetch"], ENV).fetch is False
 
 

@@ -4,6 +4,7 @@ Constant-time comparison, a length cap that never echoes the password back,
 and unchanged 401 behaviour for wrong or unknown credentials. Synthetic demo
 credentials only.
 """
+
 import hmac
 
 import pytest

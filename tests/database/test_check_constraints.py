@@ -141,8 +141,16 @@ def graph(db_rollback_session):
     ]
     db.add_all(accounts)
     db.flush()
-    return {"db": db, "tag": tag, "flight": flight, "booking": booking, "order": order,
-            "product": product, "subscriber": subscriber, "accounts": accounts}
+    return {
+        "db": db,
+        "tag": tag,
+        "flight": flight,
+        "booking": booking,
+        "order": order,
+        "product": product,
+        "subscriber": subscriber,
+        "accounts": accounts,
+    }
 
 
 def _row(graph, kind: str, **overrides):
@@ -296,9 +304,7 @@ VIOLATIONS = [
 ]
 
 
-@pytest.mark.parametrize(
-    "kind, overrides, constraint", VIOLATIONS, ids=[case[2] for case in VIOLATIONS]
-)
+@pytest.mark.parametrize("kind, overrides, constraint", VIOLATIONS, ids=[case[2] for case in VIOLATIONS])
 def test_bad_row_is_refused(graph, kind, overrides, constraint):
     db = graph["db"]
     with pytest.raises(IntegrityError) as refused:
@@ -310,9 +316,7 @@ def test_bad_row_is_refused(graph, kind, overrides, constraint):
 
 @pytest.mark.parametrize(
     "kind, overrides",
-    [
-        ("booking", {"status": status.value}) for status in BookingStatus
-    ]
+    [("booking", {"status": status.value}) for status in BookingStatus]
     + [("payment", {"status": "REFUNDED"}), ("payment", {"amount": Decimal("0.01")})]
     + [("return", {"status": "DISBURSED"}), ("order", {"total_amount": 0})]
     + [("gate_run", {"status": "FAILED"}), ("incident", {"status": "RESOLVED"})]
@@ -350,8 +354,7 @@ def test_flight_instance_key_is_unique(graph):
     existing = graph["flight"]
     with pytest.raises(IntegrityError) as refused:
         with db.begin_nested():
-            db.add(_row(graph, "flight", flight_number=existing.flight_number,
-                        departure_time=existing.departure_time))
+            db.add(_row(graph, "flight", flight_number=existing.flight_number, departure_time=existing.departure_time))
             db.flush()
     message = str(refused.value.orig)
     # PostgreSQL names the constraint; SQLite names the columns.

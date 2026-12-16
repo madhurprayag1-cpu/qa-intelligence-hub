@@ -26,7 +26,9 @@ FUP_CONTEXT = (
     "Once a subscriber exceeds 50GB, throttling reduces bandwidth to a maximum speed of 128 kbps "
     "and video streaming is capped at 480p."
 )
-NDC_CONTEXT = "Airline ancillaries such as baggage and seat selection: the IATA NDC 21.3 schema defines ancillary offers."
+NDC_CONTEXT = (
+    "Airline ancillaries such as baggage and seat selection: the IATA NDC 21.3 schema defines ancillary offers."
+)
 HIPAA_CONTEXT = (
     "HIPAA Safe Harbor de-identification (45 CFR 164.514(b)(2)) requires that 18 explicit direct "
     "identifiers are redacted, masked, or removed before clinical data dissemination."
@@ -126,9 +128,17 @@ def test_hyphenated_compound_supported_only_when_every_part_is():
 @pytest.mark.parametrize(
     "answer, context, invented",
     [
-        ("Under the FUP your speeds are throttled; Mars unicorns get 999GB free.", FUP_CONTEXT, {"mars", "unicorns", "999gb"}),
+        (
+            "Under the FUP your speeds are throttled; Mars unicorns get 999GB free.",
+            FUP_CONTEXT,
+            {"mars", "unicorns", "999gb"},
+        ),
         ("Based on the context, ancillaries are defined by NDC 21.3 and blockchain.", NDC_CONTEXT, {"blockchain"}),
-        ("De\u2011identification removes 18 identifiers and 7 secret biomarkers.", HIPAA_CONTEXT, {"secret", "biomarkers"}),
+        (
+            "De\u2011identification removes 18 identifiers and 7 secret biomarkers.",
+            HIPAA_CONTEXT,
+            {"secret", "biomarkers"},
+        ),
     ],
 )
 def test_unsupported_terms_match_the_score_exactly(answer, context, invented):
@@ -155,7 +165,13 @@ KYC_CONTEXT = (
 
 def test_numbers_with_separators_and_decimals_are_single_normalised_tokens():
     assert _claim_words("A $5,000 limit, $500,000 cap, NDC 21.3 and 3.5 GB.") == [
-        "5000", "limit", "500000", "cap", "ndc", "21.3", "3.5",
+        "5000",
+        "limit",
+        "500000",
+        "cap",
+        "ndc",
+        "21.3",
+        "3.5",
     ]
     assert _claim_words("1,000,000 users") == ["1000000", "users"]
 
@@ -186,10 +202,31 @@ def test_decimal_numbers_match_whole():
 
 # --- Fix 2: negations and restrictive qualifiers are claim terms. ---
 
+
 @pytest.mark.parametrize(
     "word",
-    ["not", "no", "never", "only", "may", "might", "optional", "without", "except", "none",
-     "cannot", "nor", "neither", "all", "under", "over", "after", "before", "within", "more"],
+    [
+        "not",
+        "no",
+        "never",
+        "only",
+        "may",
+        "might",
+        "optional",
+        "without",
+        "except",
+        "none",
+        "cannot",
+        "nor",
+        "neither",
+        "all",
+        "under",
+        "over",
+        "after",
+        "before",
+        "within",
+        "more",
+    ],
 )
 def test_negations_and_qualifiers_are_claim_terms(word):
     assert _claim_words(f"the {word} fee") == [word, "fee"]
@@ -234,8 +271,7 @@ def test_contradicting_qualifiers_are_reported_unsupported(answer, context, clai
 
 def test_contradiction_scores_below_the_faithful_answer():
     faithful = (
-        "Under ISO 20022, the pain.001 message requires the debtor IBAN, creditor IBAN, "
-        "SWIFT BIC and a purpose code."
+        "Under ISO 20022, the pain.001 message requires the debtor IBAN, creditor IBAN, SWIFT BIC and a purpose code."
     )
     contradiction = (
         "Under ISO 20022, the pain.001 message only needs the creditor IBAN; "
@@ -245,6 +281,7 @@ def test_contradiction_scores_below_the_faithful_answer():
 
 
 # --- Fix 3: repetition cannot inflate the score. ---
+
 
 def test_score_is_over_distinct_claim_terms():
     stuffed = "ISO 20022 SWIFT: ISO 20022 SWIFT transfers are initiated by whispering the IBAN to a carrier pigeon."

@@ -9,6 +9,7 @@ transaction and changes nothing.
 Like test_migration_roundtrip.py, these create and drop a scratch database, so
 they run only against a local/CI PostgreSQL server and never in production.
 """
+
 import contextlib
 import os
 import subprocess
@@ -106,9 +107,7 @@ def _quiet(_line):
 
 
 def _waiting_advisory_locks(conn) -> int:
-    return conn.execute(
-        text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
-    ).scalar()
+    return conn.execute(text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")).scalar()
 
 
 def test_waiting_deploy_blocks_on_the_lock_then_migrates(scratch_url, other_session):
@@ -144,10 +143,7 @@ def test_waiting_deploy_blocks_on_the_lock_then_migrates(scratch_url, other_sess
     assert f"[QAH] Database revision: <empty database> -> {HEAD}" in logs
 
 
-_DEPLOY_SCRIPT = (
-    "import sys, vercel_migrate; "
-    "vercel_migrate.upgrade_with_guards(sys.argv[1])"
-)
+_DEPLOY_SCRIPT = "import sys, vercel_migrate; vercel_migrate.upgrade_with_guards(sys.argv[1])"
 
 
 def test_concurrent_deploys_migrate_exactly_once(scratch_url):
@@ -205,13 +201,17 @@ def _block_live_tables(conn):
     stopped blocking anything once the head migration moved elsewhere).
     """
     conn.begin()
-    tables = conn.execute(
-        text(
-            "SELECT quote_ident(tablename) FROM pg_tables "
-            "WHERE schemaname = 'public' AND tablename <> 'alembic_version' "
-            "ORDER BY tablename"
+    tables = (
+        conn.execute(
+            text(
+                "SELECT quote_ident(tablename) FROM pg_tables "
+                "WHERE schemaname = 'public' AND tablename <> 'alembic_version' "
+                "ORDER BY tablename"
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert tables, "the previous release must have created tables"
     conn.execute(text(f"LOCK TABLE {', '.join(tables)} IN ACCESS EXCLUSIVE MODE"))
 

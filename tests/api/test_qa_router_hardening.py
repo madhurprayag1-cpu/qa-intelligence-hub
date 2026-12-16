@@ -12,6 +12,7 @@ Business rules pinned here:
   list, or a 404.
 - P2-9: list sizes have an upper bound and free-text inputs a maximum length.
 """
+
 import json
 import logging
 import os
@@ -77,6 +78,7 @@ class _BrokenSession:
 # P1-9: simulated test runner
 # ---------------------------------------------------------------------------
 
+
 def test_simulated_runner_is_labelled_and_never_opens_a_db_session(client: TestClient, override_db):
     opened = []
 
@@ -123,6 +125,7 @@ def test_simulated_runner_adds_nothing_to_quality_gate_history(client: TestClien
 # ---------------------------------------------------------------------------
 # P2-12: no pytest or file writes inside a request
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 def missing_catalog(monkeypatch, tmp_path):
@@ -227,6 +230,7 @@ def test_history_read_db_failure_is_503(client: TestClient, override_db, path):
 # ---------------------------------------------------------------------------
 # P2-9: list bounds and input caps
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "path",

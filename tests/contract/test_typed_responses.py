@@ -9,6 +9,7 @@ bytes to equal what FastAPI sent before the route was typed
 (``jsonable_encoder`` + ``JSONResponse``): no key dropped, renamed, reordered
 or added by the model.
 """
+
 import asyncio
 import json
 import secrets
@@ -125,6 +126,7 @@ def test_documented_not_found_responses_use_error_detail():
 # Real responses: same bytes as the untyped route sent, and valid for the model
 # ---------------------------------------------------------------------------
 
+
 def test_airlines_and_airports_bytes_unchanged(client, db_session):
     for path, handler in (("/airlines", airlines.list_airlines), ("/airports", airports.list_airports)):
         response = client.get(path)
@@ -187,24 +189,35 @@ def healthcare_records(client):
     """One owner with two patients (one without phone), an observation and an appointment."""
     healthcare.reset_healthcare_store()
     suffix = secrets.token_hex(4).upper()
-    owner = User(id=96000 + secrets.randbelow(900), email=f"typed-{suffix.lower()}@example.test",
-                 name="Typed Owner", role="passenger")
+    owner = User(
+        id=96000 + secrets.randbelow(900),
+        email=f"typed-{suffix.lower()}@example.test",
+        name="Typed Owner",
+        role="passenger",
+    )
     headers = auth_headers_for_user(owner)
     mrn, bare_mrn = f"MRN-TYPED-{suffix}", f"MRN-TYPED-{suffix}-B"
     assert client.post("/healthcare/patients", json=_patient_body(mrn), headers=headers).status_code == 201
-    assert client.post(
-        "/healthcare/patients", json=_patient_body(bare_mrn, phone=False), headers=headers
-    ).status_code == 201
+    assert (
+        client.post("/healthcare/patients", json=_patient_body(bare_mrn, phone=False), headers=headers).status_code
+        == 201
+    )
     observation = {
-        "resourceType": "Observation", "id": f"OBS-TYPED-{suffix}", "status": "final",
+        "resourceType": "Observation",
+        "id": f"OBS-TYPED-{suffix}",
+        "status": "final",
         "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4", "display": "Heart rate"}]},
-        "subject": {"reference": f"Patient/{mrn}"}, "effectiveDateTime": "2026-01-02T10:00:00+02:00",
+        "subject": {"reference": f"Patient/{mrn}"},
+        "effectiveDateTime": "2026-01-02T10:00:00+02:00",
         "valueQuantity": {"value": 72.5, "unit": "beats/minute"},
     }
     assert client.post("/healthcare/observations", json=observation, headers=headers).status_code == 201
     appointment = {
-        "resourceType": "Appointment", "id": f"APPT-TYPED-{suffix}", "status": "booked",
-        "start": "2026-03-01T09:00:00+01:00", "end": "2026-03-01T09:30:00+01:00",
+        "resourceType": "Appointment",
+        "id": f"APPT-TYPED-{suffix}",
+        "status": "booked",
+        "start": "2026-03-01T09:00:00+01:00",
+        "end": "2026-03-01T09:30:00+01:00",
         "participant": [
             {"actor": {"reference": f"Patient/{mrn}"}, "status": "accepted"},
             {"actor": {"reference": f"Practitioner/DR-TYPED-{suffix}"}, "status": "accepted"},
@@ -242,7 +255,9 @@ def test_healthcare_patient_reads_bytes_unchanged(client, db_session, healthcare
     for mrn in (rec.mrn, rec.bare_mrn):
         response = client.get(f"/healthcare/patients/{mrn}", headers=rec.headers)
         assert response.status_code == 200
-        assert response.content == _legacy_body(healthcare._patient_resource(db_session.get(HealthcarePatientModel, mrn)))
+        assert response.content == _legacy_body(
+            healthcare._patient_resource(db_session.get(HealthcarePatientModel, mrn))
+        )
 
 
 def test_healthcare_observation_and_appointment_lists_bytes_unchanged(client, db_session, healthcare_records):
@@ -270,14 +285,18 @@ def test_healthcare_static_lists_and_erasure_bytes_unchanged(client, healthcare_
     body = erased.json()
     assert list(body) == ["id", "erased_fields", "erased_at"]
     assert body["id"] == rec.bare_mrn and body["erased_at"].endswith("Z")
-    expected = {"id": rec.bare_mrn, "erased_fields": ["name", "birthDate", "gender", "email", "phone", "ssn"],
-                "erased_at": body["erased_at"]}
+    expected = {
+        "id": rec.bare_mrn,
+        "erased_fields": ["name", "birthDate", "gender", "email", "phone", "ssn"],
+        "erased_at": body["erased_at"],
+    }
     assert erased.content == _legacy_body(expected)
 
 
 # ---------------------------------------------------------------------------
 # Shared models: error shapes and Page[T]
 # ---------------------------------------------------------------------------
+
 
 def test_http_exception_body_matches_error_detail(client):
     response = client.get("/defects/NO-SUCH-DEFECT")

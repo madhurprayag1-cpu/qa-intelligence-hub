@@ -6,6 +6,7 @@ because GoalEngine always mirrored to the repository and
 ReleasePromotionManager always wrote under the repository root. Each test
 points _REPO_ROOT at a fake repository so a write there is caught.
 """
+
 from pathlib import Path
 
 import pytest

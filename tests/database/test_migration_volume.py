@@ -69,9 +69,9 @@ def test_volume_tests_are_defined_on_ci_postgres():
     Guards against a CI change (another host, another dialect) silently
     dropping the volume tests, since they are not defined off PostgreSQL.
     """
-    on_ci_postgres = os.environ.get("CI") == "true" and make_url(
-        settings.database_url
-    ).get_backend_name() == "postgresql"
+    on_ci_postgres = (
+        os.environ.get("CI") == "true" and make_url(settings.database_url).get_backend_name() == "postgresql"
+    )
     defined = "test_upgrade_to_head_at_volume_stays_under_budget" in globals()
     assert defined == _scratch_database_allowed()
     if on_ci_postgres:
@@ -178,10 +178,10 @@ def _volume_recipes(rows: int) -> list:
                 "order_id": "'ORD-' || g",
                 "customer_id": "'CUST-' || g % 2000",
                 "customer_email": "'customer' || g % 2000 || '@example.test'",
-                "items": "'[{\"sku\": \"SKU-1\", \"quantity\": 1}]'::json",
+                "items": '\'[{"sku": "SKU-1", "quantity": 1}]\'::json',
                 "subtotal": "(10 + g % 90)::numeric(10, 2)",
                 "total_amount": "(10 + g % 90)::numeric(10, 2)",
-                "shipping_address": "'{\"country\": \"US\"}'::json",
+                "shipping_address": '\'{"country": "US"}\'::json',
                 "payment_transaction_id": "'TXN-' || g",
             },
             "",
@@ -267,8 +267,7 @@ def _seed(conn) -> dict:
     inspector = inspect(conn)
     for table, count, columns, join in _volume_recipes(ROWS):
         assert inspector.has_table(table), (
-            f"volume seed: table {table} does not exist at revision {PREVIOUS}; "
-            "update _volume_recipes in this file"
+            f"volume seed: table {table} does not exist at revision {PREVIOUS}; update _volume_recipes in this file"
         )
         required = {
             c["name"]
@@ -425,9 +424,12 @@ if _scratch_database_allowed():
 
     def _guarded_upgrade(url: str, record_property, label: str) -> float:
         with _LockRecorder(make_url(url).database) as recorder, _timed() as timing:
-            assert upgrade_with_guards(
-                url, lock_timeout=LOCK_TIMEOUT, statement_timeout=STATEMENT_TIMEOUT, log=lambda _l: None
-            ) == HEAD
+            assert (
+                upgrade_with_guards(
+                    url, lock_timeout=LOCK_TIMEOUT, statement_timeout=STATEMENT_TIMEOUT, log=lambda _l: None
+                )
+                == HEAD
+            )
         seconds = timing["seconds"]
         exclusive = recorder.access_exclusive()
         # The probe must have seen the migration transaction: it always writes alembic_version.
@@ -466,15 +468,12 @@ if _scratch_database_allowed():
         # Alembic's env.py opens its own connection; libpq applies PGOPTIONS
         # to it, so the downgrade runs under the same timeouts.
         monkeypatch.setattr(settings, "database_url", url)
-        monkeypatch.setenv(
-            "PGOPTIONS", f"-c lock_timeout={LOCK_TIMEOUT} -c statement_timeout={STATEMENT_TIMEOUT}"
-        )
+        monkeypatch.setenv("PGOPTIONS", f"-c lock_timeout={LOCK_TIMEOUT} -c statement_timeout={STATEMENT_TIMEOUT}")
         with _timed() as timing:
             command.downgrade(_alembic_config(), PREVIOUS)
         record_property("downgrade_seconds", round(timing["seconds"], 3))
         assert timing["seconds"] < BUDGET_SECONDS, (
-            f"downgrade {HEAD} -> {PREVIOUS} took {timing['seconds']:.1f}s at volume, "
-            f"budget {BUDGET_SECONDS:g}s"
+            f"downgrade {HEAD} -> {PREVIOUS} took {timing['seconds']:.1f}s at volume, budget {BUDGET_SECONDS:g}s"
         )
         assert _revision(url) == [PREVIOUS]
         assert _counts(url) == seeded, "the downgrade must not lose or add rows"

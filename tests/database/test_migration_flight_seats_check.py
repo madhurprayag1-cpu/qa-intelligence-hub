@@ -106,11 +106,18 @@ def test_upgrade_downgrade_round_trip_and_new_rows_are_checked(scratch_url, alem
 
         with scratch.connect() as conn:
             if postgres:
-                assert conn.execute(text("SELECT available_seats FROM flights WHERE id = :id"), {"id": old_bad}
-                                    ).scalar_one() == -2
-                assert conn.execute(
-                    text("SELECT convalidated FROM pg_constraint WHERE conname = :name"), {"name": NAME}
-                ).scalar_one() is False
+                assert (
+                    conn.execute(
+                        text("SELECT available_seats FROM flights WHERE id = :id"), {"id": old_bad}
+                    ).scalar_one()
+                    == -2
+                )
+                assert (
+                    conn.execute(
+                        text("SELECT convalidated FROM pg_constraint WHERE conname = :name"), {"name": NAME}
+                    ).scalar_one()
+                    is False
+                )
             else:
                 ddl = conn.execute(text("SELECT sql FROM sqlite_master WHERE name = 'flights'")).scalar_one()
                 assert NAME in ddl

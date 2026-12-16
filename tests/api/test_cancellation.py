@@ -20,14 +20,14 @@ def test_cancel_confirmed_unpaid_booking(client: TestClient, db_session: Session
 
     with authenticated(client):
         b_res = client.post(
-        "/bookings",
-        json={
-            "flight_id": flight.id,
-            "passenger_name": "Cancel Tester",
-            "passenger_email": "cancel@qahub.io",
-            "seats": 2,
-        },
-    )
+            "/bookings",
+            json={
+                "flight_id": flight.id,
+                "passenger_name": "Cancel Tester",
+                "passenger_email": "cancel@qahub.io",
+                "seats": 2,
+            },
+        )
     assert b_res.status_code == 201
     booking_id = b_res.json()["id"]
 
@@ -67,14 +67,14 @@ def test_cancel_paid_booking_triggers_refund(client: TestClient, db_session: Ses
 
     with authenticated(client):
         b_res = client.post(
-        "/bookings",
-        json={
-            "flight_id": flight.id,
-            "passenger_name": "Refund Tester",
-            "passenger_email": "refund@qahub.io",
-            "seats": seats_to_book,
-        },
-    )
+            "/bookings",
+            json={
+                "flight_id": flight.id,
+                "passenger_name": "Refund Tester",
+                "passenger_email": "refund@qahub.io",
+                "seats": seats_to_book,
+            },
+        )
     assert b_res.status_code == 201
     booking = b_res.json()
     booking_id = booking["id"]
@@ -83,9 +83,9 @@ def test_cancel_paid_booking_triggers_refund(client: TestClient, db_session: Ses
     # Pay booking
     with authenticated(client):
         pay_res = client.post(
-        "/payments",
-        json={"booking_id": booking_id, "method": "CREDIT_CARD"},
-    )
+            "/payments",
+            json={"booking_id": booking_id, "method": "CREDIT_CARD"},
+        )
     assert pay_res.status_code == 201
     assert pay_res.json()["status"] == "PAID"
 
@@ -113,14 +113,14 @@ def test_cancel_already_cancelled_booking_fails(client: TestClient, db_session: 
 
     with authenticated(client):
         b_res = client.post(
-        "/bookings",
-        json={
-            "flight_id": flight.id,
-            "passenger_name": "Conflict Tester",
-            "passenger_email": "conflict@qahub.io",
-            "seats": 1,
-        },
-    )
+            "/bookings",
+            json={
+                "flight_id": flight.id,
+                "passenger_name": "Conflict Tester",
+                "passenger_email": "conflict@qahub.io",
+                "seats": 1,
+            },
+        )
     booking_id = b_res.json()["id"]
 
     # First cancel succeeds

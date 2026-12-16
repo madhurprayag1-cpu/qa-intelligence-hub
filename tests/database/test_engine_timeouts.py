@@ -216,9 +216,9 @@ if engine.dialect.name == "postgresql":
             assert db.execute(text("SHOW statement_timeout")).scalar() == "2s"
             db.rollback()
         with SessionLocal() as db:
-            assert db.execute(text("SELECT setting::int FROM pg_settings WHERE name = 'statement_timeout'")).scalar() == (
-                settings.db_statement_timeout_ms
-            )
+            assert db.execute(
+                text("SELECT setting::int FROM pg_settings WHERE name = 'statement_timeout'")
+            ).scalar() == (settings.db_statement_timeout_ms)
 
     def test_autocommit_connections_still_work():
         with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
@@ -228,7 +228,9 @@ if engine.dialect.name == "postgresql":
         """Alembic's env.py builds its own engine (vercel_migrate.py sets its own guards)."""
         from sqlalchemy import engine_from_config, pool
 
-        eng = engine_from_config({"sqlalchemy.url": settings.database_url}, prefix="sqlalchemy.", poolclass=pool.NullPool)
+        eng = engine_from_config(
+            {"sqlalchemy.url": settings.database_url}, prefix="sqlalchemy.", poolclass=pool.NullPool
+        )
         try:
             with eng.begin() as conn:
                 assert conn.execute(text("SHOW statement_timeout")).scalar() == _server_default("statement_timeout")

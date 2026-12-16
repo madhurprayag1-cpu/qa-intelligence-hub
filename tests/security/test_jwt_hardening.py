@@ -3,6 +3,7 @@
 All secrets and identities are synthetic. Tokens are built with the app's own
 signing key so each test exercises exactly one decode rule.
 """
+
 import base64
 import hashlib
 import hmac
@@ -82,6 +83,7 @@ def default_jwt_env(monkeypatch):
 
 # --- reserved claims -----------------------------------------------------------
 
+
 @pytest.mark.parametrize("claim", ["sub", "role", "exp", "iat", "iss", "aud", "email", "name", "nbf"])
 def test_custom_claims_cannot_override_reserved_claims(claim):
     with pytest.raises(ValueError, match="reserved"):
@@ -102,6 +104,7 @@ def test_non_reserved_custom_claims_are_still_added(frozen_time):
 
 
 # --- issuer and audience -------------------------------------------------------
+
 
 def test_new_tokens_carry_issuer_and_audience(frozen_time):
     payload = _payload_of(auth.create_access_token(_user()))
@@ -148,6 +151,7 @@ def test_token_from_another_deployment_issuer_is_rejected(monkeypatch, frozen_ti
 
 
 # --- legacy grace path ---------------------------------------------------------
+
 
 def test_unexpired_legacy_token_without_iss_aud_still_works(frozen_time):
     """Tokens issued before iss/aud existed keep working until they expire."""
@@ -203,6 +207,7 @@ def test_legacy_grace_can_be_switched_off(monkeypatch, frozen_time):
 
 # --- header --------------------------------------------------------------------
 
+
 @pytest.mark.parametrize("header", [{"alg": "none", "typ": "JWT"}, {"alg": "HS512", "typ": "JWT"}, {"typ": "JWT"}])
 def test_header_must_declare_hs256(frozen_time, header):
     assert _rejected(_sign(_claims(), header=header)).detail == "Unsupported token algorithm"
@@ -218,6 +223,7 @@ def test_undecodable_header_is_rejected(frozen_time):
 
 
 # --- expiry --------------------------------------------------------------------
+
 
 def test_default_expiry_is_eight_hours(frozen_time):
     assert auth.DEFAULT_TOKEN_EXPIRY_SECONDS == 8 * 3600

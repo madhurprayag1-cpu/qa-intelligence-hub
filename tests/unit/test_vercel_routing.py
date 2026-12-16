@@ -72,40 +72,65 @@ def test_no_catch_all_rewrite_to_the_spa():
         assert rule["destination"] in {FUNCTION, SPA_SHELL}, rule
 
 
-@pytest.mark.parametrize("path", [
-    "/smoke-check/deep-link",
-    "/no-such-page",
-    "/qa-platform",
-    "/admin",
-    "/wp-login.php",
-    "/healthz",
-    "/index.htm",
-])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/smoke-check/deep-link",
+        "/no-such-page",
+        "/qa-platform",
+        "/admin",
+        "/wp-login.php",
+        "/healthz",
+        "/index.htm",
+    ],
+)
 def test_unknown_paths_reach_no_rewrite(path):
     """No rewrite matches, so Vercel answers with 404.html and status 404."""
     assert _destination(path) is None
 
 
-@pytest.mark.parametrize("path", [
-    "/api/does-not-exist",
-    "/api/v2/flights",
-    "/flights/no-such-route/x",
-    "/qa/no-such-route",
-    "/ai/no-such-route",
-    "/healthcare/no-such-route",
-    "/health/nope",
-])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/does-not-exist",
+        "/api/v2/flights",
+        "/flights/no-such-route/x",
+        "/qa/no-such-route",
+        "/ai/no-such-route",
+        "/healthcare/no-such-route",
+        "/health/nope",
+    ],
+)
 def test_unknown_api_paths_still_reach_the_function(path):
     """API prefixes keep going to FastAPI, which answers its JSON 404."""
     assert _destination(path) == FUNCTION
 
 
-@pytest.mark.parametrize("path", [
-    "/health", "/auth/demo-session", "/airports", "/flights", "/search/flights",
-    "/bookings/1", "/payments", "/ai/rag/query", "/qa/evidence/latest", "/quality-gate/runs",
-    "/fintech/defects", "/healthcare/practitioners", "/telecom/plans", "/ecommerce/products",
-    "/defects", "/orders", "/ancillaries", "/docs", "/redoc", "/openapi.json",
-])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/health",
+        "/auth/demo-session",
+        "/airports",
+        "/flights",
+        "/search/flights",
+        "/bookings/1",
+        "/payments",
+        "/ai/rag/query",
+        "/qa/evidence/latest",
+        "/quality-gate/runs",
+        "/fintech/defects",
+        "/healthcare/practitioners",
+        "/telecom/plans",
+        "/ecommerce/products",
+        "/defects",
+        "/orders",
+        "/ancillaries",
+        "/docs",
+        "/redoc",
+        "/openapi.json",
+    ],
+)
 def test_known_api_paths_reach_the_function(path):
     assert _destination(path) == FUNCTION
 
@@ -149,6 +174,7 @@ def test_api_unknown_route_answers_json_404(client):
 
 
 # --- P2-4: function duration -------------------------------------------------
+
 
 def _max_duration() -> int:
     return CONFIG["functions"]["api/index.py"]["maxDuration"]

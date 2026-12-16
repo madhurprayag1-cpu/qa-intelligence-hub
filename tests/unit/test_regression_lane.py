@@ -1,4 +1,5 @@
 """Unit tests for qa-engine/regression_lane.py (CI regression fast lane + miss rate)."""
+
 import json
 import subprocess
 import sys
@@ -78,8 +79,10 @@ def test_directory_target_selects_files_below_it(junit):
 def test_full_suite_covers_both_pytest_roots(tmp_path):
     """pytest.ini testpaths are backend/tests and tests; a backend test failure is not a miss."""
     path = tmp_path / "b.xml"
-    path.write_text('<testsuites><testsuite><testcase classname="backend.tests.test_health" name="t">'
-                    '<failure message="x"/></testcase></testsuite></testsuites>')
+    path.write_text(
+        '<testsuites><testsuite><testcase classname="backend.tests.test_health" name="t">'
+        '<failure message="x"/></testcase></testsuite></testsuites>'
+    )
     report = rl.miss_report({"targets": rl.FULL_SUITE, "full_suite": True}, rl.junit_failures(path))
     assert report["miss_rate"] == 0.0
 
@@ -94,8 +97,9 @@ def test_no_failures_reports_not_applicable(tmp_path):
 
 def test_select_without_base_falls_back_to_full_suite(tmp_path):
     plan_json, args_txt = tmp_path / "plan.json", tmp_path / "args.txt"
-    assert rl.main(["select", "--base", rl.NULL_SHA, "--output-json", str(plan_json),
-                    "--output-args", str(args_txt)]) == 0
+    assert (
+        rl.main(["select", "--base", rl.NULL_SHA, "--output-json", str(plan_json), "--output-args", str(args_txt)]) == 0
+    )
     assert json.loads(plan_json.read_text())["full_suite"] is True
     assert args_txt.read_text().split() == ["backend/tests/", "tests/"]
 
@@ -103,6 +107,7 @@ def test_select_without_base_falls_back_to_full_suite(tmp_path):
 def test_select_reads_a_real_git_diff(tmp_path):
     def git(*a):
         subprocess.run(["git", *a], cwd=tmp_path, check=True, capture_output=True)
+
     git("init", "-q")
     git("-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "base")
     (tmp_path / "a.txt").write_text("x")
@@ -115,14 +120,35 @@ def test_miss_rate_cli_writes_outputs(junit, tmp_path):
     plan = tmp_path / "plan.json"
     plan.write_text(json.dumps({"targets": ["tests/unit/"]}))
     md, js = tmp_path / "m.md", tmp_path / "m.json"
-    assert rl.main(["miss-rate", "--plan", str(plan), "--full-junit-xml", str(junit),
-                    "--output-markdown", str(md), "--output-json", str(js)]) == 0
+    assert (
+        rl.main(
+            [
+                "miss-rate",
+                "--plan",
+                str(plan),
+                "--full-junit-xml",
+                str(junit),
+                "--output-markdown",
+                str(md),
+                "--output-json",
+                str(js),
+            ]
+        )
+        == 0
+    )
     assert json.loads(js.read_text())["missed_failures"] == 1
     assert "Miss rate: 50.0%" in md.read_text()
 
 
-@pytest.mark.parametrize("path", ["backend/migrations/versions/0001_x.py", "backend/app/models/booking.py",
-                                  "backend/app/db/database.py", "backend/app/main.py"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "backend/migrations/versions/0001_x.py",
+        "backend/app/models/booking.py",
+        "backend/app/db/database.py",
+        "backend/app/main.py",
+    ],
+)
 def test_database_and_app_wiring_change_selects_full_suite(path):
     plan = rl.build_plan([path], repo=REPO)
     assert plan["full_suite"] is True
@@ -150,6 +176,5 @@ def test_nested_runner_failure_without_a_caught_root_is_a_miss():
 
 def test_caught_failure_outside_the_runners_nested_set_does_not_excuse_it():
     plan = {"targets": ["tests/unit/test_flaky_tests.py"]}
-    failures = [{"test_id": "r", "file": REMEDIATION},
-                {"test_id": "f", "file": "tests/unit/test_flaky_tests.py"}]
+    failures = [{"test_id": "r", "file": REMEDIATION}, {"test_id": "f", "file": "tests/unit/test_flaky_tests.py"}]
     assert rl.miss_report(plan, failures)["missed_failures"] == 1

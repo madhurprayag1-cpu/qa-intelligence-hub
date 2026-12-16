@@ -20,14 +20,12 @@ from app.main import app
 from tests.conftest import auth_headers
 from app.models.ecommerce import EcomProductModel
 from app.routers.ecommerce import reset_ecommerce_store
-from domains.ecommerce.defects import ECOMMERCE_DEFECT_REGISTRY, EcommerceDefectType
+from domains.ecommerce.defects import EcommerceDefectType
 from domains.ecommerce.domain_pack import ecommerce_domain_pack
 from domains.ecommerce.factories import (
     CartFactory,
-    CartItemFactory,
     OrderFactory,
     ProductFactory,
-    PromoCodeFactory,
     ReturnFactory,
 )
 from domains.ecommerce.knowledge import get_ecommerce_knowledge_docs
@@ -40,7 +38,6 @@ from domains.ecommerce.models import (
     PromoCode,
     ShippingTier,
 )
-from domains.ecommerce.regression_map import ECOMMERCE_REGRESSION_PATTERNS
 
 # Product catalog writes are admin only (roadmap P1-6).
 CATALOG_ADMIN = auth_headers("admin@qahub.io")
@@ -84,6 +81,7 @@ def client():
 
 
 # --- 1. Models & Validation Tests ---
+
 
 @pytest.mark.requirement("REQ-EC-DATA-001")
 def test_product_validation_and_sku():
@@ -155,6 +153,7 @@ def test_order_state_machine_transitions():
 
 # --- 2. Factory Generation Tests ---
 
+
 @pytest.mark.requirement("REQ-EC-DATA-001")
 def test_ecommerce_factories_deterministic_generation():
     catalog = ProductFactory.build_catalog()
@@ -174,6 +173,7 @@ def test_ecommerce_factories_deterministic_generation():
 
 
 # --- 3. REST API & Intentional Defect Injection Tests ---
+
 
 @pytest.mark.requirement("REQ-EC-CATALOG-001")
 def test_api_list_and_create_products(client):
@@ -201,15 +201,19 @@ def test_defect_def_ec_001_overselling_race_detected(client):
     """DEF-EC-001: Verifies inventory exhaustion rejection (409) vs. negative stock when defect injected."""
     # Product with 5 in stock
     prod_sku = "SKU-ECOM-1001"
-    client.post("/ecommerce/products", headers=CATALOG_ADMIN, json={
-        "sku": prod_sku,
-        "name": "Limited Stock Item",
-        "category": "ELECTRONICS",
-        "price": 50.0,
-        "stock_quantity": 2,
-        "weight_kg": 0.5,
-        "is_active": True,
-    })
+    client.post(
+        "/ecommerce/products",
+        headers=CATALOG_ADMIN,
+        json={
+            "sku": prod_sku,
+            "name": "Limited Stock Item",
+            "category": "ELECTRONICS",
+            "price": 50.0,
+            "stock_quantity": 2,
+            "weight_kg": 0.5,
+            "is_active": True,
+        },
+    )
 
     checkout_payload = {
         "cart_id": "CART-TEST-01",
@@ -217,7 +221,14 @@ def test_defect_def_ec_001_overselling_race_detected(client):
         "customer_email": "shopper@example.com",
         "items": [{"sku": prod_sku, "product_name": "Limited Stock Item", "unit_price": 50.0, "quantity": 5}],
         "shipping_tier": "STANDARD",
-        "shipping_address": {"recipient_name": "Shopper", "street": "1 Main St", "city": "NYC", "state": "NY", "postal_code": "10001", "country": "US"},
+        "shipping_address": {
+            "recipient_name": "Shopper",
+            "street": "1 Main St",
+            "city": "NYC",
+            "state": "NY",
+            "postal_code": "10001",
+            "country": "US",
+        },
         "payment_method": "CREDIT_CARD",
     }
 
@@ -250,7 +261,14 @@ def test_defect_def_ec_002_promo_stacking_exploit_detected(client):
         "customer_email": "shopper2@example.com",
         "items": [{"sku": "SKU-ECOM-1001", "product_name": "Headphones", "unit_price": 149.99, "quantity": 1}],
         "shipping_tier": "STANDARD",
-        "shipping_address": {"recipient_name": "Shopper", "street": "1 Main St", "city": "NYC", "state": "NY", "postal_code": "10001", "country": "US"},
+        "shipping_address": {
+            "recipient_name": "Shopper",
+            "street": "1 Main St",
+            "city": "NYC",
+            "state": "NY",
+            "postal_code": "10001",
+            "country": "US",
+        },
         "payment_method": "CREDIT_CARD",
         "promo_code": "SUMMER20",
     }
@@ -277,9 +295,18 @@ def test_defect_def_ec_003_price_tampering_injection_detected(client):
         "cart_id": "CART-TEST-03",
         "customer_id": "CUST-1003",
         "customer_email": "shopper3@example.com",
-        "items": [{"sku": "SKU-ECOM-1001", "product_name": "Headphones", "unit_price": 0.99, "quantity": 1}],  # Catalog is 149.99
+        "items": [
+            {"sku": "SKU-ECOM-1001", "product_name": "Headphones", "unit_price": 0.99, "quantity": 1}
+        ],  # Catalog is 149.99
         "shipping_tier": "STANDARD",
-        "shipping_address": {"recipient_name": "Shopper", "street": "1 Main St", "city": "NYC", "state": "NY", "postal_code": "10001", "country": "US"},
+        "shipping_address": {
+            "recipient_name": "Shopper",
+            "street": "1 Main St",
+            "city": "NYC",
+            "state": "NY",
+            "postal_code": "10001",
+            "country": "US",
+        },
         "payment_method": "CREDIT_CARD",
         "client_asserted_total": 0.99,
     }
@@ -309,7 +336,14 @@ def test_defect_def_ec_004_order_state_desync_detected(client):
         "customer_email": "shopper4@example.com",
         "items": [{"sku": "SKU-ECOM-1001", "product_name": "Headphones", "unit_price": 149.99, "quantity": 1}],
         "shipping_tier": "STANDARD",
-        "shipping_address": {"recipient_name": "Shopper", "street": "1 Main St", "city": "NYC", "state": "NY", "postal_code": "10001", "country": "US"},
+        "shipping_address": {
+            "recipient_name": "Shopper",
+            "street": "1 Main St",
+            "city": "NYC",
+            "state": "NY",
+            "postal_code": "10001",
+            "country": "US",
+        },
         "payment_method": "CREDIT_CARD",
     }
     order_id = client.post("/ecommerce/checkout", json=checkout_payload).json()["order_id"]
@@ -332,18 +366,24 @@ def test_defect_def_ec_004_order_state_desync_detected(client):
 def test_defect_def_ec_005_stale_cart_inventory_detected(client):
     """DEF-EC-005: Verifies cart validation on inactive product vs. stale acceptance."""
     # Deactivate product
-    client.post("/ecommerce/products", headers=CATALOG_ADMIN, json={
-        "sku": "SKU-ECOM-DISCONTINUED",
-        "name": "Discontinued Gadget",
-        "category": "ELECTRONICS",
-        "price": 25.0,
-        "stock_quantity": 0,
-        "weight_kg": 0.5,
-        "is_active": False,
-    })
+    client.post(
+        "/ecommerce/products",
+        headers=CATALOG_ADMIN,
+        json={
+            "sku": "SKU-ECOM-DISCONTINUED",
+            "name": "Discontinued Gadget",
+            "category": "ELECTRONICS",
+            "price": 25.0,
+            "stock_quantity": 0,
+            "weight_kg": 0.5,
+            "is_active": False,
+        },
+    )
 
     payload = {
-        "items": [{"sku": "SKU-ECOM-DISCONTINUED", "product_name": "Discontinued Gadget", "unit_price": 25.0, "quantity": 1}],
+        "items": [
+            {"sku": "SKU-ECOM-DISCONTINUED", "product_name": "Discontinued Gadget", "unit_price": 25.0, "quantity": 1}
+        ],
         "shipping_tier": "STANDARD",
     }
 
@@ -371,7 +411,14 @@ def test_defect_def_ec_006_refund_double_credit_detected(client):
         "customer_email": "shopper6@example.com",
         "items": [{"sku": "SKU-ECOM-1001", "product_name": "Headphones", "unit_price": 149.99, "quantity": 1}],
         "shipping_tier": "STANDARD",
-        "shipping_address": {"recipient_name": "Shopper", "street": "1 Main St", "city": "NYC", "state": "NY", "postal_code": "10001", "country": "US"},
+        "shipping_address": {
+            "recipient_name": "Shopper",
+            "street": "1 Main St",
+            "city": "NYC",
+            "state": "NY",
+            "postal_code": "10001",
+            "country": "US",
+        },
         "payment_method": "CREDIT_CARD",
     }
     checkout_res = client.post("/ecommerce/checkout", json=checkout_payload)
@@ -404,6 +451,7 @@ def test_defect_def_ec_006_refund_double_credit_detected(client):
 
 
 # --- 4. RAG Knowledge & Domain Pack Tests ---
+
 
 @pytest.mark.requirement("REQ-EC-RAG-001")
 def test_ecommerce_knowledge_documents():

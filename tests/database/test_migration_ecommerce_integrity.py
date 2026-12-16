@@ -96,7 +96,9 @@ def _state(url: str):
         uniques = {u["name"] for u in inspect(db).get_unique_constraints("ecommerce_orders")}
         with db.connect() as conn:
             txns = sorted(conn.execute(text("SELECT payment_transaction_id FROM ecommerce_orders")).scalars())
-            stock = conn.execute(text("SELECT stock_quantity FROM ecommerce_products WHERE sku = 'SKU-OLD-NEG'")).scalar_one()
+            stock = conn.execute(
+                text("SELECT stock_quantity FROM ecommerce_products WHERE sku = 'SKU-OLD-NEG'")
+            ).scalar_one()
             ret_sku = conn.execute(
                 text("SELECT sku FROM ecommerce_returns WHERE return_id = 'RMA-OLD-1'")
             ).scalar_one_or_none()

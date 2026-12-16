@@ -4,6 +4,7 @@ fail the build, and parallel jobs (gap review S14, N5).
 Plain-text checks on ci.yml and playwright.config.ts (no PyYAML: CI's backend
 job does not install it), plus the flaky-test scripts the checkpoint runs.
 """
+
 from __future__ import annotations
 
 import json
@@ -58,6 +59,7 @@ def test_ci_keeps_every_required_job():
 
 # --- REQUIRE_POSTGRES ---------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "job, step",
     [("backend", "Run Pytest test suite with JUnit XML"), ("regression-fast-lane", "Run affected tests")],
@@ -76,6 +78,7 @@ def test_sqlite_governance_step_does_not_require_postgres():
 
 # --- E2E against the production build -------------------------------------------
 
+
 def test_e2e_runs_against_vite_preview_build():
     run = _step(JOBS["e2e"], "Run Playwright E2E Suite")
     assert "PW_FRONTEND: preview" in run
@@ -87,6 +90,7 @@ def test_e2e_runs_against_vite_preview_build():
 
 
 # --- S14: a test that only passes on retry fails CI ---------------------------------
+
 
 def test_playwright_step_fails_on_flaky_tests():
     run = _step(JOBS["e2e"], "Run Playwright E2E Suite")
@@ -107,13 +111,16 @@ def test_checkpoint_blocks_flaky_tests_with_zero_tolerance():
 def _retry_pass_report(tmp_path: Path) -> Path:
     report = {
         "stats": {"expected": 1, "unexpected": 0, "flaky": 1, "skipped": 0},
-        "suites": [{
-            "title": "booking.spec.ts", "file": "booking.spec.ts",
-            "specs": [
-                {"title": "passes only on retry", "tests": [{"projectName": "chromium", "status": "flaky"}]},
-                {"title": "stable", "tests": [{"projectName": "chromium", "status": "expected"}]},
-            ],
-        }],
+        "suites": [
+            {
+                "title": "booking.spec.ts",
+                "file": "booking.spec.ts",
+                "specs": [
+                    {"title": "passes only on retry", "tests": [{"projectName": "chromium", "status": "flaky"}]},
+                    {"title": "stable", "tests": [{"projectName": "chromium", "status": "expected"}]},
+                ],
+            }
+        ],
     }
     path = tmp_path / "playwright-report.json"
     path.write_text(json.dumps(report), encoding="utf-8")
@@ -129,15 +136,30 @@ def test_e2e_quality_gate_fails_on_a_retry_pass(tmp_path):
 
 def test_checkpoint_check_fails_on_a_single_run_retry_pass(tmp_path, capsys):
     history = tmp_path / "history.json"
-    assert flaky_tests.main([
-        "record", "--history", str(history), "--playwright-json", str(_retry_pass_report(tmp_path)),
-        "--revision", "abc123", "--run-id", "1", "--attempt", "1",
-    ]) == 0
+    assert (
+        flaky_tests.main(
+            [
+                "record",
+                "--history",
+                str(history),
+                "--playwright-json",
+                str(_retry_pass_report(tmp_path)),
+                "--revision",
+                "abc123",
+                "--run-id",
+                "1",
+                "--attempt",
+                "1",
+            ]
+        )
+        == 0
+    )
     assert flaky_tests.main(["check", "--history", str(history), "--revision", "abc123", "--max-flaky", "0"]) == 1
     assert "passes only on retry" in capsys.readouterr().out
 
 
 # --- N5: jobs run in parallel -------------------------------------------------------
+
 
 def test_only_checkpoint_waits_for_other_jobs():
     waiting = {job for job, block in JOBS.items() if re.search(r"^    needs:", block, re.M)}

@@ -12,6 +12,7 @@ The message is chosen so that no dialect treats it as a disconnect: a
 SQLite fixture (one shared in-memory connection) that would drop the database
 for every later test.
 """
+
 from __future__ import annotations
 
 import time

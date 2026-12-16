@@ -25,32 +25,69 @@ def _args(*argv):
 
 def _result(**signals) -> QualityGateResult:
     return QualityGateResult(
-        passed=True, total=1, passed_tests=1, failed_tests=0, skipped=0, failure_rate=0.0,
-        policy_name="PRODUCTION_STRICT", signals=signals,
+        passed=True,
+        total=1,
+        passed_tests=1,
+        failed_tests=0,
+        skipped=0,
+        failure_rate=0.0,
+        policy_name="PRODUCTION_STRICT",
+        signals=signals,
     )
 
 
 def test_parser_help_keeps_option_order():
     help_text = build_arg_parser().format_help()
-    order = ["--policy", "--junit-xml", "--playwright-json", "--rag-json", "--total", "--passed", "--failed",
-             "--critical-defects", "--contract-failures", "--security-findings", "--task-checkpoint",
-             "--security-json", "--critical-security", "--pci-violations", "--rag-score", "--rag-relevance",
-             "--rag-citations", "--rag-refusal", "--quarantine", "--flaky-history", "--revision",
-             "--traceability-json", "--mutation-json", "--output-markdown"]
+    order = [
+        "--policy",
+        "--junit-xml",
+        "--playwright-json",
+        "--rag-json",
+        "--total",
+        "--passed",
+        "--failed",
+        "--critical-defects",
+        "--contract-failures",
+        "--security-findings",
+        "--task-checkpoint",
+        "--security-json",
+        "--critical-security",
+        "--pci-violations",
+        "--rag-score",
+        "--rag-relevance",
+        "--rag-citations",
+        "--rag-refusal",
+        "--quarantine",
+        "--flaky-history",
+        "--revision",
+        "--traceability-json",
+        "--mutation-json",
+        "--output-markdown",
+    ]
     positions = [help_text.index(f"  {opt}") for opt in order]
     assert positions == sorted(positions)
 
 
 def test_parser_rag_aliases_share_destination():
-    args, _ = _args("--rag-groundedness", "0.5", "--rag-context-relevance", "0.6",
-                    "--rag-citation-accuracy", "0.7", "--rag-truthful-refusal", "0.8")
+    args, _ = _args(
+        "--rag-groundedness",
+        "0.5",
+        "--rag-context-relevance",
+        "0.6",
+        "--rag-citation-accuracy",
+        "0.7",
+        "--rag-truthful-refusal",
+        "0.8",
+    )
     assert (args.rag_groundedness, args.rag_relevance, args.rag_citations, args.rag_refusal) == (0.5, 0.6, 0.7, 0.8)
 
 
 def test_merge_rag_report_fills_counts_only_when_empty(tmp_path):
     rag = tmp_path / "rag.json"
-    rag.write_text(json.dumps({"total_queries": 4, "passed_queries": 3, "failed_queries": 1,
-                               "metrics": {"groundedness": 0.9}}), encoding="utf-8")
+    rag.write_text(
+        json.dumps({"total_queries": 4, "passed_queries": 3, "failed_queries": 1, "metrics": {"groundedness": 0.9}}),
+        encoding="utf-8",
+    )
     empty = QualityGateInput()
     _merge_rag_report(empty, str(rag))
     assert (empty.total_tests, empty.passed_tests, empty.failed_tests) == (4, 3, 1)
@@ -64,8 +101,17 @@ def test_merge_rag_report_fills_counts_only_when_empty(tmp_path):
 
 def test_merge_security_report_keeps_larger_counts_and_appends_findings(tmp_path):
     sec = tmp_path / "sec.json"
-    sec.write_text(json.dumps({"vulnerabilities_count": 1, "critical_vulnerabilities": 0, "pci_dss_violations": 0,
-                               "findings": [{"category": "XSS"}]}), encoding="utf-8")
+    sec.write_text(
+        json.dumps(
+            {
+                "vulnerabilities_count": 1,
+                "critical_vulnerabilities": 0,
+                "pci_dss_violations": 0,
+                "findings": [{"category": "XSS"}],
+            }
+        ),
+        encoding="utf-8",
+    )
     gate_input = QualityGateInput(security_vulnerabilities=3, security_findings=[{"category": "OLD"}])
     _merge_security_report(gate_input, str(sec))
     assert gate_input.security_vulnerabilities == 3
@@ -80,8 +126,22 @@ def test_ingest_reports_ignores_missing_files(tmp_path):
 
 
 def test_apply_cli_overrides_sets_counts_and_scores():
-    args, _ = _args("--total", "9", "--passed", "8", "--failed", "1", "--critical-defects", "2",
-                    "--security-findings", "4", "--pci-violations", "1", "--rag-score", "0.4")
+    args, _ = _args(
+        "--total",
+        "9",
+        "--passed",
+        "8",
+        "--failed",
+        "1",
+        "--critical-defects",
+        "2",
+        "--security-findings",
+        "4",
+        "--pci-violations",
+        "1",
+        "--rag-score",
+        "0.4",
+    )
     gate_input = QualityGateInput(security_vulnerabilities=1)
     _apply_cli_overrides(gate_input, args)
     assert (gate_input.total_tests, gate_input.passed_tests, gate_input.failed_tests) == (9, 8, 1)
@@ -105,8 +165,9 @@ def test_apply_evidence_flaky_history_needs_revision(tmp_path):
 
 
 def test_apply_evidence_stops_at_first_missing_report(tmp_path, capsys):
-    args, parser = _args("--flaky-history", str(tmp_path / "h.json"), "--revision", "abc",
-                         "--mutation-json", str(tmp_path / "m.json"))
+    args, parser = _args(
+        "--flaky-history", str(tmp_path / "h.json"), "--revision", "abc", "--mutation-json", str(tmp_path / "m.json")
+    )
     assert _apply_evidence(QualityGateInput(), args, parser) == 1
     err = capsys.readouterr().err
     assert "flaky history not found" in err
@@ -133,8 +194,9 @@ def test_security_findings_section_truncates_after_ten():
 
 def test_flaky_section_notes_quarantine_state():
     assert _flaky_section(_result()) == ""
-    section = _flaky_section(_result(flaky_test_ids=["a", "b"], quarantined_flaky_test_ids=["a"],
-                                     quarantine_honored=True))
+    section = _flaky_section(
+        _result(flaky_test_ids=["a", "b"], quarantined_flaky_test_ids=["a"], quarantine_honored=True)
+    )
     assert "- `a` (quarantined)" in section
     assert "- `b` (**not quarantined**)" in section
     unhonored = _flaky_section(_result(flaky_test_ids=["c"], quarantine_honored=False))

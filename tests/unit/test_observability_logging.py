@@ -1,4 +1,5 @@
 """P2-6: JSON logging configured at startup, one line per request, safe request IDs."""
+
 import json
 import logging
 import os
@@ -40,9 +41,10 @@ logging.getLogger("qahub.probe").info("probe", extra={"request_id": "req-probe"}
 
 def test_app_startup_configures_one_json_handler_at_info():
     env = {k: v for k, v in os.environ.items() if not k.startswith(("VERCEL", "LOG_LEVEL"))}
-    env.update(ENVIRONMENT="development", PYTHONPATH=os.pathsep.join(
-        str(ROOT / p) for p in (".", "backend", "qa-engine", "ai-engine")
-    ))
+    env.update(
+        ENVIRONMENT="development",
+        PYTHONPATH=os.pathsep.join(str(ROOT / p) for p in (".", "backend", "qa-engine", "ai-engine")),
+    )
     result = subprocess.run(
         [sys.executable, "-c", _STARTUP_PROBE], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120
     )
@@ -60,7 +62,10 @@ def test_one_log_line_per_request(client, caplog, monkeypatch):
     assert len(lines) == 1
     line = lines[0]
     assert (line.request_id, line.method, line.path, line.status_code) == (
-        "req-log-line-1", "GET", "/health", response.status_code,
+        "req-log-line-1",
+        "GET",
+        "/health",
+        response.status_code,
     )
     assert line.duration_ms >= 0
     assert "someone@example.com" not in JsonFormatter().format(line)

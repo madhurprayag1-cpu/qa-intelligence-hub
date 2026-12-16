@@ -1,4 +1,5 @@
 """Unit tests for qa-engine/action_pins.py (GitHub Action SHA-pin gate)."""
+
 from pathlib import Path
 
 import pytest

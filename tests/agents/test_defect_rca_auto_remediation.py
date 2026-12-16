@@ -22,10 +22,8 @@ from fastapi.testclient import TestClient
 from app.main import app
 from tests.conftest import auth_headers
 from agents import DefectRCAAgent
-from quality_gate import PRESET_POLICIES
 from regression_selector import select_regression_tests
 from remediation import (
-    SYNTHETIC_DEFECT_PATCHES,
     SyntheticCodePatch,
     execute_remediation_workflow,
     normalize_defect_id,

@@ -1,4 +1,3 @@
-import json
 import pytest
 import sys
 from pathlib import Path
@@ -27,7 +26,6 @@ def test_mcp_jsonrpc_tools_list_dispatch():
     assert res["id"] == 100
     assert "tools" in res["result"]
     assert len(res["result"]["tools"]) >= 5
-
 
 
 def test_mcp_call_diagnose_defect():
@@ -100,4 +98,3 @@ def test_mcp_unknown_runtime_environment_fails_closed(monkeypatch):
 def test_mcp_release_report_rejects_invalid_telemetry(telemetry, error):
     with pytest.raises(ValueError, match=error):
         call_tool("generate_release_report", telemetry)
-

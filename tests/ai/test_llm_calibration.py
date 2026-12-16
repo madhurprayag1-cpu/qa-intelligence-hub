@@ -6,6 +6,7 @@ disagreement listed by id: a scorer change that loses agreement fails here, and 
 fix that wins agreement must update the known list (so the change is visible).
 No test calls a real model.
 """
+
 import json
 
 import httpx
@@ -38,8 +39,7 @@ KNOWN_DISAGREEMENTS = {
     "groundedness": {"CAL-11"},
     # Term overlap ignores changed numbers and negation, and scores an abstention
     # sentence as unsupported terms: it is reported, not the gated groundedness signal.
-    "term_groundedness": {"CAL-11", "CAL-12", "CAL-13", "CAL-14", "CAL-15", "CAL-16", "CAL-17",
-                          "CAL-18", "CAL-24"},
+    "term_groundedness": {"CAL-11", "CAL-12", "CAL-13", "CAL-14", "CAL-15", "CAL-16", "CAL-17", "CAL-18", "CAL-24"},
 }
 
 
@@ -52,9 +52,16 @@ def test_calibration_set_is_labelled_synthetic_and_balanced():
     assert set(labels) == {GROUNDED, UNGROUNDED}
     assert min(labels.count(GROUNDED), labels.count(UNGROUNDED)) >= 8
     assert {i.category for i in items} >= {
-        "verbatim", "paraphrase", "number_changed", "negation_flipped", "invented_entity", "partial", "abstention",
+        "verbatim",
+        "paraphrase",
+        "number_changed",
+        "negation_flipped",
+        "invented_entity",
+        "partial",
+        "abstention",
     }
     import calibration_set as module
+
     assert "SYNTHETIC DATA" in module.__doc__
 
 
@@ -107,10 +114,18 @@ async def test_llm_judge_prompt_carries_context_and_answer_and_asks_temperature_
     assert prompt == build_judge_prompt(item)
 
 
-@pytest.mark.parametrize("reply, expected", [
-    ("GROUNDED", GROUNDED), ("ungrounded.", UNGROUNDED), ("Verdict: UNGROUNDED - the number differs", UNGROUNDED),
-    ("grounded", GROUNDED), ("I am not sure", UNPARSEABLE), ("", UNPARSEABLE), (None, UNPARSEABLE),
-])
+@pytest.mark.parametrize(
+    "reply, expected",
+    [
+        ("GROUNDED", GROUNDED),
+        ("ungrounded.", UNGROUNDED),
+        ("Verdict: UNGROUNDED - the number differs", UNGROUNDED),
+        ("grounded", GROUNDED),
+        ("I am not sure", UNPARSEABLE),
+        ("", UNPARSEABLE),
+        (None, UNPARSEABLE),
+    ],
+)
 def test_parse_verdict(reply, expected):
     assert parse_verdict(reply) == expected
 
@@ -128,6 +143,7 @@ async def test_calibrate_refuses_an_empty_set():
 
 
 # --- the judge inside the live evaluation -------------------------------------------------
+
 
 class OfflineFakeProvider(AIProvider):
     """The offline fake: RAG prompts answered like MockAIProvider, judge prompts like FakeJudgeProvider."""
@@ -196,6 +212,7 @@ async def test_judge_budget_exhaustion_does_not_change_the_eval_status(tmp_path,
 
 # --- mock-vs-live parity ---------------------------------------------------------------------
 
+
 def _schema(value):
     """Shape of a JSON value: dict keys recursively, list items merged, scalars by type."""
     if isinstance(value, dict):
@@ -227,10 +244,13 @@ def _gemini_transport(seen):
         seen.append(payload)
         prompt = payload["contents"][0]["parts"][0]["text"]
         answer = (await fake.generate(prompt)).text
-        return httpx.Response(200, json={
-            "candidates": [{"content": {"parts": [{"text": answer}]}}],
-            "modelVersion": "gemini-3.1-flash-lite-001",
-        })
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [{"content": {"parts": [{"text": answer}]}}],
+                "modelVersion": "gemini-3.1-flash-lite-001",
+            },
+        )
 
     return httpx.MockTransport(handler)
 
@@ -242,8 +262,11 @@ async def test_mock_and_live_paths_produce_the_same_report_schema(tmp_path):
 
     seen = []
     provider = live.PROVIDER_CLASSES["gemini"](
-        api_key="test-key-not-a-secret", model=settings.model, seed=settings.seed,
-        transport=_gemini_transport(seen), max_retries=0,
+        api_key="test-key-not-a-secret",
+        model=settings.model,
+        seed=settings.seed,
+        transport=_gemini_transport(seen),
+        max_retries=0,
     )
     live_report = await live.run_live_eval(settings, provider)
 

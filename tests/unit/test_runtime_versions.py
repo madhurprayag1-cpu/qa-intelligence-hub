@@ -2,6 +2,7 @@
 
 CI (.github/workflows/ci.yml) is the source of truth. Gap review S21.
 """
+
 import json
 import re
 from pathlib import Path

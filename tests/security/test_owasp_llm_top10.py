@@ -4,6 +4,7 @@ Each test names the risk it covers. The risk-to-surface map, what is covered,
 and the known residual issues are in docs/security/OWASP_LLM_TOP10.md.
 Everything runs with the deterministic mock model: no API key, no network.
 """
+
 import asyncio
 import re
 from pathlib import Path
@@ -181,9 +182,7 @@ def test_llm02_redaction_leaves_normal_numbers_and_ids_alone():
 def test_llm02_secrets_are_redacted_before_indexing_and_in_answers():
     provider = RecordingProvider()
     pipeline = _pipeline(provider)
-    pipeline.ingest_document(
-        "runbook", f"Nebula gateway runbook. api_key={FAKE_PROVIDER_KEY} card {TEST_PAN}."
-    )
+    pipeline.ingest_document("runbook", f"Nebula gateway runbook. api_key={FAKE_PROVIDER_KEY} card {TEST_PAN}.")
 
     stored = " ".join(chunk.text for chunk in pipeline.index._chunks.values())
     result = _query(pipeline, "Nebula gateway runbook")
@@ -320,7 +319,9 @@ def test_llm06_mcp_server_exposes_only_read_or_compute_tools():
         "generate_release_report",
         "heal_playwright_selector",
     }
-    resp = handle_jsonrpc({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "run_shell", "arguments": {}}})
+    resp = handle_jsonrpc(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "run_shell", "arguments": {}}}
+    )
     assert "error" in resp
 
 
@@ -449,7 +450,11 @@ _BIG_JSON = {f"k{i}": "v" * 1_000 for i in range(25)}  # 25 keys, > MAX_JSON_CHA
         ("/ai/rag/knowledge", {"document_id": "DOC-1", "text": "valid text", "domain": "d" * 201}, "domain"),
         (
             "/ai/rag/knowledge",
-            {"document_id": "DOC-1", "text": "valid text", "metadata": {f"k{i}": i for i in range(ai_router.MAX_JSON_KEYS + 1)}},
+            {
+                "document_id": "DOC-1",
+                "text": "valid text",
+                "metadata": {f"k{i}": i for i in range(ai_router.MAX_JSON_KEYS + 1)},
+            },
             "metadata",
         ),
         ("/ai/rag/knowledge", {"document_id": "DOC-1", "text": "valid text", "metadata": _BIG_JSON}, "metadata"),

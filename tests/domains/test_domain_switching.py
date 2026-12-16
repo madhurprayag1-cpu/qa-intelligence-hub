@@ -13,7 +13,6 @@ Adheres strictly to AGENTS.md Sections 1-4, 5, 8, 10, 11, 18, and 37:
    process-wide switch/reset routes were removed (roadmap P3-7)
 """
 
-import os
 import pytest
 from fastapi.testclient import TestClient
 
@@ -42,6 +41,7 @@ def client():
 # ---------------------------------------------------------------------------
 # 1. Default Domain Behavior
 # ---------------------------------------------------------------------------
+
 
 def test_default_domain_behavior(monkeypatch):
     """Verify that when QA_DOMAIN is unset, the platform seamlessly defaults to 'airline'."""
@@ -75,6 +75,7 @@ def test_default_domain_behavior(monkeypatch):
 # 2. Airline Selection
 # ---------------------------------------------------------------------------
 
+
 def test_airline_selection_via_env(monkeypatch):
     """Verify explicit selection of 'airline' domain via QA_DOMAIN."""
     monkeypatch.setenv("QA_DOMAIN", "airline")
@@ -95,6 +96,7 @@ def test_airline_selection_via_env(monkeypatch):
 # ---------------------------------------------------------------------------
 # 3. Healthcare Selection
 # ---------------------------------------------------------------------------
+
 
 def test_healthcare_selection_via_env(monkeypatch):
     """Verify explicit selection of 'healthcare' domain via QA_DOMAIN."""
@@ -124,6 +126,7 @@ def test_healthcare_selection_via_env(monkeypatch):
 # 4. FinTech Selection
 # ---------------------------------------------------------------------------
 
+
 def test_fintech_selection_via_env(monkeypatch):
     """Verify explicit selection of 'fintech' domain via QA_DOMAIN."""
     monkeypatch.setenv("QA_DOMAIN", "fintech")
@@ -143,15 +146,15 @@ def test_fintech_selection_via_env(monkeypatch):
 
     # Verify FX calculator utility
     from domains.fintech.models import Currency
-    converted = factories["FXCalculator"].convert(
-        amount=100.0, from_curr=Currency.USD, to_curr=Currency.EUR
-    )
+
+    converted = factories["FXCalculator"].convert(amount=100.0, from_curr=Currency.USD, to_curr=Currency.EUR)
     assert converted["converted_amount"] > 0.0
 
 
 # ---------------------------------------------------------------------------
 # 4b. E-Commerce Selection
 # ---------------------------------------------------------------------------
+
 
 def test_ecommerce_selection_via_env(monkeypatch):
     """Verify explicit selection of 'ecommerce' domain via QA_DOMAIN."""
@@ -176,6 +179,7 @@ def test_ecommerce_selection_via_env(monkeypatch):
 # 4c. Telecom Selection
 # ---------------------------------------------------------------------------
 
+
 def test_telecom_selection_via_env(monkeypatch):
     """Verify explicit selection of 'telecom' domain via QA_DOMAIN."""
     monkeypatch.setenv("QA_DOMAIN", "telecom")
@@ -197,6 +201,7 @@ def test_telecom_selection_via_env(monkeypatch):
 # ---------------------------------------------------------------------------
 # 5. Invalid Domain Handling
 # ---------------------------------------------------------------------------
+
 
 def test_invalid_domain_handling(monkeypatch, client):
     """Verify that unrecognized domains fail explicitly and safely."""
@@ -236,6 +241,7 @@ def test_invalid_domain_handling(monkeypatch, client):
 # 6. Runtime / Domain Isolation
 # ---------------------------------------------------------------------------
 
+
 def test_runtime_domain_isolation(monkeypatch):
     """Verify complete isolation between domain packs: zero cross-domain leakage."""
     # Test Healthcare isolation
@@ -270,7 +276,10 @@ def test_runtime_domain_isolation(monkeypatch):
     assert "SubscriberFactory" not in air_factories
 
     air_pack = domain_registry.get_active_domain()
-    assert all("DEF-" in code and "HC" not in code and "FT" not in code and "EC" not in code and "TC" not in code for code in air_pack.defect_catalog.keys())
+    assert all(
+        "DEF-" in code and "HC" not in code and "FT" not in code and "EC" not in code and "TC" not in code
+        for code in air_pack.defect_catalog.keys()
+    )
     assert all("AIRLINE" in src for src in air_pack.rag_sources)
 
     # Test E-Commerce isolation
@@ -301,6 +310,7 @@ def test_runtime_domain_isolation(monkeypatch):
 # ---------------------------------------------------------------------------
 # 7. Regression Selector Behavior
 # ---------------------------------------------------------------------------
+
 
 def test_regression_selector_domain_behavior(monkeypatch):
     """Verify regression selector records active_domain and supports domain scoping."""
@@ -348,6 +358,7 @@ def test_regression_selector_domain_behavior(monkeypatch):
 # ---------------------------------------------------------------------------
 # 8. RAG / Domain Scoping
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.anyio
 async def test_rag_domain_scoping(monkeypatch):
@@ -418,6 +429,7 @@ async def test_rag_domain_scoping(monkeypatch):
 # ---------------------------------------------------------------------------
 # 9. API Domain Status and Per-Request Selection
 # ---------------------------------------------------------------------------
+
 
 def test_api_domain_status_and_per_request_selection(client):
     """GET /qa/domain reports the instance default; each request picks its own domain."""

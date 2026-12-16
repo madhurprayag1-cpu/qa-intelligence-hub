@@ -1,4 +1,5 @@
 """Unit tests for qa-engine/deploy_smoke.py (post-deploy synthetic smoke)."""
+
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -20,19 +21,32 @@ from deploy_smoke import (
 )
 
 BASE = "https://qa-intelligence-abc123xyz-qa-intelligence-hub.vercel.app"
-HTML = (b'<!doctype html><html><head><title>QA Intelligence Hub</title>'
-        b'<script type="module" crossorigin src="/assets/index-abc.js"></script>'
-        b'<link rel="stylesheet" crossorigin href="/assets/index-def.css"></head>'
-        b'<body><div id="root"></div></body></html>')
-NOT_FOUND_HTML = b'<!doctype html><html><head><title>Page not found</title></head><body></body></html>'
-HEALTH = {"status": "healthy", "service": "qa-intelligence-hub-api",
-          "environment": "production", "public_demo_read_only": True}
+HTML = (
+    b"<!doctype html><html><head><title>QA Intelligence Hub</title>"
+    b'<script type="module" crossorigin src="/assets/index-abc.js"></script>'
+    b'<link rel="stylesheet" crossorigin href="/assets/index-def.css"></head>'
+    b'<body><div id="root"></div></body></html>'
+)
+NOT_FOUND_HTML = b"<!doctype html><html><head><title>Page not found</title></head><body></body></html>"
+HEALTH = {
+    "status": "healthy",
+    "service": "qa-intelligence-hub-api",
+    "environment": "production",
+    "public_demo_read_only": True,
+}
 SECURITY_HEADERS = {"x-request-id": "req_1", "x-content-type-options": "nosniff", "x-frame-options": "DENY"}
 
 
-OPENAPI_PATHS = ("/health", "/airports", "/search/flights", "/fintech/defects",
-                 "/healthcare/practitioners", "/telecom/plans", "/ecommerce/products",
-                 "/qa/evidence/latest")
+OPENAPI_PATHS = (
+    "/health",
+    "/airports",
+    "/search/flights",
+    "/fintech/defects",
+    "/healthcare/practitioners",
+    "/telecom/plans",
+    "/ecommerce/products",
+    "/qa/evidence/latest",
+)
 DOMAIN_CHECKS = {  # one read-only GET per business domain (airline is db-backed-airports)
     "db-backed-airports": "/airports",
     "fintech-defect-catalog": "/fintech/defects",
@@ -43,8 +57,9 @@ DOMAIN_CHECKS = {  # one read-only GET per business domain (airline is db-backed
 
 
 def _json(payload, status=200, headers=None):
-    return HttpResult(status, {"content-type": "application/json", **(headers or {})},
-                      json.dumps(payload).encode(), 12.0)
+    return HttpResult(
+        status, {"content-type": "application/json", **(headers or {})}, json.dumps(payload).encode(), 12.0
+    )
 
 
 def _healthy_site():
@@ -54,15 +69,16 @@ def _healthy_site():
         f"{BASE}/smoke-check/no-such-page": HttpResult(404, {"content-type": "text/html"}, NOT_FOUND_HTML, 20.0),
         f"{BASE}/assets/index-abc.js": HttpResult(200, {"content-type": "text/javascript"}, b"x", 5.0),
         f"{BASE}/assets/index-def.css": HttpResult(200, {"content-type": "text/css"}, b"x", 5.0),
-        f"{BASE}/airports": _json([{"code": "AMS", "name": "Schiphol", "city": "Amsterdam",
-                                    "country": "Netherlands"}]),
+        f"{BASE}/airports": _json([{"code": "AMS", "name": "Schiphol", "city": "Amsterdam", "country": "Netherlands"}]),
         f"{BASE}/fintech/defects": _json([{"id": "FIN-001", "code": "OVERDRAFT_RACE", "name": "Race"}]),
-        f"{BASE}/healthcare/practitioners": _json([{"id": "Practitioner/DR-1", "name": "Dr. A",
-                                                   "specialty": "Cardiology"}]),
+        f"{BASE}/healthcare/practitioners": _json(
+            [{"id": "Practitioner/DR-1", "name": "Dr. A", "specialty": "Cardiology"}]
+        ),
         f"{BASE}/telecom/plans": _json([{"plan_id": "PLAN-1", "name": "5G", "monthly_fee": 10.0}]),
         f"{BASE}/ecommerce/products": _json([{"sku": "SKU-ECOM-1001", "name": "Mouse", "price": 9.5}]),
-        f"{BASE}/qa/evidence/latest?limit=1": _json({"run_id": "RUN-CI-1", "total_tests": 661,
-                                                      "filtered_count": 1, "records": [{}]}),
+        f"{BASE}/qa/evidence/latest?limit=1": _json(
+            {"run_id": "RUN-CI-1", "total_tests": 661, "filtered_count": 1, "records": [{}]}
+        ),
         f"{BASE}/openapi.json": _json({"paths": {p: {} for p in OPENAPI_PATHS}}),
     }
 
@@ -85,8 +101,7 @@ def _production_checks():
 
 
 def _run(site, checks=None, attempts=3):
-    return run_checks(BASE, checks or _production_checks(), site, attempts=attempts,
-                      delay_s=0, sleep=lambda _s: None)
+    return run_checks(BASE, checks or _production_checks(), site, attempts=attempts, delay_s=0, sleep=lambda _s: None)
 
 
 def _failures(results):
@@ -94,6 +109,7 @@ def _failures(results):
 
 
 # --- config -----------------------------------------------------------------
+
 
 def test_repository_config_profiles_load():
     for profile in ("production", "preview"):
@@ -106,20 +122,42 @@ def test_production_profile_requires_read_only_demo():
     assert health["json_equals"]["public_demo_read_only"] is True
 
 
-@pytest.mark.parametrize("config, message", [
-    ({"schema_version": 2, "profiles": {}}, "schema_version"),
-    ({"schema_version": 1, "allowed_host_patterns": ["x\\.vercel\\.app"], "profiles": {}}, "unknown profile"),
-    ({"schema_version": 1, "allowed_host_patterns": ["x\\.vercel\\.app"], "profiles": {"p": {"checks": []}}},
-     "no checks"),
-    ({"schema_version": 1, "allowed_host_patterns": ["x\\.vercel\\.app"],
-      "profiles": {"p": {"checks": [{"name": "a", "path": "/", "typo": 1}]}}}, "unknown keys"),
-    ({"schema_version": 1, "allowed_host_patterns": ["x\\.vercel\\.app"],
-      "profiles": {"p": {"checks": [{"name": "a", "path": "health"}]}}}, "path starting with /"),
-    ({"schema_version": 1, "profiles": {"p": {"checks": [{"name": "a", "path": "/"}]}}},
-     "allowed_host_patterns"),
-    ({"schema_version": 1, "allowed_host_patterns": ["("],
-      "profiles": {"p": {"checks": [{"name": "a", "path": "/"}]}}}, "invalid allowed_host_patterns"),
-])
+@pytest.mark.parametrize(
+    "config, message",
+    [
+        ({"schema_version": 2, "profiles": {}}, "schema_version"),
+        ({"schema_version": 1, "allowed_host_patterns": ["x\\.vercel\\.app"], "profiles": {}}, "unknown profile"),
+        (
+            {"schema_version": 1, "allowed_host_patterns": ["x\\.vercel\\.app"], "profiles": {"p": {"checks": []}}},
+            "no checks",
+        ),
+        (
+            {
+                "schema_version": 1,
+                "allowed_host_patterns": ["x\\.vercel\\.app"],
+                "profiles": {"p": {"checks": [{"name": "a", "path": "/", "typo": 1}]}},
+            },
+            "unknown keys",
+        ),
+        (
+            {
+                "schema_version": 1,
+                "allowed_host_patterns": ["x\\.vercel\\.app"],
+                "profiles": {"p": {"checks": [{"name": "a", "path": "health"}]}},
+            },
+            "path starting with /",
+        ),
+        ({"schema_version": 1, "profiles": {"p": {"checks": [{"name": "a", "path": "/"}]}}}, "allowed_host_patterns"),
+        (
+            {
+                "schema_version": 1,
+                "allowed_host_patterns": ["("],
+                "profiles": {"p": {"checks": [{"name": "a", "path": "/"}]}},
+            },
+            "invalid allowed_host_patterns",
+        ),
+    ],
+)
 def test_invalid_config_is_rejected(tmp_path, config, message):
     path = tmp_path / "smoke.json"
     path.write_text(json.dumps(config), encoding="utf-8")
@@ -132,33 +170,40 @@ def test_invalid_config_is_rejected(tmp_path, config, message):
 PATTERNS = load_profile(DEFAULT_CONFIG, "production")["allowed_host_patterns"]
 
 
-@pytest.mark.parametrize("url", [
-    "https://qa-intelligence-hub-flax.vercel.app",
-    "https://qa-intelligence-1x2uefdcq-qa-intelligence-hub.vercel.app",
-    "https://qa-intelligence-hub-git-claude-proje-0cfae5-qa-intelligence-hub.vercel.app",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://qa-intelligence-hub-flax.vercel.app",
+        "https://qa-intelligence-1x2uefdcq-qa-intelligence-hub.vercel.app",
+        "https://qa-intelligence-hub-git-claude-proje-0cfae5-qa-intelligence-hub.vercel.app",
+    ],
+)
 def test_project_hosts_are_allowed(url):
     assert validate_base_url(url + "/some/path", PATTERNS) == url
 
 
-@pytest.mark.parametrize("url", [
-    "http://qa-intelligence-hub-flax.vercel.app",                 # not https
-    "https://evil.example.com",                                   # foreign host
-    "https://attacker.vercel.app",                                # other *.vercel.app deployment
-    "https://qa-intelligence-1x2uefdcq-other-team.vercel.app",    # other team scope
-    "https://qa-intelligence-hub-flax.vercel.app.evil.com",       # suffix trick
-    "https://xqa-intelligence-hub-flax.vercel.app",               # prefix trick (full match)
-    "https://qa-intelligence-hub-flax.vercel.app:8443",           # port
-    "https://user:pw@qa-intelligence-hub-flax.vercel.app",        # credentials
-    "https://qa-intelligence-hub-flax.vercel.app/?next=http://x", # query
-    "https://169.254.169.254",                                    # metadata IP
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://qa-intelligence-hub-flax.vercel.app",  # not https
+        "https://evil.example.com",  # foreign host
+        "https://attacker.vercel.app",  # other *.vercel.app deployment
+        "https://qa-intelligence-1x2uefdcq-other-team.vercel.app",  # other team scope
+        "https://qa-intelligence-hub-flax.vercel.app.evil.com",  # suffix trick
+        "https://xqa-intelligence-hub-flax.vercel.app",  # prefix trick (full match)
+        "https://qa-intelligence-hub-flax.vercel.app:8443",  # port
+        "https://user:pw@qa-intelligence-hub-flax.vercel.app",  # credentials
+        "https://qa-intelligence-hub-flax.vercel.app/?next=http://x",  # query
+        "https://169.254.169.254",  # metadata IP
+    ],
+)
 def test_disallowed_urls_are_rejected(url):
     with pytest.raises(SmokeConfigError):
         validate_base_url(url, PATTERNS)
 
 
 # --- checks -------------------------------------------------------------------
+
 
 def test_healthy_deployment_passes_every_check():
     results = _run(FakeSite(_healthy_site()))
@@ -196,8 +241,16 @@ def test_every_other_production_check_is_blocking():
 
 def test_non_blocking_flag_must_be_a_boolean(tmp_path):
     path = tmp_path / "smoke.json"
-    path.write_text(json.dumps({"schema_version": 1, "allowed_host_patterns": ["x"], "profiles": {
-        "p": {"checks": [{"name": "a", "path": "/", "blocking": "no"}]}}}), encoding="utf-8")
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "allowed_host_patterns": ["x"],
+                "profiles": {"p": {"checks": [{"name": "a", "path": "/", "blocking": "no"}]}},
+            }
+        ),
+        encoding="utf-8",
+    )
     with pytest.raises(SmokeConfigError, match="blocking must be true or false"):
         load_profile(path, "p")
 
@@ -227,16 +280,16 @@ def test_missing_asset_fails_spa_shell():
 
 def test_html_without_bundle_fails():
     responses = _healthy_site()
-    responses[f"{BASE}/"] = HttpResult(200, {"content-type": "text/html"},
-                                       b'<title>QA Intelligence Hub</title><div id="root"></div>', 1.0)
+    responses[f"{BASE}/"] = HttpResult(
+        200, {"content-type": "text/html"}, b'<title>QA Intelligence Hub</title><div id="root"></div>', 1.0
+    )
     assert "references no" in _failures(_run(FakeSite(responses)))["spa-shell"][0]
 
 
 def test_asset_served_as_spa_fallback_html_fails():
     # A missing bundle can fall through to the /(.*) -> /index.html rewrite.
     responses = _healthy_site()
-    responses[f"{BASE}/assets/index-abc.js"] = HttpResult(200, {"content-type": "text/html; charset=utf-8"},
-                                                          HTML, 1.0)
+    responses[f"{BASE}/assets/index-abc.js"] = HttpResult(200, {"content-type": "text/html; charset=utf-8"}, HTML, 1.0)
     failures = _failures(_run(FakeSite(responses)))["spa-shell"]
     assert len(failures) == 1 and "served as 'text/html; charset=utf-8'" in failures[0]
 
@@ -247,9 +300,14 @@ def test_css_asset_with_wrong_content_type_fails():
     assert "no content-type" in _failures(_run(FakeSite(responses)))["spa-shell"][0]
 
 
-@pytest.mark.parametrize("path, check", [
-    ("/health", "api-health"), ("/airports", "db-backed-airports"), ("/openapi.json", "openapi-contract"),
-])
+@pytest.mark.parametrize(
+    "path, check",
+    [
+        ("/health", "api-health"),
+        ("/airports", "db-backed-airports"),
+        ("/openapi.json", "openapi-contract"),
+    ],
+)
 def test_json_null_body_fails_asserted_checks(path, check):
     responses = _healthy_site()
     headers = SECURITY_HEADERS if path == "/health" else {}
@@ -259,8 +317,9 @@ def test_json_null_body_fails_asserted_checks(path, check):
 
 def test_unhealthy_and_writable_production_fails():
     responses = _healthy_site()
-    responses[f"{BASE}/health"] = _json({**HEALTH, "status": "degraded", "public_demo_read_only": False},
-                                        headers=SECURITY_HEADERS)
+    responses[f"{BASE}/health"] = _json(
+        {**HEALTH, "status": "degraded", "public_demo_read_only": False}, headers=SECURITY_HEADERS
+    )
     failures = _failures(_run(FakeSite(responses)))["api-health"]
     assert "json 'status' expected 'healthy', got 'degraded'" in failures
     assert "json 'public_demo_read_only' expected True, got False" in failures
@@ -276,8 +335,7 @@ def test_missing_security_headers_fail():
 def test_empty_airport_list_fails_db_check():
     responses = _healthy_site()
     responses[f"{BASE}/airports"] = _json([])
-    assert _failures(_run(FakeSite(responses)))["db-backed-airports"] == [
-        "expected a JSON list with >= 1 items, got 0"]
+    assert _failures(_run(FakeSite(responses)))["db-backed-airports"] == ["expected a JSON list with >= 1 items, got 0"]
 
 
 def test_airport_item_missing_keys_fails():
@@ -290,7 +348,8 @@ def test_openapi_missing_path_fails():
     responses = _healthy_site()
     responses[f"{BASE}/openapi.json"] = _json({"paths": {"/health": {}}})
     assert _failures(_run(FakeSite(responses)))["openapi-contract"] == [
-        f"OpenAPI paths missing {list(OPENAPI_PATHS[1:])}"]
+        f"OpenAPI paths missing {list(OPENAPI_PATHS[1:])}"
+    ]
 
 
 def test_html_served_instead_of_json_fails():
@@ -335,6 +394,7 @@ def test_4xx_is_not_retried():
 
 # --- report ---------------------------------------------------------------------
 
+
 def test_report_records_revision_and_verdict(monkeypatch):
     monkeypatch.setenv("SMOKE_REVISION", "abc123")
     monkeypatch.setenv("SMOKE_ENVIRONMENT", "Production")
@@ -359,7 +419,6 @@ def test_missing_revision_is_reported_unknown(monkeypatch):
     assert build_report(BASE, "p", [])["revision"] == "unknown"
 
 
-
 # --- deployed revision ----------------------------------------------------------------
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -375,8 +434,23 @@ def _site_serving(revision):
 def _cli(tmp_path, monkeypatch, site, *extra):
     monkeypatch.setattr(deploy_smoke, "make_fetcher", lambda *_a, **_k: site)
     out_json, out_md = tmp_path / "smoke.json", tmp_path / "smoke.md"
-    code = deploy_smoke.main(["--base-url", BASE, "--profile", "production", "--retry-delay", "0",
-                              "--revision-poll-interval", "0", "--output-json", str(out_json), "--output-markdown", str(out_md), *extra])
+    code = deploy_smoke.main(
+        [
+            "--base-url",
+            BASE,
+            "--profile",
+            "production",
+            "--retry-delay",
+            "0",
+            "--revision-poll-interval",
+            "0",
+            "--output-json",
+            str(out_json),
+            "--output-markdown",
+            str(out_md),
+            *extra,
+        ]
+    )
     return code, json.loads(out_json.read_text()), out_md.read_text()
 
 
@@ -407,8 +481,7 @@ def test_short_sha_prefix_matches(tmp_path, no_revision_env, served, expected):
 
 
 def test_revision_mismatch_fails(tmp_path, no_revision_env):
-    code, report, markdown = _cli(tmp_path, no_revision_env, _site_serving("abcdef1234567"),
-                                  "--expected-revision", SHA)
+    code, report, markdown = _cli(tmp_path, no_revision_env, _site_serving("abcdef1234567"), "--expected-revision", SHA)
     assert code == 1 and report["verdict"] == "FAIL"
     failed = [c for c in report["checks"] if not c["passed"]]
     assert [c["name"] for c in failed] == ["deployed-revision"]
@@ -423,7 +496,9 @@ def test_missing_or_invalid_served_revision_fails_when_expected(tmp_path, no_rev
     no_revision_env.setenv("SMOKE_EXPECTED_REVISION", SHA)
     code, report, _ = _cli(tmp_path, no_revision_env, _site_serving(served))
     assert code == 1 and report["served_revision"] == "unknown"
-    assert report["checks"][-1]["failures"] == [f"production serves unknown, expected {SHA} (after 10 reads of /health)"]
+    assert report["checks"][-1]["failures"] == [
+        f"production serves unknown, expected {SHA} (after 10 reads of /health)"
+    ]
 
 
 @pytest.mark.parametrize("expected", ["", "unknown"])
@@ -453,15 +528,24 @@ def test_served_revision_fetched_once_when_no_check_covers_health():
     assert site.calls == [f"{BASE}/health"]
 
 
-@pytest.mark.parametrize("served, expected, match", [
-    (SHA, SHA, True), (SHA, SHA[:7].upper(), True), (SHA[:7], SHA, True),
-    (SHA, SHA[:6], False), ("unknown", "unknown", False), (SHA, "", False), ("abcdef1", SHA, False),
-])
+@pytest.mark.parametrize(
+    "served, expected, match",
+    [
+        (SHA, SHA, True),
+        (SHA, SHA[:7].upper(), True),
+        (SHA[:7], SHA, True),
+        (SHA, SHA[:6], False),
+        ("unknown", "unknown", False),
+        (SHA, "", False),
+        ("abcdef1", SHA, False),
+    ],
+)
 def test_revisions_match(served, expected, match):
     assert deploy_smoke.revisions_match(served, expected) is match
 
 
 # --- CLI ----------------------------------------------------------------------------
+
 
 def test_cli_rejects_disallowed_url_with_exit_2(capsys):
     assert deploy_smoke.main(["--base-url", "https://evil.example.com", "--profile", "production"]) == 2
@@ -476,8 +560,20 @@ def test_cli_writes_evidence_and_exit_code(tmp_path, monkeypatch):
     site = FakeSite(_healthy_site())
     monkeypatch.setattr(deploy_smoke, "make_fetcher", lambda *_a, **_k: site)
     out_json, out_md = tmp_path / "smoke.json", tmp_path / "smoke.md"
-    code = deploy_smoke.main(["--base-url", BASE, "--profile", "production", "--retry-delay", "0",
-                              "--output-json", str(out_json), "--output-markdown", str(out_md)])
+    code = deploy_smoke.main(
+        [
+            "--base-url",
+            BASE,
+            "--profile",
+            "production",
+            "--retry-delay",
+            "0",
+            "--output-json",
+            str(out_json),
+            "--output-markdown",
+            str(out_md),
+        ]
+    )
     assert code == 0
     assert json.loads(out_json.read_text())["verdict"] == "PASS"
     assert "PASS" in out_md.read_text()
@@ -491,13 +587,16 @@ def test_no_bypass_token_is_ever_sent(local_server):
     assert headers.get("Accept-Encoding") == "identity"
 
 
-@pytest.mark.parametrize("headers, body, expected", [
-    ({"content-length": "10"}, b"0123456789", None),
-    ({}, b"x", None),
-    ({"content-length": "10", "content-encoding": "br"}, b"x", None),
-    ({"content-length": "10"}, b"01234", "incomplete body: received 5 of 10 bytes"),
-    ({"content-length": str(deploy_smoke.MAX_BODY_BYTES + 1)}, b"x", "exceeds"),
-])
+@pytest.mark.parametrize(
+    "headers, body, expected",
+    [
+        ({"content-length": "10"}, b"0123456789", None),
+        ({}, b"x", None),
+        ({"content-length": "10", "content-encoding": "br"}, b"x", None),
+        ({"content-length": "10"}, b"01234", "incomplete body: received 5 of 10 bytes"),
+        ({"content-length": str(deploy_smoke.MAX_BODY_BYTES + 1)}, b"x", "exceeds"),
+    ],
+)
 def test_incomplete_body_detection(headers, body, expected):
     result = deploy_smoke._incomplete_body(headers, body)
     assert (result is None) if expected is None else (expected in result)
@@ -506,12 +605,15 @@ def test_incomplete_body_detection(headers, body, expected):
 def test_truncated_asset_fails_spa_shell():
     responses = _healthy_site()
     responses[f"{BASE}/assets/index-abc.js"] = HttpResult(
-        200, {"content-type": "text/javascript"}, b"x", 1.0, error="incomplete body: received 1 of 9 bytes")
+        200, {"content-type": "text/javascript"}, b"x", 1.0, error="incomplete body: received 1 of 9 bytes"
+    )
     assert _failures(_run(FakeSite(responses)))["spa-shell"] == [
-        "asset /assets/index-abc.js returned incomplete body: received 1 of 9 bytes"]
+        "asset /assets/index-abc.js returned incomplete body: received 1 of 9 bytes"
+    ]
 
 
 # --- real HTTP fetcher (local server) -----------------------------------------------
+
 
 class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
@@ -595,8 +697,8 @@ def _site_serving_sequence(*revisions):
     site = _site_serving(revisions[-1])
     last = site.responses[f"{BASE}/health"]
     site.responses[f"{BASE}/health"] = [
-        _json({**HEALTH, "revision": r} if r else dict(HEALTH), headers=SECURITY_HEADERS)
-        for r in revisions[:-1]] + [last] * 20
+        _json({**HEALTH, "revision": r} if r else dict(HEALTH), headers=SECURITY_HEADERS) for r in revisions[:-1]
+    ] + [last] * 20
     return site
 
 
@@ -614,8 +716,17 @@ def test_revision_polls_are_bounded_and_spaced(tmp_path, no_revision_env, monkey
     sleeps = []
     monkeypatch.setattr(deploy_smoke.time, "sleep", sleeps.append)
     site = _site_serving("abcdef1234567")
-    code, report, _ = _cli(tmp_path, no_revision_env, site, "--expected-revision", SHA,
-                           "--revision-polls", "3", "--revision-poll-interval", "7")
+    code, report, _ = _cli(
+        tmp_path,
+        no_revision_env,
+        site,
+        "--expected-revision",
+        SHA,
+        "--revision-polls",
+        "3",
+        "--revision-poll-interval",
+        "7",
+    )
     assert code == 1 and len(report["revision_observations"]) == 5
     assert site.calls.count(f"{BASE}/health") == 5
     assert sleeps == [7.0, 7.0, 7.0]
@@ -653,7 +764,8 @@ def test_old_build_answering_during_checks_fails(tmp_path, no_revision_env):
     assert report["served_revision"] == OLD_SHA
     assert report["checks"][-1]["name"] == "deployed-revision"
     assert report["checks"][-1]["failures"] == [
-        f"production serves {OLD_SHA}, expected {SHA} (after 2 reads of /health)"]
+        f"production serves {OLD_SHA}, expected {SHA} (after 2 reads of /health)"
+    ]
 
 
 def test_without_expectation_checks_run_first_and_health_is_read_once(tmp_path, no_revision_env):
@@ -663,6 +775,7 @@ def test_without_expectation_checks_run_first_and_health_is_read_once(tmp_path, 
 
 
 # --- one read-only GET per domain + evidence ------------------------------------------------
+
 
 def test_production_profile_has_one_check_per_domain_and_an_evidence_check():
     by_name = {c["name"]: c for c in _production_checks()}
@@ -713,17 +826,28 @@ def test_domain_route_hidden_in_production_fails(name):
     assert _failures(_run(FakeSite(responses)))[name] == ["status 404, expected 200"]
 
 
-@pytest.mark.parametrize("payload, failure", [
-    ({"run_id": "NONE", "total_tests": 0, "filtered_count": 0, "records": []},
-     "json 'total_tests' expected a number >= 1, got 0"),
-    ({"run_id": "RUN-1", "total_tests": 10, "filtered_count": 0, "records": []},
-     "json 'filtered_count' expected a number >= 1, got 0"),
-    ({"run_id": "RUN-1", "total_tests": True, "filtered_count": 1},
-     "json 'total_tests' expected a number >= 1, got True"),
-    ({"run_id": "RUN-1", "total_tests": "661", "filtered_count": 1},
-     "json 'total_tests' expected a number >= 1, got '661'"),
-    ([1, 2], "json 'total_tests' expected a number >= 1, got None"),
-])
+@pytest.mark.parametrize(
+    "payload, failure",
+    [
+        (
+            {"run_id": "NONE", "total_tests": 0, "filtered_count": 0, "records": []},
+            "json 'total_tests' expected a number >= 1, got 0",
+        ),
+        (
+            {"run_id": "RUN-1", "total_tests": 10, "filtered_count": 0, "records": []},
+            "json 'filtered_count' expected a number >= 1, got 0",
+        ),
+        (
+            {"run_id": "RUN-1", "total_tests": True, "filtered_count": 1},
+            "json 'total_tests' expected a number >= 1, got True",
+        ),
+        (
+            {"run_id": "RUN-1", "total_tests": "661", "filtered_count": 1},
+            "json 'total_tests' expected a number >= 1, got '661'",
+        ),
+        ([1, 2], "json 'total_tests' expected a number >= 1, got None"),
+    ],
+)
 def test_evidence_without_data_fails(payload, failure):
     responses = _healthy_site()
     responses[f"{BASE}/qa/evidence/latest?limit=1"] = _json(payload)
@@ -771,7 +895,7 @@ def _resolve_target_script() -> str:
     start = lines.index("      - name: Resolve target")
     run = next(i for i in range(start, len(lines)) if lines[i] == "        run: |")
     body = []
-    for line in lines[run + 1:]:
+    for line in lines[run + 1 :]:
         if line.strip() and not line.startswith(" " * 10):
             break
         body.append(line[10:])
@@ -787,12 +911,21 @@ def _resolve_target(tmp_path, **env) -> dict:
     assert bash, "bash is needed to run the workflow step"
     output = tmp_path / "github_output"
     output.write_text("", encoding="utf-8")
-    full_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "GITHUB_OUTPUT": str(output),
-                "PRODUCTION_URL": "https://qa-intelligence-hub-flax.vercel.app", "GITHUB_SHA": MERGED_SHA,
-                "DEPLOY_SHA": "", "INPUT_URL": "", "INPUT_PROFILE": "", "INPUT_EXPECTED_REVISION": "",
-                "DISPATCH_EXPECTED_REVISION": "", **env}
-    subprocess.run([bash, "-c", _resolve_target_script()], env=full_env, check=True,
-                   capture_output=True, text=True, timeout=30)
+    full_env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "GITHUB_OUTPUT": str(output),
+        "PRODUCTION_URL": "https://qa-intelligence-hub-flax.vercel.app",
+        "GITHUB_SHA": MERGED_SHA,
+        "DEPLOY_SHA": "",
+        "INPUT_URL": "",
+        "INPUT_PROFILE": "",
+        "INPUT_EXPECTED_REVISION": "",
+        "DISPATCH_EXPECTED_REVISION": "",
+        **env,
+    }
+    subprocess.run(
+        [bash, "-c", _resolve_target_script()], env=full_env, check=True, capture_output=True, text=True, timeout=30
+    )
     return dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
 
 

@@ -1,4 +1,5 @@
 """qa-engine/policy_lint.py checks docs/GOVERNANCE.md sections, not pointer stubs (P3-9)."""
+
 import importlib.util
 import shutil
 from pathlib import Path
@@ -9,9 +10,18 @@ policy_lint = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(policy_lint)
 
 STUBS = [
-    "API_TESTING.md", "CODING_STANDARDS.md", "DEFINITION_OF_DONE.md", "EXECUTION_POLICY.md",
-    "FAILURE_ANALYSIS.md", "LOCATOR_STRATEGY.md", "REPORTING.md", "REQUIREMENTS.md",
-    "SECURITY_GUARDRAILS.md", "SELF_HEALING.md", "TEST_DATA.md", "TEST_STRATEGY.md",
+    "API_TESTING.md",
+    "CODING_STANDARDS.md",
+    "DEFINITION_OF_DONE.md",
+    "EXECUTION_POLICY.md",
+    "FAILURE_ANALYSIS.md",
+    "LOCATOR_STRATEGY.md",
+    "REPORTING.md",
+    "REQUIREMENTS.md",
+    "SECURITY_GUARDRAILS.md",
+    "SELF_HEALING.md",
+    "TEST_DATA.md",
+    "TEST_STRATEGY.md",
 ]
 
 
@@ -43,7 +53,9 @@ def test_every_required_section_is_in_governance_doc():
 def test_missing_section_fails(tmp_path):
     root = _copy_docs(tmp_path)
     doc = root / policy_lint.GOVERNANCE_DOC
-    doc.write_text(doc.read_text(encoding="utf-8").replace("## Security guardrails", "## Security notes"), encoding="utf-8")
+    doc.write_text(
+        doc.read_text(encoding="utf-8").replace("## Security guardrails", "## Security notes"), encoding="utf-8"
+    )
     errors = policy_lint.check(root)
     assert errors == ["missing required section in docs/GOVERNANCE.md: Security guardrails"]
     assert policy_lint.main(root) == 1

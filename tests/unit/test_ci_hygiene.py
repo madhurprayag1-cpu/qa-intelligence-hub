@@ -3,6 +3,7 @@
 Plain-text checks on the workflow files, vercel.json and the requirements
 files. No PyYAML: CI's backend job does not install it.
 """
+
 from __future__ import annotations
 
 import json
@@ -41,6 +42,7 @@ def _jobs(workflow_text: str) -> dict[str, str]:
 
 # --- requirements -----------------------------------------------------------
 
+
 def test_root_requirements_mirror_backend_runtime_requirements():
     """Vercel reads the root file, Render/Docker/CI the backend one: no drift."""
     assert _requirement_lines(REPO_ROOT / "requirements.txt") == _requirement_lines(
@@ -50,8 +52,12 @@ def test_root_requirements_mirror_backend_runtime_requirements():
 
 @pytest.mark.parametrize(
     "name",
-    ["requirements.txt", "backend/requirements.txt", "backend/requirements-dev.txt",
-     "backend/requirements-security.txt"],
+    [
+        "requirements.txt",
+        "backend/requirements.txt",
+        "backend/requirements-dev.txt",
+        "backend/requirements-security.txt",
+    ],
 )
 def test_every_requirement_is_pinned_exactly(name):
     for line in _requirement_lines(REPO_ROOT / name):
@@ -72,6 +78,7 @@ def test_test_only_tools_are_not_runtime_dependencies():
 
 # --- ci.yml -------------------------------------------------------------------
 
+
 def test_ci_has_read_only_top_level_permissions():
     assert re.search(r"^permissions:\n  contents: read\n", CI, re.M)
 
@@ -87,8 +94,14 @@ def test_ci_cancels_only_superseded_pull_request_runs():
 
 @pytest.mark.parametrize(
     "workflow",
-    ["ci.yml", "supply-chain.yml", "uptime-probe.yml", "slack-alert.yml", "migrate-production.yml",
-     "branch-cleanup.yml"],
+    [
+        "ci.yml",
+        "supply-chain.yml",
+        "uptime-probe.yml",
+        "slack-alert.yml",
+        "migrate-production.yml",
+        "branch-cleanup.yml",
+    ],
 )
 def test_every_job_has_a_timeout(workflow):
     text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
@@ -139,6 +152,7 @@ def test_ci_checks_runtime_dependency_licences():
 
 
 # --- supply-chain.yml / alerts ------------------------------------------------
+
 
 def test_grype_gate_fails_on_fixable_high():
     text = (WORKFLOWS / "supply-chain.yml").read_text(encoding="utf-8")
@@ -230,8 +244,10 @@ def test_phone_projects_use_real_device_descriptors():
         block = PLAYWRIGHT_CONFIG.split(f'name: "{project}"', 1)[1].split("}", 1)[0]
         assert f'devices["{device}"]' in block, project
         # Visual baselines exist for desktop Linux/Chromium only.
-        assert 'testIgnore: "**/visual/**"' in PLAYWRIGHT_CONFIG.split(f'name: "{project}"', 1)[1].split("},", 2)[1] \
+        assert (
+            'testIgnore: "**/visual/**"' in PLAYWRIGHT_CONFIG.split(f'name: "{project}"', 1)[1].split("},", 2)[1]
             or 'testIgnore: "**/visual/**"' in block
+        )
 
 
 def test_extra_projects_exist_only_when_pw_all_browsers_is_set():

@@ -99,7 +99,9 @@ SCHEMAS = ("timestamp", "timestamptz")
 
 def test_dual_schema_tests_are_defined_on_ci_postgres():
     """CI's backend job runs on a local PostgreSQL: the dual-schema tests must exist there."""
-    on_ci_postgres = os.environ.get("CI") == "true" and make_url(settings.database_url).get_backend_name() == "postgresql"
+    on_ci_postgres = (
+        os.environ.get("CI") == "true" and make_url(settings.database_url).get_backend_name() == "postgresql"
+    )
     defined = "test_stored_timestamps_keep_todays_api_text" in globals()
     assert defined == _scratch_database_allowed()
     if on_ci_postgres:
@@ -119,9 +121,13 @@ def convert_columns(conn, to: str) -> None:
     for table, column in NAIVE_TIMESTAMP_COLUMNS:
         is_tz = current[f"{table}.{column}"] == "timestamp with time zone"
         if to == "timestamptz" and not is_tz:
-            conn.execute(text(f"ALTER TABLE {table} ALTER COLUMN {column} TYPE timestamptz USING {column} AT TIME ZONE 'UTC'"))
+            conn.execute(
+                text(f"ALTER TABLE {table} ALTER COLUMN {column} TYPE timestamptz USING {column} AT TIME ZONE 'UTC'")
+            )
         elif to == "timestamp" and is_tz:
-            conn.execute(text(f"ALTER TABLE {table} ALTER COLUMN {column} TYPE timestamp USING {column} AT TIME ZONE 'UTC'"))
+            conn.execute(
+                text(f"ALTER TABLE {table} ALTER COLUMN {column} TYPE timestamp USING {column} AT TIME ZONE 'UTC'")
+            )
 
 
 if _scratch_database_allowed():
@@ -169,63 +175,124 @@ if _scratch_database_allowed():
     def _load_rows(factory) -> dict:
         with factory() as db:
             airline = db.query(Airline).order_by(Airline.id).first()
-            origin = Airport(code="TZA", name="Zone A", city="Zone A", country="Testland", timezone="Asia/Kolkata", created_at=STAMP)
-            dest = Airport(code="TZB", name="Zone B", city="Zone B", country="Testland", timezone="Asia/Kolkata", created_at=STAMP)
+            origin = Airport(
+                code="TZA", name="Zone A", city="Zone A", country="Testland", timezone="Asia/Kolkata", created_at=STAMP
+            )
+            dest = Airport(
+                code="TZB", name="Zone B", city="Zone B", country="Testland", timezone="Asia/Kolkata", created_at=STAMP
+            )
             db.add_all([origin, dest])
             db.flush()
             early = Flight(
-                flight_number="TZ001", airline_id=airline.id, origin_id=origin.id, destination_id=dest.id,
-                departure_time=EARLY_DEPARTURE, arrival_time=EARLY_DEPARTURE + timedelta(hours=2),
-                duration_minutes=120, total_seats=100, available_seats=100, base_price=Decimal("99.00"), created_at=STAMP,
+                flight_number="TZ001",
+                airline_id=airline.id,
+                origin_id=origin.id,
+                destination_id=dest.id,
+                departure_time=EARLY_DEPARTURE,
+                arrival_time=EARLY_DEPARTURE + timedelta(hours=2),
+                duration_minutes=120,
+                total_seats=100,
+                available_seats=100,
+                base_price=Decimal("99.00"),
+                created_at=STAMP,
             )
             late = Flight(
-                flight_number="TZ002", airline_id=airline.id, origin_id=origin.id, destination_id=dest.id,
-                departure_time=LATE_DEPARTURE, arrival_time=LATE_ARRIVAL,
-                duration_minutes=135, total_seats=100, available_seats=100, base_price=Decimal("99.00"), created_at=STAMP,
+                flight_number="TZ002",
+                airline_id=airline.id,
+                origin_id=origin.id,
+                destination_id=dest.id,
+                departure_time=LATE_DEPARTURE,
+                arrival_time=LATE_ARRIVAL,
+                duration_minutes=135,
+                total_seats=100,
+                available_seats=100,
+                base_price=Decimal("99.00"),
+                created_at=STAMP,
             )
             db.add_all([early, late])
             db.flush()
             booking = Booking(
-                reference="QAH-0000TZ01", flight_id=early.id, passenger_name="Zone Tester",
-                passenger_email="passenger@qahub.io", seats=1, total_amount=Decimal("99.00"),
-                owner_user_id=PASSENGER_ID, created_at=STAMP,
+                reference="QAH-0000TZ01",
+                flight_id=early.id,
+                passenger_name="Zone Tester",
+                passenger_email="passenger@qahub.io",
+                seats=1,
+                total_amount=Decimal("99.00"),
+                owner_user_id=PASSENGER_ID,
+                created_at=STAMP,
             )
             db.add(booking)
             db.add(QualityGateRunModel(run_id="TZ-RUN-1", policy_name="PRODUCTION_STRICT", created_at=STAMP))
             db.add(
                 EcomOrderModel(
-                    order_id="TZ-ORD-1", customer_id="CUST-TZ", customer_email="passenger@qahub.io", items=[],
-                    subtotal=Decimal("10.00"), total_amount=Decimal("10.00"), shipping_address={"line1": "1 Zone St"},
-                    payment_transaction_id="PAY-TZ-1", owner_user_id=PASSENGER_ID, created_at=STAMP,
+                    order_id="TZ-ORD-1",
+                    customer_id="CUST-TZ",
+                    customer_email="passenger@qahub.io",
+                    items=[],
+                    subtotal=Decimal("10.00"),
+                    total_amount=Decimal("10.00"),
+                    shipping_address={"line1": "1 Zone St"},
+                    payment_transaction_id="PAY-TZ-1",
+                    owner_user_id=PASSENGER_ID,
+                    created_at=STAMP,
                 )
             )
             for account_id in ("TZ-ACC-1", "TZ-ACC-2"):
                 db.add(
                     FinTechAccountModel(
-                        account_id=account_id, iban=f"DE00{account_id}", bic_swift="TESTDEFF", account_holder="Zone Tester",
-                        email="passenger@qahub.io", owner_user_id=PASSENGER_ID, balance=Decimal("100.00"), created_at=STAMP,
+                        account_id=account_id,
+                        iban=f"DE00{account_id}",
+                        bic_swift="TESTDEFF",
+                        account_holder="Zone Tester",
+                        email="passenger@qahub.io",
+                        owner_user_id=PASSENGER_ID,
+                        balance=Decimal("100.00"),
+                        created_at=STAMP,
                     )
                 )
             db.flush()
             db.add(
                 FinTechTransactionModel(
-                    transaction_id="TZ-TXN-1", source_account_id="TZ-ACC-1", destination_account_id="TZ-ACC-2",
-                    amount=Decimal("5.00"), created_at=STAMP,
+                    transaction_id="TZ-TXN-1",
+                    source_account_id="TZ-ACC-1",
+                    destination_account_id="TZ-ACC-2",
+                    amount=Decimal("5.00"),
+                    created_at=STAMP,
                 )
             )
             db.add(
                 TelecomSubscriberModel(
-                    subscriber_id="SUB-TZ-1", msisdn=MSISDN, iccid="8901000000000000001", imsi="310150000000001",
-                    plan_id="PLAN-UNKNOWN", owner_user_id=PASSENGER_ID, created_at=STAMP,
+                    subscriber_id="SUB-TZ-1",
+                    msisdn=MSISDN,
+                    iccid="8901000000000000001",
+                    imsi="310150000000001",
+                    plan_id="PLAN-UNKNOWN",
+                    owner_user_id=PASSENGER_ID,
+                    created_at=STAMP,
                 )
             )
             db.flush()
-            db.add(TelecomCDRModel(cdr_id="CDR-TZ-1", msisdn=MSISDN, destination="+15550000000", call_type="VOICE", created_at=STAMP))
-            db.add(RequirementTraceModel(requirement_id="REQ-TZ-1", requirement="Timestamps keep their text", created_at=STAMP, updated_at=RESOLVED))
+            db.add(
+                TelecomCDRModel(
+                    cdr_id="CDR-TZ-1", msisdn=MSISDN, destination="+15550000000", call_type="VOICE", created_at=STAMP
+                )
+            )
+            db.add(
+                RequirementTraceModel(
+                    requirement_id="REQ-TZ-1",
+                    requirement="Timestamps keep their text",
+                    created_at=STAMP,
+                    updated_at=RESOLVED,
+                )
+            )
             db.add(
                 ProductionIncidentModel(
-                    incident_id="INC-TZ-1", severity="LOW", summary="Resolved incident", status="RESOLVED",
-                    created_at=STAMP, resolved_at=RESOLVED,
+                    incident_id="INC-TZ-1",
+                    severity="LOW",
+                    summary="Resolved incident",
+                    status="RESOLVED",
+                    created_at=STAMP,
+                    resolved_at=RESOLVED,
                 )
             )
             db.commit()
@@ -378,7 +445,8 @@ if _scratch_database_allowed():
 
         with scratch["factory"]() as db:
             created, resolved = db.execute(
-                text("SELECT created_at, resolved_at FROM production_incidents WHERE incident_id = :i"), {"i": incident_id}
+                text("SELECT created_at, resolved_at FROM production_incidents WHERE incident_id = :i"),
+                {"i": incident_id},
             ).one()
         slack = timedelta(seconds=1)
         assert before - slack <= to_aware(created) <= after + slack

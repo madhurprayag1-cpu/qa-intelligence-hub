@@ -8,6 +8,7 @@ closes, so the owner gets one message per incident, not one per run.
 
 Plain-text checks; no PyYAML (CI's backend job does not install it).
 """
+
 from __future__ import annotations
 
 import re
@@ -109,17 +110,15 @@ def test_scheduled_workflow_has_the_shared_alert_job(name):
     assert "always()" in condition, f"{name}: {condition}"
     assert ".result != 'skipped'" in condition, f"{name}: {condition}"
     # Scheduled runs alert.
-    assert (
-        "github.event_name == 'schedule'" in condition
-        or "github.event_name != 'pull_request'" in condition
-    ), f"{name}: scheduled runs must alert: {condition}"
+    assert "github.event_name == 'schedule'" in condition or "github.event_name != 'pull_request'" in condition, (
+        f"{name}: scheduled runs must alert: {condition}"
+    )
     # Pull requests are validation runs and never alert.
     if _has_trigger(text, "pull_request"):
         assert "== 'pull_request'" not in condition
-        assert (
-            "github.event_name != 'pull_request'" in condition
-            or "github.event_name == '" in condition
-        ), f"{name}: pull request runs must not alert: {condition}"
+        assert "github.event_name != 'pull_request'" in condition or "github.event_name == '" in condition, (
+            f"{name}: pull request runs must not alert: {condition}"
+        )
 
     # Least privilege on the job that writes issues; the secret passed explicitly.
     assert re.search(r"^    permissions:\n      contents: read\n      issues: write\n", block, re.M), name

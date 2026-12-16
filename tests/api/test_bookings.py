@@ -1,6 +1,7 @@
 import pytest
 from tests.conftest import authenticated
 
+
 @pytest.mark.requirement("REQ-BOOK-001")
 def test_booking_validation_contract(client):
     with authenticated(client):
@@ -98,4 +99,3 @@ def test_booking_insufficient_seats(client):
             },
         )
     assert response.status_code == 422
-

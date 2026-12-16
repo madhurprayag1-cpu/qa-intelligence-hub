@@ -15,6 +15,7 @@ It runs at the next production deploy (backend/vercel_migrate.py) and must:
 Runs on a throwaway local PostgreSQL database when the suite uses PostgreSQL
 (CI), otherwise on a throwaway SQLite file.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -234,7 +235,7 @@ def test_an_order_whose_insert_fails_is_skipped_not_the_deploy(before_backfill, 
         "INSERT INTO ecommerce_orders (order_id, customer_id, customer_email, items, status, subtotal, "
         "discount_amount, shipping_cost, tax_amount, total_amount, shipping_tier, shipping_address, "
         "payment_transaction_id) VALUES ('ORD-REJECT', 'C', 'c@example.test', "
-        "'[{\"sku\": \"SKU-REJECT\", \"product_name\": \"R\", \"unit_price\": 1, \"quantity\": 1}]', "
+        '\'[{"sku": "SKU-REJECT", "product_name": "R", "unit_price": 1, "quantity": 1}]\', '
         "'PAYMENT_AUTHORIZED', 10, 0, 0, 0, 10, 'STANDARD', '{}', 'TXN-LINES-REJECT')",
     )
     if engine.dialect.name == "postgresql":
@@ -271,7 +272,9 @@ def test_lock_or_statement_timeouts_still_fail_the_upgrade(monkeypatch):
     monkeypatch.setattr(migration, "_insert", fail)
     conn = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
     with pytest.raises(sa.exc.OperationalError):
-        migration._insert_orders(conn, [[{"order_id": "X"}]], dict.fromkeys(("orders_backfilled", "lines_inserted", "orders_skipped"), 0))
+        migration._insert_orders(
+            conn, [[{"order_id": "X"}]], dict.fromkeys(("orders_backfilled", "lines_inserted", "orders_skipped"), 0)
+        )
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,5 @@
 """Unit tests for qa-engine/ci_evidence_snapshot.py (CI-generated Test Explorer snapshot)."""
+
 import base64
 import gzip
 import json
@@ -24,23 +25,66 @@ JUNIT = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 PLAYWRIGHT = {
-    "suites": [{
-        "title": "telecom_e2e.spec.ts", "file": "telecom_e2e.spec.ts",
-        "specs": [
-            {"title": "TC-1 passes", "file": "telecom_e2e.spec.ts", "line": 10,
-             "tests": [{"status": "expected", "results": [{"status": "passed", "duration": 1500,
-                                                           "startTime": "2026-12-13T03:20:00.000Z"}]}]},
-            {"title": "TC-2 flaky", "file": "telecom_e2e.spec.ts", "line": 20,
-             "tests": [{"status": "flaky", "results": [
-                 {"status": "failed", "duration": 900, "startTime": "2026-12-13T03:20:01.000Z"},
-                 {"status": "passed", "duration": 800, "startTime": "2026-12-13T03:20:03.000Z"}]}]},
-        ],
-        "suites": [{"title": "nested", "specs": [
-            {"title": "TC-3 fails", "file": "telecom_e2e.spec.ts", "line": 30,
-             "tests": [{"status": "unexpected", "results": [{"status": "failed", "duration": 100,
-                                                             "startTime": "2026-12-13T03:20:05.000Z",
-                                                             "error": {"message": "locator not found"}}]}]}]}],
-    }]
+    "suites": [
+        {
+            "title": "telecom_e2e.spec.ts",
+            "file": "telecom_e2e.spec.ts",
+            "specs": [
+                {
+                    "title": "TC-1 passes",
+                    "file": "telecom_e2e.spec.ts",
+                    "line": 10,
+                    "tests": [
+                        {
+                            "status": "expected",
+                            "results": [
+                                {"status": "passed", "duration": 1500, "startTime": "2026-12-13T03:20:00.000Z"}
+                            ],
+                        }
+                    ],
+                },
+                {
+                    "title": "TC-2 flaky",
+                    "file": "telecom_e2e.spec.ts",
+                    "line": 20,
+                    "tests": [
+                        {
+                            "status": "flaky",
+                            "results": [
+                                {"status": "failed", "duration": 900, "startTime": "2026-12-13T03:20:01.000Z"},
+                                {"status": "passed", "duration": 800, "startTime": "2026-12-13T03:20:03.000Z"},
+                            ],
+                        }
+                    ],
+                },
+            ],
+            "suites": [
+                {
+                    "title": "nested",
+                    "specs": [
+                        {
+                            "title": "TC-3 fails",
+                            "file": "telecom_e2e.spec.ts",
+                            "line": 30,
+                            "tests": [
+                                {
+                                    "status": "unexpected",
+                                    "results": [
+                                        {
+                                            "status": "failed",
+                                            "duration": 100,
+                                            "startTime": "2026-12-13T03:20:05.000Z",
+                                            "error": {"message": "locator not found"},
+                                        }
+                                    ],
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ],
+        }
+    ]
 }
 
 
@@ -79,9 +123,11 @@ def test_junit_statuses_durations_and_ids(reports):
 def test_playwright_flaky_and_failure_are_explicit(reports):
     records = snap.parse_playwright(reports[1], run_url=RUN_URL, **_common())
     by_id = {r["test_id"]: r for r in records}
-    assert set(by_id) == {"playwright::telecom_e2e.spec.ts:10::TC-1 passes",
-                          "playwright::telecom_e2e.spec.ts:20::TC-2 flaky",
-                          "playwright::telecom_e2e.spec.ts:30::TC-3 fails"}
+    assert set(by_id) == {
+        "playwright::telecom_e2e.spec.ts:10::TC-1 passes",
+        "playwright::telecom_e2e.spec.ts:20::TC-2 flaky",
+        "playwright::telecom_e2e.spec.ts:30::TC-3 fails",
+    }
     flaky = by_id["playwright::telecom_e2e.spec.ts:20::TC-2 flaky"]
     assert flaky["status"] == "PASS" and "(flaky)" in flaky["actual"] and flaky["duration"] == 0.8
     failed = by_id["playwright::telecom_e2e.spec.ts:30::TC-3 fails"]
@@ -98,11 +144,20 @@ def test_previous_labels_are_kept_stable(reports):
 
 def test_snapshot_counts_and_round_trip_through_test_explorer_loader(reports, tmp_path, monkeypatch):
     common = _common()
-    snapshot = snap.build_snapshot(snap.parse_junit(reports[0], **common),
-                                   snap.parse_playwright(reports[1], run_url=RUN_URL, **common),
-                                   revision=SHA, run_id=RUN_ID, run_url=RUN_URL)
+    snapshot = snap.build_snapshot(
+        snap.parse_junit(reports[0], **common),
+        snap.parse_playwright(reports[1], run_url=RUN_URL, **common),
+        revision=SHA,
+        run_id=RUN_ID,
+        run_url=RUN_URL,
+    )
     assert snapshot["run_id"] == "RUN-CI-123-AAAAAAAA"
-    assert (snapshot["total_tests"], snapshot["passed_tests"], snapshot["failed_tests"], snapshot["skipped_tests"]) == (7, 4, 2, 1)
+    assert (snapshot["total_tests"], snapshot["passed_tests"], snapshot["failed_tests"], snapshot["skipped_tests"]) == (
+        7,
+        4,
+        2,
+        1,
+    )
     assert snapshot["source"]["flaky_playwright_cases"] == 1
 
     evidence_dir = tmp_path / ".qa" / "evidence"
@@ -114,6 +169,7 @@ def test_snapshot_counts_and_round_trip_through_test_explorer_loader(reports, tm
     assert len(decoded["records"]) == 7
 
     from app.core import evidence_explorer
+
     monkeypatch.setattr(evidence_explorer, "_REPO_ROOT", tmp_path)
     run = evidence_explorer.get_all_runs()[0]
     assert (run["run_id"], run["total_tests"], run["failed"]) == ("RUN-CI-123-AAAAAAAA", 7, 2)
@@ -141,14 +197,42 @@ def test_rejects_empty_or_duplicate_reports():
 
 
 def test_cli_fails_closed_on_missing_report(tmp_path, capsys):
-    code = snap.main(["--junit-xml", str(tmp_path / "missing.xml"), "--playwright-json", str(tmp_path / "x.json"),
-                      "--revision", SHA, "--run-id", RUN_ID, "--run-url", RUN_URL, "--output-dir", str(tmp_path / "out")])
+    code = snap.main(
+        [
+            "--junit-xml",
+            str(tmp_path / "missing.xml"),
+            "--playwright-json",
+            str(tmp_path / "x.json"),
+            "--revision",
+            SHA,
+            "--run-id",
+            RUN_ID,
+            "--run-url",
+            RUN_URL,
+            "--output-dir",
+            str(tmp_path / "out"),
+        ]
+    )
     assert code == 1 and "report not found" in capsys.readouterr().err
     assert not (tmp_path / "out").exists()
 
 
 def test_cli_writes_snapshot(reports, tmp_path):
     out = tmp_path / "out"
-    code = snap.main(["--junit-xml", str(reports[0]), "--playwright-json", str(reports[1]), "--revision", SHA,
-                      "--run-id", RUN_ID, "--run-url", RUN_URL, "--output-dir", str(out)])
+    code = snap.main(
+        [
+            "--junit-xml",
+            str(reports[0]),
+            "--playwright-json",
+            str(reports[1]),
+            "--revision",
+            SHA,
+            "--run-id",
+            RUN_ID,
+            "--run-url",
+            RUN_URL,
+            "--output-dir",
+            str(out),
+        ]
+    )
     assert code == 0 and (out / "latest_evidence.json").is_file()
