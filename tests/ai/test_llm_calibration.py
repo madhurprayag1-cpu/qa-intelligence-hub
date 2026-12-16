@@ -37,9 +37,10 @@ SCORER_FLOORS = {"groundedness": 0.95, "term_groundedness": 0.6}
 KNOWN_DISAGREEMENTS = {
     # CAL-11: synonyms only ("identity checks" for KYC).
     "groundedness": {"CAL-11"},
-    # Term overlap ignores changed numbers and negation, and scores an abstention
-    # sentence as unsupported terms: it is reported, not the gated groundedness signal.
-    "term_groundedness": {"CAL-11", "CAL-12", "CAL-13", "CAL-14", "CAL-15", "CAL-16", "CAL-17", "CAL-18", "CAL-24"},
+    # Term overlap ignores changed numbers and negation: it is reported, not the gated
+    # groundedness signal. Since W22 LE1 it leaves abstention sentences out like the
+    # claim-level check, so it agrees on CAL-24 ("the context does not mention ...").
+    "term_groundedness": {"CAL-11", "CAL-12", "CAL-13", "CAL-14", "CAL-15", "CAL-16", "CAL-17", "CAL-18"},
 }
 
 
