@@ -53,9 +53,12 @@ whole set (the weekly run); ``off`` makes no judge call. A judge call still
 rate-limited (HTTP 429/503) after the retries ends the judge pass early with the
 remaining items marked skipped; it never changes the run's status.
 
-Embeddings (gap review M12): when GEMINI_API_KEY is set, retrieval uses real Gemini
-embeddings (GeminiEmbeddingProvider, model GEMINI_EMBEDDING_MODEL, default
-gemini-embedding-001), whatever the answering provider. The corpus, the questions and
+Embeddings (gap review M12): when GEMINI_API_KEY is set, real Gemini embeddings
+(GeminiEmbeddingProvider, model GEMINI_EMBEDDING_MODEL, default gemini-embedding-001) are
+used whatever the answering provider. ``gated_retrieval_embedder`` in the config decides
+which retrieval the gates score: ``mock`` (default, what the deployed pipeline uses) with
+real embeddings for a reported, not gated, shadow retrieval; or ``real`` (see
+embedding_eval.py and docs/LLM_EVAL.md). The corpus, the questions and
 the reference answers are embedded once, up front, in batched calls; the answers and
 their claims once more after the cases, for the embedding metrics
 (``reference_similarity``, ``embedding_groundedness``; reported, not gated). An HTTP
@@ -111,7 +114,12 @@ from app.core.ai_provider import (  # noqa: E402
 )
 from calibration_set import calibration_set  # noqa: E402
 from domain_registry import domain_registry  # noqa: E402
-from embedding_eval import MOCK_EMBEDDING_NAME, EmbeddingRun  # noqa: E402
+from embedding_eval import (  # noqa: E402
+    GATED_EMBEDDER_CHOICES,
+    GATED_EMBEDDER_MOCK,
+    MOCK_EMBEDDING_NAME,
+    EmbeddingRun,
+)
 from evaluation import aggregate_rag_benchmark  # noqa: E402
 from llm_guardrails import DEFAULT_RAG_SYSTEM_PROMPT  # noqa: E402
 from llm_judge import (  # noqa: E402
@@ -295,6 +303,7 @@ class RunSettings:
     judge_enabled: bool = False
     judge_mode: str = JUDGE_OFF
     judge_max_calls: int = DEFAULT_JUDGE_MAX_CALLS
+    gated_retrieval_embedder: str = GATED_EMBEDDER_MOCK
 
     @property
     def seed_sent(self) -> bool:
@@ -406,6 +415,9 @@ def load_settings(config_path: Path, env: Dict[str, str], judge_mode: Optional[s
     if isinstance(history_max_runs, bool) or not isinstance(history_max_runs, int) or not 1 <= history_max_runs <= 365:
         raise ConfigError("history_max_runs must be a whole number from 1 to 365")
     judge_enabled, judge_mode_set, judge_max_calls = _load_judge(config.get("judge"), judge_mode)
+    gated_embedder = config.get("gated_retrieval_embedder", GATED_EMBEDDER_MOCK)
+    if gated_embedder not in GATED_EMBEDDER_CHOICES:
+        raise ConfigError(f"gated_retrieval_embedder must be one of {list(GATED_EMBEDDER_CHOICES)}")
     return RunSettings(
         provider=provider,
         model=model,
@@ -427,6 +439,7 @@ def load_settings(config_path: Path, env: Dict[str, str], judge_mode: Optional[s
         judge_enabled=judge_enabled,
         judge_mode=judge_mode_set,
         judge_max_calls=judge_max_calls,
+        gated_retrieval_embedder=gated_embedder,
     )
 
 
@@ -603,7 +616,9 @@ async def run_live_eval(
     cases = list(dataset if dataset is not None else get_evaluation_dataset())[: settings.max_cases]
     if not cases:
         raise ConfigError("Evaluation dataset is empty")
-    embeddings = EmbeddingRun(embedding_provider, min_score=embedding_min_score)
+    embeddings = EmbeddingRun(
+        embedding_provider, min_score=embedding_min_score, gated_embedder=settings.gated_retrieval_embedder
+    )
     pipeline = embeddings.build_pipeline(budgeted, cases, domain_registry)
 
     evaluations, case_reports = [], []
@@ -622,12 +637,15 @@ async def run_live_eval(
         # Best similarity of any chunk, even below the floor: the data to calibrate it.
         top = pipeline.retrieve(case.query, k=1, min_score=-1.0, domain=case_domain(case))
         case_report["top_similarity"] = top[0][1] if top else None
+        case_report["expected_refusal"] = bool(case.expected_refusal)
+        case_report["refused"] = is_pipeline_refusal(result)
         evaluations.append(case_evals)
         case_reports.append(case_report)
         run_cases.append(case)
         results.append(result)
         refusals.append(is_pipeline_refusal(result))
     embeddings.score(run_cases, results, refusals, evaluations, case_reports)
+    shadow = embeddings.shadow_retrieval(run_cases, case_reports)
     logger.info(
         "Embeddings: %s, %d HTTP calls, %d texts embedded",
         embeddings.retrieval_provider,
@@ -690,6 +708,8 @@ async def run_live_eval(
             "cases": case_reports,
         }
     )
+    if shadow is not None:
+        report["shadow_retrieval"] = shadow
     if settings.judge_enabled:
         report["judge_calibration"] = judge_report or {
             "status": "not_run",
@@ -901,7 +921,81 @@ def render_markdown(report: Dict[str, Any]) -> str:
         lines += [f"- {_failure_reason(c)}" for c in failed_cases]
     if report["not_run_cases"]:
         lines += ["", f"Not run: {len(report['not_run_cases'])} cases (missing evidence is not a pass)."]
+    lines += render_retrieval_table(report)
     return "\n".join(lines) + "\n"
+
+
+def _fmt_score(value: Any) -> str:
+    return "n/a" if not isinstance(value, (int, float)) else f"{value:.4f}"
+
+
+def render_retrieval_table(report: Dict[str, Any]) -> List[str]:
+    """Per-case retrieval evidence: scores and labels only, never the answer.
+
+    ``top_similarity`` is the best chunk's similarity even below the floor. With a real
+    shadow retrieval, its similarity and refusal are shown next to the gated ones: the
+    data needed to calibrate the real-embedding floor (docs/LLM_EVAL.md).
+    """
+    cases = report.get("cases") or []
+    if not cases:
+        return []
+    meta = report.get("metadata", {})
+    shadow = report.get("shadow_retrieval")
+    header = "| Case | Domain | Expects refusal | Top similarity | Refused | Citation accuracy | Passed |"
+    rule = "|---|---|---|---:|---|---:|---|"
+    if shadow:
+        header += " Real top similarity | Real refused |"
+        rule += "---:|---|"
+    lines = [
+        "",
+        f"Retrieval per case (gated embedder `{meta.get('embedding_provider', MOCK_EMBEDDING_NAME)}`, "
+        f"floor {meta.get('retrieval_min_score')}):",
+        "",
+        header,
+        rule,
+    ]
+    for case in cases:
+        refusal = case.get("expected_refusal")
+        line = (
+            f"| {case['id']} | {case.get('domain', '')} | {_yes_no(refusal)} | "
+            f"{_fmt_score(case.get('top_similarity'))} | {_yes_no(case.get('refused'))} | "
+            f"{_fmt_score(case.get('scores', {}).get('citation_accuracy'))} | "
+            f"{'yes' if case.get('passed') else 'NO'} |"
+        )
+        if shadow:
+            line += f" {_fmt_score(case.get('shadow_top_similarity'))} | {_yes_no(case.get('shadow_refused'))} |"
+        lines.append(line)
+    if shadow:
+        lines += ["", render_shadow(shadow)]
+    return lines
+
+
+def _yes_no(value: Any) -> str:
+    return "n/a" if value is None else ("yes" if value else "no")
+
+
+def render_shadow(shadow: Dict[str, Any]) -> str:
+    """One line on the real-embedding shadow retrieval and whether a floor separates the cases."""
+    line = (
+        f"Real-embedding retrieval (`{shadow['embedding_provider']}`, floor {shadow['min_score']}; "
+        f"reported, not gated): refusal decided correctly {shadow['refusal_correct']}/{shadow['cases']}, "
+        f"citation_accuracy {shadow['citation_accuracy']}, recall@k {shadow['retrieval_recall_at_k']}, "
+        f"MRR {shadow['retrieval_mrr']}."
+    )
+    sep = shadow.get("separability", {})
+    if sep.get("separable") is None:
+        return line
+    low, high = sep["lowest_answerable"], sep["highest_refusal"]
+    if sep["separable"]:
+        return line + (
+            f" A floor separates the cases: lowest answerable {low['id']} {low['top_similarity']}, highest "
+            f"refusal {high['id']} {high['top_similarity']} (midpoint {sep['suggested_floor']})."
+        )
+    return line + (
+        f" No floor separates the cases: refusal case {high['id']} ({high['top_similarity']}) scores at or "
+        f"above answerable case {low['id']} ({low['top_similarity']}), so real-embedding retrieval cannot "
+        "be gated on a similarity floor yet."
+    )
 
 
 def render_embeddings(report: Dict[str, Any]) -> str:
@@ -936,6 +1030,9 @@ def _failure_reason(case: Dict[str, Any]) -> str:
         if case.get("unsupported_terms"):
             part += " (terms not in context: " + ", ".join(case["unsupported_terms"]) + ")"
         parts.append(part)
+    if case.get("missing_facts"):
+        # Dataset labels of reference facts the answer did not state (never the answer).
+        parts.append("reference facts not stated: " + ", ".join(case["missing_facts"]))
     other = [n for n in failed if not n.startswith("required_keyword:") and n != "min_groundedness"]
     if other:
         parts.append("failed: " + ", ".join(other))
@@ -953,6 +1050,9 @@ TREND_METRICS = (
     )
 )
 _SCORED_STATUSES = (STATUS_PASSED, STATUS_FAILED)
+# Scored with the metrics embedder, which can differ from the retrieval embedder (mock
+# gate + real metrics). Their deltas compare only runs whose metrics embedder matches.
+EMBEDDING_TREND_METRICS = ("reference_similarity", "embedding_groundedness")
 
 
 def history_entry(report: Dict[str, Any]) -> Dict[str, Any]:
@@ -984,6 +1084,8 @@ def history_entry(report: Dict[str, Any]) -> Dict[str, Any]:
         "model_calls": report.get("usage", {}).get("model_calls"),
         # Which embedder retrieval used; the fallback reason itself stays in the report.
         "embedding_provider": meta.get("embedding_provider", MOCK_EMBEDDING_NAME),
+        # Which embedder scored reference_similarity and embedding_groundedness.
+        "embedding_metrics_provider": meta.get("embedding_metrics_provider", MOCK_EMBEDDING_NAME),
         "embedding_fallback": bool(meta.get("embedding_fallback_reason")),
         "embedding_http_calls": report.get("usage", {}).get("embedding_http_calls"),
         # Agreement over the judged items only; a borderline run judges the hard items,
@@ -1014,13 +1116,31 @@ def load_history(path: Path) -> Tuple[Dict[str, Any], str]:
     return data, ""
 
 
+def _metrics_embedder(entry: Dict[str, Any]) -> Optional[str]:
+    """The embedder that scored the embedding metrics of a history entry, or None if unknown."""
+    if "embedding_metrics_provider" in entry:
+        return entry["embedding_metrics_provider"]
+    if "embedding_provider" not in entry:
+        return MOCK_EMBEDDING_NAME  # written before M12: every score used the mock
+    return None  # written after M12 but before the metrics embedder was recorded
+
+
 def compute_trend(previous: Optional[Dict[str, Any]], current: Dict[str, Any], note: str = "") -> Dict[str, Any]:
     if previous is None:
         return {"previous_run_id": None, "note": note or "first recorded run"}
+    previous_metrics_embedder, current_metrics_embedder = _metrics_embedder(previous), _metrics_embedder(current)
+    # Embedding-metric deltas are like-for-like only when the same embedder scored both
+    # runs: with the mock gate, retrieval can stay on the mock while the metrics move
+    # between real vectors and the hashed-term fallback (PR 256 review).
+    metrics_comparable = previous_metrics_embedder is not None and previous_metrics_embedder == current_metrics_embedder
     deltas = {}
+    omitted = []
     for name in TREND_METRICS:
         now, before = current["scores"].get(name), previous.get("scores", {}).get(name)
         if isinstance(now, (int, float)) and isinstance(before, (int, float)):
+            if name in EMBEDDING_TREND_METRICS and not metrics_comparable:
+                omitted.append(name)
+                continue
             deltas[name] = {"actual": now, "previous": before, "delta": round(now - before, 4)}
     return {
         "previous_run_id": previous.get("run_id"),
@@ -1032,6 +1152,10 @@ def compute_trend(previous: Optional[Dict[str, Any]], current: Dict[str, Any], n
             and previous.get("embedding_provider", MOCK_EMBEDDING_NAME)
             == current.get("embedding_provider", MOCK_EMBEDDING_NAME)
         ),
+        "embedding_metrics_comparable": metrics_comparable,
+        "previous_embedding_metrics_provider": previous_metrics_embedder,
+        "embedding_metrics_provider": current_metrics_embedder,
+        "omitted_metrics": omitted,
         "scores": deltas,
         "cost_usd_est": current.get("cost_usd_est"),
         "previous_cost_usd_est": previous.get("cost_usd_est"),
@@ -1066,6 +1190,12 @@ def render_trend(trend: Dict[str, Any]) -> str:
     )
     if not trend.get("comparable"):
         line += " The prompt set, reported model version or embedder changed since then, so this is not like-for-like."
+    if trend.get("omitted_metrics"):
+        before = trend.get("previous_embedding_metrics_provider") or "not recorded"
+        line += (
+            f" {', '.join(trend['omitted_metrics'])} not compared: the metrics embedder changed"
+            f" ({before} -> {trend.get('embedding_metrics_provider')})."
+        )
     return line
 
 
