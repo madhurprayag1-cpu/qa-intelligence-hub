@@ -9,16 +9,16 @@ Adheres strictly to the Master Architecture Directive:
 
 import secrets
 import string
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-from base_factories import PersonGenerator, IdentifierGenerator
+from base_factories import PersonGenerator
 
 
 @dataclass
 class SyntheticPassenger:
     """Airline passenger synthetic entity."""
+
     name: str
     email: str
     passport_number: str

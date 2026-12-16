@@ -1,4 +1,5 @@
 """Shared deterministic controls for QA governance."""
+
 from dataclasses import dataclass
 import math
 from typing import Any, Mapping
@@ -43,7 +44,10 @@ def authorize_action(action: str, environment: str, approved_by: str = "") -> Ga
         return GateResult(False, ("unrecognized action",))
     if environment == "production":
         return GateResult(False, ("mutating production actions are prohibited",))
-    if action in {"delete", "deploy", "migrate", "change_permissions", "apply_self_heal"} and not str(approved_by).strip():
+    if (
+        action in {"delete", "deploy", "migrate", "change_permissions", "apply_self_heal"}
+        and not str(approved_by).strip()
+    ):
         return GateResult(False, ("named human approval is required",))
     return GateResult(True)
 
@@ -86,7 +90,13 @@ def validate_healing_proposal(proposal: Mapping[str, Any]) -> GateResult:
     if proposal.get("change_type") != "locator":
         errors.append("only locator proposals are allowed")
     confidence = proposal.get("confidence")
-    if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not math.isfinite(confidence) or confidence < 0.90 or confidence > 1:
+    if (
+        isinstance(confidence, bool)
+        or not isinstance(confidence, (int, float))
+        or not math.isfinite(confidence)
+        or confidence < 0.90
+        or confidence > 1
+    ):
         errors.append("confidence must be between 0.90 and 1")
     domain = str(proposal.get("domain", "")).strip().lower()
     if not domain or domain in {"auth", "security", "payments"}:
@@ -117,9 +127,12 @@ def classify_failure(message: str, status_code=None) -> str:
 
 def coverage_gaps(requirements, tests):
     linked = {str(t.get("requirement_id", "")) for t in tests if t.get("enabled", True) is True}
-    return [str(r.get("id") or "<missing-id>") for r in requirements
-            if r.get("active", True) is not False and
-            (not str(r.get("id", "")).strip() or str(r.get("id", "")).strip() not in linked)]
+    return [
+        str(r.get("id") or "<missing-id>")
+        for r in requirements
+        if r.get("active", True) is not False
+        and (not str(r.get("id", "")).strip() or str(r.get("id", "")).strip() not in linked)
+    ]
 
 
 def evaluate_definition_of_done(evidence: Mapping[str, Any]) -> GateResult:
@@ -128,7 +141,13 @@ def evaluate_definition_of_done(evidence: Mapping[str, Any]) -> GateResult:
         if evidence.get(key) is not True:
             errors.append(key + " must be true")
     tested, release = evidence.get("tested_revision"), evidence.get("release_revision")
-    if not isinstance(tested, str) or not tested.strip() or not isinstance(release, str) or not release.strip() or tested != release:
+    if (
+        not isinstance(tested, str)
+        or not tested.strip()
+        or not isinstance(release, str)
+        or not release.strip()
+        or tested != release
+    ):
         errors.append("tested revision must match release revision")
     if evidence.get("critical_defects", 1) != 0:
         errors.append("critical defects must be zero")

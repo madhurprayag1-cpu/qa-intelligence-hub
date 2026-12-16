@@ -38,6 +38,7 @@ Usage::
 Exit codes: 0 = done (dry run or applied), 2 = cannot run (bad arguments, no
 URL, connection or query error).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -112,7 +113,15 @@ class Target:
 
 TARGETS: tuple[Target, ...] = (
     Target("healthcare_patients", "id", "phone_masked", "patient phone", _text_needs, _text_mask, String()),
-    Target("ecommerce_orders", "order_id", "shipping_address", "shipping address phone keys", _json_needs, _json_mask, JSON()),
+    Target(
+        "ecommerce_orders",
+        "order_id",
+        "shipping_address",
+        "shipping address phone keys",
+        _json_needs,
+        _json_mask,
+        JSON(),
+    ),
 )
 
 
@@ -126,11 +135,15 @@ class Result:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Count, and with --apply mask, stored phone numbers that are not masked yet.")
+    parser = argparse.ArgumentParser(
+        description="Count, and with --apply mask, stored phone numbers that are not masked yet."
+    )
     parser.add_argument("--database-url", help="defaults to DATABASE_URL")
     parser.add_argument("--apply", action="store_true", help="mask the values (default: dry run, count only)")
     parser.add_argument("--dry-run", action="store_true", help="count only (the default; given for clarity)")
-    parser.add_argument("--batch-size", type=int, default=DEFAULT_BATCH, help=f"rows per transaction (default {DEFAULT_BATCH})")
+    parser.add_argument(
+        "--batch-size", type=int, default=DEFAULT_BATCH, help=f"rows per transaction (default {DEFAULT_BATCH})"
+    )
     parser.add_argument(
         "--confirm-host",
         help="with --apply on a non-local server: the database host name, typed out as a confirmation",
@@ -156,7 +169,9 @@ def apply_refusal(url: str, confirm_host: str | None) -> str | None:
     if host in LOCAL_HOSTS:
         return None
     if confirm_host != host:
-        return "refusing to change a non-local database server: pass --confirm-host with the server's host name to confirm"
+        return (
+            "refusing to change a non-local database server: pass --confirm-host with the server's host name to confirm"
+        )
     return None
 
 
@@ -209,9 +224,9 @@ def apply(engine: Engine, batch_size: int) -> list[Result]:
     for target in TARGETS:
         with engine.connect() as conn:
             result = Result(target, _target_exists(conn, target))
-        update = text(
-            f"UPDATE {target.table} SET {target.column} = :value WHERE {target.pk} = :pk"
-        ).bindparams(bindparam("value", type_=target.value_type))
+        update = text(f"UPDATE {target.table} SET {target.column} = :value WHERE {target.pk} = :pk").bindparams(
+            bindparam("value", type_=target.value_type)
+        )
         after = None
         while result.found:
             with engine.begin() as conn:  # one transaction per batch

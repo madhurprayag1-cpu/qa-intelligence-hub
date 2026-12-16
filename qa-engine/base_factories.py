@@ -10,14 +10,15 @@ Adheres strictly to the Master Architecture Directive:
 
 import secrets
 import string
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Dict, Optional
 
 
 @dataclass
 class SyntheticPerson:
     """Universal synthetic person identity."""
+
     first_name: str
     last_name: str
     full_name: str

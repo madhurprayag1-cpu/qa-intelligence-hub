@@ -7,7 +7,6 @@ from typing import Any
 from app.core.ai_provider import (
     AIProvider,
     EmbeddingProvider,
-    MockAIProvider,
     MockEmbeddingProvider,
     get_ai_provider,
 )
@@ -245,6 +244,7 @@ class RAGPipeline:
         if registry is None:
             try:
                 from domain_registry import domain_registry as default_registry
+
                 registry = default_registry
             except ImportError:
                 return 0
@@ -291,26 +291,18 @@ class RAGPipeline:
             relevant_scored_chunks = [sc for sc in scored_chunks if sc[1] >= threshold]
             # OWASP LLM01 (indirect): retrieved text is untrusted; drop chunks that
             # carry injected instructions instead of passing them to the model.
-            blocked_chunk_ids = [
-                sc[0].chunk_id for sc in relevant_scored_chunks if detect_prompt_injection(sc[0].text)
-            ]
-            relevant_scored_chunks = [
-                sc for sc in relevant_scored_chunks if sc[0].chunk_id not in blocked_chunk_ids
-            ]
+            blocked_chunk_ids = [sc[0].chunk_id for sc in relevant_scored_chunks if detect_prompt_injection(sc[0].text)]
+            relevant_scored_chunks = [sc for sc in relevant_scored_chunks if sc[0].chunk_id not in blocked_chunk_ids]
 
         # Non-fabrication check: if no evidence found, refuse gracefully without hallucinating
         if not relevant_scored_chunks:
             latency_ms = int((time.perf_counter() - start_time) * 1000)
             model_name = getattr(self.ai, "model_name", "mock-qa-model")
-            provider_name = (
-                "mock"
-                if getattr(self.ai, "is_mock", True)
-                else getattr(self.ai, "provider", "mock")
-            )
+            provider_name = "mock" if getattr(self.ai, "is_mock", True) else getattr(self.ai, "provider", "mock")
             refusal_msg = (
                 INJECTION_BLOCKED_ANSWER
                 if question_flags
-                else f"No relevant domain knowledge was found in the indexed sources to answer this question"
+                else "No relevant domain knowledge was found in the indexed sources to answer this question"
                 + (f" for domain '{domain}'." if domain else ".")
             )
             return RAGQueryResult(
@@ -371,9 +363,7 @@ class RAGPipeline:
             f"Answer the question using the context above:"
         )
 
-        response = await self.ai.generate(
-            prompt=prompt, system=system_prompt or DEFAULT_RAG_SYSTEM_PROMPT
-        )
+        response = await self.ai.generate(prompt=prompt, system=system_prompt or DEFAULT_RAG_SYSTEM_PROMPT)
         latency_ms = int((time.perf_counter() - start_time) * 1000)
 
         return RAGQueryResult(

@@ -5,7 +5,7 @@ Adheres strictly to AGENTS.md Section 5:
 - Decouples domain regression rules from the central regression selector.
 """
 
-from typing import Any, Dict, List
+from typing import Dict, List
 
 TELECOM_REGRESSION_PATTERNS: Dict[str, Dict[str, List[str]]] = {
     "telecom_core": {

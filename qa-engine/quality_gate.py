@@ -11,6 +11,7 @@ from flaky_tests import playwright_results
 @dataclass
 class QualityGatePolicy:
     """Configurable quality policy per AGENTS.md Section 24."""
+
     name: str = "PRODUCTION_STRICT"
     min_pass_rate: float = 1.0  # 1.0 = 100%
     max_failure_rate: float = 0.0
@@ -109,6 +110,7 @@ PRESET_POLICIES: Dict[str, QualityGatePolicy] = {
 @dataclass
 class QualityGateInput:
     """Consolidated quality signals from execution runs."""
+
     total_tests: int = 0
     passed_tests: int = 0
     failed_tests: int = 0
@@ -205,28 +207,20 @@ def evaluate_policy_gate(
 
     # 1. Minimum test suite size
     if inp.total_tests < p.min_total_tests:
-        violations.append(
-            f"Suite contains {inp.total_tests} tests, below minimum required {p.min_total_tests}"
-        )
+        violations.append(f"Suite contains {inp.total_tests} tests, below minimum required {p.min_total_tests}")
 
     # 2. Pass rate & failure rate
     pass_rate = (inp.passed_tests / inp.total_tests) if inp.total_tests > 0 else 0.0
     failure_rate = (inp.failed_tests / inp.total_tests) if inp.total_tests > 0 else 1.0
 
     if pass_rate < p.min_pass_rate:
-        violations.append(
-            f"Pass rate {pass_rate:.1%} is below required minimum {p.min_pass_rate:.1%}"
-        )
+        violations.append(f"Pass rate {pass_rate:.1%} is below required minimum {p.min_pass_rate:.1%}")
     if failure_rate > p.max_failure_rate:
-        violations.append(
-            f"Failure rate {failure_rate:.1%} exceeds maximum allowable {p.max_failure_rate:.1%}"
-        )
+        violations.append(f"Failure rate {failure_rate:.1%} exceeds maximum allowable {p.max_failure_rate:.1%}")
 
     # 3. Critical defects
     if inp.critical_defects > p.max_critical_defects:
-        violations.append(
-            f"Found {inp.critical_defects} critical defects, maximum allowed is {p.max_critical_defects}"
-        )
+        violations.append(f"Found {inp.critical_defects} critical defects, maximum allowed is {p.max_critical_defects}")
 
     # 4. API Contract Failures
     if inp.contract_failures > p.max_contract_failures:
@@ -259,9 +253,7 @@ def evaluate_policy_gate(
     if counted_flaky > p.max_flaky_tests:
         unowned = [t for t in inp.flaky_test_ids if t not in quarantined_flaky]
         named = f": {', '.join(unowned[:5])}" if unowned else ""
-        violations.append(
-            f"Found {counted_flaky} flaky tests, threshold is {p.max_flaky_tests}{named}"
-        )
+        violations.append(f"Found {counted_flaky} flaky tests, threshold is {p.max_flaky_tests}{named}")
     for error in inp.quarantine_errors:
         violations.append(f"Quarantine registry: {error}")
 
@@ -278,9 +270,7 @@ def evaluate_policy_gate(
 
     # 8. Mutation testing: do the tests catch injected bugs, not just run the code?
     if inp.mutation_score is not None and inp.mutation_score < p.min_mutation_score:
-        violations.append(
-            f"Mutation score {inp.mutation_score:.1%} is below required {p.min_mutation_score:.1%}"
-        )
+        violations.append(f"Mutation score {inp.mutation_score:.1%} is below required {p.min_mutation_score:.1%}")
     for regression in inp.mutation_regressions:
         violations.append(f"Mutation testing: {regression}")
     for error in inp.mutation_errors:
@@ -345,8 +335,7 @@ def evaluate_policy_gate(
             "quarantine_honored": p.honor_quarantine,
             "quarantine_errors": list(inp.quarantine_errors),
             "untested_high_risk_requirements": (
-                None if inp.untested_high_risk_requirements is None
-                else list(inp.untested_high_risk_requirements)
+                None if inp.untested_high_risk_requirements is None else list(inp.untested_high_risk_requirements)
             ),
             "traceability_errors": list(inp.traceability_errors),
             "mutation_score": inp.mutation_score,
@@ -446,9 +435,7 @@ def parse_rag_eval_json(json_content_or_path: str) -> QualityGateInput:
     skipped = int(data.get("skipped_queries", data.get("skipped_tests", data.get("skipped", 0))))
 
     # Extract multi-signal RAG metrics
-    groundedness = metrics.get(
-        "groundedness", metrics.get("rag_groundedness_score", metrics.get("groundedness_score"))
-    )
+    groundedness = metrics.get("groundedness", metrics.get("rag_groundedness_score", metrics.get("groundedness_score")))
     context_relevance = metrics.get(
         "context_relevance",
         metrics.get("rag_context_relevance_score", metrics.get("context_relevance_score")),

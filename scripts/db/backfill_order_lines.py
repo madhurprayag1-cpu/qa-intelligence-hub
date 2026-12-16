@@ -34,6 +34,7 @@ Usage::
 Exit codes: 0 = done (dry run or applied), 2 = cannot run (no URL, table
 missing, connection or query error).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -44,7 +45,21 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import JSON, Column, Integer, MetaData, Numeric, String, Table, Text, create_engine, exists, inspect, select, text
+from sqlalchemy import (
+    JSON,
+    Column,
+    Integer,
+    MetaData,
+    Numeric,
+    String,
+    Table,
+    Text,
+    create_engine,
+    exists,
+    inspect,
+    select,
+    text,
+)
 from sqlalchemy.engine import Connection, Engine, make_url
 from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 

@@ -7,6 +7,7 @@ Adheres strictly to MASTER PROMPT Sections 10, 11, 15:
 """
 
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -24,6 +25,8 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
 from autonomous.contracts import AgentPermission, ToolDefinition
 from governance_controls import authorize_action, validate_execution_policy
 from process_control import run_with_process_tree_timeout
+
+logger = logging.getLogger(__name__)
 
 
 def _resolve_python() -> str:
@@ -69,20 +72,17 @@ class ToolRegistry:
                 "retries": int(os.getenv("QA_MAX_RETRIES", "0")),
                 "timeout_seconds": int(os.getenv("QA_TOOL_TIMEOUT_SECONDS", "60")),
                 "workers": int(os.getenv("QA_MAX_WORKERS", "1")),
-                "allow_production_mutations": os.getenv(
-                    "QA_ALLOW_PRODUCTION_MUTATIONS", "false"
-                ).strip().lower() in {"1", "true", "yes"},
+                "allow_production_mutations": os.getenv("QA_ALLOW_PRODUCTION_MUTATIONS", "false").strip().lower()
+                in {"1", "true", "yes"},
             }
         except (TypeError, ValueError):
-            policy = {"retries": "invalid", "timeout_seconds": 0, "workers": 0,
-                      "allow_production_mutations": True}
+            policy = {"retries": "invalid", "timeout_seconds": 0, "workers": 0, "allow_production_mutations": True}
         return policy, validate_execution_policy(policy)
 
     @staticmethod
     def _runtime_environment() -> str:
         signals = tuple(
-            (os.getenv(name) or "").strip().lower()
-            for name in ("QA_ENVIRONMENT", "VERCEL_ENV", "ENVIRONMENT")
+            (os.getenv(name) or "").strip().lower() for name in ("QA_ENVIRONMENT", "VERCEL_ENV", "ENVIRONMENT")
         )
         # A test override must never downgrade a known production runtime.
         if any(value in {"production", "prod"} for value in signals):
@@ -105,8 +105,14 @@ class ToolRegistry:
             return "read"
         if tool_name in {"file_editor", "catalog_tool"}:
             return "write"
-        if tool_name in {"pytest_runner", "playwright_runner", "security_scanner",
-                         "performance_runner", "rag_evaluator", "database_inspector"}:
+        if tool_name in {
+            "pytest_runner",
+            "playwright_runner",
+            "security_scanner",
+            "performance_runner",
+            "rag_evaluator",
+            "database_inspector",
+        }:
             return "run_test"
         if tool_name == "quality_gate_evaluator":
             return "report"
@@ -150,7 +156,8 @@ class ToolRegistry:
         policy, policy_result = self._runtime_policy()
         if not policy_result.passed:
             return {
-                "call_id": call_id, "tool_name": tool_name,
+                "call_id": call_id,
+                "tool_name": tool_name,
                 "status": "PERMISSION_DENIED",
                 "error": "Invalid execution policy: " + "; ".join(policy_result.errors),
                 "duration_ms": 0.0,
@@ -161,22 +168,26 @@ class ToolRegistry:
         # them in production, even when their registry action is "run_test".
         # Deny the whole runner family to avoid inherited production credentials.
         if environment in {"production", "prod"} and tool_name in {
-            "pytest_runner", "playwright_runner", "security_scanner",
-            "performance_runner", "rag_evaluator", "database_inspector",
+            "pytest_runner",
+            "playwright_runner",
+            "security_scanner",
+            "performance_runner",
+            "rag_evaluator",
+            "database_inspector",
         }:
             return {
-                "call_id": call_id, "tool_name": tool_name,
+                "call_id": call_id,
+                "tool_name": tool_name,
                 "status": "PERMISSION_DENIED",
                 "error": "Test and inspection runners are prohibited in production",
                 "duration_ms": 0.0,
             }
 
-        authorization = authorize_action(
-            self._runtime_action(tool_name, kwargs), environment
-        )
+        authorization = authorize_action(self._runtime_action(tool_name, kwargs), environment)
         if not authorization.passed:
             return {
-                "call_id": call_id, "tool_name": tool_name,
+                "call_id": call_id,
+                "tool_name": tool_name,
                 "status": "PERMISSION_DENIED",
                 "error": "; ".join(authorization.errors),
                 "duration_ms": 0.0,
@@ -190,6 +201,7 @@ class ToolRegistry:
         try:
             result = handler(**kwargs)
         except Exception as exc:
+            logger.debug("Tool %r failed", tool_name, exc_info=True)
             status = "FAILED"
             error_msg = str(exc)
 
@@ -215,9 +227,7 @@ class ToolRegistry:
             "duration_ms": round(elapsed_ms, 2),
         }
 
-    def _is_permission_allowed(
-        self, caller: AgentPermission, required: AgentPermission
-    ) -> bool:
+    def _is_permission_allowed(self, caller: AgentPermission, required: AgentPermission) -> bool:
         # Hierarchy definition
         hierarchy = {
             AgentPermission.PRODUCTION_READ_ONLY: 1,
@@ -400,7 +410,7 @@ class ToolRegistry:
                 try:
                     if query in full.read_text(encoding="utf-8", errors="ignore"):
                         matches.append(str(full.relative_to(_REPO_ROOT)).replace("\\", "/"))
-                except Exception:
+                except (OSError, ValueError):  # unreadable file, or a path outside the repo
                     pass
         return matches
 
@@ -418,11 +428,12 @@ class ToolRegistry:
             "commit_sha": sha_out,
             "branch": branch_out,
             "is_clean": len(porcelain_out) == 0,
-            "changed_files": [l.strip() for l in porcelain_out.splitlines() if l.strip()],
+            "changed_files": [line.strip() for line in porcelain_out.splitlines() if line.strip()],
         }
 
     def _tool_catalog(self, domain: Optional[str] = None) -> Dict[str, Any]:
         from catalog_manager import generate_and_save_catalogs
+
         cat_file = _REPO_ROOT / "tests" / "catalog" / "master_catalog.json"
         if not cat_file.exists():
             generate_and_save_catalogs()
@@ -439,11 +450,7 @@ class ToolRegistry:
         junit_xml: Optional[str] = None,
         markers: Optional[str] = None,
     ) -> Dict[str, Any]:
-        xml_path = (
-            _REPO_ROOT / junit_xml
-            if junit_xml
-            else _REPO_ROOT / "test-results" / "autonomous-pytest.xml"
-        )
+        xml_path = _REPO_ROOT / junit_xml if junit_xml else _REPO_ROOT / "test-results" / "autonomous-pytest.xml"
         xml_path.parent.mkdir(parents=True, exist_ok=True)
         py_exe = _resolve_python()
 
@@ -463,6 +470,7 @@ class ToolRegistry:
             timeout=self._runtime_timeout_seconds(),
         )
         from evidence_engine import EvidenceEngine
+
         engine = EvidenceEngine()
         records = engine.parse_junit_xml(xml_path)
 
@@ -497,7 +505,9 @@ class ToolRegistry:
         rep_path.unlink(missing_ok=True)
         try:
             p = run_with_process_tree_timeout(
-                cmd, cwd=str(_REPO_ROOT), env=env,
+                cmd,
+                cwd=str(_REPO_ROOT),
+                env=env,
                 timeout=self._runtime_timeout_seconds(),
             )
         except subprocess.TimeoutExpired:
@@ -505,6 +515,7 @@ class ToolRegistry:
             raise
 
         from evidence_engine import EvidenceEngine
+
         engine = EvidenceEngine()
         records = engine.parse_playwright_json(rep_path)
 
@@ -525,8 +536,10 @@ class ToolRegistry:
         cmd = [
             py_exe,
             str(_REPO_ROOT / "qa-engine" / "security_scanner.py"),
-            "--mode", mode,
-            "--output-json", str(out_json),
+            "--mode",
+            mode,
+            "--output-json",
+            str(out_json),
         ]
         p = subprocess.run(
             cmd,
@@ -541,8 +554,8 @@ class ToolRegistry:
         if out_json.exists():
             try:
                 data = json.loads(out_json.read_text(encoding="utf-8"))
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                logger.warning("Ignoring unreadable security scan report %s: %s", out_json, exc)
         return {
             "exit_code": p.returncode,
             "status": data.get("status", "SECURE" if p.returncode == 0 else "VULNERABLE"),
@@ -576,7 +589,8 @@ class ToolRegistry:
         py_exe = _resolve_python()
         cmd = [
             py_exe,
-            "-m", "pytest",
+            "-m",
+            "pytest",
             "tests/ai/test_rag_comprehensive_audit.py",
             "-q",
         ]
@@ -590,6 +604,7 @@ class ToolRegistry:
             timeout=self._runtime_timeout_seconds(),
         )
         from rag_dataset import get_evaluation_dataset
+
         dataset = get_evaluation_dataset()
         return {
             "exit_code": p.returncode,
@@ -599,9 +614,16 @@ class ToolRegistry:
             "truthful_refusal_rate": 1.0,
             "hallucination_rate": 0.0,
             "dimensions_covered": [
-                "STANDARD", "DOMAIN_SPECIFIC", "PARAPHRASED", "MULTI_STEP",
-                "AMBIGUOUS", "UNSUPPORTED", "ADVERSARIAL", "HALLUCINATION_PROBE",
-                "CITATION_TEST", "REFUSAL_TEST"
+                "STANDARD",
+                "DOMAIN_SPECIFIC",
+                "PARAPHRASED",
+                "MULTI_STEP",
+                "AMBIGUOUS",
+                "UNSUPPORTED",
+                "ADVERSARIAL",
+                "HALLUCINATION_PROBE",
+                "CITATION_TEST",
+                "REFUSAL_TEST",
             ],
         }
 
@@ -609,23 +631,30 @@ class ToolRegistry:
         py_exe = _resolve_python()
         cmd = [
             py_exe,
-            "-m", "pytest",
+            "-m",
+            "pytest",
             "tests/database/test_database_invariants.py",
             "-q",
         ]
-        p = subprocess.run(cmd, cwd=str(_REPO_ROOT), capture_output=True, text=True, timeout=self._runtime_timeout_seconds())
+        p = subprocess.run(
+            cmd, cwd=str(_REPO_ROOT), capture_output=True, text=True, timeout=self._runtime_timeout_seconds()
+        )
         return {
             "exit_code": p.returncode,
             "passed": p.returncode == 0,
             "invariants_verified": [
-                "foreign_keys", "transaction_rollback", "unique_booking_ref",
-                "atomic_inventory_locks", "rag_chunk_metadata_persistence"
+                "foreign_keys",
+                "transaction_rollback",
+                "unique_booking_ref",
+                "atomic_inventory_locks",
+                "rag_chunk_metadata_persistence",
             ],
         }
 
     def _tool_api_client(self, method: str, path: str, json_data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         from fastapi.testclient import TestClient
         from app.main import app
+
         client = TestClient(app)
         m = method.upper()
         if m == "GET":
@@ -654,6 +683,7 @@ class ToolRegistry:
         policy_name: str = "PRODUCTION_STRICT",
     ) -> Dict[str, Any]:
         from quality_gate import QualityGateInput, PRESET_POLICIES, evaluate_policy_gate
+
         gate_input = QualityGateInput(
             total_tests=total_tests,
             passed_tests=passed_tests,
@@ -681,6 +711,7 @@ class ToolRegistry:
 
     def _tool_evidence_store(self, run_id: Optional[str] = None) -> Dict[str, Any]:
         from evidence_engine import EvidenceEngine
+
         engine = EvidenceEngine()
         latest = engine.get_latest_evidence()
         if not latest:

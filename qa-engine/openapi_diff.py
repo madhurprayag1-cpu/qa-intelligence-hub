@@ -32,6 +32,7 @@ Usage (see the backend job in ``.github/workflows/ci.yml``)::
 Exit codes for ``diff``: 0 no unapproved breaking change, 1 unapproved
 breaking change, 2 bad input.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -74,6 +75,7 @@ class Finding:
 # Spec loading and normalisation
 # ---------------------------------------------------------------------------
 
+
 def normalise(spec: Dict[str, Any]) -> Dict[str, Any]:
     """Keeps only the consumer contract: paths, components and security.
 
@@ -110,6 +112,7 @@ def export_app_spec() -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Schema comparison
 # ---------------------------------------------------------------------------
+
 
 class SchemaResolver:
     """Resolves local ``#/components/...`` references of one document."""
@@ -222,7 +225,9 @@ class SchemaComparer:
             if _is_number(head.get(key)) and (not _is_number(base.get(key)) or head[key] < base[key]):
                 self._add("request-constraint-tightened", location, f"{key} {base.get(key)} -> {head[key]}")
         if head.get("pattern") and head.get("pattern") != base.get("pattern"):
-            self._add("request-constraint-tightened", location, f"pattern {base.get('pattern')!r} -> {head['pattern']!r}")
+            self._add(
+                "request-constraint-tightened", location, f"pattern {base.get('pattern')!r} -> {head['pattern']!r}"
+            )
 
     def _compare_properties(self, base: Dict[str, Any], head: Dict[str, Any], location: str) -> None:
         base_props = base.get("properties") or {}
@@ -256,6 +261,7 @@ def _is_number(value: Any) -> bool:
 # ---------------------------------------------------------------------------
 # Operation comparison
 # ---------------------------------------------------------------------------
+
 
 def _operations(spec: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     ops = {}
@@ -330,7 +336,9 @@ def _compare_request_body(base_op, head_op, base_res, head_res, request, add) ->
         if media not in head_content:
             add("request-media-type-removed", f"requestBody {media}", "media type no longer accepted")
         else:
-            request.compare(base_content[media].get("schema", {}), head_content[media].get("schema", {}), f"requestBody {media}")
+            request.compare(
+                base_content[media].get("schema", {}), head_content[media].get("schema", {}), f"requestBody {media}"
+            )
 
 
 def _compare_responses(base_op, head_op, response, add) -> None:
@@ -380,6 +388,7 @@ def _dedupe(findings: Iterable[Finding]) -> List[Finding]:
 # ---------------------------------------------------------------------------
 # Allowlist and report
 # ---------------------------------------------------------------------------
+
 
 def load_allowlist(path: Optional[Path]) -> Dict[str, str]:
     """Maps finding id to the documented reason; every entry needs a reason."""
@@ -447,6 +456,7 @@ def render_markdown(report: Dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
+
 
 def _cmd_export(args) -> int:
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)

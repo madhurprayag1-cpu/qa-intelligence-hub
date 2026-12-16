@@ -7,12 +7,14 @@ Adheres to AGENTS.md Section 5, 22, and 25:
 """
 
 import asyncio
+import logging
 import math
 import statistics
 import time
 from dataclasses import asdict, dataclass, field
-from typing import Any, Callable, Dict, List, Optional
-import httpx
+from typing import Any, Callable, Dict, List
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -72,6 +74,7 @@ async def execute_load_test(
                 code = getattr(res, "status_code", 200)
                 status_codes[code] = status_codes.get(code, 0) + 1
             except Exception as exc:
+                logger.debug("Load request failed", exc_info=True)
                 elapsed = (time.perf_counter() - t0) * 1000.0
                 latencies_ms.append(elapsed)
                 err_type = type(exc).__name__

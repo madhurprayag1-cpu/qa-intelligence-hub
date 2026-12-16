@@ -15,6 +15,7 @@ Usage (see ``.github/workflows/nightly-performance.yml``)::
 Exit codes for ``check``: 0 all thresholds met, 1 a threshold breached or
 evidence missing, 2 bad input (unreadable CSV or config).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -140,8 +141,16 @@ def parse_stats_csv(path: Path) -> Dict[str, EndpointStats]:
 
 def _check_target(target: str, rules: Dict[str, float], entry: Optional[EndpointStats]) -> List[Check]:
     if entry is None or entry.requests == 0:
-        return [Check(target, "requests", rules.get("min_requests", 1), 0, False,
-                      "No requests recorded: missing evidence is not a pass")]
+        return [
+            Check(
+                target,
+                "requests",
+                rules.get("min_requests", 1),
+                0,
+                False,
+                "No requests recorded: missing evidence is not a pass",
+            )
+        ]
     checks: List[Check] = []
     for key, threshold in rules.items():
         if key == "min_requests":

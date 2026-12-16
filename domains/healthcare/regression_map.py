@@ -5,7 +5,7 @@ Adheres strictly to AGENTS.md Section 5 and docs/ROADMAP.md Task 7.1:
 - Decouples domain regression rules from the central regression selector.
 """
 
-from typing import Any, Dict, List
+from typing import Dict, List
 
 HEALTHCARE_REGRESSION_PATTERNS: Dict[str, Dict[str, List[str]]] = {
     "healthcare_core": {

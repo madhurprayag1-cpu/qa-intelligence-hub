@@ -1,5 +1,5 @@
+import logging
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Dict, List, Optional, Set
 
 
@@ -15,6 +15,8 @@ class RegressionPlan:
 
 
 from domains.airline.regression_map import AIRLINE_REGRESSION_PATTERNS
+
+logger = logging.getLogger(__name__)
 
 CORE_FILE_MAP: Dict[str, Dict[str, List[str]]] = {
     "defects": {
@@ -90,18 +92,20 @@ CORE_FILE_MAP: Dict[str, Dict[str, List[str]]] = {
         "ui_specs": ["tests/ui/booking_3ds_e2e.spec.ts", "tests/ui/qa_platform_e2e.spec.ts"],
     },
 }
- 
+
+
 def get_effective_file_map() -> Dict[str, Dict[str, List[str]]]:
     """Dynamically aggregates regression patterns across core platform and all registered domain packs."""
     merged: Dict[str, Dict[str, List[str]]] = dict(CORE_FILE_MAP)
     merged.update(AIRLINE_REGRESSION_PATTERNS)
     try:
         from domain_registry import domain_registry
+
         for pack in domain_registry.list_domains():
             if pack.regression_patterns:
                 merged.update(pack.regression_patterns)
     except Exception:
-        pass
+        logger.warning("Domain regression patterns unavailable; using core patterns only", exc_info=True)
     return merged
 
 
@@ -125,19 +129,22 @@ def select_regression_tests(
 
     try:
         from domain_registry import domain_registry
+
         active_domain = (domain_id or domain_registry.get_active_domain_id()).lower()
     except Exception:
+        logger.warning("Active domain unavailable; falling back to %r", domain_id or "airline", exc_info=True)
         active_domain = (domain_id or "airline").lower()
 
     if scope_to_domain:
         scoped_map: Dict[str, Dict[str, List[str]]] = dict(CORE_FILE_MAP)
         try:
             from domain_registry import domain_registry
+
             pack = domain_registry.get(active_domain)
             if pack and pack.regression_patterns:
                 scoped_map.update(pack.regression_patterns)
         except Exception:
-            pass
+            logger.warning("Regression patterns for domain %r unavailable", active_domain, exc_info=True)
         effective_file_map = scoped_map
     else:
         effective_file_map = get_effective_file_map()

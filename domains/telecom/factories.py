@@ -7,8 +7,7 @@ Adheres strictly to AGENTS.md Section 12 (Test Data):
 """
 
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
-from base_factories import IdentifierGenerator, PersonGenerator
+from typing import Any, Dict, Optional
 from domains.telecom.models import (
     CallDetailRecord,
     CallType,
@@ -110,7 +109,6 @@ class SubscriberFactory:
         roaming_allowed: bool = False,
         balance: float = 50.0,
     ) -> Subscriber:
-        person = PersonGenerator.generate(index=index)
         # Generate synthetic E.164 MSISDN, e.g. +14155550100
         msisdn = f"+1415555{index:04d}"
         sim = SIMFactory.build(index=index)

@@ -38,6 +38,7 @@ Safety:
   credential is read from the environment or written to the reports
   (Schemathesis prints it as ``[Filtered]``).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -82,6 +83,7 @@ class Finding:
 # Loading
 # ---------------------------------------------------------------------------
 
+
 def _load_json(path: Path, what: str) -> Dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -119,6 +121,7 @@ def load_known_issues(path: Path) -> Dict[str, Dict[str, Any]]:
 # run
 # ---------------------------------------------------------------------------
 
+
 def allowed_hosts() -> Set[str]:
     extra = os.environ.get("API_FUZZ_ALLOWED_HOSTS", "")
     return LOOPBACK_HOSTS | {h.strip().lower() for h in extra.split(",") if h.strip()}
@@ -155,16 +158,29 @@ def build_command(
 ) -> List[str]:
     """Builds the ``schemathesis run`` command line from the config."""
     command = [
-        sys.executable, "-m", "schemathesis.cli", "run", f"{base_url}{config['schema_path']}",
-        "--header", f"Authorization: Bearer {token}",
-        "--checks", ",".join(config["checks"]),
-        "--phases", ",".join(config["phases"]),
-        "--max-examples", str(config["max_examples"]),
-        "--workers", str(config.get("workers", 1)),
-        "--request-timeout", str(config.get("request_timeout_seconds", 10)),
-        "--report", "json,junit",
-        "--report-json-path", str(report_dir / RUN_REPORT_NAME),
-        "--report-junit-path", str(report_dir / JUNIT_REPORT_NAME),
+        sys.executable,
+        "-m",
+        "schemathesis.cli",
+        "run",
+        f"{base_url}{config['schema_path']}",
+        "--header",
+        f"Authorization: Bearer {token}",
+        "--checks",
+        ",".join(config["checks"]),
+        "--phases",
+        ",".join(config["phases"]),
+        "--max-examples",
+        str(config["max_examples"]),
+        "--workers",
+        str(config.get("workers", 1)),
+        "--request-timeout",
+        str(config.get("request_timeout_seconds", 10)),
+        "--report",
+        "json,junit",
+        "--report-json-path",
+        str(report_dir / RUN_REPORT_NAME),
+        "--report-junit-path",
+        str(report_dir / JUNIT_REPORT_NAME),
         "--no-color",
     ]
     # Pull requests replay the same deterministic cases, so a new finding is
@@ -190,6 +206,7 @@ def run(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 # report
 # ---------------------------------------------------------------------------
+
 
 def findings_from_report(report: Dict[str, Any]) -> List[Finding]:
     if "failures" not in report or "operations" not in report:
@@ -233,9 +250,7 @@ def build_summary(
         "operations": report.get("operations", {}),
         "test_cases": report.get("test_cases", {}),
         "new_findings": [asdict(f) | {"id": f.id} for f in new],
-        "known_findings": [
-            asdict(f) | {"id": f.id, "reason": known[f.id]["reason"]} for f in matched
-        ],
+        "known_findings": [asdict(f) | {"id": f.id, "reason": known[f.id]["reason"]} for f in matched],
         "resolved_known_issues": resolved,
         "errors": errors,
     }
@@ -257,8 +272,7 @@ def render_markdown(summary: Dict[str, Any]) -> str:
     if summary["new_findings"]:
         lines += ["", "### New findings", "", "| Code | Problem | Severity | Operation |", "|---|---|---|---|"]
         lines += [
-            f"| {f['code']} | {f['title']} | {f['severity']} | `{f['operation']}` |"
-            for f in summary["new_findings"]
+            f"| {f['code']} | {f['title']} | {f['severity']} | `{f['operation']}` |" for f in summary["new_findings"]
         ]
         lines += ["", "Reproduce with the `curl` lines in the job log, or `st replay <id>` locally."]
     if summary["errors"]:
@@ -269,8 +283,11 @@ def render_markdown(summary: Dict[str, Any]) -> str:
         lines += [f"- `{f['id']}`: {f['reason']}" for f in summary["known_findings"]]
         lines += ["", "</details>"]
     if summary["resolved_known_issues"]:
-        lines += ["", "Known issues not reproduced in this run (remove them from "
-                  "`.qa/api-fuzz-known-issues.json` once fixed):", ""]
+        lines += [
+            "",
+            "Known issues not reproduced in this run (remove them from `.qa/api-fuzz-known-issues.json` once fixed):",
+            "",
+        ]
         lines += [f"- `{i}`" for i in summary["resolved_known_issues"]]
     return "\n".join(lines) + "\n"
 
@@ -294,6 +311,7 @@ def report(args: argparse.Namespace) -> int:
 # CLI
 # ---------------------------------------------------------------------------
 
+
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -303,7 +321,9 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     run_cmd.add_argument("--report-dir", required=True)
     run_cmd.add_argument("--config", default=str(DEFAULT_CONFIG))
     run_cmd.add_argument(
-        "--seed", type=int, default=None,
+        "--seed",
+        type=int,
+        default=None,
         help="random exploration with this seed (default: deterministic cases)",
     )
 

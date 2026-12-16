@@ -27,6 +27,7 @@ Usage (see the ``checkpoint`` job in ``.github/workflows/ci.yml``)::
         --run-url <run URL> --revision <SHA> \\
         --output-markdown triage.md --output-json triage.json
 """
+
 from __future__ import annotations
 
 import argparse
@@ -81,8 +82,9 @@ def junit_failures(xml_path: Path) -> List[Failure]:
         if node is None:
             continue
         test_id = f"pytest::{case.get('classname', '')}::{case.get('name', '')}"
-        failures.append(Failure(test_id, "pytest", _clean(node.get("message")) or _clean(node.text)[:500],
-                                _clean(node.text)))
+        failures.append(
+            Failure(test_id, "pytest", _clean(node.get("message")) or _clean(node.text)[:500], _clean(node.text))
+        )
     return failures
 
 
@@ -108,14 +110,16 @@ def playwright_failures(report: Dict[str, Any]) -> List[Failure]:
                     parts = [f"[{test['projectName']}]"] + parts
                 results = test.get("results") or [{}]
                 error = _final_error(results)
-                failures.append(Failure(
-                    test_id=f"playwright::{spec_file}::{' > '.join(p for p in parts if p)}",
-                    source="playwright",
-                    message=_clean(error.get("message")),
-                    details=_clean(error.get("stack")),
-                    attachments=[a for r in results for a in _attachments(r)],
-                    retries=max(len(results) - 1, 0),
-                ))
+                failures.append(
+                    Failure(
+                        test_id=f"playwright::{spec_file}::{' > '.join(p for p in parts if p)}",
+                        source="playwright",
+                        message=_clean(error.get("message")),
+                        details=_clean(error.get("stack")),
+                        attachments=[a for r in results for a in _attachments(r)],
+                        retries=max(len(results) - 1, 0),
+                    )
+                )
         for child in suite.get("suites", []):
             visit(child, file_name, path)
 
@@ -144,7 +148,7 @@ def _artifact_relative(path: str) -> str:
     """Path inside the uploaded test-results artifact, without runner prefixes."""
     path = path.replace("\\", "/")
     marker = "test-results/"
-    return path[path.index(marker) + len(marker):] if marker in path else path.rsplit("/", 1)[-1]
+    return path[path.index(marker) + len(marker) :] if marker in path else path.rsplit("/", 1)[-1]
 
 
 # --------------------------------------------------------------------------- #
@@ -193,9 +197,10 @@ def _repo_path(path: str) -> str:
     """Strip the checkout prefix: the earliest known repository root wins, so
     ``tests/api/x.py`` stays a test path rather than matching ``api/``."""
     path = path.replace("\\", "/")
-    starts = [i for root in PRODUCT_PATHS + TEST_PATHS
-              for i in [path.find(root)] if i == 0 or (i > 0 and path[i - 1] == "/")]
-    return path[min(starts):] if starts else path
+    starts = [
+        i for root in PRODUCT_PATHS + TEST_PATHS for i in [path.find(root)] if i == 0 or (i > 0 and path[i - 1] == "/")
+    ]
+    return path[min(starts) :] if starts else path
 
 
 def origin_frame(failure: Failure) -> Optional[str]:
@@ -204,8 +209,11 @@ def origin_frame(failure: Failure) -> Optional[str]:
     frames = [_repo_path(m.group(1)) for m in pattern.finditer(failure.details)]
     # Keep repository frames only: library and interpreter frames say where
     # an error surfaced, not which of our components raised it.
-    frames = [f for f in frames if f.startswith(PRODUCT_PATHS + TEST_PATHS)
-              and "site-packages" not in f and "node_modules" not in f]
+    frames = [
+        f
+        for f in frames
+        if f.startswith(PRODUCT_PATHS + TEST_PATHS) and "site-packages" not in f and "node_modules" not in f
+    ]
     if not frames:
         return None
     # Pytest prints outermost first; V8 stacks print innermost first.
@@ -251,32 +259,65 @@ def _rule(name: str, category: str, confidence: str, regex: str) -> Rule:
 # Ordered: the first match wins. Specific infrastructure and data errors come
 # before generic assertions because they explain the assertion that follows.
 RULES: Tuple[Rule, ...] = (
-    _rule("service-unreachable", "environment", "high",
-          r"\bECONNREFUSED\b|connection refused|\bECONNRESET\b|connection reset|could not connect to server|"
-          r"getaddrinfo|\bENOTFOUND\b|Name or service not known|net::ERR_[A-Z_]+|socket hang up"),
-    _rule("dependency-unavailable", "environment", "high",
-          r"Bad Gateway|Service Unavailable|"
-          r"Executable doesn't exist|browserType\.launch|No space left on device|MemoryError|Too many open files"),
-    _rule("database-operational", "environment", "medium",
-          r"OperationalError|server closed the connection|relation \"?[\w.]+\"? does not exist|no such table"),
-    _rule("data-constraint", "data", "high",
-          r"IntegrityError|UniqueViolation|duplicate key value|ForeignKeyViolation|violates (?:foreign key|"
-          r"not-null|unique|check) constraint|NotNullViolation"),
-    _rule("data-missing", "data", "medium",
-          r"NoResultFound|MultipleResultsFound|DoesNotExist|seed(?:ed)? data|fixture data|no rows? (?:returned|found)"),
-    _rule("race-or-lock", "timing", "medium",
-          r"deadlock detected|SerializationFailure|could not obtain lock|lock timeout|race condition|"
-          r"Target (?:page, context or browser|closed)|has been closed"),
+    _rule(
+        "service-unreachable",
+        "environment",
+        "high",
+        r"\bECONNREFUSED\b|connection refused|\bECONNRESET\b|connection reset|could not connect to server|"
+        r"getaddrinfo|\bENOTFOUND\b|Name or service not known|net::ERR_[A-Z_]+|socket hang up",
+    ),
+    _rule(
+        "dependency-unavailable",
+        "environment",
+        "high",
+        r"Bad Gateway|Service Unavailable|"
+        r"Executable doesn't exist|browserType\.launch|No space left on device|MemoryError|Too many open files",
+    ),
+    _rule(
+        "database-operational",
+        "environment",
+        "medium",
+        r"OperationalError|server closed the connection|relation \"?[\w.]+\"? does not exist|no such table",
+    ),
+    _rule(
+        "data-constraint",
+        "data",
+        "high",
+        r"IntegrityError|UniqueViolation|duplicate key value|ForeignKeyViolation|violates (?:foreign key|"
+        r"not-null|unique|check) constraint|NotNullViolation",
+    ),
+    _rule(
+        "data-missing",
+        "data",
+        "medium",
+        r"NoResultFound|MultipleResultsFound|DoesNotExist|seed(?:ed)? data|fixture data|no rows? (?:returned|found)",
+    ),
+    _rule(
+        "race-or-lock",
+        "timing",
+        "medium",
+        r"deadlock detected|SerializationFailure|could not obtain lock|lock timeout|race condition|"
+        r"Target (?:page, context or browser|closed)|has been closed",
+    ),
     _rule("locator-ambiguous", "automation", "high", r"strict mode violation|resolved to \d+ elements"),
-    _rule("test-code-error", "automation", "high",
-          r"fixture '[\w-]+' not found|ModuleNotFoundError|ImportError|SyntaxError|IndentationError|"
-          r"NameError|missing \d+ required positional argument|ReferenceError|is not a function"),
-    _rule("locator-timeout", "automation", "low",
-          r"waiting for (?:locator|get_by|getBy|selector)|locator\.\w+: Timeout"),
+    _rule(
+        "test-code-error",
+        "automation",
+        "high",
+        r"fixture '[\w-]+' not found|ModuleNotFoundError|ImportError|SyntaxError|IndentationError|"
+        r"NameError|missing \d+ required positional argument|ReferenceError|is not a function",
+    ),
+    _rule(
+        "locator-timeout", "automation", "low", r"waiting for (?:locator|get_by|getBy|selector)|locator\.\w+: Timeout"
+    ),
     _rule("test-timeout", "timing", "low", r"Test timeout of \S+ exceeded|Timeout \S+ exceeded|TimeoutError"),
     _rule("server-error", "product", "medium", r"\b500\b|Internal Server Error"),
-    _rule("assertion-mismatch", "product", "medium",
-          r"AssertionError|^assert |Expected[:\s].*Received|expect\(.*\)\.to|ExpectationFailed"),
+    _rule(
+        "assertion-mismatch",
+        "product",
+        "medium",
+        r"AssertionError|^assert |Expected[:\s].*Received|expect\(.*\)\.to|ExpectationFailed",
+    ),
 )
 
 
@@ -310,8 +351,9 @@ def request_ids(failure: Failure) -> List[str]:
     return sorted(set(_REQUEST_ID.findall(f"{failure.message}\n{failure.details}")))
 
 
-def cluster_failures(failures: List[Failure], flaky_ids: Iterable[str] = (),
-                     flaky_now_ids: Iterable[str] = ()) -> List[Dict[str, Any]]:
+def cluster_failures(
+    failures: List[Failure], flaky_ids: Iterable[str] = (), flaky_now_ids: Iterable[str] = ()
+) -> List[Dict[str, Any]]:
     """``flaky_ids``: tests with any flaky history (marked only).
     ``flaky_now_ids``: tests that flaked on this run's revision; only these
     downgrade a cluster, so older history cannot mask a new regression."""
@@ -325,8 +367,10 @@ def cluster_failures(failures: List[Failure], flaky_ids: Iterable[str] = (),
         verdicts = [classify(f) for f in members]
         # Members share a signature, so they normally share a verdict; take
         # the most common one and keep it deterministic on ties.
-        best = max(sorted({(v.category, v.rule, v.confidence) for v in verdicts}),
-                   key=lambda v: sum((c.category, c.rule, c.confidence) == v for c in verdicts))
+        best = max(
+            sorted({(v.category, v.rule, v.confidence) for v in verdicts}),
+            key=lambda v: sum((c.category, c.rule, c.confidence) == v for c in verdicts),
+        )
         category, rule, confidence = best
         known_flaky = sorted(f.test_id for f in members if f.test_id in flaky)
         flaky_this_revision = sorted(f.test_id for f in members if f.test_id in flaky_now)
@@ -337,23 +381,25 @@ def cluster_failures(failures: List[Failure], flaky_ids: Iterable[str] = (),
             category, rule, confidence = "timing", f"{rule}+flaky-this-revision", "low"
         evidence = [a for f in members for a in f.attachments if a["name"] == "trace"]
         evidence += [a for f in members for a in f.attachments if a["name"] != "trace"]
-        clusters.append({
-            "id": "FC-" + hashlib.sha1(sig.encode("utf-8")).hexdigest()[:8],
-            "signature": sig,
-            "category": category,
-            "rule": rule,
-            "confidence": confidence,
-            "count": len(members),
-            "sources": sorted({f.source for f in members}),
-            "origin_frame": origin_frame(members[0]),
-            "tests": sorted(f.test_id for f in members),
-            "known_flaky_tests": known_flaky,
-            "flaky_this_revision": flaky_this_revision,
-            "retried": any(f.retries for f in members),
-            "request_ids": sorted({r for f in members for r in request_ids(f)}),
-            "evidence": evidence[:MAX_EVIDENCE_LINKS],
-            "sample_message": (members[0].message or members[0].details)[:500],
-        })
+        clusters.append(
+            {
+                "id": "FC-" + hashlib.sha1(sig.encode("utf-8")).hexdigest()[:8],
+                "signature": sig,
+                "category": category,
+                "rule": rule,
+                "confidence": confidence,
+                "count": len(members),
+                "sources": sorted({f.source for f in members}),
+                "origin_frame": origin_frame(members[0]),
+                "tests": sorted(f.test_id for f in members),
+                "known_flaky_tests": known_flaky,
+                "flaky_this_revision": flaky_this_revision,
+                "retried": any(f.retries for f in members),
+                "request_ids": sorted({r for f in members for r in request_ids(f)}),
+                "evidence": evidence[:MAX_EVIDENCE_LINKS],
+                "sample_message": (members[0].message or members[0].details)[:500],
+            }
+        )
     return sorted(clusters, key=lambda c: (-c["count"], CATEGORIES.index(c["category"]), c["id"]))
 
 
@@ -376,9 +422,15 @@ def load_flaky_on_revision(path: Optional[Path], revision: str) -> List[str]:
     return [t["test_id"] for t in _flaky_entries(path) if revision in (t.get("flipped_revisions") or [])]
 
 
-def build_report(failures: List[Failure], *, revision: str = "", run_url: str = "",
-                 flaky_ids: Iterable[str] = (), flaky_now_ids: Iterable[str] = (),
-                 warnings: Optional[List[str]] = None) -> Dict[str, Any]:
+def build_report(
+    failures: List[Failure],
+    *,
+    revision: str = "",
+    run_url: str = "",
+    flaky_ids: Iterable[str] = (),
+    flaky_now_ids: Iterable[str] = (),
+    warnings: Optional[List[str]] = None,
+) -> Dict[str, Any]:
     clusters = cluster_failures(failures, flaky_ids, flaky_now_ids)
     by_category = {c: sum(x["count"] for x in clusters if x["category"] == c) for c in CATEGORIES}
     return {
@@ -416,8 +468,10 @@ def report_markdown(report: Dict[str, Any]) -> str:
         "|---|---|---|---|",
     ]
     for c in report["clusters"]:
-        lines.append(f"| `{c['id']}` | {c['category']} ({c['confidence']}, `{c['rule']}`) | {c['count']} | "
-                     f"`{_md(c['signature'])}` |")
+        lines.append(
+            f"| `{c['id']}` | {c['category']} ({c['confidence']}, `{c['rule']}`) | {c['count']} | "
+            f"`{_md(c['signature'])}` |"
+        )
     for c in report["clusters"]:
         lines += ["", f"<details><summary><code>{c['id']}</code>: {c['count']} test(s), {c['category']}</summary>", ""]
         lines += [f"- `{_md(t)}`" for t in c["tests"][:MAX_TESTS_LISTED]]
@@ -426,11 +480,15 @@ def report_markdown(report: Dict[str, Any]) -> str:
         if c["origin_frame"]:
             lines.append(f"- Raised in: `{c['origin_frame']}`")
         if c["flaky_this_revision"]:
-            lines.append(f"- Flaky on this revision: {len(c['flaky_this_revision'])} test(s) passed and failed "
-                         "on this commit; category lowered to timing")
+            lines.append(
+                f"- Flaky on this revision: {len(c['flaky_this_revision'])} test(s) passed and failed "
+                "on this commit; category lowered to timing"
+            )
         elif c["known_flaky_tests"]:
-            lines.append(f"- Known flaky: {len(c['known_flaky_tests'])} test(s) in flaky-test history "
-                         "(other revisions; category unchanged)")
+            lines.append(
+                f"- Known flaky: {len(c['known_flaky_tests'])} test(s) in flaky-test history "
+                "(other revisions; category unchanged)"
+            )
         if c["request_ids"]:
             lines.append("- Request IDs: " + ", ".join(f"`{r}`" for r in c["request_ids"]))
         for item in c["evidence"]:
@@ -482,11 +540,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     except (json.JSONDecodeError, OSError, AttributeError) as exc:
         flaky_ids, flaky_now_ids = [], []
         warnings.append(f"flaky report unreadable: {type(exc).__name__}: {exc}")
-    report = build_report(failures, revision=args.revision, run_url=args.run_url,
-                          flaky_ids=flaky_ids, flaky_now_ids=flaky_now_ids, warnings=warnings)
+    report = build_report(
+        failures,
+        revision=args.revision,
+        run_url=args.run_url,
+        flaky_ids=flaky_ids,
+        flaky_now_ids=flaky_now_ids,
+        warnings=warnings,
+    )
     markdown = report_markdown(report)
-    for path, content in ((args.output_markdown, markdown),
-                          (args.output_json, json.dumps(report, indent=2) + "\n")):
+    for path, content in ((args.output_markdown, markdown), (args.output_json, json.dumps(report, indent=2) + "\n")):
         if path:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")

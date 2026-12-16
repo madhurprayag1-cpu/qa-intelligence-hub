@@ -27,15 +27,16 @@ Local orchestrator and factory runs never overwrite it.
 """
 
 import json
-import os
+import logging
 import re
 import subprocess
-import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 import xml.etree.ElementTree as ET
+
+logger = logging.getLogger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 # Committed CI evidence. Written only by CI (ci_evidence_snapshot.py), never by local runs.
@@ -83,13 +84,10 @@ def get_current_git_sha() -> str:
     """Retrieves current Git commit SHA safely."""
     try:
         out = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"],
-            cwd=str(_REPO_ROOT),
-            text=True,
-            stderr=subprocess.DEVNULL
+            ["git", "rev-parse", "HEAD"], cwd=str(_REPO_ROOT), text=True, stderr=subprocess.DEVNULL
         )
         return out.strip()
-    except Exception:
+    except (OSError, subprocess.SubprocessError, ValueError):
         return "UNKNOWN_COMMIT"
 
 
@@ -97,9 +95,7 @@ class EvidenceEngine:
     def __init__(self, evidence_dir: Optional[Path] = None):
         self.evidence_dir = evidence_dir or _EVIDENCE_DIR
 
-    def parse_junit_xml(
-        self, xml_path: Path, agent: str = "TestExecutionAgent"
-    ) -> List[TestEvidenceRecord]:
+    def parse_junit_xml(self, xml_path: Path, agent: str = "TestExecutionAgent") -> List[TestEvidenceRecord]:
         """Parses a pytest JUnit XML report into structured TestEvidenceRecords."""
         if not xml_path.exists():
             return []
@@ -125,7 +121,10 @@ class EvidenceEngine:
                 domain = "ecommerce"
             elif "telecom" in classname:
                 domain = "telecom"
-            elif any(d in classname for d in ["airlines", "airports", "bookings", "flights", "payments", "cancellation", "ancillaries"]):
+            elif any(
+                d in classname
+                for d in ["airlines", "airports", "bookings", "flights", "payments", "cancellation", "ancillaries"]
+            ):
                 domain = "airline"
             else:
                 domain = "platform"
@@ -196,15 +195,13 @@ class EvidenceEngine:
                     evidence=f"JUnit XML testcase: {classname}.{name} (duration: {duration:.3f}s)",
                     failure_reason=failure_reason,
                     defect_id=defect_id,
-                    commit_sha=commit_sha
+                    commit_sha=commit_sha,
                 )
             )
 
         return records
 
-    def parse_playwright_json(
-        self, json_path: Path, agent: str = "UIAutomationAgent"
-    ) -> List[TestEvidenceRecord]:
+    def parse_playwright_json(self, json_path: Path, agent: str = "UIAutomationAgent") -> List[TestEvidenceRecord]:
         """Parses Playwright JSON report into structured TestEvidenceRecords."""
         if not json_path.exists():
             return []
@@ -216,11 +213,12 @@ class EvidenceEngine:
         try:
             with open(json_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-        except Exception:
+        except (OSError, ValueError) as exc:
+            logger.warning("Ignoring unreadable Playwright report %s: %s", json_path, exc)
             return []
 
         suites = data.get("suites", [])
-        
+
         def traverse_suite(suite: dict, current_file: str = ""):
             file_name = suite.get("file", current_file)
             for spec in suite.get("specs", []):
@@ -260,7 +258,9 @@ class EvidenceEngine:
                             layer="UI_E2E",
                             status=status,
                             expected="DOM elements resolve and user journey completes with zero UI errors",
-                            actual="E2E journey completed successfully" if status == "PASS" else f"UI Failure: {error_msg[:200]}",
+                            actual="E2E journey completed successfully"
+                            if status == "PASS"
+                            else f"UI Failure: {error_msg[:200]}",
                             duration=duration_sec,
                             environment="local_e2e_chromium",
                             timestamp=now_ts,
@@ -268,7 +268,7 @@ class EvidenceEngine:
                             evidence=f"Playwright Chromium Execution for spec: {file_name} (duration: {duration_sec:.2f}s)",
                             failure_reason=error_msg,
                             defect_id=None,
-                            commit_sha=commit_sha
+                            commit_sha=commit_sha,
                         )
                     )
 
@@ -281,8 +281,12 @@ class EvidenceEngine:
         return records
 
     def save_run_summary(
-        self, records: List[TestEvidenceRecord], run_id: Optional[str] = None,
-        *, execution_complete: bool = False, tested_revision: Optional[str] = None,
+        self,
+        records: List[TestEvidenceRecord],
+        run_id: Optional[str] = None,
+        *,
+        execution_complete: bool = False,
+        tested_revision: Optional[str] = None,
     ) -> EvidenceRunSummary:
         """Save run evidence, retaining the validated SHA when supplied."""
         current_revision = get_current_git_sha()
@@ -344,6 +348,7 @@ class EvidenceEngine:
             data["records"] = records
             return EvidenceRunSummary(**data)
         except Exception:
+            logger.warning("Ignoring unreadable evidence summary %s", latest_file, exc_info=True)
             return None
 
 

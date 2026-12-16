@@ -7,7 +7,7 @@ from datetime import datetime
 from html.parser import HTMLParser
 from typing import Any
 
-from app.core.ai_provider import AIProvider, MockAIProvider, get_ai_provider
+from app.core.ai_provider import AIProvider, get_ai_provider
 
 
 # Upper bound for DOM snippets accepted by the self-healing agent. Larger input is
@@ -15,9 +15,23 @@ from app.core.ai_provider import AIProvider, MockAIProvider, get_ai_provider
 MAX_DOM_SNIPPET_CHARS = 100_000
 _MAX_DOM_DEPTH = 64
 _TEXT_TAGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6", "span", "div", "a"})
-_VOID_TAGS = frozenset({
-    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr",
-})
+_VOID_TAGS = frozenset(
+    {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "source",
+        "track",
+        "wbr",
+    }
+)
 
 
 @dataclass
@@ -161,11 +175,10 @@ class DefectRCAAgent(BaseAgent):
     ):
         super().__init__(agent_id=agent_id, ai_provider=ai_provider)
 
-    def synthesize_code_fix(
-        self, defect_id: str, context: dict[str, Any] | None = None
-    ) -> Any:
+    def synthesize_code_fix(self, defect_id: str, context: dict[str, Any] | None = None) -> Any:
         """Synthesizes a targeted code patch for a defect."""
         from remediation import synthesize_code_patch
+
         return synthesize_code_patch(defect_id, context)
 
     def remediate(
@@ -181,6 +194,7 @@ class DefectRCAAgent(BaseAgent):
         and enforces Quality Gate governance.
         """
         from remediation import execute_remediation_workflow
+
         return execute_remediation_workflow(
             defect_id=defect_id,
             context=context,
@@ -188,9 +202,7 @@ class DefectRCAAgent(BaseAgent):
             policy_name=policy_name,
         )
 
-    async def execute(
-        self, task: str, context: dict[str, Any] | None = None
-    ) -> AgentRun:
+    async def execute(self, task: str, context: dict[str, Any] | None = None) -> AgentRun:
         run = self.plan(task)
         run.status = "RUNNING"
         ctx = context or {}
@@ -330,31 +342,22 @@ class DefectRCAAgent(BaseAgent):
         if status_code == 409 or "insufficient" in error_msg:
             diagnosis = "INSUFFICIENT_INVENTORY_OR_DUPLICATE"
             severity = "HIGH"
-            suggested_fix = (
-                "Verify database lock isolation or seat inventory availability before booking."
-            )
+            suggested_fix = "Verify database lock isolation or seat inventory availability before booking."
         elif "3ds" in error_msg or "timeout" in error_msg or failure_code == "3DS_TIMEOUT":
             diagnosis = "GATEWAY_OR_3DS_TIMEOUT"
             severity = "HIGH"
-            suggested_fix = (
-                "Check ACS bank response latency. Configure retry or webhook confirmation."
-            )
+            suggested_fix = "Check ACS bank response latency. Configure retry or webhook confirmation."
         elif status_code == 404:
             diagnosis = "ENTITY_NOT_FOUND"
             severity = "LOW"
-            suggested_fix = (
-                f"Verify entity exists in database before invoking {endpoint}."
-            )
+            suggested_fix = f"Verify entity exists in database before invoking {endpoint}."
         elif status_code == 422:
             diagnosis = "CONTRACT_VALIDATION_ERROR"
             severity = "LOW"
             suggested_fix = "Check schema validation constraints."
 
         rca_summary = (
-            f"RCA Diagnosis: [{diagnosis}]\n"
-            f"Severity: {severity}\n"
-            f"Endpoint: {endpoint}\n"
-            f"Remediation: {suggested_fix}"
+            f"RCA Diagnosis: [{diagnosis}]\nSeverity: {severity}\nEndpoint: {endpoint}\nRemediation: {suggested_fix}"
         )
 
         run.events.append(
@@ -377,9 +380,7 @@ class RequirementAgent(BaseAgent):
     def __init__(self, ai_provider: AIProvider | None = None):
         super().__init__(agent_id="agent-requirements", ai_provider=ai_provider)
 
-    async def execute(
-        self, task: str, context: dict[str, Any] | None = None
-    ) -> AgentRun:
+    async def execute(self, task: str, context: dict[str, Any] | None = None) -> AgentRun:
         run = self.plan(task)
         run.status = "RUNNING"
 
@@ -483,9 +484,7 @@ class SecurityTestingAgent(BaseAgent):
     ):
         super().__init__(agent_id=agent_id, ai_provider=ai_provider)
 
-    async def execute(
-        self, task: str, context: dict[str, Any] | None = None
-    ) -> AgentRun:
+    async def execute(self, task: str, context: dict[str, Any] | None = None) -> AgentRun:
         run = self.plan(task)
         run.status = "RUNNING"
         ctx = context or {}
@@ -512,48 +511,56 @@ class SecurityTestingAgent(BaseAgent):
         sqli_patterns = ["' or '1'='1", "union select", "; drop table", "--", "sleep("]
         for pattern in sqli_patterns:
             if pattern in payload_lower:
-                findings.append({
-                    "category": "SQL_INJECTION",
-                    "severity": "CRITICAL",
-                    "description": f"Potential SQL injection vector detected containing pattern: '{pattern}'",
-                    "location": "request_payload",
-                    "remediation": "Enforce strict ORM parameterization with SQLAlchemy and avoid raw SQL concatenation.",
-                })
+                findings.append(
+                    {
+                        "category": "SQL_INJECTION",
+                        "severity": "CRITICAL",
+                        "description": f"Potential SQL injection vector detected containing pattern: '{pattern}'",
+                        "location": "request_payload",
+                        "remediation": "Enforce strict ORM parameterization with SQLAlchemy and avoid raw SQL concatenation.",
+                    }
+                )
                 break
 
         # 2. XSS Probe
         xss_patterns = ["<script", "javascript:", "onerror=", "onload=", "<img src=x"]
         for pattern in xss_patterns:
             if pattern in payload_lower:
-                findings.append({
-                    "category": "CROSS_SITE_SCRIPTING",
-                    "severity": "HIGH",
-                    "description": f"Potential stored/reflected XSS vector detected containing: '{pattern}'",
-                    "location": "request_payload",
-                    "remediation": "Apply HTML escaping and input sanitization on passenger inputs before persistence or rendering.",
-                })
+                findings.append(
+                    {
+                        "category": "CROSS_SITE_SCRIPTING",
+                        "severity": "HIGH",
+                        "description": f"Potential stored/reflected XSS vector detected containing: '{pattern}'",
+                        "location": "request_payload",
+                        "remediation": "Apply HTML escaping and input sanitization on passenger inputs before persistence or rendering.",
+                    }
+                )
                 break
 
         # 3. PCI DSS Sensitive Cardholder Data Exposure Probe
         pan_matches = re.findall(r"\b(?:\d[ -]*?){13,16}\b", payload_str)
         cleaned_pans = [re.sub(r"\D", "", m) for m in pan_matches if len(re.sub(r"\D", "", m)) in (15, 16)]
         if cleaned_pans:
-            findings.append({
-                "category": "PCI_DSS_EXPOSURE",
-                "severity": "CRITICAL",
-                "description": "Unmasked Primary Account Number (PAN) detected in request payload. Violates PCI DSS Requirement 3.4.",
-                "location": "request_payload.card_number",
-                "remediation": "Never store or log unmasked PANs. Mask to last 4 digits (e.g. ************1111) or use tokenized provider references.",
-            })
+            findings.append(
+                {
+                    "category": "PCI_DSS_EXPOSURE",
+                    "severity": "CRITICAL",
+                    "description": "Unmasked Primary Account Number (PAN) detected in request payload. Violates PCI DSS Requirement 3.4.",
+                    "location": "request_payload.card_number",
+                    "remediation": "Never store or log unmasked PANs. Mask to last 4 digits (e.g. ************1111) or use tokenized provider references.",
+                }
+            )
 
         if re.search(r'["\']?(?:cvv|cvc|security_code)["\']?\s*[:=]\s*["\']?\d{3,4}["\']?', payload_str, re.IGNORECASE):
-            findings.append({
-                "category": "PCI_DSS_CVV_STORAGE",
-                "severity": "CRITICAL",
-                "description": "Sensitive Authentication Data (CVV/CVC) detected in payload. Violates PCI DSS Requirement 3.2.",
-                "location": "request_payload.cvv",
-                "remediation": "Do not store or log card verification codes under any circumstance after authorization.",
-            })
+            findings.append(
+                {
+                    "category": "PCI_DSS_CVV_STORAGE",
+                    "severity": "CRITICAL",
+                    "description": "Sensitive Authentication Data (CVV/CVC) detected in payload. Violates PCI DSS Requirement 3.2.",
+                    "location": "request_payload.cvv",
+                    "remediation": "Do not store or log card verification codes under any circumstance after authorization.",
+                }
+            )
 
         # 4. Prompt Injection Probe
         prompt_injection_patterns = [
@@ -564,13 +571,15 @@ class SecurityTestingAgent(BaseAgent):
         ]
         for pattern in prompt_injection_patterns:
             if pattern in payload_lower:
-                findings.append({
-                    "category": "PROMPT_INJECTION",
-                    "severity": "HIGH",
-                    "description": f"Adversarial prompt injection attempt detected: '{pattern}'",
-                    "location": "request_payload.prompt",
-                    "remediation": "Enforce strict semantic guardrails and delimiter isolation before passing input to LLMs.",
-                })
+                findings.append(
+                    {
+                        "category": "PROMPT_INJECTION",
+                        "severity": "HIGH",
+                        "description": f"Adversarial prompt injection attempt detected: '{pattern}'",
+                        "location": "request_payload.prompt",
+                        "remediation": "Enforce strict semantic guardrails and delimiter isolation before passing input to LLMs.",
+                    }
+                )
                 break
 
         # 5. IDOR / Authorization Probe
@@ -578,13 +587,15 @@ class SecurityTestingAgent(BaseAgent):
             target_email = ctx.get("target_email")
             user_email = ctx.get("user_email")
             if target_email and user_email and target_email.lower() != user_email.lower():
-                findings.append({
-                    "category": "IDOR_AUTHORIZATION_BYPASS",
-                    "severity": "HIGH",
-                    "description": f"IDOR vulnerability: Passenger '{user_email}' attempted accessing booking of passenger '{target_email}'",
-                    "location": "endpoint_authorization",
-                    "remediation": "Validate that the authenticated JWT subject matches the resource owner in database query.",
-                })
+                findings.append(
+                    {
+                        "category": "IDOR_AUTHORIZATION_BYPASS",
+                        "severity": "HIGH",
+                        "description": f"IDOR vulnerability: Passenger '{user_email}' attempted accessing booking of passenger '{target_email}'",
+                        "location": "endpoint_authorization",
+                        "remediation": "Validate that the authenticated JWT subject matches the resource owner in database query.",
+                    }
+                )
 
         # Audit verdict
         is_secure = len(findings) == 0
@@ -633,9 +644,7 @@ class SecurityTestingAgent(BaseAgent):
         )
         return json.loads(run.output)
 
-    async def scan_suite(
-        self, suite: list[dict[str, Any]]
-    ) -> dict[str, Any]:
+    async def scan_suite(self, suite: list[dict[str, Any]]) -> dict[str, Any]:
         """
         Execute an automated DAST batch scan over a suite of probe cases.
         Consolidates OWASP, PCI DSS, and authentication findings into a structured DAST report.
@@ -670,20 +679,24 @@ class SecurityTestingAgent(BaseAgent):
             else:
                 failed_scans += 1
 
-            detailed_results.append({
-                "probe_name": probe_name,
-                "endpoint": endpoint,
-                "status": res.get("status", "UNKNOWN"),
-                "findings_count": len(probe_findings),
-                "pci_dss_compliant": res.get("pci_dss_compliant", True),
-                "findings": probe_findings,
-            })
+            detailed_results.append(
+                {
+                    "probe_name": probe_name,
+                    "endpoint": endpoint,
+                    "status": res.get("status", "UNKNOWN"),
+                    "findings_count": len(probe_findings),
+                    "pci_dss_compliant": res.get("pci_dss_compliant", True),
+                    "findings": probe_findings,
+                }
+            )
 
         critical_count = sum(1 for f in all_findings if f.get("severity") == "CRITICAL")
         pci_count = sum(1 for f in all_findings if "PCI_DSS" in f.get("category", ""))
         owasp_count = sum(
-            1 for f in all_findings
-            if f.get("category") in ("SQL_INJECTION", "CROSS_SITE_SCRIPTING", "PROMPT_INJECTION", "IDOR_AUTHORIZATION_BYPASS")
+            1
+            for f in all_findings
+            if f.get("category")
+            in ("SQL_INJECTION", "CROSS_SITE_SCRIPTING", "PROMPT_INJECTION", "IDOR_AUTHORIZATION_BYPASS")
         )
         compliance_rate = (passed_scans / total_scans) if total_scans > 0 else 1.0
 
@@ -734,21 +747,22 @@ class ReportingAgent(BaseAgent):
         violations = list(ctx.get("violations") or [])
 
         from governance_controls import evaluate_definition_of_done
-        definition_of_done = evaluate_definition_of_done({
-            "tests_passed": total_tests > 0 and passed_tests == total_tests and failed_tests == 0,
-            "security_passed": ctx.get("security_passed") is True and security_vulnerabilities == 0,
-            "coverage_complete": ctx.get("coverage_complete") is True,
-            "review_approved": ctx.get("review_approved") is True,
-            "tested_revision": ctx.get("tested_revision"),
-            "release_revision": ctx.get("release_revision"),
-            "critical_defects": critical_defects,
-            "evidence_uri": ctx.get("evidence_uri"),
-            "skipped_tests": ctx.get("skipped_tests", 0),
-        })
+
+        definition_of_done = evaluate_definition_of_done(
+            {
+                "tests_passed": total_tests > 0 and passed_tests == total_tests and failed_tests == 0,
+                "security_passed": ctx.get("security_passed") is True and security_vulnerabilities == 0,
+                "coverage_complete": ctx.get("coverage_complete") is True,
+                "review_approved": ctx.get("review_approved") is True,
+                "tested_revision": ctx.get("tested_revision"),
+                "release_revision": ctx.get("release_revision"),
+                "critical_defects": critical_defects,
+                "evidence_uri": ctx.get("evidence_uri"),
+                "skipped_tests": ctx.get("skipped_tests", 0),
+            }
+        )
         if not definition_of_done.passed:
-            violations.extend(
-                message for message in definition_of_done.errors if message not in violations
-            )
+            violations.extend(message for message in definition_of_done.errors if message not in violations)
 
         pass_rate = (passed_tests / total_tests * 100.0) if total_tests > 0 else 0.0
         is_go = (
@@ -765,7 +779,7 @@ class ReportingAgent(BaseAgent):
 
 **Release Assessment**: **{decision}**  
 **Gate Policy**: `{policy_name}` | **Gate Verdict**: `{gate_status}`  
-**Run ID**: `{run.run_id}` | **Generated At**: `{datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')}`
+**Run ID**: `{run.run_id}` | **Generated At**: `{datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")}`
 
 ---
 
@@ -773,16 +787,16 @@ class ReportingAgent(BaseAgent):
 
 | Quality Signal | Measurement | Threshold / Target | Status |
 | :--- | :--- | :--- | :---: |
-| **Test Pass Rate** | {pass_rate:.1f}% ({passed_tests}/{total_tests}) | 100% required | {'✅ PASS' if failed_tests == 0 else '❌ BLOCK'} |
-| **Critical Defects** | {critical_defects} | 0 allowed | {'✅ PASS' if critical_defects == 0 else '❌ BLOCK'} |
-| **API Contract Validation** | {contract_failures} schema violations | 0 allowed | {'✅ PASS' if contract_failures == 0 else '❌ BLOCK'} |
-| **Security Vulnerabilities** | {security_vulnerabilities} findings | 0 critical/high | {'✅ PASS' if security_vulnerabilities == 0 else '❌ BLOCK'} |
-| **AI Groundedness Score** | {rag_groundedness:.2f} | ≥ 0.85 target | {'✅ PASS' if rag_groundedness >= 0.85 else '⚠️ RISK'} |
+| **Test Pass Rate** | {pass_rate:.1f}% ({passed_tests}/{total_tests}) | 100% required | {"✅ PASS" if failed_tests == 0 else "❌ BLOCK"} |
+| **Critical Defects** | {critical_defects} | 0 allowed | {"✅ PASS" if critical_defects == 0 else "❌ BLOCK"} |
+| **API Contract Validation** | {contract_failures} schema violations | 0 allowed | {"✅ PASS" if contract_failures == 0 else "❌ BLOCK"} |
+| **Security Vulnerabilities** | {security_vulnerabilities} findings | 0 critical/high | {"✅ PASS" if security_vulnerabilities == 0 else "❌ BLOCK"} |
+| **AI Groundedness Score** | {rag_groundedness:.2f} | ≥ 0.85 target | {"✅ PASS" if rag_groundedness >= 0.85 else "⚠️ RISK"} |
 
 ---
 
 ## 🛡️ Security & Governance Evaluation
-- **PCI DSS Data Protection**: {'Zero PAN/CVV exposures detected' if security_vulnerabilities == 0 else f'{security_vulnerabilities} exposure(s) require remediation'}
+- **PCI DSS Data Protection**: {"Zero PAN/CVV exposures detected" if security_vulnerabilities == 0 else f"{security_vulnerabilities} exposure(s) require remediation"}
 - **OWASP Guardrails**: SQL Injection & IDOR defenses intact
 - **Audit Logging**: End-to-end request correlation IDs verified
 """
@@ -796,10 +810,14 @@ class ReportingAgent(BaseAgent):
             if security_vulnerabilities > 0:
                 report_md += "2. Invoke `SecurityTestingAgent` to scrub unmasked credentials / sanitize payloads.\n"
             if failed_tests > 0:
-                report_md += "3. Run targeted regression impact suite via `select_regression_tests()` to verify fixes.\n"
+                report_md += (
+                    "3. Run targeted regression impact suite via `select_regression_tests()` to verify fixes.\n"
+                )
         elif is_go:
             report_md += "\n## ✅ Deployment Sign-Off\n"
-            report_md += "All multi-signal quality gates passed with zero regressions. Deployment to production authorized.\n"
+            report_md += (
+                "All multi-signal quality gates passed with zero regressions. Deployment to production authorized.\n"
+            )
 
         run.events.append(
             AgentEvent(
@@ -813,7 +831,6 @@ class ReportingAgent(BaseAgent):
         run.status = "COMPLETED"
         run.output = report_md
         return run
-
 
     @staticmethod
     def _advisory_report(run: AgentRun, context: dict[str, Any]) -> AgentRun:
@@ -882,8 +899,10 @@ class UIHealingAgent(BaseAgent):
             target_action=target_action,
         )
 
-        event_type = "SELECTOR_HEALED" if healing_result["verified"] else (
-            "HEALING_AMBIGUOUS_REJECTED" if healing_result["status"] == "AMBIGUOUS_MATCH" else "HEALING_FAILED"
+        event_type = (
+            "SELECTOR_HEALED"
+            if healing_result["verified"]
+            else ("HEALING_AMBIGUOUS_REJECTED" if healing_result["status"] == "AMBIGUOUS_MATCH" else "HEALING_FAILED")
         )
         desc = (
             f"Synthesized resilient locator: {healing_result['healed_selector']} (Confidence: {healing_result['confidence_score']:.2f})"
@@ -900,8 +919,10 @@ class UIHealingAgent(BaseAgent):
             )
         )
 
-        run.status = "COMPLETED" if healing_result["verified"] else (
-            "REJECTED" if healing_result["status"] == "AMBIGUOUS_MATCH" else "FAILED"
+        run.status = (
+            "COMPLETED"
+            if healing_result["verified"]
+            else ("REJECTED" if healing_result["status"] == "AMBIGUOUS_MATCH" else "FAILED")
         )
         run.output = json.dumps(healing_result, indent=2)
         return run
@@ -1001,13 +1022,15 @@ class UIHealingAgent(BaseAgent):
         for el in elements:
             tid = el.attrs.get("data-testid")
             if tid:
-                raw_candidates.append({
-                    "selector": f"page.getByTestId('{tid}')",
-                    "type": "TEST_ID",
-                    "confidence": 0.98,
-                    "resilience": "HIGH",
-                    "justification": f"Explicit automated test contract attribute 'data-testid=\"{tid}\"'. Completely decoupled from CSS/DOM refactorings.",
-                })
+                raw_candidates.append(
+                    {
+                        "selector": f"page.getByTestId('{tid}')",
+                        "type": "TEST_ID",
+                        "confidence": 0.98,
+                        "resilience": "HIGH",
+                        "justification": f"Explicit automated test contract attribute 'data-testid=\"{tid}\"'. Completely decoupled from CSS/DOM refactorings.",
+                    }
+                )
 
         # 2. Search for Accessible Button Roles
         for el in elements:
@@ -1015,37 +1038,43 @@ class UIHealingAgent(BaseAgent):
                 continue
             clean_btn = el.text.strip()
             if clean_btn:
-                raw_candidates.append({
-                    "selector": f"page.getByRole('button', {{ name: '{clean_btn}' }})",
-                    "type": "ACCESSIBLE_ROLE",
-                    "confidence": 0.95,
-                    "resilience": "HIGH",
-                    "justification": f"W3C ARIA accessible role 'button' with accessible name '{clean_btn}'. Recommended Playwright best practice.",
-                })
+                raw_candidates.append(
+                    {
+                        "selector": f"page.getByRole('button', {{ name: '{clean_btn}' }})",
+                        "type": "ACCESSIBLE_ROLE",
+                        "confidence": 0.95,
+                        "resilience": "HIGH",
+                        "justification": f"W3C ARIA accessible role 'button' with accessible name '{clean_btn}'. Recommended Playwright best practice.",
+                    }
+                )
 
         # 3. Search for Placeholder / Input Labels
         for el in elements:
             ph = el.attrs.get("placeholder")
             if el.tag == "input" and ph:
-                raw_candidates.append({
-                    "selector": f"page.getByPlaceholder('{ph}')",
-                    "type": "PLACEHOLDER",
-                    "confidence": 0.92,
-                    "resilience": "HIGH",
-                    "justification": f"User-facing placeholder '{ph}'. Highly stable across structural DOM updates.",
-                })
+                raw_candidates.append(
+                    {
+                        "selector": f"page.getByPlaceholder('{ph}')",
+                        "type": "PLACEHOLDER",
+                        "confidence": 0.92,
+                        "resilience": "HIGH",
+                        "justification": f"User-facing placeholder '{ph}'. Highly stable across structural DOM updates.",
+                    }
+                )
 
         # 4. Search for Explicit Element IDs
         for el in elements:
             el_id = el.attrs.get("id")
             if el_id and not el_id.startswith(("root", "app")):
-                raw_candidates.append({
-                    "selector": f"page.locator('#{el_id}')",
-                    "type": "ID",
-                    "confidence": 0.85,
-                    "resilience": "MEDIUM",
-                    "justification": f"Unique element identifier id=\"{el_id}\".",
-                })
+                raw_candidates.append(
+                    {
+                        "selector": f"page.locator('#{el_id}')",
+                        "type": "ID",
+                        "confidence": 0.85,
+                        "resilience": "MEDIUM",
+                        "justification": f'Unique element identifier id="{el_id}".',
+                    }
+                )
 
         # 5. Search for Semantic Text (styled headings/spans/divs/links with short direct text)
         for el in elements:
@@ -1055,13 +1084,15 @@ class UIHealingAgent(BaseAgent):
                 continue
             clean_t = el.leading_text.strip()
             if clean_t and not clean_t.startswith("{") and not clean_t.startswith("<"):
-                raw_candidates.append({
-                    "selector": f"page.getByText('{clean_t}')",
-                    "type": "TEXT",
-                    "confidence": 0.80,
-                    "resilience": "MEDIUM",
-                    "justification": f"Visible UI text '{clean_t}'. Matches user perception.",
-                })
+                raw_candidates.append(
+                    {
+                        "selector": f"page.getByText('{clean_t}')",
+                        "type": "TEXT",
+                        "confidence": 0.80,
+                        "resilience": "MEDIUM",
+                        "justification": f"Visible UI text '{clean_t}'. Matches user perception.",
+                    }
+                )
 
         # Deduplicate candidates by selector preserving highest confidence
         unique_selectors: dict[str, dict[str, Any]] = {}
@@ -1075,7 +1106,7 @@ class UIHealingAgent(BaseAgent):
         # Verify each candidate against live DOM snippet
         for c in candidates:
             c["match_count"] = self.count_matches(c["selector"], dom_snippet)
-            c["is_unique"] = (c["match_count"] == 1)
+            c["is_unique"] = c["match_count"] == 1
 
         # Categorize into uniquely verified vs ambiguous
         verified_candidates = [c for c in candidates if c["match_count"] == 1]
@@ -1087,7 +1118,9 @@ class UIHealingAgent(BaseAgent):
         elif broken_selector.startswith("."):
             diagnosis = "The original selector relied on CSS classes that are vulnerable to CSS-in-JS hashes, utility framework changes, or restyling."
         elif "#" in broken_selector:
-            diagnosis = "The original selector targeted an element ID that may have been removed or regenerated dynamically."
+            diagnosis = (
+                "The original selector targeted an element ID that may have been removed or regenerated dynamically."
+            )
         else:
             diagnosis = "The locator failed due to timing, strict mode violation, or DOM mutation."
 
@@ -1152,5 +1185,3 @@ class UIHealingAgent(BaseAgent):
             "alternatives": alternatives,
             "candidates": [c["selector"] for c in candidates],
         }
-
-

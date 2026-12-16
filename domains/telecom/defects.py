@@ -11,6 +11,7 @@ from typing import Dict
 
 class TelecomDefectType(str, Enum):
     """Enumeration of engineered Telecom defect modes."""
+
     SIM_SWAP_RACE = "DEF-TC-001"
     CDR_OVERAGE_MISCALCULATION = "DEF-TC-002"
     UNAUTHORIZED_ROAMING_LEAK = "DEF-TC-003"

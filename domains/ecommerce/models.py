@@ -7,7 +7,6 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, and 14:
 """
 
 from datetime import datetime, timezone
-from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -22,9 +21,9 @@ class ProductCategory(str, Enum):
 
 
 class ShippingTier(str, Enum):
-    STANDARD = "STANDARD"      # 4.99, free over 50.00
-    EXPEDITED = "EXPEDITED"    # 12.99
-    OVERNIGHT = "OVERNIGHT"    # 24.99
+    STANDARD = "STANDARD"  # 4.99, free over 50.00
+    EXPEDITED = "EXPEDITED"  # 12.99
+    OVERNIGHT = "OVERNIGHT"  # 24.99
     FREE = "FREE"
 
 
@@ -190,7 +189,7 @@ class PricingCalculator:
         tax_rate: float = DEFAULT_TAX_RATE,
     ) -> Dict[str, float]:
         subtotal = round(sum(item.line_total for item in items), 2)
-        
+
         # Promo discount calculation
         discount = 0.0
         if promo and promo.is_active:

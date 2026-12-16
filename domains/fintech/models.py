@@ -8,9 +8,8 @@ Adheres strictly to AGENTS.md Sections 3, 8, 12, 13 and docs/ROADMAP.md Task 7.2
 - 100% synthetic, public-safe financial data with zero real banking secrets.
 """
 
-from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Literal, Optional
+from typing import List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -30,13 +29,14 @@ class AccountType(str, Enum):
 
 
 class KYCTier(str, Enum):
-    TIER_1_BASIC = "TIER_1_BASIC"        # Limit $1,000 / day
+    TIER_1_BASIC = "TIER_1_BASIC"  # Limit $1,000 / day
     TIER_2_VERIFIED = "TIER_2_VERIFIED"  # Limit $25,000 / day
     TIER_3_ENHANCED = "TIER_3_ENHANCED"  # Unlimited with enhanced due diligence
 
 
 class BankAccount(BaseModel):
     """Synthetic Bank Account Entity."""
+
     account_id: str = Field(pattern=r"^ACC-[A-Z0-9\-]{3,16}$")
     iban: str = Field(description="International Bank Account Number (synthetic)")
     bic_swift: str = Field(min_length=8, max_length=11, description="SWIFT BIC code")
@@ -51,6 +51,7 @@ class BankAccount(BaseModel):
 
 class LedgerEntry(BaseModel):
     """Double-entry bookkeeping atomic leg."""
+
     account_id: str
     entry_type: Literal["DEBIT", "CREDIT"]
     amount: float = Field(gt=0.0)
@@ -62,6 +63,7 @@ class LedgerTransaction(BaseModel):
     Atomic double-entry transaction record.
     Enforces foundational financial invariant: sum(debits) == sum(credits).
     """
+
     transaction_id: str = Field(pattern=r"^TXN-[A-Z0-9]{8,14}$")
     timestamp: str
     description: str
@@ -84,6 +86,7 @@ class ISO20022CreditTransfer(BaseModel):
     ISO 20022 pain.001.001.09 Customer Credit Transfer Initiation schema.
     Synthetic financial standard serialization.
     """
+
     message_id: str = Field(description="End-to-End message identification (e.g. MSG-20261001-001)")
     instruction_id: str
     debtor_name: str
@@ -100,6 +103,7 @@ class ISO20022CreditTransfer(BaseModel):
 
 class KYCVerificationRequest(BaseModel):
     """Customer identity onboarding and AML verification request."""
+
     customer_id: str
     full_name: str
     date_of_birth: str
@@ -111,6 +115,7 @@ class KYCVerificationRequest(BaseModel):
 
 class KYCVerificationResponse(BaseModel):
     """Customer identity onboarding verification result."""
+
     customer_id: str
     full_name: str
     assigned_tier: KYCTier
@@ -122,6 +127,7 @@ class KYCVerificationResponse(BaseModel):
 
 class FraudEvaluationRequest(BaseModel):
     """Real-time transaction fraud evaluation request."""
+
     account_id: str
     amount: float = Field(gt=0.0)
     currency: Currency = Currency.USD
@@ -133,6 +139,7 @@ class FraudEvaluationRequest(BaseModel):
 
 class FraudEvaluationResponse(BaseModel):
     """Fraud risk scoring and action response."""
+
     account_id: str
     risk_score: float = Field(ge=0.0, le=100.0, description="Risk score from 0.0 (clean) to 100.0 (fraud)")
     action: Literal["ALLOW", "CHALLENGE_2FA", "BLOCK"]
@@ -141,6 +148,7 @@ class FraudEvaluationResponse(BaseModel):
 
 class FXExchangeRequest(BaseModel):
     """Foreign exchange calculation request."""
+
     from_currency: Currency
     to_currency: Currency
     amount: float = Field(gt=0.0)
@@ -148,6 +156,7 @@ class FXExchangeRequest(BaseModel):
 
 class FXExchangeResponse(BaseModel):
     """Foreign exchange calculation response."""
+
     from_currency: Currency
     to_currency: Currency
     base_amount: float

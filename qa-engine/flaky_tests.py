@@ -27,6 +27,7 @@ Usage (see the ``checkpoint`` job in ``.github/workflows/ci.yml``)::
     python qa-engine/flaky_tests.py check --history H.json --revision <SHA>
     python qa-engine/flaky_tests.py validate --quarantine .qa/quarantine.json
 """
+
 from __future__ import annotations
 
 import argparse
@@ -137,8 +138,9 @@ def load_history(path: Optional[Path], window: int = DEFAULT_WINDOW) -> Dict[str
     return data
 
 
-def build_run(results: Dict[str, str], *, revision: str, run_id: str, attempt: int,
-              recorded_at: Optional[str] = None) -> Dict[str, Any]:
+def build_run(
+    results: Dict[str, str], *, revision: str, run_id: str, attempt: int, recorded_at: Optional[str] = None
+) -> Dict[str, Any]:
     if not revision or not str(run_id):
         raise FlakyDataError("revision and run id are required")
     if attempt < 1:
@@ -206,8 +208,7 @@ def analyze(history: Dict[str, Any]) -> Dict[str, TestFlakeStats]:
             s.runs += 1
             s.failures += status == FAIL
             s.retry_flakes += status == FLAKY
-            outcomes.setdefault(test_id, {}).setdefault(run["revision"], set()).add(
-                FAIL if status == FAIL else PASS)
+            outcomes.setdefault(test_id, {}).setdefault(run["revision"], set()).add(FAIL if status == FAIL else PASS)
             if status == FAIL:
                 rev_fails = fails_by_rev.setdefault(test_id, {})
                 rev_fails[run["revision"]] = rev_fails.get(run["revision"], 0) + 1
@@ -258,13 +259,13 @@ def validate_quarantine(data: Dict[str, Any], today: Optional[date] = None) -> Q
     for idx, entry in enumerate(data["entries"]):
         label = f"quarantine entry {idx + 1} ({entry.get('test_id', '?')})"
         entry_errors: List[str] = []
-        missing = [f for f in REQUIRED_FIELDS
-                   if not isinstance(entry.get(f), str) or not entry[f].strip()]
+        missing = [f for f in REQUIRED_FIELDS if not isinstance(entry.get(f), str) or not entry[f].strip()]
         if missing:
             entry_errors.append(f"{label}: missing {', '.join(missing)}")
         if entry.get("priority") and entry["priority"] not in ALLOWED_PRIORITIES:
             entry_errors.append(
-                f"{label}: priority {entry['priority']} cannot be quarantined (only {'/'.join(ALLOWED_PRIORITIES)})")
+                f"{label}: priority {entry['priority']} cannot be quarantined (only {'/'.join(ALLOWED_PRIORITIES)})"
+            )
         test_id = entry.get("test_id")
         if test_id in seen:
             entry_errors.append(f"{label}: duplicate test_id")
@@ -322,16 +323,23 @@ def report_markdown(report: Dict[str, Any]) -> str:
         "",
     ]
     if report["flaky_tests"]:
-        lines += ["| Test | Flake rate | Runs | Retry passes | Flipped on same revision | Quarantined |",
-                  "| :--- | ---: | ---: | ---: | ---: | :--- |"]
+        lines += [
+            "| Test | Flake rate | Runs | Retry passes | Flipped on same revision | Quarantined |",
+            "| :--- | ---: | ---: | ---: | ---: | :--- |",
+        ]
         for t in report["flaky_tests"]:
-            lines.append(f"| `{t['test_id']}` | {t['flake_rate']:.0%} | {t['runs']} | {t['retry_flakes']} | "
-                         f"{len(t['flipped_revisions'])} | {'yes' if t['quarantined'] else '**no**'} |")
+            lines.append(
+                f"| `{t['test_id']}` | {t['flake_rate']:.0%} | {t['runs']} | {t['retry_flakes']} | "
+                f"{len(t['flipped_revisions'])} | {'yes' if t['quarantined'] else '**no**'} |"
+            )
     else:
         lines.append("No flaky tests found in the analyzed runs.")
     if report["unquarantined_flaky_tests"]:
-        lines += ["", f"**{len(report['unquarantined_flaky_tests'])} flaky test(s) have no owner.** "
-                  "Fix them, or add a quarantine entry with owner, issue and expiry."]
+        lines += [
+            "",
+            f"**{len(report['unquarantined_flaky_tests'])} flaky test(s) have no owner.** "
+            "Fix them, or add a quarantine entry with owner, issue and expiry.",
+        ]
     if report["quarantined_not_flaky"]:
         lines += ["", "Quarantined but not flaky in this window (candidates to release from quarantine):"]
         lines += [f"- `{t}`" for t in report["quarantined_not_flaky"]]
@@ -355,12 +363,16 @@ def _cmd_record(args: argparse.Namespace) -> int:
     if not results:
         print("flaky history: no test reports found; history left unchanged", file=sys.stderr)
         return 1
-    history = merge_run(load_history(args.history, args.window),
-                        build_run(results, revision=args.revision, run_id=args.run_id, attempt=args.attempt))
+    history = merge_run(
+        load_history(args.history, args.window),
+        build_run(results, revision=args.revision, run_id=args.run_id, attempt=args.attempt),
+    )
     args.history.parent.mkdir(parents=True, exist_ok=True)
     args.history.write_text(json.dumps(history, indent=1) + "\n", encoding="utf-8")
-    print(f"flaky history: recorded {len(results)} results from {'+'.join(found)}; "
-          f"{len(history['runs'])} run(s) kept in {args.history}")
+    print(
+        f"flaky history: recorded {len(results)} results from {'+'.join(found)}; "
+        f"{len(history['runs'])} run(s) kept in {args.history}"
+    )
     return 0
 
 
@@ -393,8 +405,10 @@ def _cmd_check(args: argparse.Namespace) -> int:
     for s in found:
         print(f"- {s.test_id}: retry passes {s.retry_flakes}, pass/fail flip {'yes' if s.flipped_revisions else 'no'}")
     verdict = "FAILED" if len(found) > args.max_flaky else "PASSED"
-    print(f"flaky check {verdict}: {len(found)} flaky test(s) across {runs} run(s) of {args.revision[:12]}, "
-          f"maximum {args.max_flaky}.")
+    print(
+        f"flaky check {verdict}: {len(found)} flaky test(s) across {runs} run(s) of {args.revision[:12]}, "
+        f"maximum {args.max_flaky}."
+    )
     return 1 if verdict == "FAILED" else 0
 
 
@@ -402,8 +416,10 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     check = load_quarantine(args.quarantine)
     for error in check.errors:
         print(f"- {error}")
-    print(f"Quarantine registry {'FAILED' if check.errors else 'PASSED'}: "
-          f"{len(check.active)} active entr{'y' if len(check.active) == 1 else 'ies'}.")
+    print(
+        f"Quarantine registry {'FAILED' if check.errors else 'PASSED'}: "
+        f"{len(check.active)} active entr{'y' if len(check.active) == 1 else 'ies'}."
+    )
     return 1 if check.errors else 0
 
 
