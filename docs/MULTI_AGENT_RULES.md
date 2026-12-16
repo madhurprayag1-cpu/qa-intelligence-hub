@@ -59,6 +59,9 @@ Subagent definitions for each role are in `.claude/agents/`.
 2. The contract owner merges first: the request/response schemas in
    `backend/app/schemas/` and contract tests for the new shapes. Routes do not
    exist yet, so the OpenAPI baseline does not change in this step.
+   If the task changes an existing schema that a route already uses, the
+   contract owner regenerates the baseline and API types in the same pull
+   request.
 3. The backend agent then adds the routes that use those schemas and, in the
    same pull request, regenerates `.qa/openapi-baseline.json` and
    `frontend/src/generated/api-types.ts`. The frontend agent builds against
@@ -76,7 +79,8 @@ Subagent definitions for each role are in `.claude/agents/`.
   (`todo`, `in_progress`, `in_review`, `done`, `blocked`).
 - Only the orchestrator creates, assigns, splits and closes tasks. Before
   creating one it checks that no open task covers the same goal or files.
-- One task has one owner agent. Two open tasks never share a file in scope.
+- One task has one owner agent. Two open tasks never share a file in scope,
+  except `generated` files, which each branch regenerates after rebasing.
 - A worker that finds extra work reports it to the orchestrator as a new task.
   It does not do the work itself.
 
