@@ -16,6 +16,61 @@ General rule path regex (all API routes):
 ^/(health|auth|airlines|airports|flights|search|bookings|orders|ancillaries|payments|ai|defects|quality-gate|qa|healthcare|fintech|ecommerce|telecom|docs|redoc|openapi\.json|api)(/|$)
 ```
 
+## Rate limits in the application (wave 21)
+
+Vercel Hobby allows one firewall rate-limit rule, and it is already used by
+`qa-hub-api-rate-limit`. So the two stricter limits proposed below, (a) and (b),
+are enforced in the backend instead (`backend/app/core/rate_limit.py`), in
+Preview and Production only (`is_production_runtime()`; local dev and tests are
+not limited). The firewall rule above stays as it is.
+
+| Bucket | Counts | Limit per client IP |
+| --- | --- | --- |
+| `/ai/*` | every method, all `/ai` routes together | 20 requests / 60 s |
+| `POST /qa/*` | `POST` on any path under `/qa` (`/qa/llm-eval` too); `GET`/`HEAD`/`OPTIONS` not counted | 30 requests / 60 s |
+
+Over the limit: HTTP 429, `{"detail": "Request limit exceeded. Please retry later."}`
+and `Retry-After` = whole seconds to the end of the current window (at least 1).
+Limits can be changed with `RATE_LIMIT_AI_PER_MINUTE`, `RATE_LIMIT_QA_POST_PER_MINUTE`
+and `RATE_LIMIT_WINDOW_SECONDS` (defaults 20, 30, 60). The middleware's older
+per-path limit (30 POSTs / 60 s per path, per instance) still applies as well.
+
+- **Store**: fixed-window counters in the Postgres table `rate_limit_counters`
+  (migration `f7a8b9c0d1e2`), one atomic `INSERT ... ON CONFLICT DO UPDATE ...
+  RETURNING` per counted request. Every serverless instance shares the
+  database, so the limit holds across instances (an in-process counter would
+  only hold per instance).
+- **Client IP**: on Vercel, the `x-vercel-forwarded-for` header (then
+  `x-real-ip`). Vercel sets both and overwrites `X-Forwarded-For` with the
+  client's public IP to prevent spoofing
+  ([Vercel docs, Request headers](https://vercel.com/docs/headers/request-headers),
+  page last updated 2025-12-13, read 2026-12-16). Extra `X-Forwarded-For`
+  entries sent by a client are never read. Off Vercel the socket peer address
+  is used, because there any client could send those headers.
+- **Fallback**: if the table or database is unavailable (for example before the
+  migration has run), each instance falls back to the in-process limiter with
+  the same limits, logs one warning (no IP), and tries the store again after
+  30 s. The limiter never turns a request into a 500.
+
+Trade-offs (DECISIONS D1, accepted):
+
+- A fixed window lets a client send up to 2x the limit across a window edge
+  (end of one minute + start of the next).
+- Each `/ai` and `POST /qa` request costs one extra short database transaction
+  (on Vercel also a new connection, since functions use `NullPool`).
+- While the database is down the limit is per instance again.
+- No new paid service (no Redis or KV store).
+
+Privacy (data minimisation, in the sense of GDPR Art. 5(1)(c) and India's DPDP
+Act 2023; this is an engineering note, not a legal opinion):
+
+- The raw IP is never stored or logged. The table holds only
+  `client_key` = HMAC-SHA256 of the IP, keyed with a value derived from the
+  existing `JWT_SECRET` (no new secret), plus bucket, window start and a count.
+- Rows older than two windows (about 2 minutes) are deleted as the limiter
+  runs (every 50th counted request of an instance), so counters are short-lived.
+- Rotating `JWT_SECRET` also changes every key, which only resets the counters.
+
 ## Proposed new rules
 
 ### (a) `qa-hub-ai-rate-limit`: `/ai/*`, 20 requests / 60 s per IP

@@ -4,10 +4,10 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query
 from app.core.auth import require_roles
 from app.core.errors import unprocessable
-from app.core.production_safety import ProductionSafetyMiddleware, is_production_runtime
+from app.core.rate_limit import AI_BUCKET, enforce_ai_budget
 from app.schemas.ai import (
     AiKnowledgeIngested,
     AiKnowledgeStats,
@@ -87,23 +87,15 @@ _RAG_QUERY_ERRORS: dict[int | str, dict[str, Any]] = {
 
 # All /ai/* routes share one per-client budget (GET and POST): the production-safety
 # middleware only throttles POSTs, per path, so a client could otherwise spread calls
-# over several AI paths or poll the GET routes without limit. The bucket lives in the
-# same in-process store as the middleware's (same window, same limit, same reset), so
-# it is per serverless instance: edge rate rules (Vercel Firewall) are still needed
-# for a limit that holds across instances.
-AI_RATE_LIMIT_BUCKET = "/ai/*"
+# over several AI paths or poll the GET routes without limit. The budget (20/min per
+# client IP by default, RATE_LIMIT_AI_PER_MINUTE) is counted in the shared Postgres
+# store of app/core/rate_limit.py, so it holds across serverless instances; if that
+# store is unavailable it falls back to the in-process store with the same limit.
+AI_RATE_LIMIT_BUCKET = AI_BUCKET
 
 
-def enforce_ai_rate_limit(request: Request) -> None:
-    """Throttle every /ai/* request per client in Preview and Production."""
-    if not is_production_runtime():
-        return
-    if ProductionSafetyMiddleware._rate_limited(request, AI_RATE_LIMIT_BUCKET):
-        raise HTTPException(
-            status_code=429,
-            detail="Request limit exceeded. Please retry later.",
-            headers={"Retry-After": str(int(ProductionSafetyMiddleware.WINDOW_SECONDS))},
-        )
+# Throttles every /ai/* request per client in Preview and Production.
+enforce_ai_rate_limit = enforce_ai_budget
 
 
 router = APIRouter(prefix="/ai", tags=["ai-engine"], dependencies=[Depends(enforce_ai_rate_limit)])

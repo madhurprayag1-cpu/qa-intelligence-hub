@@ -6,10 +6,12 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import create_engine, inspect
+from starlette.requests import Request
 
 from app.core.auth import get_current_domain_user
 from app.core.config import settings
 from app.core.production_safety import (
+    HOSTED_RUNTIME_MARKERS,
     PUBLIC_READ_ONLY_POST_PATHS,
     ProductionSafetyMiddleware,
     is_production_runtime,
@@ -114,6 +116,7 @@ def test_public_post_rate_limit_returns_429_and_retry_after(client, production_m
     assert second.status_code == 200
     assert third.status_code == 429
     assert third.headers["Retry-After"] == "60"
+    assert third.json() == {"detail": "Request limit exceeded. Please retry later."}
 
 
 def test_cors_does_not_trust_arbitrary_vercel_subdomains(client, production_mode):
@@ -224,3 +227,111 @@ def test_frontend_maps_blocked_detail_to_friendly_message():
     """Keep the frontend's copy of the blocked-request message in sync with the backend."""
     api_source = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "api.ts").read_text(encoding="utf-8")
     assert 'PUBLIC_DEMO_BLOCKED_DETAIL = "This operation is disabled in the public production demo."' in api_source
+
+
+# --- in-process limiter pieces (also the fallback of app/core/rate_limit.py) ---------------
+
+
+def test_public_post_budget_is_per_path(client, production_mode, monkeypatch):
+    monkeypatch.setattr(ProductionSafetyMiddleware, "MAX_REQUESTS_PER_WINDOW", 1)
+    payload = {"answer": "A synthetic answer.", "context": "Synthetic context."}
+    assert client.post("/ai/evaluate/groundedness", json=payload).status_code == 200
+    assert client.post("/ai/evaluate/groundedness", json=payload).status_code == 429
+    # Another allowlisted path has its own budget (the body is invalid: 422, not 429).
+    assert client.post("/fintech/exchange/calculate", json={}).status_code == 422
+
+
+def _request(client_addr):
+    return Request({"type": "http", "method": "POST", "path": "/ai/rca", "headers": [], "client": client_addr})
+
+
+def test_rate_limited_keys_by_client_ip_and_path(production_mode, monkeypatch):
+    monkeypatch.setattr(ProductionSafetyMiddleware, "MAX_REQUESTS_PER_WINDOW", 1)
+    first = _request(("203.0.113.1", 1000))
+    other = _request(("203.0.113.2", 1000))
+    assert ProductionSafetyMiddleware._rate_limited(first, "/ai/rca") is False
+    assert ProductionSafetyMiddleware._rate_limited(first, "/ai/rca") is True
+    assert ProductionSafetyMiddleware._rate_limited(other, "/ai/rca") is False  # own budget
+    assert ProductionSafetyMiddleware._rate_limited(first, "/ai/rag/query") is False  # own path
+    assert set(ProductionSafetyMiddleware._windows) >= {
+        "203.0.113.1:/ai/rca",
+        "203.0.113.2:/ai/rca",
+        "203.0.113.1:/ai/rag/query",
+    }
+
+
+def test_rate_limited_without_client_address_uses_unknown_key(production_mode, monkeypatch):
+    monkeypatch.setattr(ProductionSafetyMiddleware, "MAX_REQUESTS_PER_WINDOW", 1)
+    assert ProductionSafetyMiddleware._rate_limited(_request(None), "/ai/rca") is False
+    assert ProductionSafetyMiddleware._rate_limited(_request(None), "/ai/rca") is True
+    assert "unknown:/ai/rca" in ProductionSafetyMiddleware._windows
+
+
+def test_in_process_hit_counts_up_to_the_limit_then_returns_seconds_left(production_mode):
+    hit = ProductionSafetyMiddleware.in_process_hit
+    assert hit("k", 2, 60.0, now=0.0) is None
+    assert hit("k", 2, 60.0, now=30.0) is None
+    # Third within the window: wait until the OLDEST hit (t=0) leaves: 60 - 40 = 20 s.
+    assert hit("k", 2, 60.0, now=40.0) == 20
+    # The refused hit was not counted.
+    assert list(ProductionSafetyMiddleware._windows["k"]) == [0.0, 30.0]
+
+
+def test_in_process_hit_uses_the_injected_clock(production_mode):
+    hit = ProductionSafetyMiddleware.in_process_hit
+    assert hit("clock", 1, 60.0, now=0.0) is None
+    assert hit("clock", 1, 60.0, now=10.0) == 50
+
+
+def test_in_process_hit_frees_the_slot_exactly_at_the_window_end(production_mode):
+    hit = ProductionSafetyMiddleware.in_process_hit
+    assert hit("edge", 1, 60.0, now=0.0) is None
+    assert hit("edge", 1, 60.0, now=59.0) == 1
+    assert hit("edge", 1, 60.0, now=60.0) is None  # age == window: no longer counted
+
+
+def test_in_process_hit_retry_after_is_at_least_one_second(production_mode):
+    hit = ProductionSafetyMiddleware.in_process_hit
+    assert hit("min", 1, 60.0, now=0.0) is None
+    assert hit("min", 1, 60.0, now=59.5) == 1  # 0.5 s left rounds up to 1, never 0
+    assert hit("min", 1, 60.0, now=59.999) == 1
+
+
+def test_in_process_hit_without_clock_uses_monotonic(production_mode, monkeypatch):
+    monkeypatch.setattr("app.core.production_safety.time.monotonic", lambda: 1000.0)
+    hit = ProductionSafetyMiddleware.in_process_hit
+    assert hit("mono", 1, 60.0) is None
+    assert list(ProductionSafetyMiddleware._windows["mono"]) == [1000.0]
+    assert hit("mono", 1, 60.0) == 60
+
+
+def test_reset_hook_runs_on_reset_and_registers_once():
+    calls = []
+
+    def hook():
+        calls.append(1)
+
+    try:
+        ProductionSafetyMiddleware.register_reset_hook(hook)
+        ProductionSafetyMiddleware.register_reset_hook(hook)
+        assert ProductionSafetyMiddleware._reset_hooks.count(hook) == 1
+        ProductionSafetyMiddleware.reset_rate_limits()
+        assert calls == [1]
+    finally:
+        ProductionSafetyMiddleware._reset_hooks.remove(hook)
+
+
+def test_reset_clears_in_process_windows():
+    ProductionSafetyMiddleware.in_process_hit("reset-me", 1, 60.0, now=0.0)
+    ProductionSafetyMiddleware.reset_rate_limits()
+    assert "reset-me" not in ProductionSafetyMiddleware._windows
+
+
+def test_app_env_development_keeps_development_policy(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "development")
+    for name in ("VERCEL", "VERCEL_ENV", *HOSTED_RUNTIME_MARKERS):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("APP_ENV", "dev")
+    assert is_production_runtime() is False
+    monkeypatch.setenv("APP_ENV", "staging")
+    assert is_production_runtime() is True
