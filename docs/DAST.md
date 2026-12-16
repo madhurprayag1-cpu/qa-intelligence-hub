@@ -3,19 +3,20 @@
 Workflow: [`.github/workflows/dast-zap.yml`](../.github/workflows/dast-zap.yml).
 Rule overrides: [`.zap/rules.tsv`](../.zap/rules.tsv).
 
-## The old CI "DAST" step is not a scan
+## The CI "Payload pattern check" step is not a scan
 
-`ci.yml` has a step named **"Run Automated DAST Security Scan"**
-(`qa-engine/security_scanner.py --mode gate`, which calls
-`SecurityTestingAgent` in `ai-engine/agents.py`). It sends **no HTTP
-request** to the API. It matches fixed payload strings (SQL injection, XSS,
-card-number patterns) against regular expressions. It is a payload-pattern
-check, useful as a unit-level guardrail, but it is not dynamic testing.
+`ci.yml` has a step named **"Payload pattern check (not DAST; ZAP scan is
+dast-zap.yml)"** (`qa-engine/security_scanner.py --mode gate`, which calls
+`SecurityTestingAgent` in `ai-engine/agents.py`). It used to be called "Run
+Automated DAST Security Scan", but it sends **no HTTP request** to the API. It
+matches fixed payload strings (SQL injection, XSS, card-number patterns)
+against regular expressions. It is a payload-pattern check, useful as a
+unit-level guardrail, and its JSON report still feeds the release quality
+gate, but it is not dynamic testing.
 
 The ZAP workflow on this page is the real DAST: it sends attack requests to a
-running API. Renaming the old step (for example to "Payload pattern check")
-or removing it, and updating any docs that call it DAST, is a follow-up; this
-change does not touch `ci.yml` or `ai-engine/agents.py`.
+running API. `tests/unit/test_ci_hygiene.py` fails if a `ci.yml` step name
+claims to be DAST again.
 
 ## What is scanned
 
@@ -51,8 +52,16 @@ change does not touch `ci.yml` or `ai-engine/agents.py`.
 | Manual (`workflow_dispatch`) | On demand |
 
 It is **not a required status check**, so it never blocks a merge. Keep it
-optional until the first findings are triaged. It never opens GitHub issues
-(`allow_issue_writing: false`) and has read-only repository permissions.
+optional until the first findings are triaged. ZAP itself never opens GitHub
+issues (`allow_issue_writing: false`) and the scan job has read-only
+repository permissions.
+
+**Alerts:** weekly and manual `main` runs end with the shared alert job
+(`docs/ALERTING.md`, source `dast-zap`). A failed run opens one `qa-alert`
+issue with the gate's alert table (`gate-summary.md` in the `zap-dast-report`
+artifact) and, if `SLACK_WEBHOOK_URL` is set, one Slack message; the next
+passing run closes it. Only that separate alert job can write issues. Pull
+request runs never alert.
 
 ## Pass, warn and fail
 

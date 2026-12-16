@@ -76,9 +76,12 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
     },
-    // Cross-browser coverage runs nightly (.github/workflows/nightly-cross-browser.yml)
-    // and only when PW_ALL_BROWSERS=1, so the per-PR CI e2e job stays Chromium-only.
-    // Visual baselines exist for Linux/Chromium only, so visual specs are skipped here.
+    // Cross-browser and phone coverage runs nightly
+    // (.github/workflows/nightly-cross-browser.yml) and only when PW_ALL_BROWSERS=1,
+    // so the per-PR CI e2e job stays desktop-Chromium-only (gap review S9).
+    // Visual baselines exist for desktop Linux/Chromium only, so visual specs are
+    // skipped here. Phone projects use real device descriptors (touch, mobile
+    // user agent, device scale factor), not only a narrow viewport.
     ...(process.env.PW_ALL_BROWSERS === "1"
       ? [
           {
@@ -89,6 +92,16 @@ export default defineConfig({
           {
             name: "webkit",
             use: { ...devices["Desktop Safari"] },
+            testIgnore: "**/visual/**",
+          },
+          {
+            name: "mobile-chrome",
+            use: { ...devices["Pixel 7"] },
+            testIgnore: "**/visual/**",
+          },
+          {
+            name: "mobile-safari",
+            use: { ...devices["iPhone 14"] },
             testIgnore: "**/visual/**",
           },
         ]
