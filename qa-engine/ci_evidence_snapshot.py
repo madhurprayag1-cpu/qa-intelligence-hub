@@ -20,6 +20,7 @@ Usage (see the ``checkpoint`` job in ``.github/workflows/ci.yml``)::
         --run-url <run URL> --previous .qa/evidence/latest_evidence.json \\
         --output-dir <dir>
 """
+
 from __future__ import annotations
 
 import argparse
@@ -44,9 +45,15 @@ _DOMAIN_KEYWORDS = (
     ("airline", ("airline", "airport", "booking", "flight", "payment", "cancellation", "ancillar")),
 )
 _LAYER_KEYWORDS = (
-    ("api", "API"), ("database", "DATABASE"), ("contract", "CONTRACT"),
-    ("security", "SECURITY"), ("performance", "PERFORMANCE"), ("rag", "AI_RAG"),
-    (".ai.", "AI_RAG"), ("agent", "AGENTS"), ("domains", "DOMAIN_PACK"),
+    ("api", "API"),
+    ("database", "DATABASE"),
+    ("contract", "CONTRACT"),
+    ("security", "SECURITY"),
+    ("performance", "PERFORMANCE"),
+    ("rag", "AI_RAG"),
+    (".ai.", "AI_RAG"),
+    ("agent", "AGENTS"),
+    ("domains", "DOMAIN_PACK"),
     ("regression", "REGRESSION"),
 )
 
@@ -96,7 +103,9 @@ def _labels(prev: Dict[str, Any], path: str, feature: str) -> Dict[str, Any]:
     }
 
 
-def parse_junit(xml_path: Path, *, revision: str, run_id: str, previous: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
+def parse_junit(
+    xml_path: Path, *, revision: str, run_id: str, previous: Dict[str, Dict[str, Any]]
+) -> List[Dict[str, Any]]:
     root = ET.parse(xml_path).getroot()
     suite_ts = next((s.get("timestamp") for s in root.iter("testsuite") if s.get("timestamp")), None)
     records = []
@@ -117,32 +126,37 @@ def parse_junit(xml_path: Path, *, revision: str, run_id: str, previous: Dict[st
         duration = round(float(case.get("time") or 0.0), 3)
         feature = name.split("[")[0].removeprefix("test_").replace("_", " ").title()
         labels = _labels(previous.get(test_id, {}), classname, feature)
-        records.append({
-            "test_id": test_id,
-            "domain": labels["domain"],
-            "feature": labels["feature"],
-            "layer": labels["layer"] or classify_layer(classname),
-            "status": status,
-            "expected": "Test completes with all assertions passing",
-            "actual": actual,
-            "duration": duration,
-            "environment": ENVIRONMENT,
-            "timestamp": suite_ts,
-            "agent": "GitHubActions-Pytest",
-            "evidence": (f"GitHub Actions CI run #{run_id}; JUnit XML testcase {classname}::{name}; "
-                         f"duration {duration}s; source revision {revision}"),
-            "failure_reason": reason,
-            "defect_id": labels["defect_id"],
-            "commit_sha": revision,
-        })
+        records.append(
+            {
+                "test_id": test_id,
+                "domain": labels["domain"],
+                "feature": labels["feature"],
+                "layer": labels["layer"] or classify_layer(classname),
+                "status": status,
+                "expected": "Test completes with all assertions passing",
+                "actual": actual,
+                "duration": duration,
+                "environment": ENVIRONMENT,
+                "timestamp": suite_ts,
+                "agent": "GitHubActions-Pytest",
+                "evidence": (
+                    f"GitHub Actions CI run #{run_id}; JUnit XML testcase {classname}::{name}; "
+                    f"duration {duration}s; source revision {revision}"
+                ),
+                "failure_reason": reason,
+                "defect_id": labels["defect_id"],
+                "commit_sha": revision,
+            }
+        )
     return records
 
 
 _PW_STATUS = {"expected": "PASS", "flaky": "PASS", "skipped": "SKIPPED", "unexpected": "FAIL"}
 
 
-def parse_playwright(json_path: Path, *, revision: str, run_id: str, run_url: str,
-                     previous: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
+def parse_playwright(
+    json_path: Path, *, revision: str, run_id: str, run_url: str, previous: Dict[str, Dict[str, Any]]
+) -> List[Dict[str, Any]]:
     report = json.loads(json_path.read_text(encoding="utf-8"))
     records: List[Dict[str, Any]] = []
 
@@ -158,30 +172,37 @@ def parse_playwright(json_path: Path, *, revision: str, run_id: str, run_url: st
                 raw = test.get("status", "unexpected")
                 status = _PW_STATUS.get(raw, "FAIL")
                 if raw == "flaky":
-                    actual = f"Playwright passed after {len(results) - 1} retr{'y' if len(results) == 2 else 'ies'} (flaky)"
+                    actual = (
+                        f"Playwright passed after {len(results) - 1} retr{'y' if len(results) == 2 else 'ies'} (flaky)"
+                    )
                 else:
                     actual = {"PASS": "Playwright reported passed", "SKIPPED": "Playwright reported skipped"}.get(
-                        status, "Playwright reported failure")
+                        status, "Playwright reported failure"
+                    )
                 error = (final.get("error") or {}).get("message")
                 labels = _labels(previous.get(test_id, {}), spec_file, title)
-                records.append({
-                    "test_id": test_id,
-                    "domain": labels["domain"],
-                    "feature": labels["feature"],
-                    "layer": "UI_E2E",
-                    "status": status,
-                    "expected": "Browser scenario completes with expected assertions passing",
-                    "actual": actual,
-                    "duration": round((final.get("duration") or 0) / 1000.0, 3),
-                    "environment": ENVIRONMENT,
-                    "timestamp": final.get("startTime"),
-                    "agent": "GitHubActions-Playwright",
-                    "evidence": (f"GitHub Actions CI run #{run_id}; Playwright {spec_file}:{spec.get('line')} — {title}; "
-                                 f"result={raw}; source revision {revision}; {run_url}"),
-                    "failure_reason": None if status != "FAIL" else (error or "Playwright reported failure")[:500],
-                    "defect_id": labels["defect_id"],
-                    "commit_sha": revision,
-                })
+                records.append(
+                    {
+                        "test_id": test_id,
+                        "domain": labels["domain"],
+                        "feature": labels["feature"],
+                        "layer": "UI_E2E",
+                        "status": status,
+                        "expected": "Browser scenario completes with expected assertions passing",
+                        "actual": actual,
+                        "duration": round((final.get("duration") or 0) / 1000.0, 3),
+                        "environment": ENVIRONMENT,
+                        "timestamp": final.get("startTime"),
+                        "agent": "GitHubActions-Playwright",
+                        "evidence": (
+                            f"GitHub Actions CI run #{run_id}; Playwright {spec_file}:{spec.get('line')} — {title}; "
+                            f"result={raw}; source revision {revision}; {run_url}"
+                        ),
+                        "failure_reason": None if status != "FAIL" else (error or "Playwright reported failure")[:500],
+                        "defect_id": labels["defect_id"],
+                        "commit_sha": revision,
+                    }
+                )
         for child in suite.get("suites", []):
             visit(child, file_name)
 
@@ -190,15 +211,22 @@ def parse_playwright(json_path: Path, *, revision: str, run_id: str, run_url: st
     return records
 
 
-def build_snapshot(pytest_records: List[Dict[str, Any]], playwright_records: List[Dict[str, Any]], *,
-                   revision: str, run_id: str, run_url: str) -> Dict[str, Any]:
+def build_snapshot(
+    pytest_records: List[Dict[str, Any]],
+    playwright_records: List[Dict[str, Any]],
+    *,
+    revision: str,
+    run_id: str,
+    run_url: str,
+) -> Dict[str, Any]:
     if not _SHA.fullmatch(revision):
         raise SnapshotError(f"revision must be a 40-character lowercase SHA, got {revision!r}")
     if not str(run_id).isdigit():
         raise SnapshotError(f"run id must be a numeric workflow run id, got {run_id!r}")
     if not pytest_records or not playwright_records:
         raise SnapshotError(
-            f"both reports must contain tests (pytest={len(pytest_records)}, playwright={len(playwright_records)})")
+            f"both reports must contain tests (pytest={len(pytest_records)}, playwright={len(playwright_records)})"
+        )
     records = pytest_records + playwright_records
     ids = [r["test_id"] for r in records]
     if len(ids) != len(set(ids)):
@@ -267,14 +295,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         snapshot = build_snapshot(
             parse_junit(args.junit_xml, **common),
             parse_playwright(args.playwright_json, run_url=args.run_url, **common),
-            revision=args.revision, run_id=args.run_id, run_url=args.run_url,
+            revision=args.revision,
+            run_id=args.run_id,
+            run_url=args.run_url,
         )
     except (SnapshotError, ET.ParseError, json.JSONDecodeError, KeyError) as exc:
         print(f"Test Explorer snapshot FAILED: {exc}", file=sys.stderr)
         return 1
     manifest_path = write_snapshot(snapshot, args.output_dir)
-    print(f"Test Explorer snapshot {snapshot['run_id']}: {snapshot['passed_tests']}/{snapshot['total_tests']} passed, "
-          f"{snapshot['failed_tests']} failed, {snapshot['skipped_tests']} skipped -> {manifest_path}")
+    print(
+        f"Test Explorer snapshot {snapshot['run_id']}: {snapshot['passed_tests']}/{snapshot['total_tests']} passed, "
+        f"{snapshot['failed_tests']} failed, {snapshot['skipped_tests']} skipped -> {manifest_path}"
+    )
     return 0
 
 

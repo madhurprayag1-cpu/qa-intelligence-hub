@@ -24,6 +24,7 @@ Git must run inside a clone of the repository with full history; with
 
 Exit codes: 0 done, 1 GitHub API or git error, 2 bad input.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -74,8 +75,7 @@ class BranchFacts:
     fully_merged: bool | None  # None: not checked (an earlier rule already keeps it)
 
 
-def decide(facts: BranchFacts, default_branch: str, min_age_days: float,
-           keep_patterns: list[str]) -> tuple[str, str]:
+def decide(facts: BranchFacts, default_branch: str, min_age_days: float, keep_patterns: list[str]) -> tuple[str, str]:
     """Pure decision: (KEEP|DELETE, reason). Every unsure case keeps the branch."""
     if facts.name == default_branch:
         return KEEP, "default branch"
@@ -92,8 +92,7 @@ def decide(facts: BranchFacts, default_branch: str, min_age_days: float,
     return DELETE, f"fully merged into {default_branch}"
 
 
-def needs_merge_check(facts: BranchFacts, default_branch: str, min_age_days: float,
-                      keep_patterns: list[str]) -> bool:
+def needs_merge_check(facts: BranchFacts, default_branch: str, min_age_days: float, keep_patterns: list[str]) -> bool:
     """True when only the (costly) merge check can still decide."""
     action, reason = decide(facts, default_branch, min_age_days, keep_patterns)
     return action == KEEP and reason == "has changes not in the default branch"
@@ -118,8 +117,7 @@ class GitRepo:
         return result.stdout.strip()
 
     def fetch(self) -> None:
-        self._out(["fetch", "--prune", "--quiet", self._remote,
-                   f"+refs/heads/*:refs/remotes/{self._remote}/*"])
+        self._out(["fetch", "--prune", "--quiet", self._remote, f"+refs/heads/*:refs/remotes/{self._remote}/*"])
 
     def ref(self, branch: str) -> str:
         return f"refs/remotes/{self._remote}/{branch}"
@@ -211,8 +209,12 @@ def sweep(opts: Options, client: GitHubClient, git: GitRepo, now: float) -> list
 def render(rows: list[tuple[str, str, str]], dry_run: bool) -> str:
     deleted = sum(1 for _, action, _ in rows if action == DELETE)
     verb = "Would delete" if dry_run else "Deleted"
-    lines = [f"## Branch cleanup: {verb.lower()} {deleted} of {len(rows)} branches", "",
-             "| Branch | Action | Reason |", "|---|---|---|"]
+    lines = [
+        f"## Branch cleanup: {verb.lower()} {deleted} of {len(rows)} branches",
+        "",
+        "| Branch | Action | Reason |",
+        "|---|---|---|",
+    ]
     lines += [f"| `{name}` | {action} | {reason} |" for name, action, reason in sorted(rows)]
     return "\n".join(lines) + "\n"
 
@@ -223,8 +225,9 @@ def parse_options(argv: list[str], env: dict[str, str]) -> Options:
     parser.add_argument("--keep", action="append", default=[], help="fnmatch pattern; repeatable")
     parser.add_argument("--branch", help="only consider this branch (used after a PR merge)")
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--no-fetch", action="store_true",
-                        help="branches are already fetched (actions/checkout fetch-depth: 0)")
+    parser.add_argument(
+        "--no-fetch", action="store_true", help="branches are already fetched (actions/checkout fetch-depth: 0)"
+    )
     args = parser.parse_args(argv)
     repository = env.get("GITHUB_REPOSITORY", "")
     token = env.get("GITHUB_TOKEN", "")
@@ -236,8 +239,16 @@ def parse_options(argv: list[str], env: dict[str, str]) -> Options:
         raise CleanupInputError("--min-age-days must be >= 0")
     if args.branch is not None and not BRANCH_PATTERN.fullmatch(args.branch):
         raise CleanupInputError("--branch has unexpected characters")
-    return Options(repository, token, env.get("GITHUB_API_URL", DEFAULT_API_URL),
-                   args.min_age_days, args.keep, args.branch, args.dry_run, not args.no_fetch)
+    return Options(
+        repository,
+        token,
+        env.get("GITHUB_API_URL", DEFAULT_API_URL),
+        args.min_age_days,
+        args.keep,
+        args.branch,
+        args.dry_run,
+        not args.no_fetch,
+    )
 
 
 def main(argv: list[str] | None = None, env: dict[str, str] | None = None) -> int:

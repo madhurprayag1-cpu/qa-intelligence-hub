@@ -40,6 +40,7 @@ Safety:
 - A body shorter than its ``Content-Length`` fails the request, so a
   truncated bundle is not reported healthy.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -69,9 +70,21 @@ ASSET_CONTENT_TYPES = {
 # Built Vite entry points referenced by index.html, e.g. /assets/index-abc123.js
 ASSET_PATTERN = re.compile(r'(?:src|href)="(/assets/[A-Za-z0-9._-]+\.(?:js|css))"')
 KNOWN_CHECK_KEYS = {
-    "name", "path", "expect_status", "content_type", "json_equals",
-    "json_list_min_items", "json_item_keys", "json_has_paths", "json_min_values", "body_contains",
-    "headers_present", "headers_equal", "check_assets", "max_latency_ms", "blocking",
+    "name",
+    "path",
+    "expect_status",
+    "content_type",
+    "json_equals",
+    "json_list_min_items",
+    "json_item_keys",
+    "json_has_paths",
+    "json_min_values",
+    "body_contains",
+    "headers_present",
+    "headers_equal",
+    "check_assets",
+    "max_latency_ms",
+    "blocking",
 }
 # Statuses worth retrying: a deployment that is still warming up or a
 # transient edge error. 4xx responses are deterministic and fail at once.
@@ -207,8 +220,9 @@ def validate_base_url(base_url: str, allowed_patterns: List[str]) -> str:
     return f"https://{parts.netloc}"
 
 
-def _fetch_with_retry(fetch: Fetcher, url: str, attempts: int, delay_s: float,
-                      sleep: Callable[[float], None]) -> tuple[HttpResult, int]:
+def _fetch_with_retry(
+    fetch: Fetcher, url: str, attempts: int, delay_s: float, sleep: Callable[[float], None]
+) -> tuple[HttpResult, int]:
     result = fetch(url)
     used = 1
     while result.status in RETRYABLE_STATUSES and used < attempts:
@@ -231,8 +245,7 @@ def _parse_json(body: bytes, failures: List[str]) -> Any:
 
 
 def _check_json(check: Dict[str, Any], body: bytes, failures: List[str]) -> None:
-    json_keys = ("json_equals", "json_list_min_items", "json_item_keys", "json_has_paths",
-                 "json_min_values")
+    json_keys = ("json_equals", "json_list_min_items", "json_item_keys", "json_has_paths", "json_min_values")
     if not any(key in check for key in json_keys):
         return
     data = _parse_json(body, failures)
@@ -245,8 +258,10 @@ def _check_json(check: Dict[str, Any], body: bytes, failures: List[str]) -> None
     if "json_list_min_items" in check:
         size = len(data) if isinstance(data, list) else -1
         if size < check["json_list_min_items"]:
-            failures.append(f"expected a JSON list with >= {check['json_list_min_items']} items, got "
-                            f"{'non-list' if size < 0 else size}")
+            failures.append(
+                f"expected a JSON list with >= {check['json_list_min_items']} items, got "
+                f"{'non-list' if size < 0 else size}"
+            )
     if check.get("json_item_keys") and isinstance(data, list):
         for index, item in enumerate(data):
             missing = [k for k in check["json_item_keys"] if not isinstance(item, dict) or k not in item]
@@ -294,8 +309,9 @@ def _check_response(check: Dict[str, Any], result: HttpResult) -> List[str]:
     return failures
 
 
-def _check_assets(base_url: str, html: bytes, fetch: Fetcher, attempts: int, delay_s: float,
-                  sleep: Callable[[float], None]) -> List[str]:
+def _check_assets(
+    base_url: str, html: bytes, fetch: Fetcher, attempts: int, delay_s: float, sleep: Callable[[float], None]
+) -> List[str]:
     """Each built JS/CSS asset index.html references must be served (catches a broken build)."""
     assets = list(dict.fromkeys(ASSET_PATTERN.findall(html.decode("utf-8", errors="replace"))))
     if not assets:
@@ -311,14 +327,21 @@ def _check_assets(base_url: str, html: bytes, fetch: Fetcher, attempts: int, del
         content_type = result.headers.get("content-type", "")
         expected = ASSET_CONTENT_TYPES[asset.rsplit(".", 1)[-1]]
         if not any(content_type.startswith(t) for t in expected):
-            failures.append(f"asset {asset} served as {content_type or 'no content-type'!r}, "
-                            f"expected one of {list(expected)}")
+            failures.append(
+                f"asset {asset} served as {content_type or 'no content-type'!r}, expected one of {list(expected)}"
+            )
     return failures
 
 
-def run_checks(base_url: str, checks: List[Dict[str, Any]], fetch: Fetcher, attempts: int = 3,
-               delay_s: float = 5.0, sleep: Callable[[float], None] = time.sleep,
-               responses: Optional[Dict[str, HttpResult]] = None) -> List[CheckResult]:
+def run_checks(
+    base_url: str,
+    checks: List[Dict[str, Any]],
+    fetch: Fetcher,
+    attempts: int = 3,
+    delay_s: float = 5.0,
+    sleep: Callable[[float], None] = time.sleep,
+    responses: Optional[Dict[str, HttpResult]] = None,
+) -> List[CheckResult]:
     """Run each check; ``responses`` (if given) collects the last response per path."""
     results = []
     for check in checks:
@@ -328,9 +351,18 @@ def run_checks(base_url: str, checks: List[Dict[str, Any]], fetch: Fetcher, atte
         failures = _check_response(check, result)
         if not failures and check.get("check_assets"):
             failures.extend(_check_assets(base_url, result.body, fetch, attempts, delay_s, sleep))
-        results.append(CheckResult(check["name"], check["path"], not failures, result.status,
-                                   result.latency_ms, used, failures,
-                                   blocking=check.get("blocking", True) is not False))
+        results.append(
+            CheckResult(
+                check["name"],
+                check["path"],
+                not failures,
+                result.status,
+                result.latency_ms,
+                used,
+                failures,
+                blocking=check.get("blocking", True) is not False,
+            )
+        )
     return results
 
 
@@ -368,9 +400,14 @@ def revisions_match(served: str, expected: str) -> bool:
     return served.startswith(expected) or expected.startswith(served)
 
 
-def fetch_served_revision(base_url: str, responses: Dict[str, HttpResult], fetch: Fetcher,
-                          attempts: int = 3, delay_s: float = 5.0,
-                          sleep: Callable[[float], None] = time.sleep) -> str:
+def fetch_served_revision(
+    base_url: str,
+    responses: Dict[str, HttpResult],
+    fetch: Fetcher,
+    attempts: int = 3,
+    delay_s: float = 5.0,
+    sleep: Callable[[float], None] = time.sleep,
+) -> str:
     """Reuse the /health response from the checks; fetch it once only if no check did."""
     result = responses.get(REVISION_PATH)
     if result is None:
@@ -378,9 +415,17 @@ def fetch_served_revision(base_url: str, responses: Dict[str, HttpResult], fetch
     return served_revision(result)
 
 
-def wait_for_revision(base_url: str, served: str, expected: Optional[str], fetch: Fetcher,
-                      polls: int, interval_s: float, attempts: int = 3, delay_s: float = 5.0,
-                      sleep: Optional[Callable[[float], None]] = None) -> tuple[str, List[str]]:
+def wait_for_revision(
+    base_url: str,
+    served: str,
+    expected: Optional[str],
+    fetch: Fetcher,
+    polls: int,
+    interval_s: float,
+    attempts: int = 3,
+    delay_s: float = 5.0,
+    sleep: Optional[Callable[[float], None]] = None,
+) -> tuple[str, List[str]]:
     """Re-poll /health until it serves ``expected`` or ``polls`` run out.
 
     Returns the last served value and every value seen (first one included).
@@ -411,10 +456,17 @@ def revision_check(served: str, expected: Optional[str], polls: int = 1) -> Opti
     return CheckResult(REVISION_CHECK_NAME, REVISION_PATH, False, 0, 0.0, polls, [message])
 
 
-def run_smoke(base_url: str, checks: List[Dict[str, Any]], fetch: Fetcher,
-              expected: Optional[str], polls: int, interval_s: float, attempts: int = 3,
-              delay_s: float = 5.0, sleep: Optional[Callable[[float], None]] = None,
-              ) -> tuple[List[CheckResult], str, List[str]]:
+def run_smoke(
+    base_url: str,
+    checks: List[Dict[str, Any]],
+    fetch: Fetcher,
+    expected: Optional[str],
+    polls: int,
+    interval_s: float,
+    attempts: int = 3,
+    delay_s: float = 5.0,
+    sleep: Optional[Callable[[float], None]] = None,
+) -> tuple[List[CheckResult], str, List[str]]:
     """Wait for the expected revision (if any), run the checks, then confirm the revision.
 
     Returns the check results (with a ``deployed-revision`` failure appended on
@@ -424,8 +476,9 @@ def run_smoke(base_url: str, checks: List[Dict[str, Any]], fetch: Fetcher,
     observations: List[str] = []
     if _normalize_expected(expected):
         first = fetch_served_revision(base_url, {}, fetch, attempts, delay_s, sleep)
-        _served, observations = wait_for_revision(base_url, first, expected, fetch, polls,
-                                                  interval_s, attempts, delay_s, sleep)
+        _served, observations = wait_for_revision(
+            base_url, first, expected, fetch, polls, interval_s, attempts, delay_s, sleep
+        )
     responses: Dict[str, HttpResult] = {}
     results = run_checks(base_url, checks, fetch, attempts, delay_s, sleep, responses=responses)
     # The revision the checks themselves were served (their /health response).
@@ -437,10 +490,15 @@ def run_smoke(base_url: str, checks: List[Dict[str, Any]], fetch: Fetcher,
     return results, served, observations
 
 
-def build_report(base_url: str, profile: str, results: List[CheckResult],
-                 served: str = UNKNOWN_REVISION, expected_revision: Optional[str] = None,
-                 warn_revision: Optional[str] = None,
-                 revision_observations: Optional[List[str]] = None) -> Dict[str, Any]:
+def build_report(
+    base_url: str,
+    profile: str,
+    results: List[CheckResult],
+    served: str = UNKNOWN_REVISION,
+    expected_revision: Optional[str] = None,
+    warn_revision: Optional[str] = None,
+    revision_observations: Optional[List[str]] = None,
+) -> Dict[str, Any]:
     # A failing non-blocking check is a warning: it is listed, never fails the run.
     passed = all(r.passed or not r.blocking for r in results) and bool(results)
     warn = _normalize_expected(warn_revision)
@@ -462,9 +520,12 @@ def build_report(base_url: str, profile: str, results: List[CheckResult],
         "run_id": os.environ.get("GITHUB_RUN_ID", "local"),
         "environment": os.environ.get("SMOKE_ENVIRONMENT", "unknown"),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "summary": {"total": len(results), "passed": sum(r.passed for r in results),
-                    "failed": sum(not r.passed and r.blocking for r in results),
-                    "warnings": sum(not r.passed and not r.blocking for r in results)},
+        "summary": {
+            "total": len(results),
+            "passed": sum(r.passed for r in results),
+            "failed": sum(not r.passed and r.blocking for r in results),
+            "warnings": sum(not r.passed and not r.blocking for r in results),
+        },
         "checks": [asdict(r) for r in results],
     }
 
@@ -478,24 +539,30 @@ def render_markdown(report: Dict[str, Any]) -> str:
         f"- Revision: `{report['revision']}` · run `{report['run_id']}`",
         f"- Served revision: `{report['served_revision']}`"
         + (f" (expected `{report['expected_revision']}`)" if report.get("expected_revision") else "")
-        + (f" · reads: {', '.join(report['revision_observations'])}"
-           if len(report.get("revision_observations") or []) > 1 else ""),
+        + (
+            f" · reads: {', '.join(report['revision_observations'])}"
+            if len(report.get("revision_observations") or []) > 1
+            else ""
+        ),
         f"- Checks: {report['summary']['passed']}/{report['summary']['total']} passed"
-        + (f" · {report['summary']['warnings']} non-blocking warning(s)"
-           if report["summary"].get("warnings") else ""),
+        + (f" · {report['summary']['warnings']} non-blocking warning(s)" if report["summary"].get("warnings") else ""),
         "",
         "| Check | Path | Status | Latency (ms) | Attempts | Result |",
         "|---|---|---|---|---|---|",
     ]
     if report.get("revision_drift"):
-        lines[-3:-3] = [f"- ⚠️ WARNING: production serves `{report['served_revision']}`, "
-                        f"latest is `{report['warn_revision']}` (revision drift; does not fail the run)"]
+        lines[-3:-3] = [
+            f"- ⚠️ WARNING: production serves `{report['served_revision']}`, "
+            f"latest is `{report['warn_revision']}` (revision drift; does not fail the run)"
+        ]
     for check in report["checks"]:
         outcome = "pass" if check["passed"] else "; ".join(check["failures"]).replace("|", "\\|")
         if not check["passed"] and not check.get("blocking", True):
             outcome = f"⚠️ warning (non-blocking): {outcome}"
-        lines.append(f"| {check['name']} | `{check['url_path']}` | {check['status']} | "
-                     f"{check['latency_ms']} | {check['attempts']} | {outcome} |")
+        lines.append(
+            f"| {check['name']} | `{check['url_path']}` | {check['status']} | "
+            f"{check['latency_ms']} | {check['attempts']} | {outcome} |"
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -507,15 +574,24 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--attempts", type=int, default=3, help="tries per request on network/5xx errors")
     parser.add_argument("--retry-delay", type=float, default=5.0, help="seconds, grows linearly")
     parser.add_argument("--timeout", type=float, default=20.0, help="seconds per request")
-    parser.add_argument("--expected-revision", default=os.environ.get("SMOKE_EXPECTED_REVISION", ""),
-                        help="fail unless /health reports this commit SHA (empty: no assertion)")
-    parser.add_argument("--warn-revision", default=os.environ.get("SMOKE_WARN_REVISION", ""),
-                        help="warn (never fail) when /health does not report this commit SHA")
-    parser.add_argument("--revision-polls", type=int, default=8,
-                        help="extra /health reads, before the checks, while the expected "
-                             "revision is not served yet (bounded wait: polls x interval)")
-    parser.add_argument("--revision-poll-interval", type=float, default=15.0,
-                        help="seconds between those reads")
+    parser.add_argument(
+        "--expected-revision",
+        default=os.environ.get("SMOKE_EXPECTED_REVISION", ""),
+        help="fail unless /health reports this commit SHA (empty: no assertion)",
+    )
+    parser.add_argument(
+        "--warn-revision",
+        default=os.environ.get("SMOKE_WARN_REVISION", ""),
+        help="warn (never fail) when /health does not report this commit SHA",
+    )
+    parser.add_argument(
+        "--revision-polls",
+        type=int,
+        default=8,
+        help="extra /health reads, before the checks, while the expected "
+        "revision is not served yet (bounded wait: polls x interval)",
+    )
+    parser.add_argument("--revision-poll-interval", type=float, default=15.0, help="seconds between those reads")
     parser.add_argument("--output-json", type=Path)
     parser.add_argument("--output-markdown", type=Path)
     args = parser.parse_args(argv)
@@ -530,10 +606,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     fetch = make_fetcher(args.timeout)
     attempts = max(1, args.attempts)
     results, served, observations = run_smoke(
-        base_url, profile["checks"], fetch, args.expected_revision, args.revision_polls,
-        args.revision_poll_interval, attempts, args.retry_delay)
-    report = build_report(base_url, args.profile, results, served,
-                          args.expected_revision, args.warn_revision, observations)
+        base_url,
+        profile["checks"],
+        fetch,
+        args.expected_revision,
+        args.revision_polls,
+        args.revision_poll_interval,
+        attempts,
+        args.retry_delay,
+    )
+    report = build_report(
+        base_url, args.profile, results, served, args.expected_revision, args.warn_revision, observations
+    )
     markdown = render_markdown(report)
     if args.output_json:
         args.output_json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

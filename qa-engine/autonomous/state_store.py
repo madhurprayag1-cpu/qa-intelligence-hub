@@ -29,19 +29,14 @@ class StateStore:
         self.evidence_dir = self.base_dir / "evidence"
         self.locks_dir = self.base_dir / "locks"
 
-        for d in [
-            self.goals_dir, self.tasks_dir, self.runs_dir,
-            self.events_dir, self.evidence_dir, self.locks_dir
-        ]:
+        for d in [self.goals_dir, self.tasks_dir, self.runs_dir, self.events_dir, self.evidence_dir, self.locks_dir]:
             d.mkdir(parents=True, exist_ok=True)
 
         self.state_file = self.base_dir / "state.json"
 
     def _get_git_info(self) -> Dict[str, str]:
         try:
-            sha = subprocess.check_output(
-                ["git", "rev-parse", "HEAD"], cwd=str(_REPO_ROOT), text=True
-            ).strip()
+            sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(_REPO_ROOT), text=True).strip()
             branch = subprocess.check_output(
                 ["git", "branch", "--show-current"], cwd=str(_REPO_ROOT), text=True
             ).strip()

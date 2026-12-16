@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional
 @dataclass
 class SyntheticPerson:
     """Universal synthetic person identity."""
+
     first_name: str
     last_name: str
     full_name: str

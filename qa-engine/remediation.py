@@ -210,9 +210,7 @@ def normalize_defect_id(identifier: str) -> str:
     return clean
 
 
-def synthesize_code_patch(
-    defect_id: str, context: Optional[Dict[str, Any]] = None
-) -> SyntheticCodePatch:
+def synthesize_code_patch(defect_id: str, context: Optional[Dict[str, Any]] = None) -> SyntheticCodePatch:
     """Synthesizes a targeted code patch for a given defect ID or error signature."""
     norm_id = normalize_defect_id(defect_id)
     if norm_id in SYNTHETIC_DEFECT_PATCHES:
@@ -235,9 +233,7 @@ def synthesize_code_patch(
     )
 
 
-def validate_defect_resolution(
-    defect_id: str, patch: SyntheticCodePatch
-) -> Tuple[bool, str]:
+def validate_defect_resolution(defect_id: str, patch: SyntheticCodePatch) -> Tuple[bool, str]:
     """
     Executes a deterministic functional verification asserting that the synthesized
     patch strictly resolves the defect mechanism without side effects.
@@ -247,7 +243,9 @@ def validate_defect_resolution(
     if norm_id == "DEF-001":
         # Verify that patch removes multiplier markups and enforces canonical base_fare + ancillary summation
         has_markup = any(m in patch.patched_snippet for m in ["1.35", "1.50", "49.99", "99.00", "*"])
-        has_canonical = "base_fare + ancillary_total" in patch.patched_snippet or "base + ancillary" in patch.patched_snippet
+        has_canonical = (
+            "base_fare + ancillary_total" in patch.patched_snippet or "base + ancillary" in patch.patched_snippet
+        )
         if not has_markup and has_canonical:
             return True, "Fare calculation verified: arithmetic drift eliminated, exact itemized total restored."
         return False, "Failed to resolve calculation drift: arithmetic markup persists or canonical formula missing."
@@ -269,7 +267,10 @@ def validate_defect_resolution(
     elif norm_id == "DEF-004":
         # Verify that unindexed queries produce truthful refusal and NO_EVIDENCE
         if "NO_EVIDENCE" in patch.patched_snippet and "refusal=True" in patch.patched_snippet:
-            return True, "RAG groundedness verified: similarity threshold enforced, truthful refusal triggered on zero evidence."
+            return (
+                True,
+                "RAG groundedness verified: similarity threshold enforced, truthful refusal triggered on zero evidence.",
+            )
         return False, "Failed to resolve RAG hallucination: truthful refusal cut-off missing."
 
     elif norm_id == "DEF-005":
@@ -319,13 +320,9 @@ def execute_in_process_regression(
         (os.getenv(name) or "").strip().lower() in {"production", "prod"}
         for name in ("QA_ENVIRONMENT", "VERCEL_ENV", "ENVIRONMENT")
     ):
-        return False, 0, 1, 0, [
-            "Production environment prohibits autonomous remediation regression execution"
-        ]
+        return False, 0, 1, 0, ["Production environment prohibits autonomous remediation regression execution"]
     if is_serverless_runtime():
-        return False, 0, 1, 0, [
-            "Regression tests are not run inside a serverless (Vercel) request"
-        ]
+        return False, 0, 1, 0, ["Regression tests are not run inside a serverless (Vercel) request"]
     try:
         timeout_seconds = _remediation_timeout_seconds()
     except ValueError as exc:
@@ -353,9 +350,7 @@ def execute_in_process_regression(
                 )
             except subprocess.TimeoutExpired:
                 total_failed += 1
-                errors.append(
-                    f"{test_file}: regression subprocess timed out after {timeout_seconds} seconds"
-                )
+                errors.append(f"{test_file}: regression subprocess timed out after {timeout_seconds} seconds")
                 continue
             summary = re.search(
                 r"(?:(\d+) passed)?(?:,?\s*(\d+) failed)?(?:,?\s*(\d+) skipped)?",
@@ -367,10 +362,7 @@ def execute_in_process_regression(
                 total_skipped += int(summary.group(3) or 0)
 
             if proc.returncode != 0:
-                errors.append(
-                    f"{test_file}: subprocess exit {proc.returncode}; "
-                    f"{(proc.stdout + proc.stderr)[-1200:]}"
-                )
+                errors.append(f"{test_file}: subprocess exit {proc.returncode}; {(proc.stdout + proc.stderr)[-1200:]}")
         finally:
             try:
                 Path(junit_path).unlink(missing_ok=True)
@@ -379,6 +371,7 @@ def execute_in_process_regression(
 
     is_success = total_failed == 0 and not errors
     return is_success, total_passed, total_failed, total_skipped, errors
+
 
 def _plan_only_result(
     patch: SyntheticCodePatch,
@@ -449,9 +442,7 @@ def execute_remediation_workflow(
     qg_res = None
 
     if run_regression and plan.selected_test_files:
-        is_green, p_count, f_count, skip_count, errors = execute_in_process_regression(
-            plan.selected_test_files
-        )
+        is_green, p_count, f_count, skip_count, errors = execute_in_process_regression(plan.selected_test_files)
         regression_passed = is_green
         tests_passed = p_count
         tests_failed = f_count

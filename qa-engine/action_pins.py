@@ -15,6 +15,7 @@ Usage::
 
 Exit codes: 0 all pinned, 1 unpinned references found, 2 bad input.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -25,9 +26,7 @@ from pathlib import Path
 from typing import Iterable, List
 
 # Block-style step keys, bare or quoted (``uses:``, ``"uses":``, ``'uses':``).
-USES_RE = re.compile(
-    r"^\s*(?:-\s+)?(?P<q>[\"']?)uses(?P=q):\s*(?P<ref>[^\s#]+)\s*(?P<comment>#.*)?$"
-)
+USES_RE = re.compile(r"^\s*(?:-\s+)?(?P<q>[\"']?)uses(?P=q):\s*(?P<ref>[^\s#]+)\s*(?P<comment>#.*)?$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 VERSION_COMMENT_RE = re.compile(r"^#\s*v\d+(\.\d+)*\b")
 DOCKER_DIGEST_RE = re.compile(r"^docker://[^@\s]+@sha256:[0-9a-f]{64}$")

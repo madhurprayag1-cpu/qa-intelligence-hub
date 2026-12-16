@@ -6,6 +6,7 @@ docs/GOVERNANCE.md still has one non-empty section per policy.
 
 Run: python qa-engine/policy_lint.py   (exit 0 = pass, 1 = fail)
 """
+
 from __future__ import annotations
 
 import re

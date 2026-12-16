@@ -33,6 +33,7 @@ from domains.healthcare.models import (
 @dataclass
 class SyntheticPatient:
     """Synthetic Patient Entity for Healthcare QA."""
+
     mrn: str
     first_name: str
     last_name: str

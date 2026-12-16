@@ -19,6 +19,7 @@ from base_factories import PersonGenerator, IdentifierGenerator
 @dataclass
 class SyntheticPassenger:
     """Airline passenger synthetic entity."""
+
     name: str
     email: str
     passport_number: str

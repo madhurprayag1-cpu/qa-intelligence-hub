@@ -26,6 +26,7 @@ Safety:
   never fail the alert job.
 - Only the issue that carries this source's marker is touched.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -176,8 +177,9 @@ class GitHubClient:
         self._base = f"{api_url.rstrip('/')}/repos/{repository}"
         self._token = token
 
-    def call(self, method: str, path: str, payload: dict[str, Any] | None = None,
-             ok: tuple = (200, 201)) -> HttpResponse:
+    def call(
+        self, method: str, path: str, payload: dict[str, Any] | None = None, ok: tuple = (200, 201)
+    ) -> HttpResponse:
         headers = {
             "Accept": "application/vnd.github+json",
             "Authorization": f"Bearer {self._token}",
@@ -253,8 +255,7 @@ def notify_slack(request: Requester, webhook: str, text: str) -> None:
 
 
 def slack_text(alert: AlertRequest, state: str, issue_url: str) -> str:
-    return (f"QA alert {state}: {alert.source} ({alert.status})\n"
-            f"Run: {alert.run_url or 'unknown'}\nIssue: {issue_url}")
+    return f"QA alert {state}: {alert.source} ({alert.status})\nRun: {alert.run_url or 'unknown'}\nIssue: {issue_url}"
 
 
 def handle_failure(client: GitHubClient, alert: AlertRequest) -> dict[str, Any]:
@@ -281,18 +282,31 @@ def handle_success(client: GitHubClient, alert: AlertRequest) -> dict[str, Any]:
 def plan(alert: AlertRequest, repository: str, slack_configured: bool) -> dict[str, Any]:
     """The intended actions, for --dry-run. Makes no network calls."""
     actions = {
-        "failure": ["find open issue by marker", "if none: ensure label and create issue",
-                    "if open: add comment (no Slack message)",
-                    "notify Slack only if a new issue was created and Slack is configured"],
-        "success": ["find open issue by marker", "if open: comment 'Recovered' and close it",
-                    "notify Slack if an issue was closed and Slack is configured"],
+        "failure": [
+            "find open issue by marker",
+            "if none: ensure label and create issue",
+            "if open: add comment (no Slack message)",
+            "notify Slack only if a new issue was created and Slack is configured",
+        ],
+        "success": [
+            "find open issue by marker",
+            "if open: comment 'Recovered' and close it",
+            "notify Slack if an issue was closed and Slack is configured",
+        ],
     }.get(alert.status, ["nothing to do"])
     return {
-        "dry_run": True, "repository": repository or "unknown", "source": alert.source,
-        "status": alert.status, "label": LABEL, "marker": alert.marker,
-        "issue_title": alert.issue_title, "run_url": alert.run_url or "unknown",
-        "revision": alert.revision or "unknown", "summary_chars": len(alert.summary),
-        "slack_configured": slack_configured, "actions": actions,
+        "dry_run": True,
+        "repository": repository or "unknown",
+        "source": alert.source,
+        "status": alert.status,
+        "label": LABEL,
+        "marker": alert.marker,
+        "issue_title": alert.issue_title,
+        "run_url": alert.run_url or "unknown",
+        "revision": alert.revision or "unknown",
+        "summary_chars": len(alert.summary),
+        "slack_configured": slack_configured,
+        "actions": actions,
     }
 
 
@@ -334,8 +348,7 @@ def run(alert: AlertRequest, env: dict[str, str], request: Requester, dry_run: b
     return EXIT_OK
 
 
-def main(argv: list[str] | None = None, request: Requester | None = None,
-         env: dict[str, str] | None = None) -> int:
+def main(argv: list[str] | None = None, request: Requester | None = None, env: dict[str, str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--source", required=True, help="alert source slug, e.g. post-deploy-smoke")
     parser.add_argument("--status", required=True, choices=STATUSES)
@@ -353,8 +366,9 @@ def main(argv: list[str] | None = None, request: Requester | None = None,
             validate_https_url(args.run_url, "--run-url")
         if not args.title.strip():
             raise AlertInputError("--title must not be empty")
-        alert = AlertRequest(args.source, args.status, args.title.strip(), read_summary(args.summary_file),
-                             args.run_url, args.revision)
+        alert = AlertRequest(
+            args.source, args.status, args.title.strip(), read_summary(args.summary_file), args.run_url, args.revision
+        )
         return run(alert, environment, request or make_requester(), args.dry_run)
     except AlertInputError as exc:
         print(f"qa-alert: {exc}", file=sys.stderr)

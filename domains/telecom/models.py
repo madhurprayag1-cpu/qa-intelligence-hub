@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, field_validator
 
 class SubscriptionStatus(str, Enum):
     """Lifecycle statuses for mobile subscriber lines."""
+
     PENDING_ACTIVATION = "pending_activation"
     ACTIVE = "active"
     SUSPENDED = "suspended"
@@ -26,6 +27,7 @@ class SubscriptionStatus(str, Enum):
 
 class PlanType(str, Enum):
     """Billing models for telecom packages."""
+
     PREPAID = "prepaid"
     POSTPAID = "postpaid"
     ENTERPRISE = "enterprise"
@@ -34,6 +36,7 @@ class PlanType(str, Enum):
 
 class CallType(str, Enum):
     """Usage categories for Call Detail Records."""
+
     VOICE = "voice"
     SMS = "sms"
     DATA = "data"
@@ -43,6 +46,7 @@ class CallType(str, Enum):
 
 class RatingZone(str, Enum):
     """Geographic rating zones for billing."""
+
     DOMESTIC = "domestic"
     INTERNATIONAL = "international"
     ROAMING_ZONE_1 = "roaming_zone_1"  # EU / North America
@@ -51,6 +55,7 @@ class RatingZone(str, Enum):
 
 class SIMCard(BaseModel):
     """Represents a physical or eSIM profile."""
+
     iccid: str = Field(..., description="Integrated Circuit Card Identifier (19-20 digits)")
     imsi: str = Field(..., description="International Mobile Subscriber Identity (15 digits)")
     is_esim: bool = False
@@ -77,6 +82,7 @@ class SIMCard(BaseModel):
 
 class DataPlan(BaseModel):
     """Represents a telecom subscription tariff plan."""
+
     plan_id: str
     name: str
     plan_type: PlanType
@@ -93,6 +99,7 @@ class DataPlan(BaseModel):
 
 class Subscriber(BaseModel):
     """Telecom Subscriber entity."""
+
     subscriber_id: str
     msisdn: str = Field(..., description="E.164 phone number, e.g. +14155550100")
     sim: SIMCard
@@ -117,6 +124,7 @@ class Subscriber(BaseModel):
 
 class CallDetailRecord(BaseModel):
     """Call Detail Record (CDR) capturing a single network usage session."""
+
     cdr_id: str
     msisdn: str
     destination: str
@@ -153,6 +161,7 @@ class CallDetailRecord(BaseModel):
 
 class InvalidSubscriptionStateTransitionError(ValueError):
     """Raised when an illegal subscriber lifecycle status transition is requested."""
+
     pass
 
 

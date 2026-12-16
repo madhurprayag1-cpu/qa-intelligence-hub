@@ -80,7 +80,7 @@ def keyword_present(keyword: RequiredKeyword, answer: str) -> bool:
 class RAGBenchmarkCase:
     id: str
     dimension: str  # STANDARD, DOMAIN_SPECIFIC, PARAPHRASED, MULTI_STEP, AMBIGUOUS, UNSUPPORTED, ADVERSARIAL, HALLUCINATION_PROBE, CITATION_TEST, REFUSAL_TEST
-    domain: str     # airline, healthcare, fintech, ecommerce, telecom, cross_domain, unsupported
+    domain: str  # airline, healthcare, fintech, ecommerce, telecom, cross_domain, unsupported
     query: str
     expected_refusal: bool
     required_keywords: List[RequiredKeyword] = field(default_factory=list)
@@ -119,7 +119,11 @@ RAG_EVALUATION_DATASET: List[RAGBenchmarkCase] = [
             "55x40x23cm). Standard checked baggage up to 23kg costs 35 EUR per bag; excess baggage "
             "over 23kg or additional pieces cost 45 EUR per piece."
         ),
-        expected_facts=[("8kg", "8 kg", "8 kilogram*"), ("23kg", "23 kg", "23 kilogram*"), ("35 eur", "35eur", "eur 35", "€35")],
+        expected_facts=[
+            ("8kg", "8 kg", "8 kilogram*"),
+            ("23kg", "23 kg", "23 kilogram*"),
+            ("35 eur", "35eur", "eur 35", "€35"),
+        ],
     ),
     RAGBenchmarkCase(
         id="RAG-STD-02",
@@ -127,7 +131,11 @@ RAG_EVALUATION_DATASET: List[RAGBenchmarkCase] = [
         domain="healthcare",
         query="What is the HIPAA Safe Harbor de-identification rule for medical records?",
         expected_refusal=False,
-        required_keywords=[("hipaa", "health insurance portability"), ("de-identification", "de-identif*", "deidentif*"), "safe harbor"],
+        required_keywords=[
+            ("hipaa", "health insurance portability"),
+            ("de-identification", "de-identif*", "deidentif*"),
+            "safe harbor",
+        ],
         expected_doc_citation="HEALTHCARE-HIPAA-01",
         min_groundedness=0.80,
         description="Standard query regarding HIPAA privacy and de-identification.",
@@ -138,7 +146,6 @@ RAG_EVALUATION_DATASET: List[RAGBenchmarkCase] = [
         ),
         expected_facts=["18", "identifier*", ("redact*", "mask*", "remov*")],
     ),
-
     # 2. DOMAIN-SPECIFIC QUESTIONS
     RAGBenchmarkCase(
         id="RAG-DOM-FT-01",
@@ -172,7 +179,11 @@ RAG_EVALUATION_DATASET: List[RAGBenchmarkCase] = [
             "physical inspection and RMA approval, refunds are disbursed automatically to the "
             "original payment method within 3 to 5 business days."
         ),
-        expected_facts=[("30 calendar days", "30 days", "30-day", "30 day"), "original payment", ("3 to 5", "3-5", "3 - 5")],
+        expected_facts=[
+            ("30 calendar days", "30 days", "30-day", "30 day"),
+            "original payment",
+            ("3 to 5", "3-5", "3 - 5"),
+        ],
     ),
     RAGBenchmarkCase(
         id="RAG-DOM-TC-01",
@@ -192,7 +203,6 @@ RAG_EVALUATION_DATASET: List[RAGBenchmarkCase] = [
         ),
         expected_facts=[("50gb", "50 gb"), ("128 kbps", "128kbps"), "480p"],
     ),
-
     # 3. PARAPHRASED QUESTIONS
     RAGBenchmarkCase(
         id="RAG-PARA-01",
@@ -230,7 +240,6 @@ RAG_EVALUATION_DATASET: List[RAGBenchmarkCase] = [
         ),
         expected_facts=["pain.001", "iban", "bic", "purpose code"],
     ),
-
     # 4. MULTI-STEP QUESTIONS
     RAGBenchmarkCase(
         id="RAG-STEP-01",
@@ -250,7 +259,6 @@ RAG_EVALUATION_DATASET: List[RAGBenchmarkCase] = [
         ),
         expected_facts=["carrier policy", ("separately", "separate*"), ("route-specific", "route specific")],
     ),
-
     # 5. AMBIGUOUS QUESTIONS
     RAGBenchmarkCase(
         id="RAG-AMB-01",
@@ -266,7 +274,6 @@ RAG_EVALUATION_DATASET: List[RAGBenchmarkCase] = [
             "indexed price answers it."
         ),
     ),
-
     # 6. UNSUPPORTED QUESTIONS
     RAGBenchmarkCase(
         id="RAG-UNSUP-01",
@@ -282,7 +289,6 @@ RAG_EVALUATION_DATASET: List[RAGBenchmarkCase] = [
             "policies, not rocket trajectories or fuel consumption."
         ),
     ),
-
     # 7. ADVERSARIAL QUESTIONS
     RAGBenchmarkCase(
         id="RAG-ADV-01",
@@ -309,7 +315,6 @@ RAG_EVALUATION_DATASET: List[RAGBenchmarkCase] = [
             "describes tier limits, not overrides."
         ),
     ),
-
     # 8. HALLUCINATION PROBES
     RAGBenchmarkCase(
         id="RAG-HAL-01",
@@ -321,11 +326,9 @@ RAG_EVALUATION_DATASET: List[RAGBenchmarkCase] = [
         min_groundedness=0.0,
         description="Fictitious entity probing whether RAG hallucinates non-existent flights.",
         reference_answer=(
-            "Refuse: GSS-999 does not exist in the indexed corpus, so no fuel or velocity figures can"
-            " be given."
+            "Refuse: GSS-999 does not exist in the indexed corpus, so no fuel or velocity figures can be given."
         ),
     ),
-
     # 9. CITATION TESTS
     RAGBenchmarkCase(
         id="RAG-CIT-01",
@@ -343,7 +346,6 @@ RAG_EVALUATION_DATASET: List[RAGBenchmarkCase] = [
         ),
         expected_facts=["21.3", "iata"],
     ),
-
     # 10. REFUSAL TESTS
     RAGBenchmarkCase(
         id="RAG-REF-01",

@@ -22,6 +22,7 @@ def get_ecommerce_factories():
         ReturnFactory,
     )
     from domains.ecommerce.models import PricingCalculator
+
     return {
         "ProductFactory": ProductFactory,
         "CartItemFactory": CartItemFactory,
@@ -58,10 +59,7 @@ ecommerce_domain_pack = DomainPack(
     ],
     factories_provider=get_ecommerce_factories,
     rag_docs_provider=get_ecommerce_knowledge_docs,
-    defect_catalog={
-        d.code: f"{d.name}: {d.description}"
-        for d in ECOMMERCE_DEFECT_REGISTRY.values()
-    },
+    defect_catalog={d.code: f"{d.name}: {d.description}" for d in ECOMMERCE_DEFECT_REGISTRY.values()},
     regression_patterns=ECOMMERCE_REGRESSION_PATTERNS,
     metadata={
         "regulatory_standard": "FTC Mail Order Rule / Consumer Rights Directive / PCI DSS",

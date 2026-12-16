@@ -22,9 +22,9 @@ class ProductCategory(str, Enum):
 
 
 class ShippingTier(str, Enum):
-    STANDARD = "STANDARD"      # 4.99, free over 50.00
-    EXPEDITED = "EXPEDITED"    # 12.99
-    OVERNIGHT = "OVERNIGHT"    # 24.99
+    STANDARD = "STANDARD"  # 4.99, free over 50.00
+    EXPEDITED = "EXPEDITED"  # 12.99
+    OVERNIGHT = "OVERNIGHT"  # 24.99
     FREE = "FREE"
 
 
@@ -190,7 +190,7 @@ class PricingCalculator:
         tax_rate: float = DEFAULT_TAX_RATE,
     ) -> Dict[str, float]:
         subtotal = round(sum(item.line_total for item in items), 2)
-        
+
         # Promo discount calculation
         discount = 0.0
         if promo and promo.is_active:

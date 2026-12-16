@@ -18,6 +18,7 @@ check, not a measurement of agreement with human raters.
 settle, so the nightly can spend its few LLM-judge calls only where a model adds
 information (see JUDGE_MODES and docs/LLM_EVAL.md).
 """
+
 from __future__ import annotations
 
 import re
@@ -58,8 +59,7 @@ class JudgeVerdict:
 class Judge(Protocol):
     name: str
 
-    async def judge(self, item: CalibrationItem) -> JudgeVerdict:
-        ...
+    async def judge(self, item: CalibrationItem) -> JudgeVerdict: ...
 
 
 @dataclass
@@ -102,9 +102,7 @@ class LLMJudge:
     name: str = "llm_judge"
 
     async def judge(self, item: CalibrationItem) -> JudgeVerdict:
-        response = await self.provider.generate(
-            build_judge_prompt(item), system=JUDGE_SYSTEM_PROMPT, temperature=0.0
-        )
+        response = await self.provider.generate(build_judge_prompt(item), system=JUDGE_SYSTEM_PROMPT, temperature=0.0)
         verdict = parse_verdict(response.text)
         # Never keep the model's text: only the parsed verdict leaves this function.
         return JudgeVerdict(verdict, "parsed" if verdict != UNPARSEABLE else "no verdict word in reply")
@@ -152,9 +150,7 @@ class CalibrationResult:
         }
 
 
-def summarize_verdicts(
-    judge_name: str, verdicts: Sequence[Tuple[CalibrationItem, str]]
-) -> CalibrationResult:
+def summarize_verdicts(judge_name: str, verdicts: Sequence[Tuple[CalibrationItem, str]]) -> CalibrationResult:
     """Agreement with the labels over the (item, verdict) pairs that were judged."""
     if not verdicts:
         raise ValueError("no judged items to summarize")

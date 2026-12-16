@@ -19,6 +19,7 @@ def get_healthcare_factories():
         AppointmentFactory,
         ClinicalDosageCalculator,
     )
+
     return {
         "PatientFactory": PatientFactory,
         "ObservationFactory": ObservationFactory,
@@ -52,10 +53,7 @@ healthcare_domain_pack = DomainPack(
     ],
     factories_provider=get_healthcare_factories,
     rag_docs_provider=get_healthcare_knowledge_docs,
-    defect_catalog={
-        d.code: f"{d.name}: {d.description}"
-        for d in HEALTHCARE_DEFECT_REGISTRY.values()
-    },
+    defect_catalog={d.code: f"{d.name}: {d.description}" for d in HEALTHCARE_DEFECT_REGISTRY.values()},
     regression_patterns=HEALTHCARE_REGRESSION_PATTERNS,
     metadata={
         "fhir_standard": "HL7 FHIR Release 4 (4.0.1)",

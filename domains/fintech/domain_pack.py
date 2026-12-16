@@ -20,6 +20,7 @@ def get_fintech_factories():
         FraudAnomalyFactory,
         FXCalculator,
     )
+
     return {
         "AccountFactory": AccountFactory,
         "TransferFactory": TransferFactory,
@@ -54,10 +55,7 @@ fintech_domain_pack = DomainPack(
     ],
     factories_provider=get_fintech_factories,
     rag_docs_provider=get_fintech_knowledge_docs,
-    defect_catalog={
-        d.code: f"{d.name}: {d.description}"
-        for d in FINTECH_DEFECT_REGISTRY.values()
-    },
+    defect_catalog={d.code: f"{d.name}: {d.description}" for d in FINTECH_DEFECT_REGISTRY.values()},
     regression_patterns=FINTECH_REGRESSION_PATTERNS,
     metadata={
         "iso_standard": "ISO 20022:2022 (pain.001 / pacs.008 / camt.053)",

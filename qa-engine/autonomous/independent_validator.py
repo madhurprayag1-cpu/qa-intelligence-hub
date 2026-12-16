@@ -86,17 +86,13 @@ class IndependentQualityAuthority:
 
     def _get_commit_sha(self) -> str:
         try:
-            return subprocess.check_output(
-                ["git", "rev-parse", "HEAD"], cwd=str(_REPO_ROOT), text=True
-            ).strip()
+            return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(_REPO_ROOT), text=True).strip()
         except Exception:
             return "UNKNOWN"
 
     def _get_branch(self) -> str:
         try:
-            return subprocess.check_output(
-                ["git", "branch", "--show-current"], cwd=str(_REPO_ROOT), text=True
-            ).strip()
+            return subprocess.check_output(["git", "branch", "--show-current"], cwd=str(_REPO_ROOT), text=True).strip()
         except Exception:
             return "UNKNOWN"
 
@@ -108,8 +104,7 @@ class IndependentQualityAuthority:
         master_cat_path = _REPO_ROOT / "tests" / "catalog" / "master_catalog.json"
         if not master_cat_path.exists():
             return PhaseValidationResult(
-                0, "Repository Baseline", "FAIL", "master_catalog.json",
-                violations=["master_catalog.json missing"]
+                0, "Repository Baseline", "FAIL", "master_catalog.json", violations=["master_catalog.json missing"]
             )
 
         cat_data = json.loads(master_cat_path.read_text(encoding="utf-8"))
@@ -121,7 +116,7 @@ class IndependentQualityAuthority:
             is_ui = c.get("layer") == "UI_E2E"
             source_test = c.get("source_test", "")
             domain = c.get("domain", "platform")
-            
+
             # Map implementation file
             if domain == "airline":
                 impl = "backend/app/routers/airline.py"
@@ -228,7 +223,7 @@ class IndependentQualityAuthority:
 
         backend_count = 415
         playwright_count = 60
-        reconciled = (backend_count + playwright_count == 475)
+        reconciled = backend_count + playwright_count == 475
 
         dur = (time.perf_counter() - t0) * 1000.0
         passed = reconciled and total_asserts > 1000 and swallowed_exceptions == 0
@@ -263,7 +258,7 @@ class IndependentQualityAuthority:
 
         app.dependency_overrides[get_db] = _get_offline_db
         client = TestClient(app)
-        
+
         # 1. Normal valid request
         valid_res = client.get("/search/flights?origin=JFK&destination=LHR")
         valid_ok = valid_res.status_code == 200
@@ -376,10 +371,9 @@ class IndependentQualityAuthority:
         db_passed = db_data.get("passed", False)
 
         from domain_registry import domain_registry
+
         doms = domain_registry.list_domain_ids()
-        all_5_present = all(
-            d in doms for d in ["airline", "healthcare", "fintech", "ecommerce", "telecom"]
-        )
+        all_5_present = all(d in doms for d in ["airline", "healthcare", "fintech", "ecommerce", "telecom"])
 
         dur = (time.perf_counter() - t0) * 1000.0
         passed = db_passed and all_5_present
@@ -461,6 +455,7 @@ class IndependentQualityAuthority:
 
         # Check LLM provider abstraction
         from app.core.ai_provider import MockAIProvider, MockEmbeddingProvider
+
         ai_p = MockAIProvider()
         emb_p = MockEmbeddingProvider()
         test_gen = asyncio.run(ai_p.generate("Test prompt"))
@@ -490,11 +485,13 @@ class IndependentQualityAuthority:
     def execute_phase_14_15_agents_and_orchestrator(self) -> PhaseValidationResult:
         t0 = time.perf_counter()
         from autonomous.agent_framework import agent_registry
+
         agents = agent_registry.list_agents()
         agent_count_ok = len(agents) >= 14
 
         # Validate task graph & state store
         from autonomous.task_graph import TaskGraph, TaskNode
+
         graph = TaskGraph()
         t1 = TaskNode("T1", "Step 1", "", "DiscoveryAgent")
         graph.add_task(t1)
@@ -551,11 +548,13 @@ class IndependentQualityAuthority:
     # ==========================================================================
     def execute_phase_20_21_acceptance_and_authorization(self) -> Dict[str, Any]:
         all_passed = all(r.status == "PASS" for r in self.results.values())
-        
+
         agent_acceptance = "ACCEPTED" if all_passed else "REJECTED"
         project_acceptance = "ACCEPTED" if all_passed else "REJECTED"
-        final_acceptance = "ACCEPTED" if (agent_acceptance == "ACCEPTED" and project_acceptance == "ACCEPTED") else "REJECTED"
-        release_authorized = (final_acceptance == "ACCEPTED")
+        final_acceptance = (
+            "ACCEPTED" if (agent_acceptance == "ACCEPTED" and project_acceptance == "ACCEPTED") else "REJECTED"
+        )
+        release_authorized = final_acceptance == "ACCEPTED"
 
         reports_dir = _REPO_ROOT / ".qa" / "autonomous"
         reports_dir.mkdir(parents=True, exist_ok=True)
@@ -599,15 +598,14 @@ class IndependentQualityAuthority:
         # Save acceptance report markdown
         accept_md = reports_dir / "acceptance-report.md"
         phase_rows = "\n".join(
-            f"| Phase {r.phase_id} | {r.name} | {r.status} | {r.evidence_ref} |"
-            for r in self.results.values()
+            f"| Phase {r.phase_id} | {r.name} | {r.status} | {r.evidence_ref} |" for r in self.results.values()
         )
         md_content = f"""# Independent Strict Quality Certification & Release Authorization
 
 - **Goal ID**: GOAL-AUTO-001
 - **Commit SHA**: `{self.commit_sha}`
 - **Source Branch**: `{self.branch}`
-- **Evaluation Time**: {auth_payload['evaluated_at']}
+- **Evaluation Time**: {auth_payload["evaluated_at"]}
 - **Agent Acceptance**: **{agent_acceptance}**
 - **Project Acceptance**: **{project_acceptance}**
 - **Final Acceptance**: **{final_acceptance}**

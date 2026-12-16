@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 
 class FHIRIdentifier(BaseModel):
     """HL7 FHIR Identifier Datatype."""
+
     use: Optional[Literal["usual", "official", "temp", "secondary", "old"]] = "official"
     type_code: Optional[str] = Field(default="MR", description="Identifier type code (e.g. MR for Medical Record)")
     system: Optional[str] = "http://qahub.io/fhir/identifiers/mrn"
@@ -22,6 +23,7 @@ class FHIRIdentifier(BaseModel):
 
 class FHIRHumanName(BaseModel):
     """HL7 FHIR HumanName Datatype."""
+
     use: Optional[Literal["usual", "official", "temp", "nickname", "anonymous", "old", "maiden"]] = "official"
     family: str = Field(min_length=1, description="Family (last) name")
     given: List[str] = Field(default_factory=list, description="Given (first/middle) names")
@@ -30,6 +32,7 @@ class FHIRHumanName(BaseModel):
 
 class FHIRTelecom(BaseModel):
     """HL7 FHIR ContactPoint Datatype."""
+
     system: Literal["phone", "fax", "email", "pager", "url", "sms", "other"] = "phone"
     value: str = Field(min_length=1, description="Contact value (e.g. phone number or email)")
     use: Optional[Literal["home", "work", "temp", "old", "mobile"]] = "home"
@@ -37,6 +40,7 @@ class FHIRTelecom(BaseModel):
 
 class FHIRAddress(BaseModel):
     """HL7 FHIR Address Datatype."""
+
     use: Optional[Literal["home", "work", "temp", "old", "billing"]] = "home"
     line: List[str] = Field(default_factory=list)
     city: Optional[str] = None
@@ -50,6 +54,7 @@ class FHIRPatient(BaseModel):
     HL7 FHIR Release 4 Patient Resource.
     Standardized schema for synthetic patient demographic and identity records.
     """
+
     resourceType: Literal["Patient"] = "Patient"
     id: str = Field(min_length=1, description="Logical resource ID (e.g. MRN)")
     active: bool = True
@@ -74,6 +79,7 @@ class FHIRPatient(BaseModel):
 
 class FHIRCoding(BaseModel):
     """HL7 FHIR Coding Datatype."""
+
     system: str = Field(description="Identity of the terminology system (e.g. http://loinc.org)")
     code: str = Field(description="Symbol in syntax defined by the system")
     display: Optional[str] = Field(default=None, description="Representation defined by the system")
@@ -81,12 +87,14 @@ class FHIRCoding(BaseModel):
 
 class FHIRCodeableConcept(BaseModel):
     """HL7 FHIR CodeableConcept Datatype."""
+
     coding: List[FHIRCoding] = Field(min_length=1)
     text: Optional[str] = None
 
 
 class FHIRQuantity(BaseModel):
     """HL7 FHIR Quantity Datatype."""
+
     value: float
     unit: str
     system: str = "http://unitsofmeasure.org"
@@ -98,6 +106,7 @@ class FHIRObservation(BaseModel):
     HL7 FHIR Release 4 Observation Resource.
     Standardized schema for vital signs and clinical laboratory observations (LOINC).
     """
+
     resourceType: Literal["Observation"] = "Observation"
     id: str = Field(min_length=1)
     status: Literal["registered", "preliminary", "final", "amended", "corrected", "cancelled"] = "final"
@@ -112,7 +121,10 @@ class FHIRObservation(BaseModel):
 
 class FHIRAppointmentParticipant(BaseModel):
     """HL7 FHIR Appointment Participant Datatype."""
-    actor: Dict[str, str] = Field(description="Reference to Practitioner or Patient (e.g. {'reference': 'Patient/MRN-001'})")
+
+    actor: Dict[str, str] = Field(
+        description="Reference to Practitioner or Patient (e.g. {'reference': 'Patient/MRN-001'})"
+    )
     required: Literal["required", "optional", "information-only"] = "required"
     status: Literal["accepted", "declined", "tentative", "needs-action"] = "accepted"
 
@@ -122,9 +134,12 @@ class FHIRAppointment(BaseModel):
     HL7 FHIR Release 4 Appointment Resource.
     Standardized schema for clinical practitioner booking and scheduling.
     """
+
     resourceType: Literal["Appointment"] = "Appointment"
     id: str = Field(min_length=1)
-    status: Literal["proposed", "pending", "booked", "arrived", "fulfilled", "cancelled", "noshow", "entered-in-error"] = "booked"
+    status: Literal[
+        "proposed", "pending", "booked", "arrived", "fulfilled", "cancelled", "noshow", "entered-in-error"
+    ] = "booked"
     serviceType: Optional[List[FHIRCodeableConcept]] = None
     start: str = Field(description="Appointment start time in ISO 8601 format")
     end: str = Field(description="Appointment end time in ISO 8601 format")
@@ -134,6 +149,7 @@ class FHIRAppointment(BaseModel):
 
 class PediatricDosageRequest(BaseModel):
     """Pediatric weight-based clinical dosage calculation request."""
+
     patient_id: str
     drug_name: str
     patient_weight_kg: float = Field(gt=0, le=150, description="Patient weight in kilograms")
@@ -143,6 +159,7 @@ class PediatricDosageRequest(BaseModel):
 
 class PediatricDosageResponse(BaseModel):
     """Pediatric clinical dosage calculation response with safety verification."""
+
     patient_id: str
     drug_name: str
     patient_weight_kg: float

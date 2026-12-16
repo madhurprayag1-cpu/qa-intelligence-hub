@@ -30,7 +30,6 @@ if sys.stdout and hasattr(sys.stdout, "reconfigure"):
         pass
 
 
-
 from agents import SecurityTestingAgent
 
 
@@ -165,6 +164,7 @@ def run_dast_scan(
     if loop.is_running():
         # In an active event loop (e.g., inside FastAPI or pytest with anyio)
         import concurrent.futures
+
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
             report = pool.submit(lambda: asyncio.run(scanner_agent.scan_suite(probes))).result()
     else:

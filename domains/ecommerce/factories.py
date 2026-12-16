@@ -154,7 +154,9 @@ class OrderFactory:
                 "country": "US",
             },
             payment_transaction_id=f"TXN-EC-{IdentifierGenerator.generate_alphanumeric(10)}",
-            tracking_number=f"TRK-USPS-{IdentifierGenerator.generate_numeric(12)}" if status in [OrderStatus.SHIPPED, OrderStatus.DELIVERED] else None,
+            tracking_number=f"TRK-USPS-{IdentifierGenerator.generate_numeric(12)}"
+            if status in [OrderStatus.SHIPPED, OrderStatus.DELIVERED]
+            else None,
         )
 
 

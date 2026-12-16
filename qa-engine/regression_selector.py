@@ -90,13 +90,15 @@ CORE_FILE_MAP: Dict[str, Dict[str, List[str]]] = {
         "ui_specs": ["tests/ui/booking_3ds_e2e.spec.ts", "tests/ui/qa_platform_e2e.spec.ts"],
     },
 }
- 
+
+
 def get_effective_file_map() -> Dict[str, Dict[str, List[str]]]:
     """Dynamically aggregates regression patterns across core platform and all registered domain packs."""
     merged: Dict[str, Dict[str, List[str]]] = dict(CORE_FILE_MAP)
     merged.update(AIRLINE_REGRESSION_PATTERNS)
     try:
         from domain_registry import domain_registry
+
         for pack in domain_registry.list_domains():
             if pack.regression_patterns:
                 merged.update(pack.regression_patterns)
@@ -125,6 +127,7 @@ def select_regression_tests(
 
     try:
         from domain_registry import domain_registry
+
         active_domain = (domain_id or domain_registry.get_active_domain_id()).lower()
     except Exception:
         active_domain = (domain_id or "airline").lower()
@@ -133,6 +136,7 @@ def select_regression_tests(
         scoped_map: Dict[str, Dict[str, List[str]]] = dict(CORE_FILE_MAP)
         try:
             from domain_registry import domain_registry
+
             pack = domain_registry.get(active_domain)
             if pack and pack.regression_patterns:
                 scoped_map.update(pack.regression_patterns)

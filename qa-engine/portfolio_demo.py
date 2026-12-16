@@ -144,11 +144,13 @@ def _check_domain_registry() -> ModuleOutcome:
 def _check_data_factories() -> ModuleOutcome:
     # 1. Airline synthetic passenger
     from domains.airline.factories import PassengerFactory
+
     passenger = PassengerFactory.build(index=0)
     assert passenger.name != "", "Airline passenger name empty"
 
     # 2. Healthcare synthetic patient & dosage calculation
     from domains.healthcare.factories import ClinicalDosageCalculator, PatientFactory
+
     patient = PatientFactory.build(index=0)
     assert patient.mrn.startswith("MRN-"), "Healthcare MRN format invalid"
     dosage = ClinicalDosageCalculator.calculate(weight_kg=15.0, mg_per_kg=20.0)
@@ -157,6 +159,7 @@ def _check_data_factories() -> ModuleOutcome:
     # 3. FinTech synthetic bank account & FX precision
     from domains.fintech.factories import AccountFactory, FXCalculator
     from domains.fintech.models import Currency
+
     account = AccountFactory.build(index=0)
     assert account.account_id.startswith("ACC-"), "FinTech account format invalid"
     fx = FXCalculator.convert(amount=100.0, from_curr=Currency.USD, to_curr=Currency.EUR)
@@ -165,6 +168,7 @@ def _check_data_factories() -> ModuleOutcome:
     # 4. E-Commerce synthetic product & cart pricing
     from domains.ecommerce.factories import CartFactory, ProductFactory
     from domains.ecommerce.models import PricingCalculator
+
     product = ProductFactory.build(index=0)
     assert product.sku.startswith("SKU-"), "E-Commerce SKU format invalid"
     cart = CartFactory.build(index=0)
@@ -174,6 +178,7 @@ def _check_data_factories() -> ModuleOutcome:
     # 5. Telecom synthetic subscriber & CDR rating
     from domains.telecom.factories import CDRFactory, SubscriberFactory
     from domains.telecom.models import RatingEngine
+
     subscriber = SubscriberFactory.build(index=0)
     assert subscriber.msisdn.startswith("+1"), "Telecom MSISDN format invalid"
     cdr = CDRFactory.build_voice_cdr(0, duration_seconds=120)
@@ -449,7 +454,9 @@ def print_formatted_demo_report(report: PortfolioDemoReport) -> None:
     print("\n" + "=" * 76)
     print("🏆  QA INTELLIGENCE HUB — COMPREHENSIVE PORTFOLIO DEMONSTRATION")
     print("=" * 76)
-    print(f"Overall Status:   {'🟢 ' + report.overall_status if report.overall_status == 'PASSED' else '🔴 ' + report.overall_status}")
+    print(
+        f"Overall Status:   {'🟢 ' + report.overall_status if report.overall_status == 'PASSED' else '🔴 ' + report.overall_status}"
+    )
     print(f"Modules Passed:   {report.passed_modules}/{report.total_modules}")
     print(f"Total Latency:    {report.total_duration_ms:.2f} ms")
     print("-" * 76)
@@ -493,9 +500,7 @@ def report_to_json_dict(report: PortfolioDemoReport) -> Dict[str, Any]:
 
 
 def run_cli() -> int:
-    parser = argparse.ArgumentParser(
-        description="QA Intelligence Hub — Comprehensive Portfolio Demonstration Runner"
-    )
+    parser = argparse.ArgumentParser(description="QA Intelligence Hub — Comprehensive Portfolio Demonstration Runner")
     parser.add_argument("--json", action="store_true", help="Output results as JSON")
     args = parser.parse_args()
 

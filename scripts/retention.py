@@ -40,6 +40,7 @@ Usage::
 Exit codes: 0 = done (dry run or applied), 2 = cannot run (bad arguments, no
 URL, connection or query error).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -173,9 +174,7 @@ def run(conn: Connection, days: dict[str, int], now: datetime, apply: bool) -> l
             results.append(Result(target.table, target.description, days[target.option], cutoff, None))
             continue
         params = {"cutoff": cutoff}
-        matching = conn.execute(
-            text(f"SELECT count(*) FROM {target.table} WHERE {target.where}"), params
-        ).scalar_one()
+        matching = conn.execute(text(f"SELECT count(*) FROM {target.table} WHERE {target.where}"), params).scalar_one()
         result = Result(target.table, target.description, days[target.option], cutoff, matching)
         if apply and matching:
             result.deleted = conn.execute(text(f"DELETE FROM {target.table} WHERE {target.where}"), params).rowcount
@@ -216,11 +215,7 @@ def main(argv: Sequence[str] | None = None, environ: dict[str, str] | None = Non
             return EXIT_ERROR
 
     # Timestamps are UTC (naive columns, or timestamptz read in a UTC session).
-    now = (
-        datetime.fromisoformat(args.now)
-        if args.now
-        else datetime.now(timezone.utc).replace(tzinfo=None)
-    )
+    now = datetime.fromisoformat(args.now) if args.now else datetime.now(timezone.utc).replace(tzinfo=None)
     days = {target.option: getattr(args, target.option) for target in TARGETS}
 
     engine = create_engine(url)

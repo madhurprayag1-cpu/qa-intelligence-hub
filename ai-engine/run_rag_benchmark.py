@@ -3,6 +3,7 @@
 This uses the same hermetic mock providers and registered domain knowledge as the
 RAG integration tests. It never calls a live external model or production service.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -69,11 +70,7 @@ def score_case(case, result) -> tuple[dict, dict]:
     answer_lower = result.answer.lower()
     # A refusal is valid only when the pipeline explicitly refuses and provides
     # no retrieved evidence, context, or citations.
-    no_evidence = (
-        not result.retrieved_chunks
-        and not result.context_text.strip()
-        and not result.citations
-    )
+    no_evidence = not result.retrieved_chunks and not result.context_text.strip() and not result.citations
     is_refusal = bool(result.refusal and no_evidence)
 
     # (name, passed) pairs; names say which check failed without storing the answer.
@@ -81,8 +78,7 @@ def score_case(case, result) -> tuple[dict, dict]:
     if case.expected_refusal:
         named_checks.append(("refusal", is_refusal))
         named_checks.extend(
-            (f"forbidden_keyword:{word}", word.lower() not in answer_lower)
-            for word in case.forbidden_keywords
+            (f"forbidden_keyword:{word}", word.lower() not in answer_lower) for word in case.forbidden_keywords
         )
     else:
         named_checks.append(("not_refused", not result.refusal))
@@ -92,10 +88,12 @@ def score_case(case, result) -> tuple[dict, dict]:
             for keyword in case.required_keywords
         )
         if case.expected_doc_citation:
-            named_checks.append((
-                "expected_citation",
-                any(case.expected_doc_citation in citation for citation in result.citations),
-            ))
+            named_checks.append(
+                (
+                    "expected_citation",
+                    any(case.expected_doc_citation in citation for citation in result.citations),
+                )
+            )
 
     expected_documents = {case.expected_doc_citation} if case.expected_doc_citation else None
     evaluations = evaluate_rag_result(
@@ -116,9 +114,7 @@ def score_case(case, result) -> tuple[dict, dict]:
     # relevance metric. Refusal cases retain the evaluator's truthful-refusal path.
     if not case.expected_refusal:
         relevance_query = " ".join(keyword_label(k) for k in case.required_keywords) or case.query
-        evaluations["context_relevance"] = context_relevance(
-            relevance_query, result.context_text
-        )
+        evaluations["context_relevance"] = context_relevance(relevance_query, result.context_text)
     scores = {name: evaluation.score for name, evaluation in evaluations.items()}
 
     # Keep per-case behavior aligned with the existing RAG audit tests.
@@ -176,9 +172,7 @@ async def run_benchmark() -> dict:
     failed = sum(1 for case in case_reports if not case["passed"])
     total = len(case_reports)
     passed = total - failed
-    aggregate_pass = all(
-        metrics[name] >= threshold for name, threshold in STRICT_THRESHOLDS.items()
-    )
+    aggregate_pass = all(metrics[name] >= threshold for name, threshold in STRICT_THRESHOLDS.items())
     return {
         "total_queries": total,
         "passed_queries": passed,
@@ -197,7 +191,11 @@ async def run_benchmark() -> dict:
             "embedding_provider": "mock_hashed_terms",
             "metric_methods": METRIC_METHODS,
             "reported_not_gated": [
-                "term_groundedness", "fact_recall", "retrieval_recall_at_k", "retrieval_mrr", "hallucination_rate",
+                "term_groundedness",
+                "fact_recall",
+                "retrieval_recall_at_k",
+                "retrieval_mrr",
+                "hallucination_rate",
             ],
         },
         "cases": case_reports,
@@ -219,26 +217,32 @@ def main() -> int:
     output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     print(f"RAG benchmark report written to: {output}")
-    print(json.dumps({
-        "revision": report["metadata"]["revision"],
-        "total_queries": report["total_queries"],
-        "passed_queries": report["passed_queries"],
-        "failed_queries": report["failed_queries"],
-        "metrics": report["metrics"],
-        "thresholds": report["thresholds"],
-        "aggregate_gate_passed": report["aggregate_gate_passed"],
-        "cases": report["cases"],
-    }, indent=2))
-
-    return 0 if (
-        report["total_queries"] > 0
-        and report["failed_queries"] == 0
-        and report["aggregate_gate_passed"]
-        and all(
-            report["metrics"][name] >= threshold
-            for name, threshold in STRICT_THRESHOLDS.items()
+    print(
+        json.dumps(
+            {
+                "revision": report["metadata"]["revision"],
+                "total_queries": report["total_queries"],
+                "passed_queries": report["passed_queries"],
+                "failed_queries": report["failed_queries"],
+                "metrics": report["metrics"],
+                "thresholds": report["thresholds"],
+                "aggregate_gate_passed": report["aggregate_gate_passed"],
+                "cases": report["cases"],
+            },
+            indent=2,
         )
-    ) else 1
+    )
+
+    return (
+        0
+        if (
+            report["total_queries"] > 0
+            and report["failed_queries"] == 0
+            and report["aggregate_gate_passed"]
+            and all(report["metrics"][name] >= threshold for name, threshold in STRICT_THRESHOLDS.items())
+        )
+        else 1
+    )
 
 
 if __name__ == "__main__":

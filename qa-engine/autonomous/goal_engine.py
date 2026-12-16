@@ -36,12 +36,8 @@ class GoalDefinition:
     acceptance_criteria: List[GoalAcceptanceCriterion]
     constraints: List[str]
     status: str = "NOT_STARTED"  # "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED" | "BLOCKED" | "FAILED"
-    created_at: str = field(
-        default_factory=lambda: datetime.now(timezone.utc).isoformat()
-    )
-    updated_at: str = field(
-        default_factory=lambda: datetime.now(timezone.utc).isoformat()
-    )
+    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    updated_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     current_phase: str = "INITIALIZATION"
     progress_pct: float = 0.0
     tasks: List[str] = field(default_factory=list)
@@ -125,8 +121,7 @@ class GoalEngine:
         ]
 
         criteria = [
-            GoalAcceptanceCriterion(id=idx + 1, description=desc)
-            for idx, desc in enumerate(criteria_descriptions)
+            GoalAcceptanceCriterion(id=idx + 1, description=desc) for idx, desc in enumerate(criteria_descriptions)
         ]
 
         goal = GoalDefinition(
@@ -139,9 +134,20 @@ class GoalEngine:
             ),
             priority="CRITICAL",
             scope=[
-                "airline", "healthcare", "fintech", "ecommerce", "telecom",
-                "api", "ui", "database", "security", "performance", "ai_rag",
-                "agents", "governance", "documentation"
+                "airline",
+                "healthcare",
+                "fintech",
+                "ecommerce",
+                "telecom",
+                "api",
+                "ui",
+                "database",
+                "security",
+                "performance",
+                "ai_rag",
+                "agents",
+                "governance",
+                "documentation",
             ],
             acceptance_criteria=criteria,
             constraints=[
@@ -268,10 +274,18 @@ class GoalEngine:
         )
 
         all_audits = [
-            "TASK-03-DOM-AIRLINE", "TASK-04-DOM-HEALTHCARE", "TASK-05-DOM-FINTECH",
-            "TASK-06-DOM-ECOMMERCE", "TASK-07-DOM-TELECOM", "TASK-08-API-AUDIT",
-            "TASK-09-UI-AUDIT", "TASK-10-DB-INTEGRITY", "TASK-11-SECURITY-AUDIT",
-            "TASK-12-PERFORMANCE-AUDIT", "TASK-13-RAG-AUDIT", "TASK-14-AGENT-EVAL"
+            "TASK-03-DOM-AIRLINE",
+            "TASK-04-DOM-HEALTHCARE",
+            "TASK-05-DOM-FINTECH",
+            "TASK-06-DOM-ECOMMERCE",
+            "TASK-07-DOM-TELECOM",
+            "TASK-08-API-AUDIT",
+            "TASK-09-UI-AUDIT",
+            "TASK-10-DB-INTEGRITY",
+            "TASK-11-SECURITY-AUDIT",
+            "TASK-12-PERFORMANCE-AUDIT",
+            "TASK-13-RAG-AUDIT",
+            "TASK-14-AGENT-EVAL",
         ]
 
         # 5. Defect RCA & Auto-Repair (Runs after audit detections)
@@ -333,9 +347,7 @@ class GoalEngine:
         self.save_goal(goal)
         return graph
 
-    def update_goal_progress(
-        self, goal: GoalDefinition, graph: TaskGraph, final_verdict: Optional[str] = None
-    ) -> None:
+    def update_goal_progress(self, goal: GoalDefinition, graph: TaskGraph, final_verdict: Optional[str] = None) -> None:
         """Updates progress percentage, criterion satisfaction, and final verdict."""
         total = len(graph.tasks)
         passed = sum(1 for t in graph.tasks.values() if t.status == "PASSED")
@@ -344,7 +356,13 @@ class GoalEngine:
         # Criteria mappings
         mapping = {
             1: "TASK-01-DISCOVER",
-            2: ["TASK-03-DOM-AIRLINE", "TASK-04-DOM-HEALTHCARE", "TASK-05-DOM-FINTECH", "TASK-06-DOM-ECOMMERCE", "TASK-07-DOM-TELECOM"],
+            2: [
+                "TASK-03-DOM-AIRLINE",
+                "TASK-04-DOM-HEALTHCARE",
+                "TASK-05-DOM-FINTECH",
+                "TASK-06-DOM-ECOMMERCE",
+                "TASK-07-DOM-TELECOM",
+            ],
             3: "TASK-09-UI-AUDIT",
             4: "TASK-08-API-AUDIT",
             5: "TASK-10-DB-INTEGRITY",

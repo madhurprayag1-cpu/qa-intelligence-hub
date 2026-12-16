@@ -28,6 +28,7 @@ missing, pending or not successful, 2 bad input or a GitHub API error.
 Stdlib only; needs a token with read access to checks (``GITHUB_TOKEN`` or
 ``GH_TOKEN``). The token is sent only to the GitHub API and never printed.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -87,8 +88,7 @@ def http_get(url: str, headers: Dict[str, str], timeout_s: float = 20.0) -> Tupl
     except urllib.error.HTTPError as exc:
         status, raw = exc.code, (exc.read() if exc.fp else b"")
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise GateInputError(f"GitHub API request failed: {type(exc).__name__}: "
-                             f"{getattr(exc, 'reason', exc)}") from exc
+        raise GateInputError(f"GitHub API request failed: {type(exc).__name__}: {getattr(exc, 'reason', exc)}") from exc
     try:
         return status, json.loads(raw.decode("utf-8")) if raw else None
     except (UnicodeDecodeError, json.JSONDecodeError):
@@ -107,8 +107,7 @@ def validate_inputs(repo: str, sha: str, api_url: str) -> Tuple[str, str, str]:
     return repo, sha, api_url.strip().rstrip("/")
 
 
-def list_check_runs(api_url: str, repo: str, sha: str, token: str,
-                    get: HttpGet = http_get) -> List[Dict[str, Any]]:
+def list_check_runs(api_url: str, repo: str, sha: str, token: str, get: HttpGet = http_get) -> List[Dict[str, Any]]:
     """Every check run on ``sha`` (all pages, ``filter=all`` so re-runs are seen)."""
     headers = {
         "Accept": "application/vnd.github+json",
@@ -118,13 +117,13 @@ def list_check_runs(api_url: str, repo: str, sha: str, token: str,
     }
     runs: List[Dict[str, Any]] = []
     for page in range(1, MAX_PAGES + 1):
-        url = (f"{api_url}/repos/{repo}/commits/{sha}/check-runs"
-               f"?filter=all&per_page={PER_PAGE}&page={page}")
+        url = f"{api_url}/repos/{repo}/commits/{sha}/check-runs?filter=all&per_page={PER_PAGE}&page={page}"
         status, body = get(url, headers)
         if status != 200 or not isinstance(body, dict):
             message = body.get("message") if isinstance(body, dict) else None
-            raise GateInputError(f"GitHub API answered {status} for the check runs of {sha}"
-                                 + (f": {message}" if message else ""))
+            raise GateInputError(
+                f"GitHub API answered {status} for the check runs of {sha}" + (f": {message}" if message else "")
+            )
         batch = body.get("check_runs")
         if not isinstance(batch, list):
             raise GateInputError("GitHub API answer has no check_runs list")
@@ -177,15 +176,19 @@ def render(sha: str, states: Sequence[CheckState]) -> str:
     return "\n".join(lines)
 
 
-def main(argv: Optional[List[str]] = None, get: HttpGet = http_get,
-         environ: Optional[Dict[str, str]] = None) -> int:
+def main(argv: Optional[List[str]] = None, get: HttpGet = http_get, environ: Optional[Dict[str, str]] = None) -> int:
     environ = dict(os.environ if environ is None else environ)
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--repo", default=environ.get("GITHUB_REPOSITORY", ""),
-                        help="owner/name (default: $GITHUB_REPOSITORY)")
+    parser.add_argument(
+        "--repo", default=environ.get("GITHUB_REPOSITORY", ""), help="owner/name (default: $GITHUB_REPOSITORY)"
+    )
     parser.add_argument("--sha", required=True, help="full 40-character commit SHA to promote")
-    parser.add_argument("--require", action="append", metavar="CHECK",
-                        help="required check-run name; repeat to replace the default list")
+    parser.add_argument(
+        "--require",
+        action="append",
+        metavar="CHECK",
+        help="required check-run name; repeat to replace the default list",
+    )
     parser.add_argument("--api-url", default=environ.get("GITHUB_API_URL") or DEFAULT_API_URL)
     args = parser.parse_args(argv)
 

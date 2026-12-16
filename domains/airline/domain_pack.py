@@ -17,6 +17,7 @@ def get_airline_factories():
         BookingPayloadFactory,
         PaymentPayloadFactory,
     )
+
     return {
         "SyntheticPassenger": SyntheticPassenger,
         "PassengerFactory": PassengerFactory,

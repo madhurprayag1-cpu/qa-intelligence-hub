@@ -83,10 +83,7 @@ def get_current_git_sha() -> str:
     """Retrieves current Git commit SHA safely."""
     try:
         out = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"],
-            cwd=str(_REPO_ROOT),
-            text=True,
-            stderr=subprocess.DEVNULL
+            ["git", "rev-parse", "HEAD"], cwd=str(_REPO_ROOT), text=True, stderr=subprocess.DEVNULL
         )
         return out.strip()
     except Exception:
@@ -97,9 +94,7 @@ class EvidenceEngine:
     def __init__(self, evidence_dir: Optional[Path] = None):
         self.evidence_dir = evidence_dir or _EVIDENCE_DIR
 
-    def parse_junit_xml(
-        self, xml_path: Path, agent: str = "TestExecutionAgent"
-    ) -> List[TestEvidenceRecord]:
+    def parse_junit_xml(self, xml_path: Path, agent: str = "TestExecutionAgent") -> List[TestEvidenceRecord]:
         """Parses a pytest JUnit XML report into structured TestEvidenceRecords."""
         if not xml_path.exists():
             return []
@@ -125,7 +120,10 @@ class EvidenceEngine:
                 domain = "ecommerce"
             elif "telecom" in classname:
                 domain = "telecom"
-            elif any(d in classname for d in ["airlines", "airports", "bookings", "flights", "payments", "cancellation", "ancillaries"]):
+            elif any(
+                d in classname
+                for d in ["airlines", "airports", "bookings", "flights", "payments", "cancellation", "ancillaries"]
+            ):
                 domain = "airline"
             else:
                 domain = "platform"
@@ -196,15 +194,13 @@ class EvidenceEngine:
                     evidence=f"JUnit XML testcase: {classname}.{name} (duration: {duration:.3f}s)",
                     failure_reason=failure_reason,
                     defect_id=defect_id,
-                    commit_sha=commit_sha
+                    commit_sha=commit_sha,
                 )
             )
 
         return records
 
-    def parse_playwright_json(
-        self, json_path: Path, agent: str = "UIAutomationAgent"
-    ) -> List[TestEvidenceRecord]:
+    def parse_playwright_json(self, json_path: Path, agent: str = "UIAutomationAgent") -> List[TestEvidenceRecord]:
         """Parses Playwright JSON report into structured TestEvidenceRecords."""
         if not json_path.exists():
             return []
@@ -220,7 +216,7 @@ class EvidenceEngine:
             return []
 
         suites = data.get("suites", [])
-        
+
         def traverse_suite(suite: dict, current_file: str = ""):
             file_name = suite.get("file", current_file)
             for spec in suite.get("specs", []):
@@ -260,7 +256,9 @@ class EvidenceEngine:
                             layer="UI_E2E",
                             status=status,
                             expected="DOM elements resolve and user journey completes with zero UI errors",
-                            actual="E2E journey completed successfully" if status == "PASS" else f"UI Failure: {error_msg[:200]}",
+                            actual="E2E journey completed successfully"
+                            if status == "PASS"
+                            else f"UI Failure: {error_msg[:200]}",
                             duration=duration_sec,
                             environment="local_e2e_chromium",
                             timestamp=now_ts,
@@ -268,7 +266,7 @@ class EvidenceEngine:
                             evidence=f"Playwright Chromium Execution for spec: {file_name} (duration: {duration_sec:.2f}s)",
                             failure_reason=error_msg,
                             defect_id=None,
-                            commit_sha=commit_sha
+                            commit_sha=commit_sha,
                         )
                     )
 
@@ -281,8 +279,12 @@ class EvidenceEngine:
         return records
 
     def save_run_summary(
-        self, records: List[TestEvidenceRecord], run_id: Optional[str] = None,
-        *, execution_complete: bool = False, tested_revision: Optional[str] = None,
+        self,
+        records: List[TestEvidenceRecord],
+        run_id: Optional[str] = None,
+        *,
+        execution_complete: bool = False,
+        tested_revision: Optional[str] = None,
     ) -> EvidenceRunSummary:
         """Save run evidence, retaining the validated SHA when supplied."""
         current_revision = get_current_git_sha()

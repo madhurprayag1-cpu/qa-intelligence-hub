@@ -17,6 +17,7 @@ from typing import Any, Callable, Dict, List, Optional, Set
 
 class DomainCapability(str, Enum):
     """Standardized QA capabilities supported across domain packs."""
+
     UI_AUTOMATION = "ui_automation"
     API_TESTING = "api_testing"
     DATABASE_TESTING = "database_testing"
@@ -36,6 +37,7 @@ class DomainPack:
     Every industry domain (Phase 1 Airline, future Healthcare, E-commerce, Telecom,
     FinTech, etc.) implements this contract to plug into the QA Intelligence Hub.
     """
+
     domain_id: str
     name: str
     version: str = "1.0.0"
@@ -67,6 +69,7 @@ class DomainPack:
 
 class UnsupportedDomainError(ValueError):
     """Raised when an unrecognized or unsupported domain is selected or validated."""
+
     pass
 
 
@@ -113,9 +116,7 @@ class DomainRegistry:
         norm = domain_id.strip().lower()
         if norm not in self._registry:
             supported = sorted(list(self._registry.keys()))
-            raise UnsupportedDomainError(
-                f"Unsupported domain '{domain_id}'. Supported domains: {supported}"
-            )
+            raise UnsupportedDomainError(f"Unsupported domain '{domain_id}'. Supported domains: {supported}")
         return norm
 
     def get_active_domain_id(self, strict: bool = False) -> str:
@@ -173,8 +174,7 @@ class DomainRegistry:
             "default_domain": self._default_domain,
             "registered_domains": self.list_domain_ids(),
             "active_capabilities": [
-                c.value if hasattr(c, "value") else str(c)
-                for c in (active.capabilities if active else [])
+                c.value if hasattr(c, "value") else str(c) for c in (active.capabilities if active else [])
             ],
             "active_defect_count": len(active.defect_catalog) if active else 0,
         }
@@ -182,6 +182,7 @@ class DomainRegistry:
     def auto_discover(self) -> None:
         """Dynamically imports and registers installed domain packages."""
         import importlib
+
         for pkg_name in ("airline", "healthcare", "fintech", "ecommerce", "telecom"):
             try:
                 importlib.import_module(f"domains.{pkg_name}.domain_pack")
