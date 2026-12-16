@@ -156,12 +156,8 @@ class InsuranceDefectType(str, Enum):
 
 
 INSURANCE_DEFECT_REGISTRY: Dict[str, str] = {
-    InsuranceDefectType.CLAIM_OVER_LIMIT_PAID.value: (
-        "DEF-IN-001: Claim settlement ignores the policy cover limit."
-    ),
-    InsuranceDefectType.CLAIMANT_ID_UNMASKED.value: (
-        "DEF-IN-002: Claim lookup returns the claimant ID unmasked."
-    ),
+    InsuranceDefectType.CLAIM_OVER_LIMIT_PAID.value: ("DEF-IN-001: Claim settlement ignores the policy cover limit."),
+    InsuranceDefectType.CLAIMANT_ID_UNMASKED.value: ("DEF-IN-002: Claim lookup returns the claimant ID unmasked."),
 }
 ```
 
