@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Post-deploy synthetic smoke checks run by qa-engine/deploy_smoke.py against a deployed URL. Read-only: every check is a GET, so it is safe against production. Latencies are milliseconds and include Vercel cold starts; tune per profile (AGENTS.md section 24). allowed_host_patterns are full-match regexes for this project's own Vercel hosts: production domain, per-deployment URLs and branch aliases under the qa-intelligence-hub team scope.",
+  "description": "Post-deploy synthetic smoke checks run by qa-engine/deploy_smoke.py against a deployed URL. Read-only: every entry in checks is a GET, so it is safe against production. rate_limit_checks (run last, only with --rate-limit-checks) send limit+1 requests from one client inside one fixed window of backend/app/core/rate_limit.py and expect a 429 with Retry-After on the last; a POST there sends a JSON array body that every listed route rejects with 422 before its handler runs (no data is written), and its paths rotate so the per-path in-process limit of the production guard never answers instead of the shared limiter. Each rate_limit_checks entry is the ONE place for the expected limit and window: its settings names the RATE_LIMIT_* API setting each value must equal, so if production overrides one, change the entry to the same value (the check names the entry when the first 429 comes elsewhere). rate_limit_min_revision is the commit that added the limiter (W21, #251): the rate-limit checks run only when the served revision contains it (git merge-base --is-ancestor; fail closed when unknown). Latencies are milliseconds and include Vercel cold starts; tune per profile (AGENTS.md section 24). allowed_host_patterns are full-match regexes for this project's own Vercel hosts: production domain, per-deployment URLs and branch aliases under the qa-intelligence-hub team scope.",
   "allowed_host_patterns": [
     "qa-intelligence-hub-flax\\.vercel\\.app",
     "qa-intelligence-[a-z0-9]{9}-qa-intelligence-hub\\.vercel\\.app",
@@ -104,6 +104,28 @@
                              "/healthcare/practitioners", "/telecom/plans", "/ecommerce/products",
                              "/qa/evidence/latest"],
           "max_latency_ms": 8000
+        }
+      ],
+      "rate_limit_min_revision": "d57f04d58cc443aaf0eca9e9fcf652bcf2402302",
+      "rate_limit_checks": [
+        {
+          "name": "ai-rate-limit-same-ip",
+          "method": "GET",
+          "paths": ["/ai/providers"],
+          "limit": 20,
+          "window_seconds": 60,
+          "settings": {"limit": "RATE_LIMIT_AI_PER_MINUTE", "window_seconds": "RATE_LIMIT_WINDOW_SECONDS"},
+          "expect_status": 200
+        },
+        {
+          "name": "qa-post-rate-limit-same-ip",
+          "method": "POST",
+          "paths": ["/qa/self-heal/selector", "/qa/regression/impact", "/qa/reporting/release-report"],
+          "json_body": [],
+          "limit": 30,
+          "window_seconds": 60,
+          "settings": {"limit": "RATE_LIMIT_QA_POST_PER_MINUTE", "window_seconds": "RATE_LIMIT_WINDOW_SECONDS"},
+          "expect_status": 422
         }
       ]
     },
