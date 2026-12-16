@@ -155,12 +155,12 @@ def _backfill_sqlite(bind) -> None:
 
 def _null_reversed_ranges_and_report(bind) -> None:
     # An end before its start is not a time range: treat both times as unreadable.
-    reversed_rows = bind.execute(
+    bind.execute(
         sa.text(
             f"UPDATE {APPOINTMENTS} SET start_at = NULL, end_at = NULL "
             "WHERE start_at IS NOT NULL AND end_at IS NOT NULL AND end_at < start_at"
         )
-    ).rowcount
+    )
     bad_appointments = bind.execute(
         sa.text(f"SELECT count(*) FROM {APPOINTMENTS} WHERE start_at IS NULL OR end_at IS NULL")
     ).scalar()

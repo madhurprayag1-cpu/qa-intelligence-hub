@@ -11,11 +11,10 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 """
 
 import logging
-import threading
 import uuid
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, ValidationError
 from app.core.timeutil import isoformat_utc, utc_now
 from app.core.errors import unprocessable
@@ -44,7 +43,6 @@ from app.schemas.ecommerce import (
 from domains.ecommerce.defects import ECOMMERCE_DEFECT_REGISTRY, EcommerceDefectType
 from domains.ecommerce.factories import ProductFactory, PromoCodeFactory
 from domains.ecommerce.models import (
-    Cart,
     CartItem,
     CheckoutRequest,
     Order,
@@ -52,8 +50,6 @@ from domains.ecommerce.models import (
     PricingCalculator,
     Product,
     ProductCategory,
-    ReturnRequest,
-    ReturnStatus,
     ShippingTier,
 )
 

@@ -10,6 +10,7 @@ Provides authoritative cross-referencing between:
 import base64
 import gzip
 import json
+import logging
 import os
 import re
 from datetime import datetime, timezone
@@ -18,6 +19,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+
+logger = logging.getLogger("qahub.evidence")
 
 # Cache holders with mtime invalidation
 _CATALOG_CACHE: Optional[Dict[str, Any]] = None
@@ -56,6 +59,7 @@ def get_master_catalog() -> Dict[str, Any]:
         _CATALOG_MTIME = mtime
         return data
     except Exception:
+        logger.warning("Could not load the master catalog %s; serving an empty catalog", cat_path, exc_info=True)
         return {"summary": {"total_capabilities": 0}, "capabilities": []}
 
 
@@ -166,7 +170,7 @@ def _load_evidence_file(file_path: Path) -> Optional[Dict[str, Any]]:
         if "records" in data and isinstance(data["records"], list):
             return data
     except Exception:
-        pass
+        logger.warning("Skipping unreadable evidence file %s", file_path, exc_info=True)
     return None
 
 

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, List
+from typing import List
 from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, JSON, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.timeutil import utc_now

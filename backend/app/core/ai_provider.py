@@ -121,8 +121,8 @@ class MockAIProvider(AIProvider):
                 ctx_end = prompt.find("\n\nQuestion:", ctx_start)
                 context_block = prompt[ctx_start:ctx_end].strip() if ctx_end != -1 else prompt[ctx_start:].strip()
                 if context_block:
-                    lines = [l.strip() for l in context_block.splitlines() if l.strip()]
-                    clean_lines = [re.sub(r"^\[.*?\]:\s*", "", l) for l in lines]
+                    lines = [line.strip() for line in context_block.splitlines() if line.strip()]
+                    clean_lines = [re.sub(r"^\[.*?\]:\s*", "", line) for line in lines]
                     first_evidence = clean_lines[0] if clean_lines else context_block
                     text = f"Based on the provided documentation: {first_evidence}"
                 else:

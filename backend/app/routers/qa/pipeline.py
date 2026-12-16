@@ -256,7 +256,7 @@ def get_test_layers(include_all: bool = False):
                     "layer_type": "Performance SLA",
                 },
             ]
-            total_capabilities = sum(l["test_count"] for l in full_layers)
+            total_capabilities = sum(layer["test_count"] for layer in full_layers)
             return {
                 "total_layers": len(full_layers),
                 # Keep total_tests as a compatibility alias; these values are
@@ -265,7 +265,7 @@ def get_test_layers(include_all: bool = False):
                 "total_capabilities": total_capabilities,
                 "layers": full_layers,
             }
-    total_tests = sum(l["test_count"] for l in TEST_LAYERS)
+    total_tests = sum(layer["test_count"] for layer in TEST_LAYERS)
     return {
         "total_layers": len(TEST_LAYERS),
         "total_tests": total_tests,
@@ -304,12 +304,12 @@ def execute_test_runner(req: TestRunnerExecuteRequest):
     mistaken for release evidence. Real results come from revision-bound CI runs.
     """
     start_time = time.time()
-    selected_layers = [req.layer] if req.layer and req.layer != "all" else [l["id"] for l in TEST_LAYERS]
+    selected_layers = [req.layer] if req.layer and req.layer != "all" else [layer["id"] for layer in TEST_LAYERS]
 
     results: List[TestItemResult] = []
 
     for layer_id in selected_layers:
-        matched_layer = next((l for l in TEST_LAYERS if l["id"] == layer_id), None)
+        matched_layer = next((layer for layer in TEST_LAYERS if layer["id"] == layer_id), None)
         if not matched_layer:
             continue
 

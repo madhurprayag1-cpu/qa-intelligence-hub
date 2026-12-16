@@ -368,7 +368,7 @@ def create_patient(
         try:
             FHIRPatient.model_validate(stored)
         except Exception as exc:
-            raise unprocessable(f"FHIR R4 Patient Contract Validation Failure: {exc}")
+            raise unprocessable(f"FHIR R4 Patient Contract Validation Failure: {exc}") from exc
 
     # HIPAA Safe Harbor Masking. The database only ever holds the masked SSN.
     masked_ssn = HIPAAMasker.mask_ssn(raw_ssn or patient_data.get("ssn_masked"))
@@ -590,7 +590,7 @@ def record_observation(
     try:
         FHIRObservation.model_validate(stored)
     except Exception as exc:
-        raise unprocessable(f"FHIR R4 Observation Contract Validation Failure: {exc}")
+        raise unprocessable(f"FHIR R4 Observation Contract Validation Failure: {exc}") from exc
 
     subj = observation_data.get("subject") or {}
     patient_ref = _patient_ref(subj.get("reference")) or _patient_ref(observation_data.get("patient_id"))
@@ -767,7 +767,7 @@ def schedule_appointment(
     try:
         FHIRAppointment.model_validate(stored)
     except Exception as exc:
-        raise unprocessable(f"FHIR R4 Appointment Contract Validation Failure: {exc}")
+        raise unprocessable(f"FHIR R4 Appointment Contract Validation Failure: {exc}") from exc
 
     new_start = appointment_data.get("start")
     new_end = appointment_data.get("end")
