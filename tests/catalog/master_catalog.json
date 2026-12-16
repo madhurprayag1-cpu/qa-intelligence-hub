@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 5040,
+    "total_capabilities": 5047,
     "by_domain": {
       "airline": 68,
       "healthcare": 133,
       "fintech": 99,
       "ecommerce": 140,
       "telecom": 76,
-      "platform": 4524
+      "platform": 4531
     },
     "by_layer": {
       "API": 548,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 97,
       "SECURITY": 1446,
-      "UNIT": 1496,
+      "UNIT": 1503,
       "UI_E2E": 162
     },
     "by_priority": {
-      "HIGH": 4749,
+      "HIGH": 4756,
       "CRITICAL": 291
     },
     "by_status": {
       "VERIFIED": 658,
-      "UNVERIFIED": 4382
+      "UNVERIFIED": 4389
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-49073700476-8427393D",
@@ -70085,6 +70085,118 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/unit/test_perf_gate.py::test_profile_without_thresholds_is_rejected",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_WEBKIT_WORKER_LIMIT_IS_",
+      "domain": "platform",
+      "feature": "Webkit Worker Limit Is Two",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Webkit Worker Limit Is Two in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Webkit Worker Limit Is Two without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_playwright_webkit_workers.py::test_webkit_worker_limit_is_two",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_WEBKIT_PROJECTS_USE_THE",
+      "domain": "platform",
+      "feature": "Webkit Projects Use The Limit",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Webkit Projects Use The Limit in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Webkit Projects Use The Limit without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_playwright_webkit_workers.py::test_webkit_projects_use_the_limit[webkit]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_WEBKIT_PROJECTS_USE_THE_1",
+      "domain": "platform",
+      "feature": "Webkit Projects Use The Limit",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Webkit Projects Use The Limit in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Webkit Projects Use The Limit without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_playwright_webkit_workers.py::test_webkit_projects_use_the_limit[mobile-safari]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_OTHER_PROJECTS_KEEP_THE",
+      "domain": "platform",
+      "feature": "Other Projects Keep The Global Worker Count",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Other Projects Keep The Global Worker Count in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Other Projects Keep The Global Worker Count without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_playwright_webkit_workers.py::test_other_projects_keep_the_global_worker_count[chromium]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_OTHER_PROJECTS_KEEP_THE_1",
+      "domain": "platform",
+      "feature": "Other Projects Keep The Global Worker Count",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Other Projects Keep The Global Worker Count in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Other Projects Keep The Global Worker Count without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_playwright_webkit_workers.py::test_other_projects_keep_the_global_worker_count[firefox]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_OTHER_PROJECTS_KEEP_THE_2",
+      "domain": "platform",
+      "feature": "Other Projects Keep The Global Worker Count",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Other Projects Keep The Global Worker Count in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Other Projects Keep The Global Worker Count without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_playwright_webkit_workers.py::test_other_projects_keep_the_global_worker_count[mobile-chrome]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_GLOBAL_CI_WORKER_COUNT_",
+      "domain": "platform",
+      "feature": "Global Ci Worker Count Is Unchanged",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Global Ci Worker Count Is Unchanged in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Global Ci Worker Count Is Unchanged without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_playwright_webkit_workers.py::test_global_ci_worker_count_is_unchanged",
       "current_status": "UNVERIFIED"
     },
     {
