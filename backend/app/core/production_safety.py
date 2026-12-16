@@ -4,10 +4,14 @@ The production demo is intentionally browseable without a login wall. Only a
 small, reviewed allowlist of non-persistent POST operations is available.
 State-changing and sensitive data endpoints are denied at the application edge.
 The in-process limiter is defense-in-depth; use Vercel Firewall for distributed
-edge rate limiting across serverless instances.
+edge rate limiting across serverless instances. The /ai/* and POST /qa/* budgets
+are enforced across instances by app/core/rate_limit.py (Postgres counters),
+which falls back to this in-process store when the database is unavailable.
 """
 
 from collections import defaultdict, deque
+from collections.abc import Callable
+import math
 import os
 import re
 import threading
@@ -111,12 +115,42 @@ class ProductionSafetyMiddleware(BaseHTTPMiddleware):
     MAX_REQUESTS_PER_WINDOW = 30
     _windows: dict[str, deque[float]] = defaultdict(deque)
     _lock = threading.Lock()
+    # Other limiter state to clear with reset_rate_limits (app/core/rate_limit.py
+    # registers its shared store here, so existing test fixtures reset both).
+    _reset_hooks: list[Callable[[], None]] = []
 
     @classmethod
     def reset_rate_limits(cls) -> None:
         """Clear limiter state; intended for deterministic automated tests."""
         with cls._lock:
             cls._windows.clear()
+        for hook in list(cls._reset_hooks):
+            hook()
+
+    @classmethod
+    def register_reset_hook(cls, hook: Callable[[], None]) -> None:
+        """Run ``hook`` on every reset_rate_limits() call (registered once)."""
+        if hook not in cls._reset_hooks:
+            cls._reset_hooks.append(hook)
+
+    @classmethod
+    def in_process_hit(cls, key: str, limit: int, window_seconds: float, now: float | None = None) -> int | None:
+        """Count one request for ``key`` in this process's sliding window.
+
+        Returns None when the request is within ``limit`` per ``window_seconds``,
+        else the whole seconds (>= 1) until the oldest counted request leaves the
+        window. ``now`` defaults to time.monotonic(); a caller that passes its own
+        clock must use the same clock for every call with that key.
+        """
+        current = time.monotonic() if now is None else now
+        with cls._lock:
+            window = cls._windows[key]
+            while window and current - window[0] >= window_seconds:
+                window.popleft()
+            if len(window) >= limit:
+                return max(1, math.ceil(window[0] + window_seconds - current))
+            window.append(current)
+            return None
 
     @staticmethod
     def _secure_headers(response):
@@ -130,15 +164,7 @@ class ProductionSafetyMiddleware(BaseHTTPMiddleware):
     def _rate_limited(cls, request: Request, path: str) -> bool:
         client_ip = request.client.host if request.client else "unknown"
         key = f"{client_ip}:{path}"
-        now = time.monotonic()
-        with cls._lock:
-            window = cls._windows[key]
-            while window and now - window[0] >= cls.WINDOW_SECONDS:
-                window.popleft()
-            if len(window) >= cls.MAX_REQUESTS_PER_WINDOW:
-                return True
-            window.append(now)
-            return False
+        return cls.in_process_hit(key, cls.MAX_REQUESTS_PER_WINDOW, cls.WINDOW_SECONDS) is not None
 
     async def dispatch(self, request: Request, call_next):
         if not is_production_runtime():
