@@ -24,7 +24,7 @@ literal ``Z``.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Annotated, Optional
+from typing import Annotated, Optional, overload
 
 from pydantic import AfterValidator
 
@@ -55,6 +55,12 @@ def to_aware(value: Optional[datetime]) -> Optional[datetime]:
     return value.astimezone(UTC)
 
 
+@overload
+def as_naive_utc(value: datetime) -> datetime: ...
+@overload
+def as_naive_utc(value: None) -> None: ...
+@overload
+def as_naive_utc(value: Optional[datetime]) -> Optional[datetime]: ...
 def as_naive_utc(value: Optional[datetime]) -> Optional[datetime]:
     """``value`` as a naive datetime holding the UTC wall time. None stays None.
 

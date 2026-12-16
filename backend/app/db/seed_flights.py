@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
 
@@ -9,7 +10,7 @@ from app.models.airport import Airport
 from app.models.flight import Flight
 
 
-FLIGHTS = [
+FLIGHTS: list[dict[str, Any]] = [
     {
         "flight_number": "A3101",
         "airline": "A3",

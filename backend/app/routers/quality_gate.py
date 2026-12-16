@@ -42,7 +42,7 @@ ShortText = Annotated[str, Field(max_length=100)]
 MAX_METADATA_KEYS = 50
 MAX_METADATA_CHARS = 20_000
 HISTORY_UNAVAILABLE = "Quality gate history is temporarily unavailable"
-_HISTORY_RESPONSES = {503: {"description": HISTORY_UNAVAILABLE, "model": ErrorDetail}}
+_HISTORY_RESPONSES: dict[int | str, dict[str, Any]] = {503: {"description": HISTORY_UNAVAILABLE, "model": ErrorDetail}}
 
 
 def _history_unavailable(request: Request, action: str) -> HTTPException:

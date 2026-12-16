@@ -1,4 +1,5 @@
 import hmac
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr
@@ -13,7 +14,7 @@ from app.schemas.auth import DemoUser
 from app.schemas.common import ErrorDetail
 
 # 403, not 503: the action is turned off here; retrying later will not help.
-_TURNED_OFF_RESPONSES = {
+_TURNED_OFF_RESPONSES: dict[int | str, dict[str, Any]] = {
     403: {"model": ErrorDetail, "description": "Turned off on this deployment (not a temporary outage)."}
 }
 

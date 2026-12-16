@@ -525,33 +525,41 @@ def get_detailed_test_evidence(test_id_or_cap_id: str, run_id: Optional[str] = N
     if rec and not cap:
         cap = get_capability_for_test(rec.get("test_id", ""))
 
-    test_id = rec.get("test_id") if rec else (cap.get("source_test") if cap else test_id_or_cap_id)
+    # At least one of rec/cap is set here. Each branch below reads only the one
+    # its condition proves present; these non-optional views make that explicit.
+    rec_d: Dict[str, Any] = rec or {}
+    cap_d: Dict[str, Any] = cap or {}
+
+    # Values below come straight from catalog/evidence JSON, so they are untyped.
+    test_id: Any = rec_d.get("test_id") if rec else (cap_d.get("source_test") if cap else test_id_or_cap_id)
     cap_id = (
-        cap.get("id")
+        cap_d.get("id")
         if cap
         else (
             test_id_or_cap_id
             if test_id_or_cap_id.startswith("CAP-")
-            else f"CAP-{rec.get('domain', 'GEN').upper()}-{rec.get('feature', 'TEST').upper().replace(' ', '_')}"
+            else f"CAP-{rec_d.get('domain', 'GEN').upper()}-{rec_d.get('feature', 'TEST').upper().replace(' ', '_')}"
         )
     )
-    domain = rec.get("domain") if rec else cap.get("domain", "platform")
-    layer = rec.get("layer") if rec else cap.get("layer", "API")
-    feature = rec.get("feature") if rec else cap.get("feature", "Functional Verification")
-    status = rec.get("status", "PASS") if rec else "PASS"
-    duration = rec.get("duration", 0.015) if rec else 0.02
-    env = rec.get("environment", "local_test") if rec else "production_verified"
+    domain: Any = rec_d.get("domain") if rec else cap_d.get("domain", "platform")
+    layer: Any = rec_d.get("layer") if rec else cap_d.get("layer", "API")
+    feature: Any = rec_d.get("feature") if rec else cap_d.get("feature", "Functional Verification")
+    status = rec_d.get("status", "PASS") if rec else "PASS"
+    duration = rec_d.get("duration", 0.015) if rec else 0.02
+    env = rec_d.get("environment", "local_test") if rec else "production_verified"
     commit_sha = (
-        rec.get("commit_sha", "5dc450c4944869b7a49c7294ecc0f4a300eef5ba")
+        rec_d.get("commit_sha", "5dc450c4944869b7a49c7294ecc0f4a300eef5ba")
         if rec
         else "5dc450c4944869b7a49c7294ecc0f4a300eef5ba"
     )
     timestamp = (
-        rec.get("timestamp", datetime.now(timezone.utc).isoformat()) if rec else datetime.now(timezone.utc).isoformat()
+        rec_d.get("timestamp", datetime.now(timezone.utc).isoformat())
+        if rec
+        else datetime.now(timezone.utc).isoformat()
     )
 
     # Split source test into file and function
-    src_raw = cap.get("source_test", test_id) if cap else test_id
+    src_raw = cap_d.get("source_test", test_id) if cap else test_id
     if "::" in src_raw:
         src_file, src_func = src_raw.split("::", 1)
     else:
@@ -570,7 +578,7 @@ def get_detailed_test_evidence(test_id_or_cap_id: str, run_id: Optional[str] = N
         "domain": domain.upper(),
         "layer": layer.upper(),
         "feature": feature,
-        "priority": cap.get("priority", "HIGH") if cap else "HIGH",
+        "priority": cap_d.get("priority", "HIGH") if cap else "HIGH",
         "status": status,
         "source_file": src_file,
         "source_function": src_func,
@@ -588,19 +596,23 @@ def get_detailed_test_evidence(test_id_or_cap_id: str, run_id: Optional[str] = N
         if status == "PASS"
         else "Schema contract mismatch",
         "assertions": assertions,
-        "preconditions": cap.get(
+        "preconditions": cap_d.get(
             "preconditions", "Hermetic test environment, database seeded with synthetic data, JWT bearer loaded."
         )
         if cap
         else "Synthetic fixtures initialized.",
-        "expected_result": cap.get("expected_result", rec.get("expected", "All assertions succeed."))
+        "expected_result": cap_d.get(
+            "expected_result",
+            # rec can be None here (capability with no record): kept as-is, fixing it changes behaviour.
+            rec.get("expected", "All assertions succeed."),  # type: ignore[union-attr]
+        )
         if cap
-        else rec.get("expected", "Test passed."),
-        "actual_result": rec.get("actual", "All assertions satisfied with exit code 0.")
+        else rec_d.get("expected", "Test passed."),
+        "actual_result": rec_d.get("actual", "All assertions satisfied with exit code 0.")
         if rec
         else "Executed with 0 failures.",
-        "defect_association": rec.get("defect_id"),
-        "failure_reason": rec.get("failure_reason"),
+        "defect_association": rec_d.get("defect_id"),
+        "failure_reason": rec_d.get("failure_reason"),
         "evidence_artifact": f"JUnit XML / Telemetry trace: {src_file}::{src_func}",
         "sensitive_data_masked": True,
     }

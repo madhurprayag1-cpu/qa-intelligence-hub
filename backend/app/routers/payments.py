@@ -1,4 +1,5 @@
 import secrets
+from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy import func, select
@@ -26,7 +27,7 @@ from app.schemas.common import ErrorDetail
 from app.schemas.payment import PaymentCreate, PaymentResponse
 
 # 403, not 503: the action is turned off here; retrying later will not help.
-_TURNED_OFF_RESPONSES = {
+_TURNED_OFF_RESPONSES: dict[int | str, dict[str, Any]] = {
     403: {"model": ErrorDetail, "description": "Turned off on this deployment (not a temporary outage)."}
 }
 

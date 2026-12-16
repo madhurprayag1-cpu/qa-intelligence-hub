@@ -2,6 +2,7 @@
 
 import argparse
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import select
 
@@ -12,7 +13,7 @@ from app.models.fintech import FinTechAccountModel
 
 E2E_ACCOUNT_COUNT = 2
 E2E_PASSENGER_EMAIL = "passenger@qahub.io"
-E2E_ACCOUNTS = (
+E2E_ACCOUNTS: tuple[dict[str, Any], ...] = (
     {
         "account_id": "ACC-FT-E2E-001",
         "iban": "US00QAHUB0000000000000001",
@@ -53,7 +54,7 @@ def seed_fintech_e2e_accounts() -> int:
     passenger_id = int(DEMO_USERS[E2E_PASSENGER_EMAIL]["id"])
     db = SessionLocal()
     try:
-        owned_account_ids = (
+        owned_account_ids: list[str] = list(
             db.execute(
                 select(FinTechAccountModel.account_id).where(
                     FinTechAccountModel.owner_user_id == passenger_id,

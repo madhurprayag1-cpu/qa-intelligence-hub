@@ -15,12 +15,12 @@ from __future__ import annotations
 
 import logging
 import math
-from typing import Iterable, Sequence, Union
+from typing import Iterable, Sequence, Union, cast
 
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError, IntegrityError
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from starlette.types import ASGIApp, ExceptionHandler, Message, Receive, Scope, Send
 
 logger = logging.getLogger("qahub.errors")
 
@@ -184,6 +184,8 @@ async def _unhandled_error(request: Request, exc: Exception) -> JSONResponse:
 
 
 def register_error_handlers(app: FastAPI) -> None:
-    app.add_exception_handler(DataError, _database_value_error)
-    app.add_exception_handler(IntegrityError, _integrity_conflict)
+    # Starlette dispatches by exception class but types every handler as taking
+    # Exception, so the narrower handler signatures need a cast.
+    app.add_exception_handler(DataError, cast(ExceptionHandler, _database_value_error))
+    app.add_exception_handler(IntegrityError, cast(ExceptionHandler, _integrity_conflict))
     app.add_exception_handler(Exception, _unhandled_error)

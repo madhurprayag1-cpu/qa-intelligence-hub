@@ -79,7 +79,7 @@ def _provider_unavailable(exc: ProviderUnavailableError) -> HTTPException:
 
 
 # Documented error answers of POST /ai/rag/query (all {"detail": "..."}).
-_RAG_QUERY_ERRORS = {
+_RAG_QUERY_ERRORS: dict[int | str, dict[str, Any]] = {
     400: {"model": ErrorDetail, "description": "Unknown domain."},
     502: {"model": ErrorDetail, "description": AI_PROVIDER_FAILED_DETAIL},
     503: {"model": ErrorDetail, "description": AI_PROVIDER_BUSY_DETAIL + " Sent with Retry-After."},

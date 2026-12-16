@@ -58,7 +58,7 @@ def _require_master_catalog() -> Dict[str, Any]:
     return data
 
 
-_CATALOG_RESPONSES = {503: {"description": _CATALOG_UNAVAILABLE, "model": ErrorDetail}}
+_CATALOG_RESPONSES: dict[int | str, dict[str, Any]] = {503: {"description": _CATALOG_UNAVAILABLE, "model": ErrorDetail}}
 
 
 @router.get("/catalog", response_model=QaCatalogPage, responses=_CATALOG_RESPONSES)

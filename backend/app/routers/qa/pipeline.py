@@ -28,7 +28,7 @@ from regression_selector import select_regression_tests
 
 router = APIRouter()
 
-TEST_LAYERS = [
+TEST_LAYERS: List[Dict[str, Any]] = [
     {
         "id": "database",
         "name": "Database Invariants",

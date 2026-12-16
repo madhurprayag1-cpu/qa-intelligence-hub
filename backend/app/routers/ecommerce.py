@@ -13,12 +13,12 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 import logging
 import uuid
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, ValidationError
 from app.core.timeutil import isoformat_utc, utc_now
 from app.core.errors import unprocessable
-from sqlalchemy import case, select, update
+from sqlalchemy import ColumnElement, CursorResult, case, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
@@ -169,7 +169,7 @@ def _product_from_row(row: EcomProductModel, cached: Optional[Product]) -> Produ
     0.50) and its negative stock, which only the OVERSELLING_RACE simulation
     shows (the database stores 0 there).
     """
-    values = {
+    values: Dict[str, Any] = {
         "sku": row.sku,
         "name": row.name,
         "category": row.category,
@@ -463,6 +463,7 @@ def process_checkout(
                 db.flush()
             stock_col = EcomProductModel.stock_quantity
             stmt = update(EcomProductModel).where(EcomProductModel.sku == item.sku)
+            remaining: ColumnElement[int]
             if is_oversell:
                 # DEF-EC-001: no stock check. The oversold count shows in the API
                 # only; the database stops at 0 (ck_ecommerce_products_stock_non_negative).
@@ -471,7 +472,11 @@ def process_checkout(
             else:
                 stmt = stmt.where(stock_col >= item.quantity)
                 remaining = stock_col - item.quantity
-            result = db.execute(stmt.values(stock_quantity=remaining).execution_options(synchronize_session=False))
+            # An UPDATE returns a CursorResult (it has rowcount); Session.execute is typed as Result.
+            result = cast(
+                CursorResult[Any],
+                db.execute(stmt.values(stock_quantity=remaining).execution_options(synchronize_session=False)),
+            )
             available = db.execute(select(stock_col).where(EcomProductModel.sku == item.sku)).scalar_one()
             if result.rowcount != 1:
                 shortage = (item.sku, item.quantity, available)

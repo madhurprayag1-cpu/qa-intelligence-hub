@@ -61,29 +61,28 @@ def reset_telecom_store() -> None:
     clear_stores(_SUBSCRIBER_STORE, _CDR_STORE, _PROCESSED_CDR_KEYS)
 
 
-def _capped_text(max_length: int):
-    """A string of at most ``max_length`` characters (roadmap P2-9), 422 ``string_too_long`` beyond it.
-
-    The published schema stays a plain string: the OpenAPI gate
-    (qa-engine/openapi_diff.py) counts a new maxLength as a breaking request
-    change, so the cap is stated in the field description instead. A real
-    ICCID (18-22 digits) or IMSI (15 digits), spaces included, is well under it.
-    """
-    return Annotated[str, StringConstraints(max_length=max_length), WithJsonSchema({"type": "string"})]
-
-
 SIM_ID_MAX_LENGTH = 32
 IDEMPOTENCY_KEY_MAX_LENGTH = 128
 
+# Capped strings (roadmap P2-9): at most N characters, 422 ``string_too_long``
+# beyond it. The published schema stays a plain string: the OpenAPI gate
+# (qa-engine/openapi_diff.py) counts a new maxLength as a breaking request
+# change, so the cap is stated in the field description instead. A real
+# ICCID (18-22 digits) or IMSI (15 digits), spaces included, is well under it.
+SimIdText = Annotated[str, StringConstraints(max_length=SIM_ID_MAX_LENGTH), WithJsonSchema({"type": "string"})]
+IdempotencyKeyText = Annotated[
+    str, StringConstraints(max_length=IDEMPOTENCY_KEY_MAX_LENGTH), WithJsonSchema({"type": "string"})
+]
+
 
 class SIMSwapRequest(BaseModel):
-    new_iccid: _capped_text(SIM_ID_MAX_LENGTH) = Field(
+    new_iccid: SimIdText = Field(
         ..., description=f"ICCID of the new SIM (18-22 digits). At most {SIM_ID_MAX_LENGTH} characters."
     )
-    new_imsi: _capped_text(SIM_ID_MAX_LENGTH) = Field(
+    new_imsi: SimIdText = Field(
         ..., description=f"IMSI of the new SIM (15 digits). At most {SIM_ID_MAX_LENGTH} characters."
     )
-    idempotency_key: Optional[_capped_text(IDEMPOTENCY_KEY_MAX_LENGTH)] = Field(
+    idempotency_key: Optional[IdempotencyKeyText] = Field(
         default=None, description=f"Optional client retry key. At most {IDEMPOTENCY_KEY_MAX_LENGTH} characters."
     )
 

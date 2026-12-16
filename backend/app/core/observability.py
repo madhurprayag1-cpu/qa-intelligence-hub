@@ -45,7 +45,7 @@ class JsonFormatter(logging.Formatter):
 class _StderrHandler(logging.StreamHandler):
     """Writes to the current ``sys.stderr``, even if it was swapped after setup."""
 
-    @property  # type: ignore[override]
+    @property
     def stream(self):
         return sys.stderr
 
@@ -90,7 +90,7 @@ class RuntimeMetrics:
     started_at = datetime.now(timezone.utc).isoformat()
     total_requests = 0
     error_requests = 0
-    latencies_ms = deque(maxlen=500)
+    latencies_ms: deque[float] = deque(maxlen=500)
 
     @classmethod
     def record(cls, duration_ms: float, status_code: int) -> None:
