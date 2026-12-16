@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 5044,
+    "total_capabilities": 5047,
     "by_domain": {
       "airline": 68,
       "healthcare": 133,
       "fintech": 99,
       "ecommerce": 140,
       "telecom": 76,
-      "platform": 4528
+      "platform": 4531
     },
     "by_layer": {
       "API": 548,
@@ -17,7 +17,7 @@
       "CONTRACT": 165,
       "DATABASE": 317,
       "DOMAIN_PACK": 222,
-      "PERFORMANCE": 45,
+      "PERFORMANCE": 48,
       "REGRESSION": 16,
       "CORE": 97,
       "SECURITY": 1446,
@@ -25,12 +25,12 @@
       "UI_E2E": 162
     },
     "by_priority": {
-      "HIGH": 4753,
+      "HIGH": 4756,
       "CRITICAL": 291
     },
     "by_status": {
       "VERIFIED": 658,
-      "UNVERIFIED": 4386
+      "UNVERIFIED": 4389
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-49073700476-8427393D",
@@ -28549,6 +28549,54 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/test_domain_switching.py::test_api_domain_status_and_per_request_selection",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_OBJECTS_FROM_BEFORE_THE",
+      "domain": "platform",
+      "feature": "Objects From Before The Window Are Frozen And Unfrozen After",
+      "layer": "PERFORMANCE",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Objects From Before The Window Are Frozen And Unfrozen After in PLATFORM domain under PERFORMANCE layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Objects From Before The Window Are Frozen And Unfrozen After without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/performance/test_gc_isolation.py::test_objects_from_before_the_window_are_frozen_and_unfrozen_after",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_GARBAGE_MADE_INSIDE_THE",
+      "domain": "platform",
+      "feature": "Garbage Made Inside The Window Is Still Collected",
+      "layer": "PERFORMANCE",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Garbage Made Inside The Window Is Still Collected in PLATFORM domain under PERFORMANCE layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Garbage Made Inside The Window Is Still Collected without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/performance/test_gc_isolation.py::test_garbage_made_inside_the_window_is_still_collected",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_AN_OUTER_FREEZE_IS_LEFT",
+      "domain": "platform",
+      "feature": "An Outer Freeze Is Left As It Was",
+      "layer": "PERFORMANCE",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of An Outer Freeze Is Left As It Was in PLATFORM domain under PERFORMANCE layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying An Outer Freeze Is Left As It Was without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/performance/test_gc_isolation.py::test_an_outer_freeze_is_left_as_it_was",
       "current_status": "UNVERIFIED"
     },
     {
