@@ -50,11 +50,17 @@ concurrency:
 jobs:
   live-llm-eval:
     name: Live LLM RAG evaluation (budgeted)
-    # Secrets are only exposed to runs of the default branch, and the schedule
-    # only runs once the owner opts in.
+    # The schedule runs on the default branch only, and only once the owner opts in
+    # (LIVE_LLM_EVAL_ENABLED). A manual dispatch may run on any branch of this
+    # repository so an eval change can be verified before merge (W22 LE1): only users
+    # with write access can dispatch, and they can already add a workflow on a branch,
+    # so the old default-branch-only guard protected no secret. Fork pull requests
+    # never get secrets and cannot dispatch. The alert job below stays schedule-only,
+    # and a branch run's history cache is scoped to that branch.
     if: >-
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-      (github.event_name == 'workflow_dispatch' || vars.LIVE_LLM_EVAL_ENABLED == 'true')
+      github.event_name == 'workflow_dispatch' ||
+      (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      vars.LIVE_LLM_EVAL_ENABLED == 'true')
     runs-on: ubuntu-latest
     # Paced free-tier calls plus 429/503 retries can take well over 15 minutes.
     timeout-minutes: 40

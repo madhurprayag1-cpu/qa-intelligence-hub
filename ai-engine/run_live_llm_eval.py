@@ -622,6 +622,8 @@ async def run_live_eval(
         # Best similarity of any chunk, even below the floor: the data to calibrate it.
         top = pipeline.retrieve(case.query, k=1, min_score=-1.0, domain=case_domain(case))
         case_report["top_similarity"] = top[0][1] if top else None
+        case_report["expected_refusal"] = bool(case.expected_refusal)
+        case_report["refused"] = is_pipeline_refusal(result)
         evaluations.append(case_evals)
         case_reports.append(case_report)
         run_cases.append(case)
@@ -901,7 +903,44 @@ def render_markdown(report: Dict[str, Any]) -> str:
         lines += [f"- {_failure_reason(c)}" for c in failed_cases]
     if report["not_run_cases"]:
         lines += ["", f"Not run: {len(report['not_run_cases'])} cases (missing evidence is not a pass)."]
+    lines += render_retrieval_table(report)
     return "\n".join(lines) + "\n"
+
+
+def _fmt_score(value: Any) -> str:
+    return "n/a" if not isinstance(value, (int, float)) else f"{value:.4f}"
+
+
+def render_retrieval_table(report: Dict[str, Any]) -> List[str]:
+    """Per-case retrieval evidence: scores and labels only, never the answer.
+
+    ``top_similarity`` is the best chunk's similarity even below the floor: the data
+    needed to calibrate the real-embedding floor (docs/LLM_EVAL.md, Retrieval floor).
+    """
+    cases = report.get("cases") or []
+    if not cases:
+        return []
+    meta = report.get("metadata", {})
+    lines = [
+        "",
+        f"Retrieval per case (embedder `{meta.get('embedding_provider', MOCK_EMBEDDING_NAME)}`, "
+        f"floor {meta.get('retrieval_min_score')}):",
+        "",
+        "| Case | Domain | Expects refusal | Top similarity | Refused | Citation accuracy | Passed |",
+        "|---|---|---|---:|---|---:|---|",
+    ]
+    for case in cases:
+        refusal = case.get("expected_refusal")
+        refused = case.get("refused")
+        lines.append(
+            f"| {case['id']} | {case.get('domain', '')} | "
+            f"{'n/a' if refusal is None else ('yes' if refusal else 'no')} | "
+            f"{_fmt_score(case.get('top_similarity'))} | "
+            f"{'n/a' if refused is None else ('yes' if refused else 'no')} | "
+            f"{_fmt_score(case.get('scores', {}).get('citation_accuracy'))} | "
+            f"{'yes' if case.get('passed') else 'NO'} |"
+        )
+    return lines
 
 
 def render_embeddings(report: Dict[str, Any]) -> str:
@@ -936,6 +975,9 @@ def _failure_reason(case: Dict[str, Any]) -> str:
         if case.get("unsupported_terms"):
             part += " (terms not in context: " + ", ".join(case["unsupported_terms"]) + ")"
         parts.append(part)
+    if case.get("missing_facts"):
+        # Dataset labels of reference facts the answer did not state (never the answer).
+        parts.append("reference facts not stated: " + ", ".join(case["missing_facts"]))
     other = [n for n in failed if not n.startswith("required_keyword:") and n != "min_groundedness"]
     if other:
         parts.append("failed: " + ", ".join(other))

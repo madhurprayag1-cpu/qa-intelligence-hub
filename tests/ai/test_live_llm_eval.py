@@ -482,3 +482,28 @@ def test_failure_reason_lists_keywords_groundedness_and_other_checks():
         "RAG-X: missing keywords: fup; groundedness 0.72 < 0.8 "
         "(terms not in context: throttled); failed: expected_citation"
     )
+
+
+@pytest.mark.anyio
+async def test_summary_lists_retrieval_per_case_without_answers(tmp_path):
+    """W22 LE1: the job summary shows each case's top similarity and refusal, never the answer."""
+    secret_answer = "Passengers receive a free unicorn upgrade on Mars routes."
+    report = await live.run_live_eval(_settings(tmp_path), FixedTextStub(secret_answer))
+    markdown = live.render_markdown(report)
+    assert "Retrieval per case (embedder `mock_hashed_terms`, floor 0.25):" in markdown
+    for case in report["cases"]:
+        assert isinstance(case["expected_refusal"], bool) and isinstance(case["refused"], bool)
+        assert f"| {case['id']} | {case['domain']} |" in markdown
+    refusal = next(c for c in report["cases"] if c["id"] == "RAG-UNSUP-01")
+    assert refusal["expected_refusal"] and refusal["refused"]
+    assert secret_answer not in markdown
+
+
+def test_failure_reason_names_missing_reference_facts_labels_only():
+    case = {"id": "RAG-X", "failed_checks": ["required_keyword:hipaa"], "missing_facts": ["18"]}
+    assert live._failure_reason(case) == "RAG-X: missing keywords: hipaa; reference facts not stated: 18"
+
+
+def test_retrieval_table_handles_old_reports_without_the_fields():
+    report = {"metadata": {}, "cases": [{"id": "RAG-OLD", "passed": True, "scores": {}}]}
+    assert "| RAG-OLD |  | n/a | n/a | n/a | n/a | yes |" in live.render_retrieval_table(report)
