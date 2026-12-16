@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  ApiError,
   createTelecomSubscriber,
   executeTelecomSimSwap,
   fetchTelecomPlans,
@@ -101,13 +102,17 @@ function syntheticTelecomLine(random: RandomSource) {
   };
 }
 
+/** Generated lines tried per Provision before a 409 is shown (see the provision handler). */
+const MAX_GENERATED_DRAWS = 3;
+
 function TelecomViewInner({
   readOnlyDemo: readOnlyDemoProp,
   randomSource = cryptoRandom,
 }: { readOnlyDemo?: boolean; randomSource?: RandomSource } = {}) {
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
-  // Drawn once per form instance; what the user types replaces it.
-  const [defaults] = useState(() => syntheticTelecomLine(randomSource));
+  // Drawn per form instance (and again after a 409, see the provision handler);
+  // what the user types replaces it.
+  const [defaults, setDefaults] = useState(() => syntheticTelecomLine(randomSource));
   // State: Plans & Selection
   const [plans, setPlans] = useState<TelecomPlan[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string>("PLAN-5G-UNLIMITED");
@@ -221,28 +226,46 @@ function TelecomViewInner({
         throttle_speed_kbps: 128,
       };
 
-      const cleanDigits = msisdn.replace(/\D/g, "");
-      const subscriberId = cleanDigits
-        ? `SUB-${cleanDigits}`
-        : `SUB-${Date.now().toString().slice(-6)}`;
-
-      const newSubscriber: TelecomSubscriber = {
-        subscriber_id: subscriberId,
-        msisdn,
-        sim: {
-          iccid,
-          imsi,
-          is_esim: false,
-          is_active: true,
-          puk_code: "12345678",
-        },
-        plan: chosenPlan,
-        status: "active",
-        balance: parseFloat(balance) || 50.0,
-        roaming_allowed: roamingAllowed,
+      const buildSubscriber = (line: { msisdn: string; iccid: string; imsi: string }): TelecomSubscriber => {
+        const cleanDigits = line.msisdn.replace(/\D/g, "");
+        return {
+          subscriber_id: cleanDigits ? `SUB-${cleanDigits}` : `SUB-${Date.now().toString().slice(-6)}`,
+          msisdn: line.msisdn,
+          sim: {
+            iccid: line.iccid,
+            imsi: line.imsi,
+            is_esim: false,
+            is_active: true,
+            puk_code: "12345678",
+          },
+          plan: chosenPlan,
+          status: "active",
+          balance: parseFloat(balance) || 50.0,
+          roaming_allowed: roamingAllowed,
+        };
       };
 
-      const res = await createTelecomSubscriber(newSubscriber);
+      // The generated pool is finite (71,200 MSISDNs) and every identifier is
+      // unique across all users, so an untouched generated line can still be
+      // taken. Then draw a fresh one and try again, up to MAX_GENERATED_DRAWS
+      // lines. A value the user typed is never replaced: its 409 is shown.
+      let line = { msisdn, iccid, imsi };
+      const generated = msisdn === defaults.msisdn && iccid === defaults.iccid && imsi === defaults.imsi;
+      let res: TelecomSubscriber | undefined;
+      for (let draw = 1; !res; draw += 1) {
+        try {
+          res = await createTelecomSubscriber(buildSubscriber(line));
+        } catch (err: unknown) {
+          const taken = err instanceof ApiError && err.status === 409;
+          if (!(generated && taken && draw < MAX_GENERATED_DRAWS)) throw err;
+          const fresh = syntheticTelecomLine(randomSource);
+          line = { msisdn: fresh.msisdn, iccid: fresh.iccid, imsi: fresh.imsi };
+          setDefaults(fresh);
+          setMsisdn(fresh.msisdn);
+          setIccid(fresh.iccid);
+          setImsi(fresh.imsi);
+        }
+      }
       setActiveSubscriber(res);
       setSwapMsisdn(res.msisdn);
       setSuccessMsg(

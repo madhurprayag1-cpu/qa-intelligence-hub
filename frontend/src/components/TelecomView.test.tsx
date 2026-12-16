@@ -485,6 +485,78 @@ describe("TelecomView default identifiers (no 409 for the next user)", () => {
     expect(seen.size).toBe(sources.length);
   });
 
+  it("draws a fresh line when the generated one is already taken (409), and provisions that", async () => {
+    // The generated pool is finite and the columns are unique across users, so a
+    // generated line can be taken by someone else. Answer 409 once, then echo the body.
+    let posts = 0;
+    const fetchMock = stubTelecom((url, init) => {
+      if (init?.method !== "POST" || !url.endsWith("/telecom/subscribers")) return undefined;
+      posts += 1;
+      if (posts === 1) return jsonResponse({ detail: "Subscriber +1 is already provisioned" }, 409);
+      return jsonResponse({ ...(requestJsonBody(init) as TelecomSubscriber), plan: PLANS[1]!, balance: 50 }, 201);
+    });
+    const user = userEvent.setup();
+
+    const { container } = render(<TelecomView randomSource={seededRandom(11)} />);
+    await screen.findByTestId("plan-card-PLAN-MAX");
+    const before = formIdentifiers(container);
+    await user.click(screen.getByTestId("submit-provision-btn"));
+    await screen.findByTestId("active-subscriber-card");
+
+    const bodies = callsTo(fetchMock, "POST", "/telecom/subscribers").map(
+      ([, init]) => requestJsonBody(init) as TelecomSubscriber,
+    );
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toMatchObject({ msisdn: before.msisdn, sim: { iccid: before.iccid, imsi: before.imsi } });
+    const retried = bodies[1]!;
+    expect(retried.msisdn).not.toBe(before.msisdn);
+    expect(retried.sim.iccid).not.toBe(before.iccid);
+    expect(retried.sim.imsi).not.toBe(before.imsi);
+    // The form shows the line that was provisioned, and no error.
+    expect(formIdentifiers(container)).toMatchObject({ msisdn: retried.msisdn, iccid: retried.sim.iccid, imsi: retried.sim.imsi });
+    expect(screen.getByTestId("telecom-success-banner")).toHaveTextContent(`Subscriber line ${retried.msisdn} provisioned`);
+    expect(screen.queryByTestId("telecom-error-banner")).not.toBeInTheDocument();
+  });
+
+  it("stops after 3 generated lines and shows the 409", async () => {
+    const fetchMock = stubTelecom((url, init) =>
+      init?.method === "POST" && url.endsWith("/telecom/subscribers")
+        ? jsonResponse({ detail: "Subscriber is already provisioned" }, 409)
+        : undefined,
+    );
+    const user = userEvent.setup();
+
+    render(<TelecomView randomSource={seededRandom(12)} />);
+    await screen.findByTestId("plan-card-PLAN-MAX");
+    await user.click(screen.getByTestId("submit-provision-btn"));
+
+    expect(await screen.findByTestId("telecom-error-banner")).toHaveTextContent("already provisioned");
+    const msisdns = callsTo(fetchMock, "POST", "/telecom/subscribers").map(
+      ([, init]) => (requestJsonBody(init) as TelecomSubscriber).msisdn,
+    );
+    expect(msisdns).toHaveLength(3);
+    expect(new Set(msisdns).size).toBe(3);
+  });
+
+  it("never replaces a value the user typed: its 409 is shown as is", async () => {
+    const fetchMock = stubTelecom((url, init) =>
+      init?.method === "POST" && url.endsWith("/telecom/subscribers")
+        ? jsonResponse({ detail: "Subscriber +14155550123 is already provisioned" }, 409)
+        : undefined,
+    );
+    const user = userEvent.setup();
+
+    render(<TelecomView randomSource={seededRandom(13)} />);
+    await screen.findByTestId("plan-card-PLAN-MAX");
+    await user.clear(screen.getByTestId("input-msisdn"));
+    await user.type(screen.getByTestId("input-msisdn"), "+14155550123");
+    await user.click(screen.getByTestId("submit-provision-btn"));
+
+    expect(await screen.findByTestId("telecom-error-banner")).toHaveTextContent("+14155550123 is already provisioned");
+    expect(callsTo(fetchMock, "POST", "/telecom/subscribers")).toHaveLength(1);
+    expect(screen.getByTestId("input-msisdn")).toHaveValue("+14155550123");
+  });
+
   it("sends what the user typed, not the generated default", async () => {
     const fetchMock = stubTelecom();
     const user = userEvent.setup();
