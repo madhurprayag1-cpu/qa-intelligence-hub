@@ -91,8 +91,17 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps "${{ matrix.browser }}"
+      # vmstat logs runner CPU load every 15 s during the suite (printed by the
+      # next step), so a slow or timed-out run shows whether the runner was
+      # saturated without downloading artifacts (card XB2).
       - name: Run Playwright E2E Suite
-        run: npx playwright test --project="${{ matrix.project }}"
+        run: |
+          (vmstat -n 15 > "$RUNNER_TEMP/vmstat.log" 2>&1 &)
+          npx playwright test --project="${{ matrix.project }}"
+
+      - name: Runner CPU load during the suite
+        if: ${{ !cancelled() }}
+        run: cat "$RUNNER_TEMP/vmstat.log" || true
 
       - name: Evaluate E2E Release Quality Gate
         if: ${{ !cancelled() }}
