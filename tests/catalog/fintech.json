@@ -16,7 +16,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_non_owner_cannot_read_or_move_money_from_an_account[other_passenger]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_NON_OWNER_CANNOT_READ_O_1",
@@ -32,7 +32,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_non_owner_cannot_read_or_move_money_from_an_account[qa_engineer]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_NON_OWNER_CANNOT_READ_O_2",
@@ -48,7 +48,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_non_owner_cannot_read_or_move_money_from_an_account[release_manager]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_OWNER_AND_ADMIN_CAN_MOV",
@@ -64,7 +64,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_owner_and_admin_can_move_money_and_anyone_may_be_paid",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_REPOSTING_AN_EXISTING_A",
@@ -80,7 +80,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_reposting_an_existing_account_id_is_409_and_keeps_the_balance",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_DUPLICATE_IBAN_IS_409_N",
@@ -96,7 +96,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_duplicate_iban_is_409_not_a_silent_success",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_CUSTOMER_WITHOUT_ACCOUN",
@@ -112,7 +112,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_customer_without_accounts_lists_nothing",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_DATABASE_READ_FAILURE_A",
@@ -128,7 +128,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_database_read_failure_answers_503[GET-/fintech/accounts-None]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_DATABASE_READ_FAILURE_A_1",
@@ -144,7 +144,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_database_read_failure_answers_503[GET-/fintech/accounts/ACC-FTI-ANY-None]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_DATABASE_READ_FAILURE_A_2",
@@ -160,7 +160,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_database_read_failure_answers_503[GET-/fintech/transactions/ACC-FTI-ANY-None]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_DATABASE_READ_FAILURE_A_3",
@@ -176,7 +176,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_database_read_failure_answers_503[POST-/fintech/accounts-account]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_DATABASE_READ_FAILURE_A_4",
@@ -192,7 +192,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_database_read_failure_answers_503[POST-/fintech/transfers-body4]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_FAILED_ACCOUNT_WRITE_IS",
@@ -208,7 +208,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_failed_account_write_is_503_never_201",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_ACCOUNT_AND_TRANSACTION",
@@ -224,7 +224,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_account_and_transaction_lists_are_paginated",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_LIST_LIMITS_ARE_BOUNDED",
@@ -240,7 +240,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_list_limits_are_bounded[/fintech/accounts-params0]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_LIST_LIMITS_ARE_BOUNDED_1",
@@ -256,7 +256,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_list_limits_are_bounded[/fintech/accounts-params1]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_LIST_LIMITS_ARE_BOUNDED_2",
@@ -272,7 +272,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_list_limits_are_bounded[/fintech/accounts-params2]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_LIST_LIMITS_ARE_BOUNDED_3",
@@ -288,7 +288,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_list_limits_are_bounded[/fintech/transactions/ACC-FTI-ANY-params0]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_LIST_LIMITS_ARE_BOUNDED_4",
@@ -304,7 +304,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_list_limits_are_bounded[/fintech/transactions/ACC-FTI-ANY-params1]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_LIST_LIMITS_ARE_BOUNDED_5",
@@ -320,7 +320,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_list_limits_are_bounded[/fintech/transactions/ACC-FTI-ANY-params2]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_TRANSFER_WAITS_FOR_A_CO",
@@ -336,7 +336,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_transfer_waits_for_a_concurrent_debit_and_is_refused",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_TWO_CONCURRENT_TRANSFER",
@@ -352,7 +352,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_fintech_ownership_integrity.py::test_two_concurrent_transfers_cannot_both_spend_the_same_balance",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_FINTECH_ACCOUNT_PERSIST",
@@ -400,7 +400,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_fintech.py::test_transfer_from_unknown_source_is_404",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_TRANSFER_TO_UNKNOWN_DES",
@@ -416,7 +416,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_fintech.py::test_transfer_to_unknown_destination_is_404_and_debits_nothing",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_TRANSFER_WITH_MISSING_P",
@@ -432,7 +432,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_fintech.py::test_transfer_with_missing_parameters_or_non_positive_amount_is_422[payload0]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_TRANSFER_WITH_MISSING_P_1",
@@ -448,7 +448,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_fintech.py::test_transfer_with_missing_parameters_or_non_positive_amount_is_422[payload1]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_TRANSFER_WITH_MISSING_P_2",
@@ -464,7 +464,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_fintech.py::test_transfer_with_missing_parameters_or_non_positive_amount_is_422[payload2]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_TRANSFER_WITH_MISSING_P_3",
@@ -480,7 +480,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_fintech.py::test_transfer_with_missing_parameters_or_non_positive_amount_is_422[payload3]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_TRANSFER_WITH_MALFORMED",
@@ -496,7 +496,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_fintech.py::test_transfer_with_malformed_amount_is_422[abc]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_TRANSFER_WITH_MALFORMED_1",
@@ -512,7 +512,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_fintech.py::test_transfer_with_malformed_amount_is_422[None]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_TRANSFER_WITH_MALFORMED_2",
@@ -528,7 +528,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_fintech.py::test_transfer_with_malformed_amount_is_422[NaN]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_TRANSFER_WITH_MALFORMED_3",
@@ -544,7 +544,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_fintech.py::test_transfer_with_malformed_amount_is_422[Infinity]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_TRANSFER_WITH_MALFORMED_4",
@@ -560,7 +560,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_fintech.py::test_transfer_with_malformed_amount_is_422[10.005]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_TRANSFER_WITH_MALFORMED_5",
@@ -576,7 +576,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_fintech.py::test_transfer_with_malformed_amount_is_422[1e+20]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_TRANSFER_WITH_MALFORMED_6",
@@ -592,7 +592,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_fintech.py::test_transfer_with_malformed_amount_is_422[True]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_TRANSFER_WITH_MALFORMED_7",
@@ -608,7 +608,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_fintech.py::test_transfer_with_malformed_amount_is_422[amount7]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_RESOLVE_DEFECT_ACCEPTS_",
@@ -624,7 +624,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_resolve_defect_accepts_registry_keys_and_their_codes[DOUBLE_DEBIT_RACE]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_RESOLVE_DEFECT_ACCEPTS__1",
@@ -640,7 +640,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_resolve_defect_accepts_registry_keys_and_their_codes[FRAUD_VELOCITY_BYPASS]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_RESOLVE_DEFECT_ACCEPTS__2",
@@ -656,7 +656,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_resolve_defect_accepts_registry_keys_and_their_codes[IDOR_ACCOUNT_STATEMENT_ACCESS]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_RESOLVE_DEFECT_ACCEPTS__3",
@@ -672,7 +672,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_resolve_defect_accepts_registry_keys_and_their_codes[KYC_TIER_LIMIT_BYPASS]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_RESOLVE_DEFECT_ACCEPTS__4",
@@ -688,7 +688,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_resolve_defect_accepts_registry_keys_and_their_codes[PRECISION_ROUNDING_DRIFT]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_RESOLVE_DEFECT_ACCEPTS__5",
@@ -704,7 +704,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_resolve_defect_accepts_registry_keys_and_their_codes[RAG_UNGROUNDED_FINANCIAL_ADVICE]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_RESOLVE_DEFECT_REJECTS_",
@@ -720,7 +720,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_resolve_defect_rejects_values_outside_the_registry[None]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_RESOLVE_DEFECT_REJECTS__1",
@@ -736,7 +736,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_resolve_defect_rejects_values_outside_the_registry[]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_RESOLVE_DEFECT_REJECTS__2",
@@ -752,7 +752,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_resolve_defect_rejects_values_outside_the_registry[IDOR_STATEMENT_LEAK]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_RESOLVE_DEFECT_REJECTS__3",
@@ -768,7 +768,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_resolve_defect_rejects_values_outside_the_registry[FRAUD_VELOCITY_RULE_EVASION]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_RESOLVE_DEFECT_REJECTS__4",
@@ -784,7 +784,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_resolve_defect_rejects_values_outside_the_registry[DEF-FT-007]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_RESOLVE_DEFECT_REJECTS__5",
@@ -800,7 +800,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_resolve_defect_rejects_values_outside_the_registry[def-ft-001]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_RESOLVE_DEFECT_REJECTS__6",
@@ -816,7 +816,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_resolve_defect_rejects_values_outside_the_registry[DEF-HC-001]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_RESOLVE_DEFECT_REJECTS__7",
@@ -832,7 +832,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_resolve_defect_rejects_values_outside_the_registry[DEF-EC-001]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_RESOLVE_DEFECT_REJECTS__8",
@@ -848,7 +848,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_resolve_defect_rejects_values_outside_the_registry[STALE_INVENTORY]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_EVERY_REGISTRY_CODE_IS_",
@@ -864,7 +864,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_every_registry_code_is_unique",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_PRECISION_DRIFT_CODE_DO",
@@ -880,7 +880,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_precision_drift_code_does_not_bypass_the_kyc_limit",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_KYC_BYPASS_CODE_BYPASSE",
@@ -896,7 +896,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_kyc_bypass_code_bypasses_the_kyc_limit",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_PRECISION_DRIFT_CODE_FI",
@@ -912,7 +912,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_precision_drift_code_fires_the_rounding_drift",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_UNREGISTERED_VELOCITY_A",
@@ -928,7 +928,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_unregistered_velocity_alias_does_not_bypass_fraud_rules",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_UNREGISTERED_IDOR_ALIAS",
@@ -944,7 +944,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/fintech/test_fintech_defect_resolution.py::test_unregistered_idor_alias_does_not_open_the_account",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-FT-TEST_FINTECH_DOMAIN_PACK_REG",

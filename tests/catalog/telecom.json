@@ -32,7 +32,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_reset_returns_documented_body",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_RESET_CLEARS_THE_CACHE_",
@@ -48,7 +48,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_reset_clears_the_cache_but_postgres_keeps_the_line",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_RESET_IS_IDEMPOTENT",
@@ -64,7 +64,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_reset_is_idempotent",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_RESET_NEEDS_QA_STAFF_AN",
@@ -80,7 +80,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_reset_needs_qa_staff_and_keeps_the_store_when_denied[anonymous]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_RESET_NEEDS_QA_STAFF_AN_1",
@@ -96,7 +96,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_reset_needs_qa_staff_and_keeps_the_store_when_denied[passenger]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_RESET_NEEDS_QA_STAFF_AN_2",
@@ -112,7 +112,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_reset_needs_qa_staff_and_keeps_the_store_when_denied[release_manager]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_RESET_REJECTS_GET",
@@ -128,7 +128,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_reset_rejects_get",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_RESET_IS_DENIED_IN_PROD",
@@ -144,7 +144,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_reset_is_denied_in_production_and_keeps_the_store",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_STATUS_CHANGE_FOR_UNKNO",
@@ -160,7 +160,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_status_change_for_unknown_subscriber_is_404",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_STATUS_CHANGE_WITH_UNKN",
@@ -176,7 +176,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_status_change_with_unknown_target_state_is_422",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_SIM_SWAP_FOR_UNKNOWN_SU",
@@ -192,7 +192,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_sim_swap_for_unknown_subscriber_is_404",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_NON_OWNER_CANNOT_SIM_SW",
@@ -208,7 +208,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_non_owner_cannot_sim_swap_another_users_line[other_passenger]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_NON_OWNER_CANNOT_SIM_SW_1",
@@ -224,7 +224,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_non_owner_cannot_sim_swap_another_users_line[qa_engineer]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_NON_OWNER_CANNOT_CHANGE",
@@ -240,7 +240,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_non_owner_cannot_change_status_of_another_users_line[other_passenger]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_NON_OWNER_CANNOT_CHANGE_1",
@@ -256,7 +256,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_non_owner_cannot_change_status_of_another_users_line[qa_engineer]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_NON_OWNER_CANNOT_RATE_U",
@@ -272,7 +272,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_non_owner_cannot_rate_usage_on_another_users_line[other_passenger]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_NON_OWNER_CANNOT_RATE_U_1",
@@ -288,7 +288,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_non_owner_cannot_rate_usage_on_another_users_line[qa_engineer]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_NON_OWNER_READS_OF_ANOT",
@@ -304,7 +304,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_non_owner_reads_of_another_users_line_answer_404[other_passenger]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_NON_OWNER_READS_OF_ANOT_1",
@@ -320,7 +320,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_non_owner_reads_of_another_users_line_answer_404[qa_engineer]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_ADMIN_CAN_ACT_ON_ANY_LI",
@@ -336,7 +336,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_admin_can_act_on_any_line",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_PROVISIONING_ANOTHER_US",
@@ -352,7 +352,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_provisioning_another_users_msisdn_is_refused_and_keeps_their_line",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_UNKNOWN_SUBSCRIBER_PROF",
@@ -368,7 +368,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_unknown_subscriber_profile_is_404_not_a_fabricated_line",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_RATING_USAGE_FOR_UNKNOW",
@@ -384,7 +384,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_rating_usage_for_unknown_subscriber_is_404_not_a_new_line",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_PROVISIONING_WHEN_THE_D",
@@ -400,7 +400,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_provisioning_when_the_database_fails_is_503_and_stores_nothing",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_STATUS_CHANGE_WHEN_THE_",
@@ -416,7 +416,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_status_change_when_the_database_fails_is_503_and_changes_nothing",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_CDR_HISTORY_WHEN_THE_DA",
@@ -432,7 +432,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_cdr_history_when_the_database_fails_is_503_not_another_store",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_CDR_HISTORY_OF_A_LINE_W",
@@ -448,7 +448,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_cdr_history_of_a_line_with_no_usage_is_empty",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_CDR_HISTORY_IS_PAGED",
@@ -464,7 +464,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_cdr_history_is_paged",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_CDR_HISTORY_REJECTS_OUT",
@@ -480,7 +480,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_cdr_history_rejects_out_of_range_paging[limit=0]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_CDR_HISTORY_REJECTS_OUT_1",
@@ -496,7 +496,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_cdr_history_rejects_out_of_range_paging[limit=201]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_CDR_HISTORY_REJECTS_OUT_2",
@@ -512,7 +512,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_cdr_history_rejects_out_of_range_paging[offset=-1]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_RESOLVE_DEFECT_ACCEPTS_",
@@ -528,7 +528,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_resolve_defect_accepts_registry_ids_only",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_DEF_TC_001_IS_THE_SIM_S",
@@ -544,7 +544,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_def_tc_001_is_the_sim_swap_race_not_a_cpni_leak",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_DEF_TC_002_IS_THE_OVERA",
@@ -560,7 +560,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_def_tc_002_is_the_overage_bug_not_a_sim_swap_race",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_DEFECT_ENUM_NAMES_DO_NO",
@@ -576,7 +576,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_telecom.py::test_defect_enum_names_do_not_inject_defects",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_PROFILE_OF_A_LINE_PROVI",
@@ -592,7 +592,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/telecom/test_telecom_db_source_of_truth.py::test_profile_of_a_line_provisioned_on_another_instance",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_STATUS_SWAP_AND_RATING_",
@@ -608,7 +608,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/telecom/test_telecom_db_source_of_truth.py::test_status_swap_and_rating_work_for_a_line_from_another_instance",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_CACHED_LINE_SHOWS_CHANG",
@@ -624,7 +624,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/telecom/test_telecom_db_source_of_truth.py::test_cached_line_shows_changes_made_on_another_instance",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_A_CUSTOM_PLAN_LINE_STIL",
@@ -640,7 +640,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/telecom/test_telecom_db_source_of_truth.py::test_a_custom_plan_line_still_answers_on_another_instance",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_REPROVISIONING_STORES_W",
@@ -656,7 +656,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/telecom/test_telecom_db_source_of_truth.py::test_reprovisioning_stores_what_the_route_returns",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_RESET_CLEARS_MEMORY_BUT",
@@ -672,7 +672,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/telecom/test_telecom_db_source_of_truth.py::test_reset_clears_memory_but_the_stored_line_still_answers",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_UNKNOWN_LINE_IS_STILL_4",
@@ -688,7 +688,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/telecom/test_telecom_db_source_of_truth.py::test_unknown_line_is_still_404_on_a_cold_instance",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_SIM_SWAP_REJECTS_OVERSI",
@@ -704,7 +704,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/telecom/test_telecom_db_source_of_truth.py::test_sim_swap_rejects_oversized_fields[normal-iccid-too-long]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_SIM_SWAP_REJECTS_OVERSI_1",
@@ -720,7 +720,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/telecom/test_telecom_db_source_of_truth.py::test_sim_swap_rejects_oversized_fields[normal-imsi-too-long]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_SIM_SWAP_REJECTS_OVERSI_2",
@@ -736,7 +736,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/telecom/test_telecom_db_source_of_truth.py::test_sim_swap_rejects_oversized_fields[normal-idempotency-key-too-long]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_SIM_SWAP_REJECTS_OVERSI_3",
@@ -752,7 +752,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/telecom/test_telecom_db_source_of_truth.py::test_sim_swap_rejects_oversized_fields[sim-swap-race-defect-iccid-too-long]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_SIM_SWAP_REJECTS_OVERSI_4",
@@ -768,7 +768,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/telecom/test_telecom_db_source_of_truth.py::test_sim_swap_rejects_oversized_fields[sim-swap-race-defect-imsi-too-long]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_SIM_SWAP_REJECTS_OVERSI_5",
@@ -784,7 +784,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/telecom/test_telecom_db_source_of_truth.py::test_sim_swap_rejects_oversized_fields[sim-swap-race-defect-idempotency-key-too-long]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_SIM_SWAP_ACCEPTS_FIELDS",
@@ -800,7 +800,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/telecom/test_telecom_db_source_of_truth.py::test_sim_swap_accepts_fields_at_the_cap",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_SIM_SWAP_CAPS_ARE_DOCUM",
@@ -816,7 +816,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/domains/telecom/test_telecom_db_source_of_truth.py::test_sim_swap_caps_are_documented_without_tightening_the_published_schema",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_SIM_CARD_AND_MSISDN_VAL",
@@ -1040,7 +1040,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_generated_msisdn_format_passes_api_validator[+12005550100]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_GENERATED_MSISDN_FORMAT_1",
@@ -1056,7 +1056,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_generated_msisdn_format_passes_api_validator[+19895550199]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_GENERATED_SIM_FORMAT_PA",
@@ -1072,7 +1072,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_generated_sim_format_passes_api_validator[89001010000000000000-001010000000000]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_GENERATED_SIM_FORMAT_PA_1",
@@ -1088,7 +1088,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_generated_sim_format_passes_api_validator[89001019999999999999-001019999999999]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_FORM_HAS_NO_FIXED_IDENT",
@@ -1104,7 +1104,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_form_has_no_fixed_identifier_default",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-TEST_HYPHENATED_MSISDN_IS_ST",
@@ -1120,7 +1120,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/unit/test_telecom_frontend_msisdn_defaults.py::test_hyphenated_msisdn_is_still_rejected",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-TC-UI-TC_01__DOMAIN_SELECTOR_SWI",
