@@ -86,7 +86,7 @@ Steps 1 and 3 are safe to run again.
 | 2. Fix or skip | none (owner's decision) | Only if you change rows | Depends on the fix |
 | 3. Validate | `scripts/db/validate_constraints.sql` | Schema metadata only | `SHARE UPDATE EXCLUSIVE` per table: reads and writes continue |
 | 4. Health role | `scripts/db/db_health_role.sql` | Creates a role and an extension | None on application tables |
-| 5. Secret | GitHub secret `DB_HEALTH_DATABASE_URL` | No | None |
+| 5. Secret | `db-health` environment secret `DB_HEALTH_DATABASE_URL` | No | None |
 
 ## 1. Preflight: count the rows that would fail
 
@@ -156,9 +156,13 @@ Delete the local copy with the password afterwards.
 
 ## 5. Set the secret
 
-Add the repository secret `DB_HEALTH_DATABASE_URL` (Settings > Secrets and
-variables > Actions):
+Add `DB_HEALTH_DATABASE_URL` as a secret of the `db-health` environment
+(Settings > Environments > `db-health` > Environment secrets), not as a
+repository secret, and limit that environment to the `main` branch:
 `postgresql://qa_hub_monitor:<password>@<direct-endpoint>/<database>?sslmode=require`.
+If a repository secret of that name already exists, delete it once a run has
+passed with the environment secret. See
+[DEPLOYMENT.md, protected environments](DEPLOYMENT.md#protected-environments-for-database-secrets-owner-one-time).
 Then run Actions > DB Health > Run workflow once. See
 [DB_MONITORING.md](DB_MONITORING.md) for the report and the plan-limit
 variable.

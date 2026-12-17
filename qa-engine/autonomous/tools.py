@@ -9,6 +9,7 @@ Adheres strictly to MASTER PROMPT Sections 10, 11, 15:
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import time
@@ -27,6 +28,39 @@ from governance_controls import authorize_action, validate_execution_policy
 from process_control import run_with_process_tree_timeout
 
 logger = logging.getLogger(__name__)
+
+# Home-directory prefixes (C:\Users\<name>, /home/<name>, /Users/<name>).
+# Tool output is persisted under .qa/ in a public repository, so it must not
+# carry the local user name of whoever ran the suite.
+_HOME_PREFIX = re.compile(r"""(?i:\b[a-z]:[\\/]+users[\\/]+[^\\/"'\r\n]+)|(?<![\w.:/])/(?:home|Users)/[^/\s"']+""")
+
+
+def _slash_forms(path: str) -> set[str]:
+    return {path, path.replace("\\", "/"), path.replace("/", "\\")}
+
+
+def _runtime_home_dirs() -> list[str]:
+    """Home directories of the current runtime, including nonstandard layouts
+    such as D:\\Profiles\\<name> or /var/home/<name>, longest first."""
+    candidates = {os.path.expanduser("~"), os.environ.get("HOME", ""), os.environ.get("USERPROFILE", "")}
+    forms: set[str] = set()
+    for home in candidates:
+        home = home.rstrip("\\/")
+        # A bare drive, "/" or a one-level home like /root would match far too
+        # much and carries no personal name; the regex covers standard layouts.
+        if len([part for part in home.replace("\\", "/").split("/") if part]) < 2:
+            continue
+        forms |= _slash_forms(home)
+    return sorted(forms, key=len, reverse=True)
+
+
+def _redact_local_paths(text: str) -> str:
+    """Replace the repository root and any home-directory prefix in tool output."""
+    for form in _slash_forms(str(_REPO_ROOT)):
+        text = re.sub(re.escape(form) + r"(?![^\\/\s\"':])", "<repo>", text)
+    for home in _runtime_home_dirs():
+        text = re.sub(re.escape(home) + r"(?![^\\/\s\"':])", "~", text, flags=re.IGNORECASE if ":" in home else 0)
+    return _HOME_PREFIX.sub("~", text)
 
 
 def _resolve_python() -> str:
@@ -481,7 +515,7 @@ class ToolRegistry:
             "passed_tests": sum(1 for r in records if r.status == "PASS"),
             "failed_tests": sum(1 for r in records if r.status == "FAIL"),
             "junit_xml": str(xml_path.relative_to(_REPO_ROOT)).replace("\\", "/"),
-            "output_tail": (p.stdout + "\n" + p.stderr)[-500:],
+            "output_tail": _redact_local_paths(p.stdout + "\n" + p.stderr)[-500:],
         }
 
     def _tool_playwright_runner(
@@ -526,7 +560,7 @@ class ToolRegistry:
             "passed_tests": sum(1 for r in records if r.status == "PASS"),
             "failed_tests": sum(1 for r in records if r.status == "FAIL"),
             "report_path": str(rep_path.relative_to(_REPO_ROOT)).replace("\\", "/"),
-            "output_tail": (p.stdout + "\n" + p.stderr)[-500:],
+            "output_tail": _redact_local_paths(p.stdout + "\n" + p.stderr)[-500:],
         }
 
     def _tool_security_scanner(self, mode: str = "gate") -> Dict[str, Any]:
