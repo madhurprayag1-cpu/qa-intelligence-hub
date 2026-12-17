@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 5225,
+    "total_capabilities": 5226,
     "by_domain": {
       "airline": 68,
       "healthcare": 133,
       "fintech": 99,
       "ecommerce": 140,
       "telecom": 82,
-      "platform": 4703
+      "platform": 4704
     },
     "by_layer": {
       "API": 548,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 97,
       "SECURITY": 1446,
-      "UNIT": 1607,
+      "UNIT": 1608,
       "UI_E2E": 165
     },
     "by_priority": {
-      "HIGH": 4920,
+      "HIGH": 4921,
       "CRITICAL": 305
     },
     "by_status": {
       "VERIFIED": 658,
-      "UNVERIFIED": 4567
+      "UNVERIFIED": 4568
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-49073700476-8427393D",
@@ -61704,35 +61704,51 @@
       "current_status": "UNVERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_UNKNOWN_PATH_CHECK_WARN",
+      "id": "CAP-PLT-TEST_UNKNOWN_PATH_CHECK_IS_B",
       "domain": "platform",
-      "feature": "Unknown Path Check Warns Until Promotion",
+      "feature": "Unknown Path Check Is Blocking",
       "layer": "UNIT",
       "priority": "HIGH",
       "test_type": "FUNCTIONAL",
-      "description": "Verification of Unknown Path Check Warns Until Promotion in PLATFORM domain under UNIT layer.",
+      "description": "Verification of Unknown Path Check Is Blocking in PLATFORM domain under UNIT layer.",
       "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Unknown Path Check Warns Until Promotion without unhandled exceptions.",
+      "expected_result": "Test assertion succeeds verifying Unknown Path Check Is Blocking without unhandled exceptions.",
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/unit/test_deploy_smoke.py::test_unknown_path_check_warns_until_promotion",
+      "source_test": "tests/unit/test_deploy_smoke.py::test_unknown_path_check_is_blocking",
       "current_status": "UNVERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_EVERY_OTHER_PRODUCTION_",
+      "id": "CAP-PLT-TEST_EVERY_PRODUCTION_CHECK_",
       "domain": "platform",
-      "feature": "Every Other Production Check Is Blocking",
+      "feature": "Every Production Check Is Blocking",
       "layer": "UNIT",
       "priority": "HIGH",
       "test_type": "FUNCTIONAL",
-      "description": "Verification of Every Other Production Check Is Blocking in PLATFORM domain under UNIT layer.",
+      "description": "Verification of Every Production Check Is Blocking in PLATFORM domain under UNIT layer.",
       "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Every Other Production Check Is Blocking without unhandled exceptions.",
+      "expected_result": "Test assertion succeeds verifying Every Production Check Is Blocking without unhandled exceptions.",
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/unit/test_deploy_smoke.py::test_every_other_production_check_is_blocking",
+      "source_test": "tests/unit/test_deploy_smoke.py::test_every_production_check_is_blocking",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_FAILING_NON_BLOCKING_CH",
+      "domain": "platform",
+      "feature": "Failing Non Blocking Check Is A Warning",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "NEGATIVE",
+      "description": "Verification of Failing Non Blocking Check Is A Warning in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Failing Non Blocking Check Is A Warning without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_deploy_smoke.py::test_failing_non_blocking_check_is_a_warning",
       "current_status": "UNVERIFIED"
     },
     {

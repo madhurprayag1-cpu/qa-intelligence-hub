@@ -39,8 +39,7 @@
           "expect_status": 404,
           "content_type": "text/html",
           "body_contains": ["Page not found"],
-          "max_latency_ms": 5000,
-          "blocking": false
+          "max_latency_ms": 5000
         },
         {
           "name": "db-backed-airports",
