@@ -179,7 +179,7 @@ Map `REQ-*` → test IDs/specs → execution result → defect/exception → evi
 
 Implementation: `requirements/registry.json` holds the requirement records; tests carry `requirement` markers or Playwright `@REQ-*` tags; `qa-engine/traceability.py` generates COVERAGE_MATRIX.md and gates CI. A requirement is reported COVERED only when at least one linked test ran in that CI run and none failed.
 
-Registry scope: airline (auth, booking, payment, cancellation, ancillaries, database, RAG) plus the FinTech (`REQ-FT-*`), Healthcare (`REQ-HC-*`) and Telecom (`REQ-TC-*`) domain packs. Domain entries restate behaviour the domain code and `tests/domains/*` already assert, including the normal (no `X-Simulate-Defect`) path of the defect tests; they are pending owner review. E-commerce has no entries yet.
+Registry scope: airline (auth, booking, payment, cancellation, ancillaries, database, RAG) plus the FinTech (`REQ-FT-*`), Healthcare (`REQ-HC-*`), Telecom (`REQ-TC-*`) and E-commerce (`REQ-EC-*`) domain packs. Domain entries restate behaviour the domain code and `tests/domains/*` already assert, including the normal (no `X-Simulate-Defect`) path of the defect tests. The owner reviewed all 61 entries on 2026-12-17 and kept all of them.
 
 ### Change control
 Requirement changes must identify impacted tests, fixtures, API schemas, documentation, and release risks. Unclear requirements are explicitly marked blocked/assumption-required rather than invented by an agent.

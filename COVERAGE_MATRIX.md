@@ -3,9 +3,9 @@
 ## How the matrix is built
 Requirements live in `requirements/registry.json` (ID, title, risk, source). Tests link to them with `@pytest.mark.requirement("REQ-...")` or a Playwright `{ tag: ["@REQ-..."] }` option. `qa-engine/traceability.py` scans those tags and regenerates the table below. CI fails when the table is stale, a test tags an unknown ID, or a HIGH/CRITICAL requirement (`--block-risk`, configurable) has no linked test, or its linked tests did not run or failed in that run (`--require-executed`). The release quality gate reads the same report (`cli_gate.py --traceability-json`). Each CI run also publishes executed status (COVERED / FAILING / NOT EXECUTED / NO TESTS) in the run summary and the `requirement-traceability` artifact; the table below shows links only, not results.
 
-The registry entries were derived from behaviour the SUT and its tests already implement; they are pending owner review, not new business requirements.
+The registry entries were derived from behaviour the SUT and its tests already implement; they are not new business requirements. The owner reviewed every entry on 2026-12-17 and kept all 61 (airline, platform and the FinTech, Healthcare, Telecom and E-commerce packs).
 
-The E-commerce entries (`REQ-EC-*`, area `ecommerce`) were added later as proposals and await owner review like the rest; the registry has no status field, so this note records it. Each one links only to existing tests in `tests/domains/ecommerce/`.
+The E-commerce entries (`REQ-EC-*`, area `ecommerce`) were added later as proposals and were part of that review; the registry has no status field, so this note and the registry `note` record it. Each one links only to existing tests in `tests/domains/ecommerce/`.
 
 ## Required mapping
 Map each requirement/risk to positive, negative, boundary, authorization/security, integration, regression, and relevant UI/API/database scenarios.
