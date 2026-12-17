@@ -280,7 +280,7 @@ step 5.
    The workflow must be dispatched from `main` (`--ref main`) with a SHA that
    is on `main`. It checks out `$SHA`, checks again that it is green
    (`scripts/check_sha_green.py`), then runs `backend/vercel_migrate.py --apply`
-   against the repository secret `PRODUCTION_DATABASE_URL`. Its log shows
+   against the secret `PRODUCTION_DATABASE_URL` (`production-db` environment). Its log shows
    `[QAH] Database revision: <current> -> <head>` and then
    `[QAH] Database migrated to <head>.`; a database already at head logs
    `[QAH] Database is already at the target revision; nothing to apply.` and
@@ -403,9 +403,10 @@ renaming columns or tables, type changes on existing data, deleting rows) need
 the owner's explicit approval and run as a separate, owner-approved step, not
 in the nightly run.
 
-**One-time setup (owner):** add the repository secret
-`PRODUCTION_DATABASE_URL` (GitHub -> Settings -> Secrets and variables ->
-Actions). Use the production Neon **direct** (non-pooled) connection string,
+**One-time setup (owner):** add the secret `PRODUCTION_DATABASE_URL` to the
+`production-db` environment (GitHub -> Settings -> Environments ->
+`production-db` -> Environment secrets), not as a repository secret; see the
+next section. Use the production Neon **direct** (non-pooled) connection string,
 not the `-pooler` one used by the app. Until it is set, the workflow fails with
 an error naming the secret, and the nightly deploy must not promote.
 

@@ -35,11 +35,31 @@ logger = logging.getLogger(__name__)
 _HOME_PREFIX = re.compile(r"""(?i:\b[a-z]:[\\/]+users[\\/]+[^\\/"'\r\n]+)|(?<![\w.:/])/(?:home|Users)/[^/\s"']+""")
 
 
+def _slash_forms(path: str) -> set[str]:
+    return {path, path.replace("\\", "/"), path.replace("/", "\\")}
+
+
+def _runtime_home_dirs() -> list[str]:
+    """Home directories of the current runtime, including nonstandard layouts
+    such as D:\\Profiles\\<name> or /var/home/<name>, longest first."""
+    candidates = {os.path.expanduser("~"), os.environ.get("HOME", ""), os.environ.get("USERPROFILE", "")}
+    forms: set[str] = set()
+    for home in candidates:
+        home = home.rstrip("\\/")
+        # A bare drive, "/" or a one-level home like /root would match far too
+        # much and carries no personal name; the regex covers standard layouts.
+        if len([part for part in home.replace("\\", "/").split("/") if part]) < 2:
+            continue
+        forms |= _slash_forms(home)
+    return sorted(forms, key=len, reverse=True)
+
+
 def _redact_local_paths(text: str) -> str:
     """Replace the repository root and any home-directory prefix in tool output."""
-    root = str(_REPO_ROOT)
-    for form in {root, root.replace("\\", "/"), root.replace("/", "\\")}:
+    for form in _slash_forms(str(_REPO_ROOT)):
         text = re.sub(re.escape(form) + r"(?![^\\/\s\"':])", "<repo>", text)
+    for home in _runtime_home_dirs():
+        text = re.sub(re.escape(home) + r"(?![^\\/\s\"':])", "~", text, flags=re.IGNORECASE if ":" in home else 0)
     return _HOME_PREFIX.sub("~", text)
 
 

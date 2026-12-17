@@ -57,3 +57,32 @@ def test_repository_root_is_not_replaced_inside_a_longer_name(monkeypatch):
 def test_tracked_autonomous_state_has_no_user_home_path():
     state = (tools._REPO_ROOT / ".qa" / "autonomous" / "state.json").read_text(encoding="utf-8")
     assert tools._HOME_PREFIX.search(state) is None
+
+
+@pytest.mark.parametrize(
+    ("home", "text", "expected"),
+    [
+        ("D:\\Profiles\\someone", "cache at D:\\Profiles\\someone\\AppData\\x.tmp", "cache at ~\\AppData\\x.tmp"),
+        ("D:\\Profiles\\someone", "cache at d:/profiles/someone/x.tmp", "cache at ~/x.tmp"),
+        ("/var/home/someone", "tmp /var/home/someone/.cache/pip ok", "tmp ~/.cache/pip ok"),
+        ("/var/home/someone/", 'File "/var/home/someone/x.py"', 'File "~/x.py"'),
+    ],
+)
+def test_runtime_home_in_a_nonstandard_layout_is_redacted(monkeypatch, home, text, expected):
+    monkeypatch.setenv("HOME", home)
+    monkeypatch.setenv("USERPROFILE", home)
+    assert tools._redact_local_paths(text) == expected
+
+
+def test_runtime_home_is_not_replaced_inside_a_longer_name(monkeypatch):
+    monkeypatch.setenv("HOME", "/var/home/someone")
+    monkeypatch.setenv("USERPROFILE", "/var/home/someone")
+    assert tools._redact_local_paths("/var/home/someoneelse/x") == "/var/home/someoneelse/x"
+
+
+@pytest.mark.parametrize("home", ["/", "C:\\", "/root", ""])
+def test_shallow_runtime_home_does_not_blank_out_paths(monkeypatch, home):
+    monkeypatch.setenv("HOME", home)
+    monkeypatch.setenv("USERPROFILE", home)
+    monkeypatch.setattr(tools.os.path, "expanduser", lambda _p: home)
+    assert tools._redact_local_paths("/opt/app/x.py and /root/y") == "/opt/app/x.py and /root/y"
