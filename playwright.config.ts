@@ -7,6 +7,16 @@ const backendCmd = isWindows
 
 const targetURL = process.env.BASE_URL || "http://localhost:5173";
 
+// WebKit projects run at most 2 tests at a time. On a 4-vCPU Linux runner,
+// WebKit renders in software at the Safari device scale factor (2 on desktop,
+// 3 on iPhone), and each WPEWebProcess uses about one CPU or more. With 4
+// workers the nightly runner sat at load average 18-19 with ~0% idle CPU, and
+// every pointer action waited 1.5-2.9 s for the page to render a frame
+// (Playwright's "stable" check), so long journeys passed 30 s. With 2 workers
+// load fell to ~9, the payment switching test took 11 s instead of 25 s, and
+// the whole WebKit run was no slower (card XB2, nightly dispatch 49886926830).
+const WEBKIT_WORKERS = 2;
+
 export default defineConfig({
   testDir: "./tests/ui",
   // Playwright clears outputDir on startup. Keep retained JUnit and JSON reports outside it.
@@ -93,6 +103,7 @@ export default defineConfig({
             name: "webkit",
             use: { ...devices["Desktop Safari"] },
             testIgnore: "**/visual/**",
+            workers: WEBKIT_WORKERS,
           },
           {
             name: "mobile-chrome",
@@ -103,6 +114,7 @@ export default defineConfig({
             name: "mobile-safari",
             use: { ...devices["iPhone 14"] },
             testIgnore: "**/visual/**",
+            workers: WEBKIT_WORKERS,
           },
         ]
       : []),

@@ -114,7 +114,7 @@ Deploy both the Vite React SPA frontend and the FastAPI Python serverless backen
 
 ### Production: read-only HTTP smoke checks
 
-Use the canonical production alias and only GET requests. These checks must not create bookings, execute payments, write quality-gate history, or mutate production data. The automated version is `.github/workflows/post-deploy-smoke.yml` ([POST_DEPLOY_SMOKE.md](POST_DEPLOY_SMOKE.md)); after a promotion, run it as described in section 7.
+Use the canonical production alias and only GET requests. These checks must not create bookings, execute payments, write quality-gate history, or mutate production data. The automated version is `.github/workflows/post-deploy-smoke.yml` ([POST_DEPLOY_SMOKE.md](POST_DEPLOY_SMOKE.md)); after a promotion, run it as described in section 7. Its regular checks are GET requests too; its last step, the same-IP rate-limit check below, also sends `POST` requests with body `[]` that the API rejects with 422 before any handler runs.
 
 ```bash
 BASE_URL="https://qa-intelligence-hub-flax.vercel.app"
@@ -141,9 +141,27 @@ curl --fail --silent --show-error "$BASE_URL/qa/evidence/latest?limit=1" | jq '{
 
 Compare `serving_sha` from `/qa/release/serving-revision` with the exact Git SHA for the production Vercel deployment. A READY deployment alone is not sufficient for certification. Record the endpoint status codes, serving SHA, deployment ID, and smoke timestamp. Runtime metrics are process-instance scoped, not durable monitoring.
 
+### Automated same-IP rate-limit check (runs last in the post-deploy smoke)
+
+The post-deploy smoke workflow sets `SMOKE_RATE_LIMIT_CHECKS=true`, so after every other check (and the revision check) `qa-engine/deploy_smoke.py` runs the `rate_limit_checks` of the `production` profile in `.qa/deploy-smoke.json`. All requests come from the one GitHub runner, one after another. They prove the app-level limits of `backend/app/core/rate_limit.py` (fixed window = calendar minute, shared across instances):
+
+| Check | Requests (one window) | Must see |
+|---|---|---|
+| `ai-rate-limit-same-ip` | 21 × `GET /ai/providers` | requests 1-20 answer 200, request 21 answers 429 with `Retry-After` 1-60 |
+| `qa-post-rate-limit-same-ip` | 31 × `POST` with body `[]`, rotating `/qa/self-heal/selector`, `/qa/regression/impact`, `/qa/reporting/release-report` | requests 1-30 answer 422, request 31 answers 429 with `Retry-After` 1-60 |
+
+- **Window placement.** Each burst waits for the runner clock to reach second 2 of a minute, then sends its requests; it must end at least 1 s before the next minute. The limiter's own clock is checked too: its `Retry-After` (= whole seconds to its window end) must show at least as much of the window gone as the burst took, else the first requests may sit in the previous window. Only when no 429 came back are the edge `Date` headers used (two different minutes = window roll); with a 429 they are informational, because run 49848589234 saw them span two minutes while runner clock and `Retry-After` both placed the burst in one window. A burst that crosses a window boundary, meets a bucket that already had hits (429 before the last request), or gets a network error or 5xx, is INCONCLUSIVE and is repeated once in the next minute; a second INCONCLUSIVE fails the check. A burst stops at the first unexpected status.
+- **Why the POST burst writes nothing.** The `/qa` limiter is a router dependency; FastAPI resolves it before it validates the body, so each request is counted, then rejected with 422 because a JSON array is not a valid body for any of the three routes. The route handler never runs. The only write is the limiter's own counter row (hashed client key + count), which every limited request writes, including `GET /ai/providers`. Proven by `tests/unit/test_deploy_smoke_rate_limit_routes.py` (row counts of every table except `rate_limit_counters` unchanged; handlers not entered; 31 requests counted). Other `POST /qa` routes are refused with 403 by the production guard before routing and are never counted, so they cannot prove the limit. Malformed JSON is rejected before dependencies run and is also not counted, which is why the body is valid JSON.
+- **Why three paths.** The production guard also has an in-process limit of 30 POSTs per path per instance (`Retry-After: 60`). Rotating three paths keeps each path at 11 or fewer, so the 429 on request 31 can only come from the shared limiter.
+- **Expected limits live in one place: the config entry.** Each `rate_limit_checks` entry holds `limit` and `window_seconds` and, under `settings`, the API setting each must equal (`RATE_LIMIT_AI_PER_MINUTE`, `RATE_LIMIT_QA_POST_PER_MINUTE`, `RATE_LIMIT_WINDOW_SECONDS`; `RateLimitSettings` in `backend/app/core/rate_limit.py`). The API sends no limit header (only `Retry-After` on a 429), so the smoke cannot read the deployed value. **If production sets any `RATE_LIMIT_*` variable, change the matching entry to the same value in the same change.** A unit test keeps the entries equal to the code defaults. On a mismatch the check fails and names the entry and the settings: a lower production limit gives the first 429 at the same earlier request in two fresh windows (`limit mismatch: ... production allows N per 60 s, not 20`); a higher limit gives no 429 at `limit + 1`. A longer production window is **not always detected**: it fails only in the minutes where its `Retry-After` is above `window_seconds` or outside the expected range below, and passes in the others (verifier VER-4: with the repo fakes `FakeClock` + `FixedWindowServer` of `tests/unit/test_deploy_smoke_rate_limit.py`, a fresh limiter each minute and the burst at second 2, a 90 s window passed in 2 of 6 consecutive minutes; a 120 s window passes in 3 of 6). A longer window with the same limit is the stricter side (fewer requests per minute); the looser cases (no limiter, a higher limit, a shorter window that divides the minute such as 30 s) fail every time. The window length is also checked from the limiter's clock: `Retry-After` must equal `ceil(window_end - now)` for `window_seconds`, taken on the runner clock between sending the last request and receiving its 429, within ±3 s (`RATE_LIMIT_RETRY_AFTER_TOLERANCE_S`, for clock skew; the six live bursts so far were 0-1 s off). A shorter production window, for example 30 s, gives about 23-28 where 60 s gives about 52-54, so the check fails at once with `window mismatch: ... production does not use a 60 s window` and names the entry and `RATE_LIMIT_WINDOW_SECONDS`. This runs after the window-roll check, so a roll stays INCONCLUSIVE and is retried.
+- **Only against a build that contains the limiter.** The profile's `rate_limit_min_revision` is `d57f04d` (W21, #251, which added the limiter). The checks run only when `git merge-base --is-ancestor` shows that the revision `GET /health` reports contains it (the workflow checks out the full history for this). A proven older build (for example production before the 8 PM promotion of a W21 build) gets one non-blocking `rate-limit-checks` warning ("SKIPPED: production serves ..., which does not contain the rate limiter") and a workflow notice, never a pass. When git cannot tell (served revision unknown, commit not in the checkout, shallow clone), the checks run: fail closed.
+- **A failure fails the smoke job** (and alerts like any other check). The step summary shows, per window, the status counts, the second of the minute the burst started, and the `Retry-After` value with the range the configured window gives.
+
+Run it by hand against production (after this change is on `main`): `gh workflow run post-deploy-smoke.yml --repo "$REPO" --ref main` (profile `production`, empty URL = production domain), or the REST call `POST /repos/{owner}/{repo}/actions/workflows/post-deploy-smoke.yml/dispatches` with `{"ref": "main"}`. Locally: add `--rate-limit-checks` to the `deploy_smoke.py` command. Do not run it twice in parallel from the same IP: both runs share one budget, so each would see an early 429 (INCONCLUSIVE, then FAIL).
+
 ### End-to-end verification: isolated test environment only
 
-Run Playwright E2E and any POST/PUT/DELETE workflow tests against the CI database, local Docker environment, or a dedicated staging environment—not production. The production smoke sequence must remain read-only.
+Run Playwright E2E and any POST/PUT/DELETE workflow tests against the CI database, local Docker environment, or a dedicated staging environment—not production. The production smoke sequence must not change production data: its only POSTs are the rate-limit burst's requests with body `[]`, rejected with 422 before the handler runs, and its only write is the limiter's own counter row (see above).
 
 ```bash
 BASE_URL="http://127.0.0.1:8000" npx playwright test tests/ui/qa_platform_e2e.spec.ts
@@ -286,8 +304,8 @@ step 5.
 
    Same result by hand: `gh workflow run post-deploy-smoke.yml --repo "$REPO" --ref main -f expected_revision="$SHA"`.
    The run waits up to about 2 minutes for `/health` to report `$SHA`, then
-   runs the read-only checks, and fails if the build that answered them is
-   not `$SHA`. Follow it with:
+   runs the checks (the GET checks, then the same-IP rate-limit check of
+   section 5), and fails if the build that answered them is not `$SHA`. Follow it with:
 
    ```bash
    RUN_ID="$(gh run list --repo "$REPO" --workflow post-deploy-smoke.yml --event repository_dispatch --limit 1 --json databaseId --jq '.[0].databaseId')"
