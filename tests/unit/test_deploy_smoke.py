@@ -220,23 +220,39 @@ def test_unknown_path_must_be_a_real_404():
     assert _failures(_run(FakeSite(site))) == {"unknown-path-404": ["status 200, expected 404"]}
 
 
-def test_unknown_path_check_warns_until_promotion():
-    """Production keeps the soft 200 until the nightly promotion ships S29, so the
-    check is non-blocking for now: the run passes and the soft 404 shows as a warning."""
+def test_unknown_path_check_is_blocking():
+    """S29 is live on production (Post-Deploy Smoke jobs 153900701809 and 153908325469:
+    unknown-path-404 -> 404, pass), so a soft 404 now fails the run instead of warning."""
     check = next(c for c in _production_checks() if c["name"] == "unknown-path-404")
-    assert check.get("blocking") is False
+    assert check.get("blocking", True) is True
     site = _healthy_site()
     site[f"{BASE}{check['path']}"] = HttpResult(200, {"content-type": "text/html"}, HTML, 20.0)
     report = build_report(BASE, "production", _run(FakeSite(site)))
+    assert report["verdict"] == "FAIL"
+    assert report["summary"]["failed"] == 1 and report["summary"]["warnings"] == 0
+    markdown = render_markdown(report)
+    assert "non-blocking" not in markdown
+
+
+def test_every_production_check_is_blocking():
+    assert [c["name"] for c in _production_checks() if c.get("blocking", True) is False] == []
+
+
+def _with_non_blocking_404():
+    """Production checks with the 404 check marked "blocking": false, to keep the
+    warning path covered now that no repository check uses it."""
+    return [dict(c, blocking=False) if c["name"] == "unknown-path-404" else c for c in _production_checks()]
+
+
+def test_failing_non_blocking_check_is_a_warning():
+    site = _healthy_site()
+    site[f"{BASE}/smoke-check/no-such-page"] = HttpResult(200, {"content-type": "text/html"}, HTML, 20.0)
+    report = build_report(BASE, "production", _run(FakeSite(site), checks=_with_non_blocking_404()))
     assert report["verdict"] == "PASS"
     assert report["summary"]["failed"] == 0 and report["summary"]["warnings"] == 1
     markdown = render_markdown(report)
     assert "1 non-blocking warning(s)" in markdown
     assert "warning (non-blocking): status 200, expected 404" in markdown
-
-
-def test_every_other_production_check_is_blocking():
-    assert [c["name"] for c in _production_checks() if c.get("blocking", True) is False] == ["unknown-path-404"]
 
 
 def test_non_blocking_flag_must_be_a_boolean(tmp_path):
@@ -259,7 +275,7 @@ def test_blocking_failure_still_fails_next_to_a_warning():
     site = _healthy_site()
     site[f"{BASE}/smoke-check/no-such-page"] = HttpResult(200, {"content-type": "text/html"}, HTML, 20.0)
     site[f"{BASE}/airports"] = _json([])
-    report = build_report(BASE, "production", _run(FakeSite(site)))
+    report = build_report(BASE, "production", _run(FakeSite(site), checks=_with_non_blocking_404()))
     assert report["verdict"] == "FAIL"
     assert report["summary"]["failed"] == 1 and report["summary"]["warnings"] == 1
 
