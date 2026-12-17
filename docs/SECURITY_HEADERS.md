@@ -45,9 +45,8 @@ with HTTP status 404.
   app shows `NotFoundView` for any path other than `/` and `/index.html`
   (`APP_PATHS` in `frontend/src/navigation.ts`).
 - The post-deploy smoke check `unknown-path-404` in `.qa/deploy-smoke.json`
-  reports production answering an unknown path with 200. It is non-blocking
-  (a warning) until the nightly promotion ships this change, then it becomes
-  blocking (see [POST_DEPLOY_SMOKE.md](POST_DEPLOY_SMOKE.md)).
+  fails the smoke when production answers an unknown path with 200
+  (blocking; see [POST_DEPLOY_SMOKE.md](POST_DEPLOY_SMOKE.md)).
 
 To add a real page at a new path, add the path to `APP_PATHS` and a rewrite
 from it to `/index.html`; `test_app_paths_in_frontend_match_vercel` keeps the
