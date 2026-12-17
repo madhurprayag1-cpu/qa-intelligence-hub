@@ -29,6 +29,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.auth import DEMO_USERS
 from app.core.config import settings
+from app.core.timeutil import to_aware
 from app.db.database import Base, engine
 from app.models.user import UserModel, owner_fk_name
 from tests.database.test_migration_roundtrip import MIGRATIONS_DIR, _scratch_database_allowed
@@ -193,7 +194,15 @@ def _snapshot(url: str) -> dict[str, list]:
         "telecom_subscribers": "subscriber_id",
         "ecommerce_orders": "order_id",
     }
-    return {table: _query(url, f"SELECT * FROM {table} ORDER BY {key}") for table, key in keys.items()}  # noqa: S608
+    # Compare timestamps as instants: upgrading to head also runs d5e6f7a8b9c0,
+    # which turns naive UTC created_at values into the same instants as timestamptz.
+    return {
+        table: [
+            tuple(to_aware(value) if isinstance(value, datetime) else value for value in row)
+            for row in _query(url, f"SELECT * FROM {table} ORDER BY {key}")  # noqa: S608
+        ]
+        for table, key in keys.items()
+    }
 
 
 # Owner ids before the migration: demo ids, NULL, and ids no demo user has
