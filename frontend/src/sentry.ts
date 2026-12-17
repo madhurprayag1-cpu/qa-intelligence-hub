@@ -12,6 +12,18 @@ type SentryEnv = Pick<ImportMetaEnv, "MODE" | "VITE_SENTRY_DSN" | "VITE_SENTRY_E
 let sentry: SentryModule | null = null;
 let started = false;
 
+// Render errors caught while the lazy import is still loading (main.tsx does not
+// wait for initSentry before the first render). Only used while init is in
+// flight with a DSN set, capped so it cannot grow, and emptied when init ends.
+const MAX_QUEUED_RENDER_ERRORS = 10;
+type QueuedRenderError = { error: Error; componentStack?: string | null };
+let loading = false;
+let queue: QueuedRenderError[] = [];
+
+function captureRenderError(module: SentryModule, { error, componentStack }: QueuedRenderError): void {
+  module.captureException(error, { contexts: { react: { componentStack } } });
+}
+
 /** Removes data that can identify the user: request cookies and headers, user IP and email. */
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
   if (event.request) {
@@ -33,6 +45,7 @@ export async function initSentry(env: SentryEnv = import.meta.env): Promise<bool
   const dsn = env.VITE_SENTRY_DSN?.trim();
   if (!dsn || started) return false;
   started = true;
+  loading = true;
   try {
     const module = await import("@sentry/react");
     module.init({
@@ -57,15 +70,34 @@ export async function initSentry(env: SentryEnv = import.meta.env): Promise<bool
       beforeSend: (event) => scrubEvent(event),
     });
     sentry = module;
+    const early = queue;
+    queue = [];
+    for (const item of early) captureRenderError(module, item);
     return true;
   } catch (error) {
-    // Monitoring must never break the app.
+    // Monitoring must never break the app. Early errors are dropped.
+    queue = [];
     console.warn("Sentry could not start", error);
     return false;
+  } finally {
+    loading = false;
   }
 }
 
-/** Reports a render error that an ErrorBoundary caught. Does nothing while Sentry is off. */
+/**
+ * Reports a render error that an ErrorBoundary caught. While Sentry is still
+ * loading, the error is queued (at most 10) and sent once it is ready. Does
+ * nothing while Sentry is off.
+ */
 export function reportRenderError(error: Error, componentStack?: string | null): void {
-  sentry?.captureException(error, { contexts: { react: { componentStack } } });
+  if (sentry) {
+    captureRenderError(sentry, { error, componentStack });
+  } else if (loading && queue.length < MAX_QUEUED_RENDER_ERRORS) {
+    queue.push({ error, componentStack });
+  }
+}
+
+/** Number of render errors waiting for Sentry to load (for tests). */
+export function queuedRenderErrorCount(): number {
+  return queue.length;
 }

@@ -5,7 +5,8 @@ import App from './App.tsx'
 import { WebAnalytics } from './WebAnalytics.tsx'
 import { initSentry } from './sentry.ts'
 
-// Off unless VITE_SENTRY_DSN is set; starts before the first render.
+// Off unless VITE_SENTRY_DSN is set. Starts loading before the first render but
+// does not delay it; render errors caught meanwhile are queued (src/sentry.ts).
 void initSentry()
 
 createRoot(document.getElementById('root')!).render(

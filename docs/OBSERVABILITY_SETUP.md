@@ -1,12 +1,13 @@
 # Observability setup (owner steps)
 
-Two optional tools are built in and **off by default**. Nothing is sent
+These optional tools are built in and **off by default**. Nothing is sent
 anywhere until you add the settings below. Gap items: M7 (error tracking) and
 S27 (usage analytics).
 
 | Tool | Turned on by | Where it runs |
 | --- | --- | --- |
 | Sentry error tracking | `SENTRY_DSN` | Backend (FastAPI, `backend/app/main.py`) |
+| Sentry error tracking (optional) | `VITE_SENTRY_DSN` | Frontend (`frontend/src/sentry.ts`) |
 | Vercel Web Analytics | `VITE_ENABLE_WEB_ANALYTICS=true` + Analytics enabled in Vercel | Frontend (`frontend/src/WebAnalytics.tsx`) |
 
 ## 1. Sentry (backend error tracking)
@@ -33,6 +34,39 @@ What the code does:
   traces). Invalid values fall back to `0`; values are clamped to 0..1.
 
 To turn it off: delete `SENTRY_DSN` in Vercel and redeploy.
+
+## Frontend Sentry (optional)
+
+The backend `SENTRY_DSN` does not turn on the frontend. The frontend has its
+own build-time setting.
+
+1. In Sentry, create a second project of type **React**
+   (or reuse one) and copy its **DSN**.
+2. In Vercel: Project > Settings > Environment Variables, add:
+
+   | Name | Value | Environments |
+   | --- | --- | --- |
+   | `VITE_SENTRY_DSN` | the DSN from step 1 | **Production only** |
+   | `VITE_SENTRY_ENVIRONMENT` (optional) | e.g. `production` | Production only |
+
+3. The value is read at **build** time, so it takes effect on the next
+   production build (the normal 8 PM deploy, or a redeploy).
+
+What the code does:
+
+- `VITE_SENTRY_DSN` unset or blank -> Sentry is never started and its code is
+  never downloaded (it is a lazy chunk).
+- `environment` is `VITE_SENTRY_ENVIRONMENT`, else the Vite mode.
+- Errors caught by the app's error boundary are sent. Errors caught while the
+  Sentry chunk is still loading are queued (at most 10) and sent once it loads.
+- 5% of page loads send performance traces. No session replay.
+
+Content-Security-Policy: the report-only header in `vercel.json` has
+`connect-src 'self'`, so requests to the Sentry ingest host will show up as
+report-only violations (nothing is blocked) until that host is added there.
+`vercel.json` was not changed for this.
+
+To turn it off: delete `VITE_SENTRY_DSN` in Vercel and redeploy.
 
 ## 2. Vercel Web Analytics (frontend page views)
 
@@ -62,6 +96,9 @@ No personal data is sent.
   and a `before_send` hook removes request bodies, cookies, `Authorization` /
   `Proxy-Authorization` / `Cookie` / `Set-Cookie` / `X-Api-Key` headers and URL
   query strings (also from breadcrumb URLs) before an event leaves the server.
+- Frontend Sentry: no user info (so no IP inference), cookies, headers, request
+  bodies or URL query parameters are collected, and a `beforeSend` hook also
+  removes cookies, headers and the user's IP and email. No session replay.
 - Vercel Web Analytics: cookie-free, no cross-site tracking; it records page
   views with an anonymised, daily-rotating visitor hash (Vercel's own design).
 
