@@ -11,7 +11,7 @@ no data shows **N/A** and the reason. Nothing is estimated or filled in.
 | Fetch GitHub history and the newest CI evidence artifacts | `qa-engine/qa_value_metrics.py fetch` |
 | Compute the metrics JSON (pure, unit-tested) | `qa-engine/qa_value_metrics.py build`, `tests/unit/test_qa_value_metrics.py` |
 | Run after every CI run on main, nightly, on demand | `.github/workflows/qa-value-metrics.yml` (artifact `qa-value-metrics` + job summary) |
-| Publish the snapshot the page reads | nightly / manual run opens a PR updating `frontend/public/qa-value-metrics.json`, dispatches CI and Supply chain on it, and enables auto-merge (squash) if the PR changes only that file. GitHub merges it once all required checks pass; needs Settings > General > Allow auto-merge |
+| Publish the snapshot the page reads | nightly / manual run opens a PR updating `frontend/public/qa-value-metrics.json`, dispatches every workflow that owns a required check (CI, Supply chain, Lint (Python), Evidence check, CodeQL) on it, and enables auto-merge (squash) if the PR changes only that file. GitHub merges it once all required checks pass; needs Settings > General > Allow auto-merge |
 | Render | `frontend/src/components/QaValueDashboardView.tsx`; tests `tests/ui/qa_value_dashboard.spec.ts`, A11Y-J6, VIS-J6 |
 
 The window is 30 days (`WINDOW_DAYS` in the workflow).

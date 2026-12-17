@@ -125,7 +125,7 @@ exists but with a stated hole), **Open** (no control).
 | I | Secret committed to git | Gitleaks with `--redact` on full history (`ci.yml`); `.gitleaksignore` exists. Render keys use `sync: false` / `generateValue` (`render.yaml`). | Mitigated |
 | I | Secrets reach untrusted code | `workflow_dispatch` runs of `ci.yml` get throwaway DB credentials, not repository secrets (comment and expressions in `ci.yml`); no `pull_request_target` trigger in any workflow. | Mitigated |
 | E | Over-privileged workflow token | Most workflows set `permissions: contents: read` or `{}`. `ci.yml` sets it only on the `security` job; `backend`, `frontend`, `checkpoint` jobs inherit the repository default. `publish-test-evidence.yml` has `contents: write` by design. | Partial |
-| E | Unreviewed merge to main | Whether CodeQL, actionlint and API fuzz are required checks could not be verified from the repo (gap S17). | Unknown |
+| E | Unreviewed merge to main | Since Dec 17 2026 the `Protect main branch` ruleset requires 14 checks, including CodeQL (`Analyze (python)`, `Analyze (javascript-typescript)`) and actionlint (`workflow-lint`), plus resolved review threads (gap S17). API fuzz is not required: its workflow runs only when API paths change. | Mitigated (GitHub setting, read Dec 17 2026; not testable from the repo) |
 
 ## 4. Known gaps (honest list)
 
