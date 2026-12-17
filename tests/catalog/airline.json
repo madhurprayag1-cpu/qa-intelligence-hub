@@ -640,7 +640,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_flights.py::test_alias_returns_route_scoped_results_with_search_schema",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_ALIAS_MATCHES_CANONICAL",
@@ -656,7 +656,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_flights.py::test_alias_matches_canonical_search_exactly",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_ALIAS_IS_CASE_INSENSITI",
@@ -672,7 +672,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_flights.py::test_alias_is_case_insensitive_and_sorted_by_departure",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_ALIAS_SCOPES_RESULTS_TO",
@@ -688,7 +688,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_flights.py::test_alias_scopes_results_to_the_requested_calendar_day",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_ALIAS_RETURNS_EMPTY_LIS",
@@ -704,7 +704,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_flights.py::test_alias_returns_empty_list_for_route_with_no_service",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_ALIAS_REJECTS_INVALID_Q",
@@ -720,7 +720,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_flights.py::test_alias_rejects_invalid_query_with_422[destination=SKG-origin]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_ALIAS_REJECTS_INVALID_Q_1",
@@ -736,7 +736,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_flights.py::test_alias_rejects_invalid_query_with_422[origin=ATH-destination]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_ALIAS_REJECTS_INVALID_Q_2",
@@ -752,7 +752,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_flights.py::test_alias_rejects_invalid_query_with_422[origin=AT&destination=SKG-origin]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_ALIAS_REJECTS_INVALID_Q_3",
@@ -768,7 +768,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_flights.py::test_alias_rejects_invalid_query_with_422[origin=ATHX&destination=SKG-origin]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_ALIAS_REJECTS_INVALID_Q_4",
@@ -784,7 +784,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_flights.py::test_alias_rejects_invalid_query_with_422[origin=ATH&destination=SKG&travel_date=not-a-date-travel_date]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_ALIAS_APPLIES_STALE_INV",
@@ -800,7 +800,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/api/test_route_coverage_flights.py::test_alias_applies_stale_inventory_defect_only_outside_production",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_ROUTE_SUCCESS_RESPONSE_",
@@ -816,7 +816,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/contract/test_typed_responses_flights_bookings.py::test_route_success_response_references_its_model[get-/flights-FlightListItem-True]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_ROUTE_SUCCESS_RESPONSE__1",
@@ -832,7 +832,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/contract/test_typed_responses_flights_bookings.py::test_route_success_response_references_its_model[get-/flights/search-FlightSearchResult-True]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_ROUTE_SUCCESS_RESPONSE__2",
@@ -848,7 +848,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/contract/test_typed_responses_flights_bookings.py::test_route_success_response_references_its_model[get-/bookings/ancillaries/catalog-AncillaryCatalog-False]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_ROUTE_SUCCESS_RESPONSE__3",
@@ -864,7 +864,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/contract/test_typed_responses_flights_bookings.py::test_route_success_response_references_its_model[get-/bookings/{booking_id}-BookingResponse-False]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_EVERY_FLIGHTS_AND_BOOKI",
@@ -880,7 +880,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/contract/test_typed_responses_flights_bookings.py::test_every_flights_and_bookings_get_route_is_typed",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_FLIGHT_LIST_SCHEMA_NEST",
@@ -896,7 +896,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/contract/test_typed_responses_flights_bookings.py::test_flight_list_schema_nests_airline_and_airports",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_FLIGHT_LIST_BYTES_UNCHA",
@@ -912,7 +912,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/contract/test_typed_responses_flights_bookings.py::test_flight_list_bytes_unchanged",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_FLIGHT_SEARCH_ALIAS_BYT",
@@ -928,7 +928,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/contract/test_typed_responses_flights_bookings.py::test_flight_search_alias_bytes_unchanged[None]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_FLIGHT_SEARCH_ALIAS_BYT_1",
@@ -944,7 +944,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/contract/test_typed_responses_flights_bookings.py::test_flight_search_alias_bytes_unchanged[STALE_INVENTORY]",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_ANCILLARY_CATALOG_BYTES",
@@ -960,7 +960,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/contract/test_typed_responses_flights_bookings.py::test_ancillary_catalog_bytes_unchanged",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_BOOKING_BY_ID_BYTES_UNC",
@@ -976,7 +976,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/contract/test_typed_responses_flights_bookings.py::test_booking_by_id_bytes_unchanged",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-TEST_BOOKING_SCHEMA_VIOLATIO",
@@ -992,7 +992,7 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/contract/test_typed_responses_flights_bookings.py::test_booking_schema_violation_defect_still_bypasses_the_model",
-      "current_status": "UNVERIFIED"
+      "current_status": "VERIFIED"
     },
     {
       "id": "CAP-AIR-UI-SCENARIO_1__COMPLETE_E2E_J",
