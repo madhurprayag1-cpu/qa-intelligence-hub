@@ -5,7 +5,7 @@ What runs, where, and whether it blocks a merge.
 | Control | Where | Blocks? |
 |---|---|---|
 | Every `uses:` pinned to a 40-char commit SHA with a `# vX.Y.Z` comment | `qa-engine/action_pins.py`, run by `supply-chain.yml` (`workflow-lint`) and by `tests/unit/test_action_pins.py` in the backend job | Yes (backend job is a required check) |
-| Workflow lint (expressions, contexts, job graph, action inputs) | `actionlint` 1.7.12, checksum-verified, in `workflow-lint` | Only if made a required check |
+| Workflow lint (expressions, contexts, job graph, action inputs) | `actionlint` 1.7.12, checksum-verified, in `workflow-lint` | Yes (required check since Dec 17 2026) |
 | SBOM (SPDX JSON) per Docker image | `anchore/sbom-action` in `sbom-and-scan`; artifact `sbom-<image>.spdx.json` | No |
 | Image vulnerability scan | `anchore/scan-action` (Grype) on the SBOM; every Critical/High annotated on the run, counts in the job summary, report artifact `grype-<image>` | Yes for **Critical with a fix available** (`sbom-and-scan` gate step); unfixed Criticals and Highs are reported only. Accepted risks: `.grype.yaml` (reason + review date per entry) |
 | Keep pins current | Dependabot `github-actions` (SHA + comment) and `docker` (base images), weekly | n/a |
@@ -24,9 +24,7 @@ incident). A commit SHA cannot move.
 
 ## Next steps (not done yet)
 - Extend the image gate to fixable High once the High baseline is cleared.
-- Make `sbom-and-scan` a required check in the branch ruleset (owner action).
 - Enable actionlint's shellcheck integration after fixing existing `run:` script warnings.
-- Make `workflow-lint` a required check in the branch ruleset (owner action).
 
 ## Backend image hardening
 `docker/backend.Dockerfile` pins `python:3.13-slim` by digest, runs

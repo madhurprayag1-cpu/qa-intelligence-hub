@@ -212,9 +212,12 @@ def test_evidence_publish_pr_regenerates_the_catalog():
 def test_bot_prs_dispatch_every_workflow_with_a_required_check():
     """A PR branch pushed with the Actions token starts no pull_request
     workflows, so a bot workflow dispatches them itself. Branch protection
-    requires CI (backend, frontend, e2e, checkpoint) and Supply chain
-    (sbom-and-scan); dispatching only ci.yml left evidence PR 204 blocked
-    forever on the never-reported sbom-and-scan checks."""
+    requires checks from five workflows: CI (backend, frontend, e2e,
+    checkpoint, security, regression-fast-lane), Supply chain (sbom-and-scan,
+    workflow-lint), Lint (Python) (ruff, mypy), Evidence check (catalog) and
+    CodeQL (Analyze). Dispatching only ci.yml left evidence PR 204 blocked
+    forever on the never-reported sbom-and-scan checks; the Dec 17 2026 required
+    checks (S17) added the other three workflows."""
     dispatchers = [
         path
         for path in sorted(WORKFLOWS.glob("*.yml"))
@@ -223,7 +226,26 @@ def test_bot_prs_dispatch_every_workflow_with_a_required_check():
     assert dispatchers, "expected at least one bot-PR workflow that dispatches CI"
     for path in dispatchers:
         text = path.read_text(encoding="utf-8")
-        assert 'gh workflow run supply-chain.yml --ref "$BRANCH"' in text, path.name
+        for workflow in REQUIRED_CHECK_WORKFLOWS:
+            assert f'gh workflow run {workflow} --ref "$BRANCH"' in text, (path.name, workflow)
+
+
+REQUIRED_CHECK_WORKFLOWS = (
+    "ci.yml",
+    "supply-chain.yml",
+    "lint-python.yml",
+    "evidence-check.yml",
+    "codeql.yml",
+)
+
+
+@pytest.mark.parametrize("workflow", REQUIRED_CHECK_WORKFLOWS)
+def test_required_check_workflows_can_be_dispatched(workflow):
+    """Bot PRs get their required checks only through workflow_dispatch, so
+    every workflow that owns a required check must accept it."""
+    text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
+    triggers = text.split("\non:\n", 1)[1].split("\n\n", 1)[0]
+    assert re.search(r"^  workflow_dispatch:", triggers, re.MULTILINE), workflow
 
 
 # --- Playwright projects (gap review S9) ---------------------------------------
