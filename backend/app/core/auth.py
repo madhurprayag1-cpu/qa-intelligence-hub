@@ -16,14 +16,26 @@ from app.core.production_safety import is_production_runtime
 # Example values from docs/.env.example; never valid in production.
 _PLACEHOLDER_JWT_SECRETS = frozenset({"change-me", "replace-with-at-least-32-random-characters"})
 
+# SHA-256 digests of secrets that were once committed and are still public in
+# old, unreferenced commits GitHub keeps serving (secrets audit, Dec 2026).
+# Stored as digests so the old values are not published again here.
+_LEAKED_JWT_SECRET_SHA256 = frozenset({"12b8f5240be1625e46465c224dfde4e988a7c30bb158abed77e26357908ee261"})
+
+
+def _is_leaked_jwt_secret(value: str) -> bool:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest() in _LEAKED_JWT_SECRET_SHA256
+
 
 def _jwt_secret() -> str:
     configured = os.getenv("JWT_SECRET", settings.jwt_secret)
     # Same fail-closed detection as the edge middleware: a deploy without the
     # expected env markers must not start with a guessable or ephemeral secret.
     if is_production_runtime():
-        if len(configured) < 32 or configured in _PLACEHOLDER_JWT_SECRETS:
-            raise RuntimeError("JWT_SECRET must contain at least 32 characters in production")
+        if len(configured) < 32 or configured in _PLACEHOLDER_JWT_SECRETS or _is_leaked_jwt_secret(configured):
+            raise RuntimeError(
+                "JWT_SECRET must contain at least 32 characters and must not be a placeholder "
+                "or a previously leaked value in production"
+            )
         return configured
     # Local-only ephemeral fallback; configure JWT_SECRET for stable development tokens.
     return configured or secrets.token_urlsafe(48)
