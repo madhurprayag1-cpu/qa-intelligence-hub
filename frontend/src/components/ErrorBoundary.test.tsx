@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import * as sentry from "../sentry";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 let shouldThrow = true;
@@ -54,5 +55,19 @@ describe("ErrorBoundary", () => {
     );
 
     expect(screen.getByText("View content")).toBeInTheDocument();
+  });
+
+  it("passes a caught render error to the Sentry reporter (a no-op while Sentry is off)", () => {
+    shouldThrow = true;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const report = vi.spyOn(sentry, "reportRenderError");
+
+    render(
+      <ErrorBoundary name="Airline">
+        <Flaky />
+      </ErrorBoundary>,
+    );
+
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ message: "render exploded" }), expect.any(String));
   });
 });

@@ -16,6 +16,7 @@
     "check:api": "node ../scripts/frontend_api_types.mjs --check"
   },
   "dependencies": {
+    "@sentry/react": "11.26.0",
     "@vercel/analytics": "2.0.1",
     "react": "^19.2.8",
     "react-dom": "^19.3.1"
