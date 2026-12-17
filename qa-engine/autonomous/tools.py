@@ -9,6 +9,7 @@ Adheres strictly to MASTER PROMPT Sections 10, 11, 15:
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import time
@@ -27,6 +28,19 @@ from governance_controls import authorize_action, validate_execution_policy
 from process_control import run_with_process_tree_timeout
 
 logger = logging.getLogger(__name__)
+
+# Home-directory prefixes (C:\Users\<name>, /home/<name>, /Users/<name>).
+# Tool output is persisted under .qa/ in a public repository, so it must not
+# carry the local user name of whoever ran the suite.
+_HOME_PREFIX = re.compile(r"""(?i:\b[a-z]:[\\/]+users[\\/]+[^\\/"'\r\n]+)|(?<![\w.:/])/(?:home|Users)/[^/\s"']+""")
+
+
+def _redact_local_paths(text: str) -> str:
+    """Replace the repository root and any home-directory prefix in tool output."""
+    root = str(_REPO_ROOT)
+    for form in {root, root.replace("\\", "/"), root.replace("/", "\\")}:
+        text = re.sub(re.escape(form) + r"(?![^\\/\s\"':])", "<repo>", text)
+    return _HOME_PREFIX.sub("~", text)
 
 
 def _resolve_python() -> str:
@@ -481,7 +495,7 @@ class ToolRegistry:
             "passed_tests": sum(1 for r in records if r.status == "PASS"),
             "failed_tests": sum(1 for r in records if r.status == "FAIL"),
             "junit_xml": str(xml_path.relative_to(_REPO_ROOT)).replace("\\", "/"),
-            "output_tail": (p.stdout + "\n" + p.stderr)[-500:],
+            "output_tail": _redact_local_paths(p.stdout + "\n" + p.stderr)[-500:],
         }
 
     def _tool_playwright_runner(
@@ -526,7 +540,7 @@ class ToolRegistry:
             "passed_tests": sum(1 for r in records if r.status == "PASS"),
             "failed_tests": sum(1 for r in records if r.status == "FAIL"),
             "report_path": str(rep_path.relative_to(_REPO_ROOT)).replace("\\", "/"),
-            "output_tail": (p.stdout + "\n" + p.stderr)[-500:],
+            "output_tail": _redact_local_paths(p.stdout + "\n" + p.stderr)[-500:],
         }
 
     def _tool_security_scanner(self, mode: str = "gate") -> Dict[str, Any]:
