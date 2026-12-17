@@ -4,7 +4,8 @@
  *
  * Writes three PNGs to docs/screenshots/:
  *   start-here-desktop.png    1280x800, light theme, Start here panel open (first visit)
- *   start-here-phone.png      390x844 phone (touch, mobile), panel open (first visit)
+ *   start-here-phone.png      390 px wide phone (touch, mobile), panel open (first
+ *                             visit), full page so the whole panel shows
  *   start-here-dismissed.png  1280x800, after Dismiss: header shows the "Start here" button
  *
  * It is not a test and does not run in CI. It needs the app already running
@@ -53,14 +54,21 @@ async function openFirstVisit(browser, contextOptions) {
     .filter({ hasText: /Backend: HEALTHY/i })
     .waitFor({ state: "visible", timeout: 30000 });
   await page.getByTestId("intro-panel").waitFor({ state: "visible" });
+  // The airline search loads its airports after the page; wait for them so the
+  // dismissed capture never shows empty origin and destination fields.
+  await page
+    .getByTestId("origin-select")
+    .locator("option")
+    .first()
+    .waitFor({ state: "attached", timeout: 30000 });
   // Let web fonts finish loading so text does not shift between captures.
   await page.evaluate(() => document.fonts.ready);
   return { context, page };
 }
 
-async function shoot(page, name) {
+async function shoot(page, name, { fullPage = false } = {}) {
   const path = resolve(OUT_DIR, name);
-  await page.screenshot({ path, animations: "disabled", caret: "hide" });
+  await page.screenshot({ path, fullPage, animations: "disabled", caret: "hide" });
   console.log(`wrote ${path}`);
 }
 
@@ -80,8 +88,10 @@ async function main() {
     }
     {
       const { context, page } = await openFirstVisit(browser, PHONE);
-      await page.getByTestId("intro-panel").scrollIntoViewIfNeeded();
-      await shoot(page, "start-here-phone.png");
+      // On a phone the panel is taller than the screen, and scrolling to it
+      // hides its top behind the sticky domain bar. A full-page capture from
+      // the top shows the whole panel, heading included.
+      await shoot(page, "start-here-phone.png", { fullPage: true });
       await context.close();
     }
   } finally {

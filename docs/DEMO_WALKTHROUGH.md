@@ -115,13 +115,13 @@ Captured from the live site with `scripts/capture_start_here.mjs` (Chromium, lig
 
 ![Home page after the Start here panel is dismissed](screenshots/start-here-dismissed.png)
 
-**Phone, first visit** (390x844): the panel stacks on a narrow screen; the sticky domain bar stays at the top.
+**Phone, first visit** (390x844): the panel stacks on a narrow screen. This capture was scrolled down, so the sticky domain bar covers the panel's heading and first lines; the updated script below captures the full page instead.
 
 ![Start here panel on a 390 px wide phone](screenshots/start-here-phone.png)
 
 ### Re-capture the Start here screenshots
 
-From the repository root, with Playwright's Chromium installed, run `node scripts/capture_start_here.mjs`. It uses the local app at `http://localhost:5173` by default; set `BASE_URL` to the live site to capture that instead (the script only reads pages). It overwrites the three files above.
+From the repository root, with Playwright's Chromium installed, run `node scripts/capture_start_here.mjs`. It uses `http://localhost:5173` (the Vite dev server) by default. With the Docker Compose setup above, the frontend is at `http://localhost:3000`, so run `BASE_URL=http://localhost:3000 node scripts/capture_start_here.mjs`; set `BASE_URL` to the live site to capture that instead (the script only reads pages). It waits for the airport list to load, captures the phone view as a full page, and overwrites the three files above.
 
 ### Start here panel and full-page captures in CI
 
