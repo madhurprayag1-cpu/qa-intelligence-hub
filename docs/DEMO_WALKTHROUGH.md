@@ -103,7 +103,27 @@ The four below are the Playwright visual-regression baselines from `tests/ui/vis
 
 ![Airline checkout card payment form](screenshots/airline-checkout-payment-form.png)
 
-### Start here panel and full-page captures
+### Start here panel
+
+Captured from the live site with `scripts/capture_start_here.mjs` (Chromium, light theme, a fresh browser each time, so every capture is a first visit). The live site is a read-only demo with synthetic data; the only name shown is the public "Built by" credit.
+
+**Desktop, first visit** (1280x800): the Start here panel opens with a 5-step tour.
+
+![Start here panel open on desktop](screenshots/start-here-desktop.png)
+
+**After Dismiss** (1280x800): the panel closes and the header's **Start here** button reopens it.
+
+![Home page after the Start here panel is dismissed](screenshots/start-here-dismissed.png)
+
+**Phone, first visit** (390x844): the panel stacks on a narrow screen. This capture was scrolled down, so the sticky domain bar covers the panel's heading and first lines; the updated script below captures the full page instead.
+
+![Start here panel on a 390 px wide phone](screenshots/start-here-phone.png)
+
+### Re-capture the Start here screenshots
+
+From the repository root, with Playwright's Chromium installed, run `node scripts/capture_start_here.mjs`. It uses `http://localhost:5173` (the Vite dev server) by default. With the Docker Compose setup above, the frontend is at `http://localhost:3000`, so run `BASE_URL=http://localhost:3000 node scripts/capture_start_here.mjs`; set `BASE_URL` to the live site to capture that instead (the script only reads pages). It waits for the airport list to load, captures the phone view as a full page, and overwrites the three files above.
+
+### Start here panel and full-page captures in CI
 
 `tests/ui/screenshots.spec.ts` captures the Start here panel (light and dark theme), the home page on a first visit and the Test Explorer during the CI e2e job. It writes them to `test-results/docs-screenshots/` (file names end with the browser project, for example `start-here-panel-light-chromium.png`), which CI uploads in the `ci-evidence-e2e` artifact. To add them here, download that artifact from a green CI run, copy the files into `docs/screenshots/` and link them in this section.
 
