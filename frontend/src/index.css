@@ -419,7 +419,13 @@ body {
 .status-dot.online {
   background: var(--success);
   box-shadow: 0 0 10px rgba(16, 185, 129, 0.7);
-  animation: pulseGlow 2s infinite;
+  /*
+   * Two pulses (4s), then still. An endless pulse in the always-visible sticky
+   * header is blinking content with no way to stop it (WCAG 2.2.2 Pause, Stop,
+   * Hide: more than 5 seconds), and it repaints the blurred header on every
+   * frame for as long as the page is open.
+   */
+  animation: pulseGlow 2s 2;
 }
 
 .status-dot.offline {

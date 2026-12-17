@@ -3,7 +3,10 @@
 PR CI tests a local build. It cannot tell whether the app Vercel actually
 serves is healthy (bad rewrite, missing bundle, unreachable database, stale or
 broken production). `.github/workflows/post-deploy-smoke.yml` checks the
-deployed app itself with read-only GET requests.
+deployed app itself: GET checks first, then (production profile only) a
+same-IP rate-limit check that also sends `POST` requests with body `[]`,
+which the API rejects with 422 before any handler runs (see
+[DEPLOYMENT.md section 5](DEPLOYMENT.md#5-post-deployment-smoke-verification)).
 
 ## When it runs
 
@@ -50,7 +53,7 @@ Checks live in `.qa/deploy-smoke.json`, one profile per environment. The
 |---|---|---|
 | `api-health` | `/health` | API down; wrong environment; production not read-only (`public_demo_read_only` must be `true`); missing `x-request-id`, `nosniff`, `X-Frame-Options: DENY` |
 | `spa-shell` | `/` | Broken frontend build: page must render the root element, and every `/assets/*.js`/`*.css` bundle it references must return 200 |
-| `unknown-path-404` | `/smoke-check/no-such-page` | Unknown paths answering a soft 200: must return status 404 with the "Page not found" page (`dist/404.html`), not the app shell. Non-blocking for now (see below) |
+| `unknown-path-404` | `/smoke-check/no-such-page` | Unknown paths answering a soft 200: must return status 404 with the "Page not found" page (`dist/404.html`), not the app shell. Blocking: a soft 200 fails the run |
 | `db-backed-airports` | `/airports` | Airline domain: database unreachable or unseeded; API rewrite serving HTML instead of JSON |
 | `fintech-defect-catalog` | `/fintech/defects` | FinTech router not mounted or not rewritten to the API |
 | `healthcare-practitioners` | `/healthcare/practitioners` | Healthcare router not mounted or not rewritten to the API |
@@ -67,12 +70,14 @@ The domain routes are public reads in the production guard
 production would hide fails in CI first.
 
 A check with `"blocking": false` still runs, but its failure is reported as a
-non-blocking warning and never fails the run. `unknown-path-404` is the only
-one: a merge to main changes the checks at once, while the production domain
-keeps serving the last promoted build until the nightly 8 PM promotion. After
-the first promotion that ships the real 404 page, remove `"blocking": false`
-(and update `test_unknown_path_check_warns_until_promotion`) so a soft 200
-fails the smoke again.
+non-blocking warning and never fails the run. No check in the repository
+config uses it now (`test_every_production_check_is_blocking`).
+`unknown-path-404` was non-blocking until production served the real 404
+page; Post-Deploy Smoke runs 49932862861 and 49935074511 on `main`
+(2026-12-16) got 404 from it, so it is blocking again
+(`test_unknown_path_check_is_blocking`). Use the flag only for a new check
+that `main` gets before the nightly 8 PM promotion ships what it tests, and
+remove it after that promotion.
 
 Each check can also set `max_latency_ms`. Budgets include Vercel cold starts.
 The `preview` profile is a smaller set without production-only assertions,
@@ -95,7 +100,12 @@ Exit codes of `qa-engine/deploy_smoke.py`: 0 pass, 1 a check failed,
 
 ## Safety
 
-- GET only, so it is safe against production.
+- The regular checks are GET only. The rate-limit check (production profile,
+  run last) also sends `POST` with body `[]` to `/qa/self-heal/selector`,
+  `/qa/regression/impact` and `/qa/reporting/release-report`; the API rejects
+  each with 422 before the handler runs, and the burst stops at the first
+  other status. The only write is the limiter's own counter row, which every
+  rate-limited request writes, GET included.
 - The base URL must be `https` and its host must fully match one of
   `allowed_host_patterns`: this project's production domain, per-deployment
   URLs and branch aliases (team scope `qa-intelligence-hub`), not any

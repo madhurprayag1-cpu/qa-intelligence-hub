@@ -47,8 +47,8 @@ class Flight(Base):
         index=True,
     )
 
-    departure_time: Mapped[datetime] = mapped_column(DateTime)
-    arrival_time: Mapped[datetime] = mapped_column(DateTime)
+    departure_time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    arrival_time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     duration_minutes: Mapped[int] = mapped_column(Integer)
 
@@ -63,6 +63,6 @@ class Flight(Base):
     )
 
     created_at: Mapped[datetime] = mapped_column(
-        DateTime,
+        DateTime(timezone=True),
         default=utc_now,
     )

@@ -24,6 +24,11 @@ concurrency:
 jobs:
   report:
     name: Database size and slow queries
+    # This job's secret belongs in the protected "db-health" environment
+    # (main branch only). See docs/DEPLOYMENT.md, "Protected environments for
+    # database secrets". Until it is set up there, the repository secret of
+    # the same name is used and nothing waits.
+    environment: db-health
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

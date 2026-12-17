@@ -5,6 +5,7 @@ production policy (no X-User-Role demo identity, read-only public demo edge,
 JWT_SECRET check), not the development one.
 """
 
+import hashlib
 import re
 from pathlib import Path
 
@@ -149,3 +150,19 @@ def test_local_compose_declares_development_and_binds_loopback():
         for _, block in blocks:
             for port in re.findall(r"-\s*[\"']?([^\"'\s]+)", block):
                 assert port.startswith("127.0.0.1:"), f"{path} publishes {port} on all interfaces"
+
+
+def test_jwt_secret_rejects_a_previously_leaked_value_in_production(clean_env):
+    # Synthetic stand-in: the real leaked values are stored only as digests.
+    leaked = "leaked-" + "x" * 40
+    clean_env.setattr(auth, "_LEAKED_JWT_SECRET_SHA256", frozenset({hashlib.sha256(leaked.encode()).hexdigest()}))
+    clean_env.setenv("VERCEL_ENV", "production")
+    clean_env.setenv("JWT_SECRET", leaked)
+    with pytest.raises(RuntimeError, match="previously leaked"):
+        auth._jwt_secret()
+
+
+def test_leaked_jwt_secret_list_holds_only_sha256_digests():
+    assert auth._LEAKED_JWT_SECRET_SHA256
+    assert all(re.fullmatch(r"[0-9a-f]{64}", digest) for digest in auth._LEAKED_JWT_SECRET_SHA256)
+    assert not auth._is_leaked_jwt_secret(_STRONG_SECRET)

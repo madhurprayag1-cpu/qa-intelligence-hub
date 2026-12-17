@@ -56,7 +56,7 @@ class EcomProductModel(Base):
     stock_quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     weight_kg: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=Decimal("0.50"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
 class EcomOrderModel(Base):
@@ -98,7 +98,7 @@ class EcomOrderModel(Base):
     shipping_address: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False)
     payment_transaction_id: Mapped[str] = mapped_column(String(64), nullable=False)
     tracking_number: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     # The order's line rows, by line_no (S4). Read-only here: checkout adds the
     # rows itself. Orders placed before the table existed may have none yet;
@@ -136,7 +136,7 @@ class EcomReturnModel(Base):
     reason: Mapped[str] = mapped_column(String(255), nullable=False)
     refund_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(30), default="REQUESTED", index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
 class EcomOrderLineModel(Base):

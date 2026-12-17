@@ -83,6 +83,20 @@ def test_missing_secret_falls_back_to_48_byte_random_secret(monkeypatch, local_r
     assert first != second
 
 
+def test_production_rejects_a_long_non_placeholder_secret_only_because_it_leaked(monkeypatch):
+    # Synthetic stand-ins: the real leaked values are stored only as digests.
+    leaked = "synthetic-leaked-secret-" + "a" * 24
+    fresh = "synthetic-fresh-secret-" + "b" * 25
+    assert len(leaked) >= 32 and leaked not in auth._PLACEHOLDER_JWT_SECRETS
+    monkeypatch.setattr(auth.settings, "environment", "production")
+    monkeypatch.setattr(auth, "_LEAKED_JWT_SECRET_SHA256", frozenset({hashlib.sha256(leaked.encode()).hexdigest()}))
+    monkeypatch.setenv("JWT_SECRET", leaked)
+    with pytest.raises(RuntimeError, match="previously leaked"):
+        auth._jwt_secret()
+    monkeypatch.setenv("JWT_SECRET", fresh)
+    assert auth._jwt_secret() == fresh
+
+
 # --- token creation ----------------------------------------------------------
 
 

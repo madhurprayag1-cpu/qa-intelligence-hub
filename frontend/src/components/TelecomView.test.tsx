@@ -27,10 +27,17 @@ function plan(id: string, name: string): TelecomPlan {
 
 const PLANS = [plan("PLAN-BASIC", "Basic 5G"), plan("PLAN-MAX", "Max 5G")];
 
+// A random source that always answers 0.5, so the form's generated identifiers
+// are known: area code 356 of 712 ("600"), then every random digit is 5.
+const HALF = () => 0.5;
+const HALF_MSISDN = "+16005550155";
+const HALF_SWAP_ICCID = "89001015555555555555";
+const HALF_SWAP_IMSI = "001015555555555";
+
 function subscriber(overrides: Partial<TelecomSubscriber> = {}): TelecomSubscriber {
   return {
     subscriber_id: "SUB-15550100042",
-    msisdn: "+1-555-010-0042",
+    msisdn: "+15550100042",
     sim: { iccid: "8901***0720", imsi: "3104*****6789" },
     plan: PLANS[1]!,
     status: "active",
@@ -153,7 +160,7 @@ describe("TelecomView main actions", () => {
     const fetchMock = stubTelecom();
     const user = userEvent.setup();
 
-    render(<TelecomView />);
+    render(<TelecomView randomSource={HALF} />);
     await user.click(await screen.findByTestId("plan-card-PLAN-MAX"));
     await user.clear(screen.getByTestId("input-subscriber-balance"));
     await user.type(screen.getByTestId("input-subscriber-balance"), "25");
@@ -161,21 +168,40 @@ describe("TelecomView main actions", () => {
     await user.click(screen.getByTestId("submit-provision-btn"));
 
     expect(await screen.findByTestId("telecom-success-banner")).toHaveTextContent(
-      "Subscriber line +1-555-010-0042 provisioned successfully on Max 5G ($50.00 balance).",
+      "Subscriber line +15550100042 provisioned successfully on Max 5G ($50.00 balance).",
     );
     expect(screen.getByTestId("subscriber-imsi")).toHaveTextContent("3104*****6789");
     expect(screen.getByTestId("subscriber-balance")).toHaveTextContent("$50.00");
     const [[, init]] = callsTo(fetchMock, "POST", "/telecom/subscribers") as [[string, RequestInit]];
     expect(requestJsonBody(init)).toMatchObject({
-      subscriber_id: "SUB-15550100042",
-      msisdn: "+1-555-010-0042",
+      subscriber_id: "SUB-16005550155",
+      msisdn: HALF_MSISDN,
+      sim: { iccid: "89001015555555555555", imsi: "001015555555555" },
       plan: { plan_id: "PLAN-MAX" },
       balance: 25,
       roaming_allowed: false,
     });
     await waitFor(() => expect(callsTo(fetchMock, "GET", "/cdrs")).toHaveLength(1));
     // The swap form follows the provisioned line.
-    expect(screen.getByTestId("input-swap-msisdn")).toHaveValue("+1-555-010-0042");
+    expect(screen.getByTestId("input-swap-msisdn")).toHaveValue("+15550100042");
+  });
+
+  it("pre-fills MSISDNs that the API's E.164 check accepts, so the default provision is not a 422", async () => {
+    // Mirrors domains/telecom/models.py Subscriber.validate_msisdn: a leading "+" and digits only.
+    // E.164 also caps the number at 15 digits and never starts with 0.
+    const e164 = /^\+[1-9]\d{6,14}$/;
+    const fetchMock = stubTelecom();
+    const user = userEvent.setup();
+
+    render(<TelecomView />);
+    await screen.findByTestId("plan-card-PLAN-MAX");
+    expect(screen.getByTestId<HTMLInputElement>("input-msisdn").value).toMatch(e164);
+    expect(screen.getByTestId<HTMLInputElement>("input-swap-msisdn").value).toMatch(e164);
+
+    await user.click(screen.getByTestId("submit-provision-btn"));
+    await screen.findByTestId("active-subscriber-card");
+    const [[, init]] = callsTo(fetchMock, "POST", "/telecom/subscribers") as [[string, RequestInit]];
+    expect((requestJsonBody(init) as { msisdn: string }).msisdn).toMatch(e164);
   });
 
   it("shows the API error when provisioning fails", async () => {
@@ -221,17 +247,17 @@ describe("TelecomView main actions", () => {
     await user.click(screen.getByTestId("submit-transition-btn"));
 
     expect(await screen.findByTestId("telecom-success-banner")).toHaveTextContent(
-      "Subscriber +1-555-010-0042 transitioned to status: suspended.",
+      "Subscriber +15550100042 transitioned to status: suspended.",
     );
     expect(screen.getByTestId("subscriber-status")).toHaveTextContent("STATUS: suspended");
     const [[url, init]] = callsTo(fetchMock, "POST", "/status") as [[string, RequestInit]];
-    expect(url).toContain(encodeURIComponent("+1-555-010-0042"));
+    expect(url).toContain(encodeURIComponent("+15550100042"));
     expect(requestJsonBody(init)).toEqual({ target_status: "SUSPENDED" });
   });
 
   it("reports a CPNI leak when the profile carries a diagnostic trace", async () => {
     const fetchMock = stubTelecom((url, init) =>
-      (init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+1-555-010-0042"))
+      (init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+15550100042"))
         ? jsonResponse(
             subscriber({
               _diagnostic_trace: { unmasked_imsi: "310410123456789", unmasked_iccid: "89014103211118510720" },
@@ -249,14 +275,14 @@ describe("TelecomView main actions", () => {
     expect(await screen.findByTestId("cpni-leak-alert")).toHaveTextContent("310410123456789");
     expect(screen.getByTestId("telecom-success-banner")).toHaveTextContent("CPNI DIAGNOSTIC LEAK");
     const profileCalls = fetchMock.mock.calls.filter(
-      ([url, init]) => (init?.method ?? "GET") === "GET" && requestUrl(url).endsWith(encodeURIComponent("+1-555-010-0042")),
+      ([url, init]) => (init?.method ?? "GET") === "GET" && requestUrl(url).endsWith(encodeURIComponent("+15550100042")),
     ) as Array<[string, RequestInit]>;
     expect(requestHeader(profileCalls[0]?.[1], "X-Simulate-Defect")).toBe("DEF-TC-006");
   });
 
   it("confirms masking when the profile has no diagnostic trace", async () => {
     stubTelecom((url, init) =>
-      (init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+1-555-010-0042"))
+      (init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+15550100042"))
         ? jsonResponse(subscriber())
         : undefined,
     );
@@ -275,23 +301,23 @@ describe("TelecomView main actions", () => {
       if (init?.method === "POST" && url.endsWith("/sim-swap")) {
         return jsonResponse({ status: "COMPLETED", twin_sim_active: false, old_iccid_deactivated: true });
       }
-      if ((init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+1-555-010-0042"))) {
+      if ((init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent(HALF_MSISDN))) {
         return jsonResponse(subscriber({ sim: { iccid: "8901***0999", imsi: "3104*****9999" } }));
       }
       return undefined;
     });
     const user = userEvent.setup();
 
-    render(<TelecomView />);
+    render(<TelecomView randomSource={HALF} />);
     await screen.findByTestId("plan-card-PLAN-BASIC");
     await user.click(screen.getByTestId("submit-swap-btn"));
 
     expect(await screen.findByTestId("sim-swap-status")).toHaveTextContent("STATUS: COMPLETED");
     expect(screen.getByTestId("swap-result-box")).toHaveTextContent("OLD SIM DEACTIVATED");
-    expect(screen.getByTestId("telecom-success-banner")).toHaveTextContent("SIM Swap Completed for +1-555-010-0042");
+    expect(screen.getByTestId("telecom-success-banner")).toHaveTextContent(`SIM Swap Completed for ${HALF_MSISDN}`);
     expect(await screen.findByTestId("subscriber-imsi")).toHaveTextContent("3104*****9999");
     const [[, init]] = callsTo(fetchMock, "POST", "/sim-swap") as [[string, RequestInit]];
-    expect(requestJsonBody(init)).toEqual({ new_iccid: "89014103299998510999", new_imsi: "310410999999999" });
+    expect(requestJsonBody(init)).toEqual({ new_iccid: HALF_SWAP_ICCID, new_imsi: HALF_SWAP_IMSI });
   });
 
   it("flags a twin SIM race and says when the line could not be reloaded", async () => {
@@ -299,14 +325,14 @@ describe("TelecomView main actions", () => {
       if (init?.method === "POST" && url.endsWith("/sim-swap")) {
         return jsonResponse({ status: "COMPLETED", twin_sim_active: true });
       }
-      if ((init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+1-555-010-0042"))) {
+      if ((init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent(HALF_MSISDN))) {
         return jsonResponse({ detail: "subscriber store offline" }, 503);
       }
       return undefined;
     });
     const user = userEvent.setup();
 
-    render(<TelecomView />);
+    render(<TelecomView randomSource={HALF} />);
     await screen.findByTestId("plan-card-PLAN-BASIC");
     await user.selectOptions(screen.getByTestId("select-swap-defect"), "SIM_SWAP_RACE");
     await user.click(screen.getByTestId("submit-swap-btn"));
@@ -324,7 +350,7 @@ describe("TelecomView main actions", () => {
         rated = true;
         return jsonResponse({
           cdr_id: "CDR-1",
-          msisdn: "+1-555-010-0042",
+          msisdn: "+15550100042",
           rated_amount: 1.5,
           billed: true,
           status: "RATED",
@@ -335,7 +361,7 @@ describe("TelecomView main actions", () => {
         return jsonResponse([
           {
             cdr_id: "CDR-1",
-            msisdn: "+1-555-010-0042",
+            msisdn: "+15550100042",
             call_type: "voice",
             destination: "+1-555-019-9999",
             duration_seconds: 120,
@@ -362,7 +388,7 @@ describe("TelecomView main actions", () => {
     expect(history).toHaveTextContent("CDR-1");
     expect(history).toHaveTextContent("120s");
     const [[, init]] = callsTo(fetchMock, "POST", "/telecom/cdr/rate") as [[string, RequestInit]];
-    expect(requestJsonBody(init)).toMatchObject({ cdr: { msisdn: "+1-555-010-0042", call_type: "voice" } });
+    expect(requestJsonBody(init)).toMatchObject({ cdr: { msisdn: "+15550100042", call_type: "voice" } });
   });
 
   it("shows an error with a retry when the usage history fails to load", async () => {
@@ -378,5 +404,181 @@ describe("TelecomView main actions", () => {
     expect(error).toHaveTextContent("Usage history unavailable");
     expect(error).toHaveTextContent("CDR store down");
     expect(screen.getByTestId("cdrs-load-error-retry")).toBeInTheDocument();
+  });
+});
+
+/** Deterministic stand-in for the random source: a small linear congruential generator. */
+function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+/** The provisioning and SIM-swap identifiers the form starts with. */
+function formIdentifiers(container: HTMLElement) {
+  const value = (testId: string) => container.querySelector<HTMLInputElement>(`[data-testid="${testId}"]`)!.value;
+  return {
+    msisdn: value("input-msisdn"),
+    iccid: value("input-iccid"),
+    imsi: value("input-imsi"),
+    swapMsisdn: value("input-swap-msisdn"),
+    swapIccid: value("input-swap-iccid"),
+    swapImsi: value("input-swap-imsi"),
+  };
+}
+
+describe("TelecomView default identifiers (no 409 for the next user)", () => {
+  it("gives each form instance its own MSISDN, ICCID and IMSI", async () => {
+    // Every one of these is UNIQUE in telecom_subscribers, so a shared default
+    // makes the second user's default Provision (or SIM swap) answer 409.
+    stubTelecom();
+    const first = render(<TelecomView randomSource={seededRandom(1)} />);
+    const second = render(<TelecomView randomSource={seededRandom(2)} />);
+    await waitFor(() => expect(first.container.querySelector('[data-testid="plan-card-PLAN-MAX"]')).not.toBeNull());
+
+    const a = formIdentifiers(first.container);
+    const b = formIdentifiers(second.container);
+    expect(a.msisdn).not.toBe(b.msisdn);
+    expect(a.iccid).not.toBe(b.iccid);
+    expect(a.imsi).not.toBe(b.imsi);
+    expect(a.swapIccid).not.toBe(b.swapIccid);
+    expect(a.swapImsi).not.toBe(b.swapImsi);
+  });
+
+  it("generates identifiers that the API validators accept, in the fictional ranges", () => {
+    // Mirrors domains/telecom/models.py: Subscriber.validate_msisdn ("+" then
+    // digits, 8+ chars), SIMCard.validate_iccid (18-22 digits), validate_imsi (15 digits).
+    const apiMsisdn = /^\+\d{7,}$/;
+    const apiIccid = /^\d{18,22}$/;
+    const apiImsi = /^\d{15}$/;
+    // The form's own ranges (same patterns in tests/unit/test_telecom_frontend_msisdn_defaults.py):
+    // NANP fictional NXX-555-0100..0199, E.212 test network MCC 001 / MNC 01.
+    const fictionalMsisdn = /^\+1[2-9][0-8]\d55501\d\d$/;
+    const testIccid = /^8900101\d{13}$/;
+    const testImsi = /^00101\d{10}$/;
+    stubTelecom();
+
+    // Seeds plus both ends of the random source (0 and a source that answers 1).
+    const sources = [...[1, 2, 3, 4, 5, 6, 7, 8].map(seededRandom), () => 0, () => 1];
+    const seen = new Set<string>();
+    for (const source of sources) {
+      const { container, unmount } = render(<TelecomView randomSource={source} />);
+      const ids = formIdentifiers(container);
+      for (const msisdn of [ids.msisdn, ids.swapMsisdn]) {
+        expect(msisdn).toMatch(apiMsisdn);
+        expect(msisdn).toMatch(fictionalMsisdn);
+        expect(msisdn.slice(3, 5)).not.toBe("11"); // no N11 service code
+      }
+      for (const iccid of [ids.iccid, ids.swapIccid]) {
+        expect(iccid).toMatch(apiIccid);
+        expect(iccid).toMatch(testIccid);
+      }
+      for (const imsi of [ids.imsi, ids.swapImsi]) {
+        expect(imsi).toMatch(apiImsi);
+        expect(imsi).toMatch(testImsi);
+      }
+      seen.add(ids.msisdn);
+      unmount();
+    }
+    expect(seen.size).toBe(sources.length);
+  });
+
+  it("draws a fresh line when the generated one is already taken (409), and provisions that", async () => {
+    // The generated pool is finite and the columns are unique across users, so a
+    // generated line can be taken by someone else. Answer 409 once, then echo the body.
+    let posts = 0;
+    const fetchMock = stubTelecom((url, init) => {
+      if (init?.method !== "POST" || !url.endsWith("/telecom/subscribers")) return undefined;
+      posts += 1;
+      if (posts === 1) return jsonResponse({ detail: "Subscriber +1 is already provisioned" }, 409);
+      return jsonResponse({ ...(requestJsonBody(init) as TelecomSubscriber), plan: PLANS[1]!, balance: 50 }, 201);
+    });
+    const user = userEvent.setup();
+
+    const { container } = render(<TelecomView randomSource={seededRandom(11)} />);
+    await screen.findByTestId("plan-card-PLAN-MAX");
+    const before = formIdentifiers(container);
+    await user.click(screen.getByTestId("submit-provision-btn"));
+    await screen.findByTestId("active-subscriber-card");
+
+    const bodies = callsTo(fetchMock, "POST", "/telecom/subscribers").map(
+      ([, init]) => requestJsonBody(init) as TelecomSubscriber,
+    );
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toMatchObject({ msisdn: before.msisdn, sim: { iccid: before.iccid, imsi: before.imsi } });
+    const retried = bodies[1]!;
+    expect(retried.msisdn).not.toBe(before.msisdn);
+    expect(retried.sim.iccid).not.toBe(before.iccid);
+    expect(retried.sim.imsi).not.toBe(before.imsi);
+    // The form shows the line that was provisioned, and no error.
+    expect(formIdentifiers(container)).toMatchObject({ msisdn: retried.msisdn, iccid: retried.sim.iccid, imsi: retried.sim.imsi });
+    expect(screen.getByTestId("telecom-success-banner")).toHaveTextContent(`Subscriber line ${retried.msisdn} provisioned`);
+    expect(screen.queryByTestId("telecom-error-banner")).not.toBeInTheDocument();
+  });
+
+  it("stops after 3 generated lines and shows the 409", async () => {
+    const fetchMock = stubTelecom((url, init) =>
+      init?.method === "POST" && url.endsWith("/telecom/subscribers")
+        ? jsonResponse({ detail: "Subscriber is already provisioned" }, 409)
+        : undefined,
+    );
+    const user = userEvent.setup();
+
+    render(<TelecomView randomSource={seededRandom(12)} />);
+    await screen.findByTestId("plan-card-PLAN-MAX");
+    await user.click(screen.getByTestId("submit-provision-btn"));
+
+    expect(await screen.findByTestId("telecom-error-banner")).toHaveTextContent("already provisioned");
+    const msisdns = callsTo(fetchMock, "POST", "/telecom/subscribers").map(
+      ([, init]) => (requestJsonBody(init) as TelecomSubscriber).msisdn,
+    );
+    expect(msisdns).toHaveLength(3);
+    expect(new Set(msisdns).size).toBe(3);
+  });
+
+  it("never replaces a value the user typed: its 409 is shown as is", async () => {
+    const fetchMock = stubTelecom((url, init) =>
+      init?.method === "POST" && url.endsWith("/telecom/subscribers")
+        ? jsonResponse({ detail: "Subscriber +14155550123 is already provisioned" }, 409)
+        : undefined,
+    );
+    const user = userEvent.setup();
+
+    render(<TelecomView randomSource={seededRandom(13)} />);
+    await screen.findByTestId("plan-card-PLAN-MAX");
+    await user.clear(screen.getByTestId("input-msisdn"));
+    await user.type(screen.getByTestId("input-msisdn"), "+14155550123");
+    await user.click(screen.getByTestId("submit-provision-btn"));
+
+    expect(await screen.findByTestId("telecom-error-banner")).toHaveTextContent("+14155550123 is already provisioned");
+    expect(callsTo(fetchMock, "POST", "/telecom/subscribers")).toHaveLength(1);
+    expect(screen.getByTestId("input-msisdn")).toHaveValue("+14155550123");
+  });
+
+  it("sends what the user typed, not the generated default", async () => {
+    const fetchMock = stubTelecom();
+    const user = userEvent.setup();
+
+    render(<TelecomView randomSource={seededRandom(9)} />);
+    await screen.findByTestId("plan-card-PLAN-MAX");
+    for (const [testId, typed] of [
+      ["input-msisdn", "+14155550123"],
+      ["input-iccid", "89014103211118510720"],
+      ["input-imsi", "310410123456789"],
+    ] as const) {
+      await user.clear(screen.getByTestId(testId));
+      await user.type(screen.getByTestId(testId), typed);
+    }
+    await user.click(screen.getByTestId("submit-provision-btn"));
+    await screen.findByTestId("active-subscriber-card");
+
+    const [[, init]] = callsTo(fetchMock, "POST", "/telecom/subscribers") as [[string, RequestInit]];
+    expect(requestJsonBody(init)).toMatchObject({
+      subscriber_id: "SUB-14155550123",
+      msisdn: "+14155550123",
+      sim: { iccid: "89014103211118510720", imsi: "310410123456789" },
+    });
   });
 });
