@@ -67,6 +67,9 @@ configured") and succeeds. Nothing connects to the database.
    (non-pooled) endpoint, with `sslmode=require`, for example:
    `postgresql://qa_hub_monitor:<password>@<endpoint>.neon.tech/<database>?sslmode=require`.
    Never reuse the application's `DATABASE_URL`, which can write.
+   Store it as a secret of the `db-health` environment (main branch only), not
+   as a repository secret: see
+   [DEPLOYMENT.md, protected environments](DEPLOYMENT.md#protected-environments-for-database-secrets-owner-one-time).
 
 3. **Enable `pg_stat_statements`** for slow-query tracking. As the database
    owner, run:

@@ -409,6 +409,33 @@ Actions). Use the production Neon **direct** (non-pooled) connection string,
 not the `-pooler` one used by the app. Until it is set, the workflow fails with
 an error naming the secret, and the nightly deploy must not promote.
 
+### Protected environments for database secrets (owner, one time)
+
+The two workflows that hold database credentials run their secret-reading job
+in a GitHub environment: `migrate-production.yml` uses `production-db` and
+`db-health.yml` uses `db-health`. GitHub creates an environment the first time
+a workflow names it, with no rules and no secrets, so until the steps below
+are done both jobs keep reading the repository-level secrets and nothing waits.
+Moving the secrets into the environments stops any other workflow, on any
+branch, from reading them (secrets audit, Dec 2026).
+
+For each environment (Settings -> Environments -> select it, or New environment):
+
+1. **Deployment branches and tags:** choose *Selected branches and tags*,
+   *Add deployment branch or tag rule*, ref type *Branch*, pattern `main`.
+2. **Environment secrets -> Add secret:** `production-db` gets
+   `PRODUCTION_DATABASE_URL`; `db-health` gets `DB_HEALTH_DATABASE_URL`.
+3. Optional, `production-db` only: **Required reviewers**, add yourself, then
+   *Save protection rules*. Each nightly migration then waits for your
+   approval before it runs, so the 8 PM deploy waits too (its `gh run watch`
+   has no timeout, so the unattended routine stalls until you approve). Do not add a
+   reviewer to `db-health` (a daily scheduled job).
+4. Once a run has passed with the environment secret, delete the
+   repository-level secret of the same name (Settings -> Secrets and
+   variables -> Actions). An environment secret overrides a repository secret
+   of the same name, but the repository copy stays readable by every workflow
+   until it is deleted.
+
 Preview: give Preview its own `DATABASE_URL` (a test database) in Vercel.
 Nothing migrates it automatically, so apply migrations to it yourself with
 `alembic upgrade head` run from `backend/` with its `DATABASE_URL` set. The CI
