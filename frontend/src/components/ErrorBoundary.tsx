@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { reportRenderError } from "../sentry";
 
 interface ErrorBoundaryProps {
   /** Shown in the fallback, e.g. "FinTech". */
@@ -23,6 +24,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error(`[${this.props.name}] view crashed`, error, info.componentStack);
+    reportRenderError(error, info.componentStack);
   }
 
   private reset = () => this.setState({ error: null });
