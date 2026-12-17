@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "note": "Requirements derived from the implemented SUT behaviour and its existing tests/docs (not new business rules). Owner review pending for each entry. Risk drives the traceability gate: see qa-engine/traceability.py --block-risk.",
+  "note": "Requirements derived from the implemented SUT behaviour and its existing tests/docs (not new business rules). Owner reviewed every entry on 2026-12-17 and kept all 61. Risk drives the traceability gate: see qa-engine/traceability.py --block-risk.",
   "requirements": [
     {"id": "REQ-AUTH-001", "title": "Login issues a signed JWT; wrong passwords and tampered tokens are rejected", "risk": "HIGH", "area": "security", "source": "docs/SECURITY_ENDPOINT_INVENTORY.md; tests/security/test_auth_rbac_idor.py"},
     {"id": "REQ-AUTHZ-001", "title": "A passenger cannot read, cancel or pay for another passenger's booking (IDOR)", "risk": "HIGH", "area": "security", "source": "tests/security/test_auth_rbac_idor.py; tests/security/test_booking_owner_isolation.py"},

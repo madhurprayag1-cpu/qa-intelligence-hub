@@ -68435,20 +68435,20 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_ECOMMERCE_REQUIREMENTS__1",
+      "id": "CAP-PLT-TEST_OWNER_REVIEW_OF_EVERY_R",
       "domain": "platform",
-      "feature": "Ecommerce Requirements Are Marked For Owner Review",
+      "feature": "Owner Review Of Every Requirement Is Recorded",
       "layer": "UNIT",
       "priority": "HIGH",
       "test_type": "FUNCTIONAL",
-      "description": "Verification of Ecommerce Requirements Are Marked For Owner Review in PLATFORM domain under UNIT layer.",
+      "description": "Verification of Owner Review Of Every Requirement Is Recorded in PLATFORM domain under UNIT layer.",
       "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
-      "expected_result": "Test assertion succeeds verifying Ecommerce Requirements Are Marked For Owner Review without unhandled exceptions.",
+      "expected_result": "Test assertion succeeds verifying Owner Review Of Every Requirement Is Recorded without unhandled exceptions.",
       "automation_status": "AUTOMATED",
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
-      "source_test": "tests/unit/test_requirements_registry_domains.py::test_ecommerce_requirements_are_marked_for_owner_review",
-      "current_status": "VERIFIED"
+      "source_test": "tests/unit/test_requirements_registry_domains.py::test_owner_review_of_every_requirement_is_recorded",
+      "current_status": "UNVERIFIED"
     },
     {
       "id": "CAP-PLT-TEST_DRY_RUN_COUNTS_AND_DELE",

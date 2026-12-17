@@ -41,7 +41,20 @@ def test_ecommerce_requirements_follow_the_registry_conventions():
     assert {r["risk"] for r in ecommerce} >= {"HIGH", "MEDIUM", "LOW"}
 
 
-def test_ecommerce_requirements_are_marked_for_owner_review():
+def test_owner_review_of_every_requirement_is_recorded():
+    # The registry has no per-entry status field, so the owner's review
+    # (Dec 17 2026: all 61 entries kept) is recorded in the registry note
+    # and the matrix note. Neither may still say the review is pending.
+    note = json.loads(REGISTRY.read_text(encoding="utf-8"))["note"]
     matrix = (REPO_ROOT / "COVERAGE_MATRIX.md").read_text(encoding="utf-8")
-    note = matrix.split("<!-- BEGIN GENERATED")[0]
-    assert "REQ-EC-" in note and "owner review" in note
+    matrix_note = matrix.split("<!-- BEGIN GENERATED")[0]
+    governance = (REPO_ROOT / "docs" / "GOVERNANCE.md").read_text(encoding="utf-8")
+    for text in (note, matrix_note):
+        assert "2026-12-17" in text and "kept all" in text, text
+    assert "REQ-EC-" in matrix_note
+    for text in (note, matrix_note, governance):
+        lowered = text.lower()
+        assert "review pending" not in lowered
+        assert "pending owner review" not in lowered
+        assert "await owner review" not in lowered
+    assert "E-commerce has no entries yet" not in governance
