@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 5255,
+    "total_capabilities": 5260,
     "by_domain": {
       "airline": 68,
       "healthcare": 133,
       "fintech": 99,
       "ecommerce": 140,
       "telecom": 82,
-      "platform": 4733
+      "platform": 4738
     },
     "by_layer": {
       "API": 548,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 97,
       "SECURITY": 1447,
-      "UNIT": 1631,
+      "UNIT": 1636,
       "UI_E2E": 165
     },
     "by_priority": {
-      "HIGH": 4950,
+      "HIGH": 4955,
       "CRITICAL": 305
     },
     "by_status": {
       "VERIFIED": 658,
-      "UNVERIFIED": 4597
+      "UNVERIFIED": 4602
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-49073700476-8427393D",
@@ -59589,6 +59589,86 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/unit/test_ci_hygiene.py::test_bot_prs_dispatch_every_workflow_with_a_required_check",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REQUIRED_CHECK_WORKFLOW",
+      "domain": "platform",
+      "feature": "Required Check Workflows Can Be Dispatched",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Required Check Workflows Can Be Dispatched in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Required Check Workflows Can Be Dispatched without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_ci_hygiene.py::test_required_check_workflows_can_be_dispatched[ci.yml]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REQUIRED_CHECK_WORKFLOW_1",
+      "domain": "platform",
+      "feature": "Required Check Workflows Can Be Dispatched",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Required Check Workflows Can Be Dispatched in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Required Check Workflows Can Be Dispatched without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_ci_hygiene.py::test_required_check_workflows_can_be_dispatched[supply-chain.yml]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REQUIRED_CHECK_WORKFLOW_2",
+      "domain": "platform",
+      "feature": "Required Check Workflows Can Be Dispatched",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Required Check Workflows Can Be Dispatched in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Required Check Workflows Can Be Dispatched without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_ci_hygiene.py::test_required_check_workflows_can_be_dispatched[lint-python.yml]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REQUIRED_CHECK_WORKFLOW_3",
+      "domain": "platform",
+      "feature": "Required Check Workflows Can Be Dispatched",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Required Check Workflows Can Be Dispatched in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Required Check Workflows Can Be Dispatched without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_ci_hygiene.py::test_required_check_workflows_can_be_dispatched[evidence-check.yml]",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_REQUIRED_CHECK_WORKFLOW_4",
+      "domain": "platform",
+      "feature": "Required Check Workflows Can Be Dispatched",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Required Check Workflows Can Be Dispatched in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Required Check Workflows Can Be Dispatched without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_ci_hygiene.py::test_required_check_workflows_can_be_dispatched[codeql.yml]",
       "current_status": "UNVERIFIED"
     },
     {
