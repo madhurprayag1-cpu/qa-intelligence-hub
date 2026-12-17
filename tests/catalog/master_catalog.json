@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 5245,
+    "total_capabilities": 5246,
     "by_domain": {
       "airline": 68,
       "healthcare": 133,
       "fintech": 99,
       "ecommerce": 140,
       "telecom": 82,
-      "platform": 4723
+      "platform": 4724
     },
     "by_layer": {
       "API": 548,
@@ -20,17 +20,17 @@
       "PERFORMANCE": 48,
       "REGRESSION": 16,
       "CORE": 97,
-      "SECURITY": 1446,
+      "SECURITY": 1447,
       "UNIT": 1622,
       "UI_E2E": 165
     },
     "by_priority": {
-      "HIGH": 4940,
+      "HIGH": 4941,
       "CRITICAL": 305
     },
     "by_status": {
       "VERIFIED": 658,
-      "UNVERIFIED": 4587
+      "UNVERIFIED": 4588
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-49073700476-8427393D",
@@ -31349,6 +31349,22 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/security/test_auth_mutation_kills.py::test_missing_secret_falls_back_to_48_byte_random_secret",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_PRODUCTION_REJECTS_A_LO",
+      "domain": "platform",
+      "feature": "Production Rejects A Long Non Placeholder Secret Only Because It Leaked",
+      "layer": "SECURITY",
+      "priority": "HIGH",
+      "test_type": "NEGATIVE",
+      "description": "Verification of Production Rejects A Long Non Placeholder Secret Only Because It Leaked in PLATFORM domain under SECURITY layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Production Rejects A Long Non Placeholder Secret Only Because It Leaked without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/security/test_auth_mutation_kills.py::test_production_rejects_a_long_non_placeholder_secret_only_because_it_leaked",
       "current_status": "UNVERIFIED"
     },
     {

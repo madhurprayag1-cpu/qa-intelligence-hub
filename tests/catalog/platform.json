@@ -1,6 +1,6 @@
 {
   "domain": "platform",
-  "total_count": 4723,
+  "total_count": 4724,
   "capabilities": [
     {
       "id": "CAP-PLT-TEST_HEALTH_CHECK",
@@ -23840,6 +23840,22 @@
       "production_safe": true,
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/security/test_auth_mutation_kills.py::test_missing_secret_falls_back_to_48_byte_random_secret",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_PRODUCTION_REJECTS_A_LO",
+      "domain": "platform",
+      "feature": "Production Rejects A Long Non Placeholder Secret Only Because It Leaked",
+      "layer": "SECURITY",
+      "priority": "HIGH",
+      "test_type": "NEGATIVE",
+      "description": "Verification of Production Rejects A Long Non Placeholder Secret Only Because It Leaked in PLATFORM domain under SECURITY layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Production Rejects A Long Non Placeholder Secret Only Because It Leaked without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/security/test_auth_mutation_kills.py::test_production_rejects_a_long_non_placeholder_secret_only_because_it_leaked",
       "current_status": "UNVERIFIED"
     },
     {
