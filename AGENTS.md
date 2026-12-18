@@ -36,7 +36,7 @@ the numbers did not change when the sections moved there. Section 41
 | `qa-engine/` | Quality gate, catalog, OpenAPI diff, traceability, evidence, policy lint, action pins, demo CLI |
 | `ai-engine/` | RAG pipeline, LLM judge, agents, MCP server |
 | `frontend/` | React 19 + TypeScript + Vite; `src/generated/` is generated from the OpenAPI baseline |
-| `tests/` | Pytest layers (`unit`, `api`, `contract`, `database`, `ai`, `agents`, `security`, `performance`, `domains`, `regression`, `resilience`) and Playwright specs in `tests/ui/`; `tests/catalog/` is generated |
+| `tests/` | Pytest layers (`unit`, `api`, `contract`, `database`, `ai`, `agents`, `security`, `performance`, `domains`, `regression`, `resilience`) and Playwright specs in `tests/ui/`; `tests/catalog/master_catalog.json` is generated (one file for all domains; filter by `domain` for a per-domain view) |
 | `backend/tests/` | A few backend smoke tests (also collected by `pytest.ini`) |
 | `.qa/` | Committed QA state: OpenAPI baseline and breaking-change allowlist, evidence snapshot, perf thresholds, quarantine, task checkpoint |
 | `requirements/registry.json`, `COVERAGE_MATRIX.md` | Requirements and the generated traceability matrix |
@@ -98,7 +98,7 @@ npx playwright install --with-deps chromium && npm run test:e2e
 | When you change | Run | Commit |
 |---|---|---|
 | API contract (routes, response models, OpenAPI docstrings) | `python qa-engine/openapi_diff.py export`, then `npm run gen:api --prefix frontend` | `.qa/openapi-baseline.json`, `frontend/src/generated/api-types.ts` |
-| Add, remove or rename a test | `npm ci`, then `python qa-engine/catalog_manager.py` (`--check` to verify) | `tests/catalog/*.json` |
+| Add, remove or rename a test | `npm ci`, then `python qa-engine/catalog_manager.py` (`--check` to verify) | `tests/catalog/master_catalog.json` |
 | Requirement links (`@pytest.mark.requirement`) | `python qa-engine/traceability.py --matrix COVERAGE_MATRIX.md --write` | `COVERAGE_MATRIX.md` |
 | A workflow file | `python qa-engine/action_pins.py .github/workflows` | (check only) |
 | Governance docs | `python qa-engine/policy_lint.py` | (check only) |

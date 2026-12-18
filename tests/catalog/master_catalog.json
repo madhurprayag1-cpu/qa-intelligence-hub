@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 5260,
+    "total_capabilities": 5262,
     "by_domain": {
       "airline": 68,
       "healthcare": 133,
       "fintech": 99,
       "ecommerce": 140,
       "telecom": 82,
-      "platform": 4738
+      "platform": 4740
     },
     "by_layer": {
       "API": 548,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 97,
       "SECURITY": 1447,
-      "UNIT": 1636,
+      "UNIT": 1638,
       "UI_E2E": 165
     },
     "by_priority": {
-      "HIGH": 4955,
+      "HIGH": 4957,
       "CRITICAL": 305
     },
     "by_status": {
       "VERIFIED": 5236,
-      "UNVERIFIED": 24
+      "UNVERIFIED": 26
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-50133650596-C5D9E72D",
@@ -66934,6 +66934,38 @@
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/unit/test_evidence_pipeline.py::test_committed_catalog_claims_only_what_committed_evidence_shows",
       "current_status": "VERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_BUILD_WRITES_ONLY_THE_M",
+      "domain": "platform",
+      "feature": "Build Writes Only The Master Catalog With Domain Views Derivable",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Build Writes Only The Master Catalog With Domain Views Derivable in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Build Writes Only The Master Catalog With Domain Views Derivable without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_evidence_pipeline.py::test_build_writes_only_the_master_catalog_with_domain_views_derivable",
+      "current_status": "UNVERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_COMMITTED_CATALOG_HAS_N",
+      "domain": "platform",
+      "feature": "Committed Catalog Has No Per Domain Copies",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Committed Catalog Has No Per Domain Copies in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Committed Catalog Has No Per Domain Copies without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_evidence_pipeline.py::test_committed_catalog_has_no_per_domain_copies",
+      "current_status": "UNVERIFIED"
     },
     {
       "id": "CAP-PLT-TEST_CHECK_PASSES_FOR_AN_UP_",
