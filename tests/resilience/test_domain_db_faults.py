@@ -19,36 +19,14 @@ from __future__ import annotations
 
 import random
 import uuid
-from contextlib import contextmanager
 
-import pytest
-from fastapi.testclient import TestClient
 
-from app.db.database import get_db
-from app.main import app
 from app.models.healthcare import HealthcarePatientModel
 from app.models.telecom import TelecomSubscriberModel
 from domains.telecom.factories import SubscriberFactory
 from tests.conftest import auth_headers
 
-from resilience.fault_injection import database_fault
-
-
-@pytest.fixture()
-def api():
-    with TestClient(app, raise_server_exceptions=False) as test_client:
-        yield test_client
-
-
-@contextmanager
-def app_session():
-    provider = app.dependency_overrides.get(get_db, get_db)
-    generator = provider()
-    session = next(generator)
-    try:
-        yield session
-    finally:
-        generator.close()
+from resilience.fault_injection import app_session, database_fault
 
 
 def _patient(patient_id: str, family: str) -> dict:

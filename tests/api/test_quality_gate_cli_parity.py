@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from app.routers.quality_gate import EvaluateQualityGateRequest, QualityPolicySchema
 from cli_gate import run_cli
 from quality_gate import PRESET_POLICIES, QualityGateInput, QualityGatePolicy, evaluate_policy_gate
-from tests.conftest import authenticated
+from tests.helpers.sessions import _qa_staff_session  # noqa: F401  (autouse fixture: QA staff session)
 
 JUNIT_XML = """<?xml version="1.0" encoding="utf-8"?>
 <testsuites><testsuite name="pytest" tests="20" failures="1" errors="0" skipped="2"/></testsuites>
@@ -107,13 +107,6 @@ CASES = [
         {"total_tests": 20, "passed_tests": 17, "failed_tests": 1, "skipped_tests": 2},
     ),
 ]
-
-
-@pytest.fixture(autouse=True)
-def _qa_staff_session(client):
-    """These routes need a QA staff bearer token off Vercel (roadmap P1-6)."""
-    with authenticated(client, "qa@qahub.io"):
-        yield
 
 
 def _cli_verdict(policy, args, tmp_path):

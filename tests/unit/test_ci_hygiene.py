@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 
 import pytest
+from tests.helpers.workflows import workflow_jobs as _jobs
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
@@ -23,21 +24,6 @@ def _requirement_lines(path: Path) -> list[str]:
         for line in path.read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.lstrip().startswith("#")
     ]
-
-
-def _jobs(workflow_text: str) -> dict[str, str]:
-    """Map each job id to its block of text (jobs are 2-space keys under jobs:)."""
-    body = workflow_text.split("\njobs:\n", 1)[1]
-    jobs: dict[str, str] = {}
-    current = None
-    for line in body.splitlines():
-        match = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
-        if match:
-            current = match.group(1)
-            jobs[current] = ""
-        elif current is not None:
-            jobs[current] += line + "\n"
-    return jobs
 
 
 # --- requirements -----------------------------------------------------------

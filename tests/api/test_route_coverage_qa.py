@@ -12,17 +12,10 @@ Business rules pinned here:
 """
 
 import pytest
-from tests.conftest import authenticated
+from tests.helpers.sessions import _qa_staff_session  # noqa: F401  (autouse fixture: QA staff session)
 
 UNKNOWN_REQ = "REQ-S7-UNKNOWN-0001"
 UNKNOWN_INCIDENT = "INC-S7-UNKNOWN-0001"
-
-
-@pytest.fixture(autouse=True)
-def _qa_staff_session(client):
-    """These routes need a QA staff bearer token off Vercel (roadmap P1-6)."""
-    with authenticated(client, "qa@qahub.io"):
-        yield
 
 
 @pytest.mark.parametrize(

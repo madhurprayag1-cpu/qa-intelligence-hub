@@ -31,14 +31,7 @@ from app.models.quality_gate_run import QualityGateRunModel
 from app.routers import qa as qa_router
 from app.routers.qa import _common as qa_common
 from app.routers.qa import catalog as qa_catalog
-from tests.conftest import authenticated
-
-
-@pytest.fixture(autouse=True)
-def _qa_staff_session(client):
-    """These routes need a QA staff bearer token off Vercel (roadmap P1-6)."""
-    with authenticated(client, "qa@qahub.io"):
-        yield
+from tests.helpers.sessions import _qa_staff_session  # noqa: F401  (autouse fixture: QA staff session)
 
 
 @pytest.fixture

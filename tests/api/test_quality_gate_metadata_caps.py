@@ -1,18 +1,11 @@
 """POST /quality-gate/evaluate caps its free-form metadata (roadmap P2-9)."""
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.routers import quality_gate
-from tests.conftest import authenticated
+from tests.helpers.sessions import _qa_staff_session  # noqa: F401  (autouse fixture: QA staff session)
 
 BASE = {"policy_name": "DEV_PR_FAST", "total_tests": 10, "passed_tests": 10, "rag_groundedness_score": 0.95}
-
-
-@pytest.fixture(autouse=True)
-def _qa_staff_session(client):
-    with authenticated(client, "qa@qahub.io"):
-        yield
 
 
 def test_small_metadata_is_accepted(client: TestClient):

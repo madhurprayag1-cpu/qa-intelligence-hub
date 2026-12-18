@@ -25,18 +25,10 @@ from embedding_eval import (
 from evaluation import cosine_similarity, embedding_claims, embedding_groundedness, reference_similarity
 from rag_dataset import get_evaluation_dataset
 from run_rag_benchmark import RETRIEVAL_MIN_SCORE
+from tests.helpers.live_llm_eval import offline_config as _config
 
 FAKE_KEY = "test-key-not-a-secret"
 MOCK = MockEmbeddingProvider()
-
-
-def _config(tmp_path, **overrides):
-    config = json.loads(live.DEFAULT_CONFIG.read_text())
-    config.update(min_seconds_between_calls={}, rate_limit_wait_seconds=0, judge={"enabled": False})
-    config.update(overrides)
-    path = tmp_path / "live.json"
-    path.write_text(json.dumps(config))
-    return path
 
 
 def _settings(tmp_path, **overrides):

@@ -13,7 +13,6 @@ or added by the model.
 import asyncio
 import json
 import secrets
-from datetime import datetime
 from types import SimpleNamespace
 from typing import List
 
@@ -26,7 +25,6 @@ from sqlalchemy.orm import aliased
 
 from app.core.auth import User
 from app.core.errors import INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE, error_body
-from app.core.timeutil import as_naive_utc
 from app.main import app
 from app.models.airport import Airport
 from app.models.flight import Flight
@@ -39,6 +37,7 @@ from app.routers import airlines, airports, auth, flight_search, health, healthc
 from app.schemas.common import ErrorDetail, ErrorEnvelope, Page
 from app.schemas.healthcare import HealthcarePatientSummary
 from tests.conftest import auth_headers_for_user
+from tests.helpers.typed_responses import as_naive_columns as _as_naive_columns
 
 # (method, path, success status, component the success response references, is a list)
 TYPED_ROUTES = [
@@ -82,18 +81,6 @@ def _openapi():
 
 def _success_schema(spec, method, path, status):
     return spec["paths"][path][method]["responses"][status]["content"]["application/json"]["schema"]
-
-
-def _as_naive_columns(value):
-    """``value`` with every datetime as naive UTC: what the columns returned before they became
-    timestamptz (P2-7). The untyped route sent naive text; the API still does."""
-    if isinstance(value, datetime):
-        return as_naive_utc(value)
-    if isinstance(value, dict):
-        return {key: _as_naive_columns(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_as_naive_columns(item) for item in value]
-    return value
 
 
 def _legacy_body(raw) -> bytes:

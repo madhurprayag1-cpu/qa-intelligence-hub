@@ -9,16 +9,8 @@ Adheres to AGENTS.md Sections 2, 5, 6, 11, 24:
 
 import secrets
 
-import pytest
 from fastapi.testclient import TestClient
-from tests.conftest import authenticated
-
-
-@pytest.fixture(autouse=True)
-def _qa_staff_session(client):
-    """These routes need a QA staff bearer token off Vercel (roadmap P1-6)."""
-    with authenticated(client, "qa@qahub.io"):
-        yield
+from tests.helpers.sessions import _qa_staff_session  # noqa: F401  (autouse fixture: QA staff session)
 
 
 def test_get_qa_layers(client: TestClient):
