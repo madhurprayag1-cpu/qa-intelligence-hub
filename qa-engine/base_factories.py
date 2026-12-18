@@ -128,17 +128,6 @@ class SecurityPayloadGenerator:
         "1; SELECT pg_sleep(5); --",
     ]
 
-    XSS_PAYLOADS = [
-        "<script>alert('xss')</script>",
-        "<img src=x onerror=alert(1)>",
-        "javascript:alert('xss')",
-        "<svg onload=alert(document.cookie)>",
-    ]
-
     @classmethod
     def get_sqli_payload(cls, index: int = 0) -> str:
         return cls.SQLI_PAYLOADS[index % len(cls.SQLI_PAYLOADS)]
-
-    @classmethod
-    def get_xss_payload(cls, index: int = 0) -> str:
-        return cls.XSS_PAYLOADS[index % len(cls.XSS_PAYLOADS)]

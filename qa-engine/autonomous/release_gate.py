@@ -7,11 +7,8 @@ records must be verified separately before those states can be reported.
 
 import json
 import logging
-import os
 import subprocess
 import sys
-import urllib.error
-import urllib.request
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -328,88 +325,6 @@ class ReleasePromotionManager:
 
         report.pr_manifest_path = str(pr_md_path)
         return pr_manifest
-
-    def evaluate_automated_merge_condition(
-        self,
-        report: ReleasePromotionReport,
-        require_human_approval: bool = True,
-    ) -> Dict[str, Any]:
-        """Local evidence cannot authorize a change to the remote branch."""
-        return {
-            "can_merge": False,
-            "verdict": report.verdict,
-            "reason": "Verify the exact revision through remote CI and repository review before merging.",
-            "lifecycle_state": report.lifecycle_state,
-        }
-
-    def execute_post_merge_validation(
-        self,
-        merge_commit_sha: str,
-        goal: GoalDefinition,
-        production_url: Optional[str] = None,
-    ) -> Dict[str, Any]:
-        """Verify the actual deployed revision and safe production read-only smoke checks.
-
-        A deployment provider reporting READY is not sufficient. The live serving
-        revision must equal the exact merge SHA and required production endpoints
-        must return successful responses.
-        """
-        smoke_res = self.execute_smoke_tests()
-        local_smoke_ok = smoke_res.get("all_passed", False)
-
-        base_url = (production_url or os.getenv("PRODUCTION_BASE_URL") or "").rstrip("/")
-        remote = {
-            "configured": bool(base_url),
-            "base_url": base_url or None,
-            "serving_sha": None,
-            "deployment_environment": None,
-            "checks": {},
-            "all_passed": False,
-        }
-
-        if base_url:
-            for endpoint in [
-                "/health",
-                "/release/serving-revision",
-                "/qa/tests",
-                "/flights",
-                "/search/flights?origin=ATH&destination=SKG",
-            ]:
-                url = f"{base_url}{endpoint}"
-                try:
-                    req = urllib.request.Request(url, headers={"Accept": "application/json"})
-                    with urllib.request.urlopen(req, timeout=15) as response:
-                        raw = response.read().decode("utf-8", errors="replace")
-                        status = int(response.status)
-                    parsed = json.loads(raw) if raw else {}
-                    passed = 200 <= status < 300
-                    remote["checks"][endpoint] = {"status_code": status, "passed": passed}
-                    if endpoint == "/release/serving-revision" and isinstance(parsed, dict):
-                        remote["serving_sha"] = parsed.get("serving_sha")
-                        remote["deployment_environment"] = parsed.get("vercel_environment")
-                except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as exc:
-                    remote["checks"][endpoint] = {"passed": False, "error": str(exc)}
-
-            required_ok = all(item.get("passed") is True for item in remote["checks"].values())
-            remote["revision_matches"] = remote["serving_sha"] == merge_commit_sha
-            remote["all_passed"] = required_ok and remote["revision_matches"]
-        else:
-            remote["reason"] = (
-                "PRODUCTION_BASE_URL not configured; live serving revision cannot be independently verified."
-            )
-
-        deployment_ok = remote["all_passed"]
-        post_merge_passed = local_smoke_ok and deployment_ok
-
-        return {
-            "merge_commit_sha": merge_commit_sha,
-            "deployment_revision": remote.get("serving_sha"),
-            "deployment_status": "VERIFIED" if deployment_ok else "UNVERIFIED",
-            "production_smoke_pass": local_smoke_ok,
-            "smoke_details": smoke_res,
-            "remote_production_verification": remote,
-            "all_passed": post_merge_passed,
-        }
 
     def execute_smoke_tests(self) -> Dict[str, Any]:
         """Executes safe, non-mutating GET requests against endpoints."""

@@ -121,23 +121,6 @@ class TaskGraph:
     def has_unresolved_blockers(self) -> bool:
         return any(t.status == "BLOCKED" for t in self.tasks.values())
 
-    def get_summary(self) -> Dict[str, Any]:
-        counts = {
-            "total": len(self.tasks),
-            "passed": 0,
-            "failed": 0,
-            "running": 0,
-            "ready": 0,
-            "pending": 0,
-            "blocked": 0,
-            "skipped": 0,
-        }
-        for t in self.tasks.values():
-            st = t.status.lower()
-            if st in counts:
-                counts[st] += 1
-        return counts
-
     def to_dict(self) -> Dict[str, Any]:
         return {tid: t.to_dict() for tid, t in self.tasks.items()}
 

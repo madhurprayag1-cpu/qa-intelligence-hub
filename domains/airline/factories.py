@@ -105,10 +105,6 @@ class BookingPayloadFactory:
     def build_invalid_negative_seats(cls, flight_id: int) -> Dict[str, Any]:
         return cls.build(flight_id=flight_id, seats=-1)
 
-    @classmethod
-    def build_invalid_zero_seats(cls, flight_id: int) -> Dict[str, Any]:
-        return cls.build(flight_id=flight_id, seats=0)
-
 
 class PaymentPayloadFactory:
     """Payment request payload factory."""
@@ -137,11 +133,4 @@ class PaymentPayloadFactory:
         return {
             "booking_id": booking_id,
             "method": "WALLET",
-        }
-
-    @classmethod
-    def build_upi(cls, booking_id: int) -> Dict[str, Any]:
-        return {
-            "booking_id": booking_id,
-            "method": "UPI",
         }

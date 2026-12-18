@@ -93,9 +93,6 @@ class ToolRegistry:
         self._tools[definition.name] = definition
         self._handlers[definition.name] = handler
 
-    def get_tool_definition(self, name: str) -> Optional[ToolDefinition]:
-        return self._tools.get(name)
-
     def list_tools(self) -> List[ToolDefinition]:
         return list(self._tools.values())
 
@@ -272,9 +269,6 @@ class ToolRegistry:
             AgentPermission.RELEASE: 6,
         }
         return hierarchy.get(caller, 0) >= hierarchy.get(required, 0)
-
-    def get_telemetry(self) -> List[Dict[str, Any]]:
-        return list(self._telemetry)
 
     # --------------------------------------------------------------------------
     # Default Core Tools Registration

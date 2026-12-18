@@ -59,18 +59,3 @@ HEALTHCARE_REGRESSION_PATTERNS: Dict[str, Dict[str, List[str]]] = {
         "ui_specs": [],
     },
 }
-
-HEALTHCARE_PRESET_PR_DIFFS: Dict[str, List[str]] = {
-    "FHIR_PATIENT_ENDPOINT": [
-        "backend/app/routers/healthcare.py",
-        "domains/healthcare/models.py",
-    ],
-    "CLINICAL_VITALS_ADAPTER": [
-        "domains/healthcare/factories.py",
-        "domains/healthcare/knowledge.py",
-    ],
-    "HIPAA_SECURITY_FILTER": [
-        "domains/healthcare/models.py",
-        "backend/app/routers/healthcare.py",
-    ],
-}
