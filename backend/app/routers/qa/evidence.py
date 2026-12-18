@@ -12,7 +12,7 @@ from app.core.evidence_explorer import (
     get_run_detail,
 )
 from app.routers.qa import _common
-from app.routers.qa._common import PageSize, SearchQuery, ShortQuery
+from app.routers.qa._common import PageSize, SearchQuery, ShortQuery, filter_eq, paginate
 from app.schemas.common import ErrorDetail
 from app.schemas.qa import QaLatestEvidence, QaRunPage, QaRunSummary, QaTestEvidence, QaTestPage
 
@@ -43,13 +43,9 @@ def get_latest_evidence(
     if not data:
         raise HTTPException(status_code=500, detail="Evidence snapshot could not be loaded")
 
-    records = data.get("records", [])
-    if domain and domain.lower() != "all":
-        records = [r for r in records if r.get("domain", "").lower() == domain.lower()]
-    if status and status.lower() != "all":
-        records = [r for r in records if r.get("status", "").lower() == status.lower()]
-    if layer and layer.lower() != "all":
-        records = [r for r in records if r.get("layer", "").lower() == layer.lower()]
+    records = filter_eq(data.get("records", []), "domain", domain)
+    records = filter_eq(records, "status", status)
+    records = filter_eq(records, "layer", layer)
 
     return {
         "run_id": data.get("run_id"),
@@ -101,18 +97,7 @@ def get_test_details(test_id: str, run_id: ShortQuery = None):
 @router.get("/runs", response_model=QaRunPage)
 def list_runs(page: int = 1, limit: Annotated[int, Query(ge=1, le=100)] = 20):
     """Returns all discovered execution runs with metadata and pass rates."""
-    all_runs = get_all_runs()
-    total = len(all_runs)
-    page = max(1, page)
-    start_idx = (page - 1) * limit
-    paginated = all_runs[start_idx : start_idx + limit]
-    return {
-        "total": total,
-        "page": page,
-        "limit": limit,
-        "total_pages": (total + limit - 1) // limit if total > 0 else 1,
-        "runs": paginated,
-    }
+    return paginate(get_all_runs(), page, limit, "runs")
 
 
 @router.get("/runs/{run_id}", response_model=QaRunSummary, responses={404: {"model": ErrorDetail}})
