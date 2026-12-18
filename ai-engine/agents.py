@@ -175,12 +175,6 @@ class DefectRCAAgent(BaseAgent):
     ):
         super().__init__(agent_id=agent_id, ai_provider=ai_provider)
 
-    def synthesize_code_fix(self, defect_id: str, context: dict[str, Any] | None = None) -> Any:
-        """Synthesizes a targeted code patch for a defect."""
-        from remediation import synthesize_code_patch
-
-        return synthesize_code_patch(defect_id, context)
-
     def remediate(
         self,
         defect_id: str,

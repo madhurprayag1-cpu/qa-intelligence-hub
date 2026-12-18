@@ -108,12 +108,6 @@ def playwright_results(report: Dict[str, Any]) -> Dict[str, str]:
     return results
 
 
-def playwright_flaky_ids(json_path: Path) -> List[str]:
-    """Ids of tests that passed only after a retry in one Playwright report."""
-    report = json.loads(Path(json_path).read_text(encoding="utf-8"))
-    return sorted(t for t, s in playwright_results(report).items() if s == FLAKY)
-
-
 _SEVERITY = {SKIPPED: 0, PASS: 1, FLAKY: 2, FAIL: 3}
 
 

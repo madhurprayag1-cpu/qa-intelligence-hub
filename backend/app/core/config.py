@@ -43,7 +43,6 @@ class Settings(BaseSettings):
     app_revision: str = ""
     vercel_git_commit_sha: str = ""
     jwt_secret: str = ""
-    api_prefix: str = "/api/v1"
 
     database_url: str = "sqlite:///./qa_intelligence.db"
     # Bound how long a PostgreSQL connect or readiness query may block, so a

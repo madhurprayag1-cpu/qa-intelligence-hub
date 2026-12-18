@@ -37,18 +37,3 @@ AIRLINE_REGRESSION_PATTERNS: Dict[str, Dict[str, List[str]]] = {
         "ui_specs": ["tests/ui/booking_3ds_e2e.spec.ts"],
     },
 }
-
-AIRLINE_PRESET_PR_DIFFS: Dict[str, List[str]] = {
-    "PAYMENTS_3DS": [
-        "backend/app/routers/payments.py",
-        "backend/app/models/payment.py",
-    ],
-    "AIRPORT_CATALOG": [
-        "backend/app/routers/airports.py",
-        "backend/app/models/airport.py",
-    ],
-    "ANCILLARY_FARE": [
-        "backend/app/routers/bookings.py",
-        "backend/app/routers/flight_search.py",
-    ],
-}

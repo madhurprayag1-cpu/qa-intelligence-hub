@@ -333,28 +333,6 @@ class ObservationFactory:
 
         return [hr_obs, bp_obs, spo2_obs]
 
-    @classmethod
-    def build_hypertensive_crisis(cls, patient_id: str) -> List[Dict[str, Any]]:
-        """Builds an acute hypertensive crisis observation (BP 185/115 mmHg)."""
-        return cls.build_vital_signs(
-            patient_id=patient_id,
-            heart_rate=118.0,
-            systolic=185.0,
-            diastolic=115.0,
-            spo2=96.0,
-        )
-
-    @classmethod
-    def build_hypoxemia_alert(cls, patient_id: str) -> List[Dict[str, Any]]:
-        """Builds a critical hypoxemia observation (SpO2 86%)."""
-        return cls.build_vital_signs(
-            patient_id=patient_id,
-            heart_rate=125.0,
-            systolic=110.0,
-            diastolic=70.0,
-            spo2=86.0,
-        )
-
 
 class AppointmentFactory:
     """Synthetic Clinical Appointment Scheduling Factory."""

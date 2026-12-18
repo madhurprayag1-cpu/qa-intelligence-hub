@@ -162,13 +162,6 @@ class DomainRegistry:
             return pack.factories_provider()
         return {}
 
-    def get_active_rag_docs(self) -> List[Dict[str, Any]]:
-        """Resolves RAG knowledge documents bound to the active domain pack."""
-        pack = self.get_active_domain()
-        if pack and pack.rag_docs_provider:
-            return pack.rag_docs_provider()
-        return []
-
     def get_domain_summary(self) -> Dict[str, Any]:
         """Returns diagnostic overview of domain runtime status."""
         active = self.get_active_domain()

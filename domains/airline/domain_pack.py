@@ -43,13 +43,7 @@ airline_domain_pack = DomainPack(
         DomainCapability.QUALITY_GATE,
         DomainCapability.DEFECT_INJECTION,
     ],
-    rag_sources=[
-        "AIRLINE-POLICY-01",
-        "AIRLINE-BAGGAGE-01",
-        "AIRLINE-REFUND-01",
-        "AIRLINE-NDC-01",
-        "AIRLINE-ANCILLARIES-01",
-    ],
+    rag_sources=[doc["document_id"] for doc in get_airline_knowledge_docs()],
     factories_provider=get_airline_factories,
     rag_docs_provider=get_airline_knowledge_docs,
     defect_catalog={

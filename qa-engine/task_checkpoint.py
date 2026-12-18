@@ -698,11 +698,6 @@ class TaskCheckpointReport:
         }
 
 
-def _matches_any_glob(filepath: str, patterns: List[str]) -> bool:
-    norm = filepath.replace("\\", "/")
-    return any(fnmatch.fnmatch(norm, pat) for pat in patterns)
-
-
 def is_check_triggered(
     check_id: str,
     changed_files: List[str],

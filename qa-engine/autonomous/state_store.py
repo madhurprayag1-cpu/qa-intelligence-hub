@@ -9,7 +9,6 @@ Adheres strictly to MASTER PROMPT Section 6:
 
 import json
 import logging
-import os
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -128,21 +127,3 @@ class StateStore:
     def save_run_record(self, run_id: str, report_data: Dict[str, Any]) -> None:
         run_file = self.runs_dir / f"{run_id}.json"
         run_file.write_text(json.dumps(report_data, indent=2), encoding="utf-8")
-
-    def acquire_lock(self, lock_name: str) -> bool:
-        lock_file = self.locks_dir / f"{lock_name}.lock"
-        if lock_file.exists():
-            return False
-        lock_file.write_text(
-            f"PID={os.getpid()} TIME={datetime.now(timezone.utc).isoformat()}",
-            encoding="utf-8",
-        )
-        return True
-
-    def release_lock(self, lock_name: str) -> None:
-        lock_file = self.locks_dir / f"{lock_name}.lock"
-        if lock_file.exists():
-            try:
-                lock_file.unlink()
-            except OSError:
-                pass

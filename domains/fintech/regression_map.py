@@ -58,18 +58,3 @@ FINTECH_REGRESSION_PATTERNS: Dict[str, Dict[str, List[str]]] = {
         "ui_specs": [],
     },
 }
-
-FINTECH_PRESET_PR_DIFFS: Dict[str, List[str]] = {
-    "LEDGER_TRANSFER_UPDATE": [
-        "backend/app/routers/fintech.py",
-        "domains/fintech/models.py",
-    ],
-    "ISO20022_SCHEMA_UPDATE": [
-        "domains/fintech/models.py",
-        "domains/fintech/factories.py",
-    ],
-    "FRAUD_DETECTION_ENGINE": [
-        "backend/app/routers/fintech.py",
-        "domains/fintech/factories.py",
-    ],
-}

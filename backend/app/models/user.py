@@ -19,8 +19,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
 
-USER_SOURCES = ("demo", "legacy")
-
 
 class UserModel(Base):
     __tablename__ = "users"
