@@ -3,8 +3,9 @@
 Adheres strictly to MASTER PROMPT Section 3, AGENTS.md Sections 1-4, 5, 11-15:
 - Canonical machine-readable test capability inventory
 - Derives counts directly from active repository tests (zero fabricated counts)
-- Partitions catalog by domain (airline, healthcare, fintech, ecommerce, telecom, platform)
-- Generates master_catalog.json combining all capabilities
+- Tags every capability with its domain (airline, healthcare, fintech, ecommerce, telecom, platform)
+- Generates tests/catalog/master_catalog.json, the only catalog file; per-domain counts are in
+  summary.by_domain, and a per-domain view is the capabilities filtered by their `domain` key
 - Each capability contains:
     - id
     - domain
@@ -30,7 +31,7 @@ current_status is never hard-coded. It comes from the committed CI snapshot in
 
 Usage::
 
-    python qa-engine/catalog_manager.py          # regenerate tests/catalog/*.json
+    python qa-engine/catalog_manager.py          # regenerate tests/catalog/master_catalog.json
     python qa-engine/catalog_manager.py --check  # exit 1 if the committed catalog is out of date
 
 --check fails when the test inventory (pytest + Playwright collection) differs from
@@ -378,7 +379,11 @@ def apply_evidence_status(items: List[CapabilityItem], index: Dict[Tuple[str, ..
 
 
 def build_catalogs(capabilities: List[CapabilityItem], evidence_meta: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-    """Return {file name: JSON document} for the per-domain files and master_catalog.json."""
+    """Return {file name: JSON document}: master_catalog.json only.
+
+    No per-domain files are written: each was an exact copy of the master entries with
+    that `domain`, so a per-domain view is the master capabilities filtered by `domain`.
+    """
     by_domain: Dict[str, List[CapabilityItem]] = {d: [] for d in _DOMAINS}
     for item in capabilities:
         by_domain[item.domain if item.domain in by_domain else "platform"].append(item)
@@ -400,16 +405,13 @@ def build_catalogs(capabilities: List[CapabilityItem], evidence_meta: Dict[str, 
         summary["by_priority"][item.priority] = summary["by_priority"].get(item.priority, 0) + 1
         summary["by_status"][item.current_status] = summary["by_status"].get(item.current_status, 0) + 1
 
-    docs: Dict[str, Dict[str, Any]] = {
-        f"{name}.json": {"domain": name, "total_count": len(items), "capabilities": [asdict(i) for i in items]}
-        for name, items in by_domain.items()
+    return {
+        "master_catalog.json": {
+            "version": "1.0.0",
+            "summary": summary,
+            "capabilities": [asdict(i) for i in capabilities],
+        }
     }
-    docs["master_catalog.json"] = {
-        "version": "1.0.0",
-        "summary": summary,
-        "capabilities": [asdict(i) for i in capabilities],
-    }
-    return docs
 
 
 def _without_status(doc: Dict[str, Any]) -> Dict[str, Any]:
@@ -467,7 +469,7 @@ def check_catalogs(
 
 
 def generate_and_save_catalogs(output_dir: Optional[Path] = None) -> Dict[str, Any]:
-    """Generates catalog JSON files partitioned by domain + master_catalog.json."""
+    """Generates tests/catalog/master_catalog.json (the only catalog file)."""
     out = output_dir or (_REPO_ROOT / "tests" / "catalog")
     out.mkdir(parents=True, exist_ok=True)
 

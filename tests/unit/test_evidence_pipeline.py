@@ -205,6 +205,29 @@ def _build(items):
     return catalog_manager.build_catalogs(items, {"evidence_run_id": "RUN-CI-1"})
 
 
+def test_build_writes_only_the_master_catalog_with_domain_views_derivable():
+    items = [_item("tests/unit/test_x.py::test_fails"), _item("tests/unit/test_x.py::test_new")]
+    items[0].domain = "airline"
+    docs = _build(items)
+    assert list(docs) == ["master_catalog.json"]
+    master = docs["master_catalog.json"]
+    assert master["summary"]["by_domain"]["airline"] == 1
+    assert master["summary"]["by_domain"]["platform"] == 1
+    for domain, count in master["summary"]["by_domain"].items():
+        view = [c for c in master["capabilities"] if c["domain"] == domain]
+        assert len(view) == count
+
+
+def test_committed_catalog_has_no_per_domain_copies():
+    for domain in catalog_manager._DOMAINS:
+        assert not (CATALOG_DIR / f"{domain}.json").exists(), f"{domain}.json is no longer generated"
+    master = json.loads((CATALOG_DIR / "master_catalog.json").read_text(encoding="utf-8"))
+    by_domain = master["summary"]["by_domain"]
+    assert sum(by_domain.values()) == len(master["capabilities"])
+    for domain, count in by_domain.items():
+        assert sum(1 for c in master["capabilities"] if c["domain"] == domain) == count
+
+
 def test_check_passes_for_an_up_to_date_catalog(tmp_path):
     docs = _build([_item("tests/unit/test_x.py::test_fails"), _item("tests/unit/test_x.py::test_new")])
     _write(tmp_path, docs)
