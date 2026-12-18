@@ -7,8 +7,6 @@
   },
   "scripts": {
     "test:e2e": "playwright test",
-    "test:e2e:headed": "playwright test --headed",
-    "test:ui": "playwright test",
-    "test:ui:headed": "playwright test --headed"
+    "test:e2e:headed": "playwright test --headed"
   }
 }
