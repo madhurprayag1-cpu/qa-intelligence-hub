@@ -4,103 +4,23 @@ from app.db.database import SessionLocal
 from app.models.airport import Airport
 
 
+_AIRPORT_FIELDS = ("code", "name", "city", "country", "timezone", "active")
 AIRPORTS = [
-    {
-        "code": "ATH",
-        "name": "Athens International Airport",
-        "city": "Athens",
-        "country": "Greece",
-        "timezone": "Europe/Athens",
-        "active": True,
-    },
-    {
-        "code": "SKG",
-        "name": "Thessaloniki Airport",
-        "city": "Thessaloniki",
-        "country": "Greece",
-        "timezone": "Europe/Athens",
-        "active": True,
-    },
-    {
-        "code": "LHR",
-        "name": "Heathrow Airport",
-        "city": "London",
-        "country": "United Kingdom",
-        "timezone": "Europe/London",
-        "active": True,
-    },
-    {
-        "code": "FRA",
-        "name": "Frankfurt Airport",
-        "city": "Frankfurt",
-        "country": "Germany",
-        "timezone": "Europe/Berlin",
-        "active": True,
-    },
-    {
-        "code": "CDG",
-        "name": "Charles de Gaulle Airport",
-        "city": "Paris",
-        "country": "France",
-        "timezone": "Europe/Paris",
-        "active": True,
-    },
-    {
-        "code": "AMS",
-        "name": "Amsterdam Airport Schiphol",
-        "city": "Amsterdam",
-        "country": "Netherlands",
-        "timezone": "Europe/Amsterdam",
-        "active": True,
-    },
-    {
-        "code": "AUH",
-        "name": "Zayed International Airport",
-        "city": "Abu Dhabi",
-        "country": "United Arab Emirates",
-        "timezone": "Asia/Dubai",
-        "active": True,
-    },
-    {
-        "code": "DXB",
-        "name": "Dubai International Airport",
-        "city": "Dubai",
-        "country": "United Arab Emirates",
-        "timezone": "Asia/Dubai",
-        "active": True,
-    },
-    {
-        "code": "JFK",
-        "name": "John F. Kennedy International Airport",
-        "city": "New York",
-        "country": "United States",
-        "timezone": "America/New_York",
-        "active": True,
-    },
-    {
-        "code": "ORD",
-        "name": "Chicago O'Hare International Airport",
-        "city": "Chicago",
-        "country": "United States",
-        "timezone": "America/Chicago",
-        "active": True,
-    },
-    {
-        "code": "BOM",
-        "name": "Chhatrapati Shivaji Maharaj International Airport",
-        "city": "Mumbai",
-        "country": "India",
-        "timezone": "Asia/Kolkata",
-        "active": True,
-    },
-    {
-        "code": "DEL",
-        "name": "Indira Gandhi International Airport",
-        "city": "Delhi",
-        "country": "India",
-        "timezone": "Asia/Kolkata",
-        "active": True,
-    },
+    dict(zip(_AIRPORT_FIELDS, row))
+    for row in (
+        ("ATH", "Athens International Airport", "Athens", "Greece", "Europe/Athens", True),
+        ("SKG", "Thessaloniki Airport", "Thessaloniki", "Greece", "Europe/Athens", True),
+        ("LHR", "Heathrow Airport", "London", "United Kingdom", "Europe/London", True),
+        ("FRA", "Frankfurt Airport", "Frankfurt", "Germany", "Europe/Berlin", True),
+        ("CDG", "Charles de Gaulle Airport", "Paris", "France", "Europe/Paris", True),
+        ("AMS", "Amsterdam Airport Schiphol", "Amsterdam", "Netherlands", "Europe/Amsterdam", True),
+        ("AUH", "Zayed International Airport", "Abu Dhabi", "United Arab Emirates", "Asia/Dubai", True),
+        ("DXB", "Dubai International Airport", "Dubai", "United Arab Emirates", "Asia/Dubai", True),
+        ("JFK", "John F. Kennedy International Airport", "New York", "United States", "America/New_York", True),
+        ("ORD", "Chicago O'Hare International Airport", "Chicago", "United States", "America/Chicago", True),
+        ("BOM", "Chhatrapati Shivaji Maharaj International Airport", "Mumbai", "India", "Asia/Kolkata", True),
+        ("DEL", "Indira Gandhi International Airport", "Delhi", "India", "Asia/Kolkata", True),
+    )
 ]
 
 

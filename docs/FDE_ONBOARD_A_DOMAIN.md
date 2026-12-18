@@ -128,7 +128,7 @@ edit, the new domain's tests are counted under `platform`:
 
 | File | What to add |
 |---|---|
-| `qa-engine/catalog_manager.py` | `classify_pytest_test` branch, ID prefix (`"telecom": "TC"`), Playwright prefix, `by_domain` key; then regenerate `tests/catalog/*.json` with `python qa-engine/catalog_manager.py` |
+| `qa-engine/catalog_manager.py` | `classify_pytest_test` branch, ID prefix (`"telecom": "TC"`), Playwright prefix, `by_domain` key; then regenerate `tests/catalog/master_catalog.json` with `python qa-engine/catalog_manager.py` |
 | `qa-engine/ci_evidence_snapshot.py` | `_DOMAIN_KEYWORDS` entry |
 | `qa-engine/evidence_engine.py` | JUnit and Playwright domain branches |
 | `backend/app/core/evidence_explorer.py` | `domains` bucket and the test-to-endpoint hint |
@@ -255,7 +255,8 @@ python -m pytest -q   # full suite: 0 failed, 0 skipped, 0 xfailed
 Done means: `GET /qa/domain` lists the pack, every new route has a policy row
 and a calling test, every HIGH requirement has an executed passing test, every
 defect has a normal-path and defect-path assertion, and the new tests appear
-under the new domain (not `platform`) in `tests/catalog/`.
+under the new domain (not `platform`) in `tests/catalog/master_catalog.json`
+(their `domain` key and the `summary.by_domain` count; there are no per-domain files).
 
 ## 6. Known gaps in the extension path
 

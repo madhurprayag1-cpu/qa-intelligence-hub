@@ -12,17 +12,13 @@ Runs on a throwaway local PostgreSQL database when the suite uses PostgreSQL
 """
 
 import logging
-import uuid
 
 import pytest
 from alembic import command
-from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
-from sqlalchemy.engine import make_url
 
-from app.core.config import settings
 from app.db.database import engine
-from tests.database.test_migration_roundtrip import MIGRATIONS_DIR, _scratch_database_allowed
+from tests.helpers.migrations import scratch_url_for
 
 REVISION = "e5f6a7b8c9d0"
 PREVIOUS = "a9b0c1d2e3f4"
@@ -31,32 +27,7 @@ TXN_UNIQUE = "uq_ecommerce_orders_payment_transaction_id"
 
 @pytest.fixture()
 def scratch_url(monkeypatch, tmp_path):
-    if engine.dialect.name == "postgresql":
-        assert _scratch_database_allowed(), "refusing to create a scratch database on a non-local server"
-        base_url = make_url(settings.database_url)
-        name = f"{base_url.database}_s4_{uuid.uuid4().hex[:8]}"
-        admin = create_engine(base_url, isolation_level="AUTOCOMMIT")
-        with admin.connect() as conn:
-            conn.execute(text(f'CREATE DATABASE "{name}"'))
-        url = base_url.set(database=name).render_as_string(hide_password=False)
-        monkeypatch.setattr(settings, "database_url", url)
-        try:
-            yield url
-        finally:
-            with admin.connect() as conn:
-                conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
-            admin.dispose()
-    else:
-        url = f"sqlite:///{tmp_path / 's4.db'}"
-        monkeypatch.setattr(settings, "database_url", url)
-        yield url
-
-
-@pytest.fixture()
-def alembic_config():
-    config = Config()
-    config.set_main_option("script_location", str(MIGRATIONS_DIR))
-    return config
+    yield from scratch_url_for(monkeypatch, tmp_path, "s4", "s4.db")
 
 
 def _insert_legacy_rows(url: str, duplicate_txn: bool) -> None:

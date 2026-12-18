@@ -1,9 +1,9 @@
-"""Shared setup for the QA platform router modules: engine paths, auth and input caps."""
+"""Shared setup for the QA platform router modules: engine paths, auth, input caps and list paging."""
 
 import logging
 import sys
 from pathlib import Path
-from typing import Annotated, Optional
+from typing import Annotated, Any, Dict, List, Optional
 
 from fastapi import Depends, Query
 from pydantic import Field
@@ -35,3 +35,24 @@ LongText = Annotated[str, Field(max_length=5000)]
 ShortQuery = Annotated[Optional[str], Query(max_length=100)]
 SearchQuery = Annotated[Optional[str], Query(max_length=200)]
 PageSize = Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)]
+
+
+def filter_eq(rows: List[Dict[str, Any]], key: str, value: Optional[str]) -> List[Dict[str, Any]]:
+    """Rows whose ``key`` equals ``value`` (case-insensitive); all rows when ``value`` is empty or "all"."""
+    if not value or value.lower() == "all":
+        return rows
+    return [r for r in rows if r.get(key, "").lower() == value.lower()]
+
+
+def paginate(items: List[Any], page: int, limit: int, key: str) -> Dict[str, Any]:
+    """One page of ``items`` under ``key`` with total, page (below 1 reads as 1), limit and total_pages."""
+    total = len(items)
+    page = max(1, page)
+    start = (page - 1) * limit
+    return {
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "total_pages": (total + limit - 1) // limit if total > 0 else 1,
+        key: items[start : start + limit],
+    }

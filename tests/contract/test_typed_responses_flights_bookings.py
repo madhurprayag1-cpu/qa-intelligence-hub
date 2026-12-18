@@ -15,7 +15,6 @@ list view nests airline and airports; search returns codes), both typed.
 
 import asyncio
 import secrets
-from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -24,12 +23,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from app.core.auth import User
-from app.core.timeutil import as_naive_utc
 from app.main import app
 from app.models.booking import Booking
 from app.models.flight import Flight
 from app.routers import bookings, flights
 from tests.conftest import auth_headers_for_user
+from tests.helpers.typed_responses import as_naive_columns as _as_naive_columns
 
 # (method, path, component the 200 response references, is a list)
 TYPED_ROUTES = [
@@ -43,18 +42,6 @@ TYPED_ROUTES = [
 def _success_schema(path, method):
     spec = app.openapi()
     return spec["paths"][path][method]["responses"]["200"]["content"]["application/json"]["schema"]
-
-
-def _as_naive_columns(value):
-    """``value`` with every datetime as naive UTC: what the columns returned before they became
-    timestamptz (P2-7). The untyped route sent naive text; the API still does."""
-    if isinstance(value, datetime):
-        return as_naive_utc(value)
-    if isinstance(value, dict):
-        return {key: _as_naive_columns(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_as_naive_columns(item) for item in value]
-    return value
 
 
 def _legacy_body(raw) -> bytes:

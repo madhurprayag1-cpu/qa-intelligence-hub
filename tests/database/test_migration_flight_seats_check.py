@@ -7,27 +7,21 @@ on it), while every new INSERT/UPDATE is checked. Up/down/up round-trips.
 """
 
 import importlib.util
-import os
 import uuid
 from pathlib import Path
 
 import pytest
 from alembic import command
-from alembic.config import Config
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
-from app.core.config import settings
-from app.db.database import engine as app_engine
 from app.models.flight import Flight
+from tests.helpers.migrations import scratch_url_for
 
 VERSIONS = Path(__file__).resolve().parents[2] / "backend" / "migrations" / "versions"
-MIGRATIONS_DIR = VERSIONS.parent
 BEFORE = "d1e2f3a4b5c6"
 REVISION = "a9b0c1d2e3f4"
 NAME = "ck_flights_available_seats_within_capacity"
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 def _load_migration():
@@ -41,35 +35,7 @@ def _load_migration():
 @pytest.fixture()
 def scratch_url(monkeypatch, tmp_path):
     """Empty database for one test; Alembic's env.py reads settings.database_url."""
-    if app_engine.dialect.name != "postgresql":
-        url = f"sqlite:///{tmp_path / 'scratch.db'}"
-        monkeypatch.setattr(settings, "database_url", url)
-        yield url
-        return
-    base_url = make_url(settings.database_url)
-    assert (base_url.host or "localhost") in LOCAL_HOSTS | {
-        h.strip() for h in os.environ.get("MIGRATION_ROUNDTRIP_ALLOWED_HOSTS", "").split(",") if h.strip()
-    }, "refusing to create a scratch database on a non-local server"
-    assert settings.environment.lower() not in {"production", "prod"}
-    name = f"{base_url.database}_seats_{uuid.uuid4().hex[:8]}"
-    admin = create_engine(base_url, isolation_level="AUTOCOMMIT")
-    with admin.connect() as conn:
-        conn.execute(text(f'CREATE DATABASE "{name}"'))
-    url = base_url.set(database=name).render_as_string(hide_password=False)
-    monkeypatch.setattr(settings, "database_url", url)
-    try:
-        yield url
-    finally:
-        with admin.connect() as conn:
-            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
-        admin.dispose()
-
-
-@pytest.fixture()
-def alembic_config():
-    config = Config()
-    config.set_main_option("script_location", str(MIGRATIONS_DIR))
-    return config
+    yield from scratch_url_for(monkeypatch, tmp_path, "seats", "scratch.db")
 
 
 def _set_seats(conn, flight_id: int, seats: int) -> None:

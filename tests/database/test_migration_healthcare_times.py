@@ -17,27 +17,22 @@ only on a local/CI PostgreSQL server, never skipped.
 """
 
 import logging
-import os
-import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 
 import pytest
 from alembic import command
-from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
-from sqlalchemy.engine import make_url
 
 from app.core.config import settings
+from tests.helpers.migrations import (
+    migration_config as _alembic_config,
+    scratch_database_allowed,
+    scratch_postgres_database,
+)
 
 PREVIOUS = "c8d9e0f1a2b3"
 REVISION = "d1e2f3a4b5c6"
 EXCLUDE_NAME = "ex_healthcare_appointments_practitioner_no_overlap"
-MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "backend" / "migrations"
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
-ALLOWED_HOSTS = LOCAL_HOSTS | {
-    h.strip() for h in os.environ.get("MIGRATION_ROUNDTRIP_ALLOWED_HOSTS", "").split(",") if h.strip()
-}
 
 UTC = timezone.utc
 # (id, practitioner, start text, end text, expected start_at, expected end_at)
@@ -84,13 +79,6 @@ OBSERVATIONS = [
     ("OBS-NOW", "now", None),  # PostgreSQL would read 'now'; the migration must not
     ("OBS-PARTIAL", "2026-05", None),
 ]
-
-
-def _alembic_config() -> Config:
-    """Config without an ini file, so env.py does not reconfigure pytest logging."""
-    config = Config()
-    config.set_main_option("script_location", str(MIGRATIONS_DIR))
-    return config
 
 
 def _insert_rows(url: str, overlapping: bool = False) -> None:
@@ -198,30 +186,12 @@ def test_backfill_on_sqlite_parses_good_times_and_leaves_bad_ones_null(tmp_path,
     _run_backfill_and_round_trip(f"sqlite:///{tmp_path / 'backfill.db'}", monkeypatch, caplog)
 
 
-def _scratch_database_allowed() -> bool:
-    url = make_url(settings.database_url)
-    return (
-        url.get_backend_name() == "postgresql"
-        and (url.host or "localhost") in ALLOWED_HOSTS
-        and settings.environment.lower() not in {"production", "prod"}
-    )
-
-
-if _scratch_database_allowed():
+if scratch_database_allowed():
 
     @pytest.fixture()
     def scratch_postgres():
-        base_url = make_url(settings.database_url)
-        name = f"{base_url.database}_hctimes_{uuid.uuid4().hex[:8]}"
-        admin = create_engine(base_url, isolation_level="AUTOCOMMIT")
-        with admin.connect() as conn:
-            conn.execute(text(f'CREATE DATABASE "{name}"'))
-        try:
-            yield base_url.set(database=name).render_as_string(hide_password=False)
-        finally:
-            with admin.connect() as conn:
-                conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
-            admin.dispose()
+        with scratch_postgres_database("hctimes") as url:
+            yield url
 
     def _constraints(url: str) -> set:
         engine = create_engine(url)

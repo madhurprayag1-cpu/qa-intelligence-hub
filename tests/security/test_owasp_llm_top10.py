@@ -24,7 +24,7 @@ from llm_guardrails import (
     redact_sensitive,
 )
 from rag import RAGPipeline
-from tests.conftest import authenticated
+from tests.helpers.sessions import _qa_staff_session  # noqa: F401  (autouse fixture: QA staff session)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -47,13 +47,6 @@ FAKE_PROVIDER_KEY = "sk-" + "ant-" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4"
 FAKE_AWS_KEY = "AKIA" + "ABCDEFGHIJKLMNOP"
 FAKE_JWT = "eyJ" + "hbGciOiJIUzI1NiJ9" + ".eyJzdWIiOiIxMjMifQ" + ".abcDEFghiJKLmnoPQR"
 TEST_PAN = "4111 1111 1111 1111"  # standard public Visa test number, Luhn-valid
-
-
-@pytest.fixture(autouse=True)
-def _qa_staff_session(client):
-    """These routes need a QA staff bearer token off Vercel (roadmap P1-6)."""
-    with authenticated(client, "qa@qahub.io"):
-        yield
 
 
 class RecordingProvider(MockAIProvider):

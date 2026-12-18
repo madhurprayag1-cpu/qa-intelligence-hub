@@ -16,7 +16,7 @@ import orchestrator
 from app.core.config import settings
 from app.core.production_safety import ProductionSafetyMiddleware
 from orchestrator import AutonomousRunReport, LoopPhaseResult
-from tests.conftest import authenticated
+from tests.helpers.sessions import _qa_staff_session  # noqa: F401  (autouse fixture: QA staff session)
 
 RESPONSE_KEYS = {
     "run_id",
@@ -32,13 +32,6 @@ RESPONSE_KEYS = {
     "defects_fixed",
     "phases",
 }
-
-
-@pytest.fixture(autouse=True)
-def _qa_staff_session(client):
-    """These routes need a QA staff bearer token off Vercel (roadmap P1-6)."""
-    with authenticated(client, "qa@qahub.io"):
-        yield
 
 
 class _FakeOrchestrator:

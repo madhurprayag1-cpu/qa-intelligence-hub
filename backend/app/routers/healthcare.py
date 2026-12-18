@@ -44,7 +44,7 @@ from app.models.healthcare import (
     HealthcareObservationModel,
     HealthcarePatientModel,
 )
-from app.routers._domain_common import clear_stores, defect_catalog, store_lock
+from app.routers._domain_common import clear_stores, defect_catalog, resolve_registry_defect, store_lock
 from app.schemas.common import ErrorDetail
 from app.schemas.defect import DefectSummary
 from app.schemas.healthcare import (
@@ -119,11 +119,6 @@ _NEW_ID_ATTEMPTS = 5
 # so the shared PediatricDosageRequest schema stays as it is.
 DOSAGE_TEXT_CAPS = {"patient_id": ID_MAX_LENGTH, "drug_name": 200}
 
-# registry code (DEF-HC-001 ...) -> defect type
-_DEFECT_BY_CODE: Dict[str, HealthcareDefectType] = {
-    definition.code: HealthcareDefectType(key) for key, definition in HEALTHCARE_DEFECT_REGISTRY.items()
-}
-
 
 def resolve_defect(header_value: Optional[str]) -> Optional[HealthcareDefectType]:
     """Map an X-Simulate-Defect header to the one Healthcare registry defect it names (roadmap P2-1).
@@ -132,12 +127,7 @@ def resolve_defect(header_value: Optional[str]) -> Optional[HealthcareDefectType
     or that entry's own code (``DEF-HC-004``). Anything else, including other
     domains' codes, injects nothing.
     """
-    if not header_value:
-        return None
-    value = header_value.strip()
-    if value in HEALTHCARE_DEFECT_REGISTRY:
-        return HealthcareDefectType(value)
-    return _DEFECT_BY_CODE.get(value)
+    return resolve_registry_defect(header_value, HEALTHCARE_DEFECT_REGISTRY, HealthcareDefectType)
 
 
 def _random_id(prefix: str) -> str:

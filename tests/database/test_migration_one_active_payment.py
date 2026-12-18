@@ -30,18 +30,15 @@ from datetime import datetime
 import pytest
 import sqlalchemy as sa
 from alembic import command
-from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
-from app.core.config import settings
-from app.db.database import engine
 from app.models.payment import ACTIVE_PAYMENT_STATUSES, ACTIVE_PAYMENT_WHERE, Payment, PaymentStatus
 from app.routers import payments as payments_router
 from tests.conftest import auth_headers
-from tests.database.test_migration_roundtrip import MIGRATIONS_DIR, _scratch_database_allowed
 from vercel_migrate import upgrade_with_guards
+from tests.helpers.migrations import MIGRATIONS_DIR, scratch_url_for, query as _query
 
 REVISION = "c4d5e6f7a8b9"
 PREVIOUS = "b3c4d5e6f7a8"
@@ -63,41 +60,7 @@ migration = _load_migration()
 @pytest.fixture()
 def scratch_url(monkeypatch, tmp_path):
     """Empty database for one test; Alembic's env.py reads settings.database_url."""
-    if engine.dialect.name != "postgresql":
-        url = f"sqlite:///{tmp_path / 'one_active_payment.db'}"
-        monkeypatch.setattr(settings, "database_url", url)
-        yield url
-        return
-    assert _scratch_database_allowed(), "refusing to create a scratch database on a non-local server"
-    base_url = make_url(settings.database_url)
-    name = f"{base_url.database}_payidx_{uuid.uuid4().hex[:8]}"
-    admin = create_engine(base_url, isolation_level="AUTOCOMMIT")
-    with admin.connect() as conn:
-        conn.execute(text(f'CREATE DATABASE "{name}"'))
-    url = base_url.set(database=name).render_as_string(hide_password=False)
-    monkeypatch.setattr(settings, "database_url", url)
-    try:
-        yield url
-    finally:
-        with admin.connect() as conn:
-            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
-        admin.dispose()
-
-
-@pytest.fixture()
-def alembic_config():
-    config = Config()
-    config.set_main_option("script_location", str(MIGRATIONS_DIR))
-    return config
-
-
-def _query(url: str, sql: str, params: dict | None = None) -> list:
-    eng = create_engine(url)
-    try:
-        with eng.connect() as conn:
-            return [tuple(row) for row in conn.execute(text(sql), params or {})]
-    finally:
-        eng.dispose()
+    yield from scratch_url_for(monkeypatch, tmp_path, "payidx", "one_active_payment.db")
 
 
 def _revision(url: str) -> list:

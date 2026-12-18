@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 import pytest
+from tests.helpers.workflows import workflow_jobs as _jobs
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
@@ -34,21 +35,6 @@ NO_ALERT = {
 
 def _trigger_block(text: str) -> str:
     return text.split("\njobs:\n", 1)[0]
-
-
-def _jobs(text: str) -> dict[str, str]:
-    """Map each job id to its block of text (jobs are 2-space keys under jobs:)."""
-    body = text.split("\njobs:\n", 1)[1]
-    jobs: dict[str, str] = {}
-    current = None
-    for line in body.splitlines():
-        match = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
-        if match:
-            current = match.group(1)
-            jobs[current] = ""
-        elif current is not None:
-            jobs[current] += line + "\n"
-    return jobs
 
 
 def _is_scheduled(text: str) -> bool:
