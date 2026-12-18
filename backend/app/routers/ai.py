@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app.core.auth import require_roles
 from app.core.errors import unprocessable
-from app.core.rate_limit import AI_BUCKET, enforce_ai_budget
+from app.core.rate_limit import enforce_ai_budget
 from app.schemas.ai import (
     AiKnowledgeIngested,
     AiKnowledgeStats,
@@ -91,9 +91,6 @@ _RAG_QUERY_ERRORS: dict[int | str, dict[str, Any]] = {
 # client IP by default, RATE_LIMIT_AI_PER_MINUTE) is counted in the shared Postgres
 # store of app/core/rate_limit.py, so it holds across serverless instances; if that
 # store is unavailable it falls back to the in-process store with the same limit.
-AI_RATE_LIMIT_BUCKET = AI_BUCKET
-
-
 # Throttles every /ai/* request per client in Preview and Production.
 enforce_ai_rate_limit = enforce_ai_budget
 

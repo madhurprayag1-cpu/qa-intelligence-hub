@@ -26,9 +26,6 @@ logger = logging.getLogger("qahub.evidence")
 _CATALOG_CACHE: Optional[Dict[str, Any]] = None
 _CATALOG_MTIME: float = 0.0
 
-_RUNS_CACHE: Optional[List[Dict[str, Any]]] = None
-_RUNS_MTIME: float = 0.0
-
 
 # Pure string function called O(tests x capabilities) times per /qa/tests
 # request; memoised so the Test Explorer stays responsive under parallel load.
