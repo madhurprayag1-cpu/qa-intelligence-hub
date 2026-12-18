@@ -23,7 +23,6 @@ import logging
 import os
 import subprocess
 import sys
-import uuid
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -31,17 +30,13 @@ from types import SimpleNamespace
 import pytest
 import sqlalchemy as sa
 from alembic import command
-from alembic.config import Config
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
-from app.core.config import settings
 from app.db.database import engine, get_db
 from app.main import app
 from app.routers import ecommerce as ecommerce_router
 from tests.conftest import auth_headers
-from tests.database.test_migration_roundtrip import MIGRATIONS_DIR, _scratch_database_allowed
 from tests.database.test_order_lines_migration_backfill import (
     GOOD,
     LEGACY,
@@ -51,6 +46,7 @@ from tests.database.test_order_lines_migration_backfill import (
     _query,
 )
 from tests.database.test_order_lines_migration_backfill import backfill as script
+from tests.helpers.migrations import MIGRATIONS_DIR, scratch_url_for
 
 ROOT = Path(__file__).resolve().parents[2]
 REVISION = "b3c4d5e6f7a8"
@@ -91,32 +87,7 @@ migration = _load_migration()
 @pytest.fixture()
 def scratch_url(monkeypatch, tmp_path):
     """Empty database for one test; Alembic's env.py reads settings.database_url."""
-    if engine.dialect.name != "postgresql":
-        url = f"sqlite:///{tmp_path / 'backfill.db'}"
-        monkeypatch.setattr(settings, "database_url", url)
-        yield url
-        return
-    assert _scratch_database_allowed(), "refusing to create a scratch database on a non-local server"
-    base_url = make_url(settings.database_url)
-    name = f"{base_url.database}_bfill_{uuid.uuid4().hex[:8]}"
-    admin = create_engine(base_url, isolation_level="AUTOCOMMIT")
-    with admin.connect() as conn:
-        conn.execute(text(f'CREATE DATABASE "{name}"'))
-    url = base_url.set(database=name).render_as_string(hide_password=False)
-    monkeypatch.setattr(settings, "database_url", url)
-    try:
-        yield url
-    finally:
-        with admin.connect() as conn:
-            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
-        admin.dispose()
-
-
-@pytest.fixture()
-def alembic_config():
-    config = Config()
-    config.set_main_option("script_location", str(MIGRATIONS_DIR))
-    return config
+    yield from scratch_url_for(monkeypatch, tmp_path, "bfill", "backfill.db")
 
 
 def _execute(url: str, *statements: str) -> None:

@@ -16,13 +16,11 @@ import subprocess
 import sys
 import threading
 import time
-import uuid
 
 import pytest
 from alembic import command
 from app.core.config import settings
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, OperationalError
 from vercel_migrate import (
     BACKEND_DIR,
@@ -33,24 +31,11 @@ from vercel_migrate import (
     main,
     upgrade_with_guards,
 )
-
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
-ALLOWED_HOSTS = LOCAL_HOSTS | {
-    h.strip() for h in os.environ.get("MIGRATION_ROUNDTRIP_ALLOWED_HOSTS", "").split(",") if h.strip()
-}
-
-
-def _scratch_database_allowed() -> bool:
-    url = make_url(settings.database_url)
-    return (
-        url.get_backend_name() == "postgresql"
-        and (url.host or "localhost") in ALLOWED_HOSTS
-        and settings.environment.lower() not in {"production", "prod"}
-    )
+from tests.helpers.migrations import scratch_database_allowed, scratch_postgres_database
 
 
 pytestmark = pytest.mark.skipif(
-    not _scratch_database_allowed(),
+    not scratch_database_allowed(),
     reason="needs a local/CI PostgreSQL server (advisory locks, timeouts); never production",
 )
 
@@ -61,17 +46,8 @@ PREVIOUS = SCRIPT.get_revision(HEAD).down_revision
 
 @pytest.fixture()
 def scratch_url():
-    base_url = make_url(settings.database_url)
-    name = f"{base_url.database}_vmig_{uuid.uuid4().hex[:8]}"
-    admin = create_engine(base_url, isolation_level="AUTOCOMMIT")
-    with admin.connect() as conn:
-        conn.execute(text(f'CREATE DATABASE "{name}"'))
-    try:
-        yield base_url.set(database=name).render_as_string(hide_password=False)
-    finally:
-        with admin.connect() as conn:
-            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
-        admin.dispose()
+    with scratch_postgres_database("vmig") as url:
+        yield url
 
 
 @pytest.fixture()
