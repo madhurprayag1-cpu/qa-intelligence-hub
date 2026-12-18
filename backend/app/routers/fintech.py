@@ -32,7 +32,7 @@ from app.core.errors import require_finite, unprocessable
 from app.core.ownership import assert_owner_or_role, is_privileged
 from app.db.database import get_db
 from app.models.fintech import FinTechAccountModel, FinTechTransactionModel
-from app.routers._domain_common import defect_catalog
+from app.routers._domain_common import defect_catalog, resolve_registry_defect
 from app.schemas.fintech import (
     FinTechDefectSummary,
     FinTechSwiftReceipt,
@@ -62,11 +62,6 @@ logger = logging.getLogger("qahub.fintech")
 LIST_DEFAULT_LIMIT = 50
 LIST_MAX_LIMIT = 200
 
-# registry code (DEF-FT-001 ...) -> defect type
-_DEFECT_BY_CODE: Dict[str, FinTechDefectType] = {
-    definition.code: FinTechDefectType(key) for key, definition in FINTECH_DEFECT_REGISTRY.items()
-}
-
 
 def resolve_defect(header_value: Optional[str]) -> Optional[FinTechDefectType]:
     """Map an X-Simulate-Defect header to the one FinTech registry defect it names (roadmap P2-1).
@@ -75,12 +70,7 @@ def resolve_defect(header_value: Optional[str]) -> Optional[FinTechDefectType]:
     entry's own code (``DEF-FT-003``). Anything else, including retired aliases
     such as ``IDOR_STATEMENT_LEAK`` and other domains' codes, injects nothing.
     """
-    if not header_value:
-        return None
-    value = header_value.strip()
-    if value in FINTECH_DEFECT_REGISTRY:
-        return FinTechDefectType(value)
-    return _DEFECT_BY_CODE.get(value)
+    return resolve_registry_defect(header_value, FINTECH_DEFECT_REGISTRY, FinTechDefectType)
 
 
 DB_UNAVAILABLE_DETAIL = (
