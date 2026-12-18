@@ -95,3 +95,15 @@ def database_fault(
         yield record
     finally:
         event.remove(target, "before_cursor_execute", _inject)
+
+
+@contextmanager
+def app_session():
+    """A short-lived session from the same factory the app uses."""
+    provider = app.dependency_overrides.get(get_db, get_db)
+    generator = provider()
+    session = next(generator)
+    try:
+        yield session
+    finally:
+        generator.close()

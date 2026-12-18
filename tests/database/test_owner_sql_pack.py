@@ -35,7 +35,7 @@ from alembic.config import Config
 from sqlalchemy.engine import make_url
 
 from app.core.config import settings
-from tests.database.test_migration_roundtrip import MIGRATIONS_DIR, _scratch_database_allowed
+from tests.helpers.migrations import MIGRATIONS_DIR, scratch_database_allowed
 
 ROOT = Path(__file__).resolve().parents[2]
 SQL_DIR = ROOT / "scripts" / "db"
@@ -185,14 +185,14 @@ def test_owner_sql_tests_are_defined_on_ci_postgres():
         "postgresql"
     )
     defined = "test_fresh_database_preflight_is_all_zero" in globals()
-    assert defined == _scratch_database_allowed()
+    assert defined == scratch_database_allowed()
     if on_ci_postgres:
         assert defined, "CI runs on PostgreSQL but the owner SQL pack tests are not defined"
 
 
 # --- PostgreSQL checks -------------------------------------------------------------
 
-if _scratch_database_allowed():
+if scratch_database_allowed():
     import psycopg
     from sqlalchemy import create_engine, text
 
@@ -228,7 +228,7 @@ if _scratch_database_allowed():
         """A database seeded the way CI and production are, migrated to the release
         before a2b3c4d5e6f7: that migration validates every constraint it can at
         deploy, and this pack is for the ones it leaves NOT VALID (old bad rows)."""
-        assert _scratch_database_allowed(), "refusing to create a scratch database on a non-local server"
+        assert scratch_database_allowed(), "refusing to create a scratch database on a non-local server"
         name = f"{make_url(settings.database_url).database}_ownertpl_{uuid.uuid4().hex[:8]}"
         admin = _admin()
         with admin.connect() as conn:

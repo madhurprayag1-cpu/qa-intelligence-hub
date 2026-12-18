@@ -4,37 +4,16 @@ from app.db.database import SessionLocal
 from app.models.airline import Airline
 
 
+_AIRLINE_FIELDS = ("code", "name", "country", "active")
 AIRLINES = [
-    {
-        "code": "A3",
-        "name": "Aegean Airlines",
-        "country": "Greece",
-        "active": True,
-    },
-    {
-        "code": "LH",
-        "name": "Lufthansa",
-        "country": "Germany",
-        "active": True,
-    },
-    {
-        "code": "AM",
-        "name": "Aeromexico",
-        "country": "Mexico",
-        "active": True,
-    },
-    {
-        "code": "EY",
-        "name": "Etihad Airways",
-        "country": "United Arab Emirates",
-        "active": True,
-    },
-    {
-        "code": "BA",
-        "name": "British Airways",
-        "country": "United Kingdom",
-        "active": True,
-    },
+    dict(zip(_AIRLINE_FIELDS, row))
+    for row in (
+        ("A3", "Aegean Airlines", "Greece", True),
+        ("LH", "Lufthansa", "Germany", True),
+        ("AM", "Aeromexico", "Mexico", True),
+        ("EY", "Etihad Airways", "United Arab Emirates", True),
+        ("BA", "British Airways", "United Kingdom", True),
+    )
 ]
 
 

@@ -50,7 +50,7 @@ from app.core.timeutil import to_aware, utc_now
 from app.db.database import engine_kwargs, get_db, install_transaction_timeouts, transaction_settings
 from app.main import app
 from tests.conftest import auth_headers
-from tests.database.test_migration_roundtrip import MIGRATIONS_DIR, _scratch_database_allowed
+from tests.helpers.migrations import MIGRATIONS_DIR, scratch_database_allowed
 
 # Every timestamp column that was naive at f7a8b9c0d1e2 (d5e6f7a8b9c0 makes them timestamptz).
 NAIVE_TIMESTAMP_COLUMNS = (
@@ -103,7 +103,7 @@ def test_dual_schema_tests_are_defined_on_ci_postgres():
         os.environ.get("CI") == "true" and make_url(settings.database_url).get_backend_name() == "postgresql"
     )
     defined = "test_stored_timestamps_keep_todays_api_text" in globals()
-    assert defined == _scratch_database_allowed()
+    assert defined == scratch_database_allowed()
     if on_ci_postgres:
         assert defined, "CI runs on PostgreSQL but the timestamp dual-schema tests are not defined"
 
@@ -125,7 +125,7 @@ def migrate_schema(url: str, to: str) -> None:
             command.downgrade(config, NAIVE_REVISION)
 
 
-if _scratch_database_allowed():
+if scratch_database_allowed():
     from app.models.airline import Airline
     from app.models.airport import Airport
     from app.models.booking import Booking

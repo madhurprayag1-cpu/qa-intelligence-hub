@@ -26,7 +26,7 @@ Tunables (environment variables, all optional):
 * ``MIGRATION_VOLUME_BUDGET_SECONDS``: per-step budget, default 60.
 
 Like the two files above, these create and drop scratch databases, so they
-only exist on a local/CI PostgreSQL server (``_scratch_database_allowed`` is
+only exist on a local/CI PostgreSQL server (``scratch_database_allowed`` is
 the same check). On any other database (the hermetic SQLite default) the
 volume tests are not defined at all instead of being skipped, because the
 release gate counts skipped tests as not passed; a guard test then makes sure
@@ -37,30 +37,15 @@ import os
 import time
 import uuid
 from contextlib import contextmanager
-from pathlib import Path
 
 import pytest
 from alembic import command
-from alembic.config import Config
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine, make_url
 
 from app.core.config import settings
 from vercel_migrate import load_script_directory, upgrade_with_guards
-
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
-ALLOWED_HOSTS = LOCAL_HOSTS | {
-    h.strip() for h in os.environ.get("MIGRATION_ROUNDTRIP_ALLOWED_HOSTS", "").split(",") if h.strip()
-}
-
-
-def _scratch_database_allowed() -> bool:
-    url = make_url(settings.database_url)
-    return (
-        url.get_backend_name() == "postgresql"
-        and (url.host or "localhost") in ALLOWED_HOSTS
-        and settings.environment.lower() not in {"production", "prod"}
-    )
+from tests.helpers.migrations import migration_config as _alembic_config, scratch_database_allowed
 
 
 def test_volume_tests_are_defined_on_ci_postgres():
@@ -73,7 +58,7 @@ def test_volume_tests_are_defined_on_ci_postgres():
         os.environ.get("CI") == "true" and make_url(settings.database_url).get_backend_name() == "postgresql"
     )
     defined = "test_upgrade_to_head_at_volume_stays_under_budget" in globals()
-    assert defined == _scratch_database_allowed()
+    assert defined == scratch_database_allowed()
     if on_ci_postgres:
         assert defined, (
             "CI runs on PostgreSQL but the migration volume tests are not defined; "
@@ -86,8 +71,6 @@ BUDGET_SECONDS = float(os.environ.get("MIGRATION_VOLUME_BUDGET_SECONDS", "60"))
 # DDL must not queue behind live traffic for long; the whole step must finish in budget.
 LOCK_TIMEOUT = "5s"
 STATEMENT_TIMEOUT = f"{int(BUDGET_SECONDS * 1000)}ms"
-
-MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "backend" / "migrations"
 
 
 def _volume_recipes(rows: int) -> list:
@@ -307,13 +290,6 @@ def _url_for(name: str) -> str:
     return make_url(settings.database_url).set(database=name).render_as_string(hide_password=False)
 
 
-def _alembic_config() -> Config:
-    """Config without an ini file, so env.py does not reconfigure pytest logging."""
-    config = Config()
-    config.set_main_option("script_location", str(MIGRATIONS_DIR))
-    return config
-
-
 def _revision(url: str) -> list:
     engine = create_engine(url)
     try:
@@ -368,7 +344,7 @@ def _timed():
     result["seconds"] = time.perf_counter() - started
 
 
-if _scratch_database_allowed():
+if scratch_database_allowed():
     _, SCRIPT = load_script_directory()
     HEAD = SCRIPT.get_current_head()
     PREVIOUS = SCRIPT.get_revision(HEAD).down_revision
@@ -376,7 +352,7 @@ if _scratch_database_allowed():
     @pytest.fixture(scope="module")
     def seeded_template():
         """A database at PREVIOUS with realistic volume, used as a template."""
-        assert _scratch_database_allowed(), "refusing to create a scratch database on a non-local server"
+        assert scratch_database_allowed(), "refusing to create a scratch database on a non-local server"
         assert isinstance(PREVIOUS, str), f"head {HEAD} must have exactly one parent, got {PREVIOUS!r}"
         name = f"{make_url(settings.database_url).database}_voltpl_{uuid.uuid4().hex[:8]}"
         admin = _admin_engine()

@@ -27,11 +27,9 @@ import time
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
 from app.core import ai_provider
 from app.core.ai_provider import ClaudeProvider, GeminiProvider, OpenAIProvider
-from app.main import app
 from app.routers import ai as ai_router
 
 SENTINEL_KEY = "resilience-fake-key-0000"
@@ -93,12 +91,6 @@ class FakeUpstream:
 
 async def _no_sleep(_: float) -> None:
     return None
-
-
-@pytest.fixture()
-def api():
-    with TestClient(app, raise_server_exceptions=False) as test_client:
-        yield test_client
 
 
 @pytest.fixture()

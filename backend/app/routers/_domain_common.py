@@ -11,7 +11,10 @@ modules reach them by name); these helpers only act on the objects passed in.
 """
 
 import threading
-from typing import Any, Dict, List, Mapping, Protocol
+from enum import Enum
+from typing import Any, Dict, List, Mapping, Optional, Protocol, Type, TypeVar
+
+_DefectT = TypeVar("_DefectT", bound=Enum)
 
 
 class _Clearable(Protocol):
@@ -57,3 +60,15 @@ def defect_catalog(registry: Mapping[str, Any], *, include_code: bool = True) ->
         )
         catalog.append(entry)
     return catalog
+
+
+def resolve_registry_defect(
+    header: Optional[str], registry: Mapping[str, Any], kind: Type[_DefectT]
+) -> Optional[_DefectT]:
+    """The registry defect an X-Simulate-Defect header names: a registry key, else an entry's ``code``, else None."""
+    if not header:
+        return None
+    value = header.strip()
+    if value in registry:
+        return kind(value)
+    return next((kind(key) for key, definition in registry.items() if definition.code == value), None)

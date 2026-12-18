@@ -22,24 +22,10 @@ if str(REPO_ROOT / "qa-engine") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "qa-engine"))
 import flaky_tests  # noqa: E402
 from quality_gate import PRESET_POLICIES, evaluate_policy_gate, parse_playwright_json  # noqa: E402
+from tests.helpers.workflows import workflow_jobs as _jobs
 
 # Job ids that branch protection requires or checkpoint reads; never rename.
 EXPECTED_JOBS = {"backend", "regression-fast-lane", "frontend", "e2e", "security", "checkpoint"}
-
-
-def _jobs(workflow_text: str) -> dict[str, str]:
-    """Map each job id to its block of text (jobs are 2-space keys under jobs:)."""
-    body = workflow_text.split("\njobs:\n", 1)[1]
-    jobs: dict[str, str] = {}
-    current = None
-    for line in body.splitlines():
-        match = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
-        if match:
-            current = match.group(1)
-            jobs[current] = ""
-        elif current is not None:
-            jobs[current] += line + "\n"
-    return jobs
 
 
 def _step(job_block: str, name: str) -> str:

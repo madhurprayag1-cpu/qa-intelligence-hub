@@ -12,7 +12,7 @@ from typing import Any, Dict, Optional, Tuple
 from fastapi import APIRouter, HTTPException
 
 from app.core.evidence_explorer import get_capability_by_id, get_detailed_test_evidence
-from app.routers.qa._common import _REPO_ROOT, PageSize, SearchQuery, ShortQuery, logger
+from app.routers.qa._common import _REPO_ROOT, PageSize, SearchQuery, ShortQuery, filter_eq, logger, paginate
 from app.schemas.common import ErrorDetail
 from app.schemas.qa import QaCapabilityDetail, QaCatalogPage, QaCatalogSummary
 from domain_registry import domain_registry
@@ -76,13 +76,9 @@ def get_capability_catalog(
     """
     caps = _require_master_catalog().get("capabilities", [])
 
-    filtered = caps
-    if domain and domain.lower() != "all":
-        filtered = [c for c in filtered if c.get("domain", "").lower() == domain.lower()]
-    if layer and layer.lower() != "all":
-        filtered = [c for c in filtered if c.get("layer", "").lower() == layer.lower()]
-    if priority and priority.lower() != "all":
-        filtered = [c for c in filtered if c.get("priority", "").lower() == priority.lower()]
+    filtered = filter_eq(caps, "domain", domain)
+    filtered = filter_eq(filtered, "layer", layer)
+    filtered = filter_eq(filtered, "priority", priority)
     if search:
         s = search.lower()
         filtered = [
@@ -94,19 +90,7 @@ def get_capability_catalog(
             or s in c.get("source_test", "").lower()
         ]
 
-    total = len(filtered)
-    page = max(1, page)
-    start_idx = (page - 1) * limit
-    end_idx = start_idx + limit
-    paginated = filtered[start_idx:end_idx]
-
-    return {
-        "total": total,
-        "page": page,
-        "limit": limit,
-        "total_pages": (total + limit - 1) // limit if total > 0 else 1,
-        "capabilities": paginated,
-    }
+    return paginate(filtered, page, limit, "capabilities")
 
 
 @router.get(

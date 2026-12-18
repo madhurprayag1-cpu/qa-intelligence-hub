@@ -25,20 +25,17 @@ from __future__ import annotations
 
 import time
 import uuid
-from contextlib import contextmanager
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app.db.database import get_db
-from app.main import app
 from app.models.booking import Booking
 from app.models.flight import Flight
 from tests.conftest import auth_headers
 
 from resilience.fault_injection import (
     OUTAGE_MESSAGE,
+    app_session,
     database_fault,
     statement_contains,
     statement_starts_with,
@@ -47,26 +44,6 @@ from resilience.fault_injection import (
 SEARCH_URL = "/search/flights?origin=ATH&destination=SKG"
 SEARCH_STATEMENT = statement_contains("FROM flights JOIN airlines")
 SLOW_QUERY_SECONDS = 0.4
-
-
-@pytest.fixture()
-def api():
-    # The UnhandledErrorMiddleware turns route errors into the JSON 500 the
-    # browser sees; never re-raise server errors into the test.
-    with TestClient(app, raise_server_exceptions=False) as test_client:
-        yield test_client
-
-
-@contextmanager
-def app_session():
-    """A short-lived session from the same factory the app uses."""
-    provider = app.dependency_overrides.get(get_db, get_db)
-    generator = provider()
-    session = next(generator)
-    try:
-        yield session
-    finally:
-        generator.close()
 
 
 def _seats(flight_id: int) -> int:
