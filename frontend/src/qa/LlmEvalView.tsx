@@ -299,5 +299,3 @@ export function LlmEvalView() {
     </ErrorBoundary>
   );
 }
-
-export default LlmEvalView;

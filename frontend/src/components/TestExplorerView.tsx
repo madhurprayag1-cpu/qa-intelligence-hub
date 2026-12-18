@@ -18,12 +18,11 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import "./TestExplorerView.css";
 
 interface TestExplorerViewProps {
-  initialStatusFilter?: string;
   onSelectRun?: (runId: string) => void;
 }
 
-function TestExplorerViewInner({ initialStatusFilter = "ALL", onSelectRun }: TestExplorerViewProps) {
-  const [statusFilter, setStatusFilter] = useState<string>(initialStatusFilter);
+function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [domainFilter, setDomainFilter] = useState<string>("");
   const [layerFilter, setLayerFilter] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");

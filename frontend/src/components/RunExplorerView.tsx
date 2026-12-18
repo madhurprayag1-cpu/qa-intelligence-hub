@@ -21,10 +21,9 @@ import "./RunExplorerView.css";
 
 interface RunExplorerViewProps {
   initialRunId?: string;
-  onOpenTestEvidence?: (testId: string) => void;
 }
 
-function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerViewProps) {
+function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
   // Selected Run Detail
   const [selectedRunId, setSelectedRunId] = useState<string | null>(initialRunId || null);
 
@@ -139,10 +138,6 @@ function RunExplorerViewInner({ initialRunId, onOpenTestEvidence }: RunExplorerV
   };
 
   const openTestEvidence = async (testId: string) => {
-    if (onOpenTestEvidence) {
-      onOpenTestEvidence(testId);
-      return;
-    }
     try {
       const evidence = await latestEvidence((signal) => fetchQATestDetails(testId, { signal }));
       setActiveEvidenceModal(evidence);
