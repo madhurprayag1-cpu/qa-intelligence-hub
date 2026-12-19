@@ -129,7 +129,14 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
 
     // 2. Verify High-Concurrency Stress Benchmark
     await expect(page.locator("body")).toContainText("High-Concurrency Load & Stress Benchmark");
-    await page.locator('[data-testid="run-stress-btn"]').click();
+    const [stressResponse] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname.endsWith("/qa/performance/stress-test"),
+      ),
+      page.locator('[data-testid="run-stress-btn"]').click(),
+    ]);
+    expect(stressResponse.status(), "First stress request must succeed as QA engineer").toBe(200);
     await expect(page.locator('[data-testid="stress-result-box"]')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('[data-testid="stress-result-box"]')).toContainText("THROUGHPUT");
     await expect(page.locator('[data-testid="stress-result-box"]')).toContainText("p95 LATENCY");
