@@ -183,13 +183,11 @@ the app. Work so the task finishes without them.
 - Squash-merge a PR only when every check has passed, it has no conflicts and
   every review thread is resolved. Merge one PR at a time; ask Dependabot to
   rebase PRs that conflict.
-- Merge unattended only low-risk changes: dependency patch/minor updates, docs,
-  and CI/config changes that keep or add validation. Risky changes need a
-  recorded human approval before merge, per docs/GOVERNANCE.md (Definition of done): application
-  behaviour, database migrations, security controls, auth, major framework
-  upgrades, and any change that removes, skips or weakens a test, required
-  check, quality-gate threshold or branch protection. Open the PR, report it
-  and leave it for the owner.
+- Obtain the repository owner's explicit approval for the exact base and head
+  before every merge, including low-risk docs, CI, and patch updates. If scope,
+  base, or head changes, verify again and request fresh approval. For risky
+  changes, also follow the Definition of done in docs/GOVERNANCE.md. If approval
+  is unavailable, leave the PR open and report the decision needed.
 - Check each automated review comment (e.g. Codex) against docs or code. If it
   is valid, fix it, reply and resolve the thread; if not, reply with evidence.
 - Never merge a failing PR. Diagnose the root cause from logs, then fix it or
@@ -219,6 +217,15 @@ the app. Work so the task finishes without them.
 - For repository-local knowledge, inspect `AGENTS.md`, project skills, source, tests, and docs first; do not call Context7 for general programming knowledge already covered there.
 - Run the smallest relevant targeted tests first. Run the full quality gate at meaningful checkpoints, such as feature completion, security-sensitive changes, or before commit/release.
 - Never expose or commit API keys, credentials, tokens, or secrets retrieved or used by MCP tools.
+
+## Multi-agent work (section 42)
+
+Read [the multi-agent rules](docs/MULTI_AGENT_RULES.md) before parallel work.
+The orchestrator assigns one owner per task and one active claim per exact
+path, including shared and generated files. A claim never authorizes a write.
+Keep the task board current, and route cross-role work through the orchestrator.
+An independent verifier checks the exact candidate; only the repository owner
+authorizes a merge. A merge never authorizes promotion.
 
 ## Key links
 

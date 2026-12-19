@@ -93,3 +93,7 @@ Historical snapshots. Their counts, SHAs and statuses are stale.
 | [archive/RELEASE_EVIDENCE_2026-10-16.md](archive/RELEASE_EVIDENCE_2026-10-16.md) | Release evidence, October 16, 2026 |
 | [archive/RELEASE_EVIDENCE_2026-10-17.md](archive/RELEASE_EVIDENCE_2026-10-17.md) | Release evidence, October 17, 2026 |
 | [archive/RELEASE_EVIDENCE_2026-10-19.md](archive/RELEASE_EVIDENCE_2026-10-19.md) | Release evidence, October 19, 2026 |
+
+## Multi-agent development
+
+- [Multi-agent rules](MULTI_AGENT_RULES.md): task claims, ownership, verification, and approvals.

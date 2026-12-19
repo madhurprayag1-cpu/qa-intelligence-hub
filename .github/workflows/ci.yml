@@ -50,6 +50,23 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check ownership with checker and map from PR base
+        if: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'agent/') }}
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
+          checker="$(mktemp "$RUNNER_TEMP/agent-ownership.XXXXXX.py")"
+          trap 'rm -f "$checker"' EXIT
+          git show 'HEAD^1:qa-engine/agent_ownership.py' > "$checker"
+          export QA_OWNERSHIP_REPO_ROOT="$GITHUB_WORKSPACE"
+          python -I "$checker" --branch "$HEAD_REF" --base HEAD^1 --exact-base --map-ref HEAD^1
+      - name: Validate candidate ownership map
+        run: python qa-engine/agent_ownership.py --validate
       - name: Validate QA governance policies
         run: python qa-engine/policy_lint.py
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
