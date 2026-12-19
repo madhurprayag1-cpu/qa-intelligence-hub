@@ -81,7 +81,8 @@ describe("public JSON reads", () => {
     const json = vi.spyOn(response, "json");
     const fetchMock = stubFetch(() => response);
     const error: unknown = await call().catch((reason: unknown) => reason);
-    expect(error).toHaveProperty("constructor", Error);
+    if (!(error instanceof Error)) throw new Error("Expected an Error rejection");
+    expect(Object.getPrototypeOf(error)).toBe(Error.prototype);
     expect(error).toHaveProperty("message", message);
     expect(error).not.toHaveProperty("cause");
     expect(json).not.toHaveBeenCalled();
