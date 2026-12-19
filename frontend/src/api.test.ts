@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   API_BASE,
   PUBLIC_DEMO_BLOCKED_DETAIL,
@@ -13,6 +13,8 @@ import {
   runStressTest,
   staffSignInMessage,
   triggerOrchestratorRun,
+  fetchAirports,
+  fetchDefects,
   fetchHealth,
   fetchQACatalog,
   fetchQaValueMetrics,
@@ -61,18 +63,46 @@ describe("friendlyApiError", () => {
   });
 });
 
-describe("fetchHealth", () => {
-  it("returns the parsed health payload from the health endpoint", async () => {
-    const fetchMock = stubFetch(() => jsonResponse({ status: "healthy", service: "api", version: "1.0.0" }));
+describe("public JSON reads", () => {
+  const cases = [
+    { path: "/health", call: fetchHealth, message: "Health check failed", payload: { status: "healthy", service: "api", version: "1.0.0" } },
+    { path: "/airports", call: fetchAirports, message: "Failed to load airports", payload: [] },
+    { path: "/defects", call: fetchDefects, message: "Failed to load defect catalog", payload: {} },
+  ];
 
-    await expect(fetchHealth()).resolves.toMatchObject({ status: "healthy" });
-    expect(fetchMock).toHaveBeenCalledWith(`${API_BASE}/health`);
+  it.each(cases)("$path returns parsed JSON with a one-argument fetch", async ({ path, call, payload }) => {
+    const fetchMock = stubFetch(() => jsonResponse(payload));
+    await expect(call()).resolves.toEqual(payload);
+    expect(fetchMock.mock.calls).toEqual([[`${API_BASE}${path}`]]);
   });
 
-  it("throws when the backend is unhealthy", async () => {
-    stubFetch(() => jsonResponse({}, 503));
+  it.each(cases)("$path rejects non-OK responses without reading the body", async ({ path, call, message }) => {
+    const response = jsonResponse({ detail: "upstream failure" }, 503);
+    const json = vi.spyOn(response, "json");
+    const fetchMock = stubFetch(() => response);
+    const error: unknown = await call().catch((reason: unknown) => reason);
+    expect(error).toHaveProperty("constructor", Error);
+    expect(error).toHaveProperty("message", message);
+    expect(error).not.toHaveProperty("cause");
+    expect(json).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls).toEqual([[`${API_BASE}${path}`]]);
+  });
 
-    await expect(fetchHealth()).rejects.toThrow("Health check failed");
+  it.each(cases)("$path propagates fetch rejections without retrying", async ({ path, call }) => {
+    const error = new TypeError("fetch rejected");
+    const fetchMock = stubFetch(() => Promise.reject(error));
+    await expect(call()).rejects.toBe(error);
+    expect(fetchMock.mock.calls).toEqual([[`${API_BASE}${path}`]]);
+  });
+
+  it.each(cases)("$path propagates JSON parse rejections without retrying", async ({ path, call }) => {
+    const error = new SyntaxError("invalid JSON");
+    const response = textResponse("not JSON");
+    const json = vi.spyOn(response, "json").mockRejectedValueOnce(error);
+    const fetchMock = stubFetch(() => response);
+    await expect(call()).rejects.toBe(error);
+    expect(json).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls).toEqual([[`${API_BASE}${path}`]]);
   });
 });
 
