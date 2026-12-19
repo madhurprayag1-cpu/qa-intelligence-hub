@@ -17,7 +17,7 @@
 
 **Start here:** the live app opens with a "Start here" panel (what the site is, who built it, a 5-step tour); the header's **Start here** button reopens it. See the [demo walkthrough](docs/DEMO_WALKTHROUGH.md#start-here) and its [screenshots](docs/DEMO_WALKTHROUGH.md#screenshots).
 
-![QA platform architecture overview](docs/screenshots/qa-platform-architecture-overview.png)
+![QA platform architecture overview](tests/ui/visual/key_journeys_visual.spec.ts-snapshots/qa-platform-overview-chromium-linux.png)
 
 **Deterministic demo:** `python qa-engine/portfolio_demo.py` (add `--json` for machine-readable output). See the walkthrough for setup and demo boundaries.
 

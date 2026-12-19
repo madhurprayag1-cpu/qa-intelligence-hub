@@ -89,19 +89,19 @@ The four below are the Playwright visual-regression baselines from `tests/ui/vis
 
 **Domain selector** (the five systems under test):
 
-![Domain selector bar with the five demo domains](screenshots/domain-selector.png)
+![Domain selector bar with the five demo domains](../tests/ui/visual/key_journeys_visual.spec.ts-snapshots/domain-selector-chromium-linux.png)
 
 **QA Architecture & Quality Gates, architecture overview:**
 
-![QA platform architecture overview](screenshots/qa-platform-architecture-overview.png)
+![QA platform architecture overview](../tests/ui/visual/key_journeys_visual.spec.ts-snapshots/qa-platform-overview-chromium-linux.png)
 
 **QA platform, engineered defect catalog** (the bar at the top is the sticky domain selector):
 
-![Engineered defect catalog in the QA platform](screenshots/qa-platform-defect-catalog.png)
+![Engineered defect catalog in the QA platform](../tests/ui/visual/key_journeys_visual.spec.ts-snapshots/defect-catalog-chromium-linux.png)
 
 **Airline checkout, card payment form** (demo payment simulation; nothing is charged):
 
-![Airline checkout card payment form](screenshots/airline-checkout-payment-form.png)
+![Airline checkout card payment form](../tests/ui/visual/key_journeys_visual.spec.ts-snapshots/checkout-payment-form-chromium-linux.png)
 
 ### Start here panel
 
