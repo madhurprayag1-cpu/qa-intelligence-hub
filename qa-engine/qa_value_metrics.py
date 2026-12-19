@@ -388,6 +388,23 @@ def _mutation_score(stats: Json) -> Optional[float]:
     return None
 
 
+def _mutation_report_score(root: Path) -> Optional[float]:
+    """Read the current gate report, then fall back to legacy report formats."""
+    path = _find(root, "mutation-report.json")
+    report = _read_json(path) if path else None
+    if report is not None:
+        ratio = report.get("score")
+        if isinstance(ratio, (int, float)) and not isinstance(ratio, bool) and 0 <= ratio <= 1:
+            return round(100 * ratio, 1)
+
+    for name in ("mutation-score.json", "mutmut-cicd-stats.json"):
+        path = _find(root, name)
+        stats = _read_json(path) if path else None
+        if stats is not None and (score := _mutation_score(stats)) is not None:
+            return score
+    return None
+
+
 def robustness_section(root: Path) -> Json:
     fuzz_runs = _artifact_runs(root, "api-fuzz")
     fuzz_path = _find(fuzz_runs[0], "summary.json") if fuzz_runs else None
@@ -399,11 +416,7 @@ def robustness_section(root: Path) -> Json:
     ops = (fuzz or {}).get("operations", {})
     ops_tested = ops.get("tested") if isinstance(ops, dict) else None
     mut_runs = _artifact_runs(root, "mutation-testing-evidence")
-    mut_path = None
-    for name in ("mutation-score.json", "mutmut-cicd-stats.json"):
-        mut_path = mut_path or (_find(mut_runs[0], name) if mut_runs else None)
-    mut = _read_json(mut_path) if mut_path else None
-    score = _mutation_score(mut) if mut else None
+    score = _mutation_report_score(mut_runs[0]) if mut_runs else None
     msrc = _run_label(mut_runs[0], "mutation-testing-evidence") if mut_runs else "mutation-testing-evidence artifact"
     return section(
         "robustness",
@@ -448,7 +461,7 @@ def robustness_section(root: Path) -> Json:
                 score,
                 "percent",
                 msrc,
-                "Killed mutants / (killed + survived)."
+                "Detected mutants / scored mutants (legacy reports may use killed / (killed + survived))."
                 if score is not None
                 else "No mutation-testing result found in the window.",
             ),

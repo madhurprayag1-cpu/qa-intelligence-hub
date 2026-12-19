@@ -141,6 +141,7 @@ def inputs(tmp_path: Path) -> Path:
         },
     )
     _art(tmp_path, "mutation-testing-evidence", 12, "mutmut-cicd-stats.json", {"killed": 75, "survived": 25})
+    _art(tmp_path, "mutation-testing-evidence", 12, "mutation-report.json", {"score": 0.8})
     return tmp_path
 
 
@@ -173,7 +174,8 @@ def test_build_computes_every_metric_from_its_source(inputs: Path) -> None:
     assert m["fuzz_operations"]["value"] == 40
     assert m["fuzz_new_findings"]["value"] == 0
     assert m["fuzz_known_findings"]["value"] == 1
-    assert m["mutation_score"]["value"] == 75.0
+    assert m["mutation_score"]["value"] == 80.0
+    assert m["mutation_score"]["source"].endswith("workflow run 12")
     assert m["deploy_frequency"]["value"] == 2.0  # 4 production deploys in 2 weeks
     assert m["lead_time"]["value"] == 4.0
     assert m["change_failure_rate"]["value"] == 50.0  # only deployment-triggered, completed runs
@@ -195,12 +197,26 @@ def test_no_failures_gives_na_ratios_not_fake_percentages(tmp_path: Path) -> Non
 
 def test_unreadable_artifact_is_ignored(tmp_path: Path) -> None:
     _art(tmp_path, "requirement-traceability", 3, "traceability.json", "{not json")
-    assert _metrics(qvm.build(tmp_path, None, now=NOW))["requirements_total"]["status"] == "na"
+    _art(tmp_path, "mutation-testing-evidence", 3, "mutation-report.json", "{not json")
+    _art(tmp_path, "mutation-testing-evidence", 3, "mutmut-cicd-stats.json", {"killed": 75, "survived": 25})
+    m = _metrics(qvm.build(tmp_path, None, now=NOW))
+    assert m["requirements_total"]["status"] == "na"
+    assert m["mutation_score"]["value"] == 75.0
 
 
-def test_mutation_score_prefers_explicit_score() -> None:
-    assert qvm._mutation_score({"mutation_score": 81.5, "killed": 1, "survived": 1}) == 81.5
+def test_mutation_score_prefers_explicit_score(tmp_path: Path) -> None:
+    legacy = {"mutation_score": 81.5, "killed": 1, "survived": 1}
+    _write(tmp_path / "mutation-score.json", legacy)
+    assert qvm._mutation_report_score(tmp_path) == 81.5
     assert qvm._mutation_score({"killed": 0, "survived": 0}) is None
+    for ratio, expected in ((0, 0.0), (1, 100.0), (0.01, 1.0)):
+        _write(tmp_path / "mutation-report.json", {"score": ratio})
+        assert qvm._mutation_report_score(tmp_path) == expected
+    for bad in (True, False, None, "0.8", -0.1, 1.1):
+        _write(tmp_path / "mutation-report.json", {"score": bad})
+        assert qvm._mutation_report_score(tmp_path) == 81.5
+    (tmp_path / "mutation-score.json").unlink()
+    assert qvm._mutation_report_score(tmp_path) is None
 
 
 def test_markdown_lists_every_metric(inputs: Path) -> None:
