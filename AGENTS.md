@@ -220,6 +220,15 @@ the app. Work so the task finishes without them.
 - Run the smallest relevant targeted tests first. Run the full quality gate at meaningful checkpoints, such as feature completion, security-sensitive changes, or before commit/release.
 - Never expose or commit API keys, credentials, tokens, or secrets retrieved or used by MCP tools.
 
+## Multi-agent work (section 42)
+
+Read [the multi-agent rules](docs/MULTI_AGENT_RULES.md) before parallel work.
+The orchestrator assigns one owner per task and one active claim per exact
+path, including shared and generated files. A claim never authorizes a write.
+Keep the task board current, and route cross-role work through the orchestrator.
+An independent verifier checks the exact candidate; only the repository owner
+authorizes a merge. A merge never authorizes promotion.
+
 ## Key links
 
 - [README.md](README.md): overview, quick start, live app
