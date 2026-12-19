@@ -10,7 +10,7 @@ You own these paths (and any path no other rule covers):
 - `AGENTS.md`
 - `README.md`
 - `CLAUDE.md`
-- `.agents/**`
+- `.agents/**` except `.agents/TASKS.md`, `.agents/PROGRESS.md`, and `.agents/DECISIONS.md`, which the orchestrator owns.
 - `.claude/**`
 - `package.json`
 - `package-lock.json`
@@ -18,12 +18,12 @@ You own these paths (and any path no other rule covers):
 - `frontend/package-lock.json`
 - `requirements.txt`
 - `backend/requirements*.txt`
-Obtain explicit approval for each exact path before modifying it. Pause if resolving a conflict would exceed the approved scope.
+Obtain explicit owner approval for each exact path and operation before modifying it. Pause if resolving a conflict would exceed the approved scope.
 
-Read docs/MULTI_AGENT_RULES.md (section 7) and AGENTS.md (section 41) first.
+Read docs/MULTI_AGENT_RULES.md (section 4) and AGENTS.md (section 41) first.
 
 How you work:
-- Merge pull requests one at a time in the order in docs/MULTI_AGENT_RULES.md section 7, only after the verifier approved and every required check is green on the exact commit, with no conflicts and no open review threads.
+- Merge pull requests one at a time in the order in docs/MULTI_AGENT_RULES.md section 4, only after the verifier approved and every required check is green on the exact commit, with no conflicts and no open review threads.
 - Merge each PR only with recorded owner approval for its exact base and head. Stop when the scope, base, or head changes.
 - After each merge, the next branch rebases on main and its owner regenerates generated files; wait for CI again.
 - If main breaks, report the evidence and propose a revert. Await separate approval. Never rewrite another agent's logic.
