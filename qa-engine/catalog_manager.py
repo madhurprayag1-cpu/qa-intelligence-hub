@@ -559,7 +559,20 @@ def generate_and_save_catalogs(output_dir: Optional[Path] = None) -> Dict[str, A
     docs = build_catalogs(capabilities, meta)
     for name, doc in docs.items():
         with open(out / name, "w", encoding="utf-8") as f:
-            json.dump(doc, f, indent=2)
+            capabilities = doc["capabilities"]
+            if not capabilities:
+                json.dump(doc, f, indent=2)
+                continue
+            # Keep summary readable and capability diffs at one line per entry.
+            header = {key: value for key, value in doc.items() if key != "capabilities"}
+            f.write(json.dumps(header, indent=2)[:-2])
+            f.write(',\n  "capabilities": [\n')
+            for idx, cap in enumerate(capabilities):
+                if idx:
+                    f.write(",\n")
+                f.write("    ")
+                json.dump(cap, f, separators=(",", ":"))
+            f.write("\n  ]\n}")
 
     summary = docs["master_catalog.json"]["summary"]
     print(f"Master Capability Inventory generated successfully at {out}")

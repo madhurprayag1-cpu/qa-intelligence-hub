@@ -19,15 +19,32 @@ export const QA_ENGINEER = {
 } as const;
 
 /**
- * Signs in through the API and stores the token where the SPA keeps its
- * session ("qa_auth_token"), then reloads so the app starts with it. Call it
- * after the first page.goto (localStorage needs the app's origin).
+ * Sign in through the API and seed the new document before the SPA boots.
+ * Call after the first page.goto so the fixture knows the app's origin.
  */
 export async function startQaEngineerSession(page: Page): Promise<void> {
   const resp = await page.request.post(`${apiBase}/auth/login`, { data: QA_ENGINEER });
   expect(resp.ok(), `QA engineer login failed: HTTP ${resp.status()}`).toBe(true);
-  const { access_token: token } = (await resp.json()) as { access_token: string };
-  await page.evaluate((value) => window.localStorage.setItem("qa_auth_token", value), token);
+  const { access_token: token, user } = (await resp.json()) as {
+    access_token: string;
+    user: { role: string };
+  };
+  expect(user.role, "Staff fixture must use a QA engineer session").toBe("qa_engineer");
+
+  const origin = new URL(page.url()).origin;
+  const pendingKey = "qahub_test_pending_staff_session";
+  // The outgoing SPA may still be completing a passenger demo login. Only the
+  // incoming document writes qa_auth_token, before any application JS runs.
+  await page.addInitScript(({ origin, pendingKey }) => {
+    if (window.top !== window || window.location.origin !== origin) return;
+    const pending = window.sessionStorage.getItem(pendingKey);
+    if (pending === null) return;
+    window.sessionStorage.removeItem(pendingKey);
+    window.localStorage.setItem("qa_auth_token", pending);
+  }, { origin, pendingKey });
+  await page.evaluate(({ pendingKey, token }) => {
+    window.sessionStorage.setItem(pendingKey, token);
+  }, { pendingKey, token });
   await page.reload();
 }
 

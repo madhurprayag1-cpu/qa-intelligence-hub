@@ -379,18 +379,20 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 }
 
+async function fetchPublicJson<T>(path: string, errorMessage: string): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`);
+  if (!res.ok) throw new Error(errorMessage);
+  return readJson(res);
+}
+
 // /health has no response_model yet: hand-written fallback.
 export async function fetchHealth(): Promise<ApiResponseOr<"/health", "get", HealthStatus>> {
-  const res = await fetch(`${API_BASE}/health`);
-  if (!res.ok) throw new Error("Health check failed");
-  return readJson(res);
+  return fetchPublicJson("/health", "Health check failed");
 }
 
 // /airports has no response_model yet: hand-written fallback.
 export async function fetchAirports(): Promise<ApiResponseOr<"/airports", "get", Airport[]>> {
-  const res = await fetch(`${API_BASE}/airports`);
-  if (!res.ok) throw new Error("Failed to load airports");
-  return readJson(res);
+  return fetchPublicJson("/airports", "Failed to load airports");
 }
 
 export async function searchFlights(
@@ -486,9 +488,7 @@ export async function getPayment(bookingId: number): Promise<ApiResponse<"/payme
 }
 
 export async function fetchDefects(): Promise<ApiResponse<"/defects", "get">> {
-  const res = await fetch(`${API_BASE}/defects`);
-  if (!res.ok) throw new Error("Failed to load defect catalog");
-  return readJson(res);
+  return fetchPublicJson("/defects", "Failed to load defect catalog");
 }
 
 const QA_VALUE_SCHEMA_VERSION = 1;
