@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 5313,
+    "total_capabilities": 5314,
     "by_domain": {
       "airline": 68,
       "healthcare": 133,
       "fintech": 99,
       "ecommerce": 140,
       "telecom": 82,
-      "platform": 4791
+      "platform": 4792
     },
     "by_layer": {
       "API": 548,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 97,
       "SECURITY": 1447,
-      "UNIT": 1689,
+      "UNIT": 1690,
       "UI_E2E": 165
     },
     "by_priority": {
-      "HIGH": 5008,
+      "HIGH": 5009,
       "CRITICAL": 305
     },
     "by_status": {
       "VERIFIED": 5236,
-      "UNVERIFIED": 77
+      "UNVERIFIED": 78
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-50133650596-C5D9E72D",
@@ -66744,7 +66744,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__28",
+      "id": "CAP-PLT-DOC-LINK-V2-20E637A6FA523A1B1DD2E0850624A675",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -66760,7 +66760,7 @@
       "current_status": "UNVERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__29",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__28",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -66776,7 +66776,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__30",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__29",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -66792,7 +66792,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__31",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__30",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -66808,7 +66808,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__32",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__31",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -66824,7 +66824,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__33",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__32",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -66840,7 +66840,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__34",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__33",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -66856,7 +66856,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__35",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__34",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -66872,7 +66872,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__36",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__35",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -66888,7 +66888,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__37",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__36",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -66904,7 +66904,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__38",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__37",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -66920,7 +66920,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__39",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__38",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -66936,7 +66936,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__40",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__39",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -66952,7 +66952,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__41",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__40",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -66968,7 +66968,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__42",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__41",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -66984,7 +66984,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__43",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__42",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -67000,7 +67000,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__44",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__43",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -67016,7 +67016,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__45",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__44",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -67032,7 +67032,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__46",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__45",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -67048,7 +67048,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__47",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__46",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -67064,7 +67064,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__48",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__47",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -67080,7 +67080,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__49",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__48",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -67096,7 +67096,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__50",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__49",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -67112,7 +67112,7 @@
       "current_status": "VERIFIED"
     },
     {
-      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__51",
+      "id": "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__50",
       "domain": "platform",
       "feature": "Relative Links Resolve",
       "layer": "UNIT",
@@ -67862,6 +67862,22 @@
       "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
       "source_test": "tests/unit/test_evidence_pipeline.py::test_check_mode_fails_closed_when_collection_fails",
       "current_status": "VERIFIED"
+    },
+    {
+      "id": "CAP-PLT-TEST_DOCS_LINK_IDS_DO_NOT_DE",
+      "domain": "platform",
+      "feature": "Docs Link Ids Do Not Depend On Collection Order",
+      "layer": "UNIT",
+      "priority": "HIGH",
+      "test_type": "FUNCTIONAL",
+      "description": "Verification of Docs Link Ids Do Not Depend On Collection Order in PLATFORM domain under UNIT layer.",
+      "preconditions": "Hermetic test environment active, dependencies loaded, test fixtures initialized.",
+      "expected_result": "Test assertion succeeds verifying Docs Link Ids Do Not Depend On Collection Order without unhandled exceptions.",
+      "automation_status": "AUTOMATED",
+      "production_safe": true,
+      "evidence_requirement": "Pytest execution report, test duration, assertion traces, status code.",
+      "source_test": "tests/unit/test_evidence_pipeline.py::test_docs_link_ids_do_not_depend_on_collection_order",
+      "current_status": "UNVERIFIED"
     },
     {
       "id": "CAP-PLT-TEST_QUERY_INSIDE_A_PARAMETR",

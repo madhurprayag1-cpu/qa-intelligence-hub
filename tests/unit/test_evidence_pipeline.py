@@ -11,6 +11,7 @@ import gzip
 import json
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -272,3 +273,38 @@ def test_check_mode_fails_closed_when_collection_fails(monkeypatch, capsys):
     monkeypatch.setattr(catalog_manager, "collect_all_capabilities", broken)
     assert catalog_manager.main(["--check"]) == 1
     assert "npx not found" in capsys.readouterr().err
+
+
+def test_docs_link_ids_do_not_depend_on_collection_order(monkeypatch):
+    node_prefix = "tests/unit/test_docs_links.py::test_relative_links_resolve["
+    old_first = node_prefix + "AGENTS.md]"
+    old_middle = node_prefix + "docs/NIGHTLY_CHECKS.md]"
+    old_last = node_prefix + "docs/security/OWASP_LLM_TOP10.md]"
+    new_one = node_prefix + "docs/MULTI_AGENT_RULES.md]"
+    new_two = node_prefix + "docs/A_NEW_PAGE.md]"
+    unrelated = "tests/unit/test_example.py::test_relative_links_resolve[AGENTS.md]"
+
+    def collect(nodes):
+        def fake_pytest_main(args, plugins):
+            items = [SimpleNamespace(nodeid=node) for node in nodes]
+            plugins[0].pytest_collection_modifyitems(items)
+            return 0
+
+        monkeypatch.setattr(pytest, "main", fake_pytest_main)
+        monkeypatch.setattr(catalog_manager.subprocess, "check_output", lambda *args, **kwargs: "")
+        return {item.source_test: item.id for item in catalog_manager.collect_all_capabilities()}
+
+    initial = collect([old_first, old_middle, old_last])
+    updated = collect([unrelated, new_two, old_last, new_one, old_middle, old_first])
+    assert initial == {
+        old_first: "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE_",
+        old_middle: "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__28",
+        old_last: "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__50",
+    }
+    assert {node: updated[node] for node in initial} == initial
+    assert len(set(updated.values())) == len(updated)
+    assert updated[new_one] == "CAP-PLT-DOC-LINK-V2-20E637A6FA523A1B1DD2E0850624A675"
+    assert updated[new_two] == collect([new_two])[new_two]
+    assert collect([old_middle])[old_middle] == initial[old_middle]
+    with pytest.raises(catalog_manager.CollectionError, match="Duplicate stable documentation capability ID"):
+        collect([old_first, old_first])

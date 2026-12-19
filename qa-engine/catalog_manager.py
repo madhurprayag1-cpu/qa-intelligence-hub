@@ -41,6 +41,7 @@ allowed (it understates, never overstates), so evidence-only refresh PRs pass.
 """
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -54,6 +55,77 @@ _DOMAINS = ("airline", "healthcare", "fintech", "ecommerce", "telecom", "platfor
 UNVERIFIED = "UNVERIFIED"
 _EVIDENCE_STATUS = {"PASS": "VERIFIED", "FAIL": "FAILED", "SKIPPED": "SKIPPED"}
 _STATUS_KEYS = ("by_status", "status_source")
+_DOC_LINK_NODE_PREFIX = "tests/unit/test_docs_links.py::test_relative_links_resolve["
+# Public legacy IDs were allocated by position. Freeze these paths in their
+# original ordinal order; additions and removals must never recycle those IDs.
+_LEGACY_DOC_LINK_PATHS = (
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CODE_OF_CONDUCT.md",
+    "CONTRIBUTING.md",
+    "COVERAGE_MATRIX.md",
+    "QUALITY_GATE.md",
+    "README.md",
+    "SECURITY.md",
+    "SYSTEM_CONTEXT.md",
+    "docs/AI_WORKFLOW.md",
+    "docs/ALERTING.md",
+    "docs/ARCHITECTURE.md",
+    "docs/ARCHITECTURE_PRESENTATION.md",
+    "docs/ASVS_MAPPING.md",
+    "docs/BACKUP_RESTORE.md",
+    "docs/BRANCH_CLEANUP.md",
+    "docs/DAST.md",
+    "docs/DB_MONITORING.md",
+    "docs/DB_OWNER_STEPS.md",
+    "docs/DEMO_WALKTHROUGH.md",
+    "docs/DEPLOYMENT.md",
+    "docs/ENGINEERING_PRINCIPLES.md",
+    "docs/FDE_ONBOARD_A_DOMAIN.md",
+    "docs/GOVERNANCE.md",
+    "docs/INCIDENT_RUNBOOK.md",
+    "docs/INTERVIEW_DEMO.md",
+    "docs/INTERVIEW_QUESTIONS.md",
+    "docs/LLM_EVAL.md",
+    "docs/NIGHTLY_CHECKS.md",
+    "docs/OBSERVABILITY_SETUP.md",
+    "docs/PERFORMANCE.md",
+    "docs/POST_DEPLOY_SMOKE.md",
+    "docs/QA_VALUE_METRICS.md",
+    "docs/QUALITY_METRICS.md",
+    "docs/README.md",
+    "docs/ROADMAP.md",
+    "docs/SECURITY_ENDPOINT_INVENTORY.md",
+    "docs/SECURITY_HEADERS.md",
+    "docs/SLO.md",
+    "docs/SUPPLY_CHAIN.md",
+    "docs/TASK_COMPLETION_CHECKLIST.md",
+    "docs/THREAT_MODEL.md",
+    "docs/UPTIME_MONITORING.md",
+    "docs/VERCEL_FIREWALL.md",
+    "docs/archive/AUTONOMOUS_EXECUTION_STATUS.md",
+    "docs/archive/RELEASE_EVIDENCE_2026-10-16.md",
+    "docs/archive/RELEASE_EVIDENCE_2026-10-17.md",
+    "docs/archive/RELEASE_EVIDENCE_2026-10-19.md",
+    "docs/domain-extension-guide.md",
+    "docs/releases/v0.1.0-draft.md",
+    "docs/security/OWASP_LLM_TOP10.md",
+)
+_LEGACY_DOC_LINK_STEM = "CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE_"
+_LEGACY_DOC_LINK_IDS = {
+    path: f"{_LEGACY_DOC_LINK_STEM}_{index}" if index else _LEGACY_DOC_LINK_STEM
+    for index, path in enumerate(_LEGACY_DOC_LINK_PATHS)
+}
+
+
+def _docs_link_id(nodeid: str) -> Optional[str]:
+    if not nodeid.startswith(_DOC_LINK_NODE_PREFIX) or not nodeid.endswith("]"):
+        return None
+    path = nodeid[len(_DOC_LINK_NODE_PREFIX) : -1]
+    if path in _LEGACY_DOC_LINK_IDS:
+        return _LEGACY_DOC_LINK_IDS[path]
+    digest = hashlib.sha256(path.encode("utf-8")).hexdigest()[:32].upper()
+    return f"CAP-PLT-DOC-LINK-V2-{digest}"
 
 
 class CollectionError(RuntimeError):
@@ -151,7 +223,7 @@ def classify_pytest_test(nodeid: str) -> CapabilityItem:
 
     # Hash or deterministic slug for unique ID
     safe_slug = re.sub(r"[^A-Za-z0-9]", "_", test_func).upper()
-    cap_id = f"CAP-{prefix}-{safe_slug[:28]}"
+    cap_id = _docs_link_id(nodeid) or f"CAP-{prefix}-{safe_slug[:28]}"
 
     priority = (
         "CRITICAL"
@@ -272,10 +344,18 @@ def collect_all_capabilities(strict: bool = False) -> List[CapabilityItem]:
         raise CollectionError(f"pytest collection failed (exit code {int(exit_code)})")
 
     items: List[CapabilityItem] = []
-    seen_ids = set()
+    seen_ids = set(_LEGACY_DOC_LINK_IDS.values())
+    seen_doc_ids = set()
 
     for nodeid in col.collected:
         item = classify_pytest_test(nodeid)
+        if _docs_link_id(nodeid) is not None:
+            if item.id in seen_doc_ids:
+                raise CollectionError(f"Duplicate stable documentation capability ID: {item.id}")
+            seen_doc_ids.add(item.id)
+            seen_ids.add(item.id)
+            items.append(item)
+            continue
         # Ensure unique ID
         counter = 1
         orig_id = item.id
