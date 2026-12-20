@@ -40,6 +40,7 @@ ARTIFACTS_DIR = "artifacts"
 MAX_TRIAGE_RUNS = 50
 MAX_LANE_RUNS = 30
 MAX_TIMED_RUNS = 20
+MUTATION_ARTIFACT = "mutation-testing-evidence"
 FAST_LANE_JOB = "regression-fast-lane"
 FULL_SUITE_JOB = "backend"
 # Artifact name -> how many of the newest unexpired copies to fetch.
@@ -47,7 +48,6 @@ LATEST_ONLY = {
     "flaky-test-report": 1,
     "requirement-traceability": 1,
     "api-fuzz": 1,
-    "mutation-testing-evidence": 1,
     "failure-triage": MAX_TRIAGE_RUNS,
 }
 
@@ -380,15 +380,54 @@ def coverage_section(root: Path) -> Json:
 
 
 def _mutation_score(stats: Json) -> Optional[float]:
-    if isinstance(stats.get("mutation_score"), (int, float)):
-        return float(stats["mutation_score"])
+    explicit = stats.get("mutation_score")
+    if type(explicit) in (int, float) and 0 <= explicit <= 100:
+        return float(explicit)
     killed, survived = stats.get("killed"), stats.get("survived")
-    if isinstance(killed, int) and isinstance(survived, int) and killed + survived:
+    if type(killed) is int and type(survived) is int and min(killed, survived) >= 0 and killed + survived:
         return round(100 * killed / (killed + survived), 1)
     return None
 
 
-def robustness_section(root: Path) -> Json:
+def _mutation_report_score(root: Path) -> Optional[float]:
+    """Return a complete full-scope measurement; a measured zero is valid."""
+    path = _find(root, "mutation-report.json")
+    report = _read_json(path) if path else None
+    if report is not None:
+        if report.get("scope") != "full" or report.get("errors") != []:
+            return None
+        ratio = report.get("score")
+        if type(ratio) in (int, float) and 0 <= ratio <= 1:
+            return round(100 * ratio, 1)
+        return None
+
+    # Legacy score files have no scope. Require independent full-scope evidence.
+    scope_path = _find(root, "mutation-scope.json")
+    scope = _read_json(scope_path) if scope_path else None
+    if not scope or scope.get("scope") != "full":
+        return None
+    for name in ("mutation-score.json", "mutmut-cicd-stats.json"):
+        path = _find(root, name)
+        stats = _read_json(path) if path else None
+        if stats is not None and (score := _mutation_score(stats)) is not None:
+            return score
+    return None
+
+
+def _latest_mutation_score(root: Path, history: Json) -> tuple[Optional[float], str]:
+    """Read only the eligible runs selected for this fetch; do not use stale local folders."""
+    for run in history.get("mutation_runs", []):
+        path = root / ARTIFACTS_DIR / MUTATION_ARTIFACT / str(run["id"])
+        score = _mutation_report_score(path)
+        if score is not None:
+            source = _run_label(path, MUTATION_ARTIFACT)
+            if run.get("head_sha"):
+                source += f" (main @ {run['head_sha'][:7]})"
+            return score, source
+    return None, f"{MUTATION_ARTIFACT} artifact"
+
+
+def robustness_section(root: Path, history: Json) -> Json:
     fuzz_runs = _artifact_runs(root, "api-fuzz")
     fuzz_path = _find(fuzz_runs[0], "summary.json") if fuzz_runs else None
     fuzz = _read_json(fuzz_path) if fuzz_path else None
@@ -398,13 +437,7 @@ def robustness_section(root: Path) -> Json:
     case_total = cases.get("generated") if isinstance(cases, dict) else None
     ops = (fuzz or {}).get("operations", {})
     ops_tested = ops.get("tested") if isinstance(ops, dict) else None
-    mut_runs = _artifact_runs(root, "mutation-testing-evidence")
-    mut_path = None
-    for name in ("mutation-score.json", "mutmut-cicd-stats.json"):
-        mut_path = mut_path or (_find(mut_runs[0], name) if mut_runs else None)
-    mut = _read_json(mut_path) if mut_path else None
-    score = _mutation_score(mut) if mut else None
-    msrc = _run_label(mut_runs[0], "mutation-testing-evidence") if mut_runs else "mutation-testing-evidence artifact"
+    score, msrc = _latest_mutation_score(root, history)
     return section(
         "robustness",
         "Test effectiveness",
@@ -448,9 +481,9 @@ def robustness_section(root: Path) -> Json:
                 score,
                 "percent",
                 msrc,
-                "Killed mutants / (killed + survived)."
+                "Detected mutants / scored mutants (legacy reports may use killed / (killed + survived))."
                 if score is not None
-                else "No mutation-testing result found in the window.",
+                else "No complete measured main-branch mutation result found in the window.",
             ),
         ],
     )
@@ -532,7 +565,7 @@ def build(root: Path, quarantine: Optional[Json], now: Optional[datetime] = None
             triage_section(root),
             speed_section(root, history),
             coverage_section(root),
-            robustness_section(root),
+            robustness_section(root, history),
             delivery_section(history, window),
         ],
     }
@@ -649,6 +682,56 @@ def select_artifacts(artifacts: List[Json], since: datetime, main_runs: Iterable
     return chosen
 
 
+def _download_artifact(run: Runner, repo: str, out: Path, name: str, run_id: int) -> bool:
+    try:
+        run(
+            [
+                "run",
+                "download",
+                str(run_id),
+                "--repo",
+                repo,
+                "--name",
+                name,
+                "--dir",
+                str(out / ARTIFACTS_DIR / name / str(run_id)),
+            ]
+        )
+    except subprocess.CalledProcessError as exc:  # expired or deleted
+        print(f"warning: could not download {name} from run {run_id}: {exc.stderr or exc}", file=sys.stderr)
+        return False
+    return True
+
+
+def _fetch_mutation(run: Runner, repo: str, out: Path, artifacts: List[Json], since: datetime) -> List[Json]:
+    runs = gh_pages(
+        run,
+        f"repos/{repo}/actions/workflows/mutation-testing.yml/runs?branch=main&status=completed",
+        "workflow_runs",
+        since,
+        "created_at",
+    )
+    # A measured below-floor result is still a measurement, even if the workflow failed.
+    eligible = {
+        item["id"]: item
+        for item in runs
+        if item.get("head_branch") == "main" and item.get("event") in ("schedule", "workflow_dispatch")
+    }
+    seen = set()
+    for art in artifacts:  # newest first by creation time
+        if art["name"] != MUTATION_ARTIFACT or art.get("expired") or not in_window(art.get("created_at"), since):
+            continue
+        run_id = art["workflow_run"]["id"]
+        if run_id not in eligible or run_id in seen:
+            continue
+        seen.add(run_id)
+        if _download_artifact(run, repo, out, MUTATION_ARTIFACT, run_id):
+            path = out / ARTIFACTS_DIR / MUTATION_ARTIFACT / str(run_id)
+            if _mutation_report_score(path) is not None:
+                return [{"id": run_id, "head_sha": eligible[run_id].get("head_sha")}]
+    return []
+
+
 def fetch(run: Runner, repo: str, window_days: int, out: Path, now: Optional[datetime] = None) -> Json:
     now = now or datetime.now(timezone.utc)
     since = now - timedelta(days=window_days)
@@ -666,22 +749,10 @@ def fetch(run: Runner, repo: str, window_days: int, out: Path, now: Optional[dat
     chosen = select_artifacts(artifacts, since, main_ids)
     for name, run_ids in chosen.items():
         for run_id in run_ids:
-            try:
-                run(
-                    [
-                        "run",
-                        "download",
-                        str(run_id),
-                        "--repo",
-                        repo,
-                        "--name",
-                        name,
-                        "--dir",
-                        str(out / ARTIFACTS_DIR / name / str(run_id)),
-                    ]
-                )
-            except subprocess.CalledProcessError as exc:  # expired or deleted: report, keep going
-                print(f"warning: could not download {name} from run {run_id}: {exc.stderr or exc}", file=sys.stderr)
+            _download_artifact(run, repo, out, name, run_id)
+    history["mutation_runs"] = _fetch_mutation(run, repo, out, artifacts, since)
+    if history["mutation_runs"]:
+        chosen[MUTATION_ARTIFACT] = [history["mutation_runs"][0]["id"]]
     newest_main = next(
         (
             r
