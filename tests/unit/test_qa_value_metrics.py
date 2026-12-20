@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Sequence
@@ -42,6 +43,7 @@ def inputs(tmp_path: Path) -> Path:
             "repository": "example/repo",
             "window_days": 14,
             "source": {"ci_run_id": "10", "ci_run_url": "https://example.invalid/runs/10", "revision": "abc"},
+            "mutation_runs": [{"id": 12, "head_sha": "abcdef123"}],
             "ci_runs": [
                 {"id": 10, "event": "push", "conclusion": "success"},
                 {"id": 9, "event": "push", "conclusion": "failure"},
@@ -141,7 +143,7 @@ def inputs(tmp_path: Path) -> Path:
         },
     )
     _art(tmp_path, "mutation-testing-evidence", 12, "mutmut-cicd-stats.json", {"killed": 75, "survived": 25})
-    _art(tmp_path, "mutation-testing-evidence", 12, "mutation-report.json", {"score": 0.8})
+    _art(tmp_path, qvm.MUTATION_ARTIFACT, 12, "mutation-report.json", {"scope": "full", "errors": [], "score": 0.8})
     return tmp_path
 
 
@@ -175,7 +177,7 @@ def test_build_computes_every_metric_from_its_source(inputs: Path) -> None:
     assert m["fuzz_new_findings"]["value"] == 0
     assert m["fuzz_known_findings"]["value"] == 1
     assert m["mutation_score"]["value"] == 80.0
-    assert m["mutation_score"]["source"].endswith("workflow run 12")
+    assert m["mutation_score"]["source"].endswith("workflow run 12 (main @ abcdef1)")
     assert m["deploy_frequency"]["value"] == 2.0  # 4 production deploys in 2 weeks
     assert m["lead_time"]["value"] == 4.0
     assert m["change_failure_rate"]["value"] == 50.0  # only deployment-triggered, completed runs
@@ -199,6 +201,8 @@ def test_unreadable_artifact_is_ignored(tmp_path: Path) -> None:
     _art(tmp_path, "requirement-traceability", 3, "traceability.json", "{not json")
     _art(tmp_path, "mutation-testing-evidence", 3, "mutation-report.json", "{not json")
     _art(tmp_path, "mutation-testing-evidence", 3, "mutmut-cicd-stats.json", {"killed": 75, "survived": 25})
+    _art(tmp_path, qvm.MUTATION_ARTIFACT, 3, "mutation-scope.json", {"scope": "full"})
+    _write(tmp_path / qvm.HISTORY_FILE, {"mutation_runs": [{"id": 3}]})
     m = _metrics(qvm.build(tmp_path, None, now=NOW))
     assert m["requirements_total"]["status"] == "na"
     assert m["mutation_score"]["value"] == 75.0
@@ -207,14 +211,16 @@ def test_unreadable_artifact_is_ignored(tmp_path: Path) -> None:
 def test_mutation_score_prefers_explicit_score(tmp_path: Path) -> None:
     legacy = {"mutation_score": 81.5, "killed": 1, "survived": 1}
     _write(tmp_path / "mutation-score.json", legacy)
+    assert qvm._mutation_report_score(tmp_path) is None
+    _write(tmp_path / "mutation-scope.json", {"scope": "full"})
     assert qvm._mutation_report_score(tmp_path) == 81.5
     assert qvm._mutation_score({"killed": 0, "survived": 0}) is None
     for ratio, expected in ((0, 0.0), (1, 100.0), (0.01, 1.0)):
-        _write(tmp_path / "mutation-report.json", {"score": ratio})
+        _write(tmp_path / "mutation-report.json", {"scope": "full", "errors": [], "score": ratio})
         assert qvm._mutation_report_score(tmp_path) == expected
-    for bad in (True, False, None, "0.8", -0.1, 1.1):
-        _write(tmp_path / "mutation-report.json", {"score": bad})
-        assert qvm._mutation_report_score(tmp_path) == 81.5
+    for bad in (True, False, None, "0.8", float("inf"), -0.1, 1.1):
+        _write(tmp_path / "mutation-report.json", {"scope": "full", "errors": [], "score": bad})
+        assert qvm._mutation_report_score(tmp_path) is None
     (tmp_path / "mutation-score.json").unlink()
     assert qvm._mutation_report_score(tmp_path) is None
 
@@ -269,7 +275,7 @@ def test_fetch_history_pages_filters_and_keeps_only_needed_fields(tmp_path: Path
         "head_sha": "s",
     }
     old = {**run, "id": 0, "created_at": "2026-01-01T00:00:00Z"}
-    responses = {
+    responses: Dict[str, Any] = {
         "pulls": [pr, closed_unmerged],
         "ci.yml": {"workflow_runs": [run, old]},
         "post-deploy-smoke.yml": {"workflow_runs": []},
@@ -278,8 +284,8 @@ def test_fetch_history_pages_filters_and_keeps_only_needed_fields(tmp_path: Path
             "jobs": [
                 {
                     "name": "backend",
-                    "started_at": "a",
-                    "completed_at": "b",
+                    "started_at": "2026-12-13T00:00:00Z",
+                    "completed_at": "2026-12-13T00:01:00Z",
                     "conclusion": "success",
                     "steps": ["dropped"],
                 }
@@ -296,9 +302,97 @@ def test_fetch_history_pages_filters_and_keeps_only_needed_fields(tmp_path: Path
     assert [p["number"] for p in history["merged_prs"]] == [4]
     assert [r["id"] for r in history["ci_runs"]] == [1]
     assert history["timed_runs"] == [
-        {"id": 1, "jobs": [{"name": "backend", "started_at": "a", "completed_at": "b", "conclusion": "success"}]}
+        {
+            "id": 1,
+            "jobs": [
+                {
+                    "name": "backend",
+                    "started_at": "2026-12-13T00:00:00Z",
+                    "completed_at": "2026-12-13T00:01:00Z",
+                    "conclusion": "success",
+                },
+            ],
+        },
     ]
     assert all("per_page=100" in c[1] for c in calls)
+
+    # Exercise the loss-of-score regression through the actual fetch/build path.
+    def candidate(rid: int, **overrides: Any) -> Dict[str, Any]:
+        return {
+            **run,
+            "id": rid,
+            "event": "schedule",
+            "head_branch": "main",
+            "head_sha": f"{rid:040x}",
+            **overrides,
+        }
+
+    candidates = [
+        candidate(19, event="pull_request"),
+        candidate(18, head_branch="feature"),
+        candidate(17),  # expired
+        candidate(16, created_at="2026-10-01T00:00:00Z"),  # outside window
+        candidate(15),  # download fails
+        candidate(14),  # explicit diff scope
+        candidate(13),  # incomplete, despite numeric score
+        candidate(12),  # no score
+        candidate(11, event="workflow_dispatch", conclusion="failure"),
+        candidate(10),
+    ]
+    artifacts = [
+        {
+            "name": qvm.MUTATION_ARTIFACT,
+            "workflow_run": {"id": c["id"]},
+            "created_at": c["created_at"],
+            "expired": c["id"] == 17,
+        }
+        for c in candidates
+    ]
+    responses["mutation-testing.yml"] = {"workflow_runs": candidates}
+    responses["api-fuzz.yml"] = {"workflow_runs": []}
+    responses["/actions/artifacts"] = {"artifacts": artifacts}
+
+    for newest_score, older_score, winner, attempts in (
+        (None, 0.801, 10, [15, 14, 13, 12, 11, 10]),
+        (0.0, 0.801, 11, [15, 14, 13, 12, 11]),
+        (None, None, None, [15, 14, 13, 12, 11, 10]),
+    ):
+        out = tmp_path / f"download-{winner}"
+        # Stale evidence must not be rediscovered by walking folders.
+        _art(out, qvm.MUTATION_ARTIFACT, 100, "mutation-report.json", {"scope": "full", "errors": [], "score": 0.9})
+        downloads: List[int] = []
+
+        def fake_fetch(args: Sequence[str]) -> str:
+            if args[0] != "run":
+                return fake(args)
+            rid = int(args[2])
+            downloads.append(rid)
+            if rid == 15:
+                raise subprocess.CalledProcessError(1, args)
+            scores = {14: 0.91, 13: 0.99, 12: None, 11: newest_score, 10: older_score}
+            _art(
+                out,
+                qvm.MUTATION_ARTIFACT,
+                rid,
+                "mutation-report.json",
+                {
+                    "scope": "diff" if rid == 14 else "full",
+                    "errors": ["incomplete"] if rid == 13 else [],
+                    "score": scores[rid],
+                },
+            )
+            return ""
+
+        fetched = qvm.fetch(fake_fetch, "example/repo", 30, out, now=NOW)
+        measured = _metrics(qvm.build(out, None, now=NOW))["mutation_score"]
+        assert downloads == attempts
+        if winner is None:
+            assert fetched["mutation_runs"] == []
+            assert measured["value"] is None and measured["display"] == "N/A"
+        else:
+            assert fetched["mutation_runs"][0]["id"] == winner
+            assert measured["value"] == (0 if winner == 11 else 80.1)
+            assert f"workflow run {winner} (main @" in measured["source"]
 
 
 def test_cli_build_writes_json_and_markdown(inputs: Path, tmp_path: Path) -> None:

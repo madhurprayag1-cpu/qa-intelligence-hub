@@ -209,7 +209,7 @@
           "unit": "percent",
           "display": "80.1%",
           "status": "ok",
-          "source": "mutation-testing-evidence artifact, workflow run 50464436400",
+          "source": "mutation-testing-evidence artifact, workflow run 50464436400 (main @ abd11a8)",
           "detail": "Detected mutants / scored mutants (legacy reports may use killed / (killed + survived))."
         }
       ]
