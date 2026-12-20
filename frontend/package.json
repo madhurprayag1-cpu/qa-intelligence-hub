@@ -16,7 +16,7 @@
     "check:api": "node ../scripts/frontend_api_types.mjs --check"
   },
   "dependencies": {
-    "@sentry/react": "11.26.0",
+    "@sentry/react": "11.27.0",
     "@vercel/analytics": "2.0.1",
     "react": "^19.2.8",
     "react-dom": "^19.3.1"
@@ -40,7 +40,7 @@
     "openapi-typescript": "7.13.0",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.76.0",
-    "vite": "^8.4.3",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   },
   "overrides": {
