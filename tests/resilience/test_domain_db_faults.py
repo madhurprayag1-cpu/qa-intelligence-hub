@@ -17,9 +17,9 @@ behaviour: the request fails with 503 and nothing is stored or leaked.
 
 from __future__ import annotations
 
-import random
 import uuid
 
+from sqlalchemy import or_
 
 from app.models.healthcare import HealthcarePatientModel
 from app.models.telecom import TelecomSubscriberModel
@@ -82,7 +82,23 @@ def test_patient_list_outage_fails_closed_without_leaking_other_patients(api):
 
 
 def test_subscriber_write_fails_closed_when_database_fails(api):
-    subscriber = SubscriberFactory.build(index=random.randint(7000, 9999))
+    # Earlier tests may leave subscribers in the shared test database.
+    # Pick the first unused synthetic identity rather than a random index.
+    with app_session() as db:
+        for index in range(7000, 10000):
+            subscriber = SubscriberFactory.build(index=index)
+            identity = or_(
+                TelecomSubscriberModel.subscriber_id == subscriber.subscriber_id,
+                TelecomSubscriberModel.msisdn == subscriber.msisdn,
+                TelecomSubscriberModel.iccid == subscriber.sim.iccid,
+                TelecomSubscriberModel.imsi == subscriber.sim.imsi,
+            )
+            if db.query(TelecomSubscriberModel).filter(identity).first() is None:
+                break
+        else:
+            raise AssertionError("No unused synthetic telecom subscriber identity")
+        assert db.query(TelecomSubscriberModel).filter(identity).first() is None
+
     payload = subscriber.model_dump(mode="json")
 
     with database_fault(fail=True) as fault:
@@ -91,7 +107,7 @@ def test_subscriber_write_fails_closed_when_database_fails(api):
     assert fault.faulted >= 1
     assert response.status_code == 503
     with app_session() as db:
-        stored = db.query(TelecomSubscriberModel).filter(TelecomSubscriberModel.msisdn == subscriber.msisdn).first()
+        stored = db.query(TelecomSubscriberModel).filter(identity).first()
     assert stored is None
 
 
