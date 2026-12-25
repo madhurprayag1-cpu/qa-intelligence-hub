@@ -2,7 +2,7 @@ import { writeActionProps } from "../../components/ReadOnlyDemoContext";
 import type { SecurityAuditFinding } from "../../types";
 import type { QaPlatformState } from "../useQaPlatform";
 
-/** Payload pattern checker: looks for known attack and card-data patterns in the typed payload (staff only). Sends no request to the endpoint. */
+/** Payload pattern checker: looks for known attack and card-data patterns in the typed payload (staff only). Sends no HTTP request. */
 export function SecurityAuditCard({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDemo: boolean }) {
   const {
     setSecurityEndpoint,
@@ -21,9 +21,9 @@ export function SecurityAuditCard({ qa, readOnlyDemo }: { qa: QaPlatformState; r
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">Rule-based QA Assistant: Payload Pattern Checker</h2>
+          <h2 className="card-title">Payload Pattern Checker (rule-based)</h2>
           <p className="card-subtitle">
-            Searches one typed payload for known SQL injection, XSS, card-data and prompt-injection patterns. It sends no request and is not a scan.
+            Searches one typed payload for known SQL injection, XSS, card-data and prompt-injection patterns. It sends no HTTP request and is not a security scan.
           </p>
         </div>
         <span className="qpv-pill-warning">
@@ -150,12 +150,12 @@ export function SecurityAuditCard({ qa, readOnlyDemo }: { qa: QaPlatformState; r
             <span className="qpv-result-title">
               🛡️ Pattern check:{" "}
               <span className={clean ? "qpv-text-success" : "qpv-text-danger"}>
-                {clean ? "No known pattern found" : report ? "Known pattern found" : "unavailable"}
+                {clean ? "No pattern matched" : report ? "At least one pattern matched" : "unavailable"}
               </span>
             </span>
             {report && (
               <span className={`qpv-chip-status ${report.pci_dss_compliant ? "qpv-chip-status--ok" : "qpv-chip-status--bad"}`}>
-                {report.pci_dss_compliant ? "No card data found in this payload" : "Card data found in this payload"}
+                {report.pci_dss_compliant ? "No card data pattern matched" : "Card data pattern matched"}
               </span>
             )}
           </div>
@@ -183,7 +183,7 @@ export function SecurityAuditCard({ qa, readOnlyDemo }: { qa: QaPlatformState; r
           ) : (
             clean && (
               <p className="qpv-secure-note">
-                No known attack pattern found in this payload. This is not a security scan.
+                No pattern matched in this payload. This is not a security scan.
               </p>
             )
           )}

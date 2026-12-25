@@ -107,7 +107,7 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
 
     // 3. Demo telemetry can produce an advisory report, never release approval.
     await page.getByTestId("generate-release-report-btn").click();
-    await expect(page.getByText("Template Summary Generated", { exact: true })).toBeVisible();
+    await expect(page.getByText("Template Release Summary Generated", { exact: true })).toBeVisible();
     const report = page.getByTestId("release-advisory-report");
     await expect(report).toContainText("Release assessment: UNVERIFIED");
     await expect(report).toContainText("Deployment is not authorized");
@@ -128,7 +128,7 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     await expect(page.locator("h2.card-title").first()).toContainText("Rule-based Locator Suggestion");
     await page.locator('[data-testid="heal-selector-btn"]').click();
     await expect(page.locator('[data-testid="heal-result-box"]')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('[data-testid="heal-result-box"]')).toContainText("Locator suggestion:");
+    await expect(page.locator('[data-testid="heal-result-box"]')).toContainText("Suggested locator: page.getByTestId('search-flights-btn')");
     await expect(page.locator('[data-testid="heal-result-box"]')).toContainText("Rule score:");
 
     // 2. Verify the in-process benchmark

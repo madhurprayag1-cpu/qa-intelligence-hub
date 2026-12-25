@@ -1,7 +1,7 @@
 import type { CatalogSummary, EvidenceLatestResponse } from "../../api";
 import type { LoadState } from "../../displayCount";
 import { formatDateTime } from "../../format";
-import type { QualityGateResponse } from "../../types";
+import type { QualityGateResponse, SelfHealRecommendation } from "../../types";
 
 /** A run signal as text. Signals are free-form, so plain values show as-is and a missing one as N/A. */
 export function signalText(value: unknown): string {
@@ -77,6 +77,11 @@ export function gatePassRate(run: QualityGateResponse): string {
 export function answerSource(provider: string | null | undefined): string {
   if (!provider) return "Answer (provider unavailable)";
   return /mock/i.test(provider) ? "Offline mock answer" : `Answer from ${provider}`;
+}
+
+/** The suggested locator, or null when the rules suggest none and a person has to look. */
+export function suggestedLocator(result: SelfHealRecommendation): string | null {
+  return (result.status === "VERIFIED" && result.healed_selector) || null;
 }
 
 /** A 0 to 1 score as a percentage; "n/a" when the API gives none. */

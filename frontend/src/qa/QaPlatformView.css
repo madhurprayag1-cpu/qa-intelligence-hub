@@ -62,6 +62,10 @@
   border: 1px solid var(--danger-border);
 }
 
+.qa-platform-view .qpv-border-warning {
+  border: 1px solid var(--warning-border);
+}
+
 .qa-platform-view .qpv-text-danger {
   color: var(--danger-text);
 }
@@ -856,7 +860,7 @@
   line-height: 1.5;
 }
 
-/* Self-healing UI & stress benchmark */
+/* Locator suggestion & in-process benchmark */
 .qa-platform-view .qpv-heal-form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -871,7 +875,12 @@
 
 .qa-platform-view .qpv-heal-result {
   margin-top: 20px;
-  border: 1px solid var(--success-border);
+}
+
+.qa-platform-view .qpv-heal-review {
+  margin: 0 0 14px;
+  color: var(--warning-text);
+  font-size: 14px;
 }
 
 .qa-platform-view .qpv-healed-selector {

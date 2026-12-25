@@ -167,10 +167,10 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
           <div className="qpv-row-between-mb12">
             <div>
               <h3 className="qpv-report-title">
-                📑 Template Summary (rules, no LLM)
+                📑 Template Release Summary (rules, no LLM)
               </h3>
               <p className="qpv-report-subtitle">
-                Fills a fixed text template with the simulated results. It does not verify or authorize a release.
+                Fills a fixed text template with the simulated results. It is not a release approval.
               </p>
             </div>
             <button
@@ -180,7 +180,7 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
               disabled={reportLoading}
               data-testid="generate-release-report-btn"
             >
-              {reportLoading ? "Filling template..." : "Generate Template Summary"}
+              {reportLoading ? "Filling template..." : "Generate Template Release Summary"}
             </button>
           </div>
 
@@ -188,7 +188,7 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
             <div className="qpv-report-panel">
               <div className="qpv-report-header">
                 <span className="qpv-report-status">
-                  Template Summary Generated
+                  Template Release Summary Generated
                 </span>
                 <span className="qpv-report-run-id">
                   Run ID: {releaseReport.run_id}

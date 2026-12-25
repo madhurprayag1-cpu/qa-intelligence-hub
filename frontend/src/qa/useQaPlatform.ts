@@ -39,7 +39,7 @@ import type {
   SelfHealRecommendation,
   TestRunnerResult,
 } from "../types";
-import { scoreText } from "./platform/qaPlatformFormat";
+import { scoreText, suggestedLocator } from "./platform/qaPlatformFormat";
 
 export type { QaSubTab } from "../navigation";
 
@@ -125,8 +125,8 @@ export function useQaPlatform() {
   const [releaseReport, setReleaseReport] = useState<ReleaseReportResult | null>(null);
   const [reportLoading, setReportLoading] = useState<boolean>(false);
 
-  // Locator suggestion state
-  const [healBrokenSelector, setHealBrokenSelector] = useState("//div[2]/form/div[3]/button[1]");
+  // Locator suggestion state (the default selector names its button, so the rules can suggest a locator)
+  const [healBrokenSelector, setHealBrokenSelector] = useState("//form/div[3]/button[contains(., 'Search')]");
   const [healDomSnippet, setHealDomSnippet] = useState(
     `<div class="search-form-container">\n  <form>\n    <div class="row"><input type="text" value="ATH" /></div>\n    <div class="actions">\n      <button type="submit" data-testid="search-flights-btn" class="btn btn-primary btn-lg">Search Flights</button>\n    </div>\n  </form>\n</div>`
   );
@@ -348,9 +348,9 @@ export function useQaPlatform() {
         rag_groundedness_score: gateRagScore,
       });
       setReleaseReport(res);
-      setSuccessMsg(`Template summary generated (Run ID: ${res.run_id})`);
+      setSuccessMsg(`Template release summary generated (Run ID: ${res.run_id})`);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Release report generation failed");
+      setError(err instanceof Error ? err.message : "Template release summary failed");
     } finally {
       setReportLoading(false);
     }
@@ -367,10 +367,11 @@ export function useQaPlatform() {
         target_action: healAction,
       });
       setHealResult(resp.recommendation);
+      // Without a suggestion the card itself says "Needs review"; that is not a success message.
       setSuccessMsg(
-        resp.recommendation.healed_selector
-          ? `Locator suggested (rule score ${scoreText(resp.recommendation.confidence_score)}). Review it before use.`
-          : "No safe locator suggestion for this snippet."
+        suggestedLocator(resp.recommendation)
+          ? `Locator suggested (rule score ${scoreText(resp.recommendation.confidence_score)}). Review before use.`
+          : null
       );
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Locator suggestion failed");
@@ -423,7 +424,7 @@ export function useQaPlatform() {
       const res = await runRCA(rcaLogInput, rcaComponent);
       setRcaResult(res);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "RCA analysis failed");
+      setError(err instanceof Error ? err.message : "RCA assistant failed");
     } finally {
       setRcaLoading(false);
     }

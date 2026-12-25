@@ -1,5 +1,8 @@
 import type { QaPlatformState } from "../useQaPlatform";
-import { scoreText } from "./qaPlatformFormat";
+import { scoreText, suggestedLocator } from "./qaPlatformFormat";
+
+/** Page snapshot of the two XPath presets: one search button. */
+const SEARCH_FORM = `<div class="search-form-container">\n  <form>\n    <div class="row"><input type="text" value="ATH" /></div>\n    <div class="actions">\n      <button type="submit" data-testid="search-flights-btn" class="btn btn-primary btn-lg">Search Flights</button>\n    </div>\n  </form>\n</div>`;
 
 /** Rule-based locator suggestion for a broken selector. A person reviews and applies it. */
 export function SelfHealCard({ qa }: { qa: QaPlatformState }) {
@@ -14,6 +17,7 @@ export function SelfHealCard({ qa }: { qa: QaPlatformState }) {
     healLoading,
     healResult,
   } = qa;
+  const suggestion = healResult && suggestedLocator(healResult);
   return (
     <div className="card">
       <div className="card-header">
@@ -23,17 +27,28 @@ export function SelfHealCard({ qa }: { qa: QaPlatformState }) {
             Reads the pasted HTML with fixed rules (no LLM) and suggests a Playwright locator. A person reviews and applies it.
           </p>
         </div>
-        <div className="qpv-row-8">
+        <div className="qpv-wrap-row-8">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              setHealBrokenSelector("//form/div[3]/button[contains(., 'Search')]");
+              setHealDomSnippet(SEARCH_FORM);
+              setHealAction("click");
+            }}
+          >
+            Preset: XPath with Button Text
+          </button>
           <button
             type="button"
             className="btn btn-secondary"
             onClick={() => {
               setHealBrokenSelector("//div[2]/form/div[3]/button[1]");
-              setHealDomSnippet(`<div class="search-form-container">\n  <form>\n    <div class="row"><input type="text" value="ATH" /></div>\n    <div class="actions">\n      <button type="submit" data-testid="search-flights-btn" class="btn btn-primary btn-lg">Search Flights</button>\n    </div>\n  </form>\n</div>`);
+              setHealDomSnippet(SEARCH_FORM);
               setHealAction("click");
             }}
           >
-            Preset: Fragile XPath
+            Preset: Position-only XPath
           </button>
           <button
             type="button"
@@ -123,38 +138,42 @@ export function SelfHealCard({ qa }: { qa: QaPlatformState }) {
       {/* Suggestion result */}
       {healResult && (
         <div
-          className="rag-result-box fade-in qpv-heal-result"
+          className={`rag-result-box fade-in qpv-heal-result ${suggestion ? "qpv-border-success" : "qpv-border-warning"}`}
           data-testid="heal-result-box"
         >
-          <div className="qpv-row-between-mb14">
-            <span className="qpv-result-title">
-              Locator suggestion:{" "}
-              {healResult.healed_selector ? (
-                <code className="qpv-healed-selector">
-                  {healResult.healed_selector}
-                </code>
-              ) : (
-                "none found"
-              )}
-            </span>
-            <div className="qpv-row-8">
-              <span className="qpv-chip-confidence">
-                Rule score: {scoreText(healResult.confidence_score)}
-              </span>
-              <span className="qpv-chip-resilience">
-                Rule rating: {healResult.resilience_rating}
-              </span>
-            </div>
-          </div>
+          {suggestion ? (
+            <>
+              <div className="qpv-row-between-mb14">
+                <span className="qpv-result-title">
+                  Suggested locator:{" "}
+                  <code className="qpv-healed-selector">{suggestion}</code>
+                </span>
+                <div className="qpv-row-8">
+                  <span className="qpv-chip-confidence">
+                    Rule score: {scoreText(healResult.confidence_score)}
+                  </span>
+                  <span className="qpv-chip-resilience">
+                    Rule rating: {healResult.resilience_rating}
+                  </span>
+                </div>
+              </div>
 
-          <div className="qpv-mb12">
-            <div className="qpv-overline">
-              Suggested Playwright Code
-            </div>
-            <pre className="qpv-code-replacement">
-              {healResult.code_replacement}
-            </pre>
-          </div>
+              {healResult.code_replacement && (
+                <div className="qpv-mb12">
+                  <div className="qpv-overline">
+                    Suggested Playwright Code (review before use)
+                  </div>
+                  <pre className="qpv-code-replacement" data-testid="heal-code">
+                    {healResult.code_replacement}
+                  </pre>
+                </div>
+              )}
+            </>
+          ) : (
+            <p role="status" className="qpv-heal-review" data-testid="heal-needs-review">
+              <strong>Needs review.</strong> No locator suggested.
+            </p>
+          )}
 
           <div className="qpv-heal-detail-grid">
             <div className="qpv-heal-detail">
@@ -162,15 +181,15 @@ export function SelfHealCard({ qa }: { qa: QaPlatformState }) {
               <p className="qpv-heal-detail-text">{healResult.diagnosis}</p>
             </div>
             <div className="qpv-heal-detail">
-              <strong className="qpv-text-info">Why This Locator:</strong>
+              <strong className="qpv-text-info">{suggestion ? "Why This Locator:" : "Why No Locator:"}</strong>
               <p className="qpv-heal-detail-text">{healResult.justification}</p>
             </div>
           </div>
 
-          {healResult.alternatives && healResult.alternatives.length > 0 && (
+          {healResult.alternatives.length > 0 && (
             <div>
               <div className="qpv-overline">
-                Other Candidates
+                {suggestion ? "Other Candidates" : "Found in the HTML, Not Suggested"}
               </div>
               <div className="qpv-alternatives">
                 {healResult.alternatives.map((alt, idx) => (

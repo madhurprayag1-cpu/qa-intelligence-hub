@@ -527,15 +527,118 @@ describe("QaPlatformView shows API values, not typed ones", () => {
 
     await user.click(await screen.findByTestId("run-security-audit-btn"));
     const result = await screen.findByTestId("security-audit-result");
-    expect(result).toHaveTextContent("No card data found in this payload");
+    expect(result).toHaveTextContent("No card data pattern matched");
+    expect(result).toHaveTextContent("Pattern check: No pattern matched");
     expect(result).toHaveTextContent("This is not a security scan");
     expect(result).not.toHaveTextContent(/COMPLIAN|SECURE\b|Zero vulnerabilities|PASSED/);
 
     report = { status: "VULNERABLE", findings: [], pci_dss_compliant: false, sanitization_status: "FAILED" };
     await user.click(screen.getByTestId("run-security-audit-btn"));
-    await waitFor(() => expect(screen.getByTestId("security-audit-result")).toHaveTextContent("Card data found in this payload"));
-    expect(screen.getByTestId("security-audit-result")).toHaveTextContent("Known pattern found");
+    await waitFor(() => expect(screen.getByTestId("security-audit-result")).toHaveTextContent("Card data pattern matched"));
+    expect(screen.getByTestId("security-audit-result")).toHaveTextContent("At least one pattern matched");
     expect(screen.getByTestId("security-audit-result")).not.toHaveTextContent("This is not a security scan");
     window.localStorage.removeItem("qa_auth_token");
+  });
+});
+
+/** Answers of POST /qa/self-heal/selector to the card's first two presets, as the backend gives them. */
+const NAMED_SELECTOR = "//form/div[3]/button[contains(., 'Search')]";
+const POSITION_SELECTOR = "//div[2]/form/div[3]/button[1]";
+const SUGGESTED = {
+  status: "VERIFIED",
+  verified: true,
+  match_count: 1,
+  original_selector: NAMED_SELECTOR,
+  failure_message: "",
+  healed_selector: "page.getByTestId('search-flights-btn')",
+  selector_type: "TEST_ID",
+  confidence_score: 0.98,
+  resilience_rating: "HIGH",
+  diagnosis: "The original selector used an absolute or hierarchical XPath. Any layout change or wrapper div breaks the test.",
+  justification:
+    "Test id attribute 'data-testid=\"search-flights-btn\"', not tied to CSS classes or position. [Verified: exactly 1 matching element found in DOM, and it carries the name in the broken selector or failure text]. Review before use.",
+  code_replacement: "await page.getByTestId('search-flights-btn').click();",
+  alternatives: ["page.getByRole('button', { name: 'Search Flights' })"],
+  candidates: ["page.getByTestId('search-flights-btn')", "page.getByRole('button', { name: 'Search Flights' })"],
+};
+const NEEDS_REVIEW = {
+  ...SUGGESTED,
+  status: "NEEDS_REVIEW",
+  verified: false,
+  match_count: 0,
+  original_selector: POSITION_SELECTOR,
+  healed_selector: null,
+  selector_type: "NONE",
+  confidence_score: 0,
+  resilience_rating: "UNKNOWN",
+  justification:
+    "Needs review: the broken selector and failure text give no element name, only position, tag or style. No locator suggested.",
+  code_replacement: "",
+  alternatives: [],
+};
+
+describe("QaPlatformView locator suggestion", () => {
+  /** Opens the locator sub-tab; each request gets the answer that `answer` gives for its selector. */
+  function openLocatorTab(answer: (selector: string) => Record<string, unknown>) {
+    window.history.replaceState(null, "", "/?tab=qa-platform&subtab=self-heal");
+    stubFetch((url, init) => {
+      if (!url.endsWith("/qa/self-heal/selector")) return jsonResponse({ detail: "unavailable" }, 503);
+      const { broken_selector } = JSON.parse(init?.body as string) as { broken_selector: string };
+      return jsonResponse({ run_id: "RUN-1", status: "COMPLETED", recommendation: answer(broken_selector) });
+    });
+    render(<Harness />);
+    return userEvent.setup();
+  }
+
+  it("starts with a selector that names its button and shows the suggestion for review", async () => {
+    const user = openLocatorTab((selector) => (selector === NAMED_SELECTOR ? SUGGESTED : NEEDS_REVIEW));
+    await user.click(screen.getByTestId("heal-selector-btn"));
+
+    const result = await screen.findByTestId("heal-result-box");
+    expect(result).toHaveTextContent("Suggested locator: page.getByTestId('search-flights-btn')");
+    expect(result).toHaveTextContent("Rule score: 98%");
+    expect(screen.getByTestId("heal-code")).toHaveTextContent("await page.getByTestId('search-flights-btn').click();");
+    expect(result).toHaveClass("qpv-border-success");
+    expect(screen.queryByTestId("heal-needs-review")).not.toBeInTheDocument();
+    expect(screen.getByTestId("success-banner")).toHaveTextContent("Locator suggested (rule score 98%). Review before use.");
+  });
+
+  it("says Needs review for a position-only selector, with the reason and nothing to copy", async () => {
+    const user = openLocatorTab((selector) => (selector === POSITION_SELECTOR ? NEEDS_REVIEW : SUGGESTED));
+    // An earlier suggestion and its success message must not stay on screen.
+    await user.click(screen.getByTestId("heal-selector-btn"));
+    await screen.findByTestId("success-banner");
+    await user.click(screen.getByRole("button", { name: "Preset: Position-only XPath" }));
+    expect(screen.getByTestId("heal-broken-input")).toHaveValue(POSITION_SELECTOR);
+    await user.click(screen.getByTestId("heal-selector-btn"));
+
+    expect(await screen.findByTestId("heal-needs-review")).toHaveTextContent("Needs review. No locator suggested.");
+    const result = screen.getByTestId("heal-result-box");
+    expect(result).toHaveTextContent("the broken selector and failure text give no element name");
+    expect(result).toHaveClass("qpv-border-warning");
+    expect(result).not.toHaveTextContent(/verified|Suggested locator|Suggested Playwright Code|Rule score|Rule rating|null/i);
+    expect(screen.queryByTestId("heal-code")).not.toBeInTheDocument();
+    expect(within(result).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("success-banner")).not.toBeInTheDocument();
+
+    // The other XPath preset brings the suggestion back.
+    await user.click(screen.getByRole("button", { name: "Preset: XPath with Button Text" }));
+    await user.click(screen.getByTestId("heal-selector-btn"));
+    await waitFor(() => expect(screen.getByTestId("heal-result-box")).toHaveTextContent("Suggested locator:"));
+  });
+
+  it.each([
+    ["AMBIGUOUS_MATCH", { healed_selector: null, alternatives: ["page.getByTestId('save-btn')"] }],
+    ["HEALING_FAILED", { healed_selector: null, alternatives: [] }],
+    // A locator without a VERIFIED status is not a suggestion.
+    ["NEEDS_REVIEW", { healed_selector: "page.getByTestId('other-btn')", alternatives: [] }],
+  ])("suggests nothing for %s", async (status, fields) => {
+    const user = openLocatorTab(() => ({ ...NEEDS_REVIEW, status, ...fields }));
+    await user.click(screen.getByTestId("heal-selector-btn"));
+
+    expect(await screen.findByTestId("heal-needs-review")).toHaveTextContent("No locator suggested");
+    const result = screen.getByTestId("heal-result-box");
+    expect(result).not.toHaveTextContent(/Suggested locator|other-btn|Other Candidates/);
+    if (fields.alternatives.length > 0) expect(result).toHaveTextContent("Found in the HTML, Not Suggested");
   });
 });

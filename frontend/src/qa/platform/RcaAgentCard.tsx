@@ -15,7 +15,7 @@ export function RcaAgentCard({ qa }: { qa: QaPlatformState }) {
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">Rule-based QA Assistant: Root Cause Analysis (RCA)</h2>
+          <h2 className="card-title">RCA Assistant (rule-based root cause analysis)</h2>
           <p className="card-subtitle">
             Matches the pasted log against fixed rules (no LLM) and suggests a probable cause, a severity and a next step.
           </p>
@@ -61,7 +61,7 @@ export function RcaAgentCard({ qa }: { qa: QaPlatformState }) {
             disabled={rcaLoading}
             data-testid="run-rca-btn"
           >
-            {rcaLoading ? <span className="spinner" /> : "Run Defect RCA Diagnosis ➔"}
+            {rcaLoading ? <span className="spinner" /> : "Run RCA Assistant ➔"}
           </button>
         </div>
       </form>
