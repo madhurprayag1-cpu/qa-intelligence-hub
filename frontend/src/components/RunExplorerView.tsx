@@ -4,11 +4,10 @@ import {
   fetchQARuns,
   fetchQARunDetails,
   fetchQARunTests,
-  fetchQATestDetails,
   fetchQACapabilityDetails,
   type QARunSummary,
-  type QATestItem,
   type QATestEvidence,
+  type QATestListResponse,
   type QACapability,
 } from "../api";
 import { useApiResource } from "../hooks/useApiResource";
@@ -16,8 +15,35 @@ import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { AsyncBoundary, LoadError, LoadingSkeleton } from "./DataState";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { formatDurationMs } from "../format";
+import { EvidenceDialog } from "./EvidenceDialog";
+import { ciRunUrl, NOT_RECORDED, orNotRecorded, runStatus, shortSha } from "./evidenceFormat";
+import { formatDateTime, formatDurationMs } from "../format";
+import { ResultBadge } from "./ResultBadge";
 import "./RunExplorerView.css";
+
+/** What the lookup shows of one catalog entry; a missing value stays missing. */
+interface CapabilityLookup extends Pick<QACapability, "capability_id" | "name"> {
+  domain?: string | null;
+  layer?: string | null;
+  priority?: string | null;
+  description?: string | null;
+  sourceTest?: string | null;
+  latestExecution: QATestEvidence | null;
+}
+
+/** The stored duration of a run; 0 means that none was stored. */
+function runDuration(run: QARunSummary): string {
+  return run.duration_sec > 0 ? run.duration_formatted || formatDurationMs(run.duration_sec * 1000) : NOT_RECORDED;
+}
+
+function runDate(run: QARunSummary): string {
+  return run.timestamp ? formatDateTime(run.timestamp) : NOT_RECORDED;
+}
+
+/** How many entries of a breakdown have at least one test. */
+function countWithTests(breakdown: QARunSummary["domain_breakdown"] | undefined): number {
+  return Object.values(breakdown ?? {}).filter((counts) => counts.total > 0).length;
+}
 
 interface RunExplorerViewProps {
   initialRunId?: string;
@@ -46,6 +72,7 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
     (signal) => fetchQARunDetails(selectedRunId as string, { signal })
   );
   const runDetail = runDetailResource.data ?? null;
+  const runUrl = ciRunUrl(runDetail?.run_id);
   const loadingRunDetail = runDetailResource.loading;
   const runDetailError = runDetailResource.error
     ? runDetailResource.error.message || `Failed to load details for run ${selectedRunId}`
@@ -56,7 +83,7 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
   const [selectedLayer, setSelectedLayer] = useState<string | null>(null);
   const [runTestSearch, setRunTestSearch] = useState<string>("");
   const debouncedRunTestSearch = useDebouncedValue(runTestSearch.trim());
-  const runTestsResource = useApiResource<QATestItem[]>(
+  const runTestsResource = useApiResource<Pick<QATestListResponse, "items" | "total">>(
     selectedRunId
       ? JSON.stringify(["tests", selectedRunId, selectedDomain, selectedLayer, debouncedRunTestSearch])
       : null,
@@ -72,24 +99,31 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
         },
         { signal }
       );
-      return (res.items || (res as unknown as { tests?: typeof res.items })?.tests || []);
+      const items = res.items || res.tests || [];
+      return { items, total: res.total ?? items.length };
     }
   );
-  const runTests = runTestsResource.data ?? [];
+  const runTests = runTestsResource.data?.items ?? [];
   const loadingRunTests = runTestsResource.loading;
 
   // Capability Direct Search
   const [capSearchQuery, setCapSearchQuery] = useState<string>("");
-  const [searchedCap, setSearchedCap] = useState<
-    (QACapability & { execution_history?: Array<{ run_id: string; status: string; timestamp: string }> }) | null
-  >(null);
+  const [searchedCap, setSearchedCap] = useState<CapabilityLookup | null>(null);
   const [capSearchLoading, setCapSearchLoading] = useState<boolean>(false);
   const [capSearchError, setCapSearchError] = useState<string | null>(null);
   const latestCapability = useLatestRequest();
-  const latestEvidence = useLatestRequest();
 
-  // Modal Evidence state (internal if not delegating)
-  const [activeEvidenceModal, setActiveEvidenceModal] = useState<QATestEvidence | null>(null);
+  // Test whose evidence dialog is open, and the button that gets the focus back when it closes.
+  const [openEvidence, setOpenEvidence] = useState<{
+    testId: string;
+    runId?: string;
+    opener: HTMLElement;
+  } | null>(null);
+
+  const handleCloseEvidence = () => {
+    openEvidence?.opener.focus();
+    setOpenEvidence(null);
+  };
 
   const loadAllRuns = runsResource.reload;
 
@@ -116,34 +150,31 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
     setSearchedCap(null);
     try {
       const raw = await latestCapability((signal) => fetchQACapabilityDetails(capSearchQuery.trim(), { signal }));
-      const rawAny = raw as unknown as { capability?: { id?: string; feature?: string; domain?: string; layer?: string; priority?: string; description?: string; source_test?: string; current_status?: string } };
-      const normalized = {
-        ...raw,
-        capability_id: raw.capability_id || rawAny.capability?.id || capSearchQuery.trim(),
-        name: raw.name || rawAny.capability?.feature || capSearchQuery.trim(),
-        domain: raw.domain || rawAny.capability?.domain || "AIRLINE",
-        layer: raw.layer || rawAny.capability?.layer || "API",
-        priority: raw.priority || rawAny.capability?.priority || "HIGH",
-        status: raw.status || rawAny.capability?.current_status || "VERIFIED",
-        description: raw.description || rawAny.capability?.description || "Automated capability verified.",
-        source_test: raw.source_test || rawAny.capability?.source_test || "tests/backend/",
+      const { capability, latest_execution } = raw as {
+        capability?: {
+          domain?: string;
+          layer?: string;
+          priority?: string;
+          description?: string;
+          source_test?: string;
+        };
+        latest_execution?: QATestEvidence | null;
       };
-      setSearchedCap(normalized);
+      setSearchedCap({
+        capability_id: raw.capability_id || capSearchQuery.trim(),
+        name: raw.name || NOT_RECORDED,
+        domain: capability?.domain,
+        layer: capability?.layer,
+        priority: capability?.priority,
+        description: capability?.description,
+        sourceTest: capability?.source_test,
+        latestExecution: latest_execution ?? null,
+      });
       setCapSearchLoading(false);
     } catch (err: unknown) {
       if (isAbortError(err)) return;
       setCapSearchError(err instanceof Error ? err.message : `Capability not found: ${capSearchQuery}`);
       setCapSearchLoading(false);
-    }
-  };
-
-  const openTestEvidence = async (testId: string) => {
-    try {
-      const evidence = await latestEvidence((signal) => fetchQATestDetails(testId, { signal }));
-      setActiveEvidenceModal(evidence);
-    } catch (err: unknown) {
-      if (isAbortError(err)) return;
-      alert(err instanceof Error ? err.message : "Evidence not found");
     }
   };
 
@@ -156,7 +187,7 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
             <span>🚀</span> Execution Run & Capability Explorer
           </h2>
           <p className="card-subtitle">
-            Hierarchical drill-down: <code>RUN ➔ RUN SUMMARY ➔ DOMAIN ➔ LAYER ➔ TEST CASE ➔ EVIDENCE</code>
+            Results stored from CI runs. Pick a run, filter it by domain or layer, then open the evidence of one test.
           </p>
         </div>
       </div>
@@ -204,51 +235,31 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
             className="rx-cap-details"
             data-testid="searched-cap-details"
           >
-            <div className="rx-row-between-top-mb-8">
-              <div>
-                <span className="badge badge-primary">{searchedCap.capability_id}</span>
-                <h4 className="rx-cap-name">{searchedCap.name}</h4>
-                <div className="rx-meta">
-                  Domain: <strong>{searchedCap.domain.toUpperCase()}</strong> | Layer: <strong>{searchedCap.layer}</strong> | Priority: <strong>{searchedCap.priority}</strong>
-                </div>
-              </div>
-              <span className="badge badge-success rx-text-12">
-                {searchedCap.status}
-              </span>
+            <span className="badge badge-primary">{searchedCap.capability_id}</span>
+            <h4 className="rx-cap-name">{searchedCap.name}</h4>
+            <div className="rx-meta">
+              Domain: <strong>{orNotRecorded(searchedCap.domain?.toUpperCase())}</strong> | Layer:{" "}
+              <strong>{orNotRecorded(searchedCap.layer)}</strong> | Priority:{" "}
+              <strong>{orNotRecorded(searchedCap.priority)}</strong>
             </div>
-            <p className="rx-cap-description">
-              {searchedCap.description}
-            </p>
-            <div className="rx-cap-source">
-              Source: {searchedCap.source_test}
-            </div>
+            {searchedCap.description && <p className="rx-cap-description">{searchedCap.description}</p>}
+            <div className="rx-cap-source">Source: {orNotRecorded(searchedCap.sourceTest)}</div>
 
-            {/* Execution History */}
-            <div>
-              <h5 className="rx-history-title">Execution History across Runs:</h5>
-              <div className="rx-history-list">
-                {searchedCap.execution_history && searchedCap.execution_history.length > 0 ? (
-                  searchedCap.execution_history.map((hist, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      className="btn btn-secondary rx-btn-xs"
-                      onClick={() => void openTestEvidence(searchedCap.capability_id)}
-                    >
-                      {hist.run_id} — <strong className="rx-text-success">{hist.status}</strong>
-                    </button>
-                  ))
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-secondary rx-btn-xs"
-                    onClick={() => void openTestEvidence(searchedCap.capability_id)}
-                  >
-                    RUN-LATEST — <strong className="rx-text-success">VERIFIED PASS</strong>
-                  </button>
-                )}
-              </div>
-            </div>
+            <h5 className="rx-history-title">Latest stored result</h5>
+            {searchedCap.latestExecution ? (
+              <LatestResultButton
+                execution={searchedCap.latestExecution}
+                onOpen={(opener) =>
+                  setOpenEvidence({
+                    testId: searchedCap.latestExecution?.test_id || searchedCap.capability_id,
+                    runId: searchedCap.latestExecution?.run_id,
+                    opener,
+                  })
+                }
+              />
+            ) : (
+              <p className="rx-meta">The latest stored run has no result for this capability.</p>
+            )}
           </div>
         )}
       </div>
@@ -258,7 +269,7 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
         {/* Left Column: Discovered Runs */}
         <div className="card rx-pad-16" data-testid="runs-list-panel">
           <div className="rx-panel-head">
-            <h3 className="rx-panel-title">Execution Runs ({runs.length})</h3>
+            <h3 className="rx-panel-title">Execution Runs{runsResource.data ? ` (${runs.length})` : ""}</h3>
             <button
               type="button"
               className="btn btn-secondary rx-btn-xs"
@@ -290,16 +301,20 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                   <code className="rx-run-id">
                     {r.run_id}
                   </code>
-                  <span className={`badge ${r.overall_status === "PASS" ? "badge-success" : "badge-danger"} rx-text-10`}>
-                    {r.overall_status}
-                  </span>
+                  <ResultBadge status={runStatus(r)} className="rx-text-10" />
                 </div>
                 <div className="rx-run-item-rate">
-                  Pass Rate: <strong>{r.pass_rate}%</strong> ({r.passed}/{r.total_tests})
+                  {r.total_tests > 0 ? (
+                    <>
+                      Pass Rate: <strong>{r.pass_rate}%</strong> ({r.passed}/{r.total_tests})
+                    </>
+                  ) : (
+                    "No tests recorded"
+                  )}
                 </div>
                 <div className="rx-run-item-foot">
-                  <span>{r.duration_formatted}</span>
-                  <span>Env: {r.environment}</span>
+                  <span>{runDate(r)}</span>
+                  <span>Commit: {shortSha(r.commit_sha)}</span>
                 </div>
               </div>
             ))}
@@ -338,27 +353,27 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                         </span>
                         <h3 className="rx-summary-title">{runDetail.run_id}</h3>
                         <div className="rx-meta">
-                          Txn: <code>{runDetail.transaction_id}</code> | Exec: <code>{runDetail.execution_id}</code> | Commit: <code>{runDetail.commit_sha?.substring(0, 7)}</code>
+                          Commit: <code>{shortSha(runDetail.commit_sha)}</code> | Date: {runDate(runDetail)}
+                          {runUrl && (
+                            <>
+                              {" | "}
+                              <a href={runUrl} target="_blank" rel="noopener noreferrer" data-testid="run-ci-link">
+                                Open the CI run on GitHub
+                              </a>
+                            </>
+                          )}
                         </div>
                       </div>
                       <div className="rx-text-right">
-                        <span
-                          className={`badge ${runDetail.overall_status === "PASS" ? "badge-success" : "badge-danger"} rx-status-badge-lg`}
-                        >
-                          {runDetail.overall_status} (100% Pass)
-                        </span>
+                        <ResultBadge status={runStatus(runDetail)} className="rx-status-badge-lg" testId="run-result" />
                         <div className="rx-meta-mt-4">
-                          Gate: <strong>{runDetail.quality_gate_result}</strong>
+                          {runDetail.passed} of {runDetail.total_tests} tests passed
                         </div>
                       </div>
                     </div>
 
                     {/* Quick stats strip */}
                     <div className="rx-stats-strip">
-                      <div>
-                        <span className="rx-caption">Total Capabilities</span>
-                        <div className="rx-stat-value">{runDetail.total_capabilities}</div>
-                      </div>
                       <div>
                         <span className="rx-caption">Total Tests</span>
                         <div className="rx-stat-value">{runDetail.total_tests}</div>
@@ -374,12 +389,16 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                         </div>
                       </div>
                       <div>
+                        <span className="rx-caption">Skipped / Blocked</span>
+                        <div className="rx-stat-value">{runDetail.skipped + runDetail.blocked}</div>
+                      </div>
+                      <div>
                         <span className="rx-caption">Duration</span>
-                        <div className="rx-stat-value-md">{runDetail.duration_formatted}</div>
+                        <div className="rx-stat-value-md">{runDuration(runDetail)}</div>
                       </div>
                       <div>
                         <span className="rx-caption">Environment</span>
-                        <div className="rx-stat-value-sm">{runDetail.environment}</div>
+                        <div className="rx-stat-value-sm">{orNotRecorded(runDetail.environment)}</div>
                       </div>
                     </div>
                   </div>
@@ -387,7 +406,7 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                   {/* DOMAIN DISTRIBUTION CARDS */}
                   <div className="card rx-section-card">
                     <h4 className="rx-section-title">
-                      Domain Distribution ({runDetail.domains_executed.length} Domains)
+                      Domain Distribution ({countWithTests(runDetail.domain_breakdown)} with tests)
                       <span className="rx-section-hint">
                         (Click a domain to drill down into its tests)
                       </span>
@@ -408,7 +427,7 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                             <div className="rx-meta-mt-4">
                               Tests: <strong>{counts.total}</strong>
                             </div>
-                            <div className="rx-domain-counts">
+                            <div className={`rx-domain-counts${counts.failed > 0 ? " rx-text-danger" : ""}`}>
                               Passed: {counts.passed} | Failed: {counts.failed}
                             </div>
                           </div>
@@ -419,7 +438,7 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                   {/* LAYER BREAKDOWN CARDS */}
                   <div className="card rx-section-card">
                     <h4 className="rx-section-title">
-                      Architecture Layer Breakdown ({runDetail.layers_executed.length} Layers)
+                      Layer Breakdown ({countWithTests(runDetail.layer_breakdown)} with tests)
                       <span className="rx-section-hint">
                         (Click a layer to filter)
                       </span>
@@ -444,7 +463,8 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                   <div className="card rx-pad-16">
                     <div className="rx-panel-head">
                       <h4 className="rx-panel-title">
-                        Run Test Cases ({runTests.length})
+                        Run Test Cases
+                        {runTestsResource.data && ` (showing ${runTests.length} of ${runTestsResource.data.total})`}
                         {selectedDomain && <span className="badge badge-primary rx-ml-8">Domain: {selectedDomain}</span>}
                         {selectedLayer && <span className="badge badge-secondary rx-ml-6">Layer: {selectedLayer}</span>}
                       </h4>
@@ -503,9 +523,7 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                             {runTests.map((t) => (
                               <tr key={t.test_id || t.capability_id}>
                                 <td>
-                                  <span className="badge badge-success rx-text-11">
-                                    {t.status}
-                                  </span>
+                                  <ResultBadge status={t.status} className="rx-text-11" />
                                 </td>
                                 <td>
                                   <code className="rx-text-12">{t.capability_id}</code>
@@ -526,7 +544,14 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                                   <button
                                     type="button"
                                     className="btn btn-secondary rx-btn-evidence"
-                                    onClick={() => void openTestEvidence(t.test_id || t.capability_id)}
+                                    onClick={(e) =>
+                                      setOpenEvidence({
+                                        testId: t.test_id || t.capability_id,
+                                        runId: runDetail.run_id,
+                                        opener: e.currentTarget,
+                                      })
+                                    }
+                                    aria-label={`View evidence for ${t.capability_id}`}
                                     data-testid={`view-run-evidence-${t.capability_id}`}
                                   >
                                     🔍 Evidence
@@ -545,63 +570,30 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
         </div>
       </div>
 
-      {/* Internal Modal fallback if opened directly */}
-      {activeEvidenceModal && (
-        <div
-          className="modal-overlay rx-modal-overlay"
-          role="dialog"
-          aria-modal="true"
-        >
-          {/* Backdrop: a click outside the content closes the dialog (keyboard users use its Close button). */}
-          <div aria-hidden="true" onClick={() => setActiveEvidenceModal(null)} className="rx-modal-backdrop" />
-          <div className="modal-content card rx-modal-content">
-            <div className="rx-row-between-top-mb-16">
-              <div>
-                <span className="badge badge-primary">{activeEvidenceModal.capability_id}</span>
-                <h3 className="rx-modal-title">{activeEvidenceModal.test_name}</h3>
-                <p className="rx-modal-meta">
-                  Run: <strong>{activeEvidenceModal.run_id}</strong> | Status: <strong className="rx-text-success">{activeEvidenceModal.status}</strong>
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-secondary rx-modal-close"
-                onClick={() => setActiveEvidenceModal(null)}
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="rx-mb-16">
-              <h4 className="rx-modal-section-title">Source Test Specification</h4>
-              <pre className="rx-source-spec">
-                {activeEvidenceModal.source_file}::{activeEvidenceModal.source_function}
-              </pre>
-            </div>
-
-            <div className="rx-mb-16">
-              <h4 className="rx-modal-section-title">
-                Verified Assertion Evidence ({activeEvidenceModal.assertions.length})
-              </h4>
-              <div className="rx-assertion-list">
-                {activeEvidenceModal.assertions.map((a, i) => (
-                  <div key={i} className="rx-assertion">
-                    <div className="rx-assertion-head">
-                      <strong>{a.name}</strong>
-                      <span className="badge badge-success">{a.status}</span>
-                    </div>
-                    <div className="rx-caption">
-                      <div>Expected: <code>{a.expected}</code></div>
-                      <div>Actual: <code>{a.actual}</code></div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
+      {openEvidence && (
+        <EvidenceDialog testId={openEvidence.testId} runId={openEvidence.runId} onClose={handleCloseEvidence} />
       )}
     </div>
+  );
+}
+
+function LatestResultButton({
+  execution,
+  onOpen,
+}: {
+  execution: QATestEvidence;
+  onOpen: (opener: HTMLElement) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="btn btn-secondary rx-btn-xs"
+      onClick={(e) => onOpen(e.currentTarget)}
+      data-testid="cap-latest-result"
+    >
+      {execution.run_id}: <ResultBadge status={execution.status} />
+      {execution.timestamp && ` (${formatDateTime(execution.timestamp)})`}
+    </button>
   );
 }
 

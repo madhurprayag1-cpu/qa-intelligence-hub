@@ -3,7 +3,7 @@
 Adheres strictly to docs/TASK_COMPLETION_CHECKLIST.md, .qa/task-checkpoint.json,
 and AGENTS.md Sections 24 & 37:
 - Evaluates universal checks (acceptance criteria, tests, regression, quality gate, security, data safety, git, doc)
-- Evaluates conditional context-triggered checks (Playwright, OpenAPI, RAG, DAST, etc.)
+- Evaluates conditional context-triggered checks (Playwright, OpenAPI, RAG, payload patterns, etc.)
 - Reuses existing PRODUCTION_STRICT Quality Gate infrastructure without parallel competing frameworks
 - Enforces completion states (NOT_STARTED, IN_PROGRESS, VALIDATION, BLOCKED, FAILED, PASSED)
 - Returns exit code 0 if PASSED, exit code 1 if FAILED
@@ -833,7 +833,7 @@ def _security_item(gate_input: QualityGateInput) -> CheckpointItem:
         and gate_input.pci_dss_violations == 0
     )
     return _pass_fail_item(
-        "Security", sec_ok, "Zero findings, PCI DSS compliant", f"{gate_input.security_vulnerabilities} findings"
+        "Security", sec_ok, "No payload pattern findings", f"{gate_input.security_vulnerabilities} findings"
     )
 
 
@@ -1014,7 +1014,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--task", type=str, default=None, help="Roadmap task name or identifier")
     parser.add_argument("--junit-xml", type=str, default=None, help="Path to pytest JUnit XML report")
     parser.add_argument("--playwright-json", type=str, default=None, help="Path to Playwright JSON report")
-    parser.add_argument("--security-json", type=str, default=None, help="Path to Security DAST JSON report")
+    parser.add_argument("--security-json", type=str, default=None, help="Path to the payload pattern check JSON report")
     parser.add_argument("--rag-json", type=str, default=None, help="Path to RAG Evaluation JSON report")
     parser.add_argument("--changed-files", type=str, default=None, help="Comma-separated list of changed files")
     parser.add_argument("--blockers", type=str, default=None, help="Comma-separated list of blockers")

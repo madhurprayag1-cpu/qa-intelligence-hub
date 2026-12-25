@@ -41,6 +41,14 @@ if sys.stdout and hasattr(sys.stdout, "reconfigure"):
         pass
 
 
+# Printed under the summary table so that the three security rows are not read as a DAST or PCI result.
+SECURITY_ROWS_NOTE = (
+    "Security rows count findings from the payload pattern check report, when one is given (fixed payloads "
+    "against fixed patterns, no HTTP request sent). They are not a DAST scan and not a PCI DSS assessment; "
+    "the DAST scan is the separate OWASP ZAP workflow (docs/DAST.md)."
+)
+
+
 def _format_rag_row(
     label: str,
     score: Optional[float],
@@ -123,9 +131,9 @@ def _summary_table(result: QualityGateResult, policy: QualityGatePolicy) -> str:
 | **Failed Tests** | `{result.failed_tests}` | 0 | {"✅ Pass" if result.failed_tests == 0 else "❌ Fail"} |
 | **Critical Defects** | `{result.signals.get("critical_defects", 0)}` | 0 | {"✅ None" if result.signals.get("critical_defects", 0) == 0 else "❌ Critical"} |
 | **Contract Failures** | `{result.signals.get("contract_failures", 0)}` | 0 | {"✅ Verified" if result.signals.get("contract_failures", 0) == 0 else "❌ Broken"} |
-| **Security Findings** | `{sec_vulns}` | 0 | {"✅ Secure" if sec_vulns == 0 else "❌ Finding"} |
-| **Critical OWASP Flaws** | `{crit_sec}` | 0 | {"✅ None" if crit_sec == 0 else "❌ Critical Flaw"} |
-| **PCI DSS Violations** | `{pci_sec}` | 0 | {"✅ Masked / Compliant" if pci_sec == 0 else "❌ Unmasked Card Data"} |
+| **Security Findings** | `{sec_vulns}` | 0 | {"✅ None found" if sec_vulns == 0 else "❌ Finding"} |
+| **Critical OWASP Flaws** | `{crit_sec}` | 0 | {"✅ None found" if crit_sec == 0 else "❌ Critical Flaw"} |
+| **PCI DSS Violations** | `{pci_sec}` | 0 | {"✅ None found" if pci_sec == 0 else "❌ Unmasked Card Data"} |
 | **Flaky Tests** | `{flaky_count}` ({len(quarantined_flaky)} quarantined) | <= {policy.max_flaky_tests} | {"✅ Stable" if flaky_count == 0 else "⚠️ Flaky"} |
 {_format_traceability_row(result.signals.get("untested_high_risk_requirements"), policy.max_untested_high_risk_requirements)}
 {_format_mutation_row(result.signals.get("mutation_score"), policy.min_mutation_score, len(result.signals.get("mutation_regressions", [])) + len(result.signals.get("mutation_errors", [])))}
@@ -133,14 +141,16 @@ def _summary_table(result: QualityGateResult, policy: QualityGatePolicy) -> str:
 {rag_relevance_row}
 {rag_citation_row}
 {rag_refusal_row}
+
+*{SECURITY_ROWS_NOTE}*
 """
 
 
 def _security_findings_section(findings: list) -> str:
-    """Numbered DAST/PCI findings (first 10, then a count of the rest); empty when none."""
+    """Numbered payload pattern findings (first 10, then a count of the rest); empty when none."""
     if not findings:
         return ""
-    section = "\n#### 🛡️ Security DAST & PCI DSS Audit Findings:\n"
+    section = "\n#### 🛡️ Payload Pattern Check Findings:\n"
     for idx, f in enumerate(findings[:10], 1):
         category = f.get("category", "VULNERABILITY")
         severity = f.get("severity", "HIGH")
@@ -302,7 +312,7 @@ def _add_checkpoint_and_security_args(parser: argparse.ArgumentParser) -> None:
         "--security-json",
         type=str,
         default=None,
-        help="Path to security DAST report JSON file",
+        help="Path to the payload pattern check report (qa-engine/security_scanner.py --output-json)",
     )
     parser.add_argument(
         "--critical-security",
@@ -452,7 +462,7 @@ def _merge_rag_report(gate_input: QualityGateInput, rag_json: str) -> None:
 
 
 def _merge_security_report(gate_input: QualityGateInput, security_json: str) -> None:
-    """Security DAST counts take the larger of report and current value; findings are appended."""
+    """Payload pattern counts take the larger of report and current value; findings are appended."""
     sec_input = parse_security_scan_json(security_json)
     gate_input.security_vulnerabilities = max(gate_input.security_vulnerabilities, sec_input.security_vulnerabilities)
     gate_input.critical_security_vulnerabilities = max(

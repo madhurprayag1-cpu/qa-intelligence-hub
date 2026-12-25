@@ -1,4 +1,5 @@
 {
+  "notice": "Historical. Not current evidence, not a certification.",
   "title": "Release: GOAL-AUTO-001 - Complete the remaining production-readiness work for QA Intelligence Hub.",
   "source_branch": "feature/booking-auth-and-test-evidence-explorer",
   "target_branch": "main",
