@@ -1,20 +1,15 @@
 import React, { useState } from "react";
-import {
-  fetchQATests,
-  fetchQATestDetails,
-  isAbortError,
-  type QATestItem,
-  type QATestEvidence,
-  type QATestListResponse,
-} from "../api";
-import { formatDurationMs } from "../format";
+import { fetchQATests, type QATestItem, type QATestListResponse } from "../api";
+import { formatDateTime, formatDurationMs, MISSING_VALUE } from "../format";
 import { useApiResource } from "../hooks/useApiResource";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
-import { useLatestRequest } from "../hooks/useLatestRequest";
 import { onActivationKey } from "../utils/keyboard";
 import { AsyncBoundary, EmptyState, LoadingSkeleton } from "./DataState";
 import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { EvidenceDialog } from "./EvidenceDialog";
+import { ciRunUrl, NOT_RECORDED, orNotRecorded, shortSha } from "./evidenceFormat";
+import { ResultBadge } from "./ResultBadge";
 import "./TestExplorerView.css";
 
 interface TestExplorerViewProps {
@@ -53,40 +48,24 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
   const loading = testsResource.loading;
   const error = testsResource.error ? testsResource.error.message || "Failed to load test execution explorer data" : null;
   const testData = testsResource.data ?? null;
-  const latestEvidence = useLatestRequest();
+  // A count is shown only when the API answered; an outage never reads as zero.
+  const countText = (value: number | undefined) => (error ? "unavailable" : (value ?? MISSING_VALUE));
+  const statValueClass = error ? "stat-value tx-stat-unavailable" : "stat-value";
+  const skippedOrBlocked = testData ? (testData.skipped ?? 0) + (testData.blocked ?? 0) : undefined;
+  const storedRun = testData?.evidence_freshness;
+  const runUrl = ciRunUrl(testData?.run_id);
 
-  // Selected test for modal drill-down
-  const [selectedTestId, setSelectedTestId] = useState<string | null>(null);
-  const [evidenceLoading, setEvidenceLoading] = useState<boolean>(false);
-  const [evidenceData, setEvidenceData] = useState<QATestEvidence | null>(null);
-  const [evidenceError, setEvidenceError] = useState<string | null>(null);
+  // Test whose evidence dialog is open, and the button that gets the focus back when it closes.
+  const [openEvidence, setOpenEvidence] = useState<{ testId: string; opener: HTMLElement | null } | null>(null);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     testsResource.reload();
   };
 
-  // Open evidence drill-down
-  const handleOpenEvidence = async (testId: string) => {
-    setSelectedTestId(testId);
-    setEvidenceLoading(true);
-    setEvidenceError(null);
-    setEvidenceData(null);
-    try {
-      const data = await latestEvidence((signal) => fetchQATestDetails(testId, { signal }));
-      setEvidenceData(data);
-      setEvidenceLoading(false);
-    } catch (err: unknown) {
-      if (isAbortError(err)) return;
-      setEvidenceError(err instanceof Error ? err.message : `Failed to load evidence for ${testId}`);
-      setEvidenceLoading(false);
-    }
-  };
-
   const handleCloseEvidence = () => {
-    setSelectedTestId(null);
-    setEvidenceData(null);
-    setEvidenceError(null);
+    openEvidence?.opener?.focus();
+    setOpenEvidence(null);
   };
 
   const totalPages = testData ? Math.ceil(testData.total / pageSize) : 1;
@@ -101,13 +80,32 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
             <span>📋</span> Automated Test Execution Explorer
           </h2>
           <p className="card-subtitle">
-            Comprehensive audit evidence cross-referenced from <code>tests/catalog/master_catalog.json</code> and live execution runs in <code>.qa/evidence/</code>.
+            Test results stored from a CI run in <code>.qa/evidence/</code>. Opening this page runs no test. Priorities
+            come from <code>tests/catalog/master_catalog.json</code>.
           </p>
-        </div>
-        <div className="tx-text-right">
-          <span className="badge badge-info tx-header-badge">
-            Zero-Fabrication Strict Evidence
-          </span>
+          <p className="tx-run-line" data-testid="test-explorer-run">
+            Stored run:{" "}
+            {error ? (
+              "unavailable"
+            ) : testData ? (
+              <>
+                <code>{orNotRecorded(testData.run_id)}</code>
+                {" · "}commit <code>{shortSha(storedRun?.snapshot_commit_sha)}</code>
+                {" · "}
+                {storedRun?.snapshot_timestamp ? formatDateTime(storedRun.snapshot_timestamp) : "date not recorded"}
+                {runUrl && (
+                  <>
+                    {" · "}
+                    <a href={runUrl} target="_blank" rel="noopener noreferrer">
+                      Open the CI run on GitHub
+                    </a>
+                  </>
+                )}
+              </>
+            ) : (
+              "loading…"
+            )}
+          </p>
         </div>
       </div>
 
@@ -120,9 +118,9 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
           onClick={() => setStatusFilter("ALL")}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("ALL"); }}
         >
-          <span className="stat-label">Verified Test Executions</span>
-          <span className="stat-value">{testData?.total ?? "—"}</span>
-          <span className="stat-detail">Latest execution evidence returned by the API</span>
+          <span className="stat-label">Stored Test Results</span>
+          <span className={statValueClass}>{countText(testData?.total)}</span>
+          <span className="stat-detail">Records that match the filters</span>
         </div>
         <div
           className={`stat-card tx-clickable${statusFilter === "PASSED" ? " active-stat-card" : ""}`}
@@ -132,10 +130,8 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("PASSED"); }}
         >
           <span className="stat-label">Passed Tests</span>
-          <span className="stat-value tx-text-success">
-            {testData?.passed ?? "—"}
-          </span>
-          <span className="stat-detail">Verified PASS records from latest run</span>
+          <span className={`${statValueClass} tx-text-success`}>{countText(testData?.passed)}</span>
+          <span className="stat-detail">PASS records that match the filters</span>
         </div>
         <div
           className={`stat-card tx-clickable${statusFilter === "FAILED" ? " active-stat-card" : ""}`}
@@ -145,10 +141,10 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("FAILED"); }}
         >
           <span className="stat-label">Failed Tests</span>
-          <span className={`stat-value ${(testData?.failed ?? 0) > 0 ? "tx-text-danger" : "tx-text-muted"}`}>
-            {testData?.failed ?? 0}
+          <span className={`${statValueClass} ${(testData?.failed ?? 0) > 0 ? "tx-text-danger" : "tx-text-muted"}`}>
+            {countText(testData?.failed)}
           </span>
-          <span className="stat-detail">Zero Regressions in Release</span>
+          <span className="stat-detail">FAIL records that match the filters</span>
         </div>
         <div
           className={`stat-card tx-clickable${statusFilter === "SKIPPED" ? " active-stat-card" : ""}`}
@@ -158,10 +154,8 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("SKIPPED"); }}
         >
           <span className="stat-label">Skipped / Blocked</span>
-          <span className="stat-value tx-text-warning">
-            {(testData?.skipped ?? 0) + (testData?.blocked ?? 0)}
-          </span>
-          <span className="stat-detail">Explicitly Controlled Status</span>
+          <span className={`${statValueClass} tx-text-warning`}>{countText(skippedOrBlocked)}</span>
+          <span className="stat-detail">SKIP or BLOCKED records that match the filters</span>
         </div>
       </div>
 
@@ -171,14 +165,17 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
           data-testid="evidence-freshness-warning"
           role="status"
         >
-          <strong className="tx-text-warning">Historical execution snapshot — not current-revision test evidence</strong>
+          <strong className="tx-text-warning">
+            {testData.evidence_freshness.status === "HISTORICAL_REVISION"
+              ? "These results are from another revision than the one this API serves"
+              : "Not known if these results are from the revision this API serves"}
+          </strong>
           <p className="tx-freshness-message">
             {testData.evidence_freshness.message}
           </p>
           <p className="tx-freshness-shas">
             Snapshot SHA: <code>{testData.evidence_freshness.snapshot_commit_sha || "unknown"}</code>
             {" · "}Serving SHA: <code>{testData.evidence_freshness.serving_commit_sha || "unknown"}</code>
-            {" · "}Snapshot time: {testData.evidence_freshness.snapshot_timestamp || "unknown"}
           </p>
           <p className="tx-freshness-note">
             Current release test results must be taken from <a href="https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions" target="_blank" rel="noreferrer">revision-bound GitHub Actions artifacts</a>.
@@ -264,7 +261,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
               onChange={(e) => setLayerFilter(e.target.value)}
               data-testid="filter-layer-select"
             >
-              <option value="">All 11 Layers</option>
+              <option value="">All Layers</option>
               <option value="API">API</option>
               <option value="UI_E2E">UI E2E (Playwright)</option>
               <option value="UNIT">Unit & Quality Gate</option>
@@ -279,9 +276,11 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
             </select>
           </div>
 
-          <div className="tx-result-count">
-            Showing <strong>{currentItems.length}</strong> of <strong>{testData?.total ?? 0}</strong> verified test executions
-          </div>
+          {testData && (
+            <div className="tx-result-count">
+              Showing <strong>{currentItems.length}</strong> of <strong>{testData.total}</strong> stored results
+            </div>
+          )}
         </div>
       </div>
 
@@ -297,7 +296,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
         loading={loading}
         loadingFallback={
           <div className="card tx-pad-16">
-            <LoadingSkeleton rows={6} label="Loading automated test evidence records..." testId="test-explorer-loading" />
+            <LoadingSkeleton rows={6} label="Loading stored test results…" testId="test-explorer-loading" />
           </div>
         }
         error={error}
@@ -339,7 +338,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
               </button>
             }
           >
-            No verified test executions matched the selected criteria.
+            No stored test result matches the filters.
           </EmptyState>
         }
       >
@@ -365,31 +364,29 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
                   key={item.test_id || item.capability_id}
                   data-testid={`test-row-${item.capability_id}`}
                   className="tx-clickable"
-                  onClick={() => void handleOpenEvidence(item.test_id || item.capability_id)}
+                  onClick={(e) =>
+                    setOpenEvidence({
+                      testId: item.test_id || item.capability_id,
+                      opener: e.currentTarget.querySelector<HTMLElement>("[data-evidence-button]"),
+                    })
+                  }
                 >
                   <td>
-                    <span
-                      className={`badge ${
-                        item.status === "PASS"
-                          ? "badge-success"
-                          : item.status === "FAIL"
-                          ? "badge-danger"
-                          : "badge-warning"
-                      } tx-status-text`}
-                      data-testid={`test-status-${item.capability_id}`}
-                    >
-                      {item.status}
-                    </span>
+                    <ResultBadge
+                      status={item.status}
+                      className="tx-status-text"
+                      testId={`test-status-${item.capability_id}`}
+                    />
                   </td>
                   <td>
                     <code className="tx-capability-id">
-                      {item.capability_id || "N/A"}
+                      {orNotRecorded(item.capability_id)}
                     </code>
                   </td>
                   <td>
                     <div className="tx-strong-13">{item.test_name}</div>
                     <div className="tx-source-path">
-                      {item.source_test || "N/A"}
+                      {orNotRecorded(item.source_test)}
                     </div>
                   </td>
                   <td>
@@ -412,7 +409,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
                           : "tx-text-secondary"
                       }`}
                     >
-                      {item.priority || "MEDIUM"}
+                      {orNotRecorded(item.priority)}
                     </span>
                   </td>
                   <td className="tx-mono-12">
@@ -435,7 +432,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
                       </span>
                     ) : (
                       <span className="tx-mono-info">
-                        {item.run_id || "RUN-LATEST"}
+                        {item.run_id || NOT_RECORDED}
                       </span>
                     )}
                   </td>
@@ -443,10 +440,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
                     <button
                       type="button"
                       className="btn btn-secondary tx-btn-sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleOpenEvidence(item.test_id || item.capability_id);
-                      }}
+                      data-evidence-button
                       data-testid={`view-evidence-btn-${item.capability_id}`}
                       aria-label={`View evidence for ${item.capability_id}`}
                     >
@@ -487,201 +481,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
         </div>
       </AsyncBoundary>
 
-      {/* ==================================================================== */}
-      {/* OBJECTIVE 2 — INDIVIDUAL TEST DRILL-DOWN EVIDENCE MODAL / DRAWER     */}
-      {/* ==================================================================== */}
-      {selectedTestId && (
-        <div
-          className="modal-overlay tx-modal-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="evidence-modal-title"
-          data-testid="test-evidence-modal"
-        >
-          {/* Backdrop: a click outside the content closes the dialog (keyboard users use its Close button). */}
-          <div aria-hidden="true" onClick={handleCloseEvidence} className="tx-modal-backdrop" />
-          <div className="modal-content card tx-modal-content">
-            {/* Modal Header */}
-            <div className="tx-modal-head">
-              <div>
-                <span className="badge badge-primary tx-mb-6">
-                  {evidenceData?.capability_id || selectedTestId}
-                </span>
-                <h3 id="evidence-modal-title" className="tx-modal-title">
-                  {evidenceData?.test_name || "Test Execution Evidence"}
-                </h3>
-                <p className="tx-modal-meta">
-                  Domain: <strong>{evidenceData?.domain.toUpperCase() || "N/A"}</strong> | Layer: <strong>{evidenceData?.layer || "N/A"}</strong> | Feature: <strong>{evidenceData?.feature || "N/A"}</strong>
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-secondary tx-modal-close"
-                onClick={handleCloseEvidence}
-                aria-label="Close test evidence drawer"
-                data-testid="close-evidence-modal"
-              >
-                ✕
-              </button>
-            </div>
-
-            {evidenceLoading && (
-              <div className="tx-empty-card">
-                <span className="spinner" />
-                <p className="tx-loading-text">Retrieving verified test execution evidence...</p>
-              </div>
-            )}
-
-            {evidenceError && (
-              <StatusBanner tone="danger" fade={false}>
-                {evidenceError}
-              </StatusBanner>
-            )}
-
-            {evidenceData && !evidenceLoading && (
-              <div className="evidence-body">
-                {/* Status & Execution Banner */}
-                <div className="tx-evidence-meta-grid">
-                  <div>
-                    <span className="tx-meta-label">Status</span>
-                    <div className={`tx-fw-700 ${evidenceData.status === "PASS" ? "tx-text-success" : "tx-text-danger"}`}>
-                      {evidenceData.status === "PASS" ? "VERIFIED / PASS" : "FAILED"}
-                    </div>
-                  </div>
-                  <div>
-                    <span className="tx-meta-label">Duration</span>
-                    <div className="tx-meta-mono">{formatDurationMs(evidenceData.duration_ms)}</div>
-                  </div>
-                  <div>
-                    <span className="tx-meta-label">Execution Run</span>
-                    <div className="tx-meta-mono-info">{evidenceData.run_id}</div>
-                  </div>
-                  <div>
-                    <span className="tx-meta-label">Commit SHA</span>
-                    <div className="tx-meta-mono">{evidenceData.commit_sha?.substring(0, 7)}</div>
-                  </div>
-                  <div>
-                    <span className="tx-meta-label">Environment</span>
-                    <div className="tx-fw-600">{evidenceData.environment}</div>
-                  </div>
-                </div>
-
-                {/* Source Specification */}
-                <div className="tx-mb-20">
-                  <h4 className="tx-evidence-title">Source Test Specification</h4>
-                  <div className="tx-source-block">
-                    <div><strong>File:</strong> {evidenceData.source_file || "N/A"}</div>
-                    <div><strong>Function:</strong> {evidenceData.source_function || "N/A"}</div>
-                    <div><strong>Artifact:</strong> {evidenceData.evidence_artifact || "N/A"}</div>
-                  </div>
-                </div>
-
-                {/* Protocol & HTTP Contract (if applicable) */}
-                {evidenceData.endpoint && evidenceData.endpoint !== "N/A" && (
-                  <div className="tx-mb-20">
-                    <h4 className="tx-evidence-title">API Protocol & Contract Evidence</h4>
-                    <div className="tx-capability-box">
-                      <div className="tx-capability-head">
-                        <span className="badge badge-primary">{evidenceData.http_method}</span>
-                        <code className="tx-text-13">{evidenceData.endpoint}</code>
-                        <span className="badge badge-success tx-ml-auto">
-                          HTTP {evidenceData.response_status}
-                        </span>
-                      </div>
-                      <div className="tx-capability-desc">
-                        <strong>Request:</strong> {[evidenceData.http_method, evidenceData.endpoint].filter(Boolean).join(" ")}
-                      </div>
-                      <div className="tx-meta-text">
-                        <strong>Schema Adherence:</strong> {evidenceData.response_validation}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* AppSec Masking Notice */}
-                <div className="tx-masking-notice">
-                  <span>🛡️</span>
-                  <span>
-                    <strong>AppSec Masking Active:</strong> All authorization bearer tokens, credentials, and customer PII are strictly redacted from evidence telemetry.
-                  </span>
-                </div>
-
-                {/* Structured Assertions ("How did this test pass?") */}
-                <div className="tx-mb-20">
-                  <h4 className="tx-assertions-title">
-                    <span>🔍</span> Verified Assertion Details ({evidenceData.assertions.length})
-                  </h4>
-                  <div className="tx-assertion-list" data-testid="test-assertion-list">
-                    {evidenceData.assertions.map((assertion, idx) => (
-                      <div
-                        key={idx}
-                        className={`tx-assertion ${assertion.status === "PASS" ? "is-pass" : "is-fail"}`}
-                        data-testid={`assertion-item-${idx}`}
-                      >
-                        <div className="tx-assertion-head">
-                          <span className="tx-strong-13">
-                            Assertion {idx + 1}: {assertion.name}
-                          </span>
-                          <span
-                            className={`badge ${assertion.status === "PASS" ? "badge-success" : "badge-danger"} tx-text-11`}
-                          >
-                            {assertion.status}
-                          </span>
-                        </div>
-                        <div className="tx-assertion-values">
-                          <div>
-                            <div className="tx-value-label">Expected:</div>
-                            <pre className="tx-value-block">
-                              {assertion.expected}
-                            </pre>
-                          </div>
-                          <div>
-                            <div className="tx-value-label">Actual:</div>
-                            <pre className={`tx-value-block${assertion.status === "PASS" ? "" : " is-fail"}`}>
-                              {assertion.actual}
-                            </pre>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Specialized Layer Evidence: UI or Security if available */}
-                {evidenceData.ui_evidence && (
-                  <div className="tx-mb-20">
-                    <h4 className="tx-layer-title">Playwright Browser Automation Evidence</h4>
-                    <div className="tx-layer-box">
-                      <div><strong>Browser:</strong> {evidenceData.ui_evidence.browser} | <strong>Viewport:</strong> {evidenceData.ui_evidence.viewport}</div>
-                      <div><strong>Page:</strong> {evidenceData.ui_evidence.page}</div>
-                      <div className="tx-mt-6">
-                        <strong>Action Steps:</strong>
-                        <ul className="tx-step-list">
-                          {evidenceData.ui_evidence.action_sequence?.map((act, i) => (
-                            <li key={i}>{act}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {evidenceData.security_evidence && (
-                  <div className="tx-mb-20">
-                    <h4 className="tx-layer-title">AppSec Verification Evidence</h4>
-                    <div className="tx-layer-box">
-                      <div><strong>Security Probe:</strong> {evidenceData.security_evidence.probe}</div>
-                      <div><strong>Expected Security Behavior:</strong> {evidenceData.security_evidence.expected_behavior}</div>
-                      <div><strong>Actual Result:</strong> {evidenceData.security_evidence.actual_result}</div>
-                      <div><strong>Vulnerability Status:</strong> <span className="badge badge-success">{evidenceData.security_evidence.vulnerability_status}</span></div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {openEvidence && <EvidenceDialog testId={openEvidence.testId} onClose={handleCloseEvidence} />}
     </div>
   );
 }
