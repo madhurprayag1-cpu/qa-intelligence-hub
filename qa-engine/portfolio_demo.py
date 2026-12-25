@@ -1,10 +1,10 @@
 """Unified End-to-End Portfolio Demonstration Runner.
 
-Adheres strictly to AGENTS.md Sections 1-4, 5, 6, 8, 9, 10, 18, 24, 35, 36, and 40:
-- Demonstrates senior SDET architecture across the complete connected system.
-- Module 1: Dynamic Multi-Domain Registry & Per-Request Domain Selection (Airline, Healthcare, FinTech, E-Commerce, Telecom).
-- Module 2: Synthetic Data Generation across 3 Industry Domain Packs.
-- Module 3: Intentional Defect Engineering Catalogs (17 total documented defects).
+See docs/ENGINEERING_PRINCIPLES.md Sections 1-6, 8-10, 18, 24, 35, 36 and 40.
+- Runs seven checks in memory on synthetic data. It touches no deployment and no production data.
+- Module 1: Multi-Domain Registry & Per-Request Domain Selection (Airline, Healthcare, FinTech, E-Commerce, Telecom).
+- Module 2: Synthetic Data Generation across 5 Domain Packs.
+- Module 3: Intentional Defect Engineering Catalogs (29 documented defects).
 - Module 4: Dual-Plane RAG & Groundedness Non-Fabrication Guardrail.
 - Module 5: Specialist QA Agents (Defect RCA, UI Self-Healing, Reporting).
 - Module 6: Intelligent Regression Diff Impact Selector.
@@ -107,7 +107,7 @@ async def _run_module(module_id: str, title: str, check: ModuleCheck) -> DemoMod
 # Module 1: Multi-Domain Registry & Per-Request Domain Selection
 # -----------------------------------------------------------------------
 def _check_domain_registry() -> ModuleOutcome:
-    # Verify auto-discovery of all 5 domain packs
+    # Verify that all 5 domain packs are registered
     domains = domain_registry.list_domain_ids()
     assert "airline" in domains, "Airline domain pack missing"
     assert "healthcare" in domains, "Healthcare domain pack missing"
@@ -133,7 +133,7 @@ def _check_domain_registry() -> ModuleOutcome:
     assert rejected, "Invalid domain failed to trigger UnsupportedDomainError"
 
     return (
-        "Per-request domain selection across 5 domain packs verified with zero core code mutations.",
+        "All 5 domain packs are registered and can be selected per request, with no process-wide switch.",
         {
             "registered_domains": domains,
             "default_domain": domain_registry._default_domain,
@@ -190,7 +190,7 @@ def _check_data_factories() -> ModuleOutcome:
     assert cdr_charge >= 0.0, "CDR rating failed"
 
     return (
-        "100% synthetic, deterministic data factories verified across Airline, Healthcare, FinTech, E-Commerce, and Telecom.",
+        "Synthetic data factories checked across Airline, Healthcare, FinTech, E-Commerce, and Telecom.",
         {
             "airline_sample": f"{passenger.name} ({passenger.loyalty_tier})",
             "healthcare_sample": f"MRN: {patient.mrn} | 15kg pediatric dose: {dosage['single_dose_mg']}mg",
@@ -351,7 +351,7 @@ async def _check_specialist_agents() -> ModuleOutcome:
 # -----------------------------------------------------------------------
 # Module 6: Intelligent Regression Diff Impact Selector
 # -----------------------------------------------------------------------
-# Multi-domain diff simulation across all 5 production domain packs
+# Multi-domain diff simulation across all 5 domain packs
 DEMO_DIFF_FILES = (
     "backend/app/routers/payments.py",
     "domains/healthcare/dosages.py",
@@ -380,7 +380,7 @@ def _check_regression_selector() -> ModuleOutcome:
 # Module 7: Multi-Signal Release Quality Gate Governance
 # -----------------------------------------------------------------------
 def _demo_gate_input() -> QualityGateInput:
-    """A fully green release candidate: all tests pass, no findings, strong RAG scores."""
+    """Fixed sample numbers for a fully green release candidate, not a real run: all tests pass, no findings, strong RAG scores."""
     return QualityGateInput(
         total_tests=329,
         passed_tests=329,
@@ -404,7 +404,7 @@ def _check_quality_gate() -> ModuleOutcome:
     assert gate_res.status == "PASSED", f"Gate status was {gate_res.status}"
     assert len(gate_res.violations) == 0, f"Found unexpected violations: {gate_res.violations}"
     return (
-        "PRODUCTION_STRICT policy evaluated across test pass rates, security, contracts, and RAG metrics -> APPROVED.",
+        "PRODUCTION_STRICT policy evaluated on fixed sample numbers (tests, security, contracts, RAG) -> APPROVED.",
         {
             "policy_tier": policy.name,
             "gate_verdict": gate_res.status,
@@ -416,7 +416,7 @@ def _check_quality_gate() -> ModuleOutcome:
 
 # The 7 modules in run/report order: (module_id, title, check).
 DEMO_MODULES: Tuple[Tuple[str, str, ModuleCheck], ...] = (
-    ("M1_DOMAIN_REGISTRY", "Dynamic Multi-Domain Registry & Per-Request Domain Selection", _check_domain_registry),
+    ("M1_DOMAIN_REGISTRY", "Multi-Domain Registry & Per-Request Domain Selection", _check_domain_registry),
     ("M2_DATA_FACTORIES", "Synthetic Test Data Generation Across Domains", _check_data_factories),
     ("M3_DEFECT_ENGINEERING", "Intentional Defect Engineering Catalogs", _check_defect_catalogs),
     ("M4_RAG_PIPELINE", "Dual-Plane RAG & Groundedness Non-Fabrication Guardrail", _check_rag_pipeline),
@@ -475,7 +475,7 @@ def print_formatted_demo_report(report: PortfolioDemoReport) -> None:
 
     print("\n" + "=" * 76)
     if report.overall_status == "PASSED":
-        print("🌟 All 7 Quality Engineering capabilities operational & production-verified.")
+        print("🌟 All 7 local demo modules passed (in memory, synthetic data).")
     else:
         print("⚠️ One or more portfolio demonstration modules failed.")
     print("=" * 76 + "\n")
