@@ -183,26 +183,37 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
     await expect(page.locator('[data-testid="test-empty-state"]')).toHaveCount(0);
   });
 
-  test("TEST 6: Verify expected vs actual assertion details in evidence drawer", async ({ page }) => {
+  test("TEST 6: Evidence drawer shows the stored facts of a record and no generated check", async ({ page }) => {
     await page.locator('[data-testid="tab-qa-platform"]').click();
     await page.locator('[data-testid="qa-subtab-tests"]').click();
 
     const evidenceBtn = page.locator('button[data-testid^="view-evidence-btn-"]').first();
     await expect(evidenceBtn).toBeVisible({ timeout: 10000 });
+    const detailResponse = page.waitForResponse((response) => /\/qa\/tests\/[^?]+/.test(response.url()));
     await evidenceBtn.click();
+    const response = await detailResponse;
+    expect(response.ok(), `Evidence request failed: HTTP ${response.status()}`).toBeTruthy();
+    const evidence = await response.json();
 
-    // Verify assertion list
-    await expect(page.locator('[data-testid="test-assertion-list"]')).toBeVisible();
-    const firstAssertion = page.locator('[data-testid="assertion-item-0"]');
-    await expect(firstAssertion).toBeVisible();
+    // The drawer shows what the stored record says: run, revision, environment, source and artifact.
+    const drawer = page.getByTestId("test-evidence-modal");
+    expect(evidence.run_id).toMatch(/^RUN-/);
+    expect(evidence.commit_sha).toMatch(/^[0-9a-f]{40}$/);
+    await expect(drawer).toContainText(evidence.run_id);
+    await expect(drawer).toContainText(evidence.commit_sha.substring(0, 7));
+    for (const stored of [evidence.test_name, evidence.environment, evidence.source_file, evidence.evidence_artifact]) {
+      expect(stored).toBeTruthy();
+      await expect(drawer).toContainText(stored);
+    }
 
-    // Verify Expected and Actual blocks
-    await expect(firstAssertion).toContainText("Expected:");
-    await expect(firstAssertion).toContainText("Actual:");
+    // Stored snapshots hold no per-check details and no request, so none may appear.
+    await expect(page.getByTestId("test-assertion-list")).toBeAttached();
+    await expect(page.locator('[data-testid^="assertion-item-"]')).toHaveCount(0);
+    await expect(drawer).not.toContainText(/Expected:|Actual:|HTTP \d{3}/);
 
     // Close modal
     await page.locator('[data-testid="close-evidence-modal"]').click();
-    await expect(page.locator('[data-testid="test-evidence-modal"]')).toHaveCount(0);
+    await expect(drawer).toHaveCount(0);
   });
 
   // ==========================================================================
