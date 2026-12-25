@@ -151,9 +151,15 @@ describe("StartHerePanel", () => {
 });
 
 describe("focusOpenedPanel", () => {
-  function openPanel(html: string) {
+  function heading(text: string) {
+    const element = document.createElement("h2");
+    element.textContent = text;
+    return element;
+  }
+
+  function openPanel(...children: Node[]) {
     const panel = document.createElement("div");
-    panel.innerHTML = html;
+    panel.append(...children);
     document.body.append(panel);
     return panel;
   }
@@ -163,22 +169,27 @@ describe("focusOpenedPanel", () => {
   });
 
   it("waits for a view that is still loading and skips the hidden previous one", async () => {
-    const panel = openPanel('<div style="display: none !important"><h2>Old view</h2></div>');
+    const oldView = document.createElement("div");
+    oldView.style.setProperty("display", "none", "important");
+    oldView.append(heading("Old view"));
+    const panel = openPanel(oldView);
     focusOpenedPanel(panel);
     expect(document.body).toHaveFocus();
 
-    panel.insertAdjacentHTML("beforeend", "<section><h2>New view</h2></section>");
+    const newView = document.createElement("section");
+    newView.append(heading("New view"));
+    panel.append(newView);
 
     await vi.waitFor(() => expect(screen.getByText("New view")).toHaveFocus());
   });
 
   it("does not take the focus once the user has pressed a key", async () => {
-    const panel = openPanel("");
+    const panel = openPanel();
     const user = userEvent.setup();
     focusOpenedPanel(panel);
     await user.keyboard("{Tab}");
 
-    panel.insertAdjacentHTML("beforeend", "<h2>Late view</h2>");
+    panel.append(heading("Late view"));
     // Mutation observers run in a microtask; let it pass.
     await Promise.resolve();
 
