@@ -404,7 +404,9 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
     await expect(page.getByTestId("evidence-no-checks")).toBeVisible();
     await expect(page.getByTestId("evidence-http")).toHaveCount(0);
     await expect(page.locator('[data-testid^="assertion-item-"]')).toHaveCount(0);
-    await expect(drawer).not.toContainText(/Expected:|Actual:|HTTP \d{3}/);
+    await expect(drawer).not.toContainText(/HTTP \d{3}/);
+    await expect(drawer).toContainText(`Expected: ${evidence.expected_result}`);
+    await expect(drawer).toContainText(`Actual: ${evidence.actual_result}`);
 
     // Close modal
     await page.locator('[data-testid="close-evidence-modal"]').click();
