@@ -6,7 +6,7 @@ from mcp_server import call_tool, list_tools
 
 def test_heal_xpath_to_accessible_button_role():
     """
-    Validates healing a fragile hierarchical XPath into a W3C ARIA accessible role locator.
+    An XPath that names the button by its text gives a role locator for that button.
     """
     agent = UIHealingAgent()
     dom_snippet = """
@@ -20,9 +20,9 @@ def test_heal_xpath_to_accessible_button_role():
     </div>
     """
     result = agent.heal_selector(
-        broken_selector="//div[2]/form/div[3]/button[1]",
+        broken_selector="//div[2]/form/div[3]/button[contains(., 'Search')]",
         dom_snippet=dom_snippet,
-        failure_message="TimeoutError: locator.click: Timeout 5000ms exceeded waiting for locator('//div[2]/form/div[3]/button[1]')",
+        failure_message="TimeoutError: locator.click: Timeout 5000ms exceeded waiting for locator('//div[2]/form/div[3]/button[contains(., 'Search')]')",
         target_action="click",
     )
 
@@ -113,6 +113,7 @@ def test_heal_playwright_selector_mcp_tool():
         {
             "broken_selector": "//div[1]/form/button",
             "dom_snippet": '<button data-testid="submit-pax">Proceed to Payment</button>',
+            "failure_message": "waiting for getByRole('button', { name: 'Proceed to Payment' })",
             "target_action": "click",
         },
     )
@@ -146,13 +147,13 @@ def test_heal_selector_verified_unique_status():
     assert result["healed_selector"] == "page.getByTestId('complete-checkout')"
     assert result["confidence_score"] >= 0.95
     assert "Verified: exactly 1 matching element found" in result["justification"]
+    assert "Review before use" in result["justification"]
 
 
 def test_heal_selector_rejects_ambiguous_matches():
     """
     Validates that when multiple elements match a candidate locator in the DOM,
-    the self-healing engine strictly refuses to silently select an arbitrary element,
-    flagging AMBIGUOUS_MATCH and setting verified=False.
+    no locator is suggested: the status is AMBIGUOUS_MATCH and verified is False.
     """
     agent = UIHealingAgent()
     # Two identical buttons without unique testids or distinguishing text
@@ -180,7 +181,7 @@ def test_heal_selector_rejects_ambiguous_matches():
     assert result["confidence_score"] == 0.0
     assert result["resilience_rating"] == "UNSAFE"
     assert "Ambiguous match rejected" in result["justification"]
-    assert "refused to interact" in result["justification"]
+    assert "No locator suggested" in result["justification"]
 
 
 def test_heal_selector_failed_unrecoverable():
@@ -207,7 +208,7 @@ def test_heal_selector_failed_unrecoverable():
     assert result["healed_selector"] is None
     assert result["confidence_score"] == 0.0
     assert result["resilience_rating"] == "NONE"
-    assert "Healing failed" in result["justification"]
+    assert "No locator suggested" in result["justification"]
 
 
 @pytest.mark.anyio
@@ -260,3 +261,109 @@ def test_count_matches_helper_locators():
     assert agent.count_matches("page.getByRole('link', { name: 'Help Center' })", snippet) == 1
     assert agent.count_matches("page.getByPlaceholder('Flight Number (e.g. QA-101)')", snippet) == 1
     assert agent.count_matches("page.locator('#flight-num-inp')", snippet) == 1
+
+
+# --- A suggestion must be for the element that the broken selector names ---
+
+_DELETE_BUTTON = '<button data-testid="delete-account" id="del" class="btn btn-danger">Delete account</button>'
+_SEARCH_BUTTON = '<button data-testid="search-flights" class="btn btn-primary">Search flights</button>'
+
+# Broken selectors of a search button, with the failure text Playwright would give.
+_BROKEN_SEARCH_SELECTORS = [
+    pytest.param("button.search-btn", "", id="css-class"),
+    pytest.param("button.btn.search-btn", "Timeout 5000ms exceeded", id="shared-style-class"),
+    pytest.param("#searchBtn", "", id="camel-case-id"),
+    pytest.param("form > button[data-testid='search-btn']", "", id="css-attribute"),
+    pytest.param("//form/button[contains(@class, 'search')]", "", id="xpath-class"),
+    pytest.param("//button[normalize-space()='Search']", "", id="xpath-text"),
+    pytest.param("page.getByRole('button', { name: 'Search' })", "", id="role"),
+    pytest.param('page.locator("button.search-btn").first()', "", id="playwright-locator"),
+    pytest.param(
+        "//div[2]/form/div[3]/button[1]",
+        "TimeoutError: locator.click: Timeout 5000ms exceeded.\n  - waiting for getByRole('button', { name: 'Search' })",
+        id="position-with-named-failure",
+    ),
+]
+
+
+def _assert_not_suggested(result, text):
+    for key in ("healed_selector", "code_replacement", "alternatives", "justification"):
+        assert text not in str(result[key]).lower(), f"{key} offers {result[key]}"
+
+
+@pytest.mark.parametrize("dom", [_DELETE_BUTTON + _SEARCH_BUTTON, _SEARCH_BUTTON + _DELETE_BUTTON])
+@pytest.mark.parametrize("broken_selector, failure_message", _BROKEN_SEARCH_SELECTORS)
+def test_broken_search_button_gives_the_search_button(broken_selector, failure_message, dom):
+    result = UIHealingAgent().heal_selector(broken_selector, dom, failure_message)
+
+    assert result["status"] == "VERIFIED"
+    assert result["healed_selector"] == "page.getByTestId('search-flights')"
+    _assert_not_suggested(result, "delete")
+
+
+@pytest.mark.parametrize("broken_selector, failure_message", _BROKEN_SEARCH_SELECTORS)
+def test_broken_search_button_never_gives_the_delete_button(broken_selector, failure_message):
+    result = UIHealingAgent().heal_selector(broken_selector, _DELETE_BUTTON, failure_message)
+
+    assert result["status"] == "NEEDS_REVIEW"
+    assert result["verified"] is False
+    assert result["healed_selector"] is None
+    assert result["code_replacement"] == ""
+    assert result["confidence_score"] == 0.0
+    assert "Needs review" in result["justification"]
+    _assert_not_suggested(result, "delete")
+
+
+@pytest.mark.parametrize(
+    "broken_selector, failure_message, dom",
+    [
+        # The selector says only where the element was, so nothing can be compared.
+        pytest.param("//div[2]/form/div[3]/button[1]", "Timeout", _SEARCH_BUTTON, id="position-only"),
+        pytest.param("button.btn.btn-primary", "", _SEARCH_BUTTON, id="style-only"),
+        pytest.param("#search-panel button", "", _SEARCH_BUTTON, id="only-the-ancestor-is-named"),
+        # A longer name with an action the broken selector does not have.
+        pytest.param("#search", "", '<button data-testid="delete-search">Delete search</button>', id="other-action"),
+        pytest.param("#cancel-booking", "", '<button data-testid="confirm-booking">Confirm</button>', id="other-verb"),
+        pytest.param("#leg-1-date", "", '<input id="leg-2-date" placeholder="Leg 2 date" />', id="other-number"),
+        # The name is on another kind of element.
+        pytest.param("button.search-btn", "", '<input data-testid="search" placeholder="Search" />', id="other-kind"),
+        # The selector and the failure text name different elements.
+        pytest.param(
+            ".search-btn", "waiting for getByRole('button', { name: 'Pay' })", _SEARCH_BUTTON, id="conflicting-failure"
+        ),
+        # Two elements carry the name.
+        pytest.param(
+            "#search", "", _SEARCH_BUTTON + '<button data-testid="search-hotels">Search hotels</button>', id="two-named"
+        ),
+        pytest.param(
+            "#search", "", '<button data-testid="s-1">Search</button><button>Search</button>', id="two-same-text"
+        ),
+    ],
+)
+def test_unclear_match_needs_review(broken_selector, failure_message, dom):
+    result = UIHealingAgent().heal_selector(broken_selector, dom, failure_message)
+
+    assert result["status"] == "NEEDS_REVIEW"
+    assert result["verified"] is False
+    assert result["healed_selector"] is None
+    assert result["confidence_score"] == 0.0
+
+
+def test_exact_name_wins_over_a_longer_name():
+    dom = _SEARCH_BUTTON + '<button data-testid="go">Search</button>'
+    result = UIHealingAgent().heal_selector("#search-btn", dom)
+
+    assert result["status"] == "VERIFIED"
+    assert result["healed_selector"] == "page.getByTestId('go')"
+
+
+@pytest.mark.anyio
+async def test_needs_review_run_is_rejected():
+    run = await UIHealingAgent().execute(
+        task="Suggest a locator", context={"broken_selector": "button.search-btn", "dom_snippet": _DELETE_BUTTON}
+    )
+
+    assert run.status == "REJECTED"
+    event = next(e for e in run.events if e.event_type == "HEALING_NEEDS_REVIEW")
+    assert event.description.startswith("No locator suggested: NEEDS_REVIEW")
+    assert json.loads(run.output)["status"] == "NEEDS_REVIEW"

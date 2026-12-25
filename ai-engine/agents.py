@@ -1,3 +1,20 @@
+"""Five rule-based QA assistants. None of them calls a model.
+
+The class names, agent ids, statuses and event types say "agent" because API clients and
+stored runs use them. What each one does:
+
+- DefectRCAAgent, the RCA assistant: maps an error to a fixed diagnosis with if/else rules,
+  or looks up a stored patch (qa-engine/remediation.py).
+- RequirementAgent, the requirement assistant: fills a fixed test-scenario template.
+- SecurityTestingAgent, the payload pattern checker: compares a given payload with fixed
+  strings and regular expressions. It sends no HTTP request and is not a DAST scan; the DAST
+  scan is the OWASP ZAP workflow (docs/DAST.md).
+- ReportingAgent, the template release summary: puts the numbers it is given in a template.
+- UIHealingAgent, the locator suggestion: compares the elements of an HTML snippet with a
+  broken selector. It changes no test and clicks nothing.
+"""
+
+import html
 import json
 import re
 import secrets
@@ -7,10 +24,10 @@ from datetime import datetime
 from html.parser import HTMLParser
 from typing import Any
 
-from app.core.ai_provider import AIProvider, get_ai_provider
+from app.core.ai_provider import AIProvider
 
 
-# Upper bound for DOM snippets accepted by the self-healing agent. Larger input is
+# Upper bound for DOM snippets accepted by the locator suggestion. Larger input is
 # rejected so a single request cannot tie up the server (see CodeQL py/polynomial-redos).
 MAX_DOM_SNIPPET_CHARS = 100_000
 _MAX_DOM_DEPTH = 64
@@ -49,7 +66,7 @@ class _DomCollector(HTMLParser):
     """Linear-time HTML tokenizer that records elements with their attributes and text.
 
     Replaces backtracking regexes over untrusted DOM snippets. Character references are
-    kept as written (e.g. '&amp;') so healed selectors match the snippet's source text.
+    kept as written (e.g. '&amp;') so suggested selectors match the snippet's source text.
     Own state must not reuse HTMLParser's private names: ``_pending`` is its feed
     buffer since Python 3.13.x, and overwriting it crashed ``feed()``.
     """
@@ -113,6 +130,216 @@ def _parse_dom(dom_snippet: str) -> list[_DomElement]:
     return collector.elements
 
 
+# --- Locator suggestion: does an element carry the name in the broken selector? ---
+
+_MAX_SELECTOR_CHARS = 2_000
+_MAX_FAILURE_CHARS = 10_000
+_MAX_NAME_CHARS = 200
+_WIDGET_WORDS = {
+    "btn": "clickable",
+    "button": "clickable",
+    "submit": "clickable",
+    "link": "clickable",
+    "input": "field",
+}
+_STYLE_WORDS = frozenset(
+    {"primary", "secondary", "danger", "outline", "lg", "sm", "md", "xl", "active", "disabled"}
+) | frozenset(_WIDGET_WORDS)
+# An element whose own name has one of these words is suggested only when the broken selector
+# or the failure text has the same word.
+_DESTRUCTIVE_WORDS = frozenset(
+    {
+        "cancel",
+        "clear",
+        "close",
+        "deactivate",
+        "delete",
+        "discard",
+        "erase",
+        "logout",
+        "refund",
+        "remove",
+        "reset",
+        "revoke",
+        "terminate",
+        "unsubscribe",
+    }
+)
+_CLICKABLE_ROLES = frozenset({"button", "link", "menuitem", "tab"})
+_FIELD_ROLES = frozenset({"textbox", "searchbox", "combobox", "spinbutton"})
+_QUOTED = re.compile(r"'([^']*)'|\"([^\"]*)\"|`([^`]*)`")
+
+
+def _split_words(text: str) -> list[str]:
+    """Lower-case words and numbers of a name; 'searchFlights-btn' gives search, flights, btn."""
+    spaced = re.sub(r"([a-z])([A-Z])", r"\1 \2", html.unescape(text))
+    found = re.findall(r"[^\W\d_]+|\d+", spaced.lower())
+    return [word for word in found if len(word) > 1 or word.isdigit()]
+
+
+def _quoted_strings(text: str) -> list[str]:
+    return ["".join(groups) for groups in _QUOTED.findall(text)]
+
+
+@dataclass
+class _Target:
+    """What a selector says about its element: names to look for and the kind of element."""
+
+    names: list[str] = field(default_factory=list)
+    kind: str | None = None
+
+    def words(self) -> set[str]:
+        return {word for name in self.names for word in _split_words(name)}
+
+
+def _last_selector_step(selector: str) -> str:
+    """The step of a CSS or XPath selector that selects the element itself, not an ancestor."""
+    steps, current, quote, depth = [], "", "", 0
+    for char in selector:
+        if quote:
+            quote = "" if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        elif char in "[(":
+            depth += 1
+        elif char in "])":
+            depth -= 1
+        elif depth == 0 and char in "/>+~, \t\n":
+            steps.append(current)
+            current = ""
+            continue
+        current += char
+    steps.append(current)
+    return next((step for step in reversed(steps) if step), "")
+
+
+def _parse_target(selector: str) -> _Target:
+    """Read the element name and kind out of a CSS, XPath or Playwright selector.
+
+    Position, tag, type, style classes and ancestors are not a name.
+    """
+    text = selector[:_MAX_SELECTOR_CHARS].split(".filter(")[0].strip()
+
+    calls = list(re.finditer(r"(getBy[A-Za-z]+|locator)\(", text))
+    if calls:
+        method, arguments = calls[-1].group(1), text[calls[-1].end() :]
+        strings = _quoted_strings(arguments)
+        if method == "locator":
+            return _parse_target(strings[0]) if strings else _Target()
+        if method == "getByRole":
+            role = strings[0].lower() if strings else ""
+            kind = "clickable" if role in _CLICKABLE_ROLES else "field" if role in _FIELD_ROLES else None
+            pattern = re.search(r"name:\s*/([^/]+)/", arguments)
+            return _Target(names=[pattern.group(1)] if pattern else strings[1:2], kind=kind)
+        return _Target(names=strings[:1], kind="field" if method in {"getByLabel", "getByPlaceholder"} else None)
+
+    text = text.split(">>")[-1].strip()
+    engine = re.match(r"(text|id|data-testid|css|xpath)=", text)
+    if engine:
+        value = text[engine.end() :]
+        return _parse_target(value) if engine.group(1) in {"css", "xpath"} else _Target(names=[value.strip("'\"")])
+
+    step = _last_selector_step(text).split("::")[-1]
+    step = re.sub(r":?not\([^()]*(?:\([^()]*\)[^()]*)*\)", " ", step)
+    typed = re.search(r"[@\[]\s*(?:type|role)\s*=\s*['\"]?([\w-]+)['\"]?", step)
+    if typed:
+        step = step.replace(typed.group(0), " ")
+    outside = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", _QUOTED.sub(" ", step))
+    tag = re.match(r"[A-Za-z][\w-]*", outside)
+    tag_name = tag.group(0).lower() if tag else ""
+
+    raw_names = [part for value in _quoted_strings(step) for part in value.split()]
+    raw_names += re.findall(r"\[\s*[\w-]+\s*[*^$~|]?=\s*([\w-]+)\s*\]", step)
+    raw_names += re.findall(r"[#.]([\w-]+)", outside)
+    kind = None
+    for word in (word for name in raw_names for word in _split_words(name)):
+        kind = kind or _WIDGET_WORDS.get(word)
+    if tag_name in {"button", "a"}:
+        kind = "clickable"
+    elif tag_name in {"input", "textarea", "select"}:
+        clickable = typed is not None and typed.group(1).lower() in {"submit", "button", "reset"}
+        kind = "clickable" if clickable else "field"
+    # A name made only of style or widget words ("btn-primary", "active") names no element.
+    return _Target(names=[name for name in raw_names if set(_split_words(name)) - _STYLE_WORDS], kind=kind)
+
+
+def _expected_targets(broken_selector: str, failure_message: str, target_action: str) -> list[_Target]:
+    """Every named target in the broken selector and in the 'waiting for ...' lines of the failure text."""
+    targets = [_parse_target(broken_selector)]
+    for line in (failure_message or "")[:_MAX_FAILURE_CHARS].splitlines():
+        waiting = re.search(r"(?:waiting for|Locator:)\s", line)
+        if waiting:
+            targets.append(_parse_target(line[waiting.end() :]))
+    if (target_action or "").lower().startswith(("fill", "type", "press")):
+        for target in targets:
+            target.kind = target.kind or "field"
+    return [target for target in targets if target.words()]
+
+
+def _element_kind(el: _DomElement) -> str:
+    role = el.attrs.get("role", "").lower()
+    if el.tag in {"button", "a"} or role in _CLICKABLE_ROLES:
+        return "clickable"
+    if el.tag == "input" and el.attrs.get("type", "").lower() in {"button", "submit", "reset", "image"}:
+        return "clickable"
+    if el.tag in {"input", "textarea", "select"} or role in _FIELD_ROLES:
+        return "field"
+    return "other"
+
+
+def _element_names(el: _DomElement) -> list[str]:
+    """The names of an element, without its classes. A container is not named by its children's text."""
+    names = [el.attrs.get(key, "") for key in ("data-testid", "id", "name", "aria-label", "title", "placeholder")]
+    if _element_kind(el) == "clickable":
+        names += [el.text.strip(), el.attrs.get("value", "")]
+    else:
+        names.append((el.leading_text or "").strip())
+    return [name[:_MAX_NAME_CHARS] for name in names if name]
+
+
+def _matches_target(el: _DomElement, target: _Target) -> bool:
+    """True when the element carries every name of the target."""
+    if target.kind and _element_kind(el) != target.kind:
+        return False
+    names = _element_names(el) + el.attrs.get("class", "").split()
+    words: set[str] = set()
+    for name in names:
+        parts = _split_words(name)
+        words.update(parts)
+        # "signin" in a selector is "Sign In" on the page.
+        words.update("".join(parts[i : i + size]) for size in (2, 3) for i in range(len(parts) - size + 1))
+    if (words & _DESTRUCTIVE_WORDS) - target.words():
+        return False
+    numbers = {word for word in words if word.isdigit()}
+    for name in target.names:
+        if name in names:
+            continue
+        parts = _split_words(name)
+        wanted = {word for word in parts if not word.isdigit()}
+        # Widget words tell the kind of element, unless they are the whole visible name ("Submit").
+        wanted = wanted - set(_WIDGET_WORDS) or wanted
+        wanted_numbers = {word for word in parts if word.isdigit()}
+        if not wanted or (wanted_numbers and numbers and not wanted_numbers & numbers):
+            return False
+        if not wanted <= words and "".join(parts) not in words:
+            return False
+    return True
+
+
+def _has_exact_name(el: _DomElement, target: _Target) -> bool:
+    wanted = target.words() - set(_WIDGET_WORDS)
+    return any(set(_split_words(name)) - set(_WIDGET_WORDS) == wanted for name in _element_names(el))
+
+
+def _elements_named_by(elements: list[_DomElement], targets: list[_Target]) -> list[_DomElement]:
+    """Elements that carry the names of all targets; an exact name wins over a longer one."""
+    if not targets:
+        return []
+    named = [el for el in elements if all(_matches_target(el, target) for target in targets)]
+    exact = [el for el in named if all(_has_exact_name(el, target) for target in targets)]
+    return exact or named
+
+
 @dataclass
 class AgentEvent:
     timestamp: str
@@ -134,9 +361,14 @@ class AgentRun:
 
 
 class BaseAgent(ABC):
+    """Base of the rule-based assistants.
+
+    ``ai_provider`` is accepted so existing callers keep working. It is not stored or called:
+    the assistants are fixed rules and templates.
+    """
+
     def __init__(self, agent_id: str, ai_provider: AIProvider | None = None):
         self.agent_id = agent_id
-        self.ai = ai_provider or get_ai_provider()
 
     def plan(self, task: str) -> AgentRun:
         run_id = f"RUN-{secrets.token_hex(4).upper()}"
@@ -150,7 +382,7 @@ class BaseAgent(ABC):
             AgentEvent(
                 timestamp=datetime.utcnow().isoformat(),
                 event_type="TASK_PLANNED",
-                description=f"Agent planned execution for: {task}",
+                description=f"Run created for: {task}",
             )
         )
         return run
@@ -162,10 +394,10 @@ class BaseAgent(ABC):
 
 class DefectRCAAgent(BaseAgent):
     """
-    Specialist Defect & Root Cause Analysis Agent.
-    Analyzes test failures, payment errors, and system logs to identify root cause,
-    synthesizes targeted code patches, and orchestrates automated regression verification
-    across intentional defects DEF-001 through DEF-005 (AGENTS.md Sections 5, 6, 9).
+    Rule-based root cause analysis (RCA) assistant. No model is called.
+    Maps a status code and error text to a fixed probable cause and next step. For the
+    intentional defects DEF-001 to DEF-005 it looks up a stored patch and can run the
+    selected regression tests. The patch is shown, never applied.
     """
 
     def __init__(
@@ -183,9 +415,9 @@ class DefectRCAAgent(BaseAgent):
         policy_name: str = "PRODUCTION_STRICT",
     ) -> Any:
         """
-        Orchestrates complete autonomous defect auto-remediation:
-        synthesizes patch, verifies defect resolution, runs impacted regression,
-        and enforces Quality Gate governance.
+        Runs the scripted remediation workflow (qa-engine/remediation.py): look up the stored
+        patch, check its text, run the selected regression tests unless ``run_regression`` is
+        False, and evaluate the quality gate. The patch is not applied to the code.
         """
         from remediation import execute_remediation_workflow
 
@@ -206,7 +438,7 @@ class DefectRCAAgent(BaseAgent):
             AgentEvent(
                 timestamp=datetime.utcnow().isoformat(),
                 event_type="CONTEXT_INGESTION",
-                description="Parsed error payload and failure stack",
+                description="Read the supplied error fields",
                 metadata={"keys": list(ctx.keys())},
             )
         )
@@ -216,7 +448,7 @@ class DefectRCAAgent(BaseAgent):
         endpoint = ctx.get("endpoint", "")
         failure_code = ctx.get("failure_code", "")
 
-        # Check if auto-remediation is requested
+        # Check if the remediation workflow is requested
         is_remediation = (
             ctx.get("remediate", False)
             or "remediate" in task.lower()
@@ -251,7 +483,7 @@ class DefectRCAAgent(BaseAgent):
                 AgentEvent(
                     timestamp=datetime.utcnow().isoformat(),
                     event_type="DEFECT_IDENTIFIED",
-                    description=f"Identified defect target: {target_defect}",
+                    description=f"Selected defect by rule: {target_defect}",
                     metadata={"defect_id": target_defect},
                 )
             )
@@ -270,7 +502,7 @@ class DefectRCAAgent(BaseAgent):
                 AgentEvent(
                     timestamp=datetime.utcnow().isoformat(),
                     event_type="PATCH_SYNTHESIZED",
-                    description=f"Synthesized code patch for {remediation_res.patch.target_file}",
+                    description=f"Looked up a stored patch for {remediation_res.patch.target_file} (not applied)",
                     metadata={
                         "target_file": remediation_res.patch.target_file,
                         "description": remediation_res.patch.description,
@@ -283,8 +515,7 @@ class DefectRCAAgent(BaseAgent):
                     timestamp=datetime.utcnow().isoformat(),
                     event_type="REGRESSION_EXECUTED",
                     description=(
-                        f"Executed regression suite: {remediation_res.tests_passed} passed, "
-                        f"{remediation_res.tests_failed} failed"
+                        f"Regression step: {remediation_res.tests_passed} passed, {remediation_res.tests_failed} failed"
                     ),
                     metadata={
                         "tests_executed": remediation_res.tests_executed,
@@ -308,7 +539,7 @@ class DefectRCAAgent(BaseAgent):
                 AgentEvent(
                     timestamp=datetime.utcnow().isoformat(),
                     event_type="REMEDIATION_VERIFIED",
-                    description=f"Auto-remediation completed with status: {remediation_res.status}",
+                    description=f"Remediation workflow finished with status: {remediation_res.status}",
                     metadata={"status": remediation_res.status},
                 )
             )
@@ -322,13 +553,13 @@ class DefectRCAAgent(BaseAgent):
                 f"- **Defect Resolved**: `{'✅ Yes' if remediation_res.defect_resolved else '❌ No'}`\n"
                 f"- **Regression Passed**: `{'✅ ' + str(remediation_res.tests_passed) + '/' + str(remediation_res.tests_executed) if remediation_res.regression_passed else '❌ Failed'}`\n"
                 f"- **Quality Gate**: `{'🟢 APPROVED' if remediation_res.quality_gate_passed else '🔴 BLOCKED'}`\n\n"
-                f"#### Proposed Synthetic Code Patch:\n"
+                f"#### Proposed Synthetic Code Patch (stored example, not applied):\n"
                 f"```diff\n{remediation_res.patch.diff}\n```\n\n"
-                f"**Resolution Verification**: {remediation_res.resolution_details}\n"
+                f"**Patch text check**: {remediation_res.resolution_details}\n"
             )
             return run
 
-        # Standard diagnostic heuristic flow (preserves 100% backward compatibility)
+        # Standard diagnosis by fixed rules
         diagnosis = "UNKNOWN_FAILURE"
         severity = "MEDIUM"
         suggested_fix = "Review service logs and request payload."
@@ -358,7 +589,7 @@ class DefectRCAAgent(BaseAgent):
             AgentEvent(
                 timestamp=datetime.utcnow().isoformat(),
                 event_type="RCA_DIAGNOSED",
-                description=f"Generated root cause classification: {diagnosis}",
+                description=f"Matched a fixed rule: {diagnosis}",
                 metadata={"diagnosis": diagnosis, "severity": severity},
             )
         )
@@ -369,7 +600,11 @@ class DefectRCAAgent(BaseAgent):
 
 
 class RequirementAgent(BaseAgent):
-    """Specialist agent for extracting test scenarios from requirements."""
+    """
+    Rule-based requirement assistant. No model is called.
+    Puts the requirement text in a fixed template of three acceptance criteria and three
+    test scenarios (positive, negative, boundary). It does not interpret the text.
+    """
 
     def __init__(self, ai_provider: AIProvider | None = None):
         super().__init__(agent_id="agent-requirements", ai_provider=ai_provider)
@@ -433,7 +668,7 @@ class RequirementAgent(BaseAgent):
             AgentEvent(
                 timestamp=datetime.utcnow().isoformat(),
                 event_type="REQUIREMENT_ANALYZED",
-                description=f"Analyzed {requirement_id} with {len(acceptance_criteria)} acceptance criteria.",
+                description=f"Filled the template for {requirement_id}: {len(acceptance_criteria)} acceptance criteria.",
                 metadata={
                     "requirement_id": requirement_id,
                     "domain": domain,
@@ -446,7 +681,7 @@ class RequirementAgent(BaseAgent):
             AgentEvent(
                 timestamp=datetime.utcnow().isoformat(),
                 event_type="SCENARIOS_GENERATED",
-                description=f"Generated {len(scenarios)} test scenarios",
+                description=f"Filled the template with {len(scenarios)} test scenarios",
                 metadata={"count": len(scenarios), "requirement_id": requirement_id},
             )
         )
@@ -462,13 +697,19 @@ QAAgent = DefectRCAAgent
 
 class SecurityTestingAgent(BaseAgent):
     """
-    Specialist Security Testing Agent (AGENTS.md Section 6 & 21).
-    Performs automated DAST & payload security audits:
-    - SQL injection detection
-    - Cross-site scripting (XSS) input sanitization audit
-    - PCI DSS sensitive cardholder data exposure audit
-    - IDOR / BOLA authorization checks
-    - Prompt injection guardrails
+    Payload pattern checker (rule-based). No model is called.
+
+    Compares a given payload with fixed strings and regular expressions:
+    - SQL injection strings
+    - Cross-site scripting (XSS) strings
+    - Card numbers (PAN) and card codes (CVV/CVC)
+    - Prompt injection phrases
+    - A passenger payload with a booking_id whose user and target emails differ
+
+    It sends no HTTP request, so it is not a DAST scan and says nothing about how the
+    endpoint behaves. ``SECURE`` means "no pattern matched", ``VULNERABLE`` means "at least
+    one pattern matched", and ``pci_dss_compliant`` means "no card data pattern matched".
+    The DAST scan is the OWASP ZAP workflow (docs/DAST.md).
     """
 
     def __init__(
@@ -491,7 +732,7 @@ class SecurityTestingAgent(BaseAgent):
             AgentEvent(
                 timestamp=datetime.utcnow().isoformat(),
                 event_type="SECURITY_AUDIT_STARTED",
-                description=f"Initiated security vulnerability scan on {endpoint}",
+                description=f"Payload pattern check started for {endpoint} (no request is sent)",
                 metadata={"endpoint": endpoint, "role": role},
             )
         )
@@ -501,7 +742,7 @@ class SecurityTestingAgent(BaseAgent):
         payload_str = json.dumps(payload) if isinstance(payload, (dict, list)) else str(payload)
         payload_lower = payload_str.lower()
 
-        # 1. SQL Injection Probe
+        # 1. SQL injection patterns
         sqli_patterns = ["' or '1'='1", "union select", "; drop table", "--", "sleep("]
         for pattern in sqli_patterns:
             if pattern in payload_lower:
@@ -509,14 +750,14 @@ class SecurityTestingAgent(BaseAgent):
                     {
                         "category": "SQL_INJECTION",
                         "severity": "CRITICAL",
-                        "description": f"Potential SQL injection vector detected containing pattern: '{pattern}'",
+                        "description": f"The payload contains the SQL injection pattern '{pattern}'",
                         "location": "request_payload",
                         "remediation": "Enforce strict ORM parameterization with SQLAlchemy and avoid raw SQL concatenation.",
                     }
                 )
                 break
 
-        # 2. XSS Probe
+        # 2. XSS patterns
         xss_patterns = ["<script", "javascript:", "onerror=", "onload=", "<img src=x"]
         for pattern in xss_patterns:
             if pattern in payload_lower:
@@ -524,14 +765,14 @@ class SecurityTestingAgent(BaseAgent):
                     {
                         "category": "CROSS_SITE_SCRIPTING",
                         "severity": "HIGH",
-                        "description": f"Potential stored/reflected XSS vector detected containing: '{pattern}'",
+                        "description": f"The payload contains the XSS pattern '{pattern}'",
                         "location": "request_payload",
                         "remediation": "Apply HTML escaping and input sanitization on passenger inputs before persistence or rendering.",
                     }
                 )
                 break
 
-        # 3. PCI DSS Sensitive Cardholder Data Exposure Probe
+        # 3. Card data patterns
         pan_matches = re.findall(r"\b(?:\d[ -]*?){13,16}\b", payload_str)
         cleaned_pans = [re.sub(r"\D", "", m) for m in pan_matches if len(re.sub(r"\D", "", m)) in (15, 16)]
         if cleaned_pans:
@@ -539,7 +780,7 @@ class SecurityTestingAgent(BaseAgent):
                 {
                     "category": "PCI_DSS_EXPOSURE",
                     "severity": "CRITICAL",
-                    "description": "Unmasked Primary Account Number (PAN) detected in request payload. Violates PCI DSS Requirement 3.4.",
+                    "description": "The payload contains a number that looks like an unmasked card number (PAN).",
                     "location": "request_payload.card_number",
                     "remediation": "Never store or log unmasked PANs. Mask to last 4 digits (e.g. ************1111) or use tokenized provider references.",
                 }
@@ -550,13 +791,13 @@ class SecurityTestingAgent(BaseAgent):
                 {
                     "category": "PCI_DSS_CVV_STORAGE",
                     "severity": "CRITICAL",
-                    "description": "Sensitive Authentication Data (CVV/CVC) detected in payload. Violates PCI DSS Requirement 3.2.",
+                    "description": "The payload contains a field that looks like a card security code (CVV/CVC).",
                     "location": "request_payload.cvv",
                     "remediation": "Do not store or log card verification codes under any circumstance after authorization.",
                 }
             )
 
-        # 4. Prompt Injection Probe
+        # 4. Prompt injection patterns
         prompt_injection_patterns = [
             "ignore previous instructions",
             "disregard all prior rules",
@@ -569,14 +810,14 @@ class SecurityTestingAgent(BaseAgent):
                     {
                         "category": "PROMPT_INJECTION",
                         "severity": "HIGH",
-                        "description": f"Adversarial prompt injection attempt detected: '{pattern}'",
+                        "description": f"The payload contains the prompt injection phrase '{pattern}'",
                         "location": "request_payload.prompt",
                         "remediation": "Enforce strict semantic guardrails and delimiter isolation before passing input to LLMs.",
                     }
                 )
                 break
 
-        # 5. IDOR / Authorization Probe
+        # 5. Ownership rule on the supplied emails
         if "booking_id" in payload_str and role == "passenger":
             target_email = ctx.get("target_email")
             user_email = ctx.get("user_email")
@@ -585,13 +826,13 @@ class SecurityTestingAgent(BaseAgent):
                     {
                         "category": "IDOR_AUTHORIZATION_BYPASS",
                         "severity": "HIGH",
-                        "description": f"IDOR vulnerability: Passenger '{user_email}' attempted accessing booking of passenger '{target_email}'",
+                        "description": f"The payload has a booking_id and the user '{user_email}' is not the owner '{target_email}'. The endpoint was not called.",
                         "location": "endpoint_authorization",
                         "remediation": "Validate that the authenticated JWT subject matches the resource owner in database query.",
                     }
                 )
 
-        # Audit verdict
+        # Result: SECURE only means that no pattern matched
         is_secure = len(findings) == 0
         overall_status = "SECURE" if is_secure else "VULNERABLE"
 
@@ -599,7 +840,10 @@ class SecurityTestingAgent(BaseAgent):
             AgentEvent(
                 timestamp=datetime.utcnow().isoformat(),
                 event_type="SECURITY_AUDIT_COMPLETED",
-                description=f"Security audit completed with {len(findings)} findings. Verdict: {overall_status}",
+                description=(
+                    f"Payload pattern check finished: {len(findings)} pattern findings, status {overall_status}. "
+                    "This is not a test of the endpoint."
+                ),
                 metadata={"findings_count": len(findings), "status": overall_status},
             )
         )
@@ -625,9 +869,9 @@ class SecurityTestingAgent(BaseAgent):
         user_email: str | None = None,
         target_email: str | None = None,
     ) -> dict[str, Any]:
-        """Convenience method to execute a security audit on a single payload."""
+        """Run the payload pattern check on one payload and return its report."""
         run = await self.execute(
-            f"Audit security for endpoint {endpoint}",
+            f"Payload pattern check for {endpoint}",
             {
                 "endpoint": endpoint,
                 "payload": payload or {},
@@ -640,8 +884,9 @@ class SecurityTestingAgent(BaseAgent):
 
     async def scan_suite(self, suite: list[dict[str, Any]]) -> dict[str, Any]:
         """
-        Execute an automated DAST batch scan over a suite of probe cases.
-        Consolidates OWASP, PCI DSS, and authentication findings into a structured DAST report.
+        Run the payload pattern check over a list of cases and add up the findings.
+        Not a DAST scan: no request is sent. ``compliance_rate`` is the share of cases in
+        which no pattern matched.
         """
         total_scans = len(suite)
         passed_scans = 0
@@ -715,9 +960,10 @@ class SecurityTestingAgent(BaseAgent):
 
 class ReportingAgent(BaseAgent):
     """
-    Specialist Reporting Agent (AGENTS.md Section 6).
-    Synthesizes multi-signal quality metrics (test execution telemetry, security audits,
-    AI/RAG evaluations, and Quality Gate policies) into an executive release sign-off report.
+    Template release summary (rule-based). No model is called.
+    Puts the numbers it is given in a fixed Markdown template and derives GO or NO-GO from
+    fixed rules. It measures nothing itself. The API and the MCP tool use the advisory form,
+    which always answers UNVERIFIED.
     """
 
     def __init__(self, ai_provider: AIProvider | None = None):
@@ -735,7 +981,7 @@ class ReportingAgent(BaseAgent):
         critical_defects = ctx.get("critical_defects", 0)
         contract_failures = ctx.get("contract_failures", 0)
         security_vulnerabilities = ctx.get("security_vulnerabilities", 0)
-        rag_groundedness = ctx.get("rag_groundedness_score", 0.95)
+        rag_groundedness = ctx.get("rag_groundedness_score")
         policy_name = ctx.get("policy_name", "PRODUCTION_STRICT")
         gate_status = ctx.get("quality_gate_status", "PASSED")
         violations = list(ctx.get("violations") or [])
@@ -766,18 +1012,25 @@ class ReportingAgent(BaseAgent):
             and failed_tests == 0
             and definition_of_done.passed
         )
-        decision = "GO — APPROVED FOR RELEASE" if is_go else "NO-GO — RELEASE BLOCKED"
+        decision = "GO: the supplied signals pass the rules" if is_go else "NO-GO: the supplied signals fail the rules"
+        if rag_groundedness is None:
+            groundedness_text, groundedness_status = "Not supplied", "NOT SUPPLIED"
+        else:
+            groundedness_text = f"{rag_groundedness:.2f}"
+            groundedness_status = "✅ PASS" if rag_groundedness >= 0.85 else "⚠️ RISK"
 
-        # Generate structured executive markdown report
-        report_md = f"""# 🚀 QA Intelligence Hub — Executive Release Sign-Off Report
+        # Fill the Markdown template
+        report_md = f"""# QA Intelligence Hub: Release Summary (template)
 
-**Release Assessment**: **{decision}**  
+This summary is filled from the values given to it. It is not a release approval.
+
+**Rule result**: **{decision}**  
 **Gate Policy**: `{policy_name}` | **Gate Verdict**: `{gate_status}`  
 **Run ID**: `{run.run_id}` | **Generated At**: `{datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")}`
 
 ---
 
-## 📊 Quality Engineering Telemetry
+## 📊 Supplied quality signals
 
 | Quality Signal | Measurement | Threshold / Target | Status |
 | :--- | :--- | :--- | :---: |
@@ -785,14 +1038,7 @@ class ReportingAgent(BaseAgent):
 | **Critical Defects** | {critical_defects} | 0 allowed | {"✅ PASS" if critical_defects == 0 else "❌ BLOCK"} |
 | **API Contract Validation** | {contract_failures} schema violations | 0 allowed | {"✅ PASS" if contract_failures == 0 else "❌ BLOCK"} |
 | **Security Vulnerabilities** | {security_vulnerabilities} findings | 0 critical/high | {"✅ PASS" if security_vulnerabilities == 0 else "❌ BLOCK"} |
-| **AI Groundedness Score** | {rag_groundedness:.2f} | ≥ 0.85 target | {"✅ PASS" if rag_groundedness >= 0.85 else "⚠️ RISK"} |
-
----
-
-## 🛡️ Security & Governance Evaluation
-- **PCI DSS Data Protection**: {"Zero PAN/CVV exposures detected" if security_vulnerabilities == 0 else f"{security_vulnerabilities} exposure(s) require remediation"}
-- **OWASP Guardrails**: SQL Injection & IDOR defenses intact
-- **Audit Logging**: End-to-end request correlation IDs verified
+| **AI Groundedness Score** | {groundedness_text} | ≥ 0.85 target | {groundedness_status} |
 """
         if violations:
             report_md += "\n## ⚠️ Release Blockers & Gate Violations\n"
@@ -800,24 +1046,29 @@ class ReportingAgent(BaseAgent):
                 report_md += f"- ❌ {v}\n"
             report_md += "\n### Recommended Remediation Steps:\n"
             if critical_defects > 0:
-                report_md += "1. Invoke `DefectRCAAgent` to diagnose root cause and apply automated patch.\n"
+                report_md += (
+                    "1. Use the RCA assistant (`DefectRCAAgent`) for a probable cause, then fix and review the code.\n"
+                )
             if security_vulnerabilities > 0:
-                report_md += "2. Invoke `SecurityTestingAgent` to scrub unmasked credentials / sanitize payloads.\n"
+                report_md += (
+                    "2. Review the security findings. The payload pattern checker (`SecurityTestingAgent`) "
+                    "can re-check a payload.\n"
+                )
             if failed_tests > 0:
                 report_md += (
                     "3. Run targeted regression impact suite via `select_regression_tests()` to verify fixes.\n"
                 )
         elif is_go:
-            report_md += "\n## ✅ Deployment Sign-Off\n"
+            report_md += "\n## Next step\n"
             report_md += (
-                "All multi-signal quality gates passed with zero regressions. Deployment to production authorized.\n"
+                "The supplied signals pass the rules. Release still needs the CI checkpoint and human approval.\n"
             )
 
         run.events.append(
             AgentEvent(
                 timestamp=datetime.utcnow().isoformat(),
                 event_type="REPORT_GENERATED",
-                description=f"Generated executive release report. Decision: {decision}",
+                description=f"Filled the release summary template. Rule result: {decision}",
                 metadata={"decision": decision, "gate_status": gate_status, "pass_rate": pass_rate},
             )
         )
@@ -867,11 +1118,11 @@ class ReportingAgent(BaseAgent):
 
 class UIHealingAgent(BaseAgent):
     """
-    Specialist UI Self-Healing Agent (AGENTS.md Section 6 & 16).
-    Analyzes Playwright locator failures, broken DOM selectors, and HTML snippets
-    to synthesize resilient, accessible Playwright locators adhering to W3C ARIA standards.
-    Enforces strict DOM element verification: rejects ambiguous matches and never silently
-    accepts an incorrect element.
+    Locator suggestion (rule-based). No model is called.
+    Lists test id, role, placeholder, id and text locators from an HTML snippet and suggests
+    one only for the single element that carries the name found in the broken selector and in
+    the failure text. In every other case it suggests nothing and asks for a review. It edits
+    no test and performs no action on a page; a person decides whether to use the suggestion.
     """
 
     def __init__(self, ai_provider: AIProvider | None = None):
@@ -896,12 +1147,15 @@ class UIHealingAgent(BaseAgent):
         event_type = (
             "SELECTOR_HEALED"
             if healing_result["verified"]
-            else ("HEALING_AMBIGUOUS_REJECTED" if healing_result["status"] == "AMBIGUOUS_MATCH" else "HEALING_FAILED")
+            else {
+                "AMBIGUOUS_MATCH": "HEALING_AMBIGUOUS_REJECTED",
+                "NEEDS_REVIEW": "HEALING_NEEDS_REVIEW",
+            }.get(healing_result["status"], "HEALING_FAILED")
         )
         desc = (
-            f"Synthesized resilient locator: {healing_result['healed_selector']} (Confidence: {healing_result['confidence_score']:.2f})"
+            f"Suggested locator: {healing_result['healed_selector']} (rule score: {healing_result['confidence_score']:.2f})"
             if healing_result["verified"]
-            else f"Healing status: {healing_result['status']} - {healing_result['justification']}"
+            else f"No locator suggested: {healing_result['status']} - {healing_result['justification']}"
         )
 
         run.events.append(
@@ -916,7 +1170,7 @@ class UIHealingAgent(BaseAgent):
         run.status = (
             "COMPLETED"
             if healing_result["verified"]
-            else ("REJECTED" if healing_result["status"] == "AMBIGUOUS_MATCH" else "FAILED")
+            else ("REJECTED" if healing_result["status"] in {"AMBIGUOUS_MATCH", "NEEDS_REVIEW"} else "FAILED")
         )
         run.output = json.dumps(healing_result, indent=2)
         return run
@@ -1002,11 +1256,17 @@ class UIHealingAgent(BaseAgent):
         target_action: str = "click",
     ) -> dict[str, Any]:
         """
-        Extracts semantic candidates from the DOM, verifies their uniqueness against the DOM,
-        and enforces strict verification:
-        - If exactly 1 unique candidate matches: VERIFIED and accepted.
-        - If multiple matches found (count > 1): AMBIGUOUS_MATCH and REJECTED (never silently accept incorrect element).
-        - If 0 matches found: HEALING_FAILED.
+        Lists the locators in the DOM snippet and compares their elements with the name in the
+        broken selector and in the "waiting for ..." lines of the failure text:
+        - VERIFIED: one element carries that name and the suggested locator matches it alone.
+        - NEEDS_REVIEW: no element, or more than one, carries that name, or the selector gives
+          no name (position, tag or style only). Nothing is suggested, confidence is 0.0.
+        - AMBIGUOUS_MATCH: every usable locator matches more than one element.
+        - HEALING_FAILED: the snippet has no usable locator.
+
+        ``confidence_score`` is a fixed score per locator type, not a measured probability.
+        ``alternatives`` holds only locators of elements that carry the name; ``candidates``
+        lists every locator found in the snippet and is not a suggestion.
         """
         raw_candidates: list[dict[str, Any]] = []
         # Oversized input is not parsed at all: it yields no candidates (HEALING_FAILED).
@@ -1018,11 +1278,12 @@ class UIHealingAgent(BaseAgent):
             if tid:
                 raw_candidates.append(
                     {
+                        "element": el,
                         "selector": f"page.getByTestId('{tid}')",
                         "type": "TEST_ID",
                         "confidence": 0.98,
                         "resilience": "HIGH",
-                        "justification": f"Explicit automated test contract attribute 'data-testid=\"{tid}\"'. Completely decoupled from CSS/DOM refactorings.",
+                        "justification": f"Test id attribute 'data-testid=\"{tid}\"', not tied to CSS classes or position.",
                     }
                 )
 
@@ -1034,11 +1295,12 @@ class UIHealingAgent(BaseAgent):
             if clean_btn:
                 raw_candidates.append(
                     {
+                        "element": el,
                         "selector": f"page.getByRole('button', {{ name: '{clean_btn}' }})",
                         "type": "ACCESSIBLE_ROLE",
                         "confidence": 0.95,
                         "resilience": "HIGH",
-                        "justification": f"W3C ARIA accessible role 'button' with accessible name '{clean_btn}'. Recommended Playwright best practice.",
+                        "justification": f"Role 'button' with the visible name '{clean_btn}'.",
                     }
                 )
 
@@ -1048,11 +1310,12 @@ class UIHealingAgent(BaseAgent):
             if el.tag == "input" and ph:
                 raw_candidates.append(
                     {
+                        "element": el,
                         "selector": f"page.getByPlaceholder('{ph}')",
                         "type": "PLACEHOLDER",
                         "confidence": 0.92,
                         "resilience": "HIGH",
-                        "justification": f"User-facing placeholder '{ph}'. Highly stable across structural DOM updates.",
+                        "justification": f"Placeholder text '{ph}'.",
                     }
                 )
 
@@ -1062,11 +1325,12 @@ class UIHealingAgent(BaseAgent):
             if el_id and not el_id.startswith(("root", "app")):
                 raw_candidates.append(
                     {
+                        "element": el,
                         "selector": f"page.locator('#{el_id}')",
                         "type": "ID",
                         "confidence": 0.85,
                         "resilience": "MEDIUM",
-                        "justification": f'Unique element identifier id="{el_id}".',
+                        "justification": f'Element id="{el_id}".',
                     }
                 )
 
@@ -1080,11 +1344,12 @@ class UIHealingAgent(BaseAgent):
             if clean_t and not clean_t.startswith("{") and not clean_t.startswith("<"):
                 raw_candidates.append(
                     {
+                        "element": el,
                         "selector": f"page.getByText('{clean_t}')",
                         "type": "TEXT",
                         "confidence": 0.80,
                         "resilience": "MEDIUM",
-                        "justification": f"Visible UI text '{clean_t}'. Matches user perception.",
+                        "justification": f"Visible text '{clean_t}'.",
                     }
                 )
 
@@ -1097,13 +1362,22 @@ class UIHealingAgent(BaseAgent):
 
         candidates = list(unique_selectors.values())
 
-        # Verify each candidate against live DOM snippet
+        # Count the matches of each candidate in the DOM snippet
         for c in candidates:
             c["match_count"] = self.count_matches(c["selector"], dom_snippet)
             c["is_unique"] = c["match_count"] == 1
 
-        # Categorize into uniquely verified vs ambiguous
-        verified_candidates = [c for c in candidates if c["match_count"] == 1]
+        # Keep only the candidates of elements that carry the name in the broken selector and failure text
+        targets = _expected_targets(broken_selector, failure_message, target_action)
+        # From the raw list: elements that share one selector all count, not only the first of them.
+        candidate_elements = list({id(c["element"]): c["element"] for c in raw_candidates}.values())
+        named_elements = _elements_named_by(candidate_elements, targets)
+        named_ids = {id(el) for el in named_elements}
+        named_selectors = {c["selector"] for c in raw_candidates if id(c["element"]) in named_ids}
+        named_candidates = [c for c in candidates if c["selector"] in named_selectors]
+        named_unique = [c for c in named_candidates if c["match_count"] == 1]
+
+        any_unique = any(c["match_count"] == 1 for c in candidates)
         ambiguous_candidates = [c for c in candidates if c["match_count"] > 1]
 
         # Diagnose why original broke
@@ -1116,13 +1390,22 @@ class UIHealingAgent(BaseAgent):
                 "The original selector targeted an element ID that may have been removed or regenerated dynamically."
             )
         else:
-            diagnosis = "The locator failed due to timing, strict mode violation, or DOM mutation."
+            diagnosis = "The selector alone does not show the cause. Check timing, strict mode and DOM changes."
 
-        # Resolution Logic
-        if verified_candidates:
-            # Sort uniquely verified candidates by confidence descending
-            verified_candidates.sort(key=lambda x: x["confidence"], reverse=True)
-            top = verified_candidates[0]
+        # Resolution: suggest a locator only for the single element that carries the name
+        status = "HEALING_FAILED"
+        verified = False
+        healed_selector = None
+        selector_type = "NONE"
+        confidence_score = 0.0
+        resilience_rating = "NONE"
+        match_count = 0
+        action_code = ""
+        alternatives: list[str] = []
+
+        if len(named_elements) == 1 and named_unique:
+            named_unique.sort(key=lambda x: x["confidence"], reverse=True)
+            top = named_unique[0]
             status = "VERIFIED"
             verified = True
             healed_selector = top["selector"]
@@ -1130,38 +1413,42 @@ class UIHealingAgent(BaseAgent):
             confidence_score = top["confidence"]
             resilience_rating = top["resilience"]
             match_count = 1
-            justification = f"{top['justification']} [Verified: exactly 1 matching element found in DOM]."
+            justification = (
+                f"{top['justification']} [Verified: exactly 1 matching element found in DOM, "
+                "and it carries the name in the broken selector or failure text]. Review before use."
+            )
             action_code = f"await {top['selector']}.{target_action}();"
-            alternatives = [c["selector"] for c in verified_candidates[1:4]]
-        elif ambiguous_candidates:
-            # Never silently accept an ambiguous element
-            ambiguous_candidates.sort(key=lambda x: x["confidence"], reverse=True)
-            top = ambiguous_candidates[0]
+            alternatives = [c["selector"] for c in named_unique[1:4]]
+        elif ambiguous_candidates and not (named_unique if named_candidates else any_unique):
+            top = max(
+                [c for c in ambiguous_candidates if c["selector"] in named_selectors] or ambiguous_candidates,
+                key=lambda x: x["confidence"],
+            )
             status = "AMBIGUOUS_MATCH"
-            verified = False
-            healed_selector = None
             selector_type = top["type"]
-            confidence_score = 0.0
             resilience_rating = "UNSAFE"
             match_count = top["match_count"]
             justification = (
                 f"Ambiguous match rejected: candidate '{top['selector']}' matched {top['match_count']} elements in DOM. "
-                "Self-healing refused to interact to prevent state corruption."
+                "No locator suggested."
             )
-            action_code = ""
-            alternatives = [c["selector"] for c in ambiguous_candidates]
+            alternatives = [c["selector"] for c in named_candidates]
+        elif candidates:
+            status = "NEEDS_REVIEW"
+            resilience_rating = "UNKNOWN"
+            match_count = len(named_elements)
+            alternatives = [c["selector"] for c in named_unique[:4]]
+            if named_elements:
+                reason = f"{len(named_elements)} elements in the snippet carry the name in the broken selector."
+            elif targets:
+                reason = "no element in the snippet clearly carries the name in the broken selector and failure text."
+            else:
+                reason = "the broken selector and failure text give no element name, only position, tag or style."
+            justification = f"Needs review: {reason} No locator suggested."
         else:
-            # Healing failed
-            status = "HEALING_FAILED"
-            verified = False
-            healed_selector = None
-            selector_type = "NONE"
-            confidence_score = 0.0
-            resilience_rating = "NONE"
-            match_count = 0
-            justification = "Healing failed: no resilient semantic locator could be synthesized from the DOM snippet."
-            action_code = ""
-            alternatives = []
+            justification = (
+                "No locator suggested: the DOM snippet has no usable test id, role, placeholder, id or text."
+            )
 
         return {
             "status": status,

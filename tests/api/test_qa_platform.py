@@ -158,7 +158,7 @@ def test_self_heal_selector_endpoint(client: TestClient):
     payload = {
         "broken_selector": "//div[3]/form/button[@type='submit']",
         "dom_snippet": '<button data-testid="checkout-submit-btn">Complete Purchase</button>',
-        "failure_message": "Timeout 5000ms waiting for locator",
+        "failure_message": "Timeout 5000ms waiting for getByRole('button', { name: 'Complete Purchase' })",
         "target_action": "click",
     }
     resp = client.post("/qa/self-heal/selector", json=payload)
