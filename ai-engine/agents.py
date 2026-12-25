@@ -497,6 +497,28 @@ class DefectRCAAgent(BaseAgent):
                 run_regression=run_reg,
                 policy_name=policy_name,
             )
+            # A run that broke before any test finished has zero counts but is a failure, not "not run".
+            regression_ran = (
+                remediation_res.tests_executed > 0 or remediation_res.status == "REJECTED_REGRESSION_FAILURE"
+            )
+            if not regression_ran:
+                regression_event = "Regression step: not run"
+                regression_text = "not run"
+            else:
+                regression_event = (
+                    f"Regression step: {remediation_res.tests_passed} passed, {remediation_res.tests_failed} failed"
+                )
+                regression_text = (
+                    f"✅ {remediation_res.tests_passed}/{remediation_res.tests_executed}"
+                    if remediation_res.regression_passed
+                    else "❌ Failed"
+                )
+            if remediation_res.quality_gate_result is None:
+                gate_event = f"Quality Gate policy '{policy_name}': not run"
+                gate_text = "not run"
+            else:
+                gate_event = f"Evaluated Quality Gate policy '{policy_name}': {'PASSED' if remediation_res.quality_gate_passed else 'FAILED'}"
+                gate_text = "🟢 APPROVED" if remediation_res.quality_gate_passed else "🔴 BLOCKED"
 
             run.events.append(
                 AgentEvent(
@@ -514,9 +536,7 @@ class DefectRCAAgent(BaseAgent):
                 AgentEvent(
                     timestamp=datetime.utcnow().isoformat(),
                     event_type="REGRESSION_EXECUTED",
-                    description=(
-                        f"Regression step: {remediation_res.tests_passed} passed, {remediation_res.tests_failed} failed"
-                    ),
+                    description=regression_event,
                     metadata={
                         "tests_executed": remediation_res.tests_executed,
                         "tests_passed": remediation_res.tests_passed,
@@ -530,7 +550,7 @@ class DefectRCAAgent(BaseAgent):
                 AgentEvent(
                     timestamp=datetime.utcnow().isoformat(),
                     event_type="QUALITY_GATE_EVALUATED",
-                    description=f"Evaluated Quality Gate policy '{policy_name}': {'PASSED' if remediation_res.quality_gate_passed else 'FAILED'}",
+                    description=gate_event,
                     metadata={"passed": remediation_res.quality_gate_passed, "policy": policy_name},
                 )
             )
@@ -546,13 +566,13 @@ class DefectRCAAgent(BaseAgent):
 
             run.status = "COMPLETED" if remediation_res.status == "VERIFIED_SUCCESS" else "FAILED"
             run.output = (
-                f"### 🛠️ Agentic Defect RCA Auto-Remediation: {remediation_res.status}\n\n"
+                f"### 🛠️ RCA assistant, stored patch check: {remediation_res.status}\n\n"
                 f"- **Defect ID**: `{remediation_res.defect_id}` ({remediation_res.defect_name})\n"
                 f"- **Diagnosis**: `{remediation_res.diagnosis}` (Severity: {remediation_res.severity})\n"
                 f"- **Target File**: `{remediation_res.patch.target_file}`\n"
                 f"- **Defect Resolved**: `{'✅ Yes' if remediation_res.defect_resolved else '❌ No'}`\n"
-                f"- **Regression Passed**: `{'✅ ' + str(remediation_res.tests_passed) + '/' + str(remediation_res.tests_executed) if remediation_res.regression_passed else '❌ Failed'}`\n"
-                f"- **Quality Gate**: `{'🟢 APPROVED' if remediation_res.quality_gate_passed else '🔴 BLOCKED'}`\n\n"
+                f"- **Regression Passed**: `{regression_text}`\n"
+                f"- **Quality Gate**: `{gate_text}`\n\n"
                 f"#### Proposed Synthetic Code Patch (stored example, not applied):\n"
                 f"```diff\n{remediation_res.patch.diff}\n```\n\n"
                 f"**Patch text check**: {remediation_res.resolution_details}\n"
