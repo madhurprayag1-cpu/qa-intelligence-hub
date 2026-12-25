@@ -71,7 +71,7 @@ test.describe("Phone layout at 375px", () => {
     await press(airlineCard);
     await expect(page.getByTestId("run-explorer-container")).toContainText("Domain: airline");
     await press(page.locator('button[data-testid^="view-run-evidence-"]').first());
-    await expect(page.getByRole("dialog")).toContainText("Verified Assertion Evidence");
+    await expect(page.getByRole("dialog")).toContainText("Recorded checks");
   });
 
   test("MOB-06: QA platform Test Explorer fits the screen", async ({ page }) => {
