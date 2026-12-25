@@ -1,9 +1,9 @@
-"""Central Tool Registry for Autonomous Agents.
+"""Central tool registry of the scripted pipeline runner.
 
-Adheres strictly to MASTER PROMPT Sections 10, 11, 15:
+Follows docs/ENGINEERING_PRINCIPLES.md:
 - Central registry enforcing role-based permissions
 - Structured execution telemetry for every tool invocation
-- Integration with pytest, Playwright, DAST, RAG evaluator, Git, DB, and Quality Gate
+- Integration with pytest, Playwright, payload pattern check, RAG benchmark, Git, DB, and Quality Gate
 """
 
 import json
@@ -24,6 +24,8 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
         sys.path.insert(0, _p)
 
 from autonomous.contracts import AgentPermission, ToolDefinition
+from autonomous.rag_report import RAG_REPORT_PATH, evaluate_gate_with_rag, read_rag_measurement
+from evidence_engine import get_current_git_sha
 from governance_controls import authorize_action, validate_execution_policy
 from process_control import run_with_process_tree_timeout
 
@@ -33,6 +35,20 @@ logger = logging.getLogger(__name__)
 # Tool output is persisted under .qa/ in a public repository, so it must not
 # carry the local user name of whoever ran the suite.
 _HOME_PREFIX = re.compile(r"""(?i:\b[a-z]:[\\/]+users[\\/]+[^\\/"'\r\n]+)|(?<![\w.:/])/(?:home|Users)/[^/\s"']+""")
+
+
+def _path_inside_repo(relative: str) -> Path:
+    """Resolve a tool's path argument (links included) and refuse one outside the repository."""
+    root = _REPO_ROOT.resolve()
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError("Path is outside the repository")
+    return path
+
+
+def _candidate_revision() -> str:
+    """The revision under test, resolved the same way as in ReleaseAgent."""
+    return os.getenv("VERCEL_GIT_COMMIT_SHA") or os.getenv("GITHUB_SHA") or get_current_git_sha()
 
 
 def _slash_forms(path: str) -> set[str]:
@@ -338,7 +354,7 @@ class ToolRegistry:
         self.register_tool(
             ToolDefinition(
                 name="security_scanner",
-                description="Execute DAST security scan validating OWASP, SQLi, and PCI DSS compliance",
+                description="Check payload text for OWASP, SQLi, and unmasked card number patterns (no HTTP requests)",
                 required_permission=AgentPermission.READ_EXECUTE,
             ),
             self._tool_security_scanner,
@@ -358,7 +374,7 @@ class ToolRegistry:
         self.register_tool(
             ToolDefinition(
                 name="rag_evaluator",
-                description="Execute 10-dimensional AI/RAG quality evaluation and calculate groundedness",
+                description="Run the RAG tests and the benchmark, and return the measured scores",
                 required_permission=AgentPermission.READ_EXECUTE,
             ),
             self._tool_rag_evaluator,
@@ -418,7 +434,7 @@ class ToolRegistry:
     # Tool Implementations
     # --------------------------------------------------------------------------
     def _tool_repo_reader(self, file_path: str) -> Dict[str, Any]:
-        p = _REPO_ROOT / file_path
+        p = _path_inside_repo(file_path)
         if not p.exists():
             raise FileNotFoundError(f"File not found: {file_path}")
         return {
@@ -428,7 +444,7 @@ class ToolRegistry:
         }
 
     def _tool_repo_search(self, query: str, directory: str = "") -> List[str]:
-        target_dir = _REPO_ROOT / directory if directory else _REPO_ROOT
+        target_dir = _path_inside_repo(directory)
         matches = []
         for root, _, files in os.walk(target_dir):
             if any(skip in root for skip in [".venv", "node_modules", ".git", "__pycache__", "dist"]):
@@ -478,7 +494,7 @@ class ToolRegistry:
         junit_xml: Optional[str] = None,
         markers: Optional[str] = None,
     ) -> Dict[str, Any]:
-        xml_path = _REPO_ROOT / junit_xml if junit_xml else _REPO_ROOT / "test-results" / "autonomous-pytest.xml"
+        xml_path = _path_inside_repo(junit_xml or "test-results/autonomous-pytest.xml")
         xml_path.parent.mkdir(parents=True, exist_ok=True)
         py_exe = _resolve_python()
 
@@ -588,7 +604,7 @@ class ToolRegistry:
             "exit_code": p.returncode,
             "status": data.get("status", "SECURE" if p.returncode == 0 else "VULNERABLE"),
             "vulnerabilities": data.get("vulnerabilities", 0),
-            "compliance_rate": data.get("compliance_rate", 1.0),
+            "compliance_rate": data.get("compliance_rate"),
             "findings": data.get("findings", []),
         }
 
@@ -615,6 +631,21 @@ class ToolRegistry:
 
     def _tool_rag_evaluator(self) -> Dict[str, Any]:
         py_exe = _resolve_python()
+        report_path = _REPO_ROOT / RAG_REPORT_PATH
+        # Never reuse the report of an earlier run.
+        report_path.unlink(missing_ok=True)
+        revision = _candidate_revision()
+        benchmark = subprocess.run(
+            [py_exe, str(_REPO_ROOT / "ai-engine" / "run_rag_benchmark.py"), "--output-json", str(report_path)],
+            cwd=str(_REPO_ROOT),
+            env={**os.environ, "GITHUB_SHA": revision},
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=self._runtime_timeout_seconds(),
+        )
+        rag = read_rag_measurement(_REPO_ROOT, revision)
         cmd = [
             py_exe,
             "-m",
@@ -631,28 +662,19 @@ class ToolRegistry:
             errors="replace",
             timeout=self._runtime_timeout_seconds(),
         )
-        from rag_dataset import get_evaluation_dataset
-
-        dataset = get_evaluation_dataset()
+        metrics = rag.report.get("metrics", {})
+        cases = rag.report.get("cases", [])
         return {
             "exit_code": p.returncode,
-            "passed": p.returncode == 0,
-            "evaluated_cases": len(dataset),
-            "groundedness_score": 0.92,
-            "truthful_refusal_rate": 1.0,
-            "hallucination_rate": 0.0,
-            "dimensions_covered": [
-                "STANDARD",
-                "DOMAIN_SPECIFIC",
-                "PARAPHRASED",
-                "MULTI_STEP",
-                "AMBIGUOUS",
-                "UNSUPPORTED",
-                "ADVERSARIAL",
-                "HALLUCINATION_PROBE",
-                "CITATION_TEST",
-                "REFUSAL_TEST",
-            ],
+            "benchmark_exit_code": benchmark.returncode,
+            "passed": p.returncode == 0 and benchmark.returncode == 0 and rag.usable,
+            "status": "MEASURED" if rag.scores else "NOT_MEASURED",
+            "problems": list(rag.problems),
+            "evaluated_cases": rag.report.get("total_queries", 0),
+            "groundedness_score": metrics.get("groundedness"),
+            "truthful_refusal_score": metrics.get("truthful_refusal"),
+            "hallucination_rate": metrics.get("hallucination_rate"),
+            "dimensions_covered": sorted({case["dimension"] for case in cases if case.get("dimension")}),
         }
 
     def _tool_database_inspector(self) -> Dict[str, Any]:
@@ -710,7 +732,7 @@ class ToolRegistry:
         security_findings: int = 0,
         policy_name: str = "PRODUCTION_STRICT",
     ) -> Dict[str, Any]:
-        from quality_gate import QualityGateInput, PRESET_POLICIES, evaluate_policy_gate
+        from quality_gate import PRESET_POLICIES, QualityGateInput
 
         gate_input = QualityGateInput(
             total_tests=total_tests,
@@ -719,21 +741,16 @@ class ToolRegistry:
             critical_defects=critical_defects,
             contract_failures=0,
             security_vulnerabilities=security_findings,
-            critical_security_vulnerabilities=0,
-            pci_dss_violations=0,
-            security_compliance_rate=1.0,
-            rag_groundedness_score=0.92,
-            rag_context_relevance_score=0.88,
-            rag_citation_accuracy_score=0.92,
-            rag_truthful_refusal_score=0.95,
         )
         pol = PRESET_POLICIES.get(policy_name, PRESET_POLICIES["PRODUCTION_STRICT"])
-        result = evaluate_policy_gate(gate_input, policy=pol)
+        rag = read_rag_measurement(_REPO_ROOT, _candidate_revision())
+        result = evaluate_gate_with_rag(gate_input, pol, rag)
         return {
             "passed": result.passed,
             "status": result.status,
             "policy": policy_name,
             "violations": result.violations,
+            "rag_evaluation": rag.summary(),
             "evaluated_at": result.evaluated_at,
         }
 
@@ -757,7 +774,7 @@ class ToolRegistry:
         }
 
     def _tool_file_editor(self, file_path: str, content: str) -> Dict[str, Any]:
-        target = _REPO_ROOT / file_path
+        target = _path_inside_repo(file_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
         return {

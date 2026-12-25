@@ -5,11 +5,12 @@ import json
 import pytest
 
 import evidence_engine
-from autonomous import agent_framework
+from autonomous import agent_framework, tools
 from autonomous.agent_framework import EvidenceAgent, RegressionAgent, ReleaseAgent, _FactoryEvidence
 from autonomous.release_gate import ReleasePromotionManager
 from autonomous.task_graph import TaskNode
 from autonomous.tools import ToolRegistry
+from tests.helpers.rag_report import write_rag_report
 
 
 _REVISION = "c" * 40
@@ -83,6 +84,10 @@ def test_factory_publishes_and_consumes_only_the_current_full_regression(candida
     context = {"_factory_evidence": current}
     monkeypatch.setattr(regression, "invoke_tool", lambda tool, **kw: execute_fixture(candidate, "ok", tool, **kw))
     monkeypatch.setattr(ReleasePromotionManager, "execute_smoke_tests", lambda _: {"all_passed": True})
+    # The release gate also needs the measured RAG scores of this revision.
+    monkeypatch.setattr(tools, "_REPO_ROOT", candidate)
+    monkeypatch.setattr(tools, "get_current_git_sha", lambda: _REVISION)
+    write_rag_report(candidate, _REVISION)
 
     regression_task = TaskNode(_TASKS[0], "Regression", "", "RegressionAgent")
     publish_task = TaskNode(_TASKS[1], "Evidence", "", "EvidenceAgent")

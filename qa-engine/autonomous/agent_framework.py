@@ -1,6 +1,6 @@
 """Specialist Agent Framework adhering to Standard Agent Contract.
 
-Adheres strictly to MASTER PROMPT Sections 2, 3, 11, 12, 13, 14:
+Follows docs/ENGINEERING_PRINCIPLES.md:
 - BaseAutonomousAgent defining common execution contract
 - Concrete specialist agents:
     - DiscoveryAgent
@@ -10,9 +10,9 @@ Adheres strictly to MASTER PROMPT Sections 2, 3, 11, 12, 13, 14:
     - DomainAgent (Airline, Healthcare, FinTech, E-Commerce, Telecom)
     - SecurityAgent
     - PerformanceAgent
-    - RAGAgent (10-dimensional audit)
+    - RAGAgent (RAG tests and measured benchmark)
     - RCAAgent
-    - FixAgent (bounded, branch-isolated repairs)
+    - FixAgent (template patch check; never applies a patch)
     - RegressionAgent
     - EvidenceAgent
     - DocumentationAgent
@@ -180,7 +180,7 @@ class PlanningAgent(BaseAutonomousAgent):
         super().__init__(
             definition=AgentDefinition(
                 agent_id="PlanningAgent",
-                name="Autonomous Execution Planning Agent",
+                name="Execution Planning Agent",
                 role="PLANNING",
                 objective="Formulate execution strategies, impact analysis, and task batches.",
                 permission=AgentPermission.READ_ANALYZE,
@@ -354,15 +354,15 @@ class SecurityAgent(BaseAutonomousAgent):
         super().__init__(
             definition=AgentDefinition(
                 agent_id="SecurityAgent",
-                name="AppSec DAST & PCI DSS Compliance Agent",
+                name="Payload Pattern Check Agent",
                 role="SECURITY",
-                objective="Scan application endpoints for SQLi, XSS, PCI DSS PAN masking, and prompt injection.",
+                objective="Check payload text for SQLi, XSS, unmasked PAN, and prompt injection patterns.",
                 permission=AgentPermission.READ_EXECUTE,
                 allowed_tools=["security_scanner", "pytest_runner"],
-                constraints=["Zero critical vulnerabilities", "PCI DSS compliance >= 100%"],
-                success_criteria=["Security status SECURE and zero unmasked PANs"],
+                constraints=["Zero pattern findings", "Not a compliance assessment"],
+                success_criteria=["Scanner status SECURE and zero findings"],
                 failure_policy="FAIL_CLOSED",
-                evidence_requirements=["security_dast_report"],
+                evidence_requirements=["payload_pattern_report"],
             ),
             registry=registry,
         )
@@ -379,7 +379,9 @@ class SecurityAgent(BaseAutonomousAgent):
             status="PASS" if passed else "FAIL",
             findings=[sec_data],
             evidence=[{"type": "security_json", "path": "test-results/autonomous-security.json"}],
-            recommendations=["AppSec compliance verified" if passed else "Block release for vulnerability remediation"],
+            recommendations=[
+                "No payload pattern findings" if passed else "Block release for vulnerability remediation"
+            ],
             next_action="CONTINUE" if passed else "BLOCK",
             duration_ms=(time.perf_counter() - start) * 1000.0,
         )
@@ -428,11 +430,11 @@ class RAGAgent(BaseAutonomousAgent):
                 agent_id="RAGAgent",
                 name="AI/RAG Quality & Groundedness Evaluation Agent",
                 role="AI_EVALUATION",
-                objective="Evaluate 10 operational dimensions of RAG: groundedness, truthful refusal, hallucination resistance.",
+                objective="Run the RAG tests and the benchmark, and report the measured scores.",
                 permission=AgentPermission.READ_EXECUTE,
                 allowed_tools=["rag_evaluator", "pytest_runner"],
                 constraints=["Groundedness >= 0.85", "Hallucination rate == 0.0"],
-                success_criteria=["100% pass on 10D RAG evaluation dataset"],
+                success_criteria=["100% pass on the RAG evaluation dataset"],
                 failure_policy="RETRY",
                 evidence_requirements=["rag_eval_results"],
             ),
@@ -451,8 +453,8 @@ class RAGAgent(BaseAutonomousAgent):
             status="PASS" if passed else "FAIL",
             findings=[rag_data],
             evidence=[{"type": "rag_eval", "data": rag_data}],
-            recommendations=["RAG pipeline satisfies semantic groundedness and refusal criteria"],
-            next_action="CONTINUE",
+            recommendations=["RAG tests and benchmark passed" if passed else "RAG tests or benchmark failed"],
+            next_action="CONTINUE" if passed else "BLOCK",
             duration_ms=(time.perf_counter() - start) * 1000.0,
         )
 
@@ -497,13 +499,13 @@ class FixAgent(BaseAutonomousAgent):
         super().__init__(
             definition=AgentDefinition(
                 agent_id="FixAgent",
-                name="Autonomous Code Remediation Agent",
+                name="Template Patch Check Agent",
                 role="AUTO_REPAIR",
-                objective="Synthesize safe, branch-isolated code patches capped at max 3 attempts.",
+                objective="Check the stored patch of a known defect and run the impacted tests.",
                 permission=AgentPermission.READ_WRITE_BRANCH,
                 allowed_tools=["file_editor", "pytest_runner", "git_status"],
                 constraints=["Never weaken test assertions", "Max 3 attempts per defect"],
-                success_criteria=["Targeted tests and regression suite pass after patch"],
+                success_criteria=["Patch text check and impacted tests pass"],
                 failure_policy="ESCALATE",
                 evidence_requirements=["patch_diff"],
             ),
@@ -522,7 +524,8 @@ class FixAgent(BaseAutonomousAgent):
                 agent_id=self.definition.agent_id,
                 task_id=task.task_id,
                 status="PASS" if success else "FAIL",
-                findings=[{"remediation_status": rem_res.status, "attempts": rem_res.attempts}],
+                findings=[{"remediation_status": rem_res.status, "tests_executed": rem_res.tests_executed}],
+                error_message=None if success else rem_res.resolution_details,
                 duration_ms=(time.perf_counter() - start) * 1000.0,
             )
 
