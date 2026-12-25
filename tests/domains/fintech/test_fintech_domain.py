@@ -559,7 +559,7 @@ async def test_fintech_rag_isolated_query():
     assert loaded_count == 5
 
     # Query with domain="fintech"
-    res = await pipeline.query("What are the double-entry bookkeeping rules?", domain="fintech")
+    res = await pipeline.query("How does double-entry bookkeeping record a financial transaction?", domain="fintech")
     assert res.refusal is False
     assert len(res.retrieved_chunks) > 0
     for chunk in res.retrieved_chunks:
