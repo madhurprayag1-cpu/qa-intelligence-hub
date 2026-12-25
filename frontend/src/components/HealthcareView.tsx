@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   calculatePediatricDosage,
   createHealthcarePatient,
@@ -42,6 +42,11 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
   // State: Patient Intake
   const [patients, setPatients] = useState<HealthcarePatient[]>([]);
   const [activePatient, setActivePatient] = useState<HealthcarePatient | null>(null);
+  // Read when a list answer lands, so it sees a choice made while it was loading.
+  const activePatientId = useRef<string | null>(null);
+  useEffect(() => {
+    activePatientId.current = activePatient?.id ?? null;
+  }, [activePatient]);
   const [firstName, setFirstName] = useState("Jane");
   const [lastName, setLastName] = useState("Doe");
   const [dob, setDob] = useState("1992-06-15");
@@ -109,6 +114,8 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
   // Load patients, practitioners and appointments; each list fails on its own.
   // The public demo hides patients and appointments, so they are requested only
   // when it is known that this is not the public demo.
+  // Patients and appointments share their "latest" guard with the reload after an
+  // enrolment or booking, so an older list never replaces a newer one.
   const loadDirectory = async () => {
     setDirectoryLoading(true);
     setDirectoryErrors([]);
@@ -120,9 +127,9 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
     try {
       results = await latestDirectory((signal) =>
         Promise.allSettled([
-          demoReads === "allowed" ? fetchHealthcarePatients({ signal }) : [],
+          demoReads === "allowed" ? latestPatients((newest) => fetchHealthcarePatients({ signal: newest })) : [],
           fetchHealthcarePractitioners({ signal }),
-          demoReads === "allowed" ? fetchHealthcareAppointments({ signal }) : [],
+          demoReads === "allowed" ? latestAppointments((newest) => fetchHealthcareAppointments({ signal: newest })) : [],
         ])
       );
     } catch (err: unknown) {
@@ -136,27 +143,34 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
 
     if (pts.status === "fulfilled") {
       setPatients(pts.value);
+      // A retry keeps the chosen patient while the list still has it.
+      const chosenId = activePatientId.current;
       const [firstPatient] = pts.value;
-      if (firstPatient) {
+      if (chosenId && pts.value.some((p) => p.id === chosenId)) {
+        void loadObservations(chosenId);
+      } else if (firstPatient) {
         setActivePatient(firstPatient);
         void loadObservations(firstPatient.id);
       }
-    } else {
+    } else if (!isAbortError(pts.reason)) {
       errors.push(`Patients: ${reason(pts, "Failed to fetch healthcare patients")}`);
     }
     if (prs.status === "fulfilled") {
       setPractitioners(prs.value);
       const [firstPractitioner] = prs.value;
-      if (firstPractitioner) setSelectedPractitioner(firstPractitioner.id);
+      if (firstPractitioner) {
+        setSelectedPractitioner((prev) => (prs.value.some((p) => p.id === prev) ? prev : firstPractitioner.id));
+      }
     } else {
       errors.push(`Practitioners: ${reason(prs, "Failed to fetch practitioners")}`);
     }
     if (appts.status === "fulfilled") {
       setAppointments(appts.value);
-    } else {
+    } else if (!isAbortError(appts.reason)) {
       errors.push(`Appointments: ${reason(appts, "Failed to fetch appointments")}`);
     }
-    setDirectoryErrors(errors);
+    // A newer list may have failed meanwhile; keep its error.
+    setDirectoryErrors((prev) => [...prev, ...errors]);
     setDirectoryLoading(false);
   };
 
@@ -202,6 +216,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
       );
 
       setActivePatient(result);
+      void loadObservations(result.id);
       setPatients((prev) => [...prev.filter((p) => p.id !== result.id), result]);
       try {
         const updatedList = await latestPatients((signal) => fetchHealthcarePatients({ signal }));
@@ -217,7 +232,6 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
       setSuccessMsg(
         `Patient ${firstName} ${lastName} enrolled successfully (MRN: ${result.id}). SSN and phone masked (HIPAA-inspired).`
       );
-      void loadObservations(result.id);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Patient intake failed");
     } finally {
@@ -253,7 +267,8 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
 
       await recordHealthcareObservation(obsPayload);
       setSuccessMsg(`Clinical observation recorded for Patient ${activePatient.id} (${obsDisplay}: ${obsValue} ${obsUnit}).`);
-      await loadObservations(activePatient.id);
+      // The patient shown now, which may not be the one shown when the form was sent.
+      await loadObservations(activePatientId.current ?? activePatient.id);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Observation submission failed");
     } finally {

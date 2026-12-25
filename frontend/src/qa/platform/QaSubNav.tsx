@@ -1,22 +1,34 @@
 import { displayCount } from "../../displayCount";
 import type { QaPlatformState } from "../useQaPlatform";
+import { storedRun } from "./qaPlatformFormat";
 
 /** Sub-tab buttons of the QA section. */
 export function QaSubNav({ qa }: { qa: QaPlatformState }) {
-  const { qaSubTab, setQaSubTab, catalogSummary, catalogSummaryState, defectsState, defectsList } = qa;
+  const {
+    qaSubTab,
+    setQaSubTab,
+    catalogSummary,
+    catalogSummaryState,
+    defectsState,
+    defectsList,
+    latestEvidence,
+    latestEvidenceState,
+  } = qa;
   return (
-    <div className="subnav-tabs">
+    <div className="subnav-tabs qpv-subnav">
       <button
         type="button"
         className={`subnav-btn ${qaSubTab === "tests" ? "active" : ""}`}
+        aria-current={qaSubTab === "tests" ? "true" : undefined}
         onClick={() => setQaSubTab("tests")}
         data-testid="qa-subtab-tests"
       >
-        📋 Test Explorer ({displayCount(catalogSummary?.total_capabilities, catalogSummaryState)})
+        📋 Test Explorer ({displayCount(storedRun(latestEvidence)?.total_tests, latestEvidenceState)})
       </button>
       <button
         type="button"
         className={`subnav-btn ${qaSubTab === "runs" ? "active" : ""}`}
+        aria-current={qaSubTab === "runs" ? "true" : undefined}
         onClick={() => setQaSubTab("runs")}
         data-testid="qa-subtab-runs"
       >
@@ -25,6 +37,7 @@ export function QaSubNav({ qa }: { qa: QaPlatformState }) {
       <button
         type="button"
         className={`subnav-btn ${qaSubTab === "overview" ? "active" : ""}`}
+        aria-current={qaSubTab === "overview" ? "true" : undefined}
         onClick={() => setQaSubTab("overview")}
         data-testid="qa-subtab-overview"
       >
@@ -33,6 +46,7 @@ export function QaSubNav({ qa }: { qa: QaPlatformState }) {
       <button
         type="button"
         className={`subnav-btn ${qaSubTab === "defects" ? "active" : ""}`}
+        aria-current={qaSubTab === "defects" ? "true" : undefined}
         onClick={() => setQaSubTab("defects")}
         data-testid="qa-subtab-defects"
       >
@@ -41,22 +55,25 @@ export function QaSubNav({ qa }: { qa: QaPlatformState }) {
       <button
         type="button"
         className={`subnav-btn ${qaSubTab === "ai" ? "active" : ""}`}
+        aria-current={qaSubTab === "ai" ? "true" : undefined}
         onClick={() => setQaSubTab("ai")}
         data-testid="qa-subtab-ai"
       >
-        🤖 AI & RCA Assistant
+        🤖 AI & Rule-based Assistants
       </button>
       <button
         type="button"
         className={`subnav-btn ${qaSubTab === "gate" ? "active" : ""}`}
+        aria-current={qaSubTab === "gate" ? "true" : undefined}
         onClick={() => setQaSubTab("gate")}
         data-testid="qa-subtab-gate"
       >
-        🛡️ Release Quality Gate
+        🛡️ Quality Gate Simulation
       </button>
       <button
         type="button"
         className={`subnav-btn ${qaSubTab === "runner" ? "active" : ""}`}
+        aria-current={qaSubTab === "runner" ? "true" : undefined}
         onClick={() => setQaSubTab("runner")}
         data-testid="qa-subtab-runner"
       >
@@ -65,22 +82,25 @@ export function QaSubNav({ qa }: { qa: QaPlatformState }) {
       <button
         type="button"
         className={`subnav-btn ${qaSubTab === "self-heal" ? "active" : ""}`}
+        aria-current={qaSubTab === "self-heal" ? "true" : undefined}
         onClick={() => setQaSubTab("self-heal")}
         data-testid="qa-subtab-self-heal"
       >
-        🩺 Self-Healing UI & Stress Benchmarking
+        🩺 Locator Suggestion & Benchmark
       </button>
       <button
         type="button"
         className={`subnav-btn ${qaSubTab === "catalog" ? "active" : ""}`}
+        aria-current={qaSubTab === "catalog" ? "true" : undefined}
         onClick={() => setQaSubTab("catalog")}
         data-testid="qa-subtab-catalog"
       >
-        📚 Capability Catalog & Evidence ({displayCount(catalogSummary?.total_capabilities, catalogSummaryState)})
+        📚 Test Catalog ({displayCount(catalogSummary?.total_capabilities, catalogSummaryState)})
       </button>
       <button
         type="button"
         className={`subnav-btn ${qaSubTab === "value" ? "active" : ""}`}
+        aria-current={qaSubTab === "value" ? "true" : undefined}
         onClick={() => setQaSubTab("value")}
         data-testid="qa-subtab-value"
       >

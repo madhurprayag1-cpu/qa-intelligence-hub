@@ -1,13 +1,15 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
-import { jsonResponse, stubFetch } from "../test/fetchMock";
+import { jsonResponse, requestUrl, stubFetch } from "../test/fetchMock";
 import { AirlineView } from "./AirlineView";
 import { useAirlineBooking } from "./useAirlineBooking";
 
 const AIRPORTS = [
   { id: 1, code: "ATH", city: "Athens", name: "Eleftherios Venizelos" },
   { id: 2, code: "SKG", city: "Thessaloniki", name: "Makedonia" },
+  { id: 3, code: "FRA", city: "Frankfurt", name: "Frankfurt" },
+  { id: 4, code: "LHR", city: "London", name: "Heathrow" },
 ];
 
 /** The booking flow with its own state hook, as the app shell renders it. */
@@ -52,4 +54,156 @@ it("shows a readable message, not the browser's own error, when a search cannot 
   await user.click(screen.getByRole("button", { name: "FRA → LHR" }));
 
   expect(await screen.findByTestId("error-banner")).toHaveTextContent("Could not reach the server");
+});
+
+/** The one flight each route has, as the search endpoint returns it. */
+function flightsFor(url: string) {
+  const query = new URL(url, "http://localhost").searchParams;
+  const origin = query.get("origin") ?? "";
+  const destination = query.get("destination") ?? "";
+  return [
+    {
+      flight_id: `${origin}-${destination}`,
+      flight_number: "QA 100",
+      airline: "QA Air",
+      origin,
+      destination,
+      departure_time: "2030-01-01T09:00:00Z",
+      arrival_time: "2030-01-01T10:00:00Z",
+      duration_minutes: 60,
+      base_price: 100,
+      available_seats: 80,
+    },
+  ];
+}
+
+/** The flight searches sent so far, as "ORIGIN-DESTINATION date". */
+function searchesSent(fetchMock: ReturnType<typeof stubFetch>) {
+  return fetchMock.mock.calls
+    .map(([input]) => new URL(requestUrl(input), "http://localhost"))
+    .filter((url) => url.pathname.endsWith("/search/flights"))
+    .map(({ searchParams: q }) => `${q.get("origin")}-${q.get("destination")} ${q.get("travel_date")}`);
+}
+
+/** An answer the test gives when it wants to, so requests can finish in any order. */
+function heldResponse() {
+  let answer: (response: Response) => void = () => {};
+  const promise = new Promise<Response>((resolve) => {
+    answer = resolve;
+  });
+  return { promise, answer };
+}
+
+const shownFlights = () => screen.queryAllByTestId(/^flight-card-/).map((card) => card.dataset.testid);
+
+it("Retry after a failed airport load keeps the route picked meanwhile and its flights", async () => {
+  let airportsUp = false;
+  const fetchMock = stubFetch((url) => {
+    if (!url.endsWith("/airports")) return jsonResponse(flightsFor(url));
+    return airportsUp ? jsonResponse(AIRPORTS) : jsonResponse({ detail: "airports down" }, 503);
+  });
+  const user = userEvent.setup();
+
+  render(<BookingFlow />);
+  await screen.findByRole("button", { name: "Retry" });
+  await user.click(screen.getByRole("button", { name: "FRA → LHR" }));
+  await screen.findByTestId("flight-card-FRA-LHR");
+  const searchesBefore = searchesSent(fetchMock).length;
+
+  airportsUp = true;
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+
+  await waitFor(() => expect(screen.getByTestId("origin-select")).toHaveValue("FRA"));
+  expect(screen.getByTestId("destination-select")).toHaveValue("LHR");
+  expect(searchesSent(fetchMock)).toHaveLength(searchesBefore);
+  expect(shownFlights()).toEqual(["flight-card-FRA-LHR"]);
+});
+
+it("Retry also loads the flights when none were loaded yet, for the date now selected", async () => {
+  let up = false;
+  const fetchMock = stubFetch((url) => {
+    if (!up) return jsonResponse({ detail: "down" }, 503);
+    return jsonResponse(url.endsWith("/airports") ? AIRPORTS : flightsFor(url));
+  });
+  const user = userEvent.setup();
+
+  render(<BookingFlow />);
+  await screen.findByRole("button", { name: "Retry" });
+  fireEvent.change(screen.getByTestId("travel-date-input"), { target: { value: "2027-03-04" } });
+
+  up = true;
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+
+  expect(await screen.findByTestId("flight-card-ATH-SKG")).toBeInTheDocument();
+  expect(searchesSent(fetchMock).at(-1)).toBe("ATH-SKG 2027-03-04");
+});
+
+it("Retry leaves a search that is still running alone, and its failure is still shown", async () => {
+  const quickRoute = heldResponse();
+  let airportsUp = false;
+  const fetchMock = stubFetch((url) => {
+    if (url.endsWith("/airports")) return airportsUp ? jsonResponse(AIRPORTS) : jsonResponse({ detail: "down" }, 503);
+    return url.includes("origin=FRA") ? quickRoute.promise : jsonResponse({ detail: "down" }, 503);
+  });
+  const user = userEvent.setup();
+
+  render(<BookingFlow />);
+  await screen.findByRole("button", { name: "Retry" });
+  await user.click(screen.getByRole("button", { name: "FRA → LHR" }));
+  airportsUp = true;
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(screen.getByTestId("origin-select")).toHaveValue("FRA"));
+
+  expect(searchesSent(fetchMock)).toHaveLength(2);
+  expect(screen.getByTestId("search-flights-btn")).toBeDisabled();
+
+  quickRoute.answer(jsonResponse({ detail: "search is down" }, 503));
+
+  expect(await screen.findByTestId("error-banner")).toHaveTextContent("search is down");
+  expect(screen.getByTestId("search-flights-btn")).toBeEnabled();
+});
+
+it("a late answer to the first search does not replace the flights of a route picked meanwhile", async () => {
+  const firstSearch = heldResponse();
+  stubFetch((url) => {
+    if (url.endsWith("/airports")) return jsonResponse(AIRPORTS);
+    return url.includes("origin=ATH") ? firstSearch.promise : jsonResponse(flightsFor(url));
+  });
+  const user = userEvent.setup();
+
+  render(<BookingFlow />);
+  await user.click(screen.getByRole("button", { name: "FRA → LHR" }));
+  await screen.findByTestId("flight-card-FRA-LHR");
+
+  await act(async () => {
+    firstSearch.answer(jsonResponse(flightsFor("/search/flights?origin=ATH&destination=SKG")));
+    await firstSearch.promise;
+    // Let the view read the body of the late answer before looking at the page.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  expect(shownFlights()).toEqual(["flight-card-FRA-LHR"]);
+});
+
+it("a late failure of an older quick route does not hide the newer one's result", async () => {
+  const olderSearch = heldResponse();
+  stubFetch((url) => {
+    if (url.endsWith("/airports")) return jsonResponse(AIRPORTS);
+    return url.includes("origin=FRA") ? olderSearch.promise : jsonResponse(flightsFor(url));
+  });
+  const user = userEvent.setup();
+
+  render(<BookingFlow />);
+  await user.click(screen.getByRole("button", { name: "FRA → LHR" }));
+  await user.click(screen.getByRole("button", { name: "AUH → LHR" }));
+  await screen.findByTestId("flight-card-AUH-LHR");
+
+  await act(async () => {
+    olderSearch.answer(jsonResponse({ detail: "too late" }, 503));
+    await olderSearch.promise;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  expect(shownFlights()).toEqual(["flight-card-AUH-LHR"]);
+  expect(screen.queryByTestId("error-banner")).not.toBeInTheDocument();
 });

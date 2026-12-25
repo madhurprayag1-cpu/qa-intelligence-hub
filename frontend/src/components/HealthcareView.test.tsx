@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { at } from "../test/at";
 import { jsonResponse, requestHeader, requestJsonBody, requestUrl, stubFetch } from "../test/fetchMock";
 import type { HealthcareAppointment, HealthcarePatient, HealthcarePractitioner } from "../types";
 import { HealthcareView } from "./HealthcareView";
@@ -104,6 +105,32 @@ describe("HealthcareView loading and error states", () => {
     expect(await screen.findByTestId("hipaa-status-badge")).toHaveTextContent("PHI LEAK DETECTED");
   });
 
+  it("Retry for a failed list keeps the patient and practitioner chosen meanwhile", async () => {
+    let appointmentsUp = false;
+    const second: HealthcarePatient = { ...PATIENT, id: "MRN-2", name: [{ family: "Sample", given: ["Ben"] }] };
+    const fetchMock = stubHealthcare({ patients: [PATIENT, second], appointments: [APPOINTMENT] }, (url) =>
+      url.endsWith("/healthcare/appointments") && !appointmentsUp
+        ? jsonResponse({ detail: "appointments down" }, 500)
+        : undefined,
+    );
+    const user = userEvent.setup();
+
+    render(<HealthcareView />);
+    await screen.findByTestId("healthcare-load-error");
+    await user.selectOptions(screen.getByTestId("select-enrolled-patient"), "MRN-2");
+    await user.selectOptions(screen.getByTestId("select-practitioner"), "Practitioner/DR-ROSS-02");
+
+    appointmentsUp = true;
+    await user.click(screen.getByTestId("healthcare-load-error-retry"));
+
+    expect(await screen.findByTestId("appointments-table")).toHaveTextContent("APPT-7");
+    expect(screen.getByTestId("select-enrolled-patient")).toHaveValue("MRN-2");
+    expect(screen.getByTestId("patient-name")).toHaveTextContent("Ben Sample");
+    expect(screen.getByTestId("select-practitioner")).toHaveValue("Practitioner/DR-ROSS-02");
+    const observationCalls = callsTo(fetchMock, "GET", "/healthcare/observations");
+    expect(requestUrl(observationCalls.at(-1)?.[0] ?? "")).toContain("MRN-2");
+  });
+
   it("shows which lists failed, keeps the others and retries on request", async () => {
     let practitionersUp = false;
     const fetchMock = stubHealthcare({}, (url, init) =>
@@ -154,6 +181,130 @@ describe("HealthcareView loading and error states", () => {
     expect(table).toHaveTextContent("8867-4");
     expect(table).toHaveTextContent("72 beats/min");
     expect(callsTo(fetchMock, "GET", "/healthcare/observations?patient_id=MRN-1")).toHaveLength(1);
+  });
+});
+
+describe("HealthcareView answers that arrive out of order", () => {
+  type Held = { method: string; url: string; answer: (body: unknown, status?: number) => Promise<void> };
+  const second: HealthcarePatient = { ...PATIENT, id: "MRN-2", name: [{ family: "Sample", given: ["Ben"] }] };
+  const enrolled: HealthcarePatient = { ...PATIENT, id: "MRN-9", name: [{ family: "Doe", given: ["Jane"] }] };
+  const observation = (display: string) => ({ ...OBSERVATION, code: { coding: [{ code: "8867-4", display }] } });
+
+  /** Loads the lists with failed appointments (so Retry shows), then holds every later request. */
+  async function openWithHeldRequests() {
+    const held: Held[] = [];
+    let hold = false;
+    stubHealthcare({ patients: [PATIENT, second] }, (url) =>
+      !hold && url.endsWith("/healthcare/appointments") ? jsonResponse({ detail: "appointments down" }, 500) : undefined,
+    );
+    const answerNow = globalThis.fetch;
+    stubFetch((url, init) => {
+      if (!hold || url.endsWith("/auth/demo-session")) return answerNow(url, init);
+      return new Promise<Response>((resolve) => {
+        held.push({
+          method: init?.method ?? "GET",
+          url,
+          answer: (body, status) =>
+            act(async () => {
+              resolve(jsonResponse(body, status));
+              await new Promise((done) => setTimeout(done, 0));
+            }),
+        });
+      });
+    });
+    render(<HealthcareView />);
+    await screen.findByTestId("healthcare-load-error");
+    await waitFor(() => expect(screen.queryByTestId("observations-loading")).not.toBeInTheDocument());
+    hold = true;
+    /** Waits for the nth held request with this method whose URL contains the text. */
+    const request = (method: string, part: string, nth = 0) =>
+      waitFor(() => at(held.filter((h) => h.method === method && h.url.includes(part)), nth));
+    return { request };
+  }
+
+  it.each([
+    ["the retry answers last", false],
+    ["the retry answers first", true],
+  ])("a patient enrolled during a Retry stays listed and chosen: %s", async (_name, retryFirst) => {
+    const { request } = await openWithHeldRequests();
+
+    fireEvent.click(screen.getByTestId("healthcare-load-error-retry"));
+    const retry = await request("GET", "/patients");
+    fireEvent.submit(screen.getByTestId("patient-intake-form"));
+    await (await request("POST", "/patients")).answer(enrolled, 201);
+    const newer = await request("GET", "/patients", 1);
+    await (await request("GET", "/practitioners")).answer(PRACTITIONERS);
+    await (await request("GET", "/appointments")).answer([APPOINTMENT]);
+    if (retryFirst) await retry.answer([PATIENT, second]);
+    await newer.answer([PATIENT, second, enrolled]);
+    if (!retryFirst) await retry.answer([PATIENT, second]);
+
+    expect(screen.getByTestId("select-enrolled-patient")).toHaveValue("MRN-9");
+    expect(within(screen.getByTestId("select-enrolled-patient")).getAllByRole("option")).toHaveLength(3);
+    // The other lists of the same Retry still arrive, and the loading state ends without an error.
+    expect(screen.getByTestId("appointments-table")).toHaveTextContent("APPT-7");
+    expect(screen.queryByTestId("healthcare-loading")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("healthcare-load-error")).not.toBeInTheDocument();
+  });
+
+  it("keeps the error of the newer patient list when the older Retry answers after it", async () => {
+    const { request } = await openWithHeldRequests();
+
+    fireEvent.click(screen.getByTestId("healthcare-load-error-retry"));
+    const retry = await request("GET", "/patients");
+    fireEvent.submit(screen.getByTestId("patient-intake-form"));
+    await (await request("POST", "/patients")).answer(enrolled, 201);
+    await (await request("GET", "/patients", 1)).answer({ detail: "patient list down" }, 503);
+    await (await request("GET", "/practitioners")).answer(PRACTITIONERS);
+    await (await request("GET", "/appointments")).answer([]);
+    await retry.answer([PATIENT, second]);
+
+    expect(screen.getByTestId("healthcare-load-error")).toHaveTextContent("Patients: patient list down");
+    expect(screen.getByTestId("select-enrolled-patient")).toHaveValue("MRN-9");
+  });
+
+  it("an appointment booked during a Retry stays listed when the older list answers last", async () => {
+    const { request } = await openWithHeldRequests();
+
+    fireEvent.click(screen.getByTestId("healthcare-load-error-retry"));
+    const retry = await request("GET", "/appointments");
+    fireEvent.click(screen.getByTestId("submit-appointment-btn"));
+    await (await request("POST", "/appointments")).answer(APPOINTMENT, 201);
+    await (await request("GET", "/appointments", 1)).answer([APPOINTMENT]);
+    await (await request("GET", "/patients")).answer([PATIENT, second]);
+    await (await request("GET", "/practitioners")).answer(PRACTITIONERS);
+    await retry.answer([]);
+
+    expect(screen.getByTestId("appointments-table")).toHaveTextContent("APPT-7");
+    expect(screen.queryByTestId("healthcare-loading")).not.toBeInTheDocument();
+  });
+
+  it("shows the observations of the patient picked while the list reloads after an enrolment", async () => {
+    const { request } = await openWithHeldRequests();
+
+    fireEvent.submit(screen.getByTestId("patient-intake-form"));
+    await (await request("POST", "/patients")).answer(enrolled, 201);
+    const list = await request("GET", "/patients");
+    fireEvent.change(screen.getByTestId("select-enrolled-patient"), { target: { value: "MRN-2" } });
+    await (await request("GET", "patient_id=MRN-2")).answer([observation("Reading of MRN-2")]);
+    await list.answer([PATIENT, second, enrolled]);
+    await (await request("GET", "patient_id=MRN-9")).answer([observation("Reading of MRN-9")]);
+
+    expect(screen.getByTestId("select-enrolled-patient")).toHaveValue("MRN-2");
+    expect(screen.getByTestId("observations-table")).toHaveTextContent("Reading of MRN-2");
+  });
+
+  it("shows the observations of the patient picked while an observation is being saved", async () => {
+    const { request } = await openWithHeldRequests();
+
+    fireEvent.submit(screen.getByTestId("observation-form"));
+    const save = await request("POST", "/observations");
+    fireEvent.change(screen.getByTestId("select-enrolled-patient"), { target: { value: "MRN-2" } });
+    await (await request("GET", "patient_id=MRN-2")).answer([observation("Before")]);
+    await save.answer(OBSERVATION, 201);
+    await (await request("GET", "patient_id=MRN-2", 1)).answer([observation("Reading of MRN-2")]);
+
+    expect(screen.getByTestId("observations-table")).toHaveTextContent("Reading of MRN-2");
   });
 });
 

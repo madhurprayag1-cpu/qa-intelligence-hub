@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   createFintechAccount,
   evaluateFintechFraud,
@@ -68,6 +68,11 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
   const [accountsLoadError, setAccountsLoadError] = useState<string | null>(null);
   const [accountsLoaded, setAccountsLoaded] = useState(false);
   const [selectedAccountId, setSelectedAccountId] = useState<string>("");
+  // Read when an accounts answer lands, so it sees a choice made while it was loading.
+  const chosenAccountId = useRef("");
+  useEffect(() => {
+    chosenAccountId.current = selectedAccountId;
+  }, [selectedAccountId]);
   const [transactions, setTransactions] = useState<LedgerTransaction[]>([]);
   const [transactionsLoading, setTransactionsLoading] = useState(false);
   const [transactionsError, setTransactionsError] = useState<string | null>(null);
@@ -141,6 +146,26 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
     void loadTransactions(accId);
   };
 
+  // Every accounts answer goes through here, so whichever load is the newest ends the loading state.
+  const showAccounts = async (accs: BankAccount[]) => {
+    setAccountsLoadError(null);
+    setAccountsLoaded(true);
+    setAccounts(accs);
+    const [firstAccount, secondAccount] = accs;
+    if (firstAccount) {
+      // A reload keeps the chosen account and transfer route while the list still has them.
+      const listed = (accId: string) => accs.some((acc) => acc.account_id === accId);
+      const first = firstAccount.account_id;
+      const selected = listed(chosenAccountId.current) ? chosenAccountId.current : first;
+      setSelectedAccountId(selected);
+      setTransferSource((prev) => (listed(prev) ? prev : first));
+      if (secondAccount) {
+        setTransferDest((prev) => (listed(prev) ? prev : secondAccount.account_id));
+      }
+      await loadTransactions(selected);
+    }
+  };
+
   const loadAccounts = async () => {
     // The public demo hides account records, so nothing may request them there.
     if (demoReads !== "allowed") return;
@@ -157,19 +182,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
       setAccountsLoaded(true);
       return;
     }
-    setAccountsLoadError(null);
-    setAccountsLoaded(true);
-    setAccounts(accs);
-    const [firstAccount, secondAccount] = accs;
-    if (firstAccount) {
-      const first = firstAccount.account_id;
-      setSelectedAccountId(first);
-      setTransferSource(first);
-      if (secondAccount) {
-        setTransferDest(secondAccount.account_id);
-      }
-      await loadTransactions(first);
-    }
+    await showAccounts(accs);
   };
 
   const retryAccounts = () => {
@@ -242,15 +255,16 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
       const res = await createFintechAccount(newAcc);
       // Keep the created account visible even if the follow-up refresh fails.
       setAccounts((prev) => [...prev.filter((a) => a.account_id !== res.account_id), res]);
-      setSelectedAccountId(res.account_id);
+      selectAccount(res.account_id);
       setSuccessMsg(
         `Bank Account ${res.account_id} created with initial balance ${formatMoney(res.balance, res.currency)}.`
       );
       try {
         const updated = await latestAccounts((signal) => fetchFintechAccounts({ signal }));
-        setAccounts(updated);
+        await showAccounts(updated);
       } catch (refreshErr: unknown) {
         if (!isAbortError(refreshErr)) {
+          setAccountsLoaded(true);
           setAccountsLoadError(refreshErr instanceof Error ? refreshErr.message : "Failed to refresh accounts");
         }
       }
@@ -293,8 +307,9 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
 
       // Refresh accounts & ledger
       await loadAccounts();
-      if (selectedAccountId) {
-        await loadTransactions(selectedAccountId);
+      // The account shown now, which may not be the one shown when the transfer was sent.
+      if (chosenAccountId.current) {
+        await loadTransactions(chosenAccountId.current);
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Transfer execution failed");
