@@ -1,6 +1,6 @@
 # Acceptance Report, 2026-10-07 (historical)
 
-> **Historical. Not current evidence, not a certification.** Fixed AI scores that were never measured were removed from this record. No PCI DSS or other compliance assessment was done.
+> **Historical. Not current evidence, not a certification.** Fixed AI scores that were never measured were removed from this record. Security status, compliance and check wording was corrected too. No PCI DSS or other compliance assessment was done.
 
 - **Goal ID**: GOAL-AUTO-001
 - **Commit SHA**: `439cd704f27acd076eeacab43de85cb7635fc1c5`
