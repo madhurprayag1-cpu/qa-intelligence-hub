@@ -34,7 +34,7 @@ interface QaPlatformViewProps {
   readOnlyDemo?: boolean;
 }
 
-/** QA Architecture & Quality Gates: catalog, explorers, AI agents, quality gate, runner, self-healing. */
+/** QA Architecture & Quality Gates: catalog, explorers, rule-based assistants, quality gate, runner, locator suggestion. */
 export function QaPlatformView({ qa, aiProviderStatus, readOnlyDemo: readOnlyDemoProp }: QaPlatformViewProps) {
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
   const { ensureLoaded, ensureSubTabData, syncQaSubTabToUrl, qaSubTab: openSubTab } = qa;
@@ -54,9 +54,9 @@ export function QaPlatformView({ qa, aiProviderStatus, readOnlyDemo: readOnlyDem
     <>
       {readOnlyDemo && (
         <StatusBanner tone="info" testId="qa-readonly-demo-banner">
-          Read-only public demo: the catalogs, explorers, AI assistants, impact analysis and self-healing work, but
-          actions that run jobs or save results (orchestrator loop, test runner, stress test, quality gate evaluation,
-          security audit) are switched off here. They run end to end in CI — see the Test Explorer.
+          Read-only public demo: the catalogs, explorers, assistants, impact analysis and locator suggestion work, but
+          actions that run jobs or save results (scripted pipeline runner, test runner, in-process benchmark, quality
+          gate evaluation, payload pattern checker) are switched off here. CI tests cover them.
         </StatusBanner>
       )}
       <SectionBanners error={qa.error} successMsg={qa.successMsg} readOnlyBannerShown={readOnlyDemo} />
@@ -103,7 +103,7 @@ export function QaPlatformView({ qa, aiProviderStatus, readOnlyDemo: readOnlyDem
           {/* SUBTAB 2: DEFECT ENGINEERING CATALOG */}
           {qaSubTab === "defects" && <QaDefectsTab qa={qa} />}
 
-          {/* SUBTAB 3: AI ENGINE & DEFECT RCA AGENT */}
+          {/* SUBTAB 3: AI ENGINE & RULE-BASED ASSISTANTS */}
           {qaSubTab === "ai" && <QaAiTab qa={qa} readOnlyDemo={readOnlyDemo} />}
 
           {/* SUBTAB 4: RELEASE QUALITY GATE EVALUATOR */}
@@ -112,10 +112,10 @@ export function QaPlatformView({ qa, aiProviderStatus, readOnlyDemo: readOnlyDem
           {/* SUBTAB 5: TEST RUNNER & REGRESSION IMPACT SIMULATOR */}
           {qaSubTab === "runner" && <QaRunnerTab qa={qa} readOnlyDemo={readOnlyDemo} />}
 
-          {/* SUBTAB 6: SELF-HEALING UI & STRESS BENCHMARKING */}
+          {/* SUBTAB 6: LOCATOR SUGGESTION & IN-PROCESS BENCHMARK */}
           {qaSubTab === "self-heal" && <QaSelfHealTab qa={qa} readOnlyDemo={readOnlyDemo} aiProviderStatus={aiProviderStatus} />}
 
-          {/* SUBTAB 7: MASTER CAPABILITY INVENTORY & STRUCTURED EVIDENCE */}
+          {/* SUBTAB 7: TEST CATALOG & STORED EVIDENCE */}
           {qaSubTab === "catalog" && <QaCatalogTab qa={qa} readOnlyDemo={readOnlyDemo} />}
         </div>
     </>

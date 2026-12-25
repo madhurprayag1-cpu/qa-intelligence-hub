@@ -1,6 +1,7 @@
 import { writeActionProps } from "../../components/ReadOnlyDemoContext";
 import type { QaPlatformState } from "../useQaPlatform";
 import { GateRunHistory } from "./GateRunHistory";
+import { GATE_POLICIES, gatePassRate, gatePolicyLabel } from "./qaPlatformFormat";
 
 /** Release quality gate sub-tab: policy evaluator and its run history. */
 export function QaGateTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDemo: boolean }) {
@@ -25,9 +26,9 @@ export function QaGateTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyD
     <div className="card fade-in">
       <div className="card-header">
         <div>
-          <h2 className="card-title">Release Quality Gate Simulation (AGENTS.md Section 24)</h2>
+          <h2 className="card-title">Release Quality Gate Simulation</h2>
           <p className="card-subtitle">
-            Configurable policy evaluator governing whether a candidate build meets release readiness criteria.
+            Type example inputs to see what a gate policy would decide. The real release gate runs in CI on real reports.
           </p>
         </div>
       </div>
@@ -43,9 +44,9 @@ export function QaGateTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyD
             value={gatePolicyName}
             onChange={(e) => setGatePolicyName(e.target.value)}
           >
-            <option value="PRODUCTION_STRICT">PRODUCTION_STRICT (100% Pass, 0 Defects)</option>
-            <option value="STAGING_STANDARD">STAGING_STANDARD (95% Pass, 1 Contract)</option>
-            <option value="DEV_PR_FAST">DEV_PR_FAST (90% Pass, 2 Contract, 3 Flaky)</option>
+            {GATE_POLICIES.map((policy) => (
+              <option key={policy.name} value={policy.name}>{gatePolicyLabel(policy)}</option>
+            ))}
           </select>
         </div>
 
@@ -126,7 +127,7 @@ export function QaGateTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyD
           {...writeActionProps(readOnlyDemo, gateLoading)}
           data-testid="evaluate-gate-btn"
         >
-          {gateLoading ? <span className="spinner" /> : "Evaluate Release Gate ➔"}
+          {gateLoading ? <span className="spinner" /> : "Evaluate Example Inputs ➔"}
         </button>
       </div>
 
@@ -137,11 +138,11 @@ export function QaGateTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyD
         >
           <div className="qpv-row-between-mb14">
             <span className={`qpv-gate-verdict ${gateResult.passed ? "qpv-text-success" : "qpv-text-danger"}`}>
-              {gateResult.passed ? "✅ RELEASE APPROVED" : "🚫 RELEASE BLOCKED"}
+              {gateResult.passed ? "✅ SIMULATION: RELEASE APPROVED" : "🚫 SIMULATION: RELEASE BLOCKED"}
             </span>
             <span className="qpv-gate-meta">
               Policy: <strong>{gateResult.policy_name}</strong> | Pass Rate:{" "}
-              <strong>{(gateResult.pass_rate * 100).toFixed(1)}%</strong>
+              <strong>{gatePassRate(gateResult)}</strong>
             </span>
           </div>
 
@@ -160,13 +161,13 @@ export function QaGateTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyD
             </div>
           ) : (
             <p className="qpv-gate-approved-note">
-              All quality criteria met with zero blocking defects. Ready for CD deployment.
+              The evaluated inputs met this policy. This is a simulation, not a release approval.
             </p>
           )}
         </div>
       )}
 
-      {/* Historical Execution Audit Log */}
+      {/* Stored simulations */}
       <GateRunHistory qa={qa} />
     </div>
   );

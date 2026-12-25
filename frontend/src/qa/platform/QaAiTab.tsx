@@ -7,7 +7,7 @@ import { SecurityAuditCard } from "./SecurityAuditCard";
 // The live LLM evaluation panel loads its own code the first time this sub-tab opens.
 const LlmEvalView = lazy(() => import("../LlmEvalView").then((m) => ({ default: m.LlmEvalView })));
 
-/** AI sub-tab: live LLM evaluation, RAG assistant, RCA agent and security testing agent. */
+/** AI sub-tab: live LLM evaluation, RAG assistant and the rule-based RCA and payload assistants. */
 export function QaAiTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDemo: boolean }) {
   return (
     <div className="fade-in qpv-stack-20">
@@ -19,10 +19,10 @@ export function QaAiTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDem
       {/* RAG Knowledge Assistant */}
       <RagAssistantCard qa={qa} />
 
-      {/* Defect RCA Agent */}
+      {/* Defect RCA assistant (rules) */}
       <RcaAgentCard qa={qa} />
 
-      {/* Security Testing Agent */}
+      {/* Payload pattern checker (rules) */}
       <SecurityAuditCard qa={qa} readOnlyDemo={readOnlyDemo} />
     </div>
   );

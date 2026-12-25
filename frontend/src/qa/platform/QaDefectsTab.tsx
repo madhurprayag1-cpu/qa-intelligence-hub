@@ -8,9 +8,9 @@ export function QaDefectsTab({ qa }: { qa: QaPlatformState }) {
     <div className="card fade-in">
       <div className="card-header">
         <div>
-          <h2 className="card-title">Engineered Defect Catalog (AGENTS.md Section 9)</h2>
+          <h2 className="card-title">Engineered Defect Catalog</h2>
           <p className="card-subtitle">
-            Intentional, reproducible defect scenarios designed for automated QA detection without contaminating production baseline.
+            Intentional, reproducible defects of the airline demo, used to check that tests catch them. The other domains have their own.
           </p>
         </div>
       </div>
