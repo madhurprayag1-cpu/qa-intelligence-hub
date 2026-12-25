@@ -117,12 +117,36 @@ def test_run_regression_false_on_serverless_is_also_plan_only(monkeypatch, local
     assert resp.json()["tests_executed"] == 0
 
 
-def test_local_run_regression_false_keeps_todays_shape(local_env, no_subprocess):
-    """Off Vercel, run_regression=false behaves exactly as before (no subprocess either)."""
+def test_local_run_regression_false_reports_nothing_verified(local_env, no_subprocess):
+    """Off Vercel, run_regression=false runs nothing, so it verifies nothing and counts nothing."""
     resp = client.post("/ai/rca/remediate", json={"defect_id": "DEF-001", "run_regression": False})
     assert resp.status_code == 200
-    assert resp.json()["status"] == "VERIFIED_SUCCESS"
-    assert resp.json()["tests_executed"] == 10
+    data = resp.json()
+    assert set(data) == PLAN_ONLY_KEYS
+    assert data["status"] == "NOT_VERIFIED"
+    assert data["tests_executed"] == data["tests_passed"] == data["tests_failed"] == 0
+    assert data["regression_passed"] is False
+    assert data["quality_gate_passed"] is False
+    assert data["resolution_details"].startswith("Template patch check:")
+
+
+@pytest.mark.parametrize("defect_id", ["DEF-999", "NOT-A-DEFECT", "", "A", "TIMEOUT"])
+@pytest.mark.parametrize("serverless", [False, True])
+def test_unknown_defect_id_is_refused_and_runs_nothing(monkeypatch, local_env, no_subprocess, defect_id, serverless):
+    if serverless:
+        monkeypatch.setenv("VERCEL", "1")
+        monkeypatch.setenv("VERCEL_ENV", "development")
+    resp = client.post("/ai/rca/remediate", json={"defect_id": defect_id, "run_regression": True})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert set(data) == PLAN_ONLY_KEYS
+    assert data["status"] == "UNKNOWN_DEFECT"
+    assert data["defect_resolved"] is False
+    assert data["regression_passed"] is False
+    assert data["quality_gate_passed"] is False
+    assert data["tests_executed"] == data["tests_passed"] == data["tests_failed"] == 0
+    assert data["patch"]["diff"] == ""
+    assert "Unknown defect ID" in data["violations"][0]
 
 
 def test_vercel_preview_deploy_is_stopped_by_the_edge_middleware_first(monkeypatch, local_env, no_subprocess):

@@ -1,4 +1,5 @@
 {
+  "notice": "Historical. Not current evidence, not a certification. Fixed AI scores that were never measured were removed from this record. No PCI DSS or other compliance assessment was done.",
   "timestamp": "2026-10-07T07:10:58.175841+00:00",
   "current_goal": "GOAL-AUTO-001",
   "current_task": null,
@@ -498,8 +499,8 @@
     },
     "TASK-11-SECURITY-AUDIT": {
       "task_id": "TASK-11-SECURITY-AUDIT",
-      "name": "DAST Security & PCI DSS Masking Audit",
-      "description": "Execute automated DAST scanner for SQLi, XSS, PAN masking, and prompt injection.",
+      "name": "Payload Pattern & Card Masking Check",
+      "description": "Check payload text for SQLi, XSS, unmasked PAN, and prompt injection patterns.",
       "agent_id": "SecurityAgent",
       "prerequisites": [
         "TASK-02-PLAN"
@@ -514,9 +515,9 @@
         "findings": [
           {
             "exit_code": 0,
-            "status": "SECURE",
+            "status": "PAYLOAD_PATTERN_CHECK_ONLY",
             "vulnerabilities": 0,
-            "compliance_rate": 1.0,
+            "compliance_rate": null,
             "findings": []
           }
         ],
@@ -527,7 +528,7 @@
           }
         ],
         "recommendations": [
-          "AppSec compliance verified"
+          "No payload pattern findings"
         ],
         "next_action": "CONTINUE",
         "confidence": 1.0,
@@ -614,9 +615,9 @@
             "exit_code": 0,
             "passed": true,
             "evaluated_cases": 15,
-            "groundedness_score": 0.92,
-            "truthful_refusal_rate": 1.0,
-            "hallucination_rate": 0.0,
+            "groundedness_score": null,
+            "truthful_refusal_rate": null,
+            "hallucination_rate": null,
             "dimensions_covered": [
               "STANDARD",
               "DOMAIN_SPECIFIC",
@@ -638,9 +639,9 @@
               "exit_code": 0,
               "passed": true,
               "evaluated_cases": 15,
-              "groundedness_score": 0.92,
-              "truthful_refusal_rate": 1.0,
-              "hallucination_rate": 0.0,
+              "groundedness_score": null,
+              "truthful_refusal_rate": null,
+              "hallucination_rate": null,
               "dimensions_covered": [
                 "STANDARD",
                 "DOMAIN_SPECIFIC",
@@ -657,7 +658,7 @@
           }
         ],
         "recommendations": [
-          "RAG pipeline satisfies semantic groundedness and refusal criteria"
+          "RAG tests passed; scores were not measured"
         ],
         "next_action": "CONTINUE",
         "confidence": 1.0,

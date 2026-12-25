@@ -1,4 +1,5 @@
 {
+  "notice": "Historical. Not current evidence, not a certification. Fixed AI scores that were never measured were removed from this record. No PCI DSS or other compliance assessment was done.",
   "goal": "GOAL-AUTO-001",
   "commit_sha": "439cd704f27acd076eeacab43de85cb7635fc1c5",
   "branch": "feature/master-autonomous-orchestration",
@@ -14,12 +15,12 @@
     "pass_rate": 1.0
   },
   "security_summary": {
-    "status": "SECURE",
+    "status": "PAYLOAD_PATTERN_CHECK_ONLY",
     "vulnerabilities": 0,
-    "pci_dss": "100%"
+    "pci_dss": "NOT_ASSESSED"
   },
   "ai_rag_summary": {
-    "groundedness": 0.92,
+    "groundedness": null,
     "dimensions_audited": 10
   },
   "performance_summary": {
