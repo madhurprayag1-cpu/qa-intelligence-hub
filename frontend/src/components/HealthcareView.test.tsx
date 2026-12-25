@@ -42,6 +42,10 @@ const OBSERVATION = {
 
 type Handler = (url: string, init?: RequestInit) => Response | undefined;
 
+/** Not the public demo, so the records load; the forms must stay off through the read-only flag alone. */
+const writableHealth: Handler = (url) =>
+  url.endsWith("/health") ? jsonResponse({ status: "healthy", public_demo_read_only: false }) : undefined;
+
 /** Routes the healthcare API: lists answer with the given data, anything unrouted 404s. */
 function stubHealthcare(
   { patients = [PATIENT], practitioners = PRACTITIONERS, appointments = [] as HealthcareAppointment[] } = {},
@@ -83,7 +87,7 @@ describe("HealthcareView loading and error states", () => {
     render(<HealthcareView />);
 
     expect(await screen.findByTestId("patient-name")).toHaveTextContent("Ada Synthetic");
-    expect(screen.getByTestId("hipaa-status-badge")).toHaveTextContent("SAFE HARBOR COMPLIANT");
+    expect(screen.getByTestId("hipaa-status-badge")).toHaveTextContent("SSN MASKED");
     expect(screen.getByTestId("patient-ssn-masked")).toHaveTextContent("***-**-6789");
     expect(screen.getByTestId("select-practitioner")).toHaveValue("Practitioner/DR-CHEN-01");
     expect(within(screen.getByTestId("select-practitioner")).getAllByRole("option")).toHaveLength(2);
@@ -155,7 +159,7 @@ describe("HealthcareView loading and error states", () => {
 
 describe("HealthcareView read-only demo mode", () => {
   it("disables every form that saves data and keeps the dosage calculator usable", async () => {
-    const fetchMock = stubHealthcare();
+    const fetchMock = stubHealthcare({}, writableHealth);
 
     render(<HealthcareView readOnlyDemo />);
 
@@ -304,7 +308,7 @@ describe("HealthcareView main actions", () => {
         ? jsonResponse({
             patient_id: "MRN-1",
             drug_name: "Amoxicillin",
-            patient_weight_kg: 15.5,
+            patient_weight_kg: 15.7,
             recommended_mg_per_kg: 20,
             single_dose_mg: 310,
             daily_total_mg: 930,
@@ -328,7 +332,7 @@ describe("HealthcareView main actions", () => {
     expect(requestJsonBody(init)).toEqual({
       patient_id: "MRN-1",
       drug_name: "Amoxicillin",
-      patient_weight_kg: 15.5,
+      patient_weight_kg: 15.7,
       recommended_mg_per_kg: 20,
       frequency_hours: 8,
     });

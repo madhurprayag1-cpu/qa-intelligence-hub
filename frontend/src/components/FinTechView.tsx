@@ -12,12 +12,14 @@ import {
   verifyFintechKYC,
 } from "../api";
 import type { ApiRequestBody } from "../apiContract";
+import { HEALTH_CHECK_FAILED, useDemoReads } from "../hooks/useDemoReads";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { onActivationKey } from "../utils/keyboard";
 import { formatMoney } from "../utils/money";
 import { LoadError, LoadingSkeleton } from "./DataState";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { FinTechStatementView } from "./FinTechStatementView";
+import { DefectSwitchOffNote, HiddenInDemoNotice } from "./HiddenInDemo";
 import { useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
 import { StatusBanner } from "./SectionBanners";
 import { StaffSignIn } from "./StaffSignIn";
@@ -59,6 +61,8 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
   // The app shell provides the read-only demo flag through ReadOnlyDemoContext;
   // an explicit prop still wins (tests, stories).
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
+  const { demoReads, recheck } = useDemoReads(readOnlyDemo);
+  const defectsOff = demoReads === "hidden";
   // State: Accounts & Active Selection
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [accountsLoadError, setAccountsLoadError] = useState<string | null>(null);
@@ -138,6 +142,8 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
   };
 
   const loadAccounts = async () => {
+    // The public demo hides account records, so nothing may request them there.
+    if (demoReads !== "allowed") return;
     // Show only what the API returns. If the load fails, say so instead of
     // inventing accounts in the browser.
     let accs: BankAccount[];
@@ -166,6 +172,10 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
     }
   };
 
+  const retryAccounts = () => {
+    if (!recheck()) void loadAccounts();
+  };
+
   useEffect(() => {
     let isMounted = true;
     void (async () => {
@@ -178,7 +188,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
       isMounted = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [demoReads]);
 
   // 1. KYC Verification
   const handleVerifyKYC = async (e: React.FormEvent) => {
@@ -375,12 +385,14 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
             <span className="domain-pill" style={{ background: "var(--primary-glow)", color: "var(--blue-text)", border: "1px solid var(--border-highlight)" }}>
               💳 FINTECH & DIGITAL BANKING SUT
             </span>
-            <span className="domain-standard-tag">Double-Entry Ledger • ISO 20022 SWIFT • KYC/AML • Fraud 2FA</span>
+            <span className="domain-standard-tag">Double-Entry Ledger • ISO 20022-inspired SWIFT • Simulated KYC/AML • Fraud 2FA</span>
           </div>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => void loadAccounts()}
+            onClick={retryAccounts}
+            disabled={demoReads === "checking" || demoReads === "hidden"}
+            title={demoReads === "hidden" ? "Account records are hidden in the public demo" : undefined}
             data-testid="fintech-refresh-btn"
           >
             🔄 Refresh Accounts
@@ -388,7 +400,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
         </div>
         <p className="domain-desc">
           Execute realistic FinTech workflows: Customer KYC verification & AML screening, multi-currency bank account management,
-          atomic double-entry fund transfers, ISO 20022 pain.001 SWIFT initiation, and real-time fraud risk evaluation.
+          atomic double-entry fund transfers, pain.001-inspired SWIFT messages in JSON, and a rule-based fraud check on request.
         </p>
         <details data-testid="fintech-glossary" style={{ marginTop: "8px", fontSize: "13px", color: "var(--text-secondary)" }}>
           <summary style={{ cursor: "pointer", color: "var(--text-primary)" }}>What do these banking terms mean?</summary>
@@ -425,7 +437,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
               <span className="step-num">1</span>
               <div>
                 <h3>Customer KYC & AML Identity Verification</h3>
-                <p className="subtext">Verify identity, evaluate sanctions lists, and assign daily transfer limit tier</p>
+                <p className="subtext">Local rules on synthetic names: check identity and sanctions flags, then set the daily limit tier</p>
               </div>
             </div>
 
@@ -498,7 +510,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                 disabled={loading}
                 data-testid="submit-kyc-btn"
               >
-                {loading ? "Verifying..." : "🛡️ Run KYC & OFAC Sanctions Verification"}
+                {loading ? "Verifying..." : "🛡️ Run Simulated KYC Check"}
               </button>
             </form>
 
@@ -524,7 +536,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                     </strong>
                   </div>
                   <div>
-                    <span className="meta-label">OFAC Sanctions:</span>
+                    <span className="meta-label">Sanctions (simulated):</span>
                     <strong
                       data-testid="kyc-sanctions-badge"
                       style={{ color: kycResult.pep_sanctions_cleared ? "var(--success-text)" : "var(--danger-strong-text)" }}
@@ -604,6 +616,8 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                   value={transferDefect}
                   onChange={(e) => setTransferDefect(e.target.value)}
                   data-testid="select-transfer-defect"
+                  {...writeActionProps(readOnlyDemo)}
+                  aria-describedby={defectsOff ? "ft-transfer-defect-off" : undefined}
                 >
                   <option value="">None (Enforce Atomic Double-Entry)</option>
                   <option value="DEF-FT-001">
@@ -619,6 +633,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                     KYC_TIER_LIMIT_BYPASS (DEF-FT-003)
                   </option>
                 </select>
+                {defectsOff && <DefectSwitchOffNote id="ft-transfer-defect-off" />}
               </div>
 
               <button
@@ -675,15 +690,20 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
               </div>
             </div>
 
-            {!accountsLoaded && (
+            {demoReads === "hidden" && (
+              <HiddenInDemoNotice testId="fintech-accounts-hidden">
+                This public site does not send account records to visitors. The KYC check and the fraud check still work.
+              </HiddenInDemoNotice>
+            )}
+            {(demoReads === "checking" || (demoReads === "allowed" && !accountsLoaded)) && (
               <LoadingSkeleton rows={3} label="Loading accounts…" testId="accounts-loading" />
             )}
-            {accountsLoadError && (
+            {(demoReads === "unknown" || (demoReads === "allowed" && accountsLoadError)) && (
               <div data-testid="accounts-unavailable">
                 <LoadError
                   title="Accounts unavailable"
-                  message={accountsLoadError}
-                  onRetry={() => void loadAccounts()}
+                  message={demoReads === "unknown" ? HEALTH_CHECK_FAILED : accountsLoadError ?? ""}
+                  onRetry={retryAccounts}
                   testId="accounts-load-error"
                 />
               </div>
@@ -819,8 +839,8 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
             <div className="card-header-styled">
               <span className="step-num">4</span>
               <div>
-                <h3>ISO 20022 / SWIFT Credit Transfer (pain.001)</h3>
-                <p className="subtext">Cross-border interbank financial messaging initiation</p>
+                <h3>SWIFT Credit Transfer (pain.001-inspired JSON)</h3>
+                <p className="subtext">Sends a simulated cross-border payment message</p>
               </div>
             </div>
 
@@ -937,8 +957,8 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
             <div className="card-header-styled">
               <span className="step-num">5</span>
               <div>
-                <h3>Real-Time Fraud & 2FA Risk Assessment</h3>
-                <p className="subtext">Continuous transaction monitoring, velocity checks, and impossible travel detection</p>
+                <h3>Rule-Based Fraud & 2FA Risk Check</h3>
+                <p className="subtext">Checks one transaction on request: amount, velocity and country rules</p>
               </div>
             </div>
 
@@ -951,6 +971,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                   onChange={(e) => setFraudAccountId(e.target.value)}
                   data-testid="select-fraud-account"
                 >
+                  {demoReads !== "allowed" && <option value={fraudAccountId}>{fraudAccountId} (sample ID)</option>}
                   {accounts.map((a) => (
                     <option key={a.account_id} value={a.account_id}>
                       {a.account_id} ({a.account_holder})
@@ -1018,8 +1039,10 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                   value={fraudDefect}
                   onChange={(e) => setFraudDefect(e.target.value)}
                   data-testid="select-fraud-defect"
+                  {...writeActionProps(readOnlyDemo)}
+                  aria-describedby={defectsOff ? "ft-fraud-defect-off" : undefined}
                 >
-                  <option value="">None (Enforce Real-Time Risk Rules)</option>
+                  <option value="">None (Enforce Risk Rules)</option>
                   <option value="DEF-FT-004">
                     DEF-FT-004: Fraud Velocity Limit Bypass (Allows high burst attacks)
                   </option>
@@ -1027,6 +1050,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                     FRAUD_VELOCITY_BYPASS (DEF-FT-004)
                   </option>
                 </select>
+                {defectsOff && <DefectSwitchOffNote id="ft-fraud-defect-off" />}
               </div>
 
               <button
