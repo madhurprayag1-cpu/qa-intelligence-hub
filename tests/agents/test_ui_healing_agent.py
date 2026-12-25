@@ -79,6 +79,26 @@ def test_heal_input_placeholder():
     assert result["resilience_rating"] == "HIGH"
 
 
+@pytest.mark.parametrize(
+    "target_action,call",
+    [
+        ("click", "click()"),
+        ("fill('ATH')", "fill('ATH')"),
+        ("press('Enter')", "press('Enter')"),
+        ("click()", "click()"),
+    ],
+)
+def test_suggested_code_calls_the_action_once(target_action, call):
+    """An action that already has its arguments gets no second pair of brackets."""
+    result = UIHealingAgent().heal_selector(
+        broken_selector="#origin",
+        dom_snippet='<input id="origin" type="text" placeholder="Origin" />',
+        target_action=target_action,
+    )
+    assert result["status"] == "VERIFIED"
+    assert result["code_replacement"] == f"await {result['healed_selector']}.{call};"
+
+
 @pytest.mark.anyio
 async def test_ui_healing_agent_async_execution():
     """

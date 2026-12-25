@@ -1437,7 +1437,8 @@ class UIHealingAgent(BaseAgent):
                 f"{top['justification']} [Verified: exactly 1 matching element found in DOM, "
                 "and it carries the name in the broken selector or failure text]. Review before use."
             )
-            action_code = f"await {top['selector']}.{target_action}();"
+            action_call = target_action if "(" in target_action else f"{target_action}()"
+            action_code = f"await {top['selector']}.{action_call};"
             alternatives = [c["selector"] for c in named_unique[1:4]]
         elif ambiguous_candidates and not (named_unique if named_candidates else any_unique):
             top = max(
