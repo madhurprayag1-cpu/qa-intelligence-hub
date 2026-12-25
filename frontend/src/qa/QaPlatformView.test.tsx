@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ReadOnlyDemoContext } from "../components/ReadOnlyDemoContext";
 import { jsonResponse, requestUrl, stubFetch } from "../test/fetchMock";
 import { QaPlatformView } from "./QaPlatformView";
+import { GATE_POLICIES, gatePolicyLabel } from "./platform/qaPlatformFormat";
 import { useQaPlatform } from "./useQaPlatform";
 
 // Read from disk: Vitest turns CSS imports (even ?raw) into empty modules.
@@ -17,6 +18,7 @@ const partFiles = readdirSync(fromHere("./platform/")).filter((file) => file.end
 const partSources = partFiles.map((file) => readFileSync(fromHere(`./platform/${file}`), "utf8"));
 const viewSource = [shellSource, ...partSources].join("\n");
 const viewCss = readFileSync(fromHere("./QaPlatformView.css"), "utf8");
+const gateSource = readFileSync(fromHere("../../../qa-engine/quality_gate.py"), "utf8");
 
 const READ_ONLY_TITLE = "Disabled in the read-only public demo";
 
@@ -408,6 +410,7 @@ describe("QaPlatformView shows API values, not typed ones", () => {
     ],
     ["missing counts", () => jsonResponse({ ...STORED_RUN, passed_tests: null, failed_tests: null })],
     ["counts that do not add up", () => jsonResponse({ ...STORED_RUN, passed_tests: 12 })],
+    ["more passed tests than tests", () => jsonResponse({ ...STORED_RUN, passed_tests: 25 })],
   ])("shows the latest run as unavailable for %s", async (_case, respond) => {
     stubQaBackend([evidenceRoute(respond)]);
     render(<Harness />);
@@ -640,5 +643,317 @@ describe("QaPlatformView locator suggestion", () => {
     const result = screen.getByTestId("heal-result-box");
     expect(result).not.toHaveTextContent(/Suggested locator|other-btn|Other Candidates/);
     if (fields.alternatives.length > 0) expect(result).toHaveTextContent("Found in the HTML, Not Suggested");
+  });
+});
+
+const VERDICT_GREEN = "qpv-text-success";
+
+describe("QaPlatformView run results that prove less than a full pass", () => {
+  it.each([
+    ["No tests passed", { passed_tests: 0, skipped_tests: 20 }, "0/20", "qpv-text-secondary"],
+    ["15 of 20 passed, 5 skipped", { passed_tests: 15, skipped_tests: 5 }, "15/20", "qpv-text-secondary"],
+    ["unavailable", { passed_tests: 15 }, "15/20", "qpv-text-muted"],
+    ["unavailable", { passed_tests: 25 }, "25/20", "qpv-text-muted"],
+    ["unavailable", { failed_tests: -1 }, "20/20", "qpv-text-muted"],
+  ])("shows %s in a neutral colour on the stat card and the catalog panel for %o", async (label, counts, ratio, tone) => {
+    window.history.replaceState(null, "", "/?tab=qa-platform&subtab=catalog");
+    stubQaBackend([evidenceRoute(() => jsonResponse({ ...STORED_RUN, ...counts }))]);
+    render(<Harness />);
+
+    const result = screen.getByTestId("stat-latest-run-result");
+    await waitFor(() => expect(result).toHaveTextContent(label));
+    expect(result).toHaveClass(tone);
+    expect(result).not.toHaveClass(VERDICT_GREEN);
+    expect(screen.getByTestId("stat-card-quality-gate")).not.toHaveTextContent("PASSED");
+    const panelRatio = within(screen.getByTestId("catalog-evidence-panel")).getByText(ratio);
+    expect(panelRatio).toHaveClass(tone);
+    expect(panelRatio).not.toHaveClass(VERDICT_GREEN);
+  });
+
+  it("shows a full pass in green in both places", async () => {
+    window.history.replaceState(null, "", "/?tab=qa-platform&subtab=catalog");
+    stubQaBackend([evidenceRoute(() => jsonResponse(STORED_RUN))]);
+    render(<Harness />);
+
+    await waitFor(() => expect(screen.getByTestId("stat-latest-run-result")).toHaveTextContent("PASSED"));
+    expect(screen.getByTestId("stat-latest-run-result")).toHaveClass(VERDICT_GREEN);
+    expect(within(screen.getByTestId("catalog-evidence-panel")).getByText("20/20")).toHaveClass(VERDICT_GREEN);
+  });
+});
+
+describe("QaPlatformView gate policy text", () => {
+  /** A number of one preset policy, read from the backend source. */
+  const backendValue = (policy: string, field: string): number => {
+    const presets = gateSource.slice(gateSource.indexOf("PRESET_POLICIES"));
+    const block = new RegExp(`"${policy}": QualityGatePolicy\\(([\\s\\S]*?)\\n    \\),`).exec(presets)?.[1] ?? "";
+    return Number(new RegExp(`\\b${field}=([\\d.]+)`).exec(block)?.[1] ?? Number.NaN);
+  };
+
+  it("states the limits that the backend policies enforce", () => {
+    const names = Array.from(gateSource.matchAll(/^ {4}"(\w+)": QualityGatePolicy\(/gm), (m) => m[1] ?? "");
+    expect(names).toHaveLength(3);
+    expect(GATE_POLICIES).toEqual(
+      names.map((name) => ({
+        name,
+        minPassRate: backendValue(name, "min_pass_rate"),
+        maxCriticalDefects: backendValue(name, "max_critical_defects"),
+        maxContractFailures: backendValue(name, "max_contract_failures"),
+        minRagGroundedness: backendValue(name, "min_rag_groundedness"),
+      })),
+    );
+  });
+
+  it("shows the same policy text on the gate and the runner sub-tab", async () => {
+    window.history.replaceState(null, "", "/?tab=qa-platform&subtab=gate");
+    stubQaBackend();
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    const labels = GATE_POLICIES.map(gatePolicyLabel);
+    expect(labels[1]).toBe("STAGING_STANDARD (at least 95% pass, 0 critical defects, up to 1 contract failure, RAG at least 0.75)");
+    const options = (label: string) => within(screen.getByLabelText(label)).getAllByRole("option").map((o) => o.textContent);
+    expect(options("Gate Policy Tier")).toEqual(labels);
+    await user.click(screen.getByTestId("qa-subtab-runner"));
+    expect(options("Target Quality Gate Policy:")).toEqual(labels);
+  });
+});
+
+describe("QaPlatformView example question", () => {
+  it("starts with a question the policy text answers and names only topics it finds", async () => {
+    window.history.replaceState(null, "", "/?tab=qa-platform&subtab=ai");
+    stubQaBackend();
+    render(<Harness />);
+
+    const input = await screen.findByTestId("rag-query-input");
+    expect(input).toHaveValue("What does excess baggage cost?");
+    // At the default similarity floor a question about "3DS rules" finds no source.
+    expect(input).toHaveAttribute("placeholder", "Ask a question about airline policy (baggage, refunds)...");
+  });
+});
+
+const GATE_APPROVED = {
+  run_id: "QG-1",
+  policy_name: "PRODUCTION_STRICT",
+  status: "PASSED",
+  passed: true,
+  pass_rate: 1,
+  failure_rate: 0,
+  total: 7,
+  passed_tests: 7,
+  failed_tests: 0,
+  skipped: 0,
+  violations: [],
+  signals: {},
+  evaluated_at: "2026-10-01T10:00:00Z",
+};
+const RUNNER_PASSED = { total_tests: 140, passed_tests: 140, failed_tests: 0, duration_ms: 5, results: [], quality_gate: GATE_APPROVED };
+const IMPACT_PLAN = {
+  selected_test_files: ["tests/api/test_payments.py"],
+  selected_tags: [],
+  reasoning: [],
+  pytest_command: "pytest tests/api/test_payments.py",
+  playwright_command: "",
+};
+const BENCHMARK = {
+  total_requests: 40,
+  successful_requests: 40,
+  failed_requests: 0,
+  requests_per_second: 99.5,
+  duration_seconds: 1,
+  min_latency_ms: 1,
+  avg_latency_ms: 1,
+  max_latency_ms: 1,
+  p50_latency_ms: 1,
+  p90_latency_ms: 1,
+  p95_latency_ms: 1,
+  p99_latency_ms: 1,
+};
+const PIPELINE_READY = {
+  run_id: "LOOP-1",
+  overall_status: "PRODUCTION_READY",
+  total_duration_sec: 2,
+  total_capabilities: 7,
+  executed_tests: 20,
+  passed_tests: 20,
+  failed_tests: 0,
+  security_status: "PASSED",
+  quality_gate_status: "PASSED",
+  defects_found: 0,
+  defects_fixed: 0,
+  phases: [],
+};
+const RAG_ANSWER = { answer: "Synthetic answer", citations: [], groundedness_score: 1, provider: "MockAIProvider" };
+const RCA_ANSWER = { summary: "s", severity: "HIGH", root_cause: "Synthetic cause", affected_component: "payments", recommended_fix: "f" };
+
+/** The actions of the QA tab: the button, its route, a good answer and a text that only that answer brings. */
+const ACTIONS = [
+  { name: "gate", subTab: "gate", button: "evaluate-gate-btn", route: "/quality-gate/evaluate", good: GATE_APPROVED, shown: /RELEASE APPROVED/ },
+  {
+    name: "payload checker",
+    subTab: "ai",
+    button: "run-security-audit-btn",
+    route: "/security/audit",
+    good: { report: { status: "SECURE", findings: [], pci_dss_compliant: true, sanitization_status: "PASSED" } },
+    shown: /No card data pattern matched/,
+  },
+  { name: "test runner", subTab: "runner", button: "run-test-suite-btn", route: "/qa/test-runner/execute", good: RUNNER_PASSED, shown: /Quality Gate Status|140\/140/ },
+  {
+    name: "locator suggestion",
+    subTab: "self-heal",
+    button: "heal-selector-btn",
+    route: "/qa/self-heal/selector",
+    good: { run_id: "RUN-1", status: "COMPLETED", recommendation: SUGGESTED },
+    shown: /Suggested locator|Locator suggested/,
+  },
+  { name: "benchmark", subTab: "self-heal", button: "run-stress-btn", route: "/qa/performance/stress-test", good: BENCHMARK, shown: /THROUGHPUT|99\.5/ },
+  { name: "RAG assistant", subTab: "ai", button: "rag-query-btn", route: "/ai/rag/query", good: RAG_ANSWER, shown: /Synthetic answer/ },
+  { name: "RCA assistant", subTab: "ai", button: "run-rca-btn", route: "/ai/rca", good: RCA_ANSWER, shown: /Synthetic cause/ },
+  {
+    name: "scripted pipeline",
+    subTab: "catalog",
+    button: "trigger-orchestrator-btn",
+    route: "/qa/orchestrator/run",
+    good: PIPELINE_READY,
+    shown: /PRODUCTION_READY/,
+  },
+];
+
+describe("QaPlatformView after a good answer", () => {
+  beforeEach(() => {
+    // The staff routes need a session; the token is synthetic.
+    window.localStorage.setItem("qa_auth_token", "synthetic-token");
+  });
+  afterEach(() => {
+    window.localStorage.removeItem("qa_auth_token");
+  });
+
+  /** Opens a sub-tab; `api.up = false` makes the given route answer HTTP 500. */
+  function openWith(subTab: string, route: string, good: unknown, extra: Route[] = []) {
+    window.history.replaceState(null, "", `/?tab=qa-platform&subtab=${subTab}`);
+    const api = { up: true };
+    stubQaBackend([
+      {
+        match: (url, method) => method === "POST" && url.endsWith(route),
+        respond: () => (api.up ? jsonResponse(good) : jsonResponse({ detail: "synthetic outage" }, 500)),
+      },
+      evidenceRoute(() => jsonResponse(STORED_RUN)),
+      ...extra,
+    ]);
+    const { container } = render(<Harness />);
+    return { api, container, user: userEvent.setup() };
+  }
+
+  it.each(ACTIONS)("$name: an API error removes the old result", async ({ subTab, button, route, good, shown }) => {
+    const { api, container, user } = openWith(subTab, route, good);
+    await user.click(await screen.findByTestId(button));
+    await waitFor(() => expect(container).toHaveTextContent(shown));
+
+    api.up = false;
+    await user.click(screen.getByTestId(button));
+    expect(await screen.findByTestId("error-banner")).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(shown);
+    expect(screen.queryByTestId("success-banner")).not.toBeInTheDocument();
+
+    api.up = true;
+    await user.click(screen.getByTestId(button));
+    await waitFor(() => expect(container).toHaveTextContent(shown));
+    expect(screen.queryByTestId("error-banner")).not.toBeInTheDocument();
+  });
+
+  it("regression impact: an API error removes the old plan", async () => {
+    const { api, container, user } = openWith("runner", "/qa/regression/impact", IMPACT_PLAN);
+    await waitFor(() => expect(container).toHaveTextContent("pytest tests/api/test_payments.py"));
+
+    api.up = false;
+    await user.click(screen.getByRole("button", { name: /Database & Schema PR/ }));
+    expect(await screen.findByTestId("error-banner")).toBeInTheDocument();
+    expect(container).not.toHaveTextContent("pytest tests/api/test_payments.py");
+  });
+
+  it("release summary: an API error removes the old summary", async () => {
+    const { api, container, user } = openWith(
+      "runner",
+      "/qa/reporting/release-report",
+      { run_id: "REL-1", report_markdown: "Synthetic summary" },
+      [{ match: (url) => url.endsWith("/qa/test-runner/execute"), respond: () => jsonResponse(RUNNER_PASSED) }],
+    );
+    await user.click(await screen.findByTestId("run-test-suite-btn"));
+    await user.click(await screen.findByTestId("generate-release-report-btn"));
+    await waitFor(() => expect(container).toHaveTextContent("Synthetic summary"));
+
+    api.up = false;
+    await user.click(screen.getByTestId("generate-release-report-btn"));
+    expect(await screen.findByTestId("error-banner")).toBeInTheDocument();
+    expect(container).not.toHaveTextContent("Synthetic summary");
+  });
+
+  it("scripted pipeline: a failed refresh shows the stored run as unavailable, not the old PASSED", async () => {
+    let evidenceUp = true;
+    const { user } = openWith("catalog", "/qa/orchestrator/run", PIPELINE_READY, []);
+    await waitFor(() => expect(screen.getByTestId("stat-latest-run-result")).toHaveTextContent("PASSED"));
+    stubQaBackend([
+      { match: (url) => url.endsWith("/qa/orchestrator/run"), respond: () => jsonResponse(PIPELINE_READY) },
+      evidenceRoute(() => (evidenceUp ? jsonResponse(STORED_RUN) : jsonResponse({ detail: "synthetic outage" }, 500))),
+    ]);
+    evidenceUp = false;
+    await user.click(screen.getByTestId("trigger-orchestrator-btn"));
+    await waitFor(() => expect(screen.getByTestId("stat-latest-run-result")).toHaveTextContent("unavailable"));
+    expect(screen.queryByTestId("stat-latest-run-stamp")).not.toBeInTheDocument();
+    expect(screen.getByTestId("catalog-evidence-panel")).toHaveTextContent("unavailable");
+  });
+
+  it("gate history: a failed refresh replaces the old rows with the error", async () => {
+    let up = true;
+    window.history.replaceState(null, "", "/?tab=qa-platform&subtab=gate");
+    stubQaBackend([
+      {
+        match: (url) => url.includes("/quality-gate/runs"),
+        respond: () => (up ? jsonResponse([GATE_APPROVED]) : jsonResponse({ detail: "synthetic outage" }, 500)),
+      },
+    ]);
+    const user = userEvent.setup();
+    render(<Harness />);
+    expect(await screen.findByText("QG-1")).toBeInTheDocument();
+
+    up = false;
+    await user.click(screen.getByRole("button", { name: /Refresh/ }));
+    expect(await screen.findByTestId("gate-history-error")).toBeInTheDocument();
+    expect(screen.queryByText("APPROVED (simulation)")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { action: "gate", change: (user: ReturnType<typeof userEvent.setup>) => user.type(screen.getByLabelText("Failed Tests"), "4") },
+    { action: "payload checker", change: (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("button", { name: /Card Data/ })) },
+    { action: "test runner", change: (user: ReturnType<typeof userEvent.setup>) => user.selectOptions(screen.getByLabelText("Target Quality Gate Policy:"), "DEV_PR_FAST") },
+    { action: "locator suggestion", change: (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("button", { name: "Preset: Dynamic ID" })) },
+    { action: "benchmark", change: (user: ReturnType<typeof userEvent.setup>) => user.selectOptions(screen.getByTestId("stress-requests-select"), "80") },
+  ])("$action: a result is not shown next to other inputs", async ({ action, change }) => {
+    const { subTab, button, route, good, shown } = ACTIONS.find((a) => a.name === action)!;
+    const { container, user } = openWith(subTab, route, good);
+    await user.click(await screen.findByTestId(button));
+    await waitFor(() => expect(container).toHaveTextContent(shown));
+
+    await change(user);
+    expect(container).not.toHaveTextContent(shown);
+  });
+
+  it.each([
+    [{ passed_tests: 0, failed_tests: 0 }, "No tests passed"],
+    [{ passed_tests: 135, failed_tests: 0 }, "135 of 140 passed, 5 skipped"],
+    [{ passed_tests: 137, failed_tests: 3 }, "137 of 140 tests passed, 3 failed"],
+  ])("test runner: %o is never plain green", async (counts, text) => {
+    const { user } = openWith("runner", "/qa/test-runner/execute", { ...RUNNER_PASSED, ...counts });
+    await user.click(await screen.findByTestId("run-test-suite-btn"));
+
+    const card = (await screen.findByText("Passed (Simulated)")).closest(".stat-card") as HTMLElement;
+    expect(card).toHaveTextContent(text);
+    expect(within(card).getByText(String(counts.passed_tests))).not.toHaveClass(VERDICT_GREEN);
+    expect(screen.getByTestId("runner-gate-status")).not.toHaveClass(VERDICT_GREEN);
+  });
+
+  it("scripted pipeline: a report with no passed test is not green", async () => {
+    const { user } = openWith("catalog", "/qa/orchestrator/run", { ...PIPELINE_READY, executed_tests: 0, passed_tests: 0 });
+    await user.click(await screen.findByTestId("trigger-orchestrator-btn"));
+    expect(await screen.findByText("PRODUCTION_READY")).not.toHaveClass(VERDICT_GREEN);
   });
 });

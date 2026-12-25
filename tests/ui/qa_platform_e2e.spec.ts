@@ -21,7 +21,9 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     await expect(page.locator(".stat-value").first()).toHaveText(String(catalog.summary.total_capabilities));
     // The run card repeats the stored CI run the API returns: result, run ID and short SHA.
     const evidence = JSON.parse(readFileSync(resolve(__dirname, "../../.qa/evidence/latest_evidence.json"), "utf8"));
-    await expect(page.getByTestId("stat-latest-run-result")).toHaveText(evidence.failed_tests > 0 ? "FAILED" : "PASSED");
+    const skipped = evidence.skipped_tests ?? 0;
+    const passedText = skipped > 0 ? `${evidence.passed_tests} of ${evidence.total_tests} passed, ${skipped} skipped` : "PASSED";
+    await expect(page.getByTestId("stat-latest-run-result")).toHaveText(evidence.failed_tests > 0 ? "FAILED" : passedText);
     await expect(page.getByTestId("stat-latest-run-stamp")).toContainText(evidence.run_id);
     await expect(page.getByTestId("stat-latest-run-stamp")).toContainText(evidence.commit_sha.slice(0, 7));
 
@@ -52,7 +54,14 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     // Navigate to AI subtab
     await page.locator('[data-testid="qa-subtab-ai"]').click();
 
-    // 1. Test RAG Query
+    // 1. The example question is one the policy text answers
+    await expect(page.getByTestId("rag-query-input")).toHaveValue("What does excess baggage cost?");
+    await page.getByTestId("rag-query-btn").click();
+    await expect(page.getByTestId("rag-result-box")).toContainText("Excess baggage", { ignoreCase: true });
+    await expect(page.getByTestId("rag-result-box").locator(".citation-chip").first()).toBeVisible();
+    await expect(page.getByTestId("rag-result-box")).not.toContainText("No relevant domain knowledge");
+
+    // Test RAG Query
     await page.locator('[data-testid="rag-query-input"]').fill("What is the baggage policy?");
     await page.locator('[data-testid="rag-query-btn"]').click();
 
@@ -84,6 +93,18 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     await page.locator('[data-testid="evaluate-gate-btn"]').click();
     await expect(page.locator('[data-testid="gate-evaluation-result"]')).toContainText("SIMULATION: RELEASE BLOCKED");
     await expect(page.locator('[data-testid="gate-evaluation-result"]')).toContainText("Gate Policy Violations:");
+
+    // 3. An approved result does not stay next to other inputs or after an API error
+    await page.locator("#gate-failed").fill("0");
+    await page.getByTestId("evaluate-gate-btn").click();
+    await expect(page.getByTestId("gate-evaluation-result")).toContainText("SIMULATION: RELEASE APPROVED");
+    await page.locator("#gate-failed").fill("4");
+    await expect(page.getByTestId("gate-evaluation-result")).toHaveCount(0);
+    await page.locator("#gate-failed").fill("0");
+    await page.route("**/quality-gate/evaluate", (route) => route.fulfill({ status: 500, json: { detail: "synthetic outage" } }));
+    await page.getByTestId("evaluate-gate-btn").click();
+    await expect(page.getByTestId("error-banner")).toBeVisible();
+    await expect(page.getByTestId("gate-evaluation-result")).toHaveCount(0);
   });
 
   test("Scenario 5: Interactive Regression Impact Simulator, Test Runner & Advisory Release Report", async ({ page }) => {
