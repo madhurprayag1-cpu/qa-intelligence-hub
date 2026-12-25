@@ -1,8 +1,166 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 
 // TEST 14 starts from the dark theme; with nothing saved the theme follows the
 // OS colour scheme, so emulate a dark OS setting.
 test.use({ colorScheme: "dark" });
+
+// ---------------------------------------------------------------------------
+// Mocked evidence answers in the API contract's shape (QaTestPage, QaRunSummary,
+// QaTestEvidence): null, "" and [] where a CI snapshot stores nothing.
+// ---------------------------------------------------------------------------
+const RUN_ID = "RUN-CI-4242-ABCDEF12";
+const ROW_COUNT = 25;
+const capabilityId = (index: number) => `CAP-AIR-TEST_ROW_${String(index).padStart(2, "0")}`;
+const FIRST_ROW = capabilityId(1);
+const LAST_ROW = capabilityId(ROW_COUNT);
+
+const testRows = Array.from({ length: ROW_COUNT }, (_, i) => ({
+  test_id: capabilityId(i + 1),
+  capability_id: capabilityId(i + 1),
+  test_name: `Stored test ${i + 1}`,
+  domain: "airline",
+  layer: "API",
+  feature: `Stored test ${i + 1}`,
+  priority: null,
+  status: "FAIL",
+  duration_sec: 0.017,
+  duration_ms: 17,
+  run_id: RUN_ID,
+  timestamp: "2026-12-20T07:54:21Z",
+  source_test: `backend/tests/test_airlines.py::test_row_${i + 1}`,
+  evidence_available: true,
+}));
+
+const testPage = {
+  run_id: RUN_ID,
+  evidence_freshness: {
+    status: "UNKNOWN",
+    snapshot_commit_sha: "abcdef1234567890",
+    serving_commit_sha: null,
+    snapshot_timestamp: "2026-12-20T07:55:56Z",
+    message: "Stored execution results.",
+  },
+  total: ROW_COUNT,
+  passed: 0,
+  failed: ROW_COUNT,
+  passed_count: 0,
+  failed_count: ROW_COUNT,
+  skipped: 0,
+  blocked: 0,
+  page: 1,
+  limit: ROW_COUNT,
+  total_pages: 1,
+  items: testRows,
+  tests: testRows,
+};
+
+const failedCounts = { total: ROW_COUNT, passed: 0, failed: ROW_COUNT };
+const failedRun = {
+  run_id: RUN_ID,
+  transaction_id: "",
+  execution_id: "",
+  status: "FAIL",
+  overall_status: "FAIL",
+  environment: "github_actions_ci",
+  commit_sha: "abcdef1234567890",
+  branch: "",
+  timestamp: "2026-12-20T07:55:56Z",
+  start_time: "",
+  end_time: "",
+  duration_sec: 618.33,
+  duration_seconds: 618.33,
+  duration_formatted: "618.33s",
+  total_capabilities: 1,
+  total_tests: ROW_COUNT,
+  passed: 0,
+  failed: ROW_COUNT,
+  skipped: 0,
+  blocked: 0,
+  passed_tests: 0,
+  failed_tests: ROW_COUNT,
+  skipped_tests: 0,
+  pass_rate: 0,
+  domains: { airline: failedCounts },
+  domain_breakdown: { airline: failedCounts },
+  domains_executed: ["airline"],
+  layers: { API: failedCounts },
+  layer_breakdown: { API: failedCounts },
+  layers_executed: ["API"],
+  quality_gate: { policy: "", passed: false, status: "NOT_RECORDED", audit_mode: "" },
+  quality_gate_result: "NOT_RECORDED",
+  evidence_status: "RECORDED",
+  evidence_available: true,
+};
+
+const check = (index: number) => ({
+  assertion_index: index,
+  name: `Stored check ${index}`,
+  expected: "HTTP 200",
+  actual: "HTTP 500",
+  status: "FAIL",
+});
+
+const evidenceFor = (testId: string) => ({
+  capability_id: testId,
+  test_id: testId,
+  test_name: "Stored test",
+  domain: "AIRLINE",
+  layer: "API",
+  feature: "Stored test",
+  priority: null,
+  status: "FAIL",
+  source_file: "backend/tests/test_airlines.py",
+  source_function: "test_row",
+  run_id: RUN_ID,
+  execution_id: "",
+  duration_sec: 0.017,
+  duration_ms: 17,
+  timestamp: "2026-12-20T07:54:21Z",
+  environment: "github_actions_ci",
+  commit_sha: "abcdef1234567890",
+  http_method: null,
+  endpoint: null,
+  response_status: null,
+  response_validation: null,
+  // The first row has no stored checks; every other row has more than fit on the screen.
+  assertions: testId === FIRST_ROW ? [] : Array.from({ length: 20 }, (_, i) => check(i)),
+  preconditions: null,
+  expected_result: "Test completes with all assertions passing",
+  actual_result: "Test failed",
+  defect_association: null,
+  failure_reason: "AssertionError: 500 != 200",
+  evidence_artifact: "GitHub Actions CI run #4242; JUnit XML testcase backend.tests.test_airlines::test_row",
+  sensitive_data_masked: false,
+});
+
+async function mockEvidenceApi(page: Page): Promise<void> {
+  const answer = (route: Route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/qa/tests") || path.endsWith("/tests")) return route.fulfill({ json: testPage });
+    if (path.endsWith("/qa/runs")) {
+      return route.fulfill({ json: { total: 1, page: 1, limit: 50, total_pages: 1, runs: [failedRun] } });
+    }
+    if (path.includes("/qa/tests/")) {
+      return route.fulfill({ json: evidenceFor(decodeURIComponent(path.split("/qa/tests/")[1])) });
+    }
+    return route.fulfill({ json: failedRun });
+  };
+  await page.route(/\/qa\/(tests|runs)([/?]|$)/, answer);
+}
+
+async function openQaTab(page: Page, subtab: "tests" | "runs"): Promise<void> {
+  await page.getByTestId("tab-qa-platform").click();
+  await page.getByTestId(`qa-subtab-${subtab}`).click();
+}
+
+/** Where the keyboard focus is, seen from the open dialog. "none" is the browser's own controls. */
+function focusPlace(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body) return "none";
+    return active.closest('[data-testid="test-evidence-modal"]') ? "dialog" : "page behind";
+  });
+}
 
 test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
   test.beforeEach(async ({ page }) => {
@@ -111,10 +269,12 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
     const pageUrl = new URL(page.url());
 
     // Local CI intentionally serves the React dev app from localhost while the
-    // FastAPI backend runs on 127.0.0.1:8000. Production/preview deployments
-    // must use same-origin Vercel rewrites.
+    // FastAPI backend runs on another port: VITE_API_BASE_URL when it is set (the
+    // frontend reads the same variable), else 127.0.0.1:8000. Production/preview
+    // deployments must use same-origin Vercel rewrites.
     if (pageUrl.hostname === "localhost" || pageUrl.hostname === "127.0.0.1") {
-      expect(requestUrl.origin).toBe("http://127.0.0.1:8000");
+      const apiBase = process.env.VITE_API_BASE_URL?.trim() || "http://127.0.0.1:8000";
+      expect(requestUrl.origin).toBe(new URL(apiBase).origin);
     } else {
       expect(requestUrl.origin).toBe(pageUrl.origin);
     }
@@ -164,6 +324,8 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
     await expect(page.locator('[data-testid="test-evidence-modal"]')).toBeVisible();
     await expect(page.locator("#evidence-modal-title")).toBeVisible();
     await expect(page.locator(".evidence-body")).toBeVisible();
+    await expect(page.getByTestId("evidence-result")).toHaveText(/^(PASSED|FAILED|SKIPPED|BLOCKED|UNKNOWN)$/);
+    await expect(page.getByTestId("evidence-ci-link")).toHaveAttribute("href", /\/actions\/runs\/\d+$/);
   });
 
   test("TEST 6A: API failure is shown as unavailable, never as zero tests", async ({ page }) => {
@@ -183,26 +345,36 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
     await expect(page.locator('[data-testid="test-empty-state"]')).toHaveCount(0);
   });
 
-  test("TEST 6: Verify expected vs actual assertion details in evidence drawer", async ({ page }) => {
-    await page.locator('[data-testid="tab-qa-platform"]').click();
-    await page.locator('[data-testid="qa-subtab-tests"]').click();
+  test("TEST 6: Evidence drawer shows the stored checks, or says that none were stored", async ({ page }) => {
+    await mockEvidenceApi(page);
+    await openQaTab(page, "tests");
 
-    const evidenceBtn = page.locator('button[data-testid^="view-evidence-btn-"]').first();
-    await expect(evidenceBtn).toBeVisible({ timeout: 10000 });
-    await evidenceBtn.click();
+    // A record without stored checks: no HTTP block and no made-up check.
+    await page.getByTestId(`view-evidence-btn-${FIRST_ROW}`).click();
+    const dialog = page.getByTestId("test-evidence-modal");
+    await expect(page.getByTestId("evidence-no-checks")).toHaveText("This run stored no per-check details.");
+    await expect(page.getByTestId("evidence-result")).toHaveText("FAILED");
+    await expect(dialog).toContainText("Failure reason: AssertionError: 500 != 200");
+    await expect(page.getByTestId("evidence-http")).toHaveCount(0);
+    await expect(page.getByTestId("assertion-item-0")).toHaveCount(0);
+    await page.getByTestId("close-evidence-modal").click();
+    await expect(dialog).toHaveCount(0);
 
-    // Verify assertion list
-    await expect(page.locator('[data-testid="test-assertion-list"]')).toBeVisible();
-    const firstAssertion = page.locator('[data-testid="assertion-item-0"]');
-    await expect(firstAssertion).toBeVisible();
+    // A record with stored checks: expected and actual of each one.
+    await page.getByTestId(`view-evidence-btn-${LAST_ROW}`).click();
+    const firstAssertion = page.getByTestId("assertion-item-0");
+    await expect(page.getByTestId("test-assertion-list")).toBeVisible();
+    await expect(firstAssertion).toContainText("FAILED");
+    await expect(firstAssertion).toContainText("Expected: HTTP 200");
+    await expect(firstAssertion).toContainText("Actual: HTTP 500");
+  });
 
-    // Verify Expected and Actual blocks
-    await expect(firstAssertion).toContainText("Expected:");
-    await expect(firstAssertion).toContainText("Actual:");
-
-    // Close modal
-    await page.locator('[data-testid="close-evidence-modal"]').click();
-    await expect(page.locator('[data-testid="test-evidence-modal"]')).toHaveCount(0);
+  test("TEST 6B: An API failure leaves no result or count on the summary cards", async ({ page }) => {
+    await page.route(/\/qa\/tests(\?|$)/, (route) => route.fulfill({ status: 503, json: { detail: "down" } }));
+    await openQaTab(page, "tests");
+    await expect(page.getByTestId("test-explorer-unavailable")).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId("test-explorer-run")).toHaveText("Stored run: unavailable");
+    await expect(page.locator(".test-explorer-container .stat-value")).toHaveText(Array(4).fill("unavailable"));
   });
 
   // ==========================================================================
@@ -226,13 +398,25 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
     await expect(page.locator('[data-testid="run-summary-view"]')).toBeVisible();
   });
 
-  test("TEST 9: Verify run summary metadata and quality gate status", async ({ page }) => {
+  test("TEST 9: Verify run summary metadata and result", async ({ page }) => {
     await page.locator('[data-testid="tab-qa-platform"]').click();
     await page.locator('[data-testid="qa-subtab-runs"]').click();
 
     await expect(page.locator('[data-testid="run-summary-view"]')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('[data-testid="run-summary-view"]')).toContainText("RUN SUMMARY");
-    await expect(page.locator('[data-testid="run-summary-view"]')).toContainText("Pass");
+    await expect(page.getByTestId("run-result")).toHaveText(/^(PASSED|FAILED)$/);
+    await expect(page.getByTestId("run-summary-view")).toContainText(/\d+ of \d+ tests passed/);
+    await expect(page.getByTestId("run-ci-link")).toHaveAttribute("href", /\/actions\/runs\/\d+$/);
+  });
+
+  test("TEST 9B: A failed run reads failed in the run list, the summary and the test table", async ({ page }) => {
+    await mockEvidenceApi(page);
+    await openQaTab(page, "runs");
+
+    await expect(page.getByTestId("run-result")).toHaveText("FAILED");
+    await expect(page.getByTestId(`run-item-${RUN_ID}`)).toContainText("FAILED");
+    await expect(page.locator(".rx-table tbody tr").first()).toContainText("FAILED");
+    await expect(page.getByTestId("run-explorer-container")).not.toContainText(/PASSED|100%|Gate|Txn/);
   });
 
   test("TEST 10: Open a domain breakdown card and filter run tests", async ({ page }) => {
@@ -256,7 +440,7 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
     await expect(page.locator("body")).toContainText("Layer:");
   });
 
-  test("TEST 12: Direct Capability ID search retrieves metadata and execution history", async ({ page }) => {
+  test("TEST 12: Direct Capability ID search retrieves metadata and the latest stored result", async ({ page }) => {
     await page.locator('[data-testid="tab-qa-platform"]').click();
     await page.locator('[data-testid="qa-subtab-runs"]').click();
 
@@ -269,7 +453,7 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
     // Verify searched capability details card
     await expect(page.locator('[data-testid="searched-cap-details"]')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('[data-testid="searched-cap-details"]')).toContainText("CAP-AIR-TEST_LIST_AIRLINES");
-    await expect(page.locator('[data-testid="searched-cap-details"]')).toContainText("Execution History");
+    await expect(page.locator('[data-testid="searched-cap-details"]')).toContainText("Latest stored result");
   });
 
   test("TEST 13: Open execution evidence from run drill-down table", async ({ page }) => {
@@ -280,9 +464,9 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
     await expect(viewEvidenceBtn).toBeVisible({ timeout: 15000 });
     await viewEvidenceBtn.click();
 
-    // Verify modal overlay opens with assertion evidence
-    await expect(page.locator('.modal-overlay[role="dialog"]')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('.modal-overlay[role="dialog"]')).toContainText("Verified Assertion Evidence");
+    // Verify the evidence dialog opens with the stored record
+    await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("dialog")).toContainText("Recorded checks");
   });
 
   test("TEST 14: Switch Light/Dark mode and verify UI remains completely functional and accessible", async ({
@@ -309,4 +493,76 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
     await page.locator('[data-testid="theme-toggle-btn"]').click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   });
+
+  // ==========================================================================
+  // EVIDENCE DIALOGS: POSITION AND KEYBOARD, PAGE WIDTH
+  // ==========================================================================
+
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 360, height: 740 },
+  ]) {
+    for (const view of [
+      { subtab: "tests", name: "Test Explorer", button: "view-evidence-btn" },
+      { subtab: "runs", name: "Run Explorer", button: "view-run-evidence" },
+    ] as const) {
+      test(`TEST 15: ${view.name} evidence dialog is in view and works by keyboard at ${size.width}px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(size);
+        await mockEvidenceApi(page);
+        await openQaTab(page, view.subtab);
+
+        for (const row of [FIRST_ROW, LAST_ROW]) {
+          const opener = page.getByTestId(`${view.button}-${row}`);
+          await opener.focus();
+          await page.keyboard.press("Enter");
+
+          const dialog = page.getByRole("dialog", { name: "Stored test" });
+          const close = page.getByTestId("close-evidence-modal");
+          await expect(page.getByTestId("evidence-result")).toHaveText("FAILED");
+          await expect(dialog).toBeInViewport({ ratio: 1 });
+          await expect(close).toBeInViewport({ ratio: 1 });
+
+          // Focus moves into the dialog and never reaches the page behind it.
+          await expect(close).toBeFocused();
+          for (let press = 0; press < 4; press++) {
+            await page.keyboard.press("Tab");
+            expect(await focusPlace(page)).not.toBe("page behind");
+          }
+
+          // The close button stays in view at the end of a long record.
+          await page.locator(".evidence-body > :last-child").evaluate((el) => el.scrollIntoView({ block: "end" }));
+          await expect(close).toBeInViewport({ ratio: 1 });
+
+          await page.keyboard.press("Escape");
+          await expect(page.getByTestId("test-evidence-modal")).toHaveCount(0);
+          await expect(opener).toBeFocused();
+        }
+      });
+    }
+  }
+
+  for (const width of [360, 768, 1280]) {
+    test(`TEST 16: Test Explorer and Run Explorer do not widen the page at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      for (const view of [
+        { subtab: "tests", firstRow: '[data-testid="test-evidence-table"] tbody tr' },
+        { subtab: "runs", firstRow: ".rx-table tbody tr" },
+      ] as const) {
+        await openQaTab(page, view.subtab);
+        await expect(page.locator(view.firstRow).first()).toBeVisible({ timeout: 15000 });
+        // The view's own right edge: another part of the page may still be wider on its own.
+        const overflow = await page
+          .locator(".test-explorer-container, .run-explorer-container")
+          .evaluate((view) => {
+            const limit = document.documentElement.clientWidth;
+            return [view, ...view.querySelectorAll(":scope > *, .rx-main-grid > *")]
+              .map((el) => Math.round(el.getBoundingClientRect().right - limit))
+              .filter((extra) => extra > 0);
+          });
+        expect(overflow, `${view.subtab}: pixels past the ${width}px page`).toEqual([]);
+      }
+    });
+  }
 });
