@@ -99,6 +99,7 @@ def test_missing_report_leaves_the_scores_unset(repo):
         {"metrics": GOOD_METRICS | {"groundedness": True}},
         {"metrics": GOOD_METRICS | {"groundedness": float("nan")}},
         {"metrics": GOOD_METRICS | {"groundedness": 1.2}},
+        {"metrics": GOOD_METRICS | {"groundedness": 10**400}},
         {"total_queries": 0},
         {"failed_queries": None},
     ],
@@ -110,7 +111,30 @@ def test_doubtful_report_counts_as_not_measured(repo, change):
     assert gate["rag_evaluation"]["status"] == "NOT_MEASURED"
 
 
-@pytest.mark.parametrize("content", ["", "{not json", "[]", '{"metrics": 1}'])
+@pytest.mark.parametrize(
+    "revision",
+    ["UNKNOWN_COMMIT", "local-unresolved", "", None, "a" * 39, "a" * 41, "A" * 40, "g" * 40, "a" * 40 + "\n"],
+)
+def test_revision_that_is_no_commit_sha_counts_as_not_measured(repo, monkeypatch, revision):
+    """Two equal values prove nothing when neither names a commit."""
+    monkeypatch.setattr(tools, "_candidate_revision", lambda: revision)
+    write_rag_report(repo, revision)
+
+    gate = _tool_gate()
+
+    assert gate["passed"] is False
+    assert gate["rag_evaluation"]["status"] == "NOT_MEASURED"
+    assert read_rag_measurement(repo, REVISION).usable is False
+
+
+def test_report_of_a_commit_is_not_used_when_the_current_revision_is_unknown(repo, monkeypatch):
+    write_rag_report(repo, REVISION)
+    assert _tool_gate()["passed"] is True
+    monkeypatch.setattr(tools, "_candidate_revision", lambda: "UNKNOWN_COMMIT")
+    assert _tool_gate()["passed"] is False
+
+
+@pytest.mark.parametrize("content", ["", "{not json", "[]", '{"metrics": 1}', pytest.param("[" * 200_000, id="nested")])
 def test_unreadable_report_fails_the_gate(repo, content):
     write_rag_report(repo, REVISION).write_text(content, encoding="utf-8")
     assert _tool_gate()["passed"] is False
