@@ -1,6 +1,6 @@
 """Structured Test Evidence Persistence & Validation Engine.
 
-Adheres strictly to MASTER PROMPT Section 13, AGENTS.md Sections 2, 5, 6, 22:
+See docs/ENGINEERING_PRINCIPLES.md Sections 2, 5, 6, 22:
 - Generates and persists structured, machine-readable evidence for every test execution.
 - Captures mandatory fields:
     - test_id

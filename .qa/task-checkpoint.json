@@ -120,13 +120,13 @@
     },
     {
       "id": "C4_SECURITY_DAST",
-      "name": "Automated DAST Security Scan",
+      "name": "Payload Pattern Check (not DAST)",
       "triggers": [
         "backend/app/**",
         "qa-engine/security_scanner.py",
         "tests/security/**"
       ],
-      "description": "DAST scanner confirms status SECURE on baseline gate suite with 100% compliance",
+      "description": "Payload pattern check finds no match in the clean baseline payloads (status SECURE); it sends no HTTP request, the DAST scan is dast-zap.yml",
       "command": "python qa-engine/security_scanner.py --mode gate"
     },
     {
@@ -201,7 +201,7 @@
     "production_verification_policy": "The application baseline SHA and deployment/serving-revision match were externally verified on 2026-10-17. Documentation-only commits are not to be represented as the deployed application revision until independently verified.",
     "production_evidence_snapshot": "Test Explorer snapshot RUN-CI-49060661254-5AA06396: 650/650 PASS (568 Pytest + 82 Playwright) parsed from GitHub Actions run 49060661254 job logs for tested commit 5aa06396457bd553be2a326651527d949ef63e9a (2026-12-13). Execution evidence for that revision only; not a production certification.",
     "runtime_verification": "No Vercel runtime errors found in the final verification window; active process telemetry reported 0 observed 5xx.",
-    "security_and_quality_gate": "PRODUCTION_STRICT approved; deterministic offline RAG benchmark 15/15 passed (groundedness 0.9685, context relevance 1.00, citation accuracy 0.90, truthful refusal 1.00); scoped DAST 5/5 probes passed with 0 findings. No external OWASP/PCI DSS certification is implied.",
+    "security_and_quality_gate": "PRODUCTION_STRICT approved; deterministic offline RAG benchmark 15/15 passed (groundedness 0.9685, context relevance 1.00, citation accuracy 0.90, truthful refusal 1.00); payload pattern check (not DAST) 5/5 payloads passed with 0 findings. No external OWASP/PCI DSS certification is implied.",
     "ai_mode": "HERMETIC_OFFLINE_MOCK",
     "future_enhancements": "Explicitly non-blocking: revision-bound CI artifact ingestion into Test Explorer; live-provider integration; durable external observability aggregation; automatic rollback orchestration; richer requirement-to-code persistence; autonomous corrective-release feedback."
   }
