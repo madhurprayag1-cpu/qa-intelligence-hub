@@ -39,6 +39,16 @@ async def test_run_portfolio_demonstration_success():
         assert len(mod.summary) > 0
 
 
+@pytest.mark.anyio
+async def test_portfolio_demo_text_claims_only_a_local_run(capsys):
+    """The demo runs in memory, so its text must not claim production or a no-edit extension path."""
+    await run_portfolio_demonstration(verbose=True)
+    out = capsys.readouterr().out
+    assert "All 7 local demo modules passed (in memory, synthetic data)." in out
+    assert "production-verified" not in out
+    assert "zero core code" not in out
+
+
 def test_portfolio_demo_cli_execution():
     """Verify that portfolio_demo CLI runs and exits with status code 0."""
     import subprocess
