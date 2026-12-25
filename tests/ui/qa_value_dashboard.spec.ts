@@ -72,4 +72,28 @@ test.describe("QA Value dashboard @qa-value", () => {
 
     await expect(qaValue.emptyState).toBeVisible();
   });
+
+  test("QAV-7: an older file's build counts are not shown as deploys", async ({ page }) => {
+    const old = { unit: "per_week", status: "ok", source: "synthetic", detail: "synthetic" };
+    const qaValue = new QaValueDashboardPage(page);
+    await qaValue.stubMetrics({
+      ...QA_VALUE_SAMPLE,
+      sections: [
+        {
+          id: "delivery",
+          title: "Delivery (DORA)",
+          description: "synthetic",
+          metrics: [
+            { ...old, id: "deploy_frequency", label: "Production deploys per week", value: 12.5, display: "12.5/week" },
+            { ...old, id: "change_failure_rate", label: "Change failure rate", value: 40, display: "40%" },
+          ],
+        },
+      ],
+    });
+    await qaValue.goto();
+
+    await expect(qaValue.metric("deploy_frequency")).toContainText("Production builds per week");
+    await expect(qaValue.metricValue("change_failure_rate")).toHaveText("N/A");
+    await expect(qaValue.section("delivery")).not.toContainText("deploys per week");
+  });
 });
