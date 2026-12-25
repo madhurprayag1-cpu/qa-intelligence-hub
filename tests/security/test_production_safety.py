@@ -1,6 +1,7 @@
 import asyncio
 import importlib
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,7 @@ from app.core.production_safety import (
     is_production_runtime,
 )
 from app.main import app
+from tests.conftest import auth_headers
 
 
 @pytest.fixture
@@ -194,6 +196,81 @@ def test_anonymous_recruiter_can_start_demo_but_cannot_read_records(client, prod
     )
     assert private_booking.status_code == 404
     assert private_booking.json() == {"detail": "Not found"}
+
+
+# Ways a client may write one record id in a path.
+ID_FORMS = {
+    "plain": "{id}",
+    "leading_zero": "0{id}",
+    "signed": "+{id}",
+    "decimal": "{id}.0",
+    "space_before": "%20{id}",
+    "space_after": "{id}%20",
+    "trailing_slash": "{id}/",
+    "not_a_number": "abc",
+}
+
+
+@pytest.fixture
+def demo_user_booking_id(client):
+    """A paid booking that belongs to the public demo user, created with writes enabled."""
+    headers = auth_headers()
+    flight = max(client.get("/flights").json(), key=lambda row: row["available_seats"])
+    booking = client.post(
+        "/bookings",
+        headers=headers,
+        json={
+            "flight_id": flight["id"],
+            "passenger_name": "Read Policy",
+            "passenger_email": "passenger@qahub.io",
+            "seats": 1,
+        },
+    )
+    assert booking.status_code == 201, booking.text
+    booking_id = booking.json()["id"]
+    payment = client.post("/payments", headers=headers, json={"booking_id": booking_id, "method": "CREDIT_CARD"})
+    assert payment.status_code == 201, payment.text
+    for path in (f"/bookings/{booking_id}", f"/payments/{booking_id}"):
+        assert client.get(path, headers=headers).status_code == 200
+    return booking_id
+
+
+# demo_user_booking_id comes before production_mode: the record is created first.
+@pytest.mark.parametrize("id_form", ID_FORMS.values(), ids=ID_FORMS.keys())
+def test_read_policy_covers_every_id_form(client, demo_user_booking_id, production_mode, id_form):
+    token = client.post("/auth/demo-session").json()["access_token"]
+    record_id = id_form.format(id=demo_user_booking_id)
+    statuses = {
+        f"{method} {resource}": client.request(
+            method,
+            f"/{resource}/{record_id}",
+            headers={"Authorization": f"Bearer {token}"},
+            follow_redirects=False,
+        ).status_code
+        for resource in ("bookings", "payments")
+        for method in ("GET", "HEAD")
+    }
+    assert statuses == {"GET bookings": 404, "HEAD bookings": 404, "GET payments": 404, "HEAD payments": 404}
+
+
+def test_read_policy_covers_every_sensitive_read_in_the_inventory(client, production_mode):
+    inventory = Path(__file__).resolve().parents[2] / "docs" / "SECURITY_ENDPOINT_INVENTORY.md"
+    routes = re.findall(r"^\| GET \| `([^`]+)` \| Sensitive read", inventory.read_text(encoding="utf-8"), re.MULTILINE)
+    assert "/bookings/{booking_id}" in routes and "/payments/{booking_id}" in routes
+    not_covered = []
+    for route in routes:
+        for id_form in ID_FORMS.values():
+            path = re.sub(r"\{\w+\}", id_form.rstrip("/").format(id=1), route)
+            response = client.get(path, headers=auth_headers(), follow_redirects=False)
+            if (response.status_code, response.json()) != (404, {"detail": "Not found"}):
+                not_covered.append((path, response.status_code))
+    assert not_covered == []
+
+
+def test_ancillary_catalog_stays_public(client, production_mode):
+    response = client.get("/bookings/ancillaries/catalog")
+    assert response.status_code == 200
+    assert response.json()
 
 
 def test_bootstrap_failure_response_is_generic_and_non_cacheable():
