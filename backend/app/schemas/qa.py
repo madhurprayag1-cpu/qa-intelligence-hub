@@ -240,12 +240,14 @@ class QaReleaseReport(BaseModel):
 class QaSelfHealRecommendation(BaseModel):
     """The UIHealingAgent's verdict (ai-engine/agents.py ``heal_selector``), keys in its order."""
 
-    status: str = Field(description="VERIFIED, AMBIGUOUS_MATCH or HEALING_FAILED.")
+    status: str = Field(description="VERIFIED, NEEDS_REVIEW, AMBIGUOUS_MATCH or HEALING_FAILED.")
     verified: bool
     match_count: int
     original_selector: str
     failure_message: str
-    healed_selector: Optional[str] = Field(description="None unless exactly one element matched.")
+    healed_selector: Optional[str] = Field(
+        description="None unless exactly one element carries the name in the broken selector."
+    )
     selector_type: str
     confidence_score: Number
     resilience_rating: str
