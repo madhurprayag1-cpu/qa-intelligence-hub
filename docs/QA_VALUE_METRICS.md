@@ -31,14 +31,24 @@ The window is 30 days (`WINDOW_DAYS` in the workflow).
 | Requirements tracked / covered / high-risk gaps | from the traceability report; covered = status `COVERED` | `requirement-traceability` artifact (newest main CI run) |
 | API fuzz cases, new and known findings | Schemathesis summary | `api-fuzz` artifact (newest main run) |
 | Mutation score | `mutation_score` if the result has one, else killed / (killed + survived) | `mutation-testing-evidence` artifact; N/A until a mutation run exists |
-| Production deploys per week | Production deployments / (window / 7); Vercel redeploys of the same commit count | Deployments API |
-| Lead time for changes | median PR open-to-merge time of PRs merged to main | Pulls API |
-| Change failure rate | failed / completed `post-deploy-smoke` runs triggered by a deployment | Actions API |
+| Production builds per week | Production-target deployments / (window / 7). Every merge to main makes one; it goes live only when it is promoted ([DEPLOYMENT.md section 7](DEPLOYMENT.md#7-promoting-to-production-8-pm)), so this is **not** a deploy count | Deployments API |
+| Deploys per week (at least) | distinct revisions that production started to serve / (observed days / 7). Observed = from the first smoke report that names the served revision to the fetch. The revision served in that first report was already live, so it is not counted. N/A with less than 7 observed days | `served_revision` in `post-deploy-smoke-evidence` artifacts |
+| PR open to merge (median) | median time from opening to merging, for PRs merged to main | Pulls API |
+| Change failure rate (smoke checks) | revisions that failed a smoke check while live / revisions seen live. A failed `deployed-revision` check alone is not a failure: production still served the earlier promoted build. N/A when a failed run does not say which revision was live | failed checks in the same artifacts |
 | Escaped defects | not tracked yet (no defect tracker tags production bugs): always N/A | none |
 
 ## Limits
 
 - Artifacts expire after 14 to 30 days, so older runs drop out of the window.
-- Lead time starts at PR open, not first commit, so it understates lead time for
-  long-lived branches.
+- Deploys and change failure rate use only smoke runs that check production
+  (after a production build, every 6 hours, and the promotion gate). Pull-request
+  and manual smoke runs are left out. Their reports expire after 14 days, so the
+  observed period is shorter than the window; the page shows it.
+- The deploy count is a minimum. A revision that was replaced before the next
+  smoke run is missed, and a rollback to a revision already seen is not counted again.
+- PR open to merge is not the DORA lead time: it ends at the merge, not when the
+  change goes live, and starts at PR open, not at the first commit.
 - Change failure rate counts only failures the post-deploy smoke test detects.
+- Files written before builds and deploys were told apart use the ids
+  `deploy_frequency`, `lead_time` and `change_failure_rate`. The page relabels the
+  first two and shows the third as N/A.
