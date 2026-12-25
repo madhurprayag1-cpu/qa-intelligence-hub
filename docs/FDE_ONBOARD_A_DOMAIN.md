@@ -20,7 +20,7 @@ The contract is `DomainPack` in [`qa-engine/domain_registry.py`](../qa-engine/do
 | Field | What it holds | Telecom precedent |
 |---|---|---|
 | `domain_id`, `name`, `version`, `description` | Identity | `"telecom"` |
-| `capabilities` | `DomainCapability` values (API, DB, contract, RAG, agentic QA, security, performance, quality gate, defect injection, UI) | 9 capabilities |
+| `capabilities` | `DomainCapability` values (API, DB, contract, RAG, QA assistants, security, performance, quality gate, defect injection, UI) | 9 capabilities |
 | `rag_sources` | Document IDs of the pack's knowledge corpus | 5 IDs, `TELECOM-*` |
 | `defect_catalog` | `{defect_code: description}` | `TELECOM_DEFECT_REGISTRY`, `DEF-TC-001`..`006` |
 | `regression_patterns` | file-pattern -> tests map for the regression selector | `TELECOM_REGRESSION_MAP` |
@@ -48,7 +48,7 @@ Before writing code, get these from the client (synthetic data only; see
 ## 3. Checklist: every place a new domain touches
 
 Steps marked **manual edit** are places where the domain list is hard-coded
-today; a new pack is silently treated as `platform` (or not loaded) until it is
+today; a new pack is not loaded, or is counted as `platform`, until it is
 added there.
 
 ### 3.1 Domain pack (`domains/<id>/`)
@@ -63,13 +63,17 @@ added there.
 | `domain_pack.py` | Builds the `DomainPack` and calls `domain_registry.register(...)` | [`domains/telecom/domain_pack.py`](../domains/telecom/domain_pack.py) |
 | `__init__.py` | Re-exports | [`domains/telecom/__init__.py`](../domains/telecom/__init__.py) |
 
-### 3.2 Registry (**manual edit**)
+### 3.2 Registry and settings (**manual edit**)
 
 `DomainRegistry.auto_discover()` imports `domains.<pkg>.domain_pack` for a
 fixed tuple: `("airline", "healthcare", "fintech", "ecommerce", "telecom")`.
-Add the new package name there, or the pack never registers. Import errors are
-swallowed (`except Exception: pass`), so check registration with a test (3.5),
-not by eye.
+Add the new package name there, or the pack never registers. A pack that fails
+to import is skipped with a logged warning, so check registration with a test
+(3.5), not by eye.
+
+Also add the ID to `SUPPORTED_QA_DOMAINS` in `backend/app/core/config.py`.
+Without it the app refuses to start with `QA_DOMAIN=<id>`, and
+`tests/unit/test_config_validation.py` fails because the two lists differ.
 
 Once registered, these pick the pack up with no further change:
 
@@ -86,7 +90,8 @@ Once registered, these pick the pack up with no further change:
 | `backend/migrations/versions/` | One Alembic migration for the new tables | `d4e5f6a7b8c9_add_multidomain_sut_tables.py` |
 | `backend/app/main.py` | `app.include_router(<id>.router)` | `app.include_router(telecom.router)` |
 | `backend/app/core/production_safety.py` | Add sensitive GET paths to `_SENSITIVE_GET_PATTERNS`. `X-Simulate-Defect` is already stripped in production (`_BLOCKED_HEADERS`) | `^/telecom/subscribers(?:/.*)?$` |
-| `vercel.json` | A rewrite `/<id>(.*)` -> `/api/index.py`, placed before the SPA catch-all | `/telecom(.*)` |
+| `vercel.json` | A rewrite `/<id>(.*)` -> `/api/index.py` | `/telecom(.*)` |
+| `docker/nginx.conf` | The `/<id>` prefix in the backend proxy rule (local Compose stack only) | |
 | `.qa/openapi-baseline.json` | Regenerate (see `tests/contract/test_openapi_baseline.py`) | |
 
 ### 3.4 Defects
@@ -110,8 +115,12 @@ False` without the header and `True` with it.
 | `ai-engine/rag_dataset.py` | Benchmark questions with `domain="<id>"` and an expected citation | `expected_doc_citation="TELECOM-FUP-01"` |
 
 Frontend: a view component in `frontend/src/components/`, the `SUTDomain`
-union and a domain tab in `frontend/src/App.tsx` (precedent: `TelecomView.tsx`,
-`data-testid="domain-select-telecom"`).
+union and `DOMAINS` list in `frontend/src/navigation.ts`, a domain tab in
+`frontend/src/App.tsx` (precedent: `TelecomView.tsx`,
+`data-testid="domain-select-telecom"`), and the domain filters in
+`TestExplorerView.tsx` and `qa/platform/CatalogFilters.tsx`. The per-domain
+count tiles are a fixed list in `frontend/src/qa/platform/QaCatalogTab.tsx`:
+without a tile the domain's count is not shown.
 
 ### 3.6 Requirements and traceability
 
@@ -131,7 +140,12 @@ edit, the new domain's tests are counted under `platform`:
 | `qa-engine/catalog_manager.py` | `classify_pytest_test` branch, ID prefix (`"telecom": "TC"`), Playwright prefix, `by_domain` key; then regenerate `tests/catalog/master_catalog.json` with `python qa-engine/catalog_manager.py` |
 | `qa-engine/ci_evidence_snapshot.py` | `_DOMAIN_KEYWORDS` entry |
 | `qa-engine/evidence_engine.py` | JUnit and Playwright domain branches |
-| `backend/app/core/evidence_explorer.py` | `domains` bucket and the test-to-endpoint hint |
+| `backend/app/core/evidence_explorer.py` | `domains` bucket |
+
+The demo command `qa-engine/portfolio_demo.py` also has fixed domain lists and
+defect counts (`EXPECTED_DEFECT_COUNTS`, `EXPECTED_TOTAL_DEFECTS` and the
+sentences that name the domains). It still passes without an edit, but it does
+not check or count the new pack.
 
 ## 4. Worked example: an "insurance" pack
 
@@ -191,7 +205,9 @@ insurance_domain_pack = DomainPack(
 domain_registry.register(insurance_domain_pack)
 ```
 
-**Registry:** add `"insurance"` to the tuple in `DomainRegistry.auto_discover()`.
+**Registry and settings:** add `"insurance"` to the tuple in
+`DomainRegistry.auto_discover()` and to `SUPPORTED_QA_DOMAINS` in
+`backend/app/core/config.py`.
 
 **Router** `backend/app/routers/insurance.py`, settlement with its defect:
 
@@ -260,5 +276,5 @@ under the new domain (not `platform`) in `tests/catalog/master_catalog.json`
 
 ## 6. Known gaps in the extension path
 
-- Registration and evidence classification use hard-coded domain lists (3.2, 3.7), so "no core change" is not true today. Making `auto_discover` scan `domains/*/domain_pack.py`, and the classifiers read `domain_registry.list_domain_ids()`, would remove those edits.
-- `auto_discover` hides import errors; a broken pack only shows up as a missing domain.
+- Registration, settings and evidence classification use hard-coded domain lists (3.2, 3.7), so a new pack always needs small core edits. Making `auto_discover` scan `domains/*/domain_pack.py`, and the classifiers read `domain_registry.list_domain_ids()`, would remove those edits.
+- `auto_discover` skips a pack that fails to import; it shows up as a logged warning and a missing domain, not as a failed start.
