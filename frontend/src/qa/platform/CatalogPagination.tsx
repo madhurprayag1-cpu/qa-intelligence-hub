@@ -2,11 +2,12 @@ import type { QaPlatformState } from "../useQaPlatform";
 
 /** Capability catalog paging controls. */
 export function CatalogPagination({ qa }: { qa: QaPlatformState }) {
-  const { catalogPage, catalogTotalPages, catalogTotal, catalogLoading, loadCatalogData } = qa;
+  const { catalogPage, catalogTotalPages, catalogTotal, catalogLoading, catalogFailed, loadCatalogData } = qa;
+  if (catalogFailed) return null;
   return (
     <div className="qpv-pagination">
       <span className="qpv-text-sm-secondary">
-        Showing Page <strong>{catalogPage}</strong> of <strong>{catalogTotalPages}</strong> ({catalogTotal ?? "unavailable"} Total Capabilities)
+        Showing Page <strong>{catalogPage}</strong> of <strong>{catalogTotalPages}</strong> ({catalogTotal ?? "unavailable"} entries)
       </span>
       <div className="qpv-row-8">
         <button

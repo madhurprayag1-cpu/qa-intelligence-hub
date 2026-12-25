@@ -6,9 +6,9 @@ export function ProviderDiagnosticsCard({ aiProviderStatus }: { aiProviderStatus
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">🤖 AI Provider-Independent Abstraction Matrix</h2>
+          <h2 className="card-title">🤖 AI Providers</h2>
           <p className="card-subtitle">
-            Adheres to AGENTS.md Section 4: Decoupled provider layer supporting runtime switching between Google Gemini, Anthropic Claude, OpenAI, and Hermetic Mock.
+            One provider interface for Google Gemini, Anthropic Claude, OpenAI and the offline mock. Only the provider marked ACTIVE answers here.
           </p>
         </div>
         <span className={`qpv-mode-pill ${aiProviderStatus.current_mode === "LIVE_PROVIDER" ? "qpv-mode-pill--live" : "qpv-mode-pill--mock"}`}>
