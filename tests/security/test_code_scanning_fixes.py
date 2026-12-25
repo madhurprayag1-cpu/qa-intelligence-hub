@@ -47,10 +47,10 @@ def test_run_records_never_read_outside_evidence_dir(evidence_tree, monkeypatch)
     assert evidence_explorer.get_run_detail("../secret") is None
 
 
-def test_tests_endpoint_ignores_traversal_run_id(client: TestClient):
+def test_tests_endpoint_rejects_traversal_run_id(client: TestClient):
     response = client.get("/qa/tests", params={"run_id": "../../package"})
-    assert response.status_code == 200
-    assert response.json().get("run_id") != "../../package"
+    assert response.status_code == 404
+    assert set(response.json()) <= {"detail", "error_code", "request_id"}
 
 
 def test_self_heal_endpoint_rejects_oversized_dom_snippet(client: TestClient):

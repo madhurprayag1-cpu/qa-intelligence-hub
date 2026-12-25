@@ -68,6 +68,77 @@ def test_run_summary_counts_capabilities_from_the_catalog():
     assert run["total_capabilities"] == len(catalog["capabilities"])
 
 
+def _store_run(monkeypatch, tmp_path, data: dict, name: str = "latest_evidence.json") -> None:
+    evidence_dir = tmp_path / ".qa" / "evidence"
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    (evidence_dir / name).write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setattr(evidence_explorer, "_REPO_ROOT", tmp_path)
+
+
+def test_run_without_metadata_shows_no_default_values(monkeypatch, tmp_path):
+    _store_run(monkeypatch, tmp_path, {"run_id": "RUN-A", "records": []})
+    run = evidence_explorer.get_run_detail("RUN-A")
+    assert run["environment"] is run["commit_sha"] is None
+    for field in ("timestamp", "start_time", "end_time", "duration_formatted", "branch"):
+        assert run[field] == "", field
+    assert run["duration_sec"] == run["duration_seconds"] == run["pass_rate"] == 0
+    assert run["status"] == run["overall_status"] == "FAIL"
+    assert run["domains_executed"] == run["layers_executed"] == []
+
+
+def test_failed_run_is_counted_from_its_records(monkeypatch, tmp_path):
+    statuses = ["PASS", "FAIL", "SKIPPED", "BLOCKED", None]
+    records = [
+        {"test_id": f"pytest::tests.a::test_{i}", "domain": "airline", "layer": "API", "status": status}
+        for i, status in enumerate(statuses)
+    ]
+    _store_run(monkeypatch, tmp_path, {"run_id": "RUN-A", "records": records})
+    run = evidence_explorer.get_run_detail("RUN-A")
+    assert (run["status"], run["pass_rate"], run["quality_gate"]["status"]) == ("FAIL", 20.0, "NOT_RECORDED")
+    assert (run["total_tests"], run["passed"], run["failed"], run["skipped"], run["blocked"]) == (5, 1, 1, 1, 1)
+    assert run["domains_executed"] == ["airline"] and run["domains"]["airline"] == {
+        "total": 5,
+        "passed": 1,
+        "failed": 1,
+    }
+
+    page = evidence_explorer.get_paginated_tests(run_id="RUN-A")
+    assert (page["total"], page["passed"], page["failed"], page["skipped"], page["blocked"]) == (5, 1, 1, 1, 1)
+    assert [t["status"] for t in page["tests"]] == ["PASS", "FAIL", "SKIPPED", "BLOCKED", "UNKNOWN"]
+    assert {(t["priority"], t["timestamp"], t["duration_sec"]) for t in page["tests"]} == {(None, None, 0)}
+
+
+def test_unknown_run_never_returns_another_run(monkeypatch, tmp_path):
+    _store_run(monkeypatch, tmp_path, {"run_id": "RUN-A", "records": [{"test_id": "t", "status": "PASS"}]})
+    # A file whose stored run id differs from its name is found by the stored id only.
+    _store_run(monkeypatch, tmp_path, {"run_id": "RUN-B", "records": []}, name="RUN-C.json")
+    for unknown in ("RUN-C", "RUN-X", "../RUN-A"):
+        assert evidence_explorer.get_run_records(unknown) == ("NONE", [])
+        assert evidence_explorer.get_run_detail(unknown) is None
+        assert evidence_explorer.get_paginated_tests(run_id=unknown) is None
+    assert evidence_explorer.get_run_records("RUN-B") == ("RUN-B", [])
+    for latest in (None, "latest", "LATEST"):
+        assert evidence_explorer.get_paginated_tests(run_id=latest)["run_id"] == "RUN-A"
+
+
+def test_catalog_index_is_built_once_for_a_whole_run(monkeypatch):
+    # The Test Explorer links every record to the catalog. With a loop over the catalog
+    # per record this needed millions of key comparisons; an index needs one key per entry.
+    calls = 0
+    real_key = evidence_explorer._test_key
+
+    def counted(test_id):
+        nonlocal calls
+        calls += 1
+        return real_key(test_id)
+
+    monkeypatch.setattr(evidence_explorer, "_CATALOG_INDEX", None)
+    monkeypatch.setattr(evidence_explorer, "_test_key", counted)
+    total = evidence_explorer.get_paginated_tests()["total"]
+    assert total > 0
+    assert calls <= total + len(evidence_explorer.get_master_catalog()["capabilities"])
+
+
 def test_snapshot_lookup_still_rejects_path_traversal(tmp_path):
     (tmp_path / "RUN-A.json.gz.b64").write_text("", encoding="utf-8")
     assert evidence_explorer._find_run_file(tmp_path, "RUN-A").name == "RUN-A.json.gz.b64"
