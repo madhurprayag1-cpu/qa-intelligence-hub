@@ -262,6 +262,8 @@
                 "type": "number"
               }
             ],
+            "deprecated": true,
+            "description": "Deprecated: not a measurement. Always 1.0 for a live question, which has no expected outcome to compare with. Use truthful_refusal_score.",
             "title": "Truthful Refusal"
           }
         },
@@ -428,8 +430,12 @@
               },
               {
                 "type": "number"
+              },
+              {
+                "type": "null"
               }
             ],
+            "description": "Whether refusing or answering was the expected outcome (1.0 yes, 0.0 no). Null when not measured: a live question has no expected outcome to compare with.",
             "title": "Truthful Refusal Score"
           }
         },
@@ -790,7 +796,7 @@
         "type": "object"
       },
       "AiSecurityScanReport": {
-        "description": "POST /ai/security/scan-suite: DAST batch scan metrics and findings.",
+        "description": "POST /ai/security/scan-suite: payload pattern check results and findings. No HTTP request is sent.",
         "properties": {
           "compliance_rate": {
             "anyOf": [
@@ -6054,7 +6060,7 @@
         "type": "object"
       },
       "QaAssertion": {
-        "description": "One expected-vs-actual check (core/evidence_explorer.py ``_generate_structured_assertions``).",
+        "description": "One recorded expected-vs-actual check of a test.",
         "properties": {
           "actual": {
             "title": "Actual",
@@ -7585,20 +7591,26 @@
         "type": "object"
       },
       "QaRunQualityGate": {
+        "description": "A quality gate decision stored with the run.",
         "properties": {
           "audit_mode": {
+            "deprecated": true,
+            "description": "Deprecated: a fixed label, not a result. Empty when not recorded.",
             "title": "Audit Mode",
             "type": "string"
           },
           "passed": {
+            "description": "False also when status is NOT_RECORDED: check status first.",
             "title": "Passed",
             "type": "boolean"
           },
           "policy": {
+            "description": "Empty when no gate decision was recorded.",
             "title": "Policy",
             "type": "string"
           },
           "status": {
+            "description": "PASSED, REJECTED or NOT_RECORDED.",
             "title": "Status",
             "type": "string"
           }
@@ -7620,6 +7632,7 @@
             "type": "integer"
           },
           "branch": {
+            "description": "Branch the run recorded. Empty when not recorded.",
             "title": "Branch",
             "type": "string"
           },
@@ -7656,6 +7669,7 @@
             "type": "array"
           },
           "duration_formatted": {
+            "description": "Empty when the run recorded no duration.",
             "title": "Duration Formatted",
             "type": "string"
           },
@@ -7668,6 +7682,7 @@
             "type": "number"
           },
           "end_time": {
+            "description": "End time the run recorded. Empty when not recorded.",
             "title": "End Time",
             "type": "string"
           },
@@ -7687,10 +7702,13 @@
             "type": "boolean"
           },
           "evidence_status": {
+            "description": "Whether the run's records could be read. Not a verification claim.",
             "title": "Evidence Status",
             "type": "string"
           },
           "execution_id": {
+            "deprecated": true,
+            "description": "Deprecated: evidence snapshots hold no execution id. Empty means not recorded; use run_id.",
             "title": "Execution Id",
             "type": "string"
           },
@@ -7750,6 +7768,7 @@
             "$ref": "#/components/schemas/QaRunQualityGate"
           },
           "quality_gate_result": {
+            "description": "The recorded gate decision, or NOT_RECORDED.",
             "title": "Quality Gate Result",
             "type": "string"
           },
@@ -7766,6 +7785,7 @@
             "type": "integer"
           },
           "start_time": {
+            "description": "Start time the run recorded. Empty when not recorded.",
             "title": "Start Time",
             "type": "string"
           },
@@ -7774,10 +7794,12 @@
             "type": "string"
           },
           "timestamp": {
+            "description": "Time stored in the snapshot. Empty when not recorded.",
             "title": "Timestamp",
             "type": "string"
           },
           "total_capabilities": {
+            "description": "Size of the catalog served now, not a count from this run.",
             "title": "Total Capabilities",
             "type": "integer"
           },
@@ -7786,6 +7808,8 @@
             "type": "integer"
           },
           "transaction_id": {
+            "deprecated": true,
+            "description": "Deprecated: evidence snapshots hold no transaction id. Empty means not recorded; use run_id.",
             "title": "Transaction Id",
             "type": "string"
           }
@@ -7927,7 +7951,7 @@
                 "type": "null"
               }
             ],
-            "description": "None unless exactly one element matched.",
+            "description": "None unless exactly one element carries the name in the broken selector.",
             "title": "Healed Selector"
           },
           "justification": {
@@ -7951,7 +7975,7 @@
             "type": "string"
           },
           "status": {
-            "description": "VERIFIED, AMBIGUOUS_MATCH or HEALING_FAILED.",
+            "description": "VERIFIED, NEEDS_REVIEW, AMBIGUOUS_MATCH or HEALING_FAILED.",
             "title": "Status",
             "type": "string"
           },
@@ -8079,7 +8103,7 @@
         "type": "object"
       },
       "QaTestEvidence": {
-        "description": "GET /qa/tests/{test_id}: one test's evidence with expected vs actual assertions.",
+        "description": "GET /qa/tests/{test_id}: one test's stored evidence. Null means the value was not recorded.",
         "properties": {
           "actual_result": {
             "anyOf": [
@@ -8093,6 +8117,7 @@
             "title": "Actual Result"
           },
           "assertions": {
+            "description": "Checks recorded for this test. Empty when none were recorded, which is not a failure.",
             "items": {
               "$ref": "#/components/schemas/QaAssertion"
             },
@@ -8153,6 +8178,7 @@
                 "type": "null"
               }
             ],
+            "description": "Endpoint the test recorded. Null when not recorded.",
             "title": "Endpoint"
           },
           "environment": {
@@ -8167,10 +8193,13 @@
             "title": "Environment"
           },
           "evidence_artifact": {
+            "description": "The record's stored evidence reference. Empty when not recorded.",
             "title": "Evidence Artifact",
             "type": "string"
           },
           "execution_id": {
+            "deprecated": true,
+            "description": "Deprecated: evidence snapshots hold no execution id per test. Empty means not recorded; use run_id.",
             "title": "Execution Id",
             "type": "string"
           },
@@ -8216,6 +8245,7 @@
                 "type": "null"
               }
             ],
+            "description": "HTTP method the test recorded. Null when not recorded.",
             "title": "Http Method"
           },
           "layer": {
@@ -8245,18 +8275,36 @@
             "title": "Priority"
           },
           "response_status": {
-            "title": "Response Status",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HTTP status the test recorded. Null when not recorded; never derived from the test result.",
+            "title": "Response Status"
           },
           "response_validation": {
-            "title": "Response Validation",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Schema validation result the test recorded. Null when not recorded.",
+            "title": "Response Validation"
           },
           "run_id": {
             "title": "Run Id",
             "type": "string"
           },
           "sensitive_data_masked": {
+            "deprecated": true,
+            "description": "Deprecated: true only when a masking check was recorded for this test. False means not recorded; it does not mean that data was exposed.",
             "title": "Sensitive Data Masked",
             "type": "boolean"
           },
@@ -8265,6 +8313,7 @@
             "type": "string"
           },
           "source_function": {
+            "description": "Test function part of the test id. Empty when the id names only a file.",
             "title": "Source Function",
             "type": "string"
           },

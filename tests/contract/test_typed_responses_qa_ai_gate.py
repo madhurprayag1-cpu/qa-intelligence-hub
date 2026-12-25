@@ -25,8 +25,9 @@ import orchestrator
 from app.main import app
 from app.routers import ai as ai_router
 from app.routers.qa import _common as qa_common
+from app.schemas.ai import AiRagQueryResponse
 from app.schemas.common import ErrorDetail
-from app.schemas.qa import InputOrderedModel, Number, QaCatalogSummary
+from app.schemas.qa import InputOrderedModel, Number, QaCatalogSummary, QaTestEvidence
 from orchestrator import AutonomousRunReport, LoopPhaseResult
 from rag import RAGPipeline
 from tests.conftest import authenticated
@@ -333,7 +334,8 @@ def test_qa_evidence_explorer_bytes_unchanged(client, raw_bodies):
         by_layer.setdefault(item["layer"], item["test_id"])
     for test_id in by_layer.values():
         evidence = _assert_bytes_unchanged(client.get(f"/qa/tests/{test_id}"), raw_bodies)
-        assert evidence["assertions"]
+        # An empty list means the run stored no per-check details for this test.
+        assert isinstance(evidence["assertions"], list)
 
     runs = _assert_bytes_unchanged(client.get("/qa/runs"), raw_bodies)
     assert runs["runs"], "no evidence runs to compare"
@@ -479,6 +481,55 @@ def test_quality_gate_models_keep_their_import_paths():
 
     for name in ("QualityPolicySchema", "QualityGateResponse", "QualityGateOverrideResponse"):
         assert getattr(quality_gate, name) is getattr(schemas, name)
+
+
+# ---------------------------------------------------------------------------
+# Result fields: null means "not recorded" or "not measured"
+# ---------------------------------------------------------------------------
+
+NULLABLE_RESULT_FIELDS = [
+    ("QaTestEvidence", "response_status"),
+    ("QaTestEvidence", "response_validation"),
+    ("AiRagQueryResponse", "truthful_refusal_score"),
+]
+
+
+@pytest.mark.parametrize("component,field", NULLABLE_RESULT_FIELDS)
+def test_result_field_may_be_null_but_is_always_present(component, field):
+    schema = _openapi()["components"]["schemas"][component]
+    assert {"type": "null"} in schema["properties"][field]["anyOf"]
+    assert "Null when not" in schema["properties"][field]["description"]
+    assert field in schema["required"]
+
+
+def test_evidence_with_nothing_recorded_is_a_valid_answer(client):
+    listed = client.get("/qa/tests", params={"limit": 1}).json()["items"][0]
+    stored = client.get(f"/qa/tests/{listed['test_id']}").json()
+    not_recorded = {
+        "execution_id": "",
+        "http_method": None,
+        "endpoint": None,
+        "response_status": None,
+        "response_validation": None,
+        "assertions": [],
+        "evidence_artifact": "",
+        "sensitive_data_masked": False,
+    }
+    answer = QaTestEvidence.model_validate({**stored, **not_recorded}).model_dump()
+    assert {key: answer[key] for key in not_recorded} == not_recorded
+
+
+def test_rag_answer_without_an_expected_outcome_is_a_valid_answer(qa_staff, isolated_rag):
+    response = qa_staff.post("/ai/rag/query", json={"question": "What is the baggage allowance?", "domain": "airline"})
+    assert response.status_code == 200, response.text
+    answer = AiRagQueryResponse.model_validate({**response.json(), "truthful_refusal_score": None})
+    assert answer.model_dump()["truthful_refusal_score"] is None
+
+
+def test_payload_checker_model_is_not_described_as_dast():
+    description = _openapi()["components"]["schemas"]["AiSecurityScanReport"]["description"]
+    assert "DAST" not in description
+    assert "No HTTP request is sent" in description
 
 
 # ---------------------------------------------------------------------------
