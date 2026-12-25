@@ -21,6 +21,11 @@ Rules that keep the bytes unchanged:
   self-healing verdict are typed because code writes them with fixed keys
   (qa-engine/catalog_manager.py, core/evidence_explorer.py, ai-engine/agents.py).
 
+Result fields never stand in for a value nobody stored. In the evidence models
+null means "not recorded". A field that cannot become null without breaking
+clients says in its description which plain value means "not recorded" ("" for
+text, false for a flag, an empty list for assertions).
+
 ``Page[T]`` (schemas/common.py) is not used: the paginated QA lists answer
 ``{total, page, limit, total_pages, <items key>}`` today and wrapping them
 would break the React client.
@@ -235,12 +240,14 @@ class QaReleaseReport(BaseModel):
 class QaSelfHealRecommendation(BaseModel):
     """The UIHealingAgent's verdict (ai-engine/agents.py ``heal_selector``), keys in its order."""
 
-    status: str = Field(description="VERIFIED, AMBIGUOUS_MATCH or HEALING_FAILED.")
+    status: str = Field(description="VERIFIED, NEEDS_REVIEW, AMBIGUOUS_MATCH or HEALING_FAILED.")
     verified: bool
     match_count: int
     original_selector: str
     failure_message: str
-    healed_selector: Optional[str] = Field(description="None unless exactly one element matched.")
+    healed_selector: Optional[str] = Field(
+        description="None unless exactly one element carries the name in the broken selector."
+    )
     selector_type: str
     confidence_score: Number
     resilience_rating: str
@@ -567,7 +574,7 @@ class QaTestPage(BaseModel):
 
 
 class QaAssertion(BaseModel):
-    """One expected-vs-actual check (core/evidence_explorer.py ``_generate_structured_assertions``)."""
+    """One recorded expected-vs-actual check of a test."""
 
     assertion_index: int
     name: str
@@ -577,7 +584,7 @@ class QaAssertion(BaseModel):
 
 
 class QaTestEvidence(BaseModel):
-    """GET /qa/tests/{test_id}: one test's evidence with expected vs actual assertions."""
+    """GET /qa/tests/{test_id}: one test's stored evidence. Null means the value was not recorded."""
 
     capability_id: str
     test_id: Optional[str]
@@ -588,26 +595,39 @@ class QaTestEvidence(BaseModel):
     priority: Optional[str]
     status: str
     source_file: str
-    source_function: str
+    source_function: str = Field(description="Test function part of the test id. Empty when the id names only a file.")
     run_id: str
-    execution_id: str
+    execution_id: str = Field(
+        deprecated=True,
+        description="Deprecated: evidence snapshots hold no execution id per test. Empty means not recorded; use run_id.",
+    )
     duration_sec: Number
     duration_ms: float
     timestamp: Optional[str]
     environment: Optional[str]
     commit_sha: Optional[str]
-    http_method: Optional[str]
-    endpoint: Optional[str]
-    response_status: int
-    response_validation: str
-    assertions: List[QaAssertion]
+    http_method: Optional[str] = Field(description="HTTP method the test recorded. Null when not recorded.")
+    endpoint: Optional[str] = Field(description="Endpoint the test recorded. Null when not recorded.")
+    response_status: Optional[int] = Field(
+        description="HTTP status the test recorded. Null when not recorded; never derived from the test result."
+    )
+    response_validation: Optional[str] = Field(
+        description="Schema validation result the test recorded. Null when not recorded."
+    )
+    assertions: List[QaAssertion] = Field(
+        description="Checks recorded for this test. Empty when none were recorded, which is not a failure."
+    )
     preconditions: Optional[str]
     expected_result: Optional[str]
     actual_result: Optional[str]
     defect_association: Optional[str]
     failure_reason: Optional[str]
-    evidence_artifact: str
-    sensitive_data_masked: bool
+    evidence_artifact: str = Field(description="The record's stored evidence reference. Empty when not recorded.")
+    sensitive_data_masked: bool = Field(
+        deprecated=True,
+        description="Deprecated: true only when a masking check was recorded for this test. "
+        "False means not recorded; it does not mean that data was exposed.",
+    )
 
 
 class QaCapabilityDetail(InputOrderedModel):
@@ -627,30 +647,40 @@ class QaPassFailCount(BaseModel):
 
 
 class QaRunQualityGate(BaseModel):
-    policy: str
-    passed: bool
-    status: str
-    audit_mode: str
+    """A quality gate decision stored with the run."""
+
+    policy: str = Field(description="Empty when no gate decision was recorded.")
+    passed: bool = Field(description="False also when status is NOT_RECORDED: check status first.")
+    status: str = Field(description="PASSED, REJECTED or NOT_RECORDED.")
+    audit_mode: str = Field(
+        deprecated=True, description="Deprecated: a fixed label, not a result. Empty when not recorded."
+    )
 
 
 class QaRunSummary(BaseModel):
     """GET /qa/runs/{run_id} and each item of GET /qa/runs."""
 
     run_id: str
-    transaction_id: str
-    execution_id: str
+    transaction_id: str = Field(
+        deprecated=True,
+        description="Deprecated: evidence snapshots hold no transaction id. Empty means not recorded; use run_id.",
+    )
+    execution_id: str = Field(
+        deprecated=True,
+        description="Deprecated: evidence snapshots hold no execution id. Empty means not recorded; use run_id.",
+    )
     status: str
     overall_status: str
     environment: Optional[str]
     commit_sha: Optional[str]
-    branch: str
-    timestamp: str
-    start_time: str
-    end_time: str
+    branch: str = Field(description="Branch the run recorded. Empty when not recorded.")
+    timestamp: str = Field(description="Time stored in the snapshot. Empty when not recorded.")
+    start_time: str = Field(description="Start time the run recorded. Empty when not recorded.")
+    end_time: str = Field(description="End time the run recorded. Empty when not recorded.")
     duration_sec: float
     duration_seconds: float
-    duration_formatted: str
-    total_capabilities: int
+    duration_formatted: str = Field(description="Empty when the run recorded no duration.")
+    total_capabilities: int = Field(description="Size of the catalog served now, not a count from this run.")
     total_tests: int
     passed: int
     failed: int
@@ -667,8 +697,8 @@ class QaRunSummary(BaseModel):
     layer_breakdown: Dict[str, QaPassFailCount]
     layers_executed: List[str]
     quality_gate: QaRunQualityGate
-    quality_gate_result: str
-    evidence_status: str
+    quality_gate_result: str = Field(description="The recorded gate decision, or NOT_RECORDED.")
+    evidence_status: str = Field(description="Whether the run's records could be read. Not a verification claim.")
     evidence_available: bool
 
 

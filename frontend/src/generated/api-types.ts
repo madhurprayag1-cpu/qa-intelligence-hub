@@ -2104,7 +2104,11 @@ export interface components {
             grounded: boolean;
             /** Groundedness */
             groundedness: number;
-            /** Truthful Refusal */
+            /**
+             * Truthful Refusal
+             * @deprecated
+             * @description Deprecated: not a measurement. Always 1.0 for a live question, which has no expected outcome to compare with. Use truthful_refusal_score.
+             */
             truthful_refusal: number;
         };
         /** AiRagGuardrails */
@@ -2153,8 +2157,11 @@ export interface components {
             refusal: boolean;
             /** Similarity Scores */
             similarity_scores: (number)[];
-            /** Truthful Refusal Score */
-            truthful_refusal_score: number;
+            /**
+             * Truthful Refusal Score
+             * @description Whether refusing or answering was the expected outcome (1.0 yes, 0.0 no). Null when not measured: a live question has no expected outcome to compare with.
+             */
+            truthful_refusal_score: number | null;
         };
         /**
          * AiRcaResponse
@@ -2294,7 +2301,7 @@ export interface components {
         };
         /**
          * AiSecurityScanReport
-         * @description POST /ai/security/scan-suite: DAST batch scan metrics and findings.
+         * @description POST /ai/security/scan-suite: payload pattern check results and findings. No HTTP request is sent.
          */
         AiSecurityScanReport: {
             /** Compliance Rate */
@@ -4533,7 +4540,7 @@ export interface components {
         };
         /**
          * QaAssertion
-         * @description One expected-vs-actual check (core/evidence_explorer.py ``_generate_structured_assertions``).
+         * @description One recorded expected-vs-actual check of a test.
          */
         QaAssertion: {
             /** Actual */
@@ -5085,15 +5092,31 @@ export interface components {
             /** Total Pages */
             total_pages: number;
         };
-        /** QaRunQualityGate */
+        /**
+         * QaRunQualityGate
+         * @description A quality gate decision stored with the run.
+         */
         QaRunQualityGate: {
-            /** Audit Mode */
+            /**
+             * Audit Mode
+             * @deprecated
+             * @description Deprecated: a fixed label, not a result. Empty when not recorded.
+             */
             audit_mode: string;
-            /** Passed */
+            /**
+             * Passed
+             * @description False also when status is NOT_RECORDED: check status first.
+             */
             passed: boolean;
-            /** Policy */
+            /**
+             * Policy
+             * @description Empty when no gate decision was recorded.
+             */
             policy: string;
-            /** Status */
+            /**
+             * Status
+             * @description PASSED, REJECTED or NOT_RECORDED.
+             */
             status: string;
         };
         /**
@@ -5103,7 +5126,10 @@ export interface components {
         QaRunSummary: {
             /** Blocked */
             blocked: number;
-            /** Branch */
+            /**
+             * Branch
+             * @description Branch the run recorded. Empty when not recorded.
+             */
             branch: string;
             /** Commit Sha */
             commit_sha: string | null;
@@ -5117,21 +5143,34 @@ export interface components {
             };
             /** Domains Executed */
             domains_executed: string[];
-            /** Duration Formatted */
+            /**
+             * Duration Formatted
+             * @description Empty when the run recorded no duration.
+             */
             duration_formatted: string;
             /** Duration Sec */
             duration_sec: number;
             /** Duration Seconds */
             duration_seconds: number;
-            /** End Time */
+            /**
+             * End Time
+             * @description End time the run recorded. Empty when not recorded.
+             */
             end_time: string;
             /** Environment */
             environment: string | null;
             /** Evidence Available */
             evidence_available: boolean;
-            /** Evidence Status */
+            /**
+             * Evidence Status
+             * @description Whether the run's records could be read. Not a verification claim.
+             */
             evidence_status: string;
-            /** Execution Id */
+            /**
+             * Execution Id
+             * @deprecated
+             * @description Deprecated: evidence snapshots hold no execution id. Empty means not recorded; use run_id.
+             */
             execution_id: string;
             /** Failed */
             failed: number;
@@ -5156,7 +5195,10 @@ export interface components {
             /** Passed Tests */
             passed_tests: number;
             quality_gate: components["schemas"]["QaRunQualityGate"];
-            /** Quality Gate Result */
+            /**
+             * Quality Gate Result
+             * @description The recorded gate decision, or NOT_RECORDED.
+             */
             quality_gate_result: string;
             /** Run Id */
             run_id: string;
@@ -5164,17 +5206,30 @@ export interface components {
             skipped: number;
             /** Skipped Tests */
             skipped_tests: number;
-            /** Start Time */
+            /**
+             * Start Time
+             * @description Start time the run recorded. Empty when not recorded.
+             */
             start_time: string;
             /** Status */
             status: string;
-            /** Timestamp */
+            /**
+             * Timestamp
+             * @description Time stored in the snapshot. Empty when not recorded.
+             */
             timestamp: string;
-            /** Total Capabilities */
+            /**
+             * Total Capabilities
+             * @description Size of the catalog served now, not a count from this run.
+             */
             total_capabilities: number;
             /** Total Tests */
             total_tests: number;
-            /** Transaction Id */
+            /**
+             * Transaction Id
+             * @deprecated
+             * @description Deprecated: evidence snapshots hold no transaction id. Empty means not recorded; use run_id.
+             */
             transaction_id: string;
         };
         /**
@@ -5218,7 +5273,7 @@ export interface components {
             failure_message: string;
             /**
              * Healed Selector
-             * @description None unless exactly one element matched.
+             * @description None unless exactly one element carries the name in the broken selector.
              */
             healed_selector: string | null;
             /** Justification */
@@ -5233,7 +5288,7 @@ export interface components {
             selector_type: string;
             /**
              * Status
-             * @description VERIFIED, AMBIGUOUS_MATCH or HEALING_FAILED.
+             * @description VERIFIED, NEEDS_REVIEW, AMBIGUOUS_MATCH or HEALING_FAILED.
              */
             status: string;
             /** Verified */
@@ -5280,12 +5335,15 @@ export interface components {
         };
         /**
          * QaTestEvidence
-         * @description GET /qa/tests/{test_id}: one test's evidence with expected vs actual assertions.
+         * @description GET /qa/tests/{test_id}: one test's stored evidence. Null means the value was not recorded.
          */
         QaTestEvidence: {
             /** Actual Result */
             actual_result: string | null;
-            /** Assertions */
+            /**
+             * Assertions
+             * @description Checks recorded for this test. Empty when none were recorded, which is not a failure.
+             */
             assertions: components["schemas"]["QaAssertion"][];
             /** Capability Id */
             capability_id: string;
@@ -5299,13 +5357,23 @@ export interface components {
             duration_ms: number;
             /** Duration Sec */
             duration_sec: number;
-            /** Endpoint */
+            /**
+             * Endpoint
+             * @description Endpoint the test recorded. Null when not recorded.
+             */
             endpoint: string | null;
             /** Environment */
             environment: string | null;
-            /** Evidence Artifact */
+            /**
+             * Evidence Artifact
+             * @description The record's stored evidence reference. Empty when not recorded.
+             */
             evidence_artifact: string;
-            /** Execution Id */
+            /**
+             * Execution Id
+             * @deprecated
+             * @description Deprecated: evidence snapshots hold no execution id per test. Empty means not recorded; use run_id.
+             */
             execution_id: string;
             /** Expected Result */
             expected_result: string | null;
@@ -5313,7 +5381,10 @@ export interface components {
             failure_reason: string | null;
             /** Feature */
             feature: string | null;
-            /** Http Method */
+            /**
+             * Http Method
+             * @description HTTP method the test recorded. Null when not recorded.
+             */
             http_method: string | null;
             /** Layer */
             layer: string;
@@ -5321,17 +5392,30 @@ export interface components {
             preconditions: string | null;
             /** Priority */
             priority: string | null;
-            /** Response Status */
-            response_status: number;
-            /** Response Validation */
-            response_validation: string;
+            /**
+             * Response Status
+             * @description HTTP status the test recorded. Null when not recorded; never derived from the test result.
+             */
+            response_status: number | null;
+            /**
+             * Response Validation
+             * @description Schema validation result the test recorded. Null when not recorded.
+             */
+            response_validation: string | null;
             /** Run Id */
             run_id: string;
-            /** Sensitive Data Masked */
+            /**
+             * Sensitive Data Masked
+             * @deprecated
+             * @description Deprecated: true only when a masking check was recorded for this test. False means not recorded; it does not mean that data was exposed.
+             */
             sensitive_data_masked: boolean;
             /** Source File */
             source_file: string;
-            /** Source Function */
+            /**
+             * Source Function
+             * @description Test function part of the test id. Empty when the id names only a file.
+             */
             source_function: string;
             /** Status */
             status: string;
