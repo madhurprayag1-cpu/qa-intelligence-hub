@@ -90,11 +90,12 @@ PUBLIC_READ_ONLY_POST_PATHS = frozenset(
 
 # Deny public reads that could expose user, financial, clinical, or operational
 # records. Public catalogs and synthetic reference data remain accessible.
+# Match by path prefix and name each public path under it as an exception.
 _SENSITIVE_GET_PATTERNS = tuple(
     re.compile(pattern)
     for pattern in (
-        r"^/bookings/(?:[0-9]+|reference/.+)$",
-        r"^/payments/[0-9]+$",
+        r"^/bookings/(?!ancillaries/catalog/?$).+$",
+        r"^/payments/.+$",
         r"^/healthcare/(?:patients|observations|appointments)(?:/.*)?$",
         r"^/fintech/(?:accounts|transactions)(?:/.*)?$",
         r"^/ecommerce/orders(?:/.*)?$",
