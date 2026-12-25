@@ -4,7 +4,15 @@ import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StartHerePanel } from "./StartHerePanel";
-import { AUTHOR_NAME, INTRO_DISMISSED_KEY, REPO_URL, START_HERE_BUTTON_ID, TOUR_STEPS, useStartHere } from "./startHere";
+import {
+  AUTHOR_NAME,
+  INTRO_DISMISSED_KEY,
+  REPO_URL,
+  START_HERE_BUTTON_ID,
+  TOUR_STEPS,
+  focusOpenedPanel,
+  useStartHere,
+} from "./startHere";
 import type { TourStepId } from "./startHere";
 
 /** The panel wired to its hook, with a header button, as the app shell uses it. */
@@ -62,6 +70,16 @@ describe("StartHerePanel", () => {
     expect(onTourStep.mock.calls.map(([id]) => id)).toEqual(TOUR_STEPS.map((step) => step.id));
     expect(screen.getByRole("button", { name: "Open QA overview" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open Test Explorer" })).toBeInTheDocument();
+  });
+
+  it("promises only what works in the read-only public demo", () => {
+    render(<Harness />);
+
+    const tour = screen.getByTestId("intro-tour");
+    expect(tour).not.toHaveTextContent(/book and pay/i);
+    expect(screen.getByTestId("intro-tour-step-flights")).toHaveTextContent("compare flights, seats and prices");
+    expect(screen.getByTestId("intro-tour-step-manage")).toHaveTextContent("hidden in the public demo");
+    expect(screen.getByTestId("intro-tour-step-qa-overview")).toHaveTextContent("rule-based QA assistants (no LLM)");
   });
 
   it("marks the tour stop the user is on", () => {
@@ -129,6 +147,42 @@ describe("StartHerePanel", () => {
 
     act(() => result.current.reopen());
     expect(result.current.open).toBe(true);
+  });
+});
+
+describe("focusOpenedPanel", () => {
+  function openPanel(html: string) {
+    const panel = document.createElement("div");
+    panel.innerHTML = html;
+    document.body.append(panel);
+    return panel;
+  }
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("waits for a view that is still loading and skips the hidden previous one", async () => {
+    const panel = openPanel('<div style="display: none !important"><h2>Old view</h2></div>');
+    focusOpenedPanel(panel);
+    expect(document.body).toHaveFocus();
+
+    panel.insertAdjacentHTML("beforeend", "<section><h2>New view</h2></section>");
+
+    await vi.waitFor(() => expect(screen.getByText("New view")).toHaveFocus());
+  });
+
+  it("does not take the focus once the user has pressed a key", async () => {
+    const panel = openPanel("");
+    const user = userEvent.setup();
+    focusOpenedPanel(panel);
+    await user.keyboard("{Tab}");
+
+    panel.insertAdjacentHTML("beforeend", "<h2>Late view</h2>");
+    // Mutation observers run in a microtask; let it pass.
+    await Promise.resolve();
+
+    expect(screen.getByText("Late view")).not.toHaveFocus();
   });
 });
 

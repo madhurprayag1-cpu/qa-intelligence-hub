@@ -48,14 +48,14 @@ describe("App", () => {
     expect(screen.queryByTestId("readonly-demo-banner")).not.toBeInTheDocument();
   });
 
-  it("shows a connecting state when the health check fails", async () => {
+  it("says the backend is unavailable when the health check fails", async () => {
     stubBackend([{ match: (url) => url.endsWith("/health"), respond: () => jsonResponse({}, 503) }]);
 
     render(<App />);
 
     // Airports load after the health request, so once they render the health result has settled.
     await within(await screen.findByTestId("origin-select")).findAllByRole("option");
-    expect(screen.getByTestId("health-status-pill")).toHaveTextContent("Connecting...");
+    expect(screen.getByTestId("health-status-pill")).toHaveTextContent("Backend: UNAVAILABLE");
   });
 
   it("fills the route selectors with the airports from the API", async () => {
@@ -123,7 +123,72 @@ describe("App", () => {
     );
     const save = await screen.findByTestId("submit-patient-btn");
     expect(save).toBeDisabled();
-    expect(screen.getByTestId("health-status-pill")).toHaveTextContent("Connecting...");
+    expect(screen.getByTestId("health-status-pill")).toHaveTextContent("Backend: UNAVAILABLE");
+  });
+
+  it("checks the backend again from the Retry button after a failed health check", async () => {
+    let healthy = false;
+    stubBackend([
+      {
+        match: (url) => url.endsWith("/health"),
+        respond: () => (healthy ? jsonResponse(HEALTHY) : jsonResponse({}, 503)),
+      },
+    ]);
+    const user = userEvent.setup();
+
+    render(<App />);
+    const retry = await screen.findByTestId("health-retry-btn");
+    healthy = true;
+    await user.click(retry);
+
+    expect(await screen.findByText("Backend: HEALTHY")).toBeInTheDocument();
+    expect(screen.queryByTestId("readonly-pending-banner")).not.toBeInTheDocument();
+  });
+
+  it("always renders the AI status, before and after its request settles", async () => {
+    let answer: (response: Response) => void = () => {};
+    const aiAnswer = new Promise<Response>((resolve) => {
+      answer = resolve;
+    });
+    stubBackend([{ match: (url) => url.endsWith("/ai/providers/status"), respond: () => aiAnswer }]);
+
+    render(<App />);
+
+    expect(screen.getByTestId("ai-provider-pill")).toHaveTextContent("AI: checking...");
+    act(() => answer(jsonResponse({}, 503)));
+    await waitFor(() => expect(screen.getByTestId("ai-provider-pill")).toHaveTextContent("AI: UNAVAILABLE"));
+  });
+
+  it.each([
+    ["airline", "Airline booking demo"],
+    ["healthcare", "Healthcare records demo"],
+    ["fintech", "Banking ledger demo"],
+    ["ecommerce", "Online retail demo"],
+    ["telecom", "Mobile telecom demo"],
+  ])("describes the %s demo in plain words in the header and the tab title", (domain, demo) => {
+    window.history.replaceState(null, "", `/?domain=${domain}`);
+    stubBackend();
+
+    render(<App />);
+
+    const header = screen.getByRole("banner");
+    expect(header).toHaveTextContent(`Quality engineering portfolio · ${demo}`);
+    expect(header).not.toHaveTextContent(/AI-Powered|HIPAA|Safe Harbor/i);
+    expect(document.title).toBe(`${demo} | QA Intelligence Hub`);
+  });
+
+  it("moves focus to the heading of the panel a tour step opens", async () => {
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(screen.getByTestId("intro-tour-go-manage"));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Booking & Payment Tracker" })).toHaveFocus());
+
+    await user.click(screen.getByTestId("intro-tour-go-qa-overview"));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Connected Quality Engineering Platform" })).toHaveFocus(),
+    );
   });
 
   it("shows only the public demo banner once the health check confirms read-only", async () => {

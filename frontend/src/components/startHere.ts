@@ -22,13 +22,13 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     id: "flights",
     title: "Search flights",
-    text: "The Airline demo: search a route such as ATH → SKG, then book and pay with a 3DS check.",
+    text: "The Airline demo: search a route such as ATH → SKG and compare flights, seats and prices.",
     action: "Open flight search",
   },
   {
     id: "manage",
-    title: "Track a booking",
-    text: "Look up a booking by its reference and see its status.",
+    title: "Booking tracker",
+    text: "See how a booking is tracked by its reference. Saved bookings are hidden in the public demo.",
     action: "Open booking tracker",
   },
   {
@@ -40,7 +40,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     id: "qa-overview",
     title: "QA platform",
-    text: "QA Architecture & Quality Gates: how the test layers, AI checks and release gate fit together.",
+    text: "QA Architecture & Quality Gates: how the test layers, rule-based QA assistants (no LLM) and release gate fit together.",
     action: "Open QA overview",
   },
   {
@@ -50,6 +50,48 @@ export const TOUR_STEPS: readonly TourStep[] = [
     action: "Open Test Explorer",
   },
 ];
+
+/** False while the element, or a parent inside `root`, is hidden with display: none. */
+function isShown(element: HTMLElement, root: HTMLElement): boolean {
+  for (let node: HTMLElement | null = element; node && node !== root; node = node.parentElement) {
+    if (window.getComputedStyle(node).display === "none") return false;
+  }
+  return true;
+}
+
+/**
+ * Scrolls the opened panel into view and focuses its first heading, so a tour
+ * click shows (and announces) where it went. A view loads its code on first
+ * use, so this waits for the heading; it gives up as soon as the user does
+ * something else. Returns the cleanup.
+ */
+export function focusOpenedPanel(panel: HTMLElement): () => void {
+  const tryFocus = (): boolean => {
+    const headings = Array.from(panel.querySelectorAll<HTMLElement>("h2, h3"));
+    // React keeps the previous view in the page, hidden, while the next one loads.
+    const heading = headings.find((candidate) => isShown(candidate, panel));
+    if (!heading) return false;
+    if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    // jsdom has no scrollIntoView.
+    if (typeof heading.scrollIntoView === "function") heading.scrollIntoView({ block: "start" });
+    return true;
+  };
+  if (tryFocus()) return () => {};
+
+  const observer = new MutationObserver(() => {
+    if (tryFocus()) stop();
+  });
+  function stop() {
+    observer.disconnect();
+    document.removeEventListener("pointerdown", stop);
+    document.removeEventListener("keydown", stop);
+  }
+  observer.observe(panel, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+  document.addEventListener("pointerdown", stop);
+  document.addEventListener("keydown", stop);
+  return stop;
+}
 
 function readDismissed(): boolean {
   try {
