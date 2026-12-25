@@ -1,3 +1,4 @@
+import { LoadError } from "../components/DataState";
 import { useReadOnlyDemo, writeActionProps } from "../components/ReadOnlyDemoContext";
 import { SectionBanners } from "../components/SectionBanners";
 import { onActivationKey } from "../utils/keyboard";
@@ -75,6 +76,14 @@ export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInT
   return (
     <>
       <SectionBanners error={booking.error} successMsg={booking.successMsg} readOnlyBannerShown={readOnlyDemo} />
+      {booking.loadError && !booking.error && (
+        <LoadError
+          title="Backend unavailable"
+          message={booking.loadError}
+          onRetry={booking.retryLoad}
+          testId="error-banner"
+        />
+      )}
         <div className="fade-in">
           {/* Stepper Header */}
           <div className="stepper">

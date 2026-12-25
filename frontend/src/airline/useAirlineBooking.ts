@@ -7,6 +7,12 @@ import { formatLocalDateOffset } from "./dates";
 const DEFAULT_ORIGIN = "ATH";
 const DEFAULT_DESTINATION = "SKG";
 
+/** fetch() rejects with a TypeError ("Failed to fetch") when the server cannot be reached. */
+function loadErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof TypeError) return "Could not reach the server. Check your connection and retry.";
+  return errorMessage(err, fallback);
+}
+
 /**
  * State of the airline booking flow (search, passenger details, payment, receipt)
  * with its own loading, error and success messages. The shell holds one
@@ -48,11 +54,16 @@ export function useAirlineBooking() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  // Set when the airport list could not be loaded; retryLoad() asks again.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const retryLoad = () => setLoadAttempt((attempt) => attempt + 1);
 
-  // Initial load: airports for the route selectors and the first flight cards.
+  // Initial load (and each retry): airports for the route selectors and the first flight cards.
   useEffect(() => {
     fetchAirports()
       .then((data) => {
+        setLoadError(null);
         setAirports(data);
         const [firstAirport, secondAirport] = data;
         if (firstAirport && secondAirport) {
@@ -68,7 +79,7 @@ export function useAirlineBooking() {
           );
         }
       })
-      .catch((err: unknown) => setError(errorMessage(err, "Failed to load airports")));
+      .catch((err: unknown) => setLoadError(loadErrorMessage(err, "Failed to load airports")));
 
     // Initial flight cards use the same date-scoped search path as the
     // user-facing workflow. This avoids loading a multi-year schedule just
@@ -76,7 +87,7 @@ export function useAirlineBooking() {
     searchFlights(DEFAULT_ORIGIN, DEFAULT_DESTINATION, formatLocalDateOffset(1))
       .then(setFlights)
       .catch(() => {});
-  }, []);
+  }, [loadAttempt]);
 
   const handleSearch = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -89,8 +100,7 @@ export function useAirlineBooking() {
         setError(`No active flights found between ${origin} and ${destination} on ${travelDate}`);
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to search flights";
-      setError(message);
+      setError(loadErrorMessage(err, "Failed to search flights"));
     } finally {
       setLoading(false);
     }
@@ -104,8 +114,7 @@ export function useAirlineBooking() {
     searchFlights(orig, dest, travelDate)
       .then((res) => setFlights(res))
       .catch((err: unknown) => {
-        const message = err instanceof Error ? err.message : "Search failed";
-        setError(message);
+        setError(loadErrorMessage(err, "Search failed"));
       })
       .finally(() => setLoading(false));
   };
@@ -244,6 +253,8 @@ export function useAirlineBooking() {
     paymentResult,
     loading,
     error,
+    loadError,
+    retryLoad,
     successMsg,
     handleSearch,
     handleQuickRoute,
