@@ -310,7 +310,7 @@ def _run_healing_agent() -> Dict[str, Any]:
     heal_recommendation = heal_agent.heal_selector(
         broken_selector="//div[2]/form/div[3]/button[1]",
         dom_snippet="<div class='actions'><button type='submit' class='btn btn-primary'>Confirm Booking</button></div>",
-        failure_message="Timeout 30000ms waiting for locator",
+        failure_message="Timeout 30000ms waiting for getByRole('button', { name: 'Confirm Booking' })",
         target_action="click",
     )
     assert heal_recommendation["status"] == "VERIFIED", f"Expected VERIFIED, got {heal_recommendation['status']}"
