@@ -29,7 +29,7 @@ from evaluation import (
     unsupported_terms,
 )
 from quality_gate import PRESET_POLICIES
-from rag import RAGPipeline, VectorIndex
+from rag import RETRIEVAL_MIN_SCORE, RAGPipeline, VectorIndex
 from rag_dataset import get_evaluation_dataset, keyword_label, keyword_present
 
 STRICT_POLICY = PRESET_POLICIES["PRODUCTION_STRICT"]
@@ -52,10 +52,6 @@ METRIC_METHODS = {
     "hallucination_rate": "unsupported_claims_over_total_claims_pooled",
     "retrieval": f"document_recall_at_{RETRIEVAL_K}_and_mrr_vs_expected_doc",
 }
-
-
-# Retrieval similarity floor for the hashed-term mock embedder.
-RETRIEVAL_MIN_SCORE = 0.25
 
 
 def case_domain(case) -> str | None:
