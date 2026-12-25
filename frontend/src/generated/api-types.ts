@@ -5273,7 +5273,7 @@ export interface components {
             failure_message: string;
             /**
              * Healed Selector
-             * @description None unless exactly one element matched.
+             * @description None unless exactly one element carries the name in the broken selector.
              */
             healed_selector: string | null;
             /** Justification */
@@ -5288,7 +5288,7 @@ export interface components {
             selector_type: string;
             /**
              * Status
-             * @description VERIFIED, AMBIGUOUS_MATCH or HEALING_FAILED.
+             * @description VERIFIED, NEEDS_REVIEW, AMBIGUOUS_MATCH or HEALING_FAILED.
              */
             status: string;
             /** Verified */

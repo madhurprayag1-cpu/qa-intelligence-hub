@@ -7951,7 +7951,7 @@
                 "type": "null"
               }
             ],
-            "description": "None unless exactly one element matched.",
+            "description": "None unless exactly one element carries the name in the broken selector.",
             "title": "Healed Selector"
           },
           "justification": {
@@ -7975,7 +7975,7 @@
             "type": "string"
           },
           "status": {
-            "description": "VERIFIED, AMBIGUOUS_MATCH or HEALING_FAILED.",
+            "description": "VERIFIED, NEEDS_REVIEW, AMBIGUOUS_MATCH or HEALING_FAILED.",
             "title": "Status",
             "type": "string"
           },
