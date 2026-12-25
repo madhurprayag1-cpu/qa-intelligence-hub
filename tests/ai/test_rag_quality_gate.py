@@ -18,6 +18,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.ai_provider import ClaudeProvider, GeminiProvider, MockAIProvider, OpenAIProvider
 from app.main import app
 from tests.conftest import auth_headers
 from evaluation import (
@@ -35,6 +36,8 @@ from quality_gate import (
     parse_rag_eval_json,
 )
 from cli_gate import generate_pr_markdown_report, run_cli
+from rag import RAGPipeline
+from run_live_llm_eval import DEFAULT_CONFIG, BudgetedProvider, load_settings
 
 
 # The routes under test need a QA staff token off Vercel (roadmap P1-6).
@@ -467,6 +470,33 @@ def test_quality_gate_api_evaluate_with_rag_signals():
     assert data["signals"]["rag_truthful_refusal_score"] == 1.0
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize("provider_class", [GeminiProvider, ClaudeProvider, OpenAIProvider])
+async def test_refusal_names_the_configured_provider(provider_class):
+    """A refusal makes no model call, but it must not be labelled as the mock's."""
+    keyed = provider_class(api_key="fake-" + "key", model="test-model")
+    result = await RAGPipeline(ai_provider=keyed).query("Who won the cricket world cup?")
+    assert result.refusal is True
+    assert result.provider == keyed.provider_name != "mock"
+    assert result.model == "test-model"
+
+
+@pytest.mark.anyio
+async def test_refusal_through_the_live_evaluation_wrapper_keeps_its_provider():
+    settings = load_settings(DEFAULT_CONFIG, {"LIVE_LLM_EVAL_PROVIDER": "openai"})
+    wrapped = BudgetedProvider(inner=MockAIProvider(), settings=settings)
+    result = await RAGPipeline(ai_provider=wrapped).query("Who won the cricket world cup?")
+    assert result.refusal is True
+    assert (result.provider, result.model) == ("openai", settings.model)
+
+
+@pytest.mark.anyio
+async def test_refusal_of_the_mock_provider_is_labelled_mock():
+    result = await RAGPipeline(ai_provider=MockAIProvider()).query("Who won the cricket world cup?")
+    assert result.refusal is True
+    assert (result.provider, result.model) == ("mock", "mock-qa-model")
+
+
 def test_api_rag_query_includes_all_four_evaluation_signals():
     """Verify POST /ai/rag/query returns all 4 RAG signals in evaluation payload."""
     resp = client.post(
@@ -485,4 +515,6 @@ def test_api_rag_query_includes_all_four_evaluation_signals():
     assert eval_data["groundedness"] >= 0.70
     assert eval_data["context_relevance"] >= 0.50
     assert eval_data["citation_accuracy"] >= 0.80
+    # Deprecated constant; the real field is null, because a live question has no expected outcome.
     assert eval_data["truthful_refusal"] == 1.0
+    assert data["truthful_refusal_score"] is None
