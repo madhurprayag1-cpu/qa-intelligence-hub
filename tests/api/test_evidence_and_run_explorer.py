@@ -148,6 +148,19 @@ def test_capability_without_a_record_has_no_latest_execution(client: TestClient,
     assert client.get(f"/qa/capabilities/{cap_id}").json()["latest_execution"] is None
 
 
+def test_stored_checks_are_returned_as_recorded(client: TestClient, monkeypatch):
+    """A record that holds per-check details gets them back unchanged through the typed answer."""
+    checks = [
+        {"assertion_index": 1, "name": "status code", "expected": "200", "actual": "500", "status": "FAIL"},
+        {"assertion_index": 2, "name": "body is JSON", "expected": "yes", "actual": "yes", "status": "PASS"},
+    ]
+    record = {"test_id": "pytest::tests.sample::test_stored", "status": "FAIL", "assertions": checks}
+    monkeypatch.setattr(evidence_explorer, "get_run_records", lambda run_id=None: ("RUN-SAMPLE", [record]))
+    response = client.get(f"/qa/tests/{quote(record['test_id'], safe='')}")
+    assert response.status_code == 200
+    assert response.json()["assertions"] == checks
+
+
 def test_list_runs_and_run_detail(client: TestClient):
     # List runs
     runs_resp = client.get("/qa/runs")
