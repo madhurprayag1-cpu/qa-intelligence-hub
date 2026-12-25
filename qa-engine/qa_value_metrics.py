@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import statistics
 import subprocess  # nosec B404 - fixed gh argv, no shell
 import sys
@@ -41,6 +42,15 @@ MAX_TRIAGE_RUNS = 50
 MAX_LANE_RUNS = 30
 MAX_TIMED_RUNS = 20
 MUTATION_ARTIFACT = "mutation-testing-evidence"
+SMOKE_ARTIFACT = "post-deploy-smoke-evidence"
+# Runs that check the production domain. Pull-request runs test the smoke checks
+# themselves, and a manual run can target any URL, so neither counts.
+SMOKE_EVENTS = ("deployment_status", "schedule", "repository_dispatch")
+# deploy_smoke.py adds this check when production serves another revision than
+# the expected one: a finished build is not live until it is promoted.
+REVISION_CHECK = "deployed-revision"
+# A weekly rate from less than one observed week would be an extrapolation.
+MIN_OBSERVED_DAYS = 7
 FAST_LANE_JOB = "regression-fast-lane"
 FULL_SUITE_JOB = "backend"
 # Artifact name -> how many of the newest unexpired copies to fetch.
@@ -489,56 +499,121 @@ def robustness_section(root: Path, history: Json) -> Json:
     )
 
 
-def delivery_section(history: Json, window_days: int) -> Json:
-    deploys = [d for d in history.get("deployments", []) if d.get("environment") == "Production"]
-    prs = history.get("merged_prs", [])
-    lead = [
+def _smoke_observations(root: Path, history: Json) -> tuple[List[Json], List[Json]]:
+    """What each production smoke run saw, oldest first, and the failed runs without a report."""
+    seen, unreadable = [], []
+    for run in history.get("smoke_runs", []):
+        if run.get("event") not in SMOKE_EVENTS or run.get("conclusion") not in ("success", "failure"):
+            continue
+        path = _find(root / ARTIFACTS_DIR / SMOKE_ARTIFACT / str(run.get("id")), "deploy-smoke.json")
+        report = _read_json(path) if path else None
+        at = parse_ts((report or {}).get("generated_at") or run.get("created_at"))
+        if at is None:
+            continue
+        if report is None:
+            if run["conclusion"] == "failure":
+                unreadable.append({"at": at})
+            continue
+        failed = {c.get("name") for c in report.get("checks", []) if not c.get("passed") and c.get("blocking", True)}
+        served = str(report.get("served_revision") or "")
+        seen.append(
+            {
+                "at": at,
+                "served": served if re.fullmatch(r"[0-9a-f]{7,40}", served) else None,
+                "failed": report.get("verdict") != "PASS" and failed != {REVISION_CHECK},
+            }
+        )
+    return sorted(seen, key=lambda o: o["at"]), unreadable
+
+
+def _live_deploys_metric(seen: List[Json], end: Optional[datetime]) -> Json:
+    """Deploys = revisions that production started to serve while the smoke runs were watching."""
+    label, source = "Deploys per week (at least)", f"served revision in {SMOKE_ARTIFACT} artifacts"
+    known = [o for o in seen if o["served"]]
+    if not known:
+        reason = "Not measured: no smoke report in the window says which revision production served."
+        return metric("live_deploys", label, None, "per_week", source, reason)
+    start = known[0]["at"]
+    days = ((end or known[-1]["at"]) - start).total_seconds() / 86400
+    if days < MIN_OBSERVED_DAYS:
+        reason = f"Not measured: smoke reports cover {days:.1f} days, and a weekly rate needs {MIN_OBSERVED_DAYS}."
+        return metric("live_deploys", label, None, "per_week", source, reason)
+    # The first revision seen was already live, so it is not a deploy of this period.
+    deploys = len({o["served"] for o in known} - {known[0]["served"]})
+    return metric(
+        "live_deploys",
+        label,
+        round(deploys / (days / 7), 1),
+        "per_week",
+        source,
+        f"{deploys} new revision(s) seen live in {len(known)} smoke runs over {days:.1f} days (since {start:%Y-%m-%d}). "
+        "A revision replaced before the next smoke run is missed.",
+    )
+
+
+def _change_failure_metric(seen: List[Json], unreadable: List[Json]) -> Json:
+    """Share of the revisions seen live that failed a smoke check while live."""
+    mid, label = "live_change_failure_rate", "Change failure rate (smoke checks)"
+    source = f"failed checks in {SMOKE_ARTIFACT} artifacts"
+    live = {o["served"] for o in seen if o["served"]}
+    if not live:
+        reason = "Not measured: no smoke report in the window says which revision production served."
+        return metric(mid, label, None, "percent", source, reason)
+    start = min(o["at"] for o in seen if o["served"])
+    failed = {o["served"] for o in seen if o["served"] and o["failed"]}
+    counts = f"{len(failed)} of {len(live)} revision(s) seen live failed a smoke check while live"
+    # Evidence from before the first known revision cannot be tied to any counted one.
+    unknown = sum(o["failed"] and not o["served"] and o["at"] >= start for o in seen)
+    unknown += sum(o["at"] >= start for o in unreadable)
+    if unknown:
+        reason = f"Not measured: {unknown} failed smoke run(s) do not say which revision was live. Known: {counts}."
+        return metric(mid, label, None, "percent", source, reason)
+    return metric(
+        mid,
+        label,
+        round(100 * len(failed) / len(live), 1),
+        "percent",
+        source,
+        f"{counts}. A run that failed only because a newer build was not promoted yet does not count.",
+    )
+
+
+def delivery_section(root: Path, history: Json, window_days: int) -> Json:
+    builds = [d for d in history.get("deployments", []) if d.get("environment") == "Production"]
+    open_hours = [
         (parse_ts(p["merged_at"]) - parse_ts(p["created_at"])).total_seconds() / 3600
-        for p in prs
+        for p in history.get("merged_prs", [])
         if p.get("merged_at") and p.get("created_at")
     ]
-    smoke = [
-        r
-        for r in history.get("smoke_runs", [])
-        if r.get("event") == "deployment_status" and r.get("conclusion") in ("success", "failure")
-    ]
-    smoke_failed = sum(r["conclusion"] == "failure" for r in smoke)
-    weeks = window_days / 7
+    seen, unreadable = _smoke_observations(root, history)
     return section(
         "delivery",
-        "Delivery (DORA)",
-        "How fast and how safely changes reach production.",
+        "Delivery",
+        "How fast changes merge, and how often and how safely they go live.",
         [
             metric(
-                "deploy_frequency",
-                "Production deploys per week",
-                round(len(deploys) / weeks, 1) if deploys else None,
+                "production_builds",
+                "Production builds per week",
+                round(len(builds) / (window_days / 7), 1) if builds else None,
                 "per_week",
                 "GitHub Deployments API (environment Production)",
-                f"{len(deploys)} production deployments in {window_days} days."
-                if deploys
-                else "No production deployments recorded in the window.",
+                f"{len(builds)} production builds in {window_days} days. A build goes live only when it is promoted, "
+                "so this is not a deploy count."
+                if builds
+                else "No production builds recorded in the window.",
             ),
+            _live_deploys_metric(seen, parse_ts(history.get("fetched_at"))),
             metric(
-                "lead_time",
-                "Lead time for changes (median)",
-                round(statistics.median(lead), 1) if lead else None,
+                "pr_open_to_merge",
+                "PR open to merge (median)",
+                round(statistics.median(open_hours), 1) if open_hours else None,
                 "hours",
                 "GitHub Pulls API",
-                f"Median PR open-to-merge time over {len(lead)} merged PR(s)."
-                if lead
+                f"Median over {len(open_hours)} merged PR(s). It ends at the merge, not when the change goes live."
+                if open_hours
                 else "No merged PRs in the window.",
             ),
-            metric(
-                "change_failure_rate",
-                "Change failure rate",
-                round(100 * smoke_failed / len(smoke), 1) if smoke else None,
-                "percent",
-                "post-deploy-smoke runs triggered by production deployments",
-                f"{smoke_failed} of {len(smoke)} production deployments failed the post-deploy smoke test."
-                if smoke
-                else "No post-deploy smoke run on a production deployment in the window.",
-            ),
+            _change_failure_metric(seen, unreadable),
             metric(
                 "escaped_defects",
                 "Escaped defects",
@@ -566,7 +641,7 @@ def build(root: Path, quarantine: Optional[Json], now: Optional[datetime] = None
             speed_section(root, history),
             coverage_section(root),
             robustness_section(root, history),
-            delivery_section(history, window),
+            delivery_section(root, history, window),
         ],
     }
 
@@ -623,7 +698,7 @@ def fetch_history(run: Runner, repo: str, window_days: int, now: datetime) -> Js
         since,
         "created_at",
     )
-    deploys = gh_pages(run, f"{base}/deployments", None, since, "created_at")
+    deploys = gh_pages(run, f"{base}/deployments?environment=Production", None, since, "created_at")
     timed = []
     for r in [r for r in runs if r.get("event") == "pull_request"][:MAX_TIMED_RUNS]:
         jobs = json.loads(run(["api", f"{base}/actions/runs/{r['id']}/jobs?per_page=100"]))["jobs"]
@@ -703,6 +778,19 @@ def _download_artifact(run: Runner, repo: str, out: Path, name: str, run_id: int
     return True
 
 
+def _fetch_smoke(run: Runner, repo: str, out: Path, smoke_runs: List[Json], since: datetime) -> List[int]:
+    """Download the report of every production smoke run that still has one."""
+    path = f"repos/{repo}/actions/artifacts?name={SMOKE_ARTIFACT}"
+    wanted = {r["id"] for r in smoke_runs if r.get("event") in SMOKE_EVENTS}
+    available = {
+        a["workflow_run"]["id"]
+        for a in gh_pages(run, path, "artifacts", since, "created_at")
+        if a.get("name") == SMOKE_ARTIFACT and not a.get("expired")
+    }
+    run_ids = sorted(wanted & available, reverse=True)
+    return [i for i in run_ids if _download_artifact(run, repo, out, SMOKE_ARTIFACT, i)]
+
+
 def _fetch_mutation(run: Runner, repo: str, out: Path, artifacts: List[Json], since: datetime) -> List[Json]:
     runs = gh_pages(
         run,
@@ -753,6 +841,8 @@ def fetch(run: Runner, repo: str, window_days: int, out: Path, now: Optional[dat
     history["mutation_runs"] = _fetch_mutation(run, repo, out, artifacts, since)
     if history["mutation_runs"]:
         chosen[MUTATION_ARTIFACT] = [history["mutation_runs"][0]["id"]]
+    if smoke_ids := _fetch_smoke(run, repo, out, history["smoke_runs"], since):
+        chosen[SMOKE_ARTIFACT] = smoke_ids
     newest_main = next(
         (
             r

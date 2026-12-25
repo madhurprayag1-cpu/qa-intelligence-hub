@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { QaValueMetrics } from "../types";
+import type { QaValueMetric, QaValueMetrics } from "../types";
 import { jsonResponse, stubFetch } from "../test/fetchMock";
 import { QaValueDashboardView } from "./QaValueDashboardView";
 
@@ -46,6 +46,24 @@ function buildMetrics(overrides: Partial<QaValueMetrics> = {}): QaValueMetrics {
     ],
     ...overrides,
   };
+}
+
+function okMetric(overrides: Partial<QaValueMetric>): QaValueMetric {
+  return {
+    id: "m",
+    label: "Metric",
+    value: 1,
+    unit: "count",
+    display: "1",
+    status: "ok",
+    source: "GitHub API",
+    detail: "detail from the file",
+    ...overrides,
+  };
+}
+
+function deliveryFile(title: string, metrics: QaValueMetric[]): QaValueMetrics {
+  return buildMetrics({ sections: [{ id: "delivery", title, description: "From the file.", metrics }] });
 }
 
 describe("QaValueDashboardView", () => {
@@ -117,6 +135,53 @@ describe("QaValueDashboardView", () => {
     const provenance = await screen.findByTestId("qa-value-provenance");
     expect(within(provenance).queryByRole("link")).not.toBeInTheDocument();
     expect(provenance).toHaveTextContent("revision 1234567");
+  });
+
+  it("does not present the build counts of an older file as deploys or failed changes", async () => {
+    stubFetch(() =>
+      jsonResponse(
+        deliveryFile("Delivery (DORA)", [
+          okMetric({ id: "deploy_frequency", label: "Production deploys per week", display: "12.5/week" }),
+          okMetric({ id: "lead_time", label: "Lead time for changes (median)", display: "2 h" }),
+          okMetric({ id: "change_failure_rate", label: "Change failure rate", value: 40, display: "40%" }),
+        ]),
+      ),
+    );
+
+    render(<QaValueDashboardView />);
+
+    const section = await screen.findByRole("region", { name: "Delivery" });
+    const builds = within(section).getByTestId("qa-value-metric-deploy_frequency");
+    expect(builds).toHaveTextContent("Production builds per week");
+    expect(builds).toHaveTextContent("12.5/week");
+    expect(builds).toHaveTextContent("this is not a deploy count");
+    expect(within(section).getByTestId("qa-value-metric-lead_time")).toHaveTextContent("PR open to merge (median)");
+    const failures = within(section).getByTestId("qa-value-metric-change_failure_rate");
+    expect(failures).toHaveAttribute("data-status", "na");
+    expect(within(failures).getByTestId("qa-value-metric-value")).toHaveTextContent("N/A");
+    expect(section).not.toHaveTextContent("40%");
+    expect(section).not.toHaveTextContent(/deploys per week|lead time/i);
+  });
+
+  it("shows the delivery metrics of a newer file unchanged", async () => {
+    const metrics = [
+      okMetric({ id: "production_builds", label: "Production builds per week", display: "12.5/week" }),
+      okMetric({ id: "live_deploys", label: "Deploys per week (at least)", display: "2/week" }),
+      okMetric({ id: "pr_open_to_merge", label: "PR open to merge (median)", display: "2 h" }),
+      okMetric({ id: "live_change_failure_rate", label: "Change failure rate (smoke checks)", display: "10%" }),
+    ];
+    stubFetch(() => jsonResponse(deliveryFile("Delivery", metrics)));
+
+    render(<QaValueDashboardView />);
+
+    const section = await screen.findByRole("region", { name: "Delivery" });
+    expect(section).toHaveTextContent("From the file.");
+    for (const metric of metrics) {
+      const card = within(section).getByTestId(`qa-value-metric-${metric.id}`);
+      expect(card).toHaveTextContent(metric.label);
+      expect(within(card).getByTestId("qa-value-metric-value")).toHaveTextContent(metric.display);
+      expect(card).toHaveTextContent("detail from the file");
+    }
   });
 
   it("shows an empty state when no sections were collected", async () => {
