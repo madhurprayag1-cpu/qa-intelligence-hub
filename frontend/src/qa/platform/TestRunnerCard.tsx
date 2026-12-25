@@ -2,12 +2,13 @@ import { writeActionProps } from "../../components/ReadOnlyDemoContext";
 import type { TestRunnerSpecResult } from "../../types";
 import type { QaPlatformState } from "../useQaPlatform";
 
-/** Multi-layer test runner with its results and the advisory release report (staff only). */
+/** Simulated test runner with its example results and the template release summary (staff only). */
 export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDemo: boolean }) {
   const {
     selectedLayer,
     setSelectedLayer,
     qaLayers,
+    qaLayersState,
     gatePolicyName,
     setGatePolicyName,
     handleExecuteTestRunner,
@@ -22,7 +23,7 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
       <div className="card-header">
         <div>
           <div className="qpv-title-row">
-            <h2 className="card-title qpv-m0">Interactive Automated Test Runner</h2>
+            <h2 className="card-title qpv-m0">Simulated Test Runner</h2>
             <span className="badge badge-warning qpv-badge-11" data-testid="test-runner-simulated-badge">Simulated demo</span>
           </div>
           <p className="card-subtitle">
@@ -42,30 +43,17 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
             onChange={(e) => setSelectedLayer(e.target.value)} className="qpv-runner-select"
           >
             <option value="all">
-              ⚡ All {qaLayers.length || 9} Layers (
               {qaLayers.length > 0
-                ? qaLayers.reduce((total, layer) => total + layer.test_count, 0)
-                : 140} Tests Complete Suite)
+                ? `⚡ All ${qaLayers.length} demo layers (${qaLayers.reduce((total, layer) => total + layer.test_count, 0)} example results)`
+                : qaLayersState === "loading"
+                  ? "Loading layers\u2026"
+                  : "All demo layers (layer list unavailable)"}
             </option>
-            {qaLayers.length > 0 ? (
-              qaLayers.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name} ({l.test_count} tests) — {l.layer_type}
-                </option>
-              ))
-            ) : (
-              <>
-                <option value="database">🗄️ Database Invariants (10 tests)</option>
-                <option value="regression">🔄 Regression Selector (12 tests)</option>
-                <option value="contract">📜 OpenAPI Contract (5 tests)</option>
-                <option value="unit">⚙️ Unit & Quality Gate (22 tests)</option>
-                <option value="api">🔌 REST API Suite (41 tests)</option>
-                <option value="security">🛡️ Security & RBAC (15 tests)</option>
-                <option value="ai">🤖 AI & RAG Platform (22 tests)</option>
-                <option value="agents">🕵️ Specialist Agents (10 tests)</option>
-                <option value="performance">⚡ Performance Benchmarks (3 tests)</option>
-              </>
-            )}
+            {qaLayers.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name} ({l.test_count} example results) · {l.layer_type}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -93,10 +81,10 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
         >
           {testRunnerLoading ? (
             <span className="qpv-inline-row-8">
-              <span className="spinner" /> Executing Suite...
+              <span className="spinner" /> Generating results...
             </span>
           ) : (
-            "▶️ Run Test Suite"
+            "▶️ Run Simulation"
           )}
         </button>
       </div>
@@ -106,12 +94,12 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
         <div className="qpv-mt16">
           <div className="qa-grid qpv-mb16">
             <div className="stat-card">
-              <span className="stat-label">Total Executed</span>
+              <span className="stat-label">Example Results</span>
               <span className="stat-value">{testRunnerResult.total_tests}</span>
               <span className="stat-detail">Layer: {selectedLayer.toUpperCase()}</span>
             </div>
             <div className="stat-card">
-              <span className="stat-label">Passed Tests</span>
+              <span className="stat-label">Passed (Simulated)</span>
               <span className="stat-value qpv-text-success">
                 {testRunnerResult.passed_tests}
               </span>
@@ -130,11 +118,11 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
             </div>
             <div className="stat-card">
               <span className="stat-label">Quality Gate Status</span>
-              <span className={`stat-value ${testRunnerResult.quality_gate?.passed ? "qpv-text-success" : "qpv-text-danger"}`}>
-                {testRunnerResult.quality_gate?.status || "PASSED"}
+              <span className={`stat-value ${!testRunnerResult.quality_gate ? "qpv-text-muted" : testRunnerResult.quality_gate.passed ? "qpv-text-success" : "qpv-text-danger"}`}>
+                {testRunnerResult.quality_gate?.status || "unavailable"}
               </span>
               <span className="stat-detail">
-                {testRunnerResult.quality_gate?.run_id ? `Run: ${testRunnerResult.quality_gate.run_id}` : "Audited"}
+                {testRunnerResult.quality_gate?.run_id ? `Run: ${testRunnerResult.quality_gate.run_id}` : "Simulated, not saved"}
               </span>
             </div>
           </div>
@@ -165,8 +153,8 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
                     </td>
                     <td className="qpv-cell-sm-muted">{t.duration_ms}ms</td>
                     <td className="qpv-cell-sm">
-                      <span className="qpv-status-passed">
-                        ✓ {t.status}
+                      <span className={t.status === "PASSED" ? "qpv-status-passed" : "qpv-status-other"}>
+                        {t.status} (simulated)
                       </span>
                     </td>
                   </tr>
@@ -179,10 +167,10 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
           <div className="qpv-row-between-mb12">
             <div>
               <h3 className="qpv-report-title">
-                🤖 Specialist Reporting Agent (AGENTS.md Section 6)
+                📑 Template Summary (rules, no LLM)
               </h3>
               <p className="qpv-report-subtitle">
-                Summarize demo test telemetry. This report does not verify or authorize a release.
+                Fills a fixed text template with the simulated results. It does not verify or authorize a release.
               </p>
             </div>
             <button
@@ -192,7 +180,7 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
               disabled={reportLoading}
               data-testid="generate-release-report-btn"
             >
-              {reportLoading ? "Synthesizing Report..." : "📑 Generate Advisory Release Report"}
+              {reportLoading ? "Filling template..." : "Generate Template Summary"}
             </button>
           </div>
 
@@ -200,7 +188,7 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
             <div className="qpv-report-panel">
               <div className="qpv-report-header">
                 <span className="qpv-report-status">
-                  Advisory Release Report Generated
+                  Template Summary Generated
                 </span>
                 <span className="qpv-report-run-id">
                   Run ID: {releaseReport.run_id}

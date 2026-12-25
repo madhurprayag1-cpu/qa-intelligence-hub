@@ -125,6 +125,7 @@
 
 .qa-platform-view .qpv-stack-24 {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
 }
 
@@ -225,6 +226,7 @@
 /* AI & RCA assistant */
 .qa-platform-view .qpv-stack-20 {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
 }
 
@@ -649,7 +651,7 @@
 
 .qa-platform-view .qpv-command-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 12px;
 }
@@ -689,7 +691,7 @@
 
 .qa-platform-view .qpv-runner-form-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   gap: 16px;
   align-items: flex-end;
   margin-bottom: 16px;
@@ -781,6 +783,21 @@
   color: var(--success);
   font-weight: 700;
   font-size: 11px;
+}
+
+.qa-platform-view .qpv-status-other {
+  color: var(--danger-text);
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.qa-platform-view .qpv-run-stamp {
+  overflow-wrap: anywhere;
+}
+
+/* Ten sub-tabs do not fit one row on a tablet: wrap them, never widen the page. */
+.qa-platform-view .qpv-subnav {
+  flex-wrap: wrap;
 }
 
 .qa-platform-view .qpv-report-title {

@@ -1,5 +1,5 @@
 import type { QaPlatformState } from "../useQaPlatform";
-import { citationSource } from "./qaPlatformFormat";
+import { answerSource, citationSource, scoreText } from "./qaPlatformFormat";
 
 /** RAG policy assistant: asks the knowledge base a question and shows the grounded answer with its citations. */
 export function RagAssistantCard({ qa }: { qa: QaPlatformState }) {
@@ -8,13 +8,13 @@ export function RagAssistantCard({ qa }: { qa: QaPlatformState }) {
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">RAG Airline Policy & Groundedness Assistant</h2>
+          <h2 className="card-title">RAG Policy Assistant</h2>
           <p className="card-subtitle">
-            Retrieval-Augmented Generation over airline domain policies with citation tracing and hallucination scoring.
+            Retrieves synthetic airline policy text and answers from it, with citations and a groundedness score.
           </p>
         </div>
         <span className="qpv-pill-info">
-          Provider: {aiInfo?.provider ?? "Provider-Agnostic"}
+          Provider: {aiInfo?.provider ?? "unavailable"}
         </span>
       </div>
 
@@ -42,11 +42,11 @@ export function RagAssistantCard({ qa }: { qa: QaPlatformState }) {
       {ragResult && (
         <div className="rag-result-box fade-in" data-testid="rag-result-box">
           <div className="qpv-row-between-mb10">
-            <span className="qpv-result-heading">
-              💡 Synthesized Response
+            <span className="qpv-result-heading" data-testid="rag-answer-source">
+              💡 {answerSource(ragResult.provider)}
             </span>
             <span className="qpv-score">
-              Groundedness Score: <strong>{(ragResult.groundedness_score * 100).toFixed(0)}%</strong>
+              Groundedness Score: <strong>{scoreText(ragResult.groundedness_score)}</strong>
             </span>
           </div>
           <p className="qpv-answer">

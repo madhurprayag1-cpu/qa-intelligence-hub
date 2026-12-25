@@ -39,6 +39,7 @@ import type {
   SelfHealRecommendation,
   TestRunnerResult,
 } from "../types";
+import { scoreText } from "./platform/qaPlatformFormat";
 
 export type { QaSubTab } from "../navigation";
 
@@ -56,7 +57,7 @@ export function useQaPlatform() {
   const [aiInfo, setAiInfo] = useState<AIProviderInfo | null>(null);
   const [aiInfoState, setAiInfoState] = useState<LoadState>("loading");
 
-  // Master Capability Catalog & Live Evidence state
+  // Test catalog and stored CI evidence state
   const [catalogSummary, setCatalogSummary] = useState<CatalogSummary | null>(null);
   const [catalogSummaryState, setCatalogSummaryState] = useState<LoadState>("loading");
   const [catalogItems, setCatalogItems] = useState<CapabilityItem[]>([]);
@@ -68,7 +69,9 @@ export function useQaPlatform() {
   const [catalogPriorityFilter, setCatalogPriorityFilter] = useState<string>("all");
   const [catalogSearchFilter, setCatalogSearchFilter] = useState<string>("");
   const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
+  const [catalogFailed, setCatalogFailed] = useState<boolean>(false);
   const [latestEvidence, setLatestEvidence] = useState<EvidenceLatestResponse | null>(null);
+  const [latestEvidenceState, setLatestEvidenceState] = useState<LoadState>("loading");
   const [orchestratorRunning, setOrchestratorRunning] = useState<boolean>(false);
   const [orchestratorReport, setOrchestratorReport] = useState<OrchestratorReport | null>(null);
 
@@ -77,7 +80,7 @@ export function useQaPlatform() {
   const [ragResult, setRagResult] = useState<RAGQueryResponse | null>(null);
   const [ragLoading, setRagLoading] = useState(false);
 
-  // RCA Agent state
+  // RCA assistant state
   const [rcaLogInput, setRcaLogInput] = useState(
     "ERROR [payment_service] Transaction failed: 3DS_AUTH_FAILED for booking QAH-B92F. Gateway returned timeout code 504 on endpoint POST /payments."
   );
@@ -85,7 +88,7 @@ export function useQaPlatform() {
   const [rcaResult, setRcaResult] = useState<RCAResponse | null>(null);
   const [rcaLoading, setRcaLoading] = useState(false);
 
-  // Security Testing Agent state
+  // Payload pattern checker state
   const [securityEndpoint, setSecurityEndpoint] = useState("/bookings");
   const [securityPayloadInput, setSecurityPayloadInput] = useState(
     JSON.stringify({ passenger_name: "<script>alert('XSS')</script>", seats: 1 }, null, 2)
@@ -96,7 +99,8 @@ export function useQaPlatform() {
 
   // Quality Gate state
   const [gatePolicyName, setGatePolicyName] = useState("PRODUCTION_STRICT");
-  const [gateTotalTests, setGateTotalTests] = useState(475);
+  // Filled from the catalog summary; stays 0 (which every policy blocks) when the API gives no count.
+  const [gateTotalTests, setGateTotalTests] = useState(0);
   const [gateFailedTests, setGateFailedTests] = useState(0);
   const [gateCriticalDefects, setGateCriticalDefects] = useState(0);
   const [gateContractFailures, setGateContractFailures] = useState(0);
@@ -108,6 +112,7 @@ export function useQaPlatform() {
 
   // Test Runner & Regression Simulator state
   const [qaLayers, setQaLayers] = useState<QALayerMeta[]>([]);
+  const [qaLayersState, setQaLayersState] = useState<LoadState>("loading");
   const [selectedLayer, setSelectedLayer] = useState<string>("all");
   const [prDiffPreset, setPrDiffPreset] = useState<string>("PAYMENTS_3DS");
   const [customDiffInput, setCustomDiffInput] = useState<string>(
@@ -120,7 +125,7 @@ export function useQaPlatform() {
   const [releaseReport, setReleaseReport] = useState<ReleaseReportResult | null>(null);
   const [reportLoading, setReportLoading] = useState<boolean>(false);
 
-  // Self-Healing UI state
+  // Locator suggestion state
   const [healBrokenSelector, setHealBrokenSelector] = useState("//div[2]/form/div[3]/button[1]");
   const [healDomSnippet, setHealDomSnippet] = useState(
     `<div class="search-form-container">\n  <form>\n    <div class="row"><input type="text" value="ATH" /></div>\n    <div class="actions">\n      <button type="submit" data-testid="search-flights-btn" class="btn btn-primary btn-lg">Search Flights</button>\n    </div>\n  </form>\n</div>`
@@ -129,10 +134,10 @@ export function useQaPlatform() {
   const [healResult, setHealResult] = useState<SelfHealRecommendation | null>(null);
   const [healLoading, setHealLoading] = useState(false);
 
-  // Performance Stress Benchmark state
+  // In-process benchmark state (the values are options of the card's selects)
   const [stressEndpoint, setStressEndpoint] = useState("/search/flights?origin=ATH&destination=SKG");
-  const [stressConcurrency, setStressConcurrency] = useState(6);
-  const [stressTotalRequests, setStressTotalRequests] = useState(30);
+  const [stressConcurrency, setStressConcurrency] = useState(8);
+  const [stressTotalRequests, setStressTotalRequests] = useState(40);
   const [stressResult, setStressResult] = useState<LoadBenchmarkData | null>(null);
   const [stressLoading, setStressLoading] = useState(false);
 
@@ -202,8 +207,11 @@ export function useQaPlatform() {
     void loadHistoricalRuns();
 
     fetchQALayers()
-      .then((data) => setQaLayers(data.layers))
-      .catch(() => {});
+      .then((data) => {
+        setQaLayers(data.layers);
+        setQaLayersState("ok");
+      })
+      .catch(() => setQaLayersState("error"));
 
     fetchQACatalogSummary()
       .then((data) => {
@@ -217,8 +225,11 @@ export function useQaPlatform() {
       .catch(() => setCatalogSummaryState("error"));
 
     fetchQAEvidenceLatest()
-      .then(setLatestEvidence)
-      .catch(() => {});
+      .then((data) => {
+        setLatestEvidence(data);
+        setLatestEvidenceState("ok");
+      })
+      .catch(() => setLatestEvidenceState("error"));
   }, [loadDefects, loadHistoricalRuns]);
 
   const loadCatalogData = async (
@@ -229,6 +240,7 @@ export function useQaPlatform() {
     search = catalogSearchFilter
   ) => {
     setCatalogLoading(true);
+    setCatalogFailed(false);
     try {
       const data = await fetchQACatalog({
         page,
@@ -243,7 +255,8 @@ export function useQaPlatform() {
       setCatalogPage(data.page);
       setCatalogTotalPages(data.total_pages);
     } catch {
-      // fallback
+      // An outage must not look like an empty catalog.
+      setCatalogFailed(true);
     } finally {
       setCatalogLoading(false);
     }
@@ -258,7 +271,7 @@ export function useQaPlatform() {
         include_ui: false,
       });
       setOrchestratorReport(report);
-      setSuccessMsg(`Orchestrator cycle complete: ${report.overall_status} (${report.executed_tests} tests in ${report.total_duration_sec}s).`);
+      setSuccessMsg(`Scripted pipeline finished: ${report.overall_status} (${report.executed_tests} tests in ${report.total_duration_sec}s).`);
       const [newSummary, newEv] = await Promise.all([
         fetchQACatalogSummary(),
         fetchQAEvidenceLatest(),
@@ -266,9 +279,10 @@ export function useQaPlatform() {
       setCatalogSummary(newSummary);
       setCatalogSummaryState("ok");
       setLatestEvidence(newEv);
+      setLatestEvidenceState("ok");
     } catch (err: unknown) {
-      if (requestStaffSignIn(err, "Running the orchestrator", handleTriggerOrchestrator)) return;
-      setError(err instanceof Error ? err.message : "Orchestrator loop failed");
+      if (requestStaffSignIn(err, "Running the scripted pipeline", handleTriggerOrchestrator)) return;
+      setError(err instanceof Error ? err.message : "Scripted pipeline failed");
     } finally {
       setOrchestratorRunning(false);
     }
@@ -308,12 +322,12 @@ export function useQaPlatform() {
         evaluate_quality_gate: true,
       });
       setTestRunnerResult(res);
-      setSuccessMsg(`Test execution complete: ${res.passed_tests}/${res.total_tests} passed in ${res.duration_ms}ms.`);
+      setSuccessMsg(`Simulated run complete: ${res.passed_tests}/${res.total_tests} example results passed.`);
       // Refresh historical runs
       void loadHistoricalRuns();
     } catch (err: unknown) {
       if (requestStaffSignIn(err, "Running the test runner", handleExecuteTestRunner)) return;
-      setError(err instanceof Error ? err.message : "Test execution failed");
+      setError(err instanceof Error ? err.message : "Simulated run failed");
     } finally {
       setTestRunnerLoading(false);
     }
@@ -334,7 +348,7 @@ export function useQaPlatform() {
         rag_groundedness_score: gateRagScore,
       });
       setReleaseReport(res);
-      setSuccessMsg(`Advisory release report generated (Run ID: ${res.run_id})`);
+      setSuccessMsg(`Template summary generated (Run ID: ${res.run_id})`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Release report generation failed");
     } finally {
@@ -353,9 +367,13 @@ export function useQaPlatform() {
         target_action: healAction,
       });
       setHealResult(resp.recommendation);
-      setSuccessMsg(`Selector healed with ${(resp.recommendation.confidence_score * 100).toFixed(0)}% confidence.`);
+      setSuccessMsg(
+        resp.recommendation.healed_selector
+          ? `Locator suggested (rule score ${scoreText(resp.recommendation.confidence_score)}). Review it before use.`
+          : "No safe locator suggestion for this snippet."
+      );
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Self-healing failed");
+      setError(err instanceof Error ? err.message : "Locator suggestion failed");
     } finally {
       setHealLoading(false);
     }
@@ -372,10 +390,10 @@ export function useQaPlatform() {
         total_requests: stressTotalRequests,
       });
       setStressResult(resp);
-      setSuccessMsg(`Stress test finished: ${resp.requests_per_second.toFixed(1)} req/s throughput.`);
+      setSuccessMsg(`In-process benchmark finished: ${resp.requests_per_second.toFixed(1)} req/s.`);
     } catch (err: unknown) {
-      if (requestStaffSignIn(err, "The stress test", () => handleRunStressTest())) return;
-      setError(err instanceof Error ? err.message : "Stress test failed");
+      if (requestStaffSignIn(err, "The in-process benchmark", () => handleRunStressTest())) return;
+      setError(err instanceof Error ? err.message : "In-process benchmark failed");
     } finally {
       setStressLoading(false);
     }
@@ -429,8 +447,8 @@ export function useQaPlatform() {
       });
       setSecurityAuditResult(res);
     } catch (err: unknown) {
-      if (requestStaffSignIn(err, "The security audit", () => handleRunSecurityAudit())) return;
-      setError(err instanceof Error ? err.message : "Security audit failed");
+      if (requestStaffSignIn(err, "The payload pattern checker", () => handleRunSecurityAudit())) return;
+      setError(err instanceof Error ? err.message : "Payload pattern check failed");
     } finally {
       setSecurityLoading(false);
     }
@@ -506,7 +524,9 @@ export function useQaPlatform() {
     catalogSearchFilter,
     setCatalogSearchFilter,
     catalogLoading,
+    catalogFailed,
     latestEvidence,
+    latestEvidenceState,
     orchestratorRunning,
     orchestratorReport,
     ragQueryText,
@@ -545,6 +565,7 @@ export function useQaPlatform() {
     historicalRunsState,
     refreshHistoricalRuns,
     qaLayers,
+    qaLayersState,
     selectedLayer,
     setSelectedLayer,
     prDiffPreset,

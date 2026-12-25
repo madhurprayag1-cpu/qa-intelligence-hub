@@ -1,6 +1,7 @@
 import type { QaPlatformState } from "../useQaPlatform";
+import { scoreText } from "./qaPlatformFormat";
 
-/** Self-healing UI agent: suggests a working locator for a broken selector. */
+/** Rule-based locator suggestion for a broken selector. A person reviews and applies it. */
 export function SelfHealCard({ qa }: { qa: QaPlatformState }) {
   const {
     setHealBrokenSelector,
@@ -17,9 +18,9 @@ export function SelfHealCard({ qa }: { qa: QaPlatformState }) {
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">🩺 Playwright Self-Healing UI Studio</h2>
+          <h2 className="card-title">🩺 Rule-based Locator Suggestion</h2>
           <p className="card-subtitle">
-            Specialist <code>UIHealingAgent</code> (AGENTS.md Section 6 & 16) analyzes Playwright locator failures and synthesizes resilient, accessible W3C ARIA locators.
+            Reads the pasted HTML with fixed rules (no LLM) and suggests a Playwright locator. A person reviews and applies it.
           </p>
         </div>
         <div className="qpv-row-8">
@@ -115,11 +116,11 @@ export function SelfHealCard({ qa }: { qa: QaPlatformState }) {
           disabled={healLoading}
           data-testid="heal-selector-btn"
         >
-          {healLoading ? <span className="spinner" /> : "🩺 Heal Playwright Selector (AI Agent)"}
+          {healLoading ? <span className="spinner" /> : "🩺 Suggest a Locator"}
         </button>
       </form>
 
-      {/* Healing Recommendation Result */}
+      {/* Suggestion result */}
       {healResult && (
         <div
           className="rag-result-box fade-in qpv-heal-result"
@@ -127,24 +128,28 @@ export function SelfHealCard({ qa }: { qa: QaPlatformState }) {
         >
           <div className="qpv-row-between-mb14">
             <span className="qpv-result-title">
-              ✨ Healed Locator:{" "}
-              <code className="qpv-healed-selector">
-                {healResult.healed_selector}
-              </code>
+              Locator suggestion:{" "}
+              {healResult.healed_selector ? (
+                <code className="qpv-healed-selector">
+                  {healResult.healed_selector}
+                </code>
+              ) : (
+                "none found"
+              )}
             </span>
             <div className="qpv-row-8">
               <span className="qpv-chip-confidence">
-                {(healResult.confidence_score * 100).toFixed(0)}% Confidence
+                Rule score: {scoreText(healResult.confidence_score)}
               </span>
               <span className="qpv-chip-resilience">
-                Resilience: {healResult.resilience_rating}
+                Rule rating: {healResult.resilience_rating}
               </span>
             </div>
           </div>
 
           <div className="qpv-mb12">
             <div className="qpv-overline">
-              Playwright Code Replacement
+              Suggested Playwright Code
             </div>
             <pre className="qpv-code-replacement">
               {healResult.code_replacement}
@@ -157,7 +162,7 @@ export function SelfHealCard({ qa }: { qa: QaPlatformState }) {
               <p className="qpv-heal-detail-text">{healResult.diagnosis}</p>
             </div>
             <div className="qpv-heal-detail">
-              <strong className="qpv-text-info">Resilience Justification:</strong>
+              <strong className="qpv-text-info">Why This Locator:</strong>
               <p className="qpv-heal-detail-text">{healResult.justification}</p>
             </div>
           </div>
@@ -165,7 +170,7 @@ export function SelfHealCard({ qa }: { qa: QaPlatformState }) {
           {healResult.alternatives && healResult.alternatives.length > 0 && (
             <div>
               <div className="qpv-overline">
-                Secondary Resilient Alternatives
+                Other Candidates
               </div>
               <div className="qpv-alternatives">
                 {healResult.alternatives.map((alt, idx) => (

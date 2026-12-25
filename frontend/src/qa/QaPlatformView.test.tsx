@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { readFileSync, readdirSync } from "node:fs";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -285,7 +285,7 @@ describe("QaPlatformView load states", () => {
     ]);
     render(<Harness />);
 
-    expect(await screen.findByTestId("gate-history-error")).toHaveTextContent("Audit history unavailable");
+    expect(await screen.findByTestId("gate-history-error")).toHaveTextContent("Simulation history unavailable");
     expect(screen.queryByTestId("gate-history-empty")).not.toBeInTheDocument();
   });
 
@@ -303,14 +303,14 @@ describe("QaPlatformView load states", () => {
     const { unmount } = render(<Harness />);
     await user.click(screen.getByTestId("qa-subtab-gate"));
 
-    expect(await screen.findByTestId("gate-history-error")).toHaveTextContent("Audit history unavailable");
+    expect(await screen.findByTestId("gate-history-error")).toHaveTextContent("Simulation history unavailable");
     expect(screen.queryByTestId("gate-history-empty")).not.toBeInTheDocument();
     unmount();
 
     window.history.replaceState(null, "", "/?tab=qa-platform&subtab=gate");
     stubQaBackend();
     render(<Harness />);
-    expect(await screen.findByTestId("gate-history-empty")).toHaveTextContent("No previous evaluations recorded.");
+    expect(await screen.findByTestId("gate-history-empty")).toHaveTextContent("No simulations recorded yet.");
   });
 });
 
@@ -330,7 +330,8 @@ describe("QaPlatformView RAG citations", () => {
       groundedness_score: 0.95,
       context_relevance_score: 1,
       citation_accuracy_score: 1,
-      truthful_refusal_score: 1,
+      // Null when the question was not a refusal case.
+      truthful_refusal_score: null,
       confidence: "HIGH",
       model: "mock",
       provider: "mock",
@@ -349,7 +350,192 @@ describe("QaPlatformView RAG citations", () => {
     await user.click(await screen.findByTestId("rag-query-btn"));
 
     expect(await screen.findByText("Grounded answer")).toBeInTheDocument();
+    expect(screen.getByTestId("rag-answer-source")).toHaveTextContent("Offline mock answer");
     expect(screen.getByText(/baggage_policy\.md \(c-1\)/)).toBeInTheDocument();
     expect(screen.getByText(/\{"title":"Fees"\} \(c-2\)/)).toBeInTheDocument();
+  });
+});
+
+const STORED_RUN = {
+  run_id: "RUN-CI-42-ABCDEF0",
+  total_tests: 20,
+  passed_tests: 20,
+  failed_tests: 0,
+  skipped_tests: 0,
+  pass_rate: 100,
+  total_duration_sec: 12.5,
+  timestamp: "2026-12-20T07:55:56Z",
+  environment: "github_actions_ci",
+  commit_sha: "abcdef0123456789abcdef0123456789abcdef01",
+  records: [],
+};
+
+const evidenceRoute = (respond: () => Response): Route => ({
+  match: (url) => url.includes("/qa/evidence/latest"),
+  respond,
+});
+
+describe("QaPlatformView shows API values, not typed ones", () => {
+  it("shows a passed stored run with its run ID, short SHA and date", async () => {
+    stubQaBackend([evidenceRoute(() => jsonResponse(STORED_RUN))]);
+    render(<Harness />);
+
+    await waitFor(() => expect(screen.getByTestId("stat-latest-run-result")).toHaveTextContent("PASSED"));
+    const card = screen.getByTestId("stat-card-quality-gate");
+    expect(card).toHaveTextContent("20 of 20 tests passed");
+    expect(screen.getByTestId("stat-latest-run-stamp")).toHaveTextContent(/RUN-CI-42-ABCDEF0 · abcdef0 · 20 Dec 2026/);
+    expect(screen.getByTestId("qa-subtab-tests")).toHaveTextContent("Test Explorer (20)");
+  });
+
+  it("shows a failed stored run as failed", async () => {
+    window.history.replaceState(null, "", "/?tab=qa-platform&subtab=catalog");
+    stubQaBackend([evidenceRoute(() => jsonResponse({ ...STORED_RUN, passed_tests: 17, failed_tests: 3, pass_rate: 85 }))]);
+    render(<Harness />);
+
+    await waitFor(() => expect(screen.getByTestId("stat-latest-run-result")).toHaveTextContent("FAILED"));
+    const card = screen.getByTestId("stat-card-quality-gate");
+    expect(card).toHaveTextContent("17 of 20 tests passed, 3 failed");
+    expect(within(card).queryByText("PASSED")).not.toBeInTheDocument();
+    expect(screen.getByTestId("stat-latest-run-result")).toHaveClass("qpv-text-danger");
+    expect(within(screen.getByTestId("catalog-evidence-panel")).getByText("17/20")).toHaveClass("qpv-text-danger");
+  });
+
+  it.each([
+    ["an API error", () => jsonResponse({ detail: "boom" }, 500)],
+    [
+      "the placeholder for no stored run",
+      () => jsonResponse({ run_id: "NONE", total_tests: 0, passed_tests: 0, failed_tests: 0, pass_rate: 100, records: [] }),
+    ],
+    ["missing counts", () => jsonResponse({ ...STORED_RUN, passed_tests: null, failed_tests: null })],
+    ["counts that do not add up", () => jsonResponse({ ...STORED_RUN, passed_tests: 12 })],
+  ])("shows the latest run as unavailable for %s", async (_case, respond) => {
+    stubQaBackend([evidenceRoute(respond)]);
+    render(<Harness />);
+
+    await waitFor(() => expect(screen.getByTestId("stat-latest-run-result")).toHaveTextContent("unavailable"));
+    expect(screen.getByTestId("stat-card-quality-gate")).not.toHaveTextContent("PASSED");
+  });
+
+  it("claims no result, count or compliance on any sub-tab when the API is down", async () => {
+    stubFetch(() => jsonResponse({ detail: "down" }, 503));
+    const user = userEvent.setup();
+    const { container } = render(<Harness />);
+    await waitFor(() => expect(screen.getByTestId("stat-latest-run-result")).toHaveTextContent("unavailable"));
+
+    for (const subTab of ["overview", "defects", "ai", "gate", "runner", "self-heal", "catalog"]) {
+      await user.click(screen.getByTestId(`qa-subtab-${subTab}`));
+      await waitFor(() => expect(screen.getByTestId(`qa-subtab-${subTab}`)).toHaveAttribute("aria-current", "true"));
+      const text = container.textContent;
+      expect(text, subTab).not.toMatch(/PASSED|COMPLIAN|Safe Harbor|DAST|AI Agent|Specialist Agent|AGENTS\.md|Zero-Defect/i);
+      expect(text, subTab).not.toMatch(/\d+ (Tests|verified|architecture layers|layers)\b/i);
+    }
+  });
+
+  it("takes the catalog counts and the layer filter from the summary", async () => {
+    window.history.replaceState(null, "", "/?tab=qa-platform&subtab=catalog");
+    stubQaBackend([
+      {
+        match: (url) => url.endsWith("/qa/catalog/summary"),
+        respond: () =>
+          jsonResponse({ total_capabilities: 31, by_domain: {}, by_layer: { API: 30, CORE: 1 }, by_priority: {}, active_domain: "airline" }),
+      },
+    ]);
+    render(<Harness />);
+
+    await waitFor(() => expect(screen.getByTestId("catalog-summary-text")).toHaveTextContent("31 catalog entries in 2 layers"));
+    const layerFilter = screen.getByLabelText("Test Layer:");
+    expect(within(layerFilter).getAllByRole("option").map((o) => o.getAttribute("value"))).toEqual(["all", "API", "CORE"]);
+    expect(screen.getByTestId("stat-card-automated-tests")).toHaveTextContent("Catalog entries in 2 layers");
+  });
+
+  it("shows a catalog outage as an error with a retry, and only VERIFIED rows in green", async () => {
+    window.history.replaceState(null, "", "/?tab=qa-platform&subtab=catalog");
+    let catalogUp = false;
+    const row = { domain: "airline", layer: "API", feature: "f", priority: "HIGH", source_test: "t.py::t" };
+    stubQaBackend([
+      {
+        match: (url) => url.includes("/qa/catalog?"),
+        respond: () =>
+          catalogUp
+            ? jsonResponse({
+                capabilities: [
+                  { ...row, id: "CAP-1", current_status: "VERIFIED" },
+                  { ...row, id: "CAP-2", current_status: "UNVERIFIED" },
+                  { ...row, id: "CAP-3" },
+                ],
+                total: 3,
+                page: 1,
+                total_pages: 1,
+              })
+            : jsonResponse({ detail: "down" }, 503),
+      },
+    ]);
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    expect(await screen.findByTestId("catalog-error")).toHaveTextContent("Test catalog unavailable");
+    expect(screen.queryByText(/No capabilities matched/)).not.toBeInTheDocument();
+
+    catalogUp = true;
+    await user.click(screen.getByTestId("catalog-error-retry"));
+    expect(await screen.findByText("VERIFIED")).toHaveClass("badge-success");
+    expect(screen.getByText("UNVERIFIED")).toHaveClass("badge-warning");
+    const row3 = screen.getByText("CAP-3").closest("tr");
+    expect(row3).toHaveTextContent("unavailable");
+  });
+
+  it("labels gate history rows as simulations and never shows an approved 0% pass rate", async () => {
+    window.history.replaceState(null, "", "/?tab=qa-platform&subtab=gate");
+    const run = {
+      policy_name: "PRODUCTION_STRICT",
+      status: "PASSED",
+      passed: true,
+      failure_rate: 0,
+      total: 140,
+      passed_tests: 140,
+      failed_tests: 0,
+      skipped: 0,
+      violations: [],
+      signals: {},
+      evaluated_at: "2026-10-01T10:00:00Z",
+    };
+    stubQaBackend([
+      {
+        match: (url) => url.includes("/quality-gate/runs"),
+        respond: () => jsonResponse([{ ...run, run_id: "QG-OLD", pass_rate: 0 }, { ...run, run_id: "QG-NEW", pass_rate: 1 }]),
+      },
+    ]);
+    render(<Harness />);
+
+    const oldRow = (await screen.findByText("QG-OLD")).closest("tr");
+    expect(oldRow).toHaveTextContent("APPROVED (simulation)");
+    expect(oldRow).toHaveTextContent("N/A");
+    expect(oldRow).not.toHaveTextContent("0.0%");
+    expect(screen.getByText("QG-NEW").closest("tr")).toHaveTextContent("100.0%");
+  });
+
+  it("says what the payload pattern checker checked, with no compliance claim", async () => {
+    // The route needs a session; the token is synthetic.
+    window.localStorage.setItem("qa_auth_token", "synthetic-token");
+    window.history.replaceState(null, "", "/?tab=qa-platform&subtab=ai");
+    let report: Record<string, unknown> = { status: "SECURE", findings: [], pci_dss_compliant: true, sanitization_status: "PASSED" };
+    stubQaBackend([
+      { match: (url, method) => method === "POST" && url.endsWith("/security/audit"), respond: () => jsonResponse({ report }) },
+    ]);
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.click(await screen.findByTestId("run-security-audit-btn"));
+    const result = await screen.findByTestId("security-audit-result");
+    expect(result).toHaveTextContent("No card data found in this payload");
+    expect(result).toHaveTextContent("This is not a security scan");
+    expect(result).not.toHaveTextContent(/COMPLIAN|SECURE\b|Zero vulnerabilities|PASSED/);
+
+    report = { status: "VULNERABLE", findings: [], pci_dss_compliant: false, sanitization_status: "FAILED" };
+    await user.click(screen.getByTestId("run-security-audit-btn"));
+    await waitFor(() => expect(screen.getByTestId("security-audit-result")).toHaveTextContent("Card data found in this payload"));
+    expect(screen.getByTestId("security-audit-result")).toHaveTextContent("Known pattern found");
+    expect(screen.getByTestId("security-audit-result")).not.toHaveTextContent("This is not a security scan");
+    window.localStorage.removeItem("qa_auth_token");
   });
 });

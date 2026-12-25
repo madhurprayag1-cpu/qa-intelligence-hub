@@ -2,7 +2,7 @@ import { writeActionProps } from "../../components/ReadOnlyDemoContext";
 import type { SecurityAuditFinding } from "../../types";
 import type { QaPlatformState } from "../useQaPlatform";
 
-/** Security testing agent: runs an attack preset against an endpoint and lists the findings (staff only). */
+/** Payload pattern checker: looks for known attack and card-data patterns in the typed payload (staff only). Sends no request to the endpoint. */
 export function SecurityAuditCard({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDemo: boolean }) {
   const {
     setSecurityEndpoint,
@@ -15,23 +15,25 @@ export function SecurityAuditCard({ qa, readOnlyDemo }: { qa: QaPlatformState; r
     securityLoading,
     securityAuditResult,
   } = qa;
+  const report = securityAuditResult?.report;
+  const clean = report?.status === "SECURE";
   return (
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">Specialist Agent: Security DAST & Payload Auditor (AGENTS.md Section 6 & 21)</h2>
+          <h2 className="card-title">Rule-based QA Assistant: Payload Pattern Checker</h2>
           <p className="card-subtitle">
-            Automated OWASP Top 10 vulnerability scanner analyzing SQLi, XSS, PCI DSS credential leaks, and prompt injections.
+            Searches one typed payload for known SQL injection, XSS, card-data and prompt-injection patterns. It sends no request and is not a scan.
           </p>
         </div>
         <span className="qpv-pill-warning">
-          Agent: agent-security-testing
+          Rules, no LLM
         </span>
       </div>
 
       {/* Attack Presets */}
       <div className="qpv-preset-bar">
-        <span className="qpv-preset-label">Attack Presets:</span>
+        <span className="qpv-preset-label">Example Payloads:</span>
         <button
           type="button"
           className="btn btn-secondary qpv-btn-xs"
@@ -60,7 +62,7 @@ export function SecurityAuditCard({ qa, readOnlyDemo }: { qa: QaPlatformState; r
             setSecurityPayloadInput(JSON.stringify({ card_number: "4111 2222 3333 4444", cvv: "999", method: "CREDIT_CARD" }, null, 2));
           }}
         >
-          💳 PCI DSS Card Leak
+          💳 Card Data
         </button>
         <button
           type="button"
@@ -88,7 +90,7 @@ export function SecurityAuditCard({ qa, readOnlyDemo }: { qa: QaPlatformState; r
         <div className="qpv-security-form-grid">
           <div className="form-group qpv-m0">
             <label className="form-label" htmlFor="sec-endpoint">
-              Target Endpoint
+              Endpoint Label (not called)
             </label>
             <input
               id="sec-endpoint"
@@ -134,36 +136,33 @@ export function SecurityAuditCard({ qa, readOnlyDemo }: { qa: QaPlatformState; r
             {...writeActionProps(readOnlyDemo, securityLoading)}
             data-testid="run-security-audit-btn"
           >
-            {securityLoading ? <span className="spinner" /> : "Run Security Audit ➔"}
+            {securityLoading ? <span className="spinner" /> : "Check Payload ➔"}
           </button>
         </div>
       </form>
 
       {securityAuditResult && (
         <div
-          className={`rag-result-box fade-in qpv-mt18 ${securityAuditResult.report?.status === "SECURE" ? "qpv-border-success" : "qpv-border-danger"}`}
+          className={`rag-result-box fade-in qpv-mt18 ${clean ? "qpv-border-success" : "qpv-border-danger"}`}
           data-testid="security-audit-result"
         >
           <div className="qpv-row-between-mb12">
             <span className="qpv-result-title">
-              🛡️ Security Audit Verdict:{" "}
-              <span className={securityAuditResult.report?.status === "SECURE" ? "qpv-text-success" : "qpv-text-danger"}>
-                {securityAuditResult.report?.status}
+              🛡️ Pattern check:{" "}
+              <span className={clean ? "qpv-text-success" : "qpv-text-danger"}>
+                {clean ? "No known pattern found" : report ? "Known pattern found" : "unavailable"}
               </span>
             </span>
-            <div className="qpv-row-8">
-              <span className={`qpv-chip-status ${securityAuditResult.report?.pci_dss_compliant ? "qpv-chip-status--ok" : "qpv-chip-status--bad"}`}>
-                PCI DSS: {securityAuditResult.report?.pci_dss_compliant ? "COMPLIANT" : "NON-COMPLIANT"}
+            {report && (
+              <span className={`qpv-chip-status ${report.pci_dss_compliant ? "qpv-chip-status--ok" : "qpv-chip-status--bad"}`}>
+                {report.pci_dss_compliant ? "No card data found in this payload" : "Card data found in this payload"}
               </span>
-              <span className="qpv-chip-neutral">
-                Sanitization: {securityAuditResult.report?.sanitization_status}
-              </span>
-            </div>
+            )}
           </div>
 
-          {securityAuditResult.report?.findings && securityAuditResult.report.findings.length > 0 ? (
+          {report?.findings && report.findings.length > 0 ? (
             <div className="qpv-stack-10">
-              {securityAuditResult.report.findings.map((f: SecurityAuditFinding, idx: number) => (
+              {report.findings.map((f: SecurityAuditFinding, idx: number) => (
                 <div
                   key={idx}
                   className="qpv-finding"
@@ -182,9 +181,11 @@ export function SecurityAuditCard({ qa, readOnlyDemo }: { qa: QaPlatformState; r
               ))}
             </div>
           ) : (
-            <p className="qpv-secure-note">
-              ✅ Zero vulnerabilities detected. Request payload meets sanitization, input validation, and PCI DSS compliance standards.
-            </p>
+            clean && (
+              <p className="qpv-secure-note">
+                No known attack pattern found in this payload. This is not a security scan.
+              </p>
+            )
           )}
         </div>
       )}

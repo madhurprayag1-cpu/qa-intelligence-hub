@@ -5,8 +5,9 @@ import type { QaPlatformState } from "../useQaPlatform";
 import { CatalogFilters } from "./CatalogFilters";
 import { CatalogPagination } from "./CatalogPagination";
 import { CatalogTable } from "./CatalogTable";
+import { layerCount, runStamp, storedRun } from "./qaPlatformFormat";
 
-/** Capability catalog sub-tab: orchestrator status, evidence snapshot, filters, table and paging. */
+/** Test catalog sub-tab: scripted pipeline status, evidence snapshot, filters, table and paging. */
 export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDemo: boolean }) {
   const {
     loadCatalogData,
@@ -17,19 +18,22 @@ export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOn
     catalogSummary,
     catalogSummaryState,
     latestEvidence,
+    latestEvidenceState,
   } = qa;
+  const layers = layerCount(catalogSummary);
+  const run = latestEvidenceState === "ok" ? storedRun(latestEvidence) : null;
+  const allPassed = run?.failed_tests === 0 && run.passed_tests != null && run.passed_tests > 0;
   return (
     <div className="fade-in qpv-stack-24">
-      {/* 1. Orchestrator & Live Status Header */}
+      {/* 1. Scripted pipeline and catalog header */}
       <div className="card">
         <div className="card-header qpv-catalog-header">
           <div>
-            <div className="qpv-title-row">
-              <h2 className="card-title qpv-m0">Master Capability Inventory & Structured Evidence Explorer</h2>
-              <span className="badge badge-success qpv-badge-11">AGENTS.md §5, §11, §22 & §25</span>
-            </div>
-            <p className="card-subtitle">
-              475 verified automated capabilities spanning 11 architecture layers and 5 industry domain packs with complete structured execution evidence.
+            <h2 className="card-title">Test Catalog and Stored CI Evidence</h2>
+            <p className="card-subtitle" data-testid="catalog-summary-text">
+              {displayCount(catalogSummary?.total_capabilities, catalogSummaryState)} catalog entries in{" "}
+              {displayCount(layers, catalogSummaryState)} layers. The catalog lists the tests in the code; the stored CI
+              run below is a separate snapshot, so the two totals can differ.
             </p>
           </div>
 
@@ -40,7 +44,7 @@ export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOn
               onClick={() => void loadCatalogData(1)}
               disabled={catalogLoading}
             >
-              {catalogLoading ? <span className="spinner" /> : "🔄 Refresh Inventory"}
+              {catalogLoading ? <span className="spinner" /> : "🔄 Refresh Catalog"}
             </button>
             <button
               type="button"
@@ -51,23 +55,23 @@ export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOn
             >
               {orchestratorRunning ? (
                 <span className="qpv-inline-row-6">
-                  <span className="spinner" /> Running Orchestrator Loop...
+                  <span className="spinner" /> Running scripted pipeline...
                 </span>
               ) : (
-                "🚀 Run Master Autonomous Loop"
+                "🚀 Run Scripted Pipeline"
               )}
             </button>
           </div>
         </div>
 
-        {/* Orchestrator Run Banner (if triggered) */}
+        {/* Scripted pipeline result (if triggered) */}
         {orchestratorReport && (
           <div
             className={`fade-in qpv-orchestrator-banner ${orchestratorReport.overall_status === "PRODUCTION_READY" ? "qpv-orchestrator-banner--ready" : "qpv-orchestrator-banner--blocked"}`}
           >
             <div className="qpv-row-between-mb8">
               <span className="qpv-verdict-title">
-                Autonomous Run Verdict:{" "}
+                Scripted pipeline result:{" "}
                 <span className={orchestratorReport.overall_status === "PRODUCTION_READY" ? "qpv-text-success" : "qpv-text-danger"}>
                   {orchestratorReport.overall_status}
                 </span>{" "}
@@ -93,10 +97,10 @@ export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOn
         {/* Metrics Breakdown Grid */}
         <div className="qpv-domain-metrics">
           {[
-            { label: "Total Capabilities", value: displayCount(catalogSummary?.total_capabilities, catalogSummaryState), tone: "qpv-text-primary-hover" },
-            { label: "Airline NDC", value: displayCount(catalogSummary?.by_domain?.airline, catalogSummaryState), tone: "qpv-text-accent" },
-            { label: "Healthcare HL7", value: displayCount(catalogSummary?.by_domain?.healthcare, catalogSummaryState), tone: "qpv-text-info" },
-            { label: "FinTech ISO", value: displayCount(catalogSummary?.by_domain?.fintech, catalogSummaryState), tone: "qpv-text-warning" },
+            { label: "All Entries", value: displayCount(catalogSummary?.total_capabilities, catalogSummaryState), tone: "qpv-text-primary-hover" },
+            { label: "Airline", value: displayCount(catalogSummary?.by_domain?.airline, catalogSummaryState), tone: "qpv-text-accent" },
+            { label: "Healthcare", value: displayCount(catalogSummary?.by_domain?.healthcare, catalogSummaryState), tone: "qpv-text-info" },
+            { label: "FinTech", value: displayCount(catalogSummary?.by_domain?.fintech, catalogSummaryState), tone: "qpv-text-warning" },
             { label: "E-Commerce", value: displayCount(catalogSummary?.by_domain?.ecommerce, catalogSummaryState), tone: "qpv-text-success" },
             { label: "Telecom", value: displayCount(catalogSummary?.by_domain?.telecom, catalogSummaryState), tone: "qpv-text-purple" },
             { label: "Platform Core", value: displayCount(catalogSummary?.by_domain?.platform, catalogSummaryState), tone: "qpv-text-secondary" },
@@ -111,22 +115,28 @@ export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOn
           ))}
         </div>
 
-        {/* Latest Structured Evidence Snapshot */}
-        {latestEvidence && (
-          <div className="qpv-evidence-panel">
-            <div className="qpv-evidence-row">
-              <span className="qpv-evidence-title">
-                📡 Latest Structured Evidence Run: <code>{latestEvidence.run_id}</code>
-              </span>
+        {/* Latest stored CI run */}
+        <div className="qpv-evidence-panel" data-testid="catalog-evidence-panel">
+          <div className="qpv-evidence-row">
+            <span className="qpv-evidence-title">
+              📡 Latest stored CI run:{" "}
+              {run ? <code>{runStamp(run)}</code> : latestEvidenceState === "loading" ? "\u2026" : "unavailable"}
+            </span>
+            {run && (
               <div className="qpv-evidence-stats">
-                <span>Pass Rate: <strong className="qpv-text-success">{latestEvidence.pass_rate}%</strong></span>
-                <span>Passed: <strong>{latestEvidence.passed_tests}/{latestEvidence.total_tests}</strong></span>
-                <span>Duration: <strong>{latestEvidence.total_duration_sec}s</strong></span>
-                <span>Env: <strong>{latestEvidence.environment}</strong></span>
+                <span>
+                  Passed:{" "}
+                  <strong className={allPassed ? "qpv-text-success" : "qpv-text-danger"}>
+                    {run.passed_tests ?? "n/a"}/{run.total_tests}
+                  </strong>
+                </span>
+                <span>Failed: <strong>{run.failed_tests ?? "n/a"}</strong></span>
+                <span>Duration: <strong>{run.total_duration_sec != null ? `${run.total_duration_sec}s` : "n/a"}</strong></span>
+                <span>Env: <strong>{run.environment ?? "n/a"}</strong></span>
               </div>
-            </div>
+            )}
           </div>
-        )}
+        </div>
 
         {/* Filter & Search Bar */}
         <CatalogFilters qa={qa} />
