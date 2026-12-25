@@ -656,6 +656,18 @@
     {
       "id": "path-removed::POST /qa/domain/switch::operation",
       "reason": "P3-7 remove the global domain switch: approved by the owner (Madhur) on 2026-12-15 07:06 UTC (\"Remove it\"). The override was process-wide, so one caller changed every other caller's default domain; callers pass `domain` per request instead. The web UI never called these routes."
+    },
+    {
+      "id": "response-became-nullable::GET /qa/tests/{test_id}::response 200 application/json.response_status",
+      "reason": "Honest result fields: approved by the owner on 2026-12-25. Null means the test recorded no HTTP status. The field was filled from the test result (200 or 500) before. The web UI is the only known consumer and compiles against the new type."
+    },
+    {
+      "id": "response-became-nullable::GET /qa/tests/{test_id}::response 200 application/json.response_validation",
+      "reason": "Honest result fields: approved by the owner on 2026-12-25. Null means the test recorded no schema validation result. The field held a fixed sentence before. The web UI is the only known consumer and compiles against the new type."
+    },
+    {
+      "id": "response-became-nullable::POST /ai/rag/query::response 200 application/json.truthful_refusal_score",
+      "reason": "Honest result fields: approved by the owner on 2026-12-25. Null means not measured: a live question has no expected outcome to compare with. The web UI is the only known consumer and does not show the field. The gate does not report null added to an integer-or-float union yet, so this entry records the change for reviewers."
     }
   ]
 }
