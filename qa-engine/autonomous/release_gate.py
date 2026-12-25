@@ -57,7 +57,7 @@ class ReleasePromotionReport:
 
 @dataclass
 class FinalReleaseReport:
-    """MASTER PROMPT Section 33 canonical final release termination report."""
+    """Final report of one local release-candidate run."""
 
     goal_id: str
     goal_objective: str
@@ -129,15 +129,17 @@ class ReleasePromotionManager:
             ),
             ReleaseGateCheck(8, "Database Tests", "Database schema and transaction invariants pass"),
             ReleaseGateCheck(9, "Contract Tests", "OpenAPI contract tests pass"),
-            ReleaseGateCheck(10, "Security Tests", "DAST security scanner reports SECURE with 100% compliance"),
+            ReleaseGateCheck(
+                10, "Security Tests", "Payload pattern check reports no findings (not a compliance assessment)"
+            ),
             ReleaseGateCheck(11, "Performance Tests", "p95 latency is within 250ms SLA"),
-            ReleaseGateCheck(12, "AI / RAG Evaluation", "10D RAG evaluation passes with >= 0.85 groundedness"),
+            ReleaseGateCheck(12, "AI / RAG Evaluation", "RAG tests and the measured RAG benchmark pass"),
             ReleaseGateCheck(13, "Agent Evaluation", "Specialist agents benchmark verified"),
-            ReleaseGateCheck(14, "Full Regression", "Full 415 backend test suite regression passes 100%"),
+            ReleaseGateCheck(14, "Full Regression", "Pytest and Playwright regression suites pass"),
             ReleaseGateCheck(15, "Frontend Build", "Frontend TypeScript and Vite production build succeeds"),
             ReleaseGateCheck(16, "Lint & Code Hygiene", "ESLint and type checks pass with 0 errors"),
             ReleaseGateCheck(17, "Documentation Synchronization", "ROADMAP, README, and ARCHITECTURE synchronized"),
-            ReleaseGateCheck(18, "Capability Inventory", "Master Capability Inventory reconciled (475 capabilities)"),
+            ReleaseGateCheck(18, "Capability Inventory", "Master Capability Inventory generated"),
             ReleaseGateCheck(19, "Production-Safe Smoke", "Local / simulated smoke tests pass"),
             ReleaseGateCheck(20, "Quality Gate CI Evaluation", "PRODUCTION_STRICT Quality Gate evaluates to APPROVED"),
         ]
@@ -267,9 +269,8 @@ class ReleasePromotionManager:
                 "deferred": sum(1 for c in report.checks if c.notes),
             },
             "attached_evidence": [
-                ".qa/autonomous/latest_evidence.json",
+                ".qa/local-evidence/latest_evidence.json",
                 ".qa/autonomous/runs/",
-                "reports/autonomous_summary.json",
             ],
             "status": "LOCAL_MANIFEST_ONLY",
         }
@@ -284,7 +285,7 @@ class ReleasePromotionManager:
             for c in report.checks
         )
 
-        md_content = f"""# Autonomous Release Pull Request Manifest
+        md_content = f"""# Local Release Candidate Manifest
 
 - **Goal ID**: {goal.goal_id}
 - **Objective**: {goal.objective}
@@ -312,8 +313,8 @@ class ReleasePromotionManager:
 ---
 
 ## Governance Evidence
-- Autonomous Execution Run: `{run_id}`
-- Evidence Path: `.qa/autonomous/latest_evidence.json`
+- Pipeline Run: `{run_id}`
+- Evidence Path: `.qa/local-evidence/latest_evidence.json`
 - Quality Gate: `PRODUCTION_STRICT` (Fail-Closed)
 """
         pr_md_path.write_text(md_content, encoding="utf-8")
@@ -393,7 +394,7 @@ class ReleasePromotionManager:
                 ci_results={"pre_promotion_checks": "FAILED"},
                 test_results={"status": "BLOCKED"},
                 security_results={"status": "BLOCKED"},
-                ai_rag_results={"groundedness": 0.0},
+                ai_rag_results={"status": "BLOCKED"},
                 performance_results={"status": "BLOCKED"},
                 deployment_revision="N/A",
                 production_smoke_results=gate_report.smoke_results,

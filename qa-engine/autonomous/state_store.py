@@ -1,6 +1,6 @@
 """Persistent Resumable Execution State Store.
 
-Adheres strictly to MASTER PROMPT Section 6:
+Follows docs/ENGINEERING_PRINCIPLES.md:
 - Persists machine-readable state to .qa/autonomous/
 - Directories: goals/, tasks/, runs/, events/, evidence/, locks/
 - Captures run metadata, active task, commit SHA, quality gate status, and next action
@@ -17,6 +17,11 @@ from typing import Any, Dict, List, Optional
 logger = logging.getLogger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+
+
+def is_historical(record: Any) -> bool:
+    """True for a tracked record that carries the historical "notice" label."""
+    return isinstance(record, dict) and "notice" in record
 
 
 class StateStore:
@@ -97,10 +102,12 @@ class StateStore:
         if not self.state_file.exists():
             return None
         try:
-            return json.loads(self.state_file.read_text(encoding="utf-8"))
+            state = json.loads(self.state_file.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             logger.warning("Ignoring unreadable state file %s: %s", self.state_file, exc)
             return None
+        # A labelled historical record is not current evidence: never resume from it.
+        return None if is_historical(state) else state
 
     def record_event(
         self,
