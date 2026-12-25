@@ -377,6 +377,40 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
     await expect(page.locator(".test-explorer-container .stat-value")).toHaveText(Array(4).fill("unavailable"));
   });
 
+  test("TEST 6C: Evidence drawer shows the stored facts of a real record and no generated check", async ({ page }) => {
+    await page.locator('[data-testid="tab-qa-platform"]').click();
+    await page.locator('[data-testid="qa-subtab-tests"]').click();
+
+    const evidenceBtn = page.locator('button[data-testid^="view-evidence-btn-"]').first();
+    await expect(evidenceBtn).toBeVisible({ timeout: 10000 });
+    const detailResponse = page.waitForResponse((response) => /\/qa\/tests\/[^?]+/.test(response.url()));
+    await evidenceBtn.click();
+    const response = await detailResponse;
+    expect(response.ok(), `Evidence request failed: HTTP ${response.status()}`).toBeTruthy();
+    const evidence = await response.json();
+
+    // The drawer shows what the stored record says: run, revision, environment, source and artifact.
+    const drawer = page.getByTestId("test-evidence-modal");
+    expect(evidence.run_id).toMatch(/^RUN-/);
+    expect(evidence.commit_sha).toMatch(/^[0-9a-f]{40}$/);
+    await expect(drawer).toContainText(evidence.run_id);
+    await expect(drawer).toContainText(evidence.commit_sha.substring(0, 7));
+    for (const stored of [evidence.test_name, evidence.environment, evidence.source_file, evidence.evidence_artifact]) {
+      expect(stored).toBeTruthy();
+      await expect(drawer).toContainText(stored);
+    }
+
+    // Stored snapshots hold no per-check details and no request, so none may appear.
+    await expect(page.getByTestId("evidence-no-checks")).toBeVisible();
+    await expect(page.getByTestId("evidence-http")).toHaveCount(0);
+    await expect(page.locator('[data-testid^="assertion-item-"]')).toHaveCount(0);
+    await expect(drawer).not.toContainText(/Expected:|Actual:|HTTP \d{3}/);
+
+    // Close modal
+    await page.locator('[data-testid="close-evidence-modal"]').click();
+    await expect(drawer).toHaveCount(0);
+  });
+
   // ==========================================================================
   // OBJECTIVE 3: RUN / TRANSACTION / CAPABILITY EXPLORER
   // ==========================================================================

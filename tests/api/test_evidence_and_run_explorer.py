@@ -1,4 +1,8 @@
+from urllib.parse import quote
+
 from fastapi.testclient import TestClient
+
+from app.core import evidence_explorer
 
 
 def test_auth_demo_session_endpoint(client: TestClient):
@@ -68,28 +72,80 @@ def test_list_tests_endpoint_with_status_filtering(client: TestClient):
         )
 
 
-def test_get_individual_test_details_and_assertions(client: TestClient):
-    tests_resp = client.get("/qa/tests?limit=1")
-    test_id = tests_resp.json()["tests"][0]["test_id"]
+def test_get_individual_test_details_are_the_stored_record(client: TestClient):
+    """Every value of a detail answer is stored in the snapshot, or is a plan text of the catalog."""
+    run_id, records = evidence_explorer.get_run_records()
+    for rec in (records[0], records[-1]):
+        resp = client.get(f"/qa/tests/{quote(rec['test_id'], safe='')}")
+        assert resp.status_code == 200
+        detail = resp.json()
+        cap = evidence_explorer.get_capability_for_test(rec["test_id"])
+        assert detail["run_id"] == run_id
+        for field, stored in {
+            "test_id": "test_id",
+            "test_name": "feature",
+            "feature": "feature",
+            "status": "status",
+            "duration_sec": "duration",
+            "timestamp": "timestamp",
+            "environment": "environment",
+            "commit_sha": "commit_sha",
+            "expected_result": "expected",
+            "actual_result": "actual",
+            "defect_association": "defect_id",
+            "failure_reason": "failure_reason",
+            "evidence_artifact": "evidence",
+        }.items():
+            assert detail[field] == rec[stored], field
+        assert (detail["domain"], detail["layer"]) == (rec["domain"].upper(), rec["layer"].upper())
+        assert (detail["capability_id"], detail["priority"]) == (cap["id"], cap["priority"])
+        assert detail["preconditions"] == cap["preconditions"]
 
-    resp = client.get(f"/qa/tests/{test_id}")
-    assert resp.status_code == 200
-    detail = resp.json()
-    assert detail["test_id"] == test_id
-    assert "capability_id" in detail
-    assert "assertions" in detail
-    assert len(detail["assertions"]) > 0
+        # The snapshot holds none of these, so the answer says "not recorded".
+        assert detail["assertions"] == []
+        assert detail["sensitive_data_masked"] is False
+        assert detail["execution_id"] == ""
+        for field in ("http_method", "endpoint", "response_status", "response_validation"):
+            assert detail[field] is None, field
 
-    # Verify structured Expected vs Actual assertion breakdown
-    first_assertion = detail["assertions"][0]
-    assert "name" in first_assertion
-    assert "expected" in first_assertion
-    assert "actual" in first_assertion
-    assert "status" in first_assertion
 
-    # Verify sensitive data masking
-    assert detail.get("sensitive_data_masked") is True
-    assert "password" not in str(detail).lower() or "***" in str(detail) or "no passwords" in str(detail).lower()
+def test_test_without_a_record_in_the_chosen_run_is_not_found(client: TestClient):
+    latest_id, latest = evidence_explorer.get_run_records()
+    older_id = next(run["run_id"] for run in evidence_explorer.get_all_runs() if run["run_id"] != latest_id)
+    older_tests = {rec["test_id"] for rec in evidence_explorer.get_run_records(older_id)[1]}
+    test_id = next(
+        rec["test_id"]
+        for rec in latest
+        if rec["test_id"] not in older_tests and evidence_explorer.get_capability_for_test(rec["test_id"])
+    )
+    cap_id = evidence_explorer.get_capability_for_test(test_id)["id"]
+    for key in (test_id, cap_id):
+        path = f"/qa/tests/{quote(key, safe='')}"
+        assert client.get(path, params={"run_id": latest_id}).status_code == 200
+        missing = client.get(path, params={"run_id": older_id})
+        assert missing.status_code == 404
+        assert "not found" in missing.json()["detail"]
+
+
+def test_unknown_run_is_not_found_on_every_evidence_route(client: TestClient):
+    test_id = evidence_explorer.get_run_records()[1][0]["test_id"]
+    unknown = "RUN-DOES-NOT-EXIST-0000"
+    for path, params in (
+        ("/qa/tests", {"run_id": unknown}),
+        (f"/qa/tests/{quote(test_id, safe='')}", {"run_id": unknown}),
+        (f"/qa/runs/{unknown}", {}),
+        (f"/qa/runs/{unknown}/tests", {}),
+    ):
+        response = client.get(path, params=params)
+        assert response.status_code == 404, path
+        assert unknown in response.json()["detail"], path
+
+
+def test_capability_without_a_record_has_no_latest_execution(client: TestClient, monkeypatch):
+    cap_id = client.get("/qa/capabilities?limit=1").json()["capabilities"][0]["id"]
+    assert client.get(f"/qa/capabilities/{cap_id}").json()["latest_execution"]["capability_id"] == cap_id
+    monkeypatch.setattr(evidence_explorer, "get_run_records", lambda run_id=None: ("RUN-EMPTY", []))
+    assert client.get(f"/qa/capabilities/{cap_id}").json()["latest_execution"] is None
 
 
 def test_list_runs_and_run_detail(client: TestClient):
@@ -113,7 +169,12 @@ def test_list_runs_and_run_detail(client: TestClient):
     detail = detail_resp.json()
     assert detail["run_id"] == run_id
     assert "domains" in detail
-    assert "quality_gate" in detail
+    # Snapshots hold no gate decision, branch, transaction or execution id.
+    assert detail["quality_gate"] == {"policy": "", "passed": False, "status": "NOT_RECORDED", "audit_mode": ""}
+    assert detail["quality_gate_result"] == "NOT_RECORDED"
+    assert detail["evidence_status"] == "RECORDED"
+    for field in ("transaction_id", "execution_id", "branch", "start_time", "end_time"):
+        assert detail[field] == "", field
 
     # Domain distribution has all 5 domains + platform
     for dom in ["airline", "healthcare", "fintech", "ecommerce", "telecom"]:
