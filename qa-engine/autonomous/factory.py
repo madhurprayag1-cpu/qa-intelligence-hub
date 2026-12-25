@@ -35,7 +35,7 @@ from autonomous.agent_framework import (
 from autonomous.goal_engine import GoalEngine
 from autonomous.state_store import StateStore
 from autonomous.task_graph import TaskGraph
-from autonomous.tools import ToolRegistry, tool_registry
+from autonomous.tools import ToolRegistry, current_rag_measurement, tool_registry
 
 
 @dataclass
@@ -69,9 +69,18 @@ class AutonomousExecutionReport:
         return asdict(self)
 
 
+# The RAG audit writes the report that the release gate reads; the RCA task depends on it.
+_RAG_AUDIT_TASKS = ("TASK-13-RAG-AUDIT", "TASK-15-DEFECT-RCA")
+
+
 def _reset_run_evidence_tasks(graph: TaskGraph) -> None:
-    """Keep completed audits on resume, but require new release-run evidence."""
-    for task_id in _FACTORY_EVIDENCE_TASKS:
+    """Keep completed audits on resume, but require new release-run evidence.
+
+    The RAG audit is kept only while the gate can still use its report: the report
+    is git-ignored and belongs to one commit, so it can be missing or out of date.
+    """
+    rag_tasks = () if current_rag_measurement().usable else _RAG_AUDIT_TASKS
+    for task_id in (*rag_tasks, *_FACTORY_EVIDENCE_TASKS):
         task = graph.get_task(task_id)
         if task is not None:
             task.status, task.result, task.failure_reason = "PENDING", None, None

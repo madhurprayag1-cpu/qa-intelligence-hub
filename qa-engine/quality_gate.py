@@ -464,8 +464,9 @@ def parse_rag_eval_json(json_content_or_path: str) -> QualityGateInput:
 
 def parse_security_scan_json(json_content_or_path: str) -> QualityGateInput:
     """
-    Parse Security DAST scan JSON report into QualityGateInput.
-    Supports SecurityTestingAgent reports and SecurityScanner audit summaries.
+    Parse a payload pattern check JSON report into QualityGateInput.
+    Supports SecurityTestingAgent reports and security_scanner.py summaries. The check sends no
+    HTTP request; the metadata source name "security_dast_json" is kept for compatibility.
     """
     path = _existing_file(json_content_or_path)
     if path:

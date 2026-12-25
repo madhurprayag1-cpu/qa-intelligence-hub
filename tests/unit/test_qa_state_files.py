@@ -1,6 +1,7 @@
 """Tracked .qa/autonomous records are labelled historical and point at files that exist, and unused state copies stay deleted (P3-8)."""
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -42,9 +43,20 @@ HISTORICAL_FILES = [
 ]
 
 
+def _tracked_text(name: str) -> str:
+    """The version git tracks (its index), so a record staged for commit is checked too.
+
+    A pipeline run rewrites some of these files in the working tree and then runs
+    this suite. Its live records are current, so they carry no historical label.
+    """
+    return subprocess.run(
+        ["git", "show", f":{name}"], cwd=REPO_ROOT, check=True, capture_output=True, encoding="utf-8"
+    ).stdout
+
+
 @pytest.mark.parametrize("name", HISTORICAL_FILES)
 def test_old_run_records_are_labelled_and_claim_no_compliance(name):
-    text = (REPO_ROOT / name).read_text(encoding="utf-8")
+    text = _tracked_text(name)
     if name.endswith(".json"):
         assert json.loads(text)["notice"].startswith(HISTORICAL_LABEL)
     else:

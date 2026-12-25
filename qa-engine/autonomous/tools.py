@@ -24,7 +24,7 @@ for _d in ["", "backend", "ai-engine", "qa-engine"]:
         sys.path.insert(0, _p)
 
 from autonomous.contracts import AgentPermission, ToolDefinition
-from autonomous.rag_report import RAG_REPORT_PATH, evaluate_gate_with_rag, read_rag_measurement
+from autonomous.rag_report import RAG_REPORT_PATH, RagMeasurement, evaluate_gate_with_rag, read_rag_measurement
 from evidence_engine import get_current_git_sha
 from governance_controls import authorize_action, validate_execution_policy
 from process_control import run_with_process_tree_timeout
@@ -49,6 +49,11 @@ def _path_inside_repo(relative: str) -> Path:
 def _candidate_revision() -> str:
     """The revision under test, resolved the same way as in ReleaseAgent."""
     return os.getenv("VERCEL_GIT_COMMIT_SHA") or os.getenv("GITHUB_SHA") or get_current_git_sha()
+
+
+def current_rag_measurement() -> RagMeasurement:
+    """The benchmark report as the quality gate sees it now."""
+    return read_rag_measurement(_REPO_ROOT, _candidate_revision())
 
 
 def _slash_forms(path: str) -> set[str]:
@@ -743,7 +748,7 @@ class ToolRegistry:
             security_vulnerabilities=security_findings,
         )
         pol = PRESET_POLICIES.get(policy_name, PRESET_POLICIES["PRODUCTION_STRICT"])
-        rag = read_rag_measurement(_REPO_ROOT, _candidate_revision())
+        rag = current_rag_measurement()
         result = evaluate_gate_with_rag(gate_input, pol, rag)
         return {
             "passed": result.passed,

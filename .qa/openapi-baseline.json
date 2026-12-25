@@ -10594,7 +10594,7 @@
     },
     "/ai/security/audit": {
       "post": {
-        "description": "Run automated DAST and payload security analysis using SecurityTestingAgent (AGENTS.md Section 6 & 21).",
+        "description": "Check one request payload for known injection, authorization and card data patterns.\nNo HTTP request is sent, so this is not DAST; the DAST scan is the separate ZAP workflow.",
         "operationId": "audit_endpoint_security_ai_security_audit_post",
         "requestBody": {
           "content": {
@@ -10641,7 +10641,7 @@
     },
     "/ai/security/scan-suite": {
       "post": {
-        "description": "Run automated DAST batch scan over a suite of attack or baseline cases using SecurityTestingAgent.\nReturns full DAST audit metrics, compliance rate, OWASP and PCI DSS violations.",
+        "description": "Run the payload pattern checker over a list of probe cases.\nNo HTTP request is sent, so this is not DAST. Returns counts, compliance rate and findings.",
         "operationId": "run_security_scan_suite_ai_security_scan_suite_post",
         "requestBody": {
           "content": {

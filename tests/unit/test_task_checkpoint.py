@@ -48,6 +48,9 @@ def test_load_checkpoint_config():
     assert "U6_SECURITY_REGRESSION" in u_ids
     assert "U7_DATA_SAFETY" in u_ids
 
+    names = {c["id"]: c["name"] for c in config["conditional_checks"]}
+    assert names["C4_SECURITY_DAST"] == "Payload Pattern Check (not DAST)"  # the id is kept, tools read it
+
 
 @pytest.mark.parametrize("contents", ["{invalid json", "[]", '{"policy_name": "incomplete"}'])
 def test_load_checkpoint_config_fails_closed_for_invalid_policy(tmp_path, contents):
@@ -77,7 +80,7 @@ def test_conditional_trigger_mapping():
     ai_files = ["ai-engine/rag.py"]
     assert is_check_triggered("C3_RAG_EVALUATION", ai_files, config) is True
 
-    # Backend router should trigger Contract and DAST checks
+    # Backend router should trigger Contract and payload pattern checks
     backend_files = ["backend/app/routers/bookings.py"]
     assert is_check_triggered("C2_API_CONTRACT", backend_files, config) is True
     assert is_check_triggered("C4_SECURITY_DAST", backend_files, config) is True
@@ -98,6 +101,7 @@ def test_checkpoint_evaluation_passed():
 
     assert report.final_status == "PASSED"
     assert report.status == "PASSED"
+    assert report.security.detail == "No payload pattern findings"
     assert report.acceptance_criteria.status == "PASSED"
     assert report.tests.status == "PASSED"
     assert report.regression.status == "PASSED"
@@ -143,7 +147,7 @@ def test_checkpoint_evaluation_failed_on_test_failures():
 
 
 def test_checkpoint_evaluation_failed_on_security_vulnerability(tmp_path):
-    """Verify task checkpoint fails if security DAST scan finds vulnerabilities."""
+    """Verify task checkpoint fails if the payload pattern check has findings."""
     vuln_dast = {
         "status": "VULNERABLE",
         "total_scans": 5,
@@ -210,7 +214,7 @@ def test_to_formatted_text_output_structure():
         playwright=CheckpointItem(name="Playwright", status="PASSED", detail="17/17 passed"),
         lint=CheckpointItem(name="Lint", status="PASSED", detail="0 errors"),
         contract=CheckpointItem(name="Contract", status="PASSED", detail="Verified"),
-        security=CheckpointItem(name="Security", status="PASSED", detail="Zero findings, PCI DSS compliant"),
+        security=CheckpointItem(name="Security", status="PASSED", detail="No payload pattern findings"),
         rag=CheckpointItem(name="RAG", status="PASSED", detail="Grounded"),
         quality_gate=CheckpointItem(name="Quality Gate", status="PASSED", detail="PRODUCTION_STRICT"),
         data_safety=CheckpointItem(name="Data Safety", status="PASSED", detail="Local hermetic"),
@@ -231,7 +235,7 @@ def test_to_formatted_text_output_structure():
     assert "Playwright: PASSED (17/17 passed)" in output
     assert "Lint: PASSED (0 errors)" in output
     assert "Contract: PASSED (Verified)" in output
-    assert "Security: PASSED (Zero findings, PCI DSS compliant)" in output
+    assert "Security: PASSED (No payload pattern findings)" in output
     assert "RAG: PASSED (Grounded)" in output
     assert "Quality Gate: PASSED (PRODUCTION_STRICT)" in output
     assert "Data Safety: PASSED (Local hermetic)" in output

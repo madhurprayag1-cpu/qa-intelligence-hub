@@ -18,6 +18,21 @@ from llm_guardrails import (
 )
 
 
+# Retrieval similarity floor for the hashed-term MockEmbeddingProvider, which the app uses.
+# Below it the pipeline refuses. This is the only definition: POST /ai/rag/query and the
+# benchmark (run_rag_benchmark.py) both read it. Real embeddings score unrelated texts far
+# higher, so the live evaluation passes its own floor (embedding_eval.REAL_RETRIEVAL_MIN_SCORE).
+RETRIEVAL_MIN_SCORE = 0.25
+
+
+def _provider_label(ai: AIProvider) -> str:
+    """Provider name for an answer made without a model call (a refusal)."""
+    if getattr(ai, "is_mock", True):
+        return "mock"
+    # The app's providers have ``provider_name``; the live evaluation's budget wrapper has ``provider``.
+    return getattr(ai, "provider_name", None) or getattr(ai, "provider", None) or "unknown"
+
+
 @dataclass
 class DocumentChunk:
     document_id: str
@@ -266,7 +281,7 @@ class RAGPipeline:
         query_vec = self.embedder.embed([query])[0]
         return self.index.search(query_vec, k=k, min_score=min_score, domain=domain)
 
-    DEFAULT_MIN_SCORE: float = 0.15
+    DEFAULT_MIN_SCORE: float = RETRIEVAL_MIN_SCORE
 
     async def query(
         self,
@@ -298,7 +313,7 @@ class RAGPipeline:
         if not relevant_scored_chunks:
             latency_ms = int((time.perf_counter() - start_time) * 1000)
             model_name = getattr(self.ai, "model_name", "mock-qa-model")
-            provider_name = "mock" if getattr(self.ai, "is_mock", True) else getattr(self.ai, "provider", "mock")
+            provider_name = _provider_label(self.ai)
             refusal_msg = (
                 INJECTION_BLOCKED_ANSWER
                 if question_flags

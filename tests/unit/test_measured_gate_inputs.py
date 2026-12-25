@@ -12,9 +12,9 @@ from types import SimpleNamespace
 import pytest
 
 import orchestrator
-from autonomous import tools
+from autonomous import factory, release_gate, tools
 from autonomous.agent_framework import FixAgent
-from autonomous.contracts import AgentPermission
+from autonomous.contracts import AgentPermission, AgentResult
 from autonomous.goal_engine import GoalEngine
 from autonomous.rag_report import RAG_REPORT_PATH, read_rag_measurement
 from autonomous.state_store import StateStore
@@ -178,6 +178,68 @@ def test_rag_evaluator_never_reuses_an_earlier_report(repo, monkeypatch):
     assert result["passed"] is False
     assert result["status"] == "NOT_MEASURED"
     assert result["groundedness_score"] is None
+
+
+# --- A resumed run measures again when the report is not usable ---------------------
+
+RAG_AND_LATER = ["TASK-13-RAG-AUDIT", "TASK-15-DEFECT-RCA"]
+RELEASE_TASKS = list(factory._FACTORY_EVIDENCE_TASKS)
+
+
+def _resume(monkeypatch, repo, change=None):
+    """Resume a completed saved run with the real runner; returns the tasks it ran and its report."""
+    goals, store = GoalEngine(goals_dir=repo / "goals"), StateStore(base_dir=repo / "state")
+    graph = goals.build_task_graph_for_goal(goals.create_goal_auto_001())
+    for task in graph.tasks.values():
+        task.status = (change or {}).get(task.task_id, "PASSED")
+    store.state_file.write_text(
+        json.dumps({"current_goal": "GOAL-AUTO-001", "task_graph": graph.to_dict()}), encoding="utf-8"
+    )
+    ran = []
+
+    def execute(task, context=None):
+        ran.append(task.task_id)
+        passed = True
+        if task.task_id == "TASK-13-RAG-AUDIT":
+            write_rag_report(repo, REVISION)
+        if task.task_id == "TASK-19-RELEASE-GATE":
+            passed = _tool_gate()["passed"]
+        return AgentResult(task.agent_id, task.task_id, "PASS" if passed else "FAIL", error_message="gate failed")
+
+    final = SimpleNamespace(final_verdict="RELEASE_BLOCKED", lifecycle_state="DEVELOPMENT_COMPLETE", to_dict=dict)
+    manager = SimpleNamespace(execute_full_release_lifecycle=lambda **kwargs: final)
+    monkeypatch.setattr(release_gate, "ReleasePromotionManager", lambda: manager)
+    monkeypatch.setattr(factory, "GoalEngine", lambda: goals)
+    monkeypatch.setattr(factory, "StateStore", lambda: store)
+    agents = SimpleNamespace(get_agent=lambda agent_id: SimpleNamespace(execute=execute))
+    return ran, factory.AutonomousExecutionEngine(agents=agents).run_goal()
+
+
+@pytest.mark.parametrize(
+    "saved_report",
+    [None, {"revision": "b" * 40}, {"revision": REVISION, "failed_queries": 1}],
+    ids=["missing", "other-commit", "failed-questions"],
+)
+def test_resumed_run_measures_rag_again_without_a_usable_report(repo, monkeypatch, saved_report):
+    if saved_report:
+        write_rag_report(repo, **saved_report)
+    ran, report = _resume(monkeypatch, repo)
+    assert ran == RAG_AND_LATER + RELEASE_TASKS
+    assert report.completed_tasks == report.total_tasks
+
+
+def test_resumed_run_keeps_a_usable_rag_audit(repo, monkeypatch):
+    write_rag_report(repo, REVISION)
+    ran, report = _resume(monkeypatch, repo)
+    assert ran == RELEASE_TASKS
+    assert report.completed_tasks == report.total_tasks
+
+
+def test_resumed_run_recovers_from_a_failed_rag_audit(repo, monkeypatch):
+    blocked = {"TASK-13-RAG-AUDIT": "FAILED", "TASK-15-DEFECT-RCA": "BLOCKED"} | dict.fromkeys(RELEASE_TASKS, "BLOCKED")
+    ran, report = _resume(monkeypatch, repo, blocked)
+    assert ran == RAG_AND_LATER + RELEASE_TASKS
+    assert report.failed_tasks == 0
 
 
 # --- Patch checks fix nothing -----------------------------------------------------
