@@ -1,8 +1,8 @@
-import React, { Suspense, lazy, useEffect, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { ensureAuthSession, fetchAIProvidersStatus, fetchHealth } from "./api";
 import type { AIProviderStatusData, HealthStatus } from "./types";
 import { StartHerePanel } from "./components/StartHerePanel";
-import { START_HERE_BUTTON_ID, useStartHere } from "./components/startHere";
+import { START_HERE_BUTTON_ID, focusOpenedPanel, useStartHere } from "./components/startHere";
 import type { TourStepId } from "./components/startHere";
 import { ReadOnlyDemoContext } from "./components/ReadOnlyDemoContext";
 import { StatusBanner } from "./components/SectionBanners";
@@ -80,6 +80,15 @@ const DOMAIN_TABS: { id: SUTDomain; icon: string; label: string }[] = [
   { id: "telecom", icon: "📡", label: "Telecom (5G/BSS)" },
 ];
 
+/** What each demo is, for the header line and the browser tab title. */
+const DOMAIN_DEMOS: Record<SUTDomain, string> = {
+  airline: "Airline booking demo",
+  healthcare: "Healthcare records demo",
+  fintech: "Banking ledger demo",
+  ecommerce: "Online retail demo",
+  telecom: "Mobile telecom demo",
+};
+
 const REPO_URL = "https://github.com/madhurprayag1-cpu/qa-intelligence-hub";
 const FEEDBACK_URL = `${REPO_URL}/issues/new`;
 
@@ -135,31 +144,48 @@ function AppShell() {
 
   // Live AI Provider Status (header pill)
   const [aiProviderStatus, setAiProviderStatus] = useState<AIProviderStatusData | null>(null);
+  const [aiStatusFailed, setAiStatusFailed] = useState(false);
 
   // Section state (each with its own loading, error and success messages)
   const airlineBooking = useAirlineBooking();
   const manageBooking = useManageBooking();
   const qaPlatform = useQaPlatform();
 
+  const loadHealth = useCallback(() => {
+    fetchHealth()
+      .then(setHealth)
+      .catch(() => setHealth(null));
+  }, []);
+  const retryHealth = () => {
+    setHealth(undefined);
+    loadHealth();
+  };
+
   // Initial load: only what the shell shows. QA data loads when its tab opens.
   useEffect(() => {
     // Acquire safe server-side controlled demo identity for friction-free demo flow
     ensureAuthSession().catch(() => {});
 
-    fetchHealth()
-      .then(setHealth)
-      .catch(() => setHealth(null));
+    loadHealth();
 
     fetchAIProvidersStatus()
       .then(setAiProviderStatus)
-      .catch(() => {});
-  }, []);
+      .catch(() => setAiStatusFailed(true));
+  }, [loadHealth]);
 
   // Start here panel: first-visit intro with a short tour (gap review M15).
   const { open: startHereOpen, dismiss: dismissStartHere, reopen: reopenStartHere, focusRequest: startHereFocus } =
     useStartHere();
   const { qaSubTab, setQaSubTab } = qaPlatform;
+  // Each tour click asks the shell to bring the opened panel into view.
+  const mainPanelRef = useRef<HTMLDivElement>(null);
+  const [tourRequest, setTourRequest] = useState(0);
+  useEffect(() => {
+    if (tourRequest === 0 || !mainPanelRef.current) return;
+    return focusOpenedPanel(mainPanelRef.current);
+  }, [tourRequest]);
   const goToTourStep = (step: TourStepId) => {
+    setTourRequest((n) => n + 1);
     switch (step) {
       case "flights":
         navigate({ domain: "airline", tab: "flights" });
@@ -203,19 +229,32 @@ function AppShell() {
 
   const domainIcon = DOMAIN_TABS.find((domain) => domain.id === activeDomain)?.icon ?? "📡";
 
-  const domainSubtitle =
-    activeDomain === "airline"
-      ? "AI-Powered Quality Engineering & Airline SUT"
-      : activeDomain === "healthcare"
-      ? "Clinical HL7 FHIR R4 & HIPAA Safe Harbor SUT"
-      : activeDomain === "fintech"
-      ? "Double-Entry Ledger & ISO 20022 SWIFT Banking SUT"
-      : activeDomain === "ecommerce"
-      ? "Server-Authoritative Pricing & Retail Order SUT"
-      : "5G Mobile Tariff, SIM Swap & Rating Engine SUT";
+  const domainDemo = DOMAIN_DEMOS[activeDomain];
+  useEffect(() => {
+    const section = activeTab === "qa-platform" ? "QA platform" : domainDemo;
+    document.title = `${section} | QA Intelligence Hub`;
+  }, [activeTab, domainDemo]);
+
+  const healthLabel = health
+    ? `Backend: ${health.status.toUpperCase()}`
+    : health === null
+    ? "Backend: UNAVAILABLE"
+    : "Connecting...";
+  const aiLive = aiProviderStatus?.current_mode === "LIVE_PROVIDER";
+  const aiLabel = aiProviderStatus
+    ? `AI: ${aiProviderStatus.active_provider.toUpperCase()} (${aiLive ? "LIVE" : "HERMETIC"})`
+    : aiStatusFailed
+    ? "AI: UNAVAILABLE"
+    : "AI: checking...";
+  const aiTitle = !aiProviderStatus
+    ? "The AI provider status comes from the backend."
+    : aiLive
+    ? "LIVE: answers come from a real AI provider."
+    : "HERMETIC: offline mock mode. Answers come from built-in mock responses; no external AI service is called.";
 
   return (
     <ReadOnlyDemoContext.Provider value={readOnlyDemo}>
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       {/* Header */}
       <header className="app-header">
         <div className="header-inner">
@@ -227,7 +266,7 @@ function AppShell() {
                 <span className="brand-badge">Platform v0.1</span>
               </h1>
               <div className="brand-subtitle">
-                {domainSubtitle}
+                Quality engineering portfolio · {domainDemo}
               </div>
             </div>
           </div>
@@ -264,24 +303,15 @@ function AppShell() {
               <span className="theme-toggle-icon" aria-hidden="true">🧭</span>
               <span className="theme-toggle-text">Start here</span>
             </button>
-            <div className="status-pill" data-testid="health-status-pill">
+            <div className="status-pill status-pill-health" data-testid="health-status-pill">
               <span className={`status-dot ${health?.status === "healthy" ? "online" : "offline"}`} />
-              <span>{health ? `Backend: ${health.status.toUpperCase()}` : "Connecting..."}</span>
+              <span>{healthLabel}</span>
             </div>
-            {aiProviderStatus && (
-              <div
-                className="status-pill status-pill-ai"
-                data-testid="ai-provider-pill"
-                title={
-                  aiProviderStatus.current_mode === "LIVE_PROVIDER"
-                    ? "LIVE: answers come from a real AI provider."
-                    : "HERMETIC: offline mock mode. Answers come from built-in mock responses; no external AI service is called."
-                }
-              >
-                <span className="status-dot online status-dot-ai" />
-                <span>AI: {aiProviderStatus.active_provider.toUpperCase()} ({aiProviderStatus.current_mode === "LIVE_PROVIDER" ? "LIVE" : "HERMETIC"})</span>
-              </div>
-            )}
+            {/* Always rendered at a fixed size: appearing late would push the page down. */}
+            <div className="status-pill status-pill-ai" data-testid="ai-provider-pill" title={aiTitle}>
+              <span className={`status-dot ${aiProviderStatus ? "online status-dot-ai" : ""}`} />
+              <span>{aiLabel}</span>
+            </div>
           </div>
         </div>
       </header>
@@ -326,7 +356,7 @@ function AppShell() {
       </nav>
 
       {/* Main Content */}
-      <main className="app-container">
+      <main className="app-container" id="main-content" tabIndex={-1}>
         <div role="tabpanel" id="domain-tabpanel" aria-labelledby={`domain-tab-${activeDomain}`}>
         <StartHerePanel
           open={startHereOpen}
@@ -405,14 +435,21 @@ function AppShell() {
           </button>
         </div>
 
-        <div role="tabpanel" id="main-tabpanel" aria-labelledby={`main-tab-${activeMainTab}`}>
+        <div role="tabpanel" id="main-tabpanel" ref={mainPanelRef} aria-labelledby={`main-tab-${activeMainTab}`}>
 
         {/* Until /health answers (or when it fails) saving is off: say why. */}
         {healthUnknown && activeTab !== "qa-platform" && (
           <StatusBanner tone="info" testId="readonly-pending-banner">
-            {health === undefined
-              ? "Checking the backend… steps that save data stay switched off until it answers."
-              : "Could not reach the backend health check, so steps that save data stay switched off. Reload the page to try again."}
+            {health === undefined ? (
+              "Checking the backend… steps that save data stay switched off until it answers."
+            ) : (
+              <>
+                Could not reach the backend health check, so steps that save data stay switched off.{" "}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={retryHealth} data-testid="health-retry-btn">
+                  Retry
+                </button>
+              </>
+            )}
           </StatusBanner>
         )}
 
@@ -475,6 +512,10 @@ function AppShell() {
           <a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer" data-testid="footer-feedback-link">
             Send feedback
           </a>
+          {" · "}
+          <a href="/THIRD_PARTY_NOTICES.txt" data-testid="footer-notices-link">
+            Third-party notices
+          </a>
         </p>
         <details className="footer-glossary" data-testid="footer-glossary">
           <summary>Terms used on this site</summary>
@@ -483,6 +524,21 @@ function AppShell() {
             <dd>System under test: the demo app that the tests run against (airline, healthcare, fintech, e-commerce or telecom).</dd>
             <dt>HERMETIC</dt>
             <dd>Offline mock mode: the AI features answer with built-in mock responses, so no external AI service is called.</dd>
+            <dt>Rule-based QA assistants</dt>
+            <dd>The five QA assistants (for example root cause analysis) follow fixed rules. They do not call an LLM.</dd>
+            <dt>RAG</dt>
+            <dd>Retrieval-augmented generation: find matching policy text first, then answer from it.</dd>
+            <dt>NDC</dt>
+            <dd>New Distribution Capability: an airline industry standard for selling flights and extras.</dd>
+            <dt>3DS</dt>
+            <dd>3-D Secure: the extra check a bank asks for when a card pays online. Here it is simulated.</dd>
+            <dt>FHIR</dt>
+            <dd>Fast Healthcare Interoperability Resources: the HL7 format for health records.</dd>
+            <dt>BSS, CDR, CPNI</dt>
+            <dd>
+              Telecom terms: business support systems (plans and billing), call detail record (one call or data session),
+              and customer proprietary network information (private usage data).
+            </dd>
             <dt>pain.001.001.09</dt>
             <dd>The ISO 20022 message type a bank customer sends to start a credit transfer (a payment instruction).</dd>
             <dt>Synthetic data</dt>
