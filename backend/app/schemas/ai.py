@@ -74,7 +74,11 @@ class AiRagEvaluation(BaseModel):
     grounded: bool
     context_relevance: Number
     citation_accuracy: Number
-    truthful_refusal: Number
+    truthful_refusal: Number = Field(
+        deprecated=True,
+        description="Deprecated: not a measurement. Always 1.0 for a live question, which has no expected outcome "
+        "to compare with. Use truthful_refusal_score.",
+    )
 
 
 class AiRagQueryResponse(BaseModel):
@@ -90,7 +94,10 @@ class AiRagQueryResponse(BaseModel):
     groundedness_score: Number
     context_relevance_score: Number
     citation_accuracy_score: Number
-    truthful_refusal_score: Number
+    truthful_refusal_score: Optional[Number] = Field(
+        description="Whether refusing or answering was the expected outcome (1.0 yes, 0.0 no). "
+        "Null when not measured: a live question has no expected outcome to compare with."
+    )
     confidence: str
     model: str
     provider: str
@@ -180,7 +187,7 @@ class AiSecurityProbeResult(BaseModel):
 
 
 class AiSecurityScanReport(BaseModel):
-    """POST /ai/security/scan-suite: DAST batch scan metrics and findings."""
+    """POST /ai/security/scan-suite: payload pattern check results and findings. No HTTP request is sent."""
 
     status: str
     total_scans: int
