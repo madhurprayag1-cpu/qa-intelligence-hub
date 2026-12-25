@@ -216,7 +216,7 @@ def test_api_check_groundedness(client):
 def test_api_execute_rag_query(client):
     resp = client.post(
         "/ai/rag/query",
-        json={"question": "What happens if 3DS authentication fails?", "k": 2},
+        json={"question": "What happens to a booking if 3DS card authentication fails?", "k": 2},
     )
     assert resp.status_code == 200
     data = resp.json()
