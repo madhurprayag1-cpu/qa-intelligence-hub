@@ -396,7 +396,7 @@ async def test_rag_domain_scoping(monkeypatch):
     )
 
     # 1. Query scoped to 'healthcare'
-    res_hlth = await pipeline.query("FHIR standards", domain="healthcare")
+    res_hlth = await pipeline.query("HL7 FHIR standards", domain="healthcare")
     assert not res_hlth.refusal
     assert any("HLTH-TEST-01" in c.document_id for c in res_hlth.retrieved_chunks)
 
