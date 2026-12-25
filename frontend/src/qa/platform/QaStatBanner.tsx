@@ -44,7 +44,7 @@ export function QaStatBanner({ qa }: { qa: QaPlatformState }) {
         title="Click to open the Run Explorer"
       >
         <span className="stat-label">Latest Stored CI Run ➔</span>
-        <span className={`stat-value ${result.tone}`} data-testid="stat-latest-run-result">{result.label}</span>
+        <span className={`stat-value ${result.tone} ${result.label.includes(" ") ? "qpv-stat-sentence" : ""}`} data-testid="stat-latest-run-result">{result.label}</span>
         <span className="stat-detail">{result.detail}</span>
         {run && <span className="stat-detail qpv-run-stamp" data-testid="stat-latest-run-stamp">{runStamp(run)}</span>}
       </div>

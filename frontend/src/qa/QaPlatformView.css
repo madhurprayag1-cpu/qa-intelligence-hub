@@ -135,6 +135,7 @@
 
 .qa-platform-view .qpv-table {
   width: 100%;
+  min-width: 640px;
   border-collapse: collapse;
   font-size: 12px;
 }
@@ -498,6 +499,7 @@
 
 .qa-platform-view .qpv-history-table {
   width: 100%;
+  min-width: 860px;
   border-collapse: collapse;
   font-size: 12px;
   background: var(--bg-surface);
@@ -793,6 +795,12 @@
   color: var(--danger-text);
   font-weight: 700;
   font-size: 11px;
+}
+
+/* A result in words instead of one word: smaller than the big stat numbers. */
+.qa-platform-view .qpv-stat-sentence {
+  font-size: 18px;
+  overflow-wrap: anywhere;
 }
 
 .qa-platform-view .qpv-run-stamp {

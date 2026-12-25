@@ -5,7 +5,7 @@ import type { QaPlatformState } from "../useQaPlatform";
 import { CatalogFilters } from "./CatalogFilters";
 import { CatalogPagination } from "./CatalogPagination";
 import { CatalogTable } from "./CatalogTable";
-import { layerCount, runStamp, storedRun } from "./qaPlatformFormat";
+import { countsResult, latestRunResult, layerCount, runStamp, storedRun } from "./qaPlatformFormat";
 
 /** Test catalog sub-tab: scripted pipeline status, evidence snapshot, filters, table and paging. */
 export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDemo: boolean }) {
@@ -22,7 +22,14 @@ export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOn
   } = qa;
   const layers = layerCount(catalogSummary);
   const run = latestEvidenceState === "ok" ? storedRun(latestEvidence) : null;
-  const allPassed = run?.failed_tests === 0 && run.passed_tests != null && run.passed_tests > 0;
+  const runTone = latestRunResult(latestEvidence, latestEvidenceState).tone;
+  // The status text comes from the pipeline; it is green only when its own test counts are a full pass.
+  const pipelineTone =
+    orchestratorReport?.overall_status !== "PRODUCTION_READY"
+      ? "qpv-text-danger"
+      : countsResult({ ...orchestratorReport, total_tests: orchestratorReport.executed_tests })?.tone === "qpv-text-success"
+        ? "qpv-text-success"
+        : "qpv-text-secondary";
   return (
     <div className="fade-in qpv-stack-24">
       {/* 1. Scripted pipeline and catalog header */}
@@ -67,12 +74,12 @@ export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOn
         {/* Scripted pipeline result (if triggered) */}
         {orchestratorReport && (
           <div
-            className={`fade-in qpv-orchestrator-banner ${orchestratorReport.overall_status === "PRODUCTION_READY" ? "qpv-orchestrator-banner--ready" : "qpv-orchestrator-banner--blocked"}`}
+            className={`fade-in qpv-orchestrator-banner ${pipelineTone === "qpv-text-success" ? "qpv-orchestrator-banner--ready" : "qpv-orchestrator-banner--blocked"}`}
           >
             <div className="qpv-row-between-mb8">
               <span className="qpv-verdict-title">
                 Scripted pipeline result:{" "}
-                <span className={orchestratorReport.overall_status === "PRODUCTION_READY" ? "qpv-text-success" : "qpv-text-danger"}>
+                <span className={pipelineTone}>
                   {orchestratorReport.overall_status}
                 </span>{" "}
                 ({orchestratorReport.run_id})
@@ -110,7 +117,7 @@ export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOn
               className="qpv-domain-metric"
             >
               <div className="qpv-domain-metric-label">{m.label}</div>
-              <div className={`qpv-domain-metric-value ${m.tone}`}>{m.value}</div>
+              <div className={`qpv-domain-metric-value ${m.value === "unavailable" ? "qpv-text-muted" : m.tone}`}>{m.value}</div>
             </div>
           ))}
         </div>
@@ -126,11 +133,12 @@ export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOn
               <div className="qpv-evidence-stats">
                 <span>
                   Passed:{" "}
-                  <strong className={allPassed ? "qpv-text-success" : "qpv-text-danger"}>
+                  <strong className={runTone}>
                     {run.passed_tests ?? "n/a"}/{run.total_tests}
                   </strong>
                 </span>
                 <span>Failed: <strong>{run.failed_tests ?? "n/a"}</strong></span>
+                <span>Skipped: <strong>{run.skipped_tests ?? "n/a"}</strong></span>
                 <span>Duration: <strong>{run.total_duration_sec != null ? `${run.total_duration_sec}s` : "n/a"}</strong></span>
                 <span>Env: <strong>{run.environment ?? "n/a"}</strong></span>
               </div>

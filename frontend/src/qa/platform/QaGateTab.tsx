@@ -1,7 +1,7 @@
 import { writeActionProps } from "../../components/ReadOnlyDemoContext";
 import type { QaPlatformState } from "../useQaPlatform";
 import { GateRunHistory } from "./GateRunHistory";
-import { gatePassRate } from "./qaPlatformFormat";
+import { GATE_POLICIES, gatePassRate, gatePolicyLabel } from "./qaPlatformFormat";
 
 /** Release quality gate sub-tab: policy evaluator and its run history. */
 export function QaGateTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDemo: boolean }) {
@@ -44,9 +44,9 @@ export function QaGateTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyD
             value={gatePolicyName}
             onChange={(e) => setGatePolicyName(e.target.value)}
           >
-            <option value="PRODUCTION_STRICT">PRODUCTION_STRICT (100% Pass, 0 Defects)</option>
-            <option value="STAGING_STANDARD">STAGING_STANDARD (95% Pass, 1 Contract)</option>
-            <option value="DEV_PR_FAST">DEV_PR_FAST (90% Pass, 2 Contract, 3 Flaky)</option>
+            {GATE_POLICIES.map((policy) => (
+              <option key={policy.name} value={policy.name}>{gatePolicyLabel(policy)}</option>
+            ))}
           </select>
         </div>
 
@@ -161,7 +161,7 @@ export function QaGateTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyD
             </div>
           ) : (
             <p className="qpv-gate-approved-note">
-              The typed inputs meet this policy. This is a simulation, not a release approval.
+              The evaluated inputs met this policy. This is a simulation, not a release approval.
             </p>
           )}
         </div>

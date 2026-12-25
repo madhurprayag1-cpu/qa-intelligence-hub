@@ -62,7 +62,7 @@ export function GateRunHistory({ qa }: { qa: QaPlatformState }) {
               {historicalRuns.map((r, idx) => (
                 <tr key={r.run_id ?? idx} className="qpv-table-row">
                   <td className="qpv-cell-lg-id">
-                    {r.run_id ?? `RUN-${idx + 1}`}
+                    {r.run_id ?? "-"}
                   </td>
                   <td className="qpv-cell-lg">
                     <span className="qpv-chip-tag">

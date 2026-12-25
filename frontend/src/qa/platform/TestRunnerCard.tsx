@@ -1,6 +1,7 @@
 import { writeActionProps } from "../../components/ReadOnlyDemoContext";
 import type { TestRunnerSpecResult } from "../../types";
 import type { QaPlatformState } from "../useQaPlatform";
+import { GATE_POLICIES, countsResult, gatePolicyLabel } from "./qaPlatformFormat";
 
 /** Simulated test runner with its example results and the template release summary (staff only). */
 export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDemo: boolean }) {
@@ -18,6 +19,13 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
     reportLoading,
     releaseReport,
   } = qa;
+  // The runner answers no skipped count: what is neither passed nor failed was skipped.
+  const result = testRunnerResult && countsResult({
+    ...testRunnerResult,
+    skipped_tests: testRunnerResult.total_tests - testRunnerResult.passed_tests - testRunnerResult.failed_tests,
+  });
+  const fullPass = result?.tone === "qpv-text-success";
+  const gate = testRunnerResult?.quality_gate;
   return (
     <div className="card">
       <div className="card-header">
@@ -66,9 +74,9 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
             value={gatePolicyName}
             onChange={(e) => setGatePolicyName(e.target.value)} className="qpv-runner-select"
           >
-            <option value="PRODUCTION_STRICT">PRODUCTION_STRICT (100% Pass, 0 Defect, RAG ≥ 0.85)</option>
-            <option value="STAGING_STANDARD">STAGING_STANDARD (≥ 95% Pass, ≤ 1 Defect, RAG ≥ 0.75)</option>
-            <option value="DEV_PR_FAST">DEV_PR_FAST (≥ 90% Pass, Fast Gate)</option>
+            {GATE_POLICIES.map((policy) => (
+              <option key={policy.name} value={policy.name}>{gatePolicyLabel(policy)}</option>
+            ))}
           </select>
         </div>
 
@@ -100,13 +108,11 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
             </div>
             <div className="stat-card">
               <span className="stat-label">Passed (Simulated)</span>
-              <span className="stat-value qpv-text-success">
+              <span className={`stat-value ${result?.tone ?? "qpv-text-muted"}`}>
                 {testRunnerResult.passed_tests}
               </span>
               <span className="stat-detail">
-                {testRunnerResult.total_tests > 0
-                  ? `${Math.round((testRunnerResult.passed_tests / testRunnerResult.total_tests) * 100)}% simulated pass rate`
-                  : "No simulated tests"}
+                {!result ? "No usable test counts" : result.label === "PASSED" || result.label === "FAILED" ? result.detail : result.label}
               </span>
             </div>
             <div className="stat-card">
@@ -118,11 +124,15 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
             </div>
             <div className="stat-card">
               <span className="stat-label">Quality Gate Status</span>
-              <span className={`stat-value ${!testRunnerResult.quality_gate ? "qpv-text-muted" : testRunnerResult.quality_gate.passed ? "qpv-text-success" : "qpv-text-danger"}`}>
-                {testRunnerResult.quality_gate?.status || "unavailable"}
+              {/* A policy can accept a run with failed or skipped tests; only a full pass is green. */}
+              <span
+                className={`stat-value ${!gate ? "qpv-text-muted" : !gate.passed ? "qpv-text-danger" : fullPass ? "qpv-text-success" : "qpv-text-secondary"}`}
+                data-testid="runner-gate-status"
+              >
+                {gate?.status || "unavailable"}
               </span>
               <span className="stat-detail">
-                {testRunnerResult.quality_gate?.run_id ? `Run: ${testRunnerResult.quality_gate.run_id}` : "Simulated, not saved"}
+                {gate?.run_id ? `Run: ${gate.run_id}` : "Simulated, not saved"}
               </span>
             </div>
           </div>

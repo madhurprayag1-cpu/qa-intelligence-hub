@@ -23,7 +23,7 @@ export function RagAssistantCard({ qa }: { qa: QaPlatformState }) {
           <input
             type="text"
             className="form-control"
-            placeholder="Ask a question about airline policy (baggage, refunds, 3DS rules)..."
+            placeholder="Ask a question about airline policy (baggage, refunds)..."
             value={ragQueryText}
             onChange={(e) => setRagQueryText(e.target.value)}
             data-testid="rag-query-input"

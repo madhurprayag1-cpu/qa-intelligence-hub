@@ -23,7 +23,7 @@ export function citationSource(value: unknown): string | number | null {
 /** What a QA card shows for a result: the words, their colour class and a line of detail. */
 export interface ResultView {
   label: string;
-  tone: "qpv-text-success" | "qpv-text-danger" | "qpv-text-muted";
+  tone: "qpv-text-success" | "qpv-text-danger" | "qpv-text-muted" | "qpv-text-secondary";
   detail: string;
 }
 
@@ -40,22 +40,60 @@ export function runStamp(run: EvidenceLatestResponse): string {
     .join(" · ");
 }
 
+/** Test counts of one run, as the API gives them. */
+export interface RunCounts {
+  total_tests?: number | null;
+  passed_tests?: number | null;
+  failed_tests?: number | null;
+  skipped_tests?: number | null;
+}
+
 /**
- * Result of the latest stored CI run. PASSED needs an answer from the API with
- * no failed test and every test counted as passed or skipped; anything the API
- * does not state is "unavailable".
+ * The one rule for the result of a run. Only a run in which every test passed
+ * is a green PASSED: skipped tests, or no passed test at all, get neutral
+ * words. Null when a count is missing or the counts do not add up.
  */
+export function countsResult(run: RunCounts): ResultView | null {
+  const { total_tests: total, passed_tests: passed, failed_tests: failed } = run;
+  if (total == null || passed == null || failed == null) return null;
+  const skipped = run.skipped_tests ?? 0;
+  const counts = `${passed} of ${total} tests passed`;
+  if (failed > 0) return { label: "FAILED", tone: "qpv-text-danger", detail: `${counts}, ${failed} failed` };
+  if (total <= 0 || passed < 0 || skipped < 0 || passed + failed + skipped !== total) return null;
+  if (passed === 0) return { label: "No tests passed", tone: "qpv-text-secondary", detail: `${skipped} of ${total} tests skipped` };
+  if (skipped > 0) {
+    return { label: `${passed} of ${total} passed, ${skipped} skipped`, tone: "qpv-text-secondary", detail: "No failed test, but not every test ran" };
+  }
+  return { label: "PASSED", tone: "qpv-text-success", detail: counts };
+}
+
+/** Result of the latest stored CI run; anything the API does not state is "unavailable". */
 export function latestRunResult(evidence: EvidenceLatestResponse | null, state: LoadState): ResultView {
   const unavailable: ResultView = { label: "unavailable", tone: "qpv-text-muted", detail: "No stored CI run could be read" };
   if (state === "loading") return { label: "\u2026", tone: "qpv-text-muted", detail: "Loading the latest stored CI run" };
   const run = state === "ok" ? storedRun(evidence) : null;
-  if (!run || run.failed_tests == null || run.passed_tests == null || run.total_tests == null) return unavailable;
-  const counts = `${run.passed_tests} of ${run.total_tests} tests passed`;
-  if (run.failed_tests > 0) {
-    return { label: "FAILED", tone: "qpv-text-danger", detail: `${counts}, ${run.failed_tests} failed` };
-  }
-  if (run.passed_tests + (run.skipped_tests ?? 0) !== run.total_tests) return { ...unavailable, detail: counts };
-  return { label: "PASSED", tone: "qpv-text-success", detail: counts };
+  if (!run) return unavailable;
+  return countsResult(run) ?? { ...unavailable, detail: "The stored test counts are missing or do not add up" };
+}
+
+/**
+ * Limits of the preset gate policies that the simulation has an input for. The
+ * backend decides (PRESET_POLICIES in qa-engine/quality_gate.py); a test
+ * compares these values with that file.
+ */
+export const GATE_POLICIES = [
+  { name: "PRODUCTION_STRICT", minPassRate: 1, maxCriticalDefects: 0, maxContractFailures: 0, minRagGroundedness: 0.85 },
+  { name: "STAGING_STANDARD", minPassRate: 0.95, maxCriticalDefects: 0, maxContractFailures: 1, minRagGroundedness: 0.75 },
+  { name: "DEV_PR_FAST", minPassRate: 0.9, maxCriticalDefects: 0, maxContractFailures: 2, minRagGroundedness: 0.7 },
+];
+
+/** A gate policy with its limits in words. */
+export function gatePolicyLabel(policy: (typeof GATE_POLICIES)[number]): string {
+  const atMost = (count: number, what: string) => `${count > 0 ? "up to " : ""}${count} ${what}${count === 1 ? "" : "s"}`;
+  const passRate = `${policy.minPassRate < 1 ? "at least " : ""}${Math.round(policy.minPassRate * 100)}% pass`;
+  const defects = atMost(policy.maxCriticalDefects, "critical defect");
+  const contract = atMost(policy.maxContractFailures, "contract failure");
+  return `${policy.name} (${passRate}, ${defects}, ${contract}, RAG at least ${policy.minRagGroundedness.toFixed(2)})`;
 }
 
 /** Number of layers in the catalog summary, or null when the summary does not list them. */
