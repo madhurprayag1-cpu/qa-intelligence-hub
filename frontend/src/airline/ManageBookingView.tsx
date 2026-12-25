@@ -1,6 +1,8 @@
+import { HiddenInDemoNotice } from "../components/HiddenInDemo";
 import { useReadOnlyDemo, writeActionProps } from "../components/ReadOnlyDemoContext";
 import { SectionBanners } from "../components/SectionBanners";
 import { formatMoney } from "../format";
+import { useDemoReads } from "../hooks/useDemoReads";
 import { AIRLINE_CURRENCY } from "./dates";
 import type { ManageBookingState } from "./useManageBooking";
 
@@ -13,6 +15,8 @@ interface ManageBookingViewProps {
 /** Booking & payment tracker: look up a booking, see its payment audit, cancel it. */
 export function ManageBookingView({ manage, readOnlyDemo: readOnlyDemoProp }: ManageBookingViewProps) {
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
+  // The public demo hides booking records: say so instead of a lookup that always fails.
+  const lookupHidden = useDemoReads(readOnlyDemo) === "hidden";
   const {
     lookupQuery,
     setLookupQuery,
@@ -36,6 +40,12 @@ export function ManageBookingView({ manage, readOnlyDemo: readOnlyDemoProp }: Ma
             </div>
           </div>
 
+          {lookupHidden && (
+            <HiddenInDemoNotice testId="lookup-hidden">
+              This public site does not send booking records to visitors, so a lookup cannot return a result here.
+            </HiddenInDemoNotice>
+          )}
+
           <form onSubmit={(e) => void handleLookup(e)} className="lookup-form">
             <div style={{ display: "flex", gap: "12px", maxWidth: "600px" }}>
               <input
@@ -44,12 +54,15 @@ export function ManageBookingView({ manage, readOnlyDemo: readOnlyDemoProp }: Ma
                 placeholder="Enter Booking Reference (e.g. QAH-1A2B) or numeric ID"
                 value={lookupQuery}
                 onChange={(e) => setLookupQuery(e.target.value)}
+                aria-label="Booking reference or numeric ID"
+                disabled={lookupHidden}
                 data-testid="lookup-input"
               />
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={loading}
+                disabled={loading || lookupHidden}
+                title={lookupHidden ? "Booking records are hidden in the public demo" : undefined}
                 data-testid="lookup-btn"
               >
                 {loading ? <span className="spinner" /> : "Lookup"}

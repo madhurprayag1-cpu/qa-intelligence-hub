@@ -12,8 +12,10 @@ import {
   type CdrHistoryItem,
   type CdrToRate,
 } from "../api";
+import { useDemoReads } from "../hooks/useDemoReads";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { LoadError, LoadingSkeleton } from "./DataState";
+import { DefectSwitchOffNote } from "./HiddenInDemo";
 import { useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
 import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -110,6 +112,8 @@ function TelecomViewInner({
   randomSource = cryptoRandom,
 }: { readOnlyDemo?: boolean; randomSource?: RandomSource } = {}) {
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
+  const demoReads = useDemoReads(readOnlyDemo);
+  const defectsOff = demoReads === "hidden";
   // Drawn per form instance (and again after a 409, see the provision handler);
   // what the user types replaces it.
   const [defaults, setDefaults] = useState(() => syntheticTelecomLine(randomSource));
@@ -296,8 +300,10 @@ function TelecomViewInner({
       setActiveSubscriber(res);
       if (res._diagnostic_trace) {
         setSuccessMsg("🚨 CPNI DIAGNOSTIC LEAK: Unmasked IMSI, ICCID, and PUK code exposed in diagnostic response!");
+      } else if (res.sim.imsi.includes("*") && res.sim.puk_code?.includes("*")) {
+        setSuccessMsg("🛡️ Numbers masked: the IMSI and the PUK code came back masked in this response.");
       } else {
-        setSuccessMsg("🛡️ CPNI COMPLIANT: MSISDN, IMSI, and PUK code verified strictly masked.");
+        setError("Not masked: this response shows the full IMSI or PUK code.");
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "CPNI lookup failed");
@@ -440,7 +446,7 @@ function TelecomViewInner({
         </div>
         <p className="domain-desc">
           Execute realistic Telecom BSS/OSS workflows: 5G tariff plan selection, subscriber line provisioning,
-          CPNI privacy masking, SIM/eSIM swaps with anti-cloning checks, real-time CDR usage generation, and rating engine billing.
+          CPNI privacy masking, SIM/eSIM swaps with anti-cloning checks, CDR usage generation, and rating engine billing.
         </p>
       </section>
 
@@ -633,6 +639,8 @@ function TelecomViewInner({
                   value={lifecycleDefect}
                   onChange={(e) => setLifecycleDefect(e.target.value)}
                   data-testid="select-lifecycle-defect"
+                  {...writeActionProps(readOnlyDemo)}
+                  aria-describedby={defectsOff ? "tc-lifecycle-defect-off" : undefined}
                 >
                   <option value="">None (Strict FSM)</option>
                   <option value="DEF-TC-005">
@@ -642,6 +650,7 @@ function TelecomViewInner({
                     INVALID_STATE_TRANSITION (DEF-TC-005: Illegal State Transition; enum name, the API injects nothing)
                   </option>
                 </select>
+                {defectsOff && <DefectSwitchOffNote id="tc-lifecycle-defect-off" />}
               </div>
             </div>
 
@@ -659,7 +668,7 @@ function TelecomViewInner({
                 type="button"
                 className="btn btn-secondary flex-1"
                 onClick={() => void handleCheckCPNI()}
-                disabled={loading || !activeSubscriber}
+                {...writeActionProps(readOnlyDemo, loading || !activeSubscriber)}
                 data-testid="inspect-cpni-btn"
               >
                 🔍 Inspect CPNI Masking
@@ -675,6 +684,8 @@ function TelecomViewInner({
                 value={cpniDefect}
                 onChange={(e) => setCpniDefect(e.target.value)}
                 data-testid="select-cpni-defect"
+                {...writeActionProps(readOnlyDemo)}
+                aria-describedby={defectsOff ? "tc-cpni-defect-off" : undefined}
               >
                 <option value="">None (Standard CPNI Masking)</option>
                 <option value="DEF-TC-006">
@@ -687,6 +698,7 @@ function TelecomViewInner({
                   CDR_PII_UNMASKED_LOG (DEF-TC-006: CDR PII Unmasked Log; enum name, the API injects nothing)
                 </option>
               </select>
+              {defectsOff && <DefectSwitchOffNote id="tc-cpni-defect-off" />}
             </div>
           </section>
 
@@ -748,6 +760,8 @@ function TelecomViewInner({
                   value={swapDefect}
                   onChange={(e) => setSwapDefect(e.target.value)}
                   data-testid="select-swap-defect"
+                  {...writeActionProps(readOnlyDemo)}
+                  aria-describedby={defectsOff ? "tc-swap-defect-off" : undefined}
                 >
                   <option value="">None (Deactivate Old SIM Immediately)</option>
                   <option value="DEF-TC-001">
@@ -760,6 +774,7 @@ function TelecomViewInner({
                     SIM_SWAP_RACE (DEF-TC-001: SIM Swap Race Condition; enum name, the API injects nothing)
                   </option>
                 </select>
+                {defectsOff && <DefectSwitchOffNote id="tc-swap-defect-off" />}
               </div>
 
               <button
@@ -875,6 +890,8 @@ function TelecomViewInner({
                   value={cdrDefect}
                   onChange={(e) => setCdrDefect(e.target.value)}
                   data-testid="select-cdr-defect"
+                  {...writeActionProps(readOnlyDemo)}
+                  aria-describedby={defectsOff ? "tc-cdr-defect-off" : undefined}
                 >
                   <option value="">None (Standard Rating Engine)</option>
                   <option value="DEF-TC-002">
@@ -896,6 +913,7 @@ function TelecomViewInner({
                     DOUBLE_BILLING_CDR_RACE (DEF-TC-004: Double Billing Duplicate CDR Race; enum name, the API injects nothing)
                   </option>
                 </select>
+                {defectsOff && <DefectSwitchOffNote id="tc-cdr-defect-off" />}
               </div>
 
               <button

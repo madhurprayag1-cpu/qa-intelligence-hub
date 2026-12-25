@@ -83,7 +83,7 @@ describe("HealthcareView loading and error states", () => {
     render(<HealthcareView />);
 
     expect(await screen.findByTestId("patient-name")).toHaveTextContent("Ada Synthetic");
-    expect(screen.getByTestId("hipaa-status-badge")).toHaveTextContent("SAFE HARBOR COMPLIANT");
+    expect(screen.getByTestId("hipaa-status-badge")).toHaveTextContent("SSN MASKED");
     expect(screen.getByTestId("patient-ssn-masked")).toHaveTextContent("***-**-6789");
     expect(screen.getByTestId("select-practitioner")).toHaveValue("Practitioner/DR-CHEN-01");
     expect(within(screen.getByTestId("select-practitioner")).getAllByRole("option")).toHaveLength(2);
@@ -304,7 +304,7 @@ describe("HealthcareView main actions", () => {
         ? jsonResponse({
             patient_id: "MRN-1",
             drug_name: "Amoxicillin",
-            patient_weight_kg: 15.5,
+            patient_weight_kg: 15.7,
             recommended_mg_per_kg: 20,
             single_dose_mg: 310,
             daily_total_mg: 930,
@@ -328,7 +328,7 @@ describe("HealthcareView main actions", () => {
     expect(requestJsonBody(init)).toEqual({
       patient_id: "MRN-1",
       drug_name: "Amoxicillin",
-      patient_weight_kg: 15.5,
+      patient_weight_kg: 15.7,
       recommended_mg_per_kg: 20,
       frequency_hours: 8,
     });
