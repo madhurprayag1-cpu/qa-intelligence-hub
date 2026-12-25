@@ -19,6 +19,7 @@ import json
 import re
 import secrets
 from abc import ABC, abstractmethod
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
 from html.parser import HTMLParser
@@ -51,83 +52,297 @@ _VOID_TAGS = frozenset(
 )
 
 
-@dataclass
+# Text kept per element. A longer text is never offered as a locator.
+_MAX_KEPT_TEXT = 400
+# White space as JavaScript's \s sees it, so names are compared the way Playwright does.
+_JS_SPACES = re.compile("[ \t\n\r\v\f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+")
+# Marks where a child element starts or ends inside a name. Styles decide whether a browser
+# reads a space there, and the snippet has no styles.
+_EDGE = "\x00"
+_NAMED_BY_CONTENT = frozenset({"button", "a", "summary", "label"})
+# Children that add nothing but their text to the name of a button or link.
+_PLAIN_CHILDREN = frozenset(
+    "span b i em strong small u s mark code kbd sub sup font br wbr img picture source div p h1 h2 h3 h4 h5 h6 "
+    "svg g path circle ellipse rect line polyline polygon use defs".split()
+)
+_NAMING_ATTRS = ("aria-label", "alt", "title", "value", "aria-labelledby", "aria-owns", "role")
+_OPTIONAL_END_TAGS = frozenset("p li dt dd td th tr thead tbody tfoot option optgroup colgroup".split())
+_BLOCK_TAGS = frozenset(
+    "address article aside blockquote center details dialog dir div dl dt dd fieldset figcaption figure footer form "
+    "h1 h2 h3 h4 h5 h6 header hgroup hr li main menu nav ol p pre search section summary table ul "
+    "button tr td th thead tbody tfoot body html".split()
+)
+# A browser ends an open element of the first kind when one of the second kind starts.
+_ENDED_BY = {
+    "p": _BLOCK_TAGS - {"button"},
+    "li": frozenset({"li"}),
+    **dict.fromkeys(("dt", "dd"), frozenset({"dt", "dd"})),
+    **dict.fromkeys(("option", "optgroup"), frozenset({"option", "optgroup"})),
+    **dict.fromkeys(("td", "th", "tr"), frozenset("td th tr tbody thead tfoot".split())),
+}
+_SCOPES = frozenset({"button", "ul", "ol", "dl", "table", "select", "template"})
+# Elements inside these are not part of the page that a locator searches.
+_NOT_IN_PAGE = frozenset({"template", "noscript", "script", "style", "textarea", "title", "iframe", "select", "head"})
+# A browser repeats these, with their attributes, when their tags do not nest.
+_REPEATED_TAGS = frozenset("a b big code em font i nobr s small strike strong tt u".split())
+# A button or link outside of these stays open when the next one starts inside.
+_KEEPS_OPEN = _NOT_IN_PAGE | {"table", "td", "th", "caption"}
+_NO_TEXT = frozenset({"template", "noscript", "script", "style"})
+_HIDDEN_CLASSES = frozenset({"hidden", "hide", "d-none", "invisible", "is-hidden", "collapse"})
+# Markup that HTMLParser and a browser may read differently.
+_UNSURE_MARKUP = ("\x00", "<![", "<?", "--!>", "<!-->", "<!--->", "<plaintext", "<frameset", "shadowrootmode")
+
+
+def _collapse_spaces(text: str) -> str:
+    return _JS_SPACES.sub(" ", text.replace("\u200b", "").replace("\u00ad", ""))
+
+
+def _normalize(text: str) -> str:
+    """Clean a text or a name the way Playwright does before it compares."""
+    return _collapse_spaces(text).strip(" ")
+
+
+@dataclass(eq=False)
 class _DomElement:
     tag: str
     attrs: dict[str, str]
+    parent: "_DomElement | None" = field(default=None, repr=False)
     text: str = ""
-    # Text directly after the opening tag, kept only when the next token is a closing
-    # tag (e.g. <span>Text</span>); None when a child element comes first.
-    leading_text: str | None = None
+    text_too_long: bool = False
+    # Only for elements named by their content: the text with an _EDGE mark at each child.
+    marked_text: str = ""
+    # Names given by attributes of the children, such as the alt text of an icon.
+    child_names: list[str] = field(default_factory=list)
+    has_label: bool = False
+    label_text: str = ""
     has_child: bool = False
+    closed: bool = False
+    # True when a child was still open at the end tag.
+    uneven: bool = False
+    hidden: bool = False
+    in_page: bool = True
+    # True when the snippet does not show for certain what the content adds to the name.
+    name_unsure: bool = False
+    # True when even the content is not known for certain.
+    content_unsure: bool = False
+
+    @property
+    def leading_text(self) -> str | None:
+        """The text of an element that has only text, e.g. <span>Text</span>."""
+        return None if self.has_child or self.text_too_long else self.text.strip(" ")
+
+    @property
+    def named_by_content(self) -> bool:
+        return self.tag in _NAMED_BY_CONTENT or "role" in self.attrs
+
+
+def _looks_hidden(tag: str, attrs: dict[str, str], parent: _DomElement | None) -> bool:
+    if parent is not None:
+        if parent.hidden or (parent.tag == "details" and "open" not in parent.attrs and tag != "summary"):
+            return True
+    style = attrs.get("style", "").lower()
+    return (
+        any(key in attrs for key in ("hidden", "inert", "popover"))
+        or attrs.get("aria-hidden", "").strip().lower() == "true"
+        or (tag == "dialog" and "open" not in attrs)
+        or (tag == "input" and attrs.get("type", "").lower() == "hidden")
+        or any(word in style for word in ("none", "hidden", "collapse"))
+        or not _HIDDEN_CLASSES.isdisjoint(attrs.get("class", "").lower().split())
+    )
 
 
 class _DomCollector(HTMLParser):
     """Linear-time HTML tokenizer that records elements with their attributes and text.
 
     Replaces backtracking regexes over untrusted DOM snippets. Character references are
-    kept as written (e.g. '&amp;') so suggested selectors match the snippet's source text.
+    decoded, because a locator is compared with the decoded text of the page.
     Own state must not reuse HTMLParser's private names: ``_pending`` is its feed
     buffer since Python 3.13.x, and overwriting it crashed ``feed()``.
     """
 
     def __init__(self) -> None:
-        super().__init__(convert_charrefs=False)
+        super().__init__(convert_charrefs=True)
         self.elements: list[_DomElement] = []
+        # True when nesting is too deep, or an end tag may be ignored by a browser.
+        self.tree_unsure = False
+        # True when the tags do not nest, so a browser may build another tree than this one.
+        self.misnested = False
         self._open: list[_DomElement] = []
-        self._text_owner: _DomElement | None = None
-        self._owner_text = ""
 
-    def _add_text(self, data: str) -> None:
+    def _add_mark(self, mark: str) -> None:
         for el in self._open:
-            el.text += data
-        if self._open and not self._open[-1].has_child:
-            self._text_owner = self._open[-1]
-            self._owner_text += data
+            if el.named_by_content:
+                if len(el.marked_text) < _MAX_KEPT_TEXT:
+                    el.marked_text += mark
+                else:
+                    el.content_unsure = True
 
     def _new_element(self, tag: str, attrs: list[tuple[str, str | None]]) -> _DomElement:
-        self._text_owner, self._owner_text = None, ""
-        if self._open:
-            self._open[-1].has_child = True
-        el = _DomElement(tag=tag.lower(), attrs={k.lower(): (v or "") for k, v in attrs})
+        kept: dict[str, str] = {}
+        for key, value in attrs:
+            kept.setdefault(key.lower(), value or "")  # A browser keeps the first of two equal attributes.
+        parent = self._open[-1] if self._open else None
+        el = _DomElement(tag=tag, attrs=kept, parent=parent, hidden=_looks_hidden(tag, kept, parent))
+        if parent is not None:
+            parent.has_child = True
+            el.in_page = parent.in_page and parent.tag not in _NOT_IN_PAGE
+        names = [kept[key] for key in _NAMING_ATTRS if kept.get(key, "").strip()]
+        plain = tag in _PLAIN_CHILDREN and not names
+        for ancestor in self._open:
+            if ancestor.named_by_content:
+                ancestor.name_unsure = ancestor.name_unsure or not plain
+                if len(ancestor.child_names) < 20:
+                    ancestor.child_names += names
+                elif names:
+                    ancestor.content_unsure = True
+        self._add_mark(" " if tag == "br" else _EDGE)
         self.elements.append(el)
         return el
 
+    def _close(self, index: int) -> None:
+        """Close the open element at ``index`` and those inside it that have no end tag."""
+        if len(self._open) > index + 1:
+            self._open[index].name_unsure = self._open[index].uneven = True
+        del self._open[index:]
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"button", "a"}:
+            # A browser ends an open button before the next one starts, and a link before the next link.
+            for index in range(len(self._open) - 1, -1, -1):
+                if self._open[index].tag == tag:
+                    self.misnested = True
+                    self._close(index)
+                if index >= len(self._open) or self._open[index].tag in _KEEPS_OPEN:
+                    break
+        for index in range(len(self._open) - 1, -1, -1):
+            outer = self._open[index].tag
+            if tag in _ENDED_BY.get(outer, ()) and (outer, tag) not in {("tr", "td"), ("tr", "th")}:
+                self.misnested = True
+                for el in self._open[index + 1 :]:
+                    el.uneven = True
+                break
+            if outer in _SCOPES:
+                break
         el = self._new_element(tag, attrs)
         # Text is copied into every open ancestor, so nesting depth is capped to keep
         # the work linear in the snippet size even for adversarial input.
-        if el.tag not in _VOID_TAGS and len(self._open) < _MAX_DOM_DEPTH:
+        if tag in _VOID_TAGS:
+            el.closed = True
+        elif len(self._open) < _MAX_DOM_DEPTH:
             self._open.append(el)
+        else:
+            self.tree_unsure = True
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self._new_element(tag, attrs)
+        foreign = {"svg", "math"}
+        if tag in _VOID_TAGS | foreign or any(el.tag in foreign for el in self._open):
+            self._new_element(tag, attrs).closed = True
+        else:
+            # HTML ignores the slash in <div/>: the element stays open.
+            self.misnested = True
+            self.handle_starttag(tag, attrs)
 
     def handle_endtag(self, tag: str) -> None:
-        if self._text_owner is not None and self._text_owner.leading_text is None:
-            self._text_owner.leading_text = self._owner_text
-        self._text_owner, self._owner_text = None, ""
-        tag = tag.lower()
-        for i in range(len(self._open) - 1, -1, -1):
-            if self._open[i].tag == tag:
-                del self._open[i:]
-                break
+        for index in range(len(self._open) - 1, -1, -1):
+            if self._open[index].tag == tag:
+                for el in self._open[index + 1 :]:
+                    if el.tag not in _OPTIONAL_END_TAGS:
+                        self.misnested = True
+                        el.content_unsure = True
+                if len(self._open) > index + 1 and tag not in _BLOCK_TAGS:
+                    self.tree_unsure = True
+                self._open[index].closed = True
+                self._close(index)
+                self._add_mark(_EDGE)
+                return
+        if tag in {"p", "br"}:
+            # A browser adds an empty element here.
+            self.misnested = True
+            self._add_mark(_EDGE)
 
     def handle_data(self, data: str) -> None:
-        self._add_text(data)
+        if not self._open or any(el.tag in _NO_TEXT for el in self._open):
+            return
+        data = _collapse_spaces(data)
+        inner = self._open[-1]
+        if data != " " and inner.tag in {"table", "thead", "tbody", "tfoot", "tr"}:
+            self.misnested = True  # A browser moves this text out of the table.
+        for el in self._open:
+            if not el.text_too_long:
+                el.text += data[1:] if el.text.endswith(" ") and data.startswith(" ") else data
+                if len(el.text) > _MAX_KEPT_TEXT:
+                    el.text, el.text_too_long = el.text[:_MAX_KEPT_TEXT], True
+            if el.named_by_content and not el.content_unsure:
+                el.marked_text += data
+                el.content_unsure = len(el.marked_text) > _MAX_KEPT_TEXT
+                # Hidden text is not part of the name.
+                el.name_unsure = el.name_unsure or (inner.hidden and not el.hidden and data != " ")
 
-    def handle_entityref(self, name: str) -> None:
-        self._add_text(f"&{name};")
 
-    def handle_charref(self, name: str) -> None:
-        self._add_text(f"&#{name};")
+class _Snippet:
+    """The elements of an HTML snippet, with counts of the texts and attributes locators use.
 
+    ``readable`` is False when a browser may read the markup in another way. Then no count
+    can be trusted.
+    """
 
-def _parse_dom(dom_snippet: str) -> list[_DomElement]:
-    collector = _DomCollector()
-    collector.feed(dom_snippet)
-    collector.close()
-    return collector.elements
+    def __init__(self, dom_snippet: str) -> None:
+        source = dom_snippet.replace("\r\n", "\n").replace("\r", "\n")
+        collector = _DomCollector()
+        collector.feed(source)
+        collector.close()
+        self.elements = collector.elements
+        lowered = source.lower()
+        self.readable = not (
+            collector.tree_unsure
+            or any(mark in lowered for mark in _UNSURE_MARKUP)
+            or source.count("<!--") != source.count("-->")
+            or source.rfind("<") > source.rfind(">")
+        )
+        self.misnested = collector.misnested
+        self._set_label_texts()
+
+        self.test_ids = Counter(el.attrs["data-testid"] for el in self.elements if "data-testid" in el.attrs)
+        # Without a doctype a browser ignores the case of an id.
+        self.ids = Counter(el.attrs["id"].lower() for el in self.elements if "id" in el.attrs)
+        self.placeholders = Counter(el.attrs["placeholder"] for el in self.elements if "placeholder" in el.attrs)
+        # Playwright takes the innermost element with the text, not its parents.
+        texts = {id(el): _text_for_locator(el) for el in self.elements}
+        for el in self.elements:
+            if el.parent is not None and texts[id(el)] and texts[id(el)] == _text_for_locator(el.parent):
+                texts[id(el.parent)] = ""
+        self.texts = Counter(text for text in texts.values() if text)
+        self.button_names: Counter[str] = Counter()
+        self.unsure_buttons: list[_DomElement] = []
+        for el in self.elements:
+            if _may_have_role(el, "button"):
+                name = _role_name(el, "button")
+                if name is None:
+                    self.unsure_buttons.append(el)
+                else:
+                    self.button_names[name] += 1
+
+    def is_only_match(self, candidate: dict[str, Any]) -> bool:
+        """True when the locator surely matches one element of the snippet and no other."""
+        el = candidate["element"]
+        if not self.readable or not el.in_page or candidate["match_count"] != 1:
+            return False
+        if el.tag in _REPEATED_TAGS and (el.uneven or not el.closed):
+            return False
+        if candidate["type"] == "ACCESSIBLE_ROLE":
+            return not any(_may_be_named(other, candidate["name"]) for other in self.unsure_buttons)
+        return candidate["type"] != "TEXT" or not self.misnested
+
+    def _set_label_texts(self) -> None:
+        by_id = {el.attrs["for"]: el for el in reversed(self.elements) if el.tag == "label" and el.attrs.get("for")}
+        for el in self.elements:
+            if el.tag in {"input", "select", "textarea", "button"}:
+                label = el.parent
+                while label is not None and label.tag != "label":
+                    label = label.parent
+                label = label or by_id.get(el.attrs.get("id", ""))
+                if label is not None:
+                    el.has_label, el.label_text = True, label.text.strip(" ")
 
 
 # --- Locator suggestion: does an element carry the name in the broken selector? ---
@@ -135,6 +350,14 @@ def _parse_dom(dom_snippet: str) -> list[_DomElement]:
 _MAX_SELECTOR_CHARS = 2_000
 _MAX_FAILURE_CHARS = 10_000
 _MAX_NAME_CHARS = 200
+# Fixed score and resilience per locator type. Not measured.
+_LOCATOR_SCORES = {
+    "TEST_ID": (0.98, "HIGH"),
+    "ACCESSIBLE_ROLE": (0.95, "HIGH"),
+    "PLACEHOLDER": (0.92, "HIGH"),
+    "ID": (0.85, "MEDIUM"),
+    "TEXT": (0.80, "MEDIUM"),
+}
 _WIDGET_WORDS = {
     "btn": "clickable",
     "button": "clickable",
@@ -290,18 +513,27 @@ def _element_kind(el: _DomElement) -> str:
 def _element_names(el: _DomElement) -> list[str]:
     """The names of an element, without its classes. A container is not named by its children's text."""
     names = [el.attrs.get(key, "") for key in ("data-testid", "id", "name", "aria-label", "title", "placeholder")]
+    names.append(el.label_text)
     if _element_kind(el) == "clickable":
-        names += [el.text.strip(), el.attrs.get("value", "")]
+        names += [
+            el.text.strip(" "),
+            _normalize(el.marked_text.replace(_EDGE, " ")),
+            el.attrs.get("value", ""),
+            el.attrs.get("alt", ""),
+            *el.child_names,
+        ]
     else:
-        names.append((el.leading_text or "").strip())
+        names.append(el.leading_text or "")
     return [name[:_MAX_NAME_CHARS] for name in names if name]
 
 
-def _matches_target(el: _DomElement, target: _Target) -> bool:
+def _matches_target(el: _DomElement, target: _Target, use_classes: bool = True) -> bool:
     """True when the element carries every name of the target."""
     if target.kind and _element_kind(el) != target.kind:
         return False
-    names = _element_names(el) + el.attrs.get("class", "").split()
+    names = _element_names(el) + (el.attrs.get("class", "").split() if use_classes else [])
+    if not names:
+        return False
     words: set[str] = set()
     for name in names:
         parts = _split_words(name)
@@ -331,13 +563,279 @@ def _has_exact_name(el: _DomElement, target: _Target) -> bool:
     return any(set(_split_words(name)) - set(_WIDGET_WORDS) == wanted for name in _element_names(el))
 
 
-def _elements_named_by(elements: list[_DomElement], targets: list[_Target]) -> list[_DomElement]:
-    """Elements that carry the names of all targets; an exact name wins over a longer one."""
+def _elements_named_by(
+    elements: list[_DomElement], targets: list[_Target], with_locator: set[int]
+) -> list[_DomElement]:
+    """Elements that carry the names of all targets; an exact name wins over a longer one.
+
+    Every element of the snippet counts, also one without a usable locator. The classes of a
+    container without a usable locator are not a name.
+    """
     if not targets:
         return []
-    named = [el for el in elements if all(_matches_target(el, target) for target in targets)]
+    named = [
+        el
+        for el in elements
+        if el.tag not in _NOT_IN_PAGE - {"select", "textarea"}
+        and all(
+            _matches_target(el, target, id(el) in with_locator or _element_kind(el) != "other") for target in targets
+        )
+    ]
     exact = [el for el in named if all(_has_exact_name(el, target) for target in targets)]
     return exact or named
+
+
+# --- Locator suggestion: how many elements does a locator match in Playwright? ---
+
+# One JavaScript string without a line break or an unusual escape.
+_JS_STRING = (
+    r"""(?:'(?:[^'\\\x00-\x1f\u2028\u2029]|\\[\\'"nrtbf]|\\u[0-9a-fA-F]{4})*'"""
+    r"""|"(?:[^"\\\x00-\x1f\u2028\u2029]|\\[\\'"nrtbf]|\\u[0-9a-fA-F]{4})*")"""
+)
+_LOCATOR_CALL = re.compile(
+    rf"(getByTestId|getByRole|getByPlaceholder|getByText|locator)\(\s*({_JS_STRING})"
+    rf"\s*(?:,\s*\{{\s*(?:name:\s*({_JS_STRING})\s*,?\s*)?(exact:\s*true)?\s*\}}\s*)?\)"
+)
+
+
+def _js_string(text: str) -> str:
+    """The text as a single-quoted JavaScript string on one line."""
+    return "'" + "".join(_js_char(char) for char in text) + "'"
+
+
+def _js_char(char: str) -> str:
+    if char in "\\'":
+        return "\\" + char
+    return char if char.isprintable() else json.dumps(char)[1:-1]
+
+
+def _read_js_string(literal: str) -> str:
+    """The text of a string that matches _JS_STRING."""
+
+    def as_json(part: re.Match[str]) -> str:
+        token = part.group(0)
+        return "'" if token == r"\'" else r"\"" if token == '"' else token
+
+    return str(json.loads('"' + re.sub(r'\\.|"', as_json, literal[1:-1]) + '"'))
+
+
+def _may_have_role(el: _DomElement, role: str) -> bool:
+    own_role = el.attrs.get("role", "").lower()
+    if role in own_role:
+        return True
+    if role == "link":
+        return el.tag == "a"
+    kind = el.attrs.get("type", "").lower() if el.tag == "input" else ""
+    return el.tag in {"button", "summary"} or kind in {"button", "submit", "reset", "image"}
+
+
+def _role_name(el: _DomElement, role: str) -> str | None:
+    """The accessible name of an element that surely has the role, or None when the snippet does not settle it."""
+    own_role = el.attrs.get("role", "")
+    implicit = (role == "link" and el.tag == "a" and "href" in el.attrs) or (
+        role == "button" and el.tag in {"button", "input"} and el.attrs.get("type", "").lower() != "image"
+    )
+    if own_role != role and (own_role or not implicit):
+        return None
+    if el.hidden or not el.in_page or el.has_label:
+        return None
+    if "aria-labelledby" in el.attrs or "aria-owns" in el.attrs:
+        return None
+    if _normalize(el.attrs.get("aria-label", "")):
+        return _normalize(el.attrs["aria-label"])
+    if el.tag == "input":
+        has_value_name = el.attrs.get("type", "").lower() in {"button", "submit", "reset"}
+        return (_normalize(el.attrs.get("value", "")) or None) if has_value_name else None
+    if el.tag not in {"button", "a", "div", "span", "li", "p"}:
+        return None
+    if not el.closed or el.name_unsure or el.content_unsure:
+        return None
+    joined, spaced = (_normalize(el.marked_text.replace(_EDGE, gap)) for gap in ("", " "))
+    return joined if joined and joined == spaced else None
+
+
+def _may_be_named(el: _DomElement, name: str) -> bool:
+    """False only when the element, whose name is not settled, surely has another name."""
+    if el.content_unsure or el.has_label or "aria-labelledby" in el.attrs or "aria-owns" in el.attrs:
+        return True
+    wanted = set(_split_words(name))
+    known = [
+        el.attrs.get(key, "") for key in ("aria-label", "title", "alt", "value", "type", "placeholder")
+    ] + el.child_names
+    known += [el.marked_text.replace(_EDGE, gap) for gap in ("", " ")]
+    return wanted <= {word for text in known for word in _split_words(text)}
+
+
+def _text_for_locator(el: _DomElement) -> str:
+    """The whole text of an element as getByText compares it; empty when it has none or a long one."""
+    if el.tag == "input" and el.attrs.get("type", "").lower() in {"submit", "button", "reset"}:
+        return _normalize(el.attrs.get("value", ""))
+    if el.text_too_long or el.tag in _NO_TEXT:
+        return ""
+    return el.text.strip(" ")
+
+
+def _text_matches(text: str, wanted: str, exact: bool) -> bool:
+    return text == wanted if exact else wanted.lower() in text.lower()
+
+
+_SIMPLE_ID = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
+
+
+def _list_candidates(snippet: _Snippet) -> list[dict[str, Any]]:
+    """Every locator the snippet gives, with a fixed score per type and the number of matches."""
+    found: list[dict[str, Any]] = []
+
+    def add(el: _DomElement, kind: str, call: str, count: int, justification: str, name: str = "") -> None:
+        confidence, resilience = _LOCATOR_SCORES[kind]
+        found.append(
+            {
+                "element": el,
+                "selector": f"page.{call}",
+                "type": kind,
+                "confidence": confidence,
+                "resilience": resilience,
+                "justification": justification,
+                "match_count": count,
+                "name": name,
+            }
+        )
+
+    for el in snippet.elements:
+        test_id = el.attrs.get("data-testid")
+        if test_id:
+            reason = f"Test id attribute 'data-testid=\"{test_id}\"', not tied to CSS classes or position."
+            add(el, "TEST_ID", f"getByTestId({_js_string(test_id)})", snippet.test_ids[test_id], reason)
+
+    # A plain name also matches a part of another name and ignores case. "exact" is added when it matters.
+    names = "\n".join(snippet.button_names.elements()).lower()
+    for el in snippet.elements:
+        name = _role_name(el, "button") if el.tag == "button" else None
+        if name and len(name) <= _MAX_NAME_CHARS:
+            exact = ", exact: true" if snippet.unsure_buttons or _occurs_twice(name.lower(), names) else ""
+            call = f"getByRole('button', {{ name: {_js_string(name)}{exact} }})"
+            reason = f"Role 'button' with the accessible name {_js_string(name)}."
+            add(el, "ACCESSIBLE_ROLE", call, snippet.button_names[name], reason, name)
+
+    placeholders = "\n".join(snippet.placeholders.elements()).lower()
+    for el in snippet.elements:
+        placeholder = el.attrs.get("placeholder", "")
+        if el.tag == "input" and placeholder.strip():
+            exact = ", { exact: true }" if _occurs_twice(placeholder.lower(), placeholders) else ""
+            call = f"getByPlaceholder({_js_string(placeholder)}{exact})"
+            reason = f"Placeholder text {_js_string(placeholder)}."
+            add(el, "PLACEHOLDER", call, snippet.placeholders[placeholder], reason)
+
+    for el in snippet.elements:
+        el_id = el.attrs.get("id", "")
+        if el_id and not el_id.startswith(("root", "app")):
+            if _SIMPLE_ID.fullmatch(el_id):
+                css = f"#{el_id}"
+            elif el_id.isprintable() and not set(el_id) & {'"', "\\"}:
+                css = f'[id="{el_id}"]'  # "#1a" and "#a.b" are not the CSS selectors of these ids.
+            else:
+                continue
+            call = f"locator({_js_string(css)})"
+            add(el, "ID", call, snippet.ids[el_id.lower()], f'Element id="{el_id}".')
+
+    # Styled headings, spans, divs and links with a short text of their own
+    for el in snippet.elements:
+        text = el.leading_text or ""
+        if el.tag in _TEXT_TAGS and "class" in el.attrs and 3 <= len(text) <= 40 and not text.startswith(("{", "<")):
+            call = f"getByText({_js_string(text)}, {{ exact: true }})"
+            add(el, "TEXT", call, snippet.texts[text], f"Visible text {_js_string(text)}.")
+    return found
+
+
+def _occurs_twice(part: str, text: str) -> bool:
+    return text.find(part, text.find(part) + 1) >= 0
+
+
+def _doubt(snippet: _Snippet, targets: list[_Target], named: list[_DomElement], action: str, call: str) -> str:
+    """Why the only element with the name is still not suggested; empty when nothing speaks against it."""
+    if len(named) != 1:
+        return ""
+    el = named[0]
+    if not snippet.readable:
+        return "a browser may read the markup of the snippet in another way."
+    if el.hidden or not el.in_page:
+        return "the element looks hidden in the snippet."
+    if not action:
+        return f"{call}."
+    if not _action_suits(action, el):
+        return f"the action '{action}' does not suit this <{el.tag}> element."
+    kinds = {target.kind for target in targets}
+    for other in snippet.elements:
+        if "aria-labelledby" in other.attrs and other is not el and kinds & {None, _element_kind(other)}:
+            return "another element takes its name from a label that the check does not follow."
+    return ""
+
+
+# --- Locator suggestion: the call in the suggested code ---
+
+_JS_NUMBER = r"-?(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,9})?"
+_JS_SCALAR = rf"(?:{_JS_STRING}|{_JS_NUMBER}|true|false)"
+_JS_ARRAY = rf"\[ *(?:{_JS_SCALAR} *(?:, *{_JS_SCALAR} *)*)?\]"
+_JS_VALUE = rf"(?:{_JS_SCALAR}|{_JS_ARRAY})"
+_JS_OPTION = rf"[A-Za-z]+ *: *{_JS_VALUE}"
+_JS_ARGUMENT = re.compile(
+    rf"(?P<string>{_JS_STRING})|(?P<number>{_JS_NUMBER})|(?P<boolean>true|false)|(?P<array>{_JS_ARRAY})"
+    rf"|(?P<options>\{{ *(?:{_JS_OPTION} *(?:, *{_JS_OPTION} *)*)?\}})"
+)
+_NEXT_ARGUMENT = re.compile(r" *(?:, *(?=[^ ])|\Z)")
+_MAX_ACTION_CHARS = 500
+# Kinds of the first argument a locator action needs; None when it needs no argument.
+_ACTIONS: dict[str, frozenset[str] | None] = {
+    **dict.fromkeys(
+        "blur check clear click dblclick focus hover innerText inputValue isChecked isDisabled isEditable isEnabled "
+        "isHidden isVisible scrollIntoViewIfNeeded selectText tap textContent uncheck waitFor".split()
+    ),
+    **dict.fromkeys(("fill", "type", "press", "pressSequentially", "getAttribute"), frozenset({"string"})),
+    "selectOption": frozenset({"string", "array", "options"}),
+    "setChecked": frozenset({"boolean"}),
+    "setInputFiles": frozenset({"string", "array"}),
+}
+_NO_TYPING = frozenset({"button", "submit", "reset", "image", "checkbox", "radio", "file", "hidden", "range", "color"})
+
+
+def _action_call(target_action: str) -> tuple[str, str]:
+    """The action name and its call, e.g. ("fill", "fill('ATH')"); ("", reason) when it is not usable."""
+    action = (target_action or "").strip()
+    call = re.fullmatch(r"([A-Za-z]+)(?:\((.*)\))?", action) if len(action) <= _MAX_ACTION_CHARS else None
+    if not call or call.group(1) not in _ACTIONS:
+        return "", "the action is not one of the supported Playwright locator actions"
+    name, rest = call.group(1), (call.group(2) or "").strip(" ")
+    kinds: list[str | None] = []
+    position = 0
+    while position < len(rest):
+        argument = _JS_ARGUMENT.match(rest, position)
+        separator = _NEXT_ARGUMENT.match(rest, argument.end()) if argument else None
+        if not argument or not separator:
+            return "", f"the arguments of the action '{name}' are not plain JavaScript values"
+        kinds.append(argument.lastgroup)
+        position = separator.end()
+    needed = _ACTIONS[name]
+    if needed is not None and (not kinds or kinds.pop(0) not in needed):
+        return "", f"the action '{name}' needs a value"
+    if kinds not in ([], ["options"]):
+        return "", f"the action '{name}' has arguments that Playwright does not accept"
+    return name, f"{name}({rest})"
+
+
+def _action_suits(name: str, el: _DomElement) -> bool:
+    """False when Playwright refuses the action on this kind of element, e.g. fill on a button."""
+    kind = el.attrs.get("type", "").strip().lower() if el.tag == "input" else ""
+    if name in {"fill", "clear"}:
+        return (el.tag == "input" and kind not in _NO_TYPING) or el.tag == "textarea" or "contenteditable" in el.attrs
+    if name in {"check", "uncheck", "setChecked", "isChecked"}:
+        return kind in {"checkbox", "radio"} or el.attrs.get("role", "").lower() in {"checkbox", "radio", "switch"}
+    if name == "selectOption":
+        return el.tag == "select"
+    if name == "setInputFiles":
+        return kind == "file"
+    if name == "inputValue":
+        return el.tag in {"input", "textarea", "select"}
+    return True
 
 
 @dataclass
@@ -570,12 +1068,13 @@ class DefectRCAAgent(BaseAgent):
                 f"- **Defect ID**: `{remediation_res.defect_id}` ({remediation_res.defect_name})\n"
                 f"- **Diagnosis**: `{remediation_res.diagnosis}` (Severity: {remediation_res.severity})\n"
                 f"- **Target File**: `{remediation_res.patch.target_file}`\n"
-                f"- **Defect Resolved**: `{'✅ Yes' if remediation_res.defect_resolved else '❌ No'}`\n"
+                f"- **Patch Text Check**: `{'passed' if remediation_res.defect_resolved else 'failed'}`\n"
+                f"- **Defect Resolved**: `Not verified, the patch is not applied`\n"
                 f"- **Regression Passed**: `{regression_text}`\n"
                 f"- **Quality Gate**: `{gate_text}`\n\n"
                 f"#### Proposed Synthetic Code Patch (stored example, not applied):\n"
                 f"```diff\n{remediation_res.patch.diff}\n```\n\n"
-                f"**Patch text check**: {remediation_res.resolution_details}\n"
+                f"**Details**: {remediation_res.resolution_details}\n"
             )
             return run
 
@@ -1197,76 +1696,38 @@ class UIHealingAgent(BaseAgent):
 
     def count_matches(self, selector: str, dom_snippet: str) -> int:
         """
-        Determines the number of matching elements in the DOM snippet for a given Playwright selector.
-        Supports getByTestId, getByRole('button'/'link'), getByPlaceholder, locator('#id'), and getByText.
+        Counts the elements of the snippet that a Playwright locator matches: getByTestId,
+        getByRole('button' or 'link' with a name), getByPlaceholder, getByText, locator('#id').
+        Without ``exact: true`` a name or text matches in part and ignores case, as in Playwright.
+        An element whose name the snippet does not settle counts when it may match, so the
+        result can be too high. Styles and wrongly nested tags are not taken into account.
         """
         if not dom_snippet or not selector or len(dom_snippet) > MAX_DOM_SNIPPET_CHARS:
             return 0
-        elements = _parse_dom(dom_snippet)
+        call = _LOCATOR_CALL.search(selector)
+        if not call:
+            return dom_snippet.count(selector)
+        snippet = _Snippet(dom_snippet)
+        method, first = call.group(1), _read_js_string(call.group(2))
+        exact = call.group(4) is not None
 
-        # 1. getByTestId('id')
-        m_tid = re.search(r"getByTestId\(['\"]([^'\"]+)['\"]\)", selector)
-        if m_tid:
-            tid = m_tid.group(1)
-            return sum(1 for el in elements if el.attrs.get("data-testid") == tid)
-
-        # 2. getByRole('button', { name: 'name' })
-        m_btn = re.search(r"getByRole\(['\"]button['\"],\s*\{\s*name:\s*['\"]([^'\"]+)['\"]\s*\}\)", selector)
-        if m_btn:
-            name = m_btn.group(1).strip()
-            # <button>name</button>, <input type="button|submit" value="name">, or role="button"
-            button_matches = 0
-            for el in elements:
-                if el.tag == "button":
-                    clean_txt = el.text.strip()
-                    if name.lower() == clean_txt.lower() or name in clean_txt:
-                        button_matches += 1
-                elif el.tag == "input" and el.attrs.get("type", "").lower() in {"button", "submit"}:
-                    if name.lower() == el.attrs.get("value", "").strip().lower():
-                        button_matches += 1
-                if el.tag != "button" and el.attrs.get("role", "").lower() == "button":
-                    if name.lower() in el.text.strip().lower():
-                        button_matches += 1
-            return button_matches
-
-        # 3. getByRole('link', { name: 'name' })
-        m_link = re.search(r"getByRole\(['\"]link['\"],\s*\{\s*name:\s*['\"]([^'\"]+)['\"]\s*\}\)", selector)
-        if m_link:
-            name = m_link.group(1).strip()
-            link_matches = 0
-            for el in elements:
-                if el.tag == "a":
-                    clean_txt = el.text.strip()
-                    if name.lower() == clean_txt.lower() or name in clean_txt:
-                        link_matches += 1
-            return link_matches
-
-        # 4. getByPlaceholder('ph')
-        m_ph = re.search(r"getByPlaceholder\(['\"]([^'\"]+)['\"]\)", selector)
-        if m_ph:
-            ph = m_ph.group(1).lower()
-            return sum(1 for el in elements if el.attrs.get("placeholder", "").lower() == ph)
-
-        # 5. locator('#id')
-        m_id = re.search(r"locator\(['\"]#([^'\"]+)['\"]\)", selector)
-        if m_id:
-            el_id = m_id.group(1)
-            return sum(1 for el in elements if el.attrs.get("id") == el_id)
-
-        # 6. getByText('txt')
-        m_txt = re.search(r"getByText\(['\"]([^'\"]+)['\"]\)", selector)
-        if m_txt:
-            txt = m_txt.group(1).strip().lower()
-            return sum(
-                1
-                for el in elements
-                if el.tag in _TEXT_TAGS | {"p", "button"}
-                and el.leading_text is not None
-                and txt in el.leading_text.strip().lower()
-            )
-
-        # Fallback literal match
-        return dom_snippet.count(selector)
+        if method == "getByTestId":
+            return snippet.test_ids[first]
+        if method == "locator":
+            by_id = re.fullmatch(r'#(.+)|\[id="([^"\\]*)"\]', first)
+            return snippet.ids[(by_id.group(1) or by_id.group(2)).lower()] if by_id else dom_snippet.count(selector)
+        if method == "getByRole":
+            wanted = _normalize(_read_js_string(call.group(3))) if call.group(3) else ""
+            count = 0
+            for el in snippet.elements:
+                if _may_have_role(el, first):
+                    name = _role_name(el, first)
+                    count += _may_be_named(el, wanted) if name is None else _text_matches(name, wanted, exact)
+            return count
+        if method == "getByPlaceholder":
+            return sum(n for text, n in snippet.placeholders.items() if _text_matches(text, first, exact))
+        wanted = _normalize(first)
+        return sum(n for text, n in snippet.texts.items() if _text_matches(text, wanted, exact))
 
     def heal_selector(
         self,
@@ -1278,100 +1739,21 @@ class UIHealingAgent(BaseAgent):
         """
         Lists the locators in the DOM snippet and compares their elements with the name in the
         broken selector and in the "waiting for ..." lines of the failure text:
-        - VERIFIED: one element carries that name and the suggested locator matches it alone.
-        - NEEDS_REVIEW: no element, or more than one, carries that name, or the selector gives
-          no name (position, tag or style only). Nothing is suggested, confidence is 0.0.
+        - VERIFIED: one element carries that name, the suggested locator matches it alone by
+          Playwright's rules, and the action is a known Playwright call that suits the element.
+        - NEEDS_REVIEW: no element, or more than one, carries that name, the selector gives
+          no name (position, tag or style only), or the snippet does not settle one of the
+          points above. Nothing is suggested, confidence is 0.0.
         - AMBIGUOUS_MATCH: every usable locator matches more than one element.
-        - HEALING_FAILED: the snippet has no usable locator.
+        - HEALING_FAILED: the snippet has no usable locator and no element with that name.
 
         ``confidence_score`` is a fixed score per locator type, not a measured probability.
         ``alternatives`` holds only locators of elements that carry the name; ``candidates``
         lists every locator found in the snippet and is not a suggestion.
         """
-        raw_candidates: list[dict[str, Any]] = []
         # Oversized input is not parsed at all: it yields no candidates (HEALING_FAILED).
-        elements = _parse_dom(dom_snippet) if len(dom_snippet) <= MAX_DOM_SNIPPET_CHARS else []
-
-        # 1. Search for data-testid
-        for el in elements:
-            tid = el.attrs.get("data-testid")
-            if tid:
-                raw_candidates.append(
-                    {
-                        "element": el,
-                        "selector": f"page.getByTestId('{tid}')",
-                        "type": "TEST_ID",
-                        "confidence": 0.98,
-                        "resilience": "HIGH",
-                        "justification": f"Test id attribute 'data-testid=\"{tid}\"', not tied to CSS classes or position.",
-                    }
-                )
-
-        # 2. Search for Accessible Button Roles
-        for el in elements:
-            if el.tag != "button":
-                continue
-            clean_btn = el.text.strip()
-            if clean_btn:
-                raw_candidates.append(
-                    {
-                        "element": el,
-                        "selector": f"page.getByRole('button', {{ name: '{clean_btn}' }})",
-                        "type": "ACCESSIBLE_ROLE",
-                        "confidence": 0.95,
-                        "resilience": "HIGH",
-                        "justification": f"Role 'button' with the visible name '{clean_btn}'.",
-                    }
-                )
-
-        # 3. Search for Placeholder / Input Labels
-        for el in elements:
-            ph = el.attrs.get("placeholder")
-            if el.tag == "input" and ph:
-                raw_candidates.append(
-                    {
-                        "element": el,
-                        "selector": f"page.getByPlaceholder('{ph}')",
-                        "type": "PLACEHOLDER",
-                        "confidence": 0.92,
-                        "resilience": "HIGH",
-                        "justification": f"Placeholder text '{ph}'.",
-                    }
-                )
-
-        # 4. Search for Explicit Element IDs
-        for el in elements:
-            el_id = el.attrs.get("id")
-            if el_id and not el_id.startswith(("root", "app")):
-                raw_candidates.append(
-                    {
-                        "element": el,
-                        "selector": f"page.locator('#{el_id}')",
-                        "type": "ID",
-                        "confidence": 0.85,
-                        "resilience": "MEDIUM",
-                        "justification": f'Element id="{el_id}".',
-                    }
-                )
-
-        # 5. Search for Semantic Text (styled headings/spans/divs/links with short direct text)
-        for el in elements:
-            if el.tag not in _TEXT_TAGS or "class" not in el.attrs or el.leading_text is None:
-                continue
-            if not 3 <= len(el.leading_text) <= 40:
-                continue
-            clean_t = el.leading_text.strip()
-            if clean_t and not clean_t.startswith("{") and not clean_t.startswith("<"):
-                raw_candidates.append(
-                    {
-                        "element": el,
-                        "selector": f"page.getByText('{clean_t}')",
-                        "type": "TEXT",
-                        "confidence": 0.80,
-                        "resilience": "MEDIUM",
-                        "justification": f"Visible text '{clean_t}'.",
-                    }
-                )
+        snippet = _Snippet(dom_snippet if len(dom_snippet) <= MAX_DOM_SNIPPET_CHARS else "")
+        raw_candidates = _list_candidates(snippet)
 
         # Deduplicate candidates by selector preserving highest confidence
         unique_selectors: dict[str, dict[str, Any]] = {}
@@ -1382,23 +1764,19 @@ class UIHealingAgent(BaseAgent):
 
         candidates = list(unique_selectors.values())
 
-        # Count the matches of each candidate in the DOM snippet
-        for c in candidates:
-            c["match_count"] = self.count_matches(c["selector"], dom_snippet)
-            c["is_unique"] = c["match_count"] == 1
-
         # Keep only the candidates of elements that carry the name in the broken selector and failure text
         targets = _expected_targets(broken_selector, failure_message, target_action)
-        # From the raw list: elements that share one selector all count, not only the first of them.
-        candidate_elements = list({id(c["element"]): c["element"] for c in raw_candidates}.values())
-        named_elements = _elements_named_by(candidate_elements, targets)
+        with_locator = {id(c["element"]) for c in raw_candidates}
+        named_elements = _elements_named_by(snippet.elements, targets, with_locator)
         named_ids = {id(el) for el in named_elements}
+        # From the raw list: elements that share one selector all count, not only the first of them.
         named_selectors = {c["selector"] for c in raw_candidates if id(c["element"]) in named_ids}
         named_candidates = [c for c in candidates if c["selector"] in named_selectors]
-        named_unique = [c for c in named_candidates if c["match_count"] == 1]
+        named_unique = [c for c in named_candidates if snippet.is_only_match(c)]
 
-        any_unique = any(c["match_count"] == 1 for c in candidates)
         ambiguous_candidates = [c for c in candidates if c["match_count"] > 1]
+        action_name, action_call = _action_call(target_action)
+        doubt = _doubt(snippet, targets, named_elements, action_name, action_call)
 
         # Diagnose why original broke
         if "//" in broken_selector or "div[" in broken_selector or "tr[" in broken_selector:
@@ -1423,7 +1801,7 @@ class UIHealingAgent(BaseAgent):
         action_code = ""
         alternatives: list[str] = []
 
-        if len(named_elements) == 1 and named_unique:
+        if len(named_elements) == 1 and named_unique and not doubt:
             named_unique.sort(key=lambda x: x["confidence"], reverse=True)
             top = named_unique[0]
             status = "VERIFIED"
@@ -1437,10 +1815,9 @@ class UIHealingAgent(BaseAgent):
                 f"{top['justification']} [Verified: exactly 1 matching element found in DOM, "
                 "and it carries the name in the broken selector or failure text]. Review before use."
             )
-            action_call = target_action if "(" in target_action else f"{target_action}()"
             action_code = f"await {top['selector']}.{action_call};"
             alternatives = [c["selector"] for c in named_unique[1:4]]
-        elif ambiguous_candidates and not (named_unique if named_candidates else any_unique):
+        elif ambiguous_candidates and not any(c["match_count"] == 1 for c in named_candidates or candidates):
             top = max(
                 [c for c in ambiguous_candidates if c["selector"] in named_selectors] or ambiguous_candidates,
                 key=lambda x: x["confidence"],
@@ -1454,13 +1831,17 @@ class UIHealingAgent(BaseAgent):
                 "No locator suggested."
             )
             alternatives = [c["selector"] for c in named_candidates]
-        elif candidates:
+        elif candidates or named_elements:
             status = "NEEDS_REVIEW"
             resilience_rating = "UNKNOWN"
             match_count = len(named_elements)
             alternatives = [c["selector"] for c in named_unique[:4]]
-            if named_elements:
+            if len(named_elements) > 1:
                 reason = f"{len(named_elements)} elements in the snippet carry the name in the broken selector."
+            elif named_elements:
+                reason = (
+                    doubt or "the snippet does not show a locator that surely matches only the element with that name."
+                )
             elif targets:
                 reason = "no element in the snippet clearly carries the name in the broken selector and failure text."
             else:

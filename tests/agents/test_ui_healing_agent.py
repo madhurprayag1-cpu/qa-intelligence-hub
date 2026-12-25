@@ -1,4 +1,9 @@
+import html
 import json
+import re
+import shutil
+import subprocess
+
 import pytest
 from agents import UIHealingAgent
 from mcp_server import call_tool, list_tools
@@ -55,7 +60,8 @@ def test_heal_broken_class_to_testid():
     assert result["confidence_score"] >= 0.98
     assert result["resilience_rating"] == "HIGH"
     assert "CSS" in result["diagnosis"]
-    assert "page.getByRole('button', { name: 'Confirm &amp; Pay' })" in result["alternatives"]
+    # The page shows "Confirm & Pay", so that is the name Playwright compares.
+    assert "page.getByRole('button', { name: 'Confirm & Pay' })" in result["alternatives"]
 
 
 def test_heal_input_placeholder():
@@ -387,3 +393,266 @@ async def test_needs_review_run_is_rejected():
     event = next(e for e in run.events if e.event_type == "HEALING_NEEDS_REVIEW")
     assert event.description.startswith("No locator suggested: NEEDS_REVIEW")
     assert json.loads(run.output)["status"] == "NEEDS_REVIEW"
+
+
+# --- The suggested code must be one valid JavaScript statement ---
+
+_NASTY_TEXTS = [
+    "\n  Search\n  flights\n",
+    "Search\r\nflights",
+    "Search\tflights",
+    "Search's",
+    'Search "now"',
+    "Search \\",
+    "\\Search\\path\\",
+    "Search \\' + alert(1) + \\'",
+    "Search ${now} `x`",
+    "Search */ // <!--",
+    "Search\u2028flights",
+    "Search\u2029",
+    "Search\u00a0flights",
+    "Search\u200b",
+    "Search\x7f\x1b",
+    "Search & <b>save</b>",
+    "Search \U0001f50d",
+    "\u0391\u03bd\u03b1\u03b6\u03ae\u03c4\u03b7\u03c3\u03b7 Search",
+    "Search } }); //",
+    "Search >> nth=0",
+]
+_NASTY_IDS = [
+    "1search",
+    "search.now:1",
+    "search,b",
+    "search now",
+    "search>>b",
+    "search]",
+    "search'x",
+    'search"x',
+    "search\\",
+]
+_USABLE_ACTIONS = [
+    "click",
+    " click ",
+    "click()",
+    "fill('ATH')",
+    'fill("it\'s")',
+    "press('Enter')",
+    "click({ force: true })",
+]
+_UNUSABLE_ACTIONS = [
+    "",
+    " ",
+    "press Enter",
+    "click;",
+    "click();",
+    "clickk",
+    "constructor",
+    "fill",
+    "fill()",
+    "fill('ATH'",
+    "fill('ATH'))",
+    "fill('a\nb')",
+    "fill('a\\')",
+    "fill('a',)",
+    "fill(,'a')",
+    "fill('a' 'b')",
+    "fill(name)",
+    "fill(`a`)",
+    "fill('\\x')",
+    "press('Enter'); page.close(",
+    "click('a')",
+    "click(12abc)",
+    "click().click()",
+    "\nclick()\n//",
+    "click" * 200,
+]
+
+
+def _js_problem(code):
+    """Why ``code`` is not 'await page.<locator>.<action>;' in valid JavaScript, or None. No Node needed."""
+    string = r"""'(?:[^'\\\n\r]|\\[\\'"nrtbf]|\\u[0-9a-f]{4})*'|"(?:[^"\\\n\r]|\\[\\'"nrtbf]|\\u[0-9a-f]{4})*\""""
+    without_strings = re.sub(string, "S", code)
+    if set(without_strings) & set("'\"`\\\n\r"):
+        return "a string is not closed or escaped"
+    options = r"\{ [a-z]+: (?:S|true|false)(?:, [a-z]+: (?:S|true|false))* \}"
+    call = rf"[A-Za-z]+\((?:S|{options})?(?:, {options})?\)"
+    return None if re.fullmatch(rf"await page\.{call}\.{call};", without_strings) else "not a chain of two calls"
+
+
+def _assert_parses(codes):
+    problems = {code: problem for code in codes if (problem := _js_problem(code))}
+    assert problems == {}
+    node = shutil.which("node")
+    if node:  # A second opinion where Node is installed; the check above always runs.
+        script = (
+            "for (const code of JSON.parse(require('fs').readFileSync(0, 'utf8')))"
+            " { try { new Function('page', 'return (async () => {' + code + '\\n})') }"
+            " catch (error) { console.log(JSON.stringify(code), error.message) } }"
+        )
+        run = subprocess.run(
+            [node, "-e", script], input=json.dumps(codes), capture_output=True, text=True, timeout=60, check=False
+        )
+        assert (run.returncode, run.stdout, run.stderr) == (0, "", "")
+
+
+def test_the_javascript_check_finds_broken_code():
+    for code in (
+        "await page.getByTestId('a\nb').click();",
+        "await page.getByTestId('save\\path\\').click();",
+        "await page.getByTestId('a').();",
+        "await page.getByTestId('a').press Enter();",
+        "await page.getByTestId('it's').click();",
+    ):
+        assert _js_problem(code), code
+
+
+def _nasty_snippets():
+    for text in _NASTY_TEXTS:
+        attr, body = html.escape(text), html.escape(text, quote=False)
+        yield "#search-btn", f"<button>{body}</button>", "click"
+        yield "#search-btn", f'<button aria-label="{attr}"><svg></svg></button>', "click"
+        yield "#search-btn", f'<button data-testid="{attr}">Go</button>', "click"
+        yield "#search", f'<input placeholder="{attr}">', "fill('ATH')"
+        yield "#search", f'<h2 class="title">{body}</h2>', "click"
+    for el_id in _NASTY_IDS:
+        yield "#search-btn", f'<button id="{html.escape(el_id)}"><img></button>', "click"
+
+
+def test_suggested_code_always_parses():
+    codes = []
+    for broken_selector, dom, action in _nasty_snippets():
+        result = UIHealingAgent().heal_selector(broken_selector, dom, target_action=action)
+        assert result["verified"] == (result["status"] == "VERIFIED") == bool(result["code_replacement"]), dom
+        codes += [result["code_replacement"]] if result["verified"] else []
+        codes += [f"await {locator}.click();" for locator in result["candidates"] + result["alternatives"]]
+    for action in _USABLE_ACTIONS:
+        result = UIHealingAgent().heal_selector("#search", '<input id="search" placeholder="Search">', "", action)
+        assert result["status"] == "VERIFIED", action
+        codes.append(result["code_replacement"])
+    assert len(codes) > 150
+    _assert_parses(codes)
+
+
+@pytest.mark.parametrize(
+    "dom, locator",
+    [
+        ("<button>\n  Search\n  flights\n</button>", "page.getByRole('button', { name: 'Search flights' })"),
+        ("<button>Search's</button>", r"page.getByRole('button', { name: 'Search\'s' })"),
+        ("<button>Search \\</button>", r"page.getByRole('button', { name: 'Search \\' })"),
+        ("<button>Search &amp; Pay</button>", "page.getByRole('button', { name: 'Search & Pay' })"),
+        ('<button data-testid="search\nx">Go</button>', r"page.getByTestId('search\nx')"),
+        ('<button data-testid="search\\path\\">Go</button>', r"page.getByTestId('search\\path\\')"),
+        ('<button id="1search"><img></button>', """page.locator('[id="1search"]')"""),
+        ('<button id="search.a:1"><img></button>', """page.locator('[id="search.a:1"]')"""),
+        # The accessible name is the label, not the text.
+        ('<button aria-label="Search">Go</button>', "page.getByRole('button', { name: 'Search' })"),
+        ("<button><b>Search</b> <i>flights</i></button>", "page.getByRole('button', { name: 'Search flights' })"),
+        ('<button><svg aria-hidden="true"/> Search</button>', "page.getByRole('button', { name: 'Search' })"),
+    ],
+)
+def test_names_are_escaped_and_read_like_playwright(dom, locator):
+    result = UIHealingAgent().heal_selector("#search-btn", dom)
+    assert (result["status"], result["healed_selector"]) == ("VERIFIED", locator)
+
+
+@pytest.mark.parametrize("action", _UNUSABLE_ACTIONS)
+def test_unusable_action_gives_no_code(action):
+    result = UIHealingAgent().heal_selector("#search", '<input id="search" placeholder="Search">', "", action)
+
+    assert result["status"] == "NEEDS_REVIEW"
+    assert (result["verified"], result["healed_selector"], result["code_replacement"]) == (False, None, "")
+    assert "action" in result["justification"]
+
+
+@pytest.mark.parametrize(
+    "action, element",
+    [
+        ("fill('ATH')", '<button data-testid="search">Search</button>'),
+        ("check()", '<button data-testid="search">Search</button>'),
+        ("fill('ATH')", '<input type="checkbox" data-testid="search">'),
+        ("selectOption('a')", '<input data-testid="search">'),
+    ],
+)
+def test_action_must_suit_the_element(action, element):
+    result = UIHealingAgent().heal_selector("[data-testid='search'] >> #search", element, "", action)
+
+    assert result["status"] == "NEEDS_REVIEW"
+    assert result["code_replacement"] == ""
+
+
+# --- "Exactly 1 matching element" must hold by Playwright's rules ---
+
+_PLAIN = "<button>Search</button>"
+
+
+@pytest.mark.parametrize(
+    "dom, reason",
+    [
+        pytest.param(_PLAIN + '<button aria-label="Search"><svg/></button>', "matched 2 elements", id="aria-label"),
+        pytest.param(_PLAIN + "<button>SEARCH</button>", "2 elements", id="other-case"),
+        pytest.param(_PLAIN + "<button> <span>Search</span> </button>", "matched 2 elements", id="nested-text"),
+        pytest.param(_PLAIN + '<button><img alt="Search"></button>', "2 elements", id="image-name"),
+        pytest.param(_PLAIN + '<input type="submit" value="Search">', "matched 2 elements", id="input-button"),
+        pytest.param(_PLAIN + '<div role="button">Search</div>', "matched 2 elements", id="role-button"),
+        pytest.param(_PLAIN + "<button>Sea&#8203;rch</button>", "matched 2 elements", id="zero-width-space"),
+        pytest.param(
+            '<button data-testid="go">Search</button><button aria-label="Search"></button>', "2 elements", id="test-id"
+        ),
+        pytest.param(
+            _PLAIN + '<span id="l">Search</span><button aria-labelledby="l">Go</button>', "label", id="labelled-by"
+        ),
+        pytest.param("<button>Search<b>flights</b></button>", "does not show", id="space-depends-on-styles"),
+        pytest.param("<button>Search <span hidden>old</span></button>", "does not show", id="hidden-part"),
+        pytest.param('<div hidden><button data-testid="search">Search</button></div>', "hidden", id="hidden"),
+        pytest.param('<template><button data-testid="search">Search</button></template>', "hidden", id="template"),
+        pytest.param("<button>Search", "does not show", id="not-closed"),
+        pytest.param('<!--><button data-testid="search">Search</button>-->', "another way", id="unsure-markup"),
+        pytest.param("<div>" * 80 + '<button data-testid="search">Search</button>', "another way", id="too-deep"),
+    ],
+)
+def test_doubtful_count_is_never_verified(dom, reason):
+    result = UIHealingAgent().heal_selector("#search-btn", dom)
+
+    # Two elements for the same locator keep the older status, which also suggests nothing.
+    same_locator = reason.startswith("matched")
+    assert result["status"] == ("AMBIGUOUS_MATCH" if same_locator else "NEEDS_REVIEW"), result["justification"]
+    assert (result["verified"], result["healed_selector"], result["code_replacement"]) == (False, None, "")
+    assert result["confidence_score"] == 0.0
+    assert reason in result["justification"]
+
+
+@pytest.mark.parametrize("other", ["search history", "Advanced search", "RESEARCH"])
+def test_exact_is_added_when_the_name_is_part_of_another_name(other):
+    dom = f"{_PLAIN}<button>{other}</button>"
+    agent = UIHealingAgent()
+    result = agent.heal_selector("#search-btn", dom)
+
+    assert result["status"] == "VERIFIED"
+    assert result["healed_selector"] == "page.getByRole('button', { name: 'Search', exact: true })"
+    assert agent.count_matches(result["healed_selector"], dom) == 1
+    assert agent.count_matches("page.getByRole('button', { name: 'Search' })", dom) == 2
+
+
+def test_exact_is_added_to_a_placeholder_that_is_part_of_another():
+    dom = '<input placeholder="Origin"><input placeholder="Origin airport">'
+    result = UIHealingAgent().heal_selector("#origin", dom, "", "fill('ATH')")
+
+    assert result["status"] == "VERIFIED"
+    assert result["healed_selector"] == "page.getByPlaceholder('Origin', { exact: true })"
+
+
+def test_every_verified_locator_counts_one_element():
+    """Pairs of buttons from many names: a suggestion always matches exactly one element of the snippet."""
+    agent = UIHealingAgent()
+    names = [html.escape(text, quote=False) for text in _NASTY_TEXTS] + ["Search", "search", "Search history", "Go"]
+    verified = 0
+    for first in names:
+        for second in names:
+            dom = f'<button>{first}</button><button aria-label="{second.replace(chr(34), "&quot;")}">x</button>'
+            result = agent.heal_selector("#search-btn", dom)
+            if result["verified"]:
+                verified += 1
+                assert agent.count_matches(result["healed_selector"], dom) == 1, dom
+            else:
+                assert result["healed_selector"] is None
+    assert verified > 20

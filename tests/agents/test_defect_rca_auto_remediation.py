@@ -224,6 +224,7 @@ async def test_defect_rca_agent_execute_remediation():
     assert "DEF-001" in run.output
     assert "Target File" in run.output
     assert "Proposed Synthetic Code Patch" in run.output
+    assert "**Defect Resolved**: `Not verified, the patch is not applied`" in run.output
 
     # Verify structured events emitted
     event_types = [e.event_type for e in run.events]
@@ -250,6 +251,19 @@ async def test_rca_report_says_not_run_when_nothing_ran():
     assert "**Quality Gate**: `not run`" in run.output
     assert _event_text(run, "REGRESSION_EXECUTED") == "Regression step: not run"
     assert _event_text(run, "QUALITY_GATE_EVALUATED").endswith("not run")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("defect_id", ["DEF-001", "DEF-002", "DEF-003", "DEF-004", "DEF-005", "DEF-999"])
+async def test_rca_report_claims_no_resolved_defect(defect_id):
+    """The patch is never applied, so a good patch text is not a resolved defect."""
+    run = await DefectRCAAgent().execute(
+        task=f"Check defect {defect_id}", context={"defect_id": defect_id, "run_regression": False}
+    )
+    patch_text = "failed" if defect_id == "DEF-999" else "passed"
+    assert f"**Patch Text Check**: `{patch_text}`" in run.output
+    assert "**Defect Resolved**: `Not verified, the patch is not applied`" in run.output
+    assert "Yes" not in run.output.split("####")[0]
 
 
 @pytest.mark.anyio
