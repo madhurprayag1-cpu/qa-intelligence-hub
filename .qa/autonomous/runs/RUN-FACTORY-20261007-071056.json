@@ -1,5 +1,5 @@
 {
-  "notice": "Historical. Not current evidence, not a certification. Fixed AI scores that were never measured were removed from this record. No PCI DSS or other compliance assessment was done.",
+  "notice": "Historical. Not current evidence, not a certification. Fixed AI scores that were never measured were removed from this record. Security status, compliance and check wording was corrected too. No PCI DSS or other compliance assessment was done.",
   "goal_id": "GOAL-AUTO-001",
   "objective": "Complete the remaining production-readiness work for QA Intelligence Hub.",
   "run_id": "RUN-FACTORY-20261007-071056",

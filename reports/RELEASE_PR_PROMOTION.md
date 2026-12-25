@@ -1,6 +1,6 @@
 # Autonomous Release Pull Request Manifest
 
-> **Historical. Not current evidence, not a certification.** Fixed AI scores that were never measured were removed from this record. No PCI DSS or other compliance assessment was done. The smoke check ran against a local test client, not production.
+> **Historical. Not current evidence, not a certification.** Fixed AI scores that were never measured were removed from this record. Security status, compliance and check wording was corrected too. No PCI DSS or other compliance assessment was done. The smoke check ran against a local test client, not production.
 
 - **Goal ID**: GOAL-AUTO-001
 - **Objective**: Complete the remaining production-readiness work for QA Intelligence Hub.

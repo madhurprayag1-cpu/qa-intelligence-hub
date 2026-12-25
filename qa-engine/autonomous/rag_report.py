@@ -3,11 +3,12 @@
 The gates in orchestrator.py, remediation.py and autonomous/tools.py read the
 report that ``ai-engine/run_rag_benchmark.py`` writes. A score is never assumed:
 when the report is missing, unreadable, incomplete or from another revision, the
-scores stay "not measured" (None) and the gate fails with the reason.
+scores stay "not measured" (None) and the gate fails with the reason. The same
+applies when a revision is not a full commit SHA, for example because git gave none.
 """
 
 import json
-import math
+import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -16,6 +17,8 @@ from quality_gate import QualityGateInput, QualityGatePolicy, QualityGateResult,
 
 RAG_REPORT_PATH = Path("test-results") / "rag-eval-report.json"
 RAG_REPORT_COMMAND = "GITHUB_SHA=$(git rev-parse HEAD) python ai-engine/run_rag_benchmark.py"
+
+_COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
 
 # Benchmark metric -> QualityGateInput field.
 _GATED_METRICS = {
@@ -55,17 +58,19 @@ def _score(value: Any) -> Optional[float]:
     """The value as a score in 0..1, or None when it is not one."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return float(value) if math.isfinite(value) and 0.0 <= value <= 1.0 else None
+    return float(value) if 0.0 <= value <= 1.0 else None  # also refuses NaN and infinity
 
 
 def read_rag_measurement(repo_root: Path, revision: str) -> RagMeasurement:
     """Read the benchmark report of ``revision``; anything doubtful is "not measured"."""
+    if not isinstance(revision, str) or not _COMMIT_SHA.fullmatch(revision):
+        return _not_measured("the current revision is not a known commit")
     path = repo_root / RAG_REPORT_PATH
     if not path.is_file():
         return _not_measured(f"no report at {RAG_REPORT_PATH.as_posix()}")
     try:
         report = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return _not_measured("the report cannot be read")
     metrics = report.get("metrics") if isinstance(report, dict) else None
     metadata = report.get("metadata") if isinstance(report, dict) else None
