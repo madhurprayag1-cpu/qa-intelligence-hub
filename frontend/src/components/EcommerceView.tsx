@@ -10,7 +10,7 @@ import {
   type CartLine,
   type EcommerceOrder,
 } from "../api";
-import { useDemoReads } from "../hooks/useDemoReads";
+import { HEALTH_CHECK_FAILED, useDemoReads } from "../hooks/useDemoReads";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { EmptyState, LoadError, LoadingSkeleton } from "./DataState";
 import { DefectSwitchOffNote, HiddenInDemoNotice } from "./HiddenInDemo";
@@ -26,7 +26,7 @@ import type {
 
 function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: boolean } = {}) {
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
-  const demoReads = useDemoReads(readOnlyDemo);
+  const { demoReads, recheck } = useDemoReads(readOnlyDemo);
   const defectsOff = demoReads === "hidden";
   // State: Catalog
   const [products, setProducts] = useState<EcommerceProduct[]>([]);
@@ -110,6 +110,8 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
   };
 
   const loadOrders = async () => {
+    // The public demo hides order records, so nothing may request them there.
+    if (demoReads !== "allowed") return;
     setOrdersLoading(true);
     setOrdersError(null);
     try {
@@ -138,14 +140,23 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
   }, []);
 
   useEffect(() => {
-    // The public demo hides order records, so they are not requested there.
-    if (demoReads !== "allowed") return;
+    if (demoReads === "checking" || demoReads === "unknown") return;
     const timer = setTimeout(() => {
+      // Products that failed during an outage come back with the backend.
+      if (productsError) void loadProducts();
       void loadOrders();
     }, 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demoReads]);
+
+  const reloadProducts = () => {
+    recheck();
+    void loadProducts();
+  };
+  const retryOrders = () => {
+    if (!recheck()) void loadOrders();
+  };
 
   // Add product to cart
   const handleAddToCart = (product: EcommerceProduct) => {
@@ -324,12 +335,12 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => {
-              void loadProducts();
+              reloadProducts();
               void loadOrders();
             }}
             data-testid="ecommerce-refresh-btn"
           >
-            🔄 Refresh Catalog & Orders
+            {demoReads === "hidden" ? "🔄 Refresh Catalog" : "🔄 Refresh Catalog & Orders"}
           </button>
         </div>
         <p className="domain-desc">
@@ -369,7 +380,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
               setInStockOnly(stockOnly);
               void loadProducts(selectedCategory, stockOnly);
             }}
-            onRetry={() => void loadProducts()}
+            onRetry={reloadProducts}
             onAddToCart={handleAddToCart}
           />
 
@@ -694,14 +705,14 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
               <div className="form-row">
                 <div className="form-group flex-1">
                   <label htmlFor="ec-select-order">Select Order</label>
-                  {demoReads !== "hidden" && ordersLoading && orders.length === 0 && (
+                  {(demoReads === "checking" || (demoReads === "allowed" && ordersLoading)) && orders.length === 0 && (
                     <LoadingSkeleton rows={1} label="Loading orders…" testId="orders-loading" />
                   )}
-                  {ordersError && (
+                  {(demoReads === "unknown" || (demoReads === "allowed" && ordersError)) && (
                     <LoadError
                       title="Orders unavailable"
-                      message={ordersError}
-                      onRetry={() => void loadOrders()}
+                      message={demoReads === "unknown" ? HEALTH_CHECK_FAILED : ordersError ?? ""}
+                      onRetry={retryOrders}
                       testId="orders-load-error"
                     />
                   )}

@@ -10,7 +10,7 @@ import {
   recordHealthcareObservation,
   scheduleHealthcareAppointment,
 } from "../api";
-import { useDemoReads } from "../hooks/useDemoReads";
+import { HEALTH_CHECK_FAILED, useDemoReads } from "../hooks/useDemoReads";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { LoadError, LoadingSkeleton } from "./DataState";
 import { DefectSwitchOffNote, HiddenInDemoNotice } from "./HiddenInDemo";
@@ -37,7 +37,7 @@ function defaultVisitSlot(): { start: string; end: string } {
 
 function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: boolean } = {}) {
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
-  const demoReads = useDemoReads(readOnlyDemo);
+  const { demoReads, recheck } = useDemoReads(readOnlyDemo);
   const defectsOff = demoReads === "hidden";
   // State: Patient Intake
   const [patients, setPatients] = useState<HealthcarePatient[]>([]);
@@ -107,7 +107,8 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
   };
 
   // Load patients, practitioners and appointments; each list fails on its own.
-  // The public demo hides patients and appointments, so they are not requested there.
+  // The public demo hides patients and appointments, so they are requested only
+  // when it is known that this is not the public demo.
   const loadDirectory = async () => {
     setDirectoryLoading(true);
     setDirectoryErrors([]);
@@ -119,9 +120,9 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
     try {
       results = await latestDirectory((signal) =>
         Promise.allSettled([
-          demoReads === "hidden" ? [] : fetchHealthcarePatients({ signal }),
+          demoReads === "allowed" ? fetchHealthcarePatients({ signal }) : [],
           fetchHealthcarePractitioners({ signal }),
-          demoReads === "hidden" ? [] : fetchHealthcareAppointments({ signal }),
+          demoReads === "allowed" ? fetchHealthcareAppointments({ signal }) : [],
         ])
       );
     } catch (err: unknown) {
@@ -168,6 +169,12 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demoReads]);
+
+  const retryDirectory = () => {
+    if (!recheck()) void loadDirectory();
+  };
+  const directoryProblems =
+    demoReads === "unknown" ? [`Patients and appointments: ${HEALTH_CHECK_FAILED}`, ...directoryErrors] : directoryErrors;
 
   // 1. Patient Intake Submission
   const handlePatientIntake = async (e: React.FormEvent) => {
@@ -437,7 +444,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
               </div>
             </div>
 
-            {directoryLoading && (
+            {(directoryLoading || demoReads === "checking") && (
               <LoadingSkeleton rows={2} label="Loading clinical records…" testId="healthcare-loading" />
             )}
             {demoReads === "hidden" && (
@@ -445,11 +452,11 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
                 This public site does not send patient or appointment records to visitors. The dosage calculator still works.
               </HiddenInDemoNotice>
             )}
-            {directoryErrors.length > 0 && (
+            {demoReads !== "checking" && directoryProblems.length > 0 && (
               <LoadError
                 title="Some clinical data could not be loaded"
-                message={directoryErrors.join(" • ")}
-                onRetry={() => void loadDirectory()}
+                message={directoryProblems.join(" • ")}
+                onRetry={retryDirectory}
                 testId="healthcare-load-error"
               />
             )}

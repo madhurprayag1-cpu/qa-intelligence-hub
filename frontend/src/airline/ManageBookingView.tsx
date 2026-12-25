@@ -1,8 +1,9 @@
+import { LoadError } from "../components/DataState";
 import { HiddenInDemoNotice } from "../components/HiddenInDemo";
 import { useReadOnlyDemo, writeActionProps } from "../components/ReadOnlyDemoContext";
 import { SectionBanners } from "../components/SectionBanners";
 import { formatMoney } from "../format";
-import { useDemoReads } from "../hooks/useDemoReads";
+import { HEALTH_CHECK_FAILED, useDemoReads } from "../hooks/useDemoReads";
 import { AIRLINE_CURRENCY } from "./dates";
 import type { ManageBookingState } from "./useManageBooking";
 
@@ -16,7 +17,14 @@ interface ManageBookingViewProps {
 export function ManageBookingView({ manage, readOnlyDemo: readOnlyDemoProp }: ManageBookingViewProps) {
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
   // The public demo hides booking records: say so instead of a lookup that always fails.
-  const lookupHidden = useDemoReads(readOnlyDemo) === "hidden";
+  const { demoReads, recheck } = useDemoReads(readOnlyDemo);
+  const lookupHidden = demoReads === "hidden";
+  const lookupOff = demoReads !== "allowed";
+  const lookupTitle = lookupHidden
+    ? "Booking records are hidden in the public demo"
+    : demoReads === "checking"
+    ? "Checking whether booking records are available"
+    : undefined;
   const {
     lookupQuery,
     setLookupQuery,
@@ -46,6 +54,15 @@ export function ManageBookingView({ manage, readOnlyDemo: readOnlyDemoProp }: Ma
             </HiddenInDemoNotice>
           )}
 
+          {demoReads === "unknown" && (
+            <LoadError
+              title="Booking lookup unavailable"
+              message={HEALTH_CHECK_FAILED}
+              onRetry={recheck}
+              testId="lookup-check-error"
+            />
+          )}
+
           <form onSubmit={(e) => void handleLookup(e)} className="lookup-form">
             <div style={{ display: "flex", gap: "12px", maxWidth: "600px" }}>
               <input
@@ -55,14 +72,14 @@ export function ManageBookingView({ manage, readOnlyDemo: readOnlyDemoProp }: Ma
                 value={lookupQuery}
                 onChange={(e) => setLookupQuery(e.target.value)}
                 aria-label="Booking reference or numeric ID"
-                disabled={lookupHidden}
+                disabled={lookupOff}
                 data-testid="lookup-input"
               />
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={loading || lookupHidden}
-                title={lookupHidden ? "Booking records are hidden in the public demo" : undefined}
+                disabled={loading || lookupOff}
+                title={lookupTitle}
                 data-testid="lookup-btn"
               >
                 {loading ? <span className="spinner" /> : "Lookup"}

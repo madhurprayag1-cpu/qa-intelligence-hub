@@ -12,7 +12,7 @@ import {
   verifyFintechKYC,
 } from "../api";
 import type { ApiRequestBody } from "../apiContract";
-import { useDemoReads } from "../hooks/useDemoReads";
+import { HEALTH_CHECK_FAILED, useDemoReads } from "../hooks/useDemoReads";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { onActivationKey } from "../utils/keyboard";
 import { formatMoney } from "../utils/money";
@@ -61,7 +61,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
   // The app shell provides the read-only demo flag through ReadOnlyDemoContext;
   // an explicit prop still wins (tests, stories).
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
-  const demoReads = useDemoReads(readOnlyDemo);
+  const { demoReads, recheck } = useDemoReads(readOnlyDemo);
   const defectsOff = demoReads === "hidden";
   // State: Accounts & Active Selection
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
@@ -142,6 +142,8 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
   };
 
   const loadAccounts = async () => {
+    // The public demo hides account records, so nothing may request them there.
+    if (demoReads !== "allowed") return;
     // Show only what the API returns. If the load fails, say so instead of
     // inventing accounts in the browser.
     let accs: BankAccount[];
@@ -170,9 +172,11 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
     }
   };
 
+  const retryAccounts = () => {
+    if (!recheck()) void loadAccounts();
+  };
+
   useEffect(() => {
-    // The public demo hides account records, so they are not requested there.
-    if (demoReads !== "allowed") return;
     let isMounted = true;
     void (async () => {
       await Promise.resolve();
@@ -386,8 +390,8 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => void loadAccounts()}
-            disabled={demoReads !== "allowed"}
+            onClick={retryAccounts}
+            disabled={demoReads === "checking" || demoReads === "hidden"}
             title={demoReads === "hidden" ? "Account records are hidden in the public demo" : undefined}
             data-testid="fintech-refresh-btn"
           >
@@ -691,15 +695,15 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                 This public site does not send account records to visitors. The KYC check and the fraud check still work.
               </HiddenInDemoNotice>
             )}
-            {demoReads !== "hidden" && !accountsLoaded && (
+            {(demoReads === "checking" || (demoReads === "allowed" && !accountsLoaded)) && (
               <LoadingSkeleton rows={3} label="Loading accounts…" testId="accounts-loading" />
             )}
-            {accountsLoadError && (
+            {(demoReads === "unknown" || (demoReads === "allowed" && accountsLoadError)) && (
               <div data-testid="accounts-unavailable">
                 <LoadError
                   title="Accounts unavailable"
-                  message={accountsLoadError}
-                  onRetry={() => void loadAccounts()}
+                  message={demoReads === "unknown" ? HEALTH_CHECK_FAILED : accountsLoadError ?? ""}
+                  onRetry={retryAccounts}
                   testId="accounts-load-error"
                 />
               </div>
@@ -967,7 +971,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                   onChange={(e) => setFraudAccountId(e.target.value)}
                   data-testid="select-fraud-account"
                 >
-                  {demoReads === "hidden" && <option value={fraudAccountId}>{fraudAccountId} (sample ID)</option>}
+                  {demoReads !== "allowed" && <option value={fraudAccountId}>{fraudAccountId} (sample ID)</option>}
                   {accounts.map((a) => (
                     <option key={a.account_id} value={a.account_id}>
                       {a.account_id} ({a.account_holder})

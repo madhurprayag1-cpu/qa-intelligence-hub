@@ -42,6 +42,10 @@ const OBSERVATION = {
 
 type Handler = (url: string, init?: RequestInit) => Response | undefined;
 
+/** Not the public demo, so the records load; the forms must stay off through the read-only flag alone. */
+const writableHealth: Handler = (url) =>
+  url.endsWith("/health") ? jsonResponse({ status: "healthy", public_demo_read_only: false }) : undefined;
+
 /** Routes the healthcare API: lists answer with the given data, anything unrouted 404s. */
 function stubHealthcare(
   { patients = [PATIENT], practitioners = PRACTITIONERS, appointments = [] as HealthcareAppointment[] } = {},
@@ -155,7 +159,7 @@ describe("HealthcareView loading and error states", () => {
 
 describe("HealthcareView read-only demo mode", () => {
   it("disables every form that saves data and keeps the dosage calculator usable", async () => {
-    const fetchMock = stubHealthcare();
+    const fetchMock = stubHealthcare({}, writableHealth);
 
     render(<HealthcareView readOnlyDemo />);
 

@@ -112,7 +112,7 @@ function TelecomViewInner({
   randomSource = cryptoRandom,
 }: { readOnlyDemo?: boolean; randomSource?: RandomSource } = {}) {
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
-  const demoReads = useDemoReads(readOnlyDemo);
+  const { demoReads, recheck } = useDemoReads(readOnlyDemo);
   const defectsOff = demoReads === "hidden";
   // Drawn per form instance (and again after a 409, see the provision handler);
   // what the user types replaces it.
@@ -206,6 +206,21 @@ function TelecomViewInner({
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    // Plans that failed during an outage come back with the backend.
+    if (!plansError || demoReads === "checking" || demoReads === "unknown") return;
+    const timer = setTimeout(() => {
+      void loadPlans();
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demoReads]);
+
+  const reloadPlans = () => {
+    recheck();
+    void loadPlans();
+  };
 
   // 1. Provision Subscriber Line
   const handleProvisionSubscriber = async (e: React.FormEvent) => {
@@ -438,7 +453,7 @@ function TelecomViewInner({
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => void loadPlans()}
+            onClick={reloadPlans}
             data-testid="telecom-refresh-btn"
           >
             🔄 Reload Plans
@@ -473,7 +488,7 @@ function TelecomViewInner({
             plansError={plansError}
             selectedPlanId={selectedPlanId}
             onSelectPlan={setSelectedPlanId}
-            onRetry={() => void loadPlans()}
+            onRetry={reloadPlans}
           />
 
           {/* Line Provisioning Form */}
