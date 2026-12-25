@@ -19,7 +19,11 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     // so regenerating the catalog never needs a hand edit here.
     const catalog = JSON.parse(readFileSync(resolve(__dirname, "../catalog/master_catalog.json"), "utf8"));
     await expect(page.locator(".stat-value").first()).toHaveText(String(catalog.summary.total_capabilities));
-    await expect(page.locator(".stat-card").nth(1)).toContainText("PASSED");
+    // The run card repeats the stored CI run the API returns: result, run ID and short SHA.
+    const evidence = JSON.parse(readFileSync(resolve(__dirname, "../../.qa/evidence/latest_evidence.json"), "utf8"));
+    await expect(page.getByTestId("stat-latest-run-result")).toHaveText(evidence.failed_tests > 0 ? "FAILED" : "PASSED");
+    await expect(page.getByTestId("stat-latest-run-stamp")).toContainText(evidence.run_id);
+    await expect(page.getByTestId("stat-latest-run-stamp")).toContainText(evidence.commit_sha.slice(0, 7));
 
     // Architecture Overview verification
     await expect(page.locator("h2.card-title")).toContainText("Connected Quality Engineering Platform");
@@ -53,10 +57,10 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     await page.locator('[data-testid="rag-query-btn"]').click();
 
     await expect(page.locator('[data-testid="rag-result-box"]')).toBeVisible();
-    await expect(page.locator('[data-testid="rag-result-box"]')).toContainText("Synthesized Response");
+    await expect(page.locator('[data-testid="rag-result-box"]')).toContainText("Offline mock answer");
     await expect(page.locator('[data-testid="rag-result-box"]')).toContainText("Groundedness Score:");
 
-    // 2. Test Defect RCA Agent
+    // 2. Test Defect RCA assistant
     await page.locator('[data-testid="run-rca-btn"]').click();
     await expect(page.locator('[data-testid="rca-result-box"]')).toBeVisible();
     await expect(page.locator('[data-testid="rca-result-box"]')).toContainText("RCA Findings:");
@@ -73,12 +77,12 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     await page.locator('[data-testid="evaluate-gate-btn"]').click();
     await signInFromStaffPrompt(page, "qa-staff-signin");
     await expect(page.locator('[data-testid="gate-evaluation-result"]')).toBeVisible();
-    await expect(page.locator('[data-testid="gate-evaluation-result"]')).toContainText("RELEASE APPROVED");
+    await expect(page.locator('[data-testid="gate-evaluation-result"]')).toContainText("SIMULATION: RELEASE APPROVED");
 
     // 2. Simulate 4 failed tests -> BLOCKED
     await page.locator("#gate-failed").fill("4");
     await page.locator('[data-testid="evaluate-gate-btn"]').click();
-    await expect(page.locator('[data-testid="gate-evaluation-result"]')).toContainText("RELEASE BLOCKED");
+    await expect(page.locator('[data-testid="gate-evaluation-result"]')).toContainText("SIMULATION: RELEASE BLOCKED");
     await expect(page.locator('[data-testid="gate-evaluation-result"]')).toContainText("Gate Policy Violations:");
   });
 
@@ -91,7 +95,7 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     await page.locator('[data-testid="qa-subtab-runner"]').click();
 
     // 1. Verify Regression Impact Selector
-    await expect(page.locator("h2.card-title").first()).toContainText("Intelligent Regression Impact Selector");
+    await expect(page.locator("h2.card-title").first()).toContainText("Regression Impact Selector");
     await expect(page.locator("body")).toContainText("Targeted Test Impact Set");
 
     // 2. Execute Test Suite
@@ -103,7 +107,7 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
 
     // 3. Demo telemetry can produce an advisory report, never release approval.
     await page.getByTestId("generate-release-report-btn").click();
-    await expect(page.getByText("Advisory Release Report Generated", { exact: true })).toBeVisible();
+    await expect(page.getByText("Template Summary Generated", { exact: true })).toBeVisible();
     const report = page.getByTestId("release-advisory-report");
     await expect(report).toContainText("Release assessment: UNVERIFIED");
     await expect(report).toContainText("Deployment is not authorized");
@@ -112,23 +116,23 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     await expect(report).not.toContainText("APPROVED FOR RELEASE");
   });
 
-  test("Scenario 6: Interactive Playwright Self-Healing Studio & Stress Benchmarks", async ({ page }) => {
-    // The stress benchmark is a staff action (P1-6): start as the demo QA engineer.
+  test("Scenario 6: Rule-based Locator Suggestion & In-process Benchmark", async ({ page }) => {
+    // The benchmark is a staff action (P1-6): start as the demo QA engineer.
     await startQaEngineerSession(page);
     await openQaPlatform(page);
 
     // Navigate to Self-Heal subtab
     await page.locator('[data-testid="qa-subtab-self-heal"]').click();
 
-    // 1. Verify Self-Healing Studio
-    await expect(page.locator("h2.card-title").first()).toContainText("Playwright Self-Healing UI Studio");
+    // 1. Verify the locator suggestion
+    await expect(page.locator("h2.card-title").first()).toContainText("Rule-based Locator Suggestion");
     await page.locator('[data-testid="heal-selector-btn"]').click();
     await expect(page.locator('[data-testid="heal-result-box"]')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('[data-testid="heal-result-box"]')).toContainText("Healed Locator:");
-    await expect(page.locator('[data-testid="heal-result-box"]')).toContainText("Confidence");
+    await expect(page.locator('[data-testid="heal-result-box"]')).toContainText("Locator suggestion:");
+    await expect(page.locator('[data-testid="heal-result-box"]')).toContainText("Rule score:");
 
-    // 2. Verify High-Concurrency Stress Benchmark
-    await expect(page.locator("body")).toContainText("High-Concurrency Load & Stress Benchmark");
+    // 2. Verify the in-process benchmark
+    await expect(page.locator("body")).toContainText("In-process Benchmark");
     const [stressResponse] = await Promise.all([
       page.waitForResponse((response) =>
         response.request().method() === "POST" &&
@@ -141,4 +145,50 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     await expect(page.locator('[data-testid="stress-result-box"]')).toContainText("THROUGHPUT");
     await expect(page.locator('[data-testid="stress-result-box"]')).toContainText("p95 LATENCY");
   });
+
+  test("Scenario 7: a failed stored run shows as failed, and an API error as unavailable", async ({ page }) => {
+    let answer = { status: 200, body: {} as Record<string, unknown> };
+    await page.route("**/qa/evidence/latest*", (route) => route.fulfill({ status: answer.status, json: answer.body }));
+
+    answer.body = {
+      run_id: "RUN-CI-FAILED",
+      total_tests: 20,
+      passed_tests: 17,
+      failed_tests: 3,
+      skipped_tests: 0,
+      pass_rate: 85,
+      commit_sha: "abcdef0123456789",
+      timestamp: "2026-12-20T07:55:56Z",
+      records: [],
+    };
+    await page.reload();
+    await openQaPlatform(page);
+    await expect(page.getByTestId("stat-latest-run-result")).toHaveText("FAILED");
+    await expect(page.getByTestId("stat-card-quality-gate")).toContainText("17 of 20 tests passed, 3 failed");
+    await expect(page.getByTestId("stat-latest-run-stamp")).toContainText("RUN-CI-FAILED · abcdef0");
+
+    answer = { status: 500, body: { detail: "synthetic outage" } };
+    await page.reload();
+    await openQaPlatform(page);
+    await expect(page.getByTestId("stat-latest-run-result")).toHaveText("unavailable");
+    await expect(page.getByTestId("stat-card-quality-gate")).not.toContainText("PASSED");
+  });
+
+  for (const width of [360, 768, 1280]) {
+    test(`Scenario 8: QA sub-tabs fit a ${width}px wide screen`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      for (const subTab of ["overview", "defects", "ai", "gate", "runner", "self-heal", "catalog"]) {
+        await page.getByTestId(`qa-subtab-${subTab}`).click();
+        await expect(page.getByTestId(`qa-subtab-${subTab}`)).toHaveAttribute("aria-current", "true");
+        // Wait for the content that made these two pages wide.
+        if (subTab === "runner") await expect(page.locator(".qpv-command-pytest")).toBeVisible();
+        if (subTab === "catalog") await expect(page.locator(".qpv-source-test").first()).toBeVisible();
+        const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+        }));
+        expect(scrollWidth, `${subTab} is ${scrollWidth}px wide`).toBeLessThanOrEqual(clientWidth);
+      }
+    });
+  }
 });
