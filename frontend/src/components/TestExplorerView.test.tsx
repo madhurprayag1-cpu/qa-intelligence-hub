@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { stubDialogMethods } from "../test/dialogMock";
 import { jsonResponse, requestUrl, stubFetch } from "../test/fetchMock";
 import { expectScopedViewStyles, readSource } from "../test/styleHygiene";
 import { TestExplorerView } from "./TestExplorerView";
@@ -58,6 +59,8 @@ const evidence = {
   test_name: "Search flights",
   timestamp: "2026-12-01T00:00:01Z",
 };
+
+beforeEach(stubDialogMethods);
 
 function searchOf(url: string): string | null {
   return new URL(url).searchParams.get("search");
@@ -147,7 +150,7 @@ describe("TestExplorerView shows the contract's own fields", () => {
     expect(row).toHaveTextContent("1.25 s");
   });
 
-  it("fills the evidence modal from duration_ms, source_function, evidence_artifact and the request line", async () => {
+  it("fills the evidence dialog from duration_ms, source_function, evidence_artifact and the request line", async () => {
     stubBackend();
     render(<TestExplorerView />);
 
@@ -156,9 +159,89 @@ describe("TestExplorerView shows the contract's own fields", () => {
 
     await waitFor(() => expect(modal).toHaveTextContent("Function: test_search_flights"));
     expect(modal).toHaveTextContent("1.25 s");
-    expect(modal).toHaveTextContent("Artifact: reports/evidence/CAP-1.json");
+    expect(modal).toHaveTextContent("Evidence reference: reports/evidence/CAP-1.json");
     expect(modal).toHaveTextContent("Request: GET /flights");
   });
+});
+
+describe("TestExplorerView shows only what the API stored", () => {
+  /** The four summary cards, by label. */
+  function cardValues() {
+    return ["Stored Test Results", "Passed Tests", "Failed Tests", "Skipped / Blocked"].map(
+      (label) => screen.getByText(label).nextElementSibling?.textContent,
+    );
+  }
+
+  const freshness = {
+    status: "HISTORICAL_REVISION",
+    snapshot_commit_sha: "abcdef1234567",
+    serving_commit_sha: "1234567abcdef",
+    snapshot_timestamp: "2026-12-01T00:00:00Z",
+    message: "Stored results.",
+  };
+
+  it("names the stored run, its commit and its date, and makes no claim of its own", async () => {
+    stubFetch(() =>
+      jsonResponse({
+        ...list("CAP-1"),
+        run_id: "RUN-CI-42-ABCDEF12",
+        evidence_freshness: freshness,
+        passed: 0,
+        failed: 1,
+        items: [{ ...item("CAP-1"), status: "FAIL", priority: null, run_id: "" }],
+      }),
+    );
+    render(<TestExplorerView />);
+
+    const row = await screen.findByTestId("test-row-CAP-1");
+    expect(screen.getByTestId("test-status-CAP-1")).toHaveTextContent("FAILED");
+    expect(screen.getByTestId("test-status-CAP-1")).toHaveClass("badge-danger");
+    expect(within(row).getAllByText("Not recorded")).toHaveLength(2); // priority and run
+    expect(cardValues()).toEqual(["1", "0", "1", "0"]);
+
+    const runLine = screen.getByTestId("test-explorer-run");
+    expect(runLine).toHaveTextContent("RUN-CI-42-ABCDEF12 · commit abcdef1");
+    expect(runLine).toHaveTextContent("1 Dec 2026");
+    expect(within(runLine).getByRole("link")).toHaveAttribute("href", expect.stringMatching(/\/actions\/runs\/42$/));
+    expect(screen.getByTestId("test-explorer-container")).not.toHaveTextContent(
+      /zero|verified|strict|regressions? in release|\b11 layers|RUN-LATEST|MEDIUM/i,
+    );
+  });
+
+  it("shows no count before the API answers, and unavailable after it fails", async () => {
+    let fail: () => void = () => {};
+    stubFetch(
+      () =>
+        new Promise<Response>((resolve) => {
+          fail = () => resolve(jsonResponse({ detail: "Evidence service unavailable" }, 503));
+        }),
+    );
+    render(<TestExplorerView />);
+    expect(cardValues()).toEqual(["—", "—", "—", "—"]);
+    expect(screen.getByTestId("test-explorer-run")).toHaveTextContent("Stored run: loading");
+
+    fail();
+    await screen.findByTestId("test-explorer-unavailable");
+    expect(cardValues()).toEqual(["unavailable", "unavailable", "unavailable", "unavailable"]);
+    expect(screen.getByTestId("test-explorer-run")).toHaveTextContent("Stored run: unavailable");
+    expect(screen.getByTestId("test-explorer-container")).not.toHaveTextContent(/Showing|PASSED tests|\b0\b/);
+  });
+
+  it.each(["view-evidence-btn-CAP-1", "test-row-CAP-1"])(
+    "opens the dialog from %s and gives the focus back to the Evidence button",
+    async (trigger) => {
+      stubFetch((url) =>
+        new URL(url).pathname.endsWith("/qa/tests/CAP-1") ? jsonResponse(evidence) : jsonResponse(list("CAP-1")),
+      );
+      render(<TestExplorerView />);
+
+      fireEvent.click(await screen.findByTestId(trigger));
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("close-evidence-modal"));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByTestId("view-evidence-btn-CAP-1")).toHaveFocus();
+    },
+  );
 });
 
 describe("TestExplorerView styles (P3-1)", () => {
@@ -171,7 +254,7 @@ describe("TestExplorerView styles (P3-1)", () => {
     });
   });
 
-  it("picks state colours with classes: failed count, priority, failed assertion", async () => {
+  it("picks state colours with classes: failed count, priority, failed check", async () => {
     const assertion = (name: string, status: string) => ({
       assertion_index: 0,
       name,
@@ -199,11 +282,10 @@ describe("TestExplorerView styles (P3-1)", () => {
 
     fireEvent.click(await screen.findByTestId("view-evidence-btn-CAP-1"));
     const failing = await screen.findByTestId("assertion-item-1");
-    expect(failing).toHaveClass("tx-assertion", "is-fail");
-    expect(screen.getByTestId("assertion-item-0")).toHaveClass("tx-assertion", "is-pass");
-    expect(failing.querySelectorAll("pre")[1]).toHaveClass("tx-value-block", "is-fail");
-    const statusValue = within(screen.getByTestId("test-evidence-modal")).getByText("Status").nextElementSibling;
-    expect(statusValue).toHaveTextContent("FAILED");
-    expect(statusValue).toHaveClass("tx-fw-700", "tx-text-danger");
+    expect(failing).toHaveClass("ed-check", "is-danger");
+    expect(screen.getByTestId("assertion-item-0")).toHaveClass("ed-check", "is-success");
+    const result = within(screen.getByTestId("test-evidence-modal")).getByText("Result").nextElementSibling;
+    expect(result).toHaveTextContent("FAILED");
+    expect(result).toHaveClass("ed-result", "is-danger");
   });
 });
