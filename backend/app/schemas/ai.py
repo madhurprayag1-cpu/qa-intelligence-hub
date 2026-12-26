@@ -105,6 +105,11 @@ class AiRagQueryResponse(BaseModel):
     refusal: bool
     guardrails: AiRagGuardrails
     evaluation: AiRagEvaluation
+    answer_truncated: Optional[bool] = Field(
+        default=None,
+        description="True when the AI provider stopped the answer at its output limit, false when it reported "
+        "a normal end. Null when not known, for example for the rule-based provider.",
+    )
 
 
 class AiAgentEvent(BaseModel):

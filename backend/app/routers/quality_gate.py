@@ -7,10 +7,11 @@ from typing import Annotated, Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DataError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.core.timeutil import isoformat_utc, utc_now
 from app.core.auth import User, require_roles
+from app.core.errors import unprocessable
 from app.db.database import get_db
 from app.models.quality_gate_run import QualityGateRunModel
 from app.schemas.common import ErrorDetail
@@ -41,6 +42,9 @@ ShortText = Annotated[str, Field(max_length=100)]
 # Checked by a validator, not Field(max_length=...), so the OpenAPI contract is unchanged.
 MAX_METADATA_KEYS = 50
 MAX_METADATA_CHARS = 20_000
+# The counts are stored in 4-byte INTEGER columns. Checked in the handler, not
+# with Field(le=...), so the OpenAPI contract is unchanged.
+MAX_STORED_COUNT = 2_147_483_647
 HISTORY_UNAVAILABLE = "Quality gate history is temporarily unavailable"
 _HISTORY_RESPONSES: dict[int | str, dict[str, Any]] = {503: {"description": HISTORY_UNAVAILABLE, "model": ErrorDetail}}
 
@@ -98,6 +102,15 @@ def _gate_input(payload: EvaluateQualityGateRequest) -> QualityGateInput:
     return QualityGateInput(**signals)
 
 
+def _require_storable_counts(payload: EvaluateQualityGateRequest) -> None:
+    for name in EvaluateQualityGateRequest.model_fields:
+        value = getattr(payload, name)
+        if isinstance(value, int) and value > MAX_STORED_COUNT:
+            raise unprocessable(
+                f"Input should be less than or equal to {MAX_STORED_COUNT}", ("body", name), "less_than_equal"
+            )
+
+
 @router.get("/policies", response_model=Dict[str, QualityPolicySchema])
 async def get_policies():
     """Retrieve all standard preset Quality Gate policies."""
@@ -121,6 +134,7 @@ def evaluate_gate_endpoint(
     Persists evaluation audit trail into PostgreSQL for historical trend tracking.
     Answers 503 when the audit record cannot be saved, so no run ID is returned for an unsaved run.
     """
+    _require_storable_counts(payload)
     policy: QualityGatePolicy
     if payload.custom_policy:
         policy = QualityGatePolicy(**payload.custom_policy.model_dump())
@@ -159,6 +173,10 @@ def evaluate_gate_endpoint(
             )
             db.add(record)
             db.commit()
+        except DataError:
+            # A value the database refuses is a bad request (422, app.core.errors), not an outage.
+            db.rollback()
+            raise
         except SQLAlchemyError as exc:
             db.rollback()
             raise _history_unavailable(request, "write") from exc
@@ -193,6 +211,8 @@ def list_quality_gate_runs(
         query = query.where(QualityGateRunModel.policy_name == policy)
     try:
         runs = db.execute(query).scalars().all()
+    except DataError:
+        raise  # a value the database refuses, such as a NUL character: 422, not an outage
     except SQLAlchemyError as exc:
         raise _history_unavailable(request, "read") from exc
     return [
@@ -230,6 +250,8 @@ def get_quality_gate_run(
         record = db.execute(
             select(QualityGateRunModel).where(QualityGateRunModel.run_id == run_id)
         ).scalar_one_or_none()
+    except DataError:
+        raise  # a value the database refuses, such as a NUL character: 422, not an outage
     except SQLAlchemyError as exc:
         raise _history_unavailable(request, "read") from exc
 
