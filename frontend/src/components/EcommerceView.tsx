@@ -120,7 +120,8 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
       const [latest] = list;
       if (latest) {
         setSelectedOrderId((prev) => prev || latest.order_id);
-        setRmaOrderId((prev) => (prev && list.some((o) => o.order_id === prev) ? prev : latest.order_id));
+        // Only an empty field is filled: an ID that the user typed must never change to another order.
+        setRmaOrderId((prev) => prev || latest.order_id);
       }
       setOrdersLoading(false);
     } catch (err: unknown) {
