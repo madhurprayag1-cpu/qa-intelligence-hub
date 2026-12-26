@@ -1643,7 +1643,7 @@ export interface paths {
         put?: never;
         /**
          * Self Heal Selector
-         * @description Invokes specialist UIHealingAgent to recover broken Playwright locators using W3C ARIA standards.
+         * @description Runs the rule-based UIHealingAgent to suggest a locator for a broken Playwright selector.
          */
         post: operations["self_heal_selector_qa_self_heal_selector_post"];
         delete?: never;

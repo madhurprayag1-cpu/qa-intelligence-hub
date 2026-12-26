@@ -316,7 +316,7 @@ class SelfHealSelectorRequest(BaseModel):
 
 @router.post("/self-heal/selector", response_model=QaSelfHealResponse)
 async def self_heal_selector(req: SelfHealSelectorRequest):
-    """Invokes specialist UIHealingAgent to recover broken Playwright locators using W3C ARIA standards."""
+    """Runs the rule-based UIHealingAgent to suggest a locator for a broken Playwright selector."""
     agent = UIHealingAgent()
     run = await agent.execute(
         task="Synthesize resilient Playwright locator",
@@ -325,12 +325,7 @@ async def self_heal_selector(req: SelfHealSelectorRequest):
     return {
         "run_id": run.run_id,
         "status": run.status,
-        "recommendation": agent.heal_selector(
-            broken_selector=req.broken_selector,
-            dom_snippet=req.dom_snippet,
-            failure_message=req.failure_message,
-            target_action=req.target_action,
-        ),
+        "recommendation": run.events[-1].metadata,  # The result of the run, not worked out again.
     }
 
 
