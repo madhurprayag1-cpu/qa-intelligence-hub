@@ -139,6 +139,39 @@ for (const width of [360, 412, 768, 1280]) {
   });
 }
 
+test.describe("Test Explorer table at 360px", () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test("TABLE-360: the test table keeps readable columns and run links of at least 24px", async ({ page }) => {
+    await page.goto("/?tab=qa-platform&subtab=tests");
+    const table = page.getByTestId("test-evidence-table");
+    const runLinks = table.getByRole("button", { name: /^RUN-/ });
+    await expect(runLinks.first()).toBeVisible();
+
+    const links = await runLinks.evaluateAll((elements) =>
+      elements.map((element) => {
+        const text = element.textContent ?? "";
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const lines = new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size;
+        const { width, height } = element.getBoundingClientRect();
+        return { text, width, height, lines, parts: text.split("-").length };
+      }),
+    );
+    // WCAG 2.2, 2.5.8: a 24px target needs no free space around it.
+    expect(links.filter(({ width, height }) => width < 24 || height < 24), "run links under 24px").toEqual([]);
+    // A run ID may break after a hyphen, never inside a part.
+    expect(links.filter(({ lines, parts }) => lines > parts), "run IDs broken inside a part").toEqual([]);
+    // The table is wider than the screen and scrolls in its own box; the page does not.
+    const { scrollWidth, clientWidth } = await table.evaluate((element) => ({
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+    }));
+    expect(scrollWidth, "the table scrolls instead of squeezing its columns").toBeGreaterThan(clientWidth);
+    await expectNoHorizontalPageScroll(page);
+  });
+});
+
 test("FIXED-01: a fixed box inside an opened panel is placed on the screen, not on the panel", async ({ page }) => {
   await page.goto("/?tab=manage");
   const card = page.locator(".card.fade-in").first();
