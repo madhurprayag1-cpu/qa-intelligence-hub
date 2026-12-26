@@ -264,8 +264,8 @@ class GoalEngine:
         graph.add_task(
             TaskNode(
                 task_id="TASK-14-AGENT-EVAL",
-                name="Specialist Agent Benchmark Evaluation",
-                description="Evaluate RCA Agent fix synthesis accuracy and Security Testing Agent attack resilience.",
+                name="Fixed Planning Step (rule-based assistants)",
+                description="Fixed planning step for the rule-based assistants. No benchmark is run.",
                 agent_id="PlanningAgent",
                 prerequisites=["TASK-02-PLAN"],
             )
