@@ -42,7 +42,8 @@
     "tests/security/test_jwt_hardening.py",
     "tests/security/test_login_password_hygiene.py",
     "tests/api/test_ancillary_mutation_kills.py",
-    "tests/api/test_global_error_handler.py"
+    "tests/api/test_global_error_handler.py",
+    "tests/api/test_bad_json_values.py"
   ],
   "modules": {
     "qa-engine/quality_gate.py": {

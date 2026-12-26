@@ -1,102 +1,166 @@
-"""The full test-layer table that ``GET /qa/layers?include_all=true`` returns.
+"""The test layers behind ``GET /qa/layers`` and the simulated runner.
 
-Kept apart from pipeline.py so that router module stays small. Each count
-comes from the master catalog's ``summary.by_layer`` when present, else the
-documented size of the layer.
+One table holds each layer's id, name, path and text. The two views differ only
+in ``test_count``:
+
+* catalog view (``include_all=true``): every layer, with the number of entries
+  the master catalog lists for it (``summary.by_layer``), 0 when there is none;
+* simulated runner: nine layers, with the number of example results the runner
+  generates for each. These are not counts of real tests.
 """
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
-
-def full_test_layers(by_layer: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Every test layer, with its catalog count from ``by_layer``."""
-    return [
+# (layer key in the catalog, example results of the simulated runner or 0 when it has none, layer)
+_LAYERS: Tuple[Tuple[str, int, Dict[str, str]], ...] = (
+    (
+        "DATABASE",
+        10,
         {
             "id": "database",
             "name": "Database Invariants",
             "path": "tests/database/",
-            "test_count": by_layer.get("DATABASE", 18),
             "description": "Foreign keys, transaction rollbacks, uniqueness, atomic inventory, and RAG chunk persistence",
             "layer_type": "Data Integrity",
         },
+    ),
+    (
+        "REGRESSION",
+        12,
         {
             "id": "regression",
             "name": "Regression Selector",
             "path": "tests/regression/",
-            "test_count": by_layer.get("REGRESSION", 12),
             "description": "Git diff impact analysis, multi-file PR union resolution, and tag filtering",
             "layer_type": "Impact Analysis",
         },
+    ),
+    (
+        "CONTRACT",
+        5,
         {
             "id": "contract",
             "name": "OpenAPI Contract",
             "path": "tests/contract/",
-            "test_count": by_layer.get("CONTRACT", 5),
             "description": "OpenAPI schema adherence, catalog schemas, and parameter boundary contracts",
             "layer_type": "Contract Governance",
         },
+    ),
+    (
+        "UNIT",
+        22,
         {
             "id": "unit",
             "name": "Unit & Quality Gate",
             "path": "tests/unit/",
-            "test_count": by_layer.get("UNIT", 68),
             "description": "Policy engine math, parsers (JUnit/Playwright), test data factories, and AI unit logic",
             "layer_type": "Component Unit",
         },
+    ),
+    (
+        "API",
+        41,
         {
             "id": "api",
             "name": "REST API Suite",
             "path": "tests/api/",
-            "test_count": by_layer.get("API", 66),
-            "description": "Full SUT flight search, bookings, 3DS payments, ancillaries, cancellations, and defect injection",
+            "description": "Flight search, bookings, simulated 3DS payments, ancillaries, cancellations, and defect injection",
             "layer_type": "Integration API",
         },
+    ),
+    (
+        "SECURITY",
+        15,
         {
             "id": "security",
             "name": "Security & RBAC",
             "path": "tests/security/",
-            "test_count": by_layer.get("SECURITY", 41),
-            "description": "SQL injection, XSS sanitization, PCI DSS PAN masking, JWT validation, and IDOR protection",
+            "description": "SQL injection, XSS sanitization, card number masking, JWT validation, and access to other users' records",
             "layer_type": "AppSec Verification",
         },
+    ),
+    (
+        "AI_RAG",
+        22,
         {
             "id": "ai",
             "name": "AI & RAG Platform",
             "path": "tests/ai/",
-            "test_count": by_layer.get("AI_RAG", 67),
-            "description": "Provider abstraction, groundedness evaluator, hallucination detection, 10D RAG dataset, and MCP tool protocols",
+            "description": "Provider abstraction, groundedness evaluator, RAG benchmark questions, and MCP tool protocols",
             "layer_type": "AI Reliability",
         },
+    ),
+    (
+        "AGENTS",
+        10,
         {
             "id": "agents",
-            "name": "Specialist Agents",
+            "name": "Rule-based QA assistants",
             "path": "tests/agents/",
-            "test_count": by_layer.get("AGENTS", 44),
-            "description": "Defect RCA agent benchmark accuracy and Security Testing Agent attack vector probes",
-            "layer_type": "Agentic Evaluation",
+            "description": "Fixed-rule assistants (no language model): failure diagnosis, locator suggestion, "
+            "release summary, and payload pattern checks",
+            "layer_type": "Assistant checks",
         },
+    ),
+    (
+        "DOMAIN_PACK",
+        0,
         {
             "id": "domain",
             "name": "Domain Packs",
-            "path": "domains/",
-            "test_count": by_layer.get("DOMAIN_PACK", 83),
-            "description": "Multi-industry domain validation: Airline NDC, Healthcare HL7/FHIR, Fintech ISO20022, Ecommerce, Telecom",
+            "path": "tests/domains/",
+            "description": "Synthetic domain rules: airline, healthcare (HL7 FHIR inspired), fintech (ISO 20022 inspired), "
+            "e-commerce, telecom",
             "layer_type": "Domain Engineering",
         },
+    ),
+    (
+        "UI_E2E",
+        0,
         {
             "id": "ui",
             "name": "Playwright UI & E2E",
             "path": "tests/ui/",
-            "test_count": by_layer.get("UI_E2E", 66),
-            "description": "Playwright browser automation: bookings, payment flows, self-healing, multi-domain E2E journeys",
+            "description": "Playwright browser automation: bookings, payment flows, locator suggestions, multi-domain E2E journeys",
             "layer_type": "End-to-End UI",
         },
+    ),
+    (
+        "PERFORMANCE",
+        3,
         {
             "id": "performance",
             "name": "Performance Benchmarks",
             "path": "tests/performance/",
-            "test_count": by_layer.get("PERFORMANCE", 6),
             "description": "Latency percentiles (p95 < 250ms), concurrent load throughput, and observability overhead",
             "layer_type": "Performance SLA",
         },
-    ]
+    ),
+    (
+        "CORE",
+        0,
+        {
+            "id": "core",
+            "name": "Core & Resilience",
+            "path": "tests/",
+            "description": "Tests outside the other folders: governance controls and fault handling (tests/resilience/)",
+            "layer_type": "Platform Core",
+        },
+    ),
+)
+
+
+def _with_count(layer: Dict[str, str], test_count: int) -> Dict[str, Any]:
+    # Key order is part of the answer's bytes: test_count follows path.
+    head = {key: layer[key] for key in ("id", "name", "path")}
+    return {**head, "test_count": test_count, **{key: layer[key] for key in ("description", "layer_type")}}
+
+
+def full_test_layers(by_layer: Dict[str, int]) -> List[Dict[str, Any]]:
+    """Every test layer with its catalog count from ``by_layer``; 0 for a layer the catalog does not list."""
+    return [_with_count(layer, by_layer.get(key, 0)) for key, _, layer in _LAYERS]
+
+
+def simulated_layers() -> List[Dict[str, Any]]:
+    """The layers of the simulated runner with the number of example results it generates for each."""
+    return [_with_count(layer, examples) for _, examples, layer in _LAYERS if examples]

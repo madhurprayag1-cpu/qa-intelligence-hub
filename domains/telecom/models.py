@@ -68,7 +68,7 @@ class SIMCard(BaseModel):
     def validate_iccid(cls, v: str) -> str:
         clean = v.replace(" ", "").strip()
         if not (18 <= len(clean) <= 22) or not clean.isdigit():
-            raise ValueError(f"ICCID must be between 18 and 22 digits: {v}")
+            raise ValueError("ICCID must be between 18 and 22 digits")
         return clean
 
     @field_validator("imsi")
@@ -76,7 +76,7 @@ class SIMCard(BaseModel):
     def validate_imsi(cls, v: str) -> str:
         clean = v.replace(" ", "").strip()
         if len(clean) != 15 or not clean.isdigit():
-            raise ValueError(f"IMSI must be exactly 15 digits: {v}")
+            raise ValueError("IMSI must be exactly 15 digits")
         return clean
 
 
@@ -118,7 +118,7 @@ class Subscriber(BaseModel):
     def validate_msisdn(cls, v: str) -> str:
         clean = v.strip()
         if not clean.startswith("+") or len(clean) < 8 or not clean[1:].isdigit():
-            raise ValueError(f"MSISDN must follow E.164 international format (e.g. +14155550199): {v}")
+            raise ValueError("MSISDN must follow E.164 international format (e.g. +14155550199)")
         return clean
 
 
