@@ -1,4 +1,4 @@
-"""POST /auth/login password hygiene (roadmap P2-9, P2-10).
+"""POST /auth/login password hygiene and log line (roadmap P2-9, P2-10).
 
 Constant-time comparison, a length cap that never echoes the password back,
 and unchanged 401 behaviour for wrong or unknown credentials. Synthetic demo
@@ -6,10 +6,13 @@ credentials only.
 """
 
 import hmac
+import json
+import logging
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.observability import JsonFormatter
 from app.routers import auth as auth_router
 
 LOGIN = "/auth/login"
@@ -64,4 +67,61 @@ def test_oversized_password_gets_422_without_echoing_it(client: TestClient):
     res = client.post(LOGIN, json={"email": "qa@qahub.io", "password": secret_like})
     assert res.status_code == 422
     assert secret_like not in res.text
-    assert str(auth_router.MAX_PASSWORD_CHARS) in res.json()["detail"]
+    [error] = res.json()["detail"]
+    assert set(error) == {"loc", "msg", "type"}
+    assert error["loc"] == ["body", "password"]
+    assert str(auth_router.MAX_PASSWORD_CHARS) in error["msg"]
+
+
+# --- one log line per attempt ----------------------------------------------------
+
+
+@pytest.fixture
+def login_lines(caplog, monkeypatch):
+    # Alembic's fileConfig in the migration tests disables existing loggers.
+    monkeypatch.setattr(logging.getLogger("qahub.auth"), "disabled", False)
+    caplog.set_level(logging.INFO, logger="qahub.auth")
+    return lambda: [r for r in caplog.records if r.name == "qahub.auth" and r.getMessage() == "login attempt"]
+
+
+@pytest.mark.parametrize(
+    "email, password, status, result, level",
+    [
+        pytest.param("qa@qahub.io", "qa123", 200, "success", "INFO", id="success"),
+        pytest.param("qa@qahub.io", "Wrong-Pass-77", 401, "invalid_credentials", "WARNING", id="wrong-password"),
+        pytest.param("nobody@example.com", "Wrong-Pass-77", 401, "invalid_credentials", "WARNING", id="unknown-email"),
+        pytest.param("qa@qahub.io", "Wrong-Pass-77" * 20, 422, "password_too_long", "WARNING", id="oversized"),
+    ],
+)
+def test_each_login_attempt_writes_one_line(client: TestClient, login_lines, email, password, status, result, level):
+    res = client.post(
+        LOGIN, json={"email": email, "password": password}, headers={"X-Request-ID": f"req-login-{result}"}
+    )
+    assert res.status_code == status
+    [line] = login_lines()
+    assert (line.levelname, line.result, line.request_id) == (level, result, f"req-login-{result}")
+    text = JsonFormatter().format(line)
+    assert email not in text and email.split("@")[0] not in json.loads(text).values()
+    assert password not in text
+    assert set(json.loads(text)) == {"timestamp", "level", "logger", "message", "result", "request_id"}
+
+
+def test_login_that_is_turned_off_writes_one_line(client: TestClient, login_lines, monkeypatch):
+    monkeypatch.setattr(auth_router, "is_production_runtime", lambda: True)
+    res = client.post(LOGIN, json={"email": "qa@qahub.io", "password": "qa123"})
+    assert res.status_code == 403
+    assert [line.result for line in login_lines()] == ["turned_off"]
+
+
+def test_wrong_and_unknown_accounts_leave_the_same_trace(client: TestClient, login_lines):
+    """The log must not become a list of which accounts exist."""
+    for email in ("qa@qahub.io", "nobody@example.com"):
+        client.post(LOGIN, json={"email": email, "password": "Wrong-Pass-77"})
+    first, second = login_lines()
+    assert (first.levelname, first.result) == (second.levelname, second.result)
+
+
+def test_login_documents_its_401(client: TestClient):
+    declared = client.get("/openapi.json").json()["paths"][LOGIN]["post"]["responses"]
+    schema = {"$ref": "#/components/schemas/ErrorDetail"}
+    assert declared["401"]["content"]["application/json"]["schema"] == schema
