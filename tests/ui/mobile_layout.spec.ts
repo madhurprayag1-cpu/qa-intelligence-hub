@@ -85,10 +85,7 @@ test.describe("Phone layout at 375px", () => {
   });
 });
 
-/**
- * The views that fit at every width. Run Explorer, the test runner and the
- * catalog have their own page-width checks beside their components.
- */
+/** The views that must fit at every width. */
 const VIEWS: { name: string; url: string; ready: string }[] = [
   { name: "flights", url: "/", ready: "search-flights-btn" },
   { name: "booking tracker", url: "/?tab=manage", ready: "lookup-input" },
@@ -96,7 +93,7 @@ const VIEWS: { name: string; url: string; ready: string }[] = [
   { name: "fintech", url: "/?domain=fintech", ready: "fintech-view" },
   { name: "ecommerce", url: "/?domain=ecommerce", ready: "ecommerce-view" },
   { name: "telecom", url: "/?domain=telecom", ready: "telecom-view" },
-  ...["overview", "tests", "defects", "ai", "gate", "self-heal", "value"].map((subTab) => ({
+  ...["overview", "tests", "runs", "defects", "ai", "gate", "runner", "self-heal", "catalog", "value"].map((subTab) => ({
     name: `QA ${subTab}`,
     url: `/?tab=qa-platform&subtab=${subTab}`,
     ready: `qa-subtab-${subTab}`,

@@ -12,9 +12,10 @@ It is disabled by default: without the provider's API key it writes a
 Budget control: before each model call the run reserves the worst-case cost
 (estimated prompt tokens + ``max_output_tokens``). If that reservation would
 take spend over the budget, the run stops with status ``budget_exhausted``.
-ClaudeProvider caps output at 1024 tokens, so the reservation is a hard
-bound; Gemini/OpenAI providers send no output cap, so the run also stops as
-soon as recorded spend passes the budget (overshoot at most one response).
+The config reserves 1024 output tokens, the cap that the Claude and OpenAI
+providers send. Gemini gets a cap of 4096 (thinking tokens count towards it), so
+one answer can use more than was reserved; the run therefore also stops as soon
+as recorded spend passes the budget (overshoot at most one response).
 Token counts are character-based estimates (the providers do not all report
 usage) plus the thinking tokens that Gemini reports, so treat reported cost as an
 estimate, not an invoice.

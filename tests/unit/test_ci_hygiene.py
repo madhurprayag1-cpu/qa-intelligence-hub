@@ -7,7 +7,11 @@ files. No PyYAML: CI's backend job does not install it.
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
+import sys
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -138,6 +142,178 @@ def test_ci_checks_runtime_dependency_licences():
     assert "Frontend runtime dependency licence check" in security
 
 
+def _step_script(workflow_text: str, step: str) -> str:
+    """The shell script of one named step, as the runner gets it."""
+    block = workflow_text.split(f"- name: {step}\n", 1)[1].split("\n        run: |\n", 1)[1]
+    lines = []
+    for line in block.splitlines():
+        if line.strip() and not line.startswith(" " * 10):
+            break
+        lines.append(line)
+    return textwrap.dedent("\n".join(lines))
+
+
+# --- ci.yml: API breaking-change gate, run as a script --------------------------
+
+BASELINE = ".qa/openapi-baseline.json"
+NO_SHA = "0" * 40
+
+
+def _spec(*paths: str) -> str:
+    operation = {"get": {"responses": {"200": {"description": "ok"}}}}
+    return json.dumps({"openapi": "3.1.0", "info": {}, "paths": dict.fromkeys(paths, operation)})
+
+
+class _GateSandbox:
+    """A shallow clone of a small remote, with the gate's Python and sleep replaced.
+
+    `export` writes `head_spec`; `diff` runs the real qa-engine/openapi_diff.py.
+    """
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.remote, self.work, self.bin = root / "remote", root / "work", root / "bin"
+        self.head_spec = root / "head.json"
+        self.head_spec.write_text(_spec("/a", "/b"), encoding="utf-8")
+        self.remote.mkdir()
+        self.bin.mkdir()
+        self._git(self.remote, "init", "--quiet", "--initial-branch=main")
+        self._git(self.remote, "config", "uploadpack.allowAnySHA1InWant", "true")
+        diff = REPO_ROOT / "qa-engine" / "openapi_diff.py"
+        self._stub(
+            "python",
+            f'if [ "$2" = export ]; then cp "{self.head_spec}" "$4"; else shift; exec "{sys.executable}" "{diff}" "$@"; fi',
+        )
+        self._stub("sleep", f'echo "$1" >> "{root / "sleeps"}"')
+
+    def _stub(self, name: str, body: str) -> None:
+        path = self.bin / name
+        path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        path.chmod(0o755)
+
+    def _env(self) -> dict[str, str]:
+        env = {key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "GITHUB_"))}
+        identity = {f"GIT_{who}_{what}": "test" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}
+        return {**env, **identity, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def _git(self, cwd: Path, *args: str) -> str:
+        done = subprocess.run(["git", *args], cwd=cwd, env=self._env(), check=True, capture_output=True, text=True)
+        return done.stdout.strip()
+
+    def commit(self, baseline: str | None) -> str:
+        """Commit this baseline (None: no baseline file) on the remote's main."""
+        path = self.remote / BASELINE
+        path.parent.mkdir(exist_ok=True)
+        path.unlink(missing_ok=True)
+        if baseline is not None:
+            path.write_text(baseline, encoding="utf-8")
+        self._git(self.remote, "add", "--all")
+        self._git(self.remote, "commit", "--quiet", "--allow-empty", "-m", "change")
+        return self._git(self.remote, "rev-parse", "HEAD")
+
+    def checkout(self, depth: int = 2) -> None:
+        self._git(self.root, "clone", "--quiet", f"--depth={depth}", self.remote.as_uri(), str(self.work))
+
+    def break_remote(self) -> None:
+        self._git(self.work, "remote", "set-url", "origin", (self.root / "gone").as_uri())
+
+    def run(self, base_sha: str, event: str = "pull_request", first_baseline: str = "false") -> tuple[int, str]:
+        env = {
+            **self._env(),
+            "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
+            "GITHUB_EVENT_NAME": event,
+            "GITHUB_STEP_SUMMARY": str(self.root / "summary.md"),
+            "BASE_SHA": base_sha,
+            "FIRST_BASELINE": first_baseline,
+        }
+        script = self.root / "step.sh"
+        script.write_text(_step_script(CI, "API breaking-change gate"), encoding="utf-8")
+        done = subprocess.run(
+            ["bash", "-e", str(script)], cwd=self.work, env=env, capture_output=True, text=True, timeout=60
+        )
+        return done.returncode, done.stdout + done.stderr
+
+
+@pytest.fixture
+def gate(tmp_path):
+    return _GateSandbox(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("base_paths", "code", "verdict"), [(("/a", "/b"), 0, "PASSED"), (("/a", "/b", "/removed"), 1, "FAILED")]
+)
+@pytest.mark.parametrize(("event", "depth"), [("pull_request", 2), ("pull_request", 1), ("push", 1)])
+def test_api_gate_compares_with_the_base(gate, base_paths, code, verdict, event, depth):
+    """Depth 2 holds the base already; with depth 1 the step fetches it."""
+    base = gate.commit(_spec(*base_paths))
+    gate.commit(_spec("/a", "/b"))
+    gate.checkout(depth)
+    result, output = gate.run(base, event)
+    assert result == code, output
+    assert verdict in output + (gate.root / "summary.md").read_text(encoding="utf-8")
+
+
+def test_api_gate_needs_no_fetch_when_the_checkout_holds_the_base(gate):
+    base = gate.commit(_spec("/a", "/b", "/removed"))
+    gate.commit(_spec("/a", "/b"))
+    gate.checkout()
+    gate.break_remote()
+    assert gate.run(base)[0] == 1
+    assert gate.run(gate.commit(_spec("/a")))[0] == 1  # not in the checkout, cannot be fetched
+    assert re.search(r"^          fetch-depth: 2$", _jobs(CI)["backend"], re.M)
+
+
+@pytest.mark.parametrize("event", ["pull_request", "push"])
+def test_api_gate_fails_when_the_base_cannot_be_fetched(gate, event):
+    base = gate.commit(_spec("/a", "/b"))
+    gate.commit(_spec("/a", "/b"))
+    gate.checkout(depth=1)
+    gate.break_remote()
+    code, output = gate.run(base, event)
+    assert code == 1, output
+    assert f"::error title=API breaking-change gate::Could not fetch the base revision {base}" in output
+    assert "skipped" not in output
+    assert len((gate.root / "sleeps").read_text(encoding="utf-8").splitlines()) == 3  # three tries
+
+
+def test_api_gate_fails_when_the_base_has_no_baseline(gate):
+    base = gate.commit(None)
+    gate.commit(_spec("/a", "/b"))
+    gate.checkout()
+    code, output = gate.run(base)
+    assert code == 1, output
+    assert f"has no {BASELINE}, so nothing was compared" in output
+    # Only the change that adds the first baseline says so, and only then it is a skip.
+    code, output = gate.run(base, first_baseline="true")
+    assert (code, "Breaking-change diff skipped" in output) == (0, True), output
+    assert 'FIRST_BASELINE: "false"' in _jobs(CI)["backend"]
+
+
+def test_api_gate_first_baseline_switch_does_not_skip_a_real_comparison(gate):
+    base = gate.commit(_spec("/a", "/b", "/removed"))
+    gate.commit(_spec("/a", "/b"))
+    gate.checkout()
+    assert gate.run(base, first_baseline="true")[0] == 1
+
+
+@pytest.mark.parametrize(
+    ("event", "base_sha", "code"),
+    [
+        ("workflow_dispatch", "", 0),
+        ("push", NO_SHA, 0),
+        ("push", "", 1),
+        ("pull_request", "", 1),
+        ("pull_request", NO_SHA, 1),
+    ],
+)
+def test_api_gate_skips_only_runs_without_a_base(gate, event, base_sha, code):
+    gate.commit(_spec("/a", "/b"))
+    gate.checkout()
+    result, output = gate.run(base_sha, event)
+    assert result == code, output
+    assert ("skipped" in output) == (code == 0)
+
+
 # --- supply-chain.yml / alerts ------------------------------------------------
 
 
@@ -146,6 +322,81 @@ def test_grype_gate_fails_on_fixable_high():
     gate = text.split("Gate on fixable Critical and High vulnerabilities", 1)[1].split("- name:", 1)[0]
     assert 'severity == "High" and .vulnerability.fix.state == "fixed"' in gate
     assert "exit 1" in gate
+
+
+@pytest.mark.parametrize(
+    ("report", "code"),
+    [
+        ('{"matches": []}', 0),
+        ('{"matches": [{"vulnerability": {"severity": "High", "fix": {"state": "fixed"}}}]}', 1),
+        ("", 1),
+        ("{}", 1),
+        (None, 1),
+    ],
+)
+def test_grype_gate_fails_without_a_readable_report(tmp_path, report, code):
+    """An empty report counted as zero findings, so the gate passed."""
+    workflow = (WORKFLOWS / "supply-chain.yml").read_text(encoding="utf-8")
+    script = _step_script(workflow, "Gate on fixable Critical and High vulnerabilities")
+    if report is not None:
+        (tmp_path / "grype-backend.json").write_text(report, encoding="utf-8")
+    done = subprocess.run(
+        ["bash", "-e", "-c", script],
+        cwd=tmp_path,
+        env={**os.environ, "IMAGE": "backend"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == code, done.stdout + done.stderr
+
+
+def test_image_gate_texts_match_the_gate():
+    """The gate fails on fixable Critical and fixable High; the texts say so."""
+    grype = (REPO_ROOT / ".grype.yaml").read_text(encoding="utf-8")
+    doc = (REPO_ROOT / "docs" / "SUPPLY_CHAIN.md").read_text(encoding="utf-8")
+    assert "fails on any Critical or High vulnerability with a fix available" in grype
+    row = next(line for line in doc.splitlines() if line.startswith("| Image vulnerability scan |"))
+    assert "Critical or High with a fix available" in row
+    assert "Extend the image gate to fixable High" not in doc
+
+
+# A command that runs third-party package code.
+INSTALLS = re.compile(r"\b(?:pip install|npm (?:ci|install|i|run)|npx)\b")
+
+
+@pytest.mark.parametrize("workflow", sorted(p.name for p in WORKFLOWS.glob("*.yml")))
+def test_only_jobs_that_push_keep_the_token_and_they_install_nothing(workflow):
+    """A checkout that keeps the token leaves it readable to every later step."""
+    for job, block in _jobs((WORKFLOWS / workflow).read_text(encoding="utf-8")).items():
+        code = "\n".join(line for line in block.splitlines() if not line.lstrip().startswith("#"))
+        pushes = re.search(r"\bgit push\b", code) is not None
+        keeps = "persist-credentials: true" in code
+        assert keeps == pushes, f"{workflow}: job '{job}' pushes={pushes} but keeps the token={keeps}"
+        if pushes or re.search(r"^      contents: write\b", code, re.M):
+            assert not INSTALLS.search(code), f"{workflow}: job '{job}' can write and installs packages"
+
+
+def test_no_workflow_grants_write_access_to_every_job():
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        top = path.read_text(encoding="utf-8").split("\njobs:\n", 1)[0]
+        block = re.search(r"^permissions:(.*(?:\n  .*)*)", top, re.M)
+        assert block, f"{path.name}: no top-level permissions"
+        assert "write" not in block.group(1), f"{path.name}: give write access to one job, not to all"
+
+
+def test_every_zap_override_has_a_review_date():
+    """An override stays until someone looks at it again, so it names the day."""
+    comments: list[str] = []
+    rules = 0
+    for line in (REPO_ROOT / ".zap" / "rules.tsv").read_text(encoding="utf-8").splitlines():
+        if line.startswith("#"):
+            comments.append(line)
+        elif line.strip():
+            rules += 1
+            assert re.fullmatch(r"# review-by: \d{4}-\d{2}-\d{2}", comments[-1] if comments else ""), line
+            comments = []
+    assert rules, "no override left: drop this check"
 
 
 def test_uptime_probe_uses_shared_alert_with_summary():
@@ -194,6 +445,26 @@ def test_evidence_publish_pr_regenerates_the_catalog():
     assert regen < publish.index('git add "$EVIDENCE_DIR" "$CATALOG_DIR"')
     assert "CATALOG_DIR: tests/catalog" in publish
     assert '-e "^$EVIDENCE_DIR/" -e "^$CATALOG_DIR/"' in publish
+
+
+def test_evidence_publish_builds_read_only_and_pushes_without_packages():
+    text = (WORKFLOWS / "publish-test-evidence.yml").read_text(encoding="utf-8")
+    jobs = _jobs(text)
+    build, publish = jobs["build"], jobs["publish"]
+    assert "\npermissions: {}\n" in text
+    assert re.findall(r"^      ([a-z-]+): (read|write)\b", build, re.M)[:2] == [
+        ("contents", "read"),
+        ("actions", "read"),
+    ]
+    assert ": write" not in build
+    assert "catalog_manager.py" in build and "catalog_manager.py" not in publish
+    assert "actions/upload-artifact@" in build and "actions/download-artifact@" in publish
+    assert "setup-python" not in publish and "setup-node" not in publish
+    # Both jobs work on one commit of main, even when main moves in between.
+    assert "ref: ${{ needs.build.outputs.base }}" in publish
+    assert re.search(r"^    needs: build$", publish, re.M)
+    assert re.search(r"^    if: needs\.build\.outputs\.skip == ''$", publish, re.M)
+    assert "needs: [build, publish]" in jobs["alert"]
 
 
 def test_bot_prs_dispatch_every_workflow_with_a_required_check():

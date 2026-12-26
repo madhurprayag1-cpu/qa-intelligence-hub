@@ -72,11 +72,11 @@ with the reason).
 
 | STRIDE | Threat | Control and evidence | Status |
 |---|---|---|---|
-| S | Forged or tampered token | `decode_access_token` checks, in this order: HMAC-SHA256 signature with `hmac.compare_digest`; header `alg` equal to `HS256` (any other value is 401, and the key and algorithm are never chosen by the token); `exp` present and not passed; `iss` and `aud`. `test_decode_rejects_tampered_payload`, `test_header_must_declare_hs256`, `test_decode_rejects_signed_token_without_exp_claim`, `test_wrong_or_partial_issuer_audience_is_rejected`, `test_tampered_jwt_token_rejection`. Correctly signed tokens from before `iss`/`aud` existed (life of 24 h at most) are still accepted unless `JWT_ACCEPT_LEGACY_TOKENS=false` (`_is_legacy_token`; `test_legacy_grace_can_be_switched_off`). | Mitigated |
+| S | Forged or tampered token | `decode_access_token` checks, in this order: HMAC-SHA256 signature with `hmac.compare_digest`; header `alg` equal to `HS256` (any other value is 401, and the key and algorithm are never chosen by the token); `exp` present and not passed; `iat` present and not in the future; `nbf`, when present, passed; `iss` and `aud`. `test_decode_rejects_tampered_payload`, `test_header_must_declare_hs256`, `test_decode_rejects_signed_token_without_exp_claim`, `test_wrong_or_partial_issuer_audience_is_rejected`, `test_tampered_jwt_token_rejection`. A token without `iss` and `aud` is refused, and no setting changes that (`test_no_setting_accepts_a_token_without_issuer_and_audience`). | Mitigated |
 | S | Weak or default signing key | `_jwt_secret` uses `is_production_runtime()`, the same fail-closed check as the middleware. In protected mode the app refuses to start unless the key has 32+ characters and is neither a documented placeholder nor a known old value; `test_jwt_secret_production_validation`, `test_jwt_secret_check_runs_on_misconfigured_vercel`, `test_jwt_secret_rejects_weak_or_placeholder_values_in_production` | Mitigated |
 | S | Guessing demo passwords | `/auth/login` answers 403 when `ENVIRONMENT` is `production`/`prod` (`routers/auth.py`) and is not in the public POST allowlist, so it is 403 in every protected mode; `test_demo_login_is_turned_off_with_403`. Locally the passwords are fixed demo strings kept as plain text in `DEMO_USERS`, compared in constant time (`test_login_compares_passwords_in_constant_time`, `test_unknown_email_still_runs_one_constant_time_compare`), with no attempt limit or lockout. | Mitigated (protected mode); by design locally |
 | S | Local identity spoofing | Removed (roadmap P1-6): a caller without a token gets 401 in every runtime, and headers never choose the identity (`get_current_domain_user`; `test_domain_user_outside_production_requires_bearer_token`). The UI gets a passenger token from `/auth/demo-session`; staff actions need `/auth/login`, which works only locally and in CI. | Mitigated |
-| R | No record of who logged in | `routers/auth.py` has no logger. A login leaves only the generic request line (path and status), not the account or the reason for a refusal (F9). | Open |
+| R | No record of who logged in | Each login attempt that reaches the route writes one line with its result and request ID (`routers/auth.py`; `test_each_login_attempt_writes_one_line`). It names no account on purpose, so it shows a burst of failures but not whose login failed (F9). | Partly |
 | I | Credentials disclosed | `/auth/demo-users` returns role, name and email of the synthetic personas only, never passwords; `test_demo_users_endpoint_never_exposes_credentials`. It is 404 when `ENVIRONMENT` is `production`/`prod`; that check is narrower than `is_production_runtime()`, so another protected value leaves this list readable. | Mitigated |
 | D | Token minting flood | `/auth/demo-session` has the per-process limit only (see TB1 D, F6). | Partial |
 | E | Long-lived stolen token | 8 h expiry by default (`DEFAULT_TOKEN_EXPIRY_SECONDS`, `create_access_token`); `JWT_EXPIRY_SECONDS` can set 60 s to 24 h; `test_default_expiry_is_eight_hours`, `test_invalid_or_out_of_range_expiry_falls_back_to_default`. No server-side revocation; `logout()` only clears the browser copy (F5). | Partial |
@@ -160,9 +160,9 @@ exists: then use an `HttpOnly`, `Secure`, `SameSite` cookie with CSRF protection
 remaining CSP directives stay report-only until the UI has no inline styles
 ([`SECURITY_HEADERS.md`](SECURITY_HEADERS.md)).
 
-**F9. No authentication event log.** Blocked requests are now logged with a request ID
-(fixed half). Login success, login failure and role refusals still have no log event
-that names the account or the reason, and nothing raises a security alert.
+**F9. Limited authentication event log.** Blocked requests and login attempts are logged
+with a request ID. The login line holds the result, never the account or the password.
+Role refusals have no log event of their own, and nothing raises a security alert.
 
 **F12. Validation errors repeat the submitted input.** There is no custom handler for
 FastAPI's 422, so the body includes the rejected input. For `/auth/login` outside
@@ -209,7 +209,7 @@ List: <https://top10.owasp.org/2025/0x00_2025-Introduction/> (read 2026-12-25).
 | A06 Insecure Design | This document, server-side booking and payment state rules | `tests/api/test_booking_payment_state_rules.py` | Partly: no gate forces a threat-model update with a design change |
 | A07 Authentication Failures | Signature, `alg`, `exp`, `iss`, `aud` checks; login off in protected mode | `tests/security/test_jwt_hardening.py`, `tests/security/test_login_password_hygiene.py`, `test_demo_login_is_turned_off_with_403` | Partly: no revocation (F5), no login attempt limit outside protected mode |
 | A08 Software or Data Integrity Failures | Signed tokens, action pins, checksum of the Gitleaks binary, evidence check workflow | `test_repository_workflows_are_pinned`, `test_token_signature_is_hmac_sha256_over_header_and_payload` | Covered |
-| A09 Security Logging and Alerting Failures | One JSON line per request, optional Sentry, alerts for failed scheduled checks | `test_one_log_line_per_request`, `tests/unit/test_scheduled_workflow_alerts.py` | Partly: no authentication event log and no security alert (F9) |
+| A09 Security Logging and Alerting Failures | One JSON line per request, optional Sentry, alerts for failed scheduled checks | `test_one_log_line_per_request`, `tests/unit/test_scheduled_workflow_alerts.py` | Partly: login lines name no account, role refusals have no log event, no security alert (F9) |
 | A10 Mishandling of Exceptional Conditions | JSON 500/409/503 handlers, fail-closed database errors | `tests/api/test_global_error_handler.py`, `tests/resilience/test_domain_db_faults.py` | Partly: F12, F13 |
 
 ### OWASP API Security Top 10:2023

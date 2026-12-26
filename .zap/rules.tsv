@@ -6,7 +6,8 @@
 #         | FAIL   (fail the job on any alert from this rule, whatever its risk)
 # Out-of-scope URLs for one rule (or * for all): <rule id><TAB>OUTOFSCOPE<TAB><URL regex>
 # Rule ids: https://www.zaproxy.org/docs/alerts/
-# Every override needs a reason and, where possible, an issue link.
+# Every override needs a reason and, where possible, an issue link. The comment line
+# right above it is "# review-by: YYYY-MM-DD": triage it again by then, or remove it.
 # Use real TAB characters; a non-comment line with no TAB breaks the action's parsing.
 # Example (do not uncomment without triage):
 # 10049	IGNORE	Storable/cacheable responses: API responses carry no secrets; see issue #NNN
@@ -20,4 +21,5 @@
 # SQL statement, and responses differ only in "duration_ms" (wall-clock jitter, e.g. 0.01
 # vs 0.03 for the same request) and "quality_gate.run_id" (time based), which is what ZAP's
 # true/false comparison picked up. Scoped to this rule and this URL only; see docs/DAST.md.
+# review-by: 2027-06-14
 40018	OUTOFSCOPE	^http://127\.0\.0\.1:8000/qa/test-runner/execute$

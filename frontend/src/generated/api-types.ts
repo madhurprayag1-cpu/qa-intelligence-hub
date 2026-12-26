@@ -282,7 +282,7 @@ export interface paths {
         put?: never;
         /**
          * Create Booking
-         * @description Book seats on a flight. Send an Idempotency-Key header to make client retries safe.
+         * @description Book seats on a flight that has not departed. Send an Idempotency-Key header to make client retries safe.
          */
         post: operations["create_booking_bookings_post"];
         delete?: never;
@@ -354,7 +354,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel Booking */
+        /**
+         * Cancel Booking
+         * @description Cancel a booking before departure, release its seats and refund a payment.
+         */
         post: operations["cancel_booking_bookings__booking_id__cancel_post"];
         delete?: never;
         options?: never;
@@ -696,7 +699,7 @@ export interface paths {
         put?: never;
         /**
          * Evaluate Fraud Risk
-         * @description Evaluates real-time transaction risk using automated velocity and geographic rules.
+         * @description Scores the risk of one transaction with fixed velocity, corridor and amount rules.
          *     Supports defect simulation:
          *     - FRAUD_VELOCITY_BYPASS: Bypasses rate-limiting and approves high velocity attacks.
          */
@@ -761,10 +764,13 @@ export interface paths {
          * @description Executes an atomic double-entry fund transfer between two accounts.
          *     The caller must own the source account (admin and staff may move any);
          *     the database is the only ledger and both accounts are locked while it changes.
+         *     Both accounts must be active and hold the same currency (422 otherwise).
+         *     The KYC tier limit is daily: the source account's settled transfers since
+         *     00:00 UTC plus this one, in units of the account's own currency (422 above it).
          *     Supports defect simulation:
          *     - DOUBLE_DEBIT_RACE: Reports a double debit that drives the balance negative.
          *       Simulated only: nothing is written, because the ledger's CHECK (balance >= 0) refuses it.
-         *     - KYC_TIER_LIMIT_BYPASS: Permits transfer amounts exceeding customer KYC daily limit.
+         *     - KYC_TIER_LIMIT_BYPASS: Skips the KYC daily limit.
          */
         post: operations["execute_transfer_fintech_transfers_post"];
         delete?: never;
@@ -1091,7 +1097,7 @@ export interface paths {
         put?: never;
         /**
          * Create Payment
-         * @description Pay a CONFIRMED booking. Send an Idempotency-Key header to make client retries safe.
+         * @description Pay a CONFIRMED booking before departure. Send an Idempotency-Key header to make client retries safe.
          */
         post: operations["create_payment_payments_post"];
         delete?: never;
@@ -3319,7 +3325,7 @@ export interface components {
         };
         /**
          * FraudEvaluationRequest
-         * @description Real-time transaction fraud evaluation request.
+         * @description Transaction fraud evaluation request.
          */
         FraudEvaluationRequest: {
             /** Account Id */
@@ -6268,7 +6274,10 @@ export interface components {
              * @description Positive amount in the source account's currency.
              */
             amount?: number | string | null;
-            /** Currency */
+            /**
+             * Currency
+             * @description Optional. If sent, it must be the source account's currency.
+             */
             currency?: string | null;
             /** Destination Account Id */
             destination_account_id?: string | null;
@@ -6758,6 +6767,15 @@ export interface operations {
                     "application/json": components["schemas"]["TokenResponse"];
                 };
             };
+            /** @description Wrong email or password. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Turned off on this deployment (not a temporary outage). */
             403: {
                 headers: {
@@ -6825,6 +6843,15 @@ export interface operations {
             };
             /** @description Turned off on this deployment (not a temporary outage). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The flight has departed or has too few seats, or the first request with this Idempotency-Key is still running. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6943,6 +6970,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BookingCancelResponse"];
+                };
+            };
+            /** @description Already cancelled, or the flight has departed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -8270,6 +8306,15 @@ export interface operations {
             };
             /** @description Turned off on this deployment (not a temporary outage). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The booking is already paid or cancelled, the flight has departed, or the first request with this Idempotency-Key is still running. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

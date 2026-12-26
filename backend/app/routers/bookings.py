@@ -7,7 +7,7 @@ from collections import OrderedDict
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from app.core.timeutil import isoformat_utc
+from app.core.timeutil import as_naive_utc, isoformat_utc, utc_now
 from app.core.errors import unprocessable
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -16,9 +16,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.core.ancillaries import calculate_ancillary_breakdown, get_ancillary_catalog
 from app.core.auth import User, get_current_user
-from app.core.config import settings
 from app.domains.airline.defects import DefectType, get_active_defect
 from app.core.ownership import assert_owner_or_role
+from app.core.production_safety import is_production_runtime
 from app.db.database import get_db
 from app.models.booking import Booking
 from app.models.flight import Flight
@@ -51,6 +51,12 @@ def assert_booking_access(user: User, booking: Booking, privileged_roles: frozen
         privileged_roles=privileged_roles,
         not_found_detail="Booking not found",
     )
+
+
+def assert_not_departed(flight: Flight | None, action: str) -> None:
+    """Raise 409 once the flight's departure time has passed; until then it can be ``action``."""
+    if flight is not None and as_naive_utc(flight.departure_time) <= as_naive_utc(utc_now()):
+        raise HTTPException(status_code=409, detail=f"Flight has departed and can no longer be {action}")
 
 
 # Booking references keep the documented QAH-XXXXXXXX format (the column is
@@ -163,7 +169,19 @@ async def get_ancillaries_catalog():
     return get_ancillary_catalog()
 
 
-@router.post("", response_model=BookingResponse, status_code=201, responses=_TURNED_OFF_RESPONSES)
+@router.post(
+    "",
+    response_model=BookingResponse,
+    status_code=201,
+    responses={
+        **_TURNED_OFF_RESPONSES,
+        409: {
+            "model": ErrorDetail,
+            "description": "The flight has departed or has too few seats, or the first request with this "
+            "Idempotency-Key is still running.",
+        },
+    },
+)
 def create_booking(
     payload: BookingCreate,
     request: Request,
@@ -177,8 +195,8 @@ def create_booking(
         description=IDEMPOTENCY_KEY_DESCRIPTION,
     ),
 ):
-    """Book seats on a flight. Send an Idempotency-Key header to make client retries safe."""
-    if settings.environment.lower() in {"production", "prod"} and current_user.email != "passenger@qahub.io":
+    """Book seats on a flight that has not departed. Send an Idempotency-Key header to make client retries safe."""
+    if is_production_runtime() and current_user.email != "passenger@qahub.io":
         raise HTTPException(status_code=403, detail="Booking is disabled until production authentication is configured")
     return idempotent_create(
         "POST /bookings",
@@ -197,6 +215,7 @@ def _create_booking(payload: BookingCreate, request: Request, current_user: User
     flight = db.get(Flight, payload.flight_id, with_for_update=True)
     if not flight or not flight.active:
         raise HTTPException(status_code=404, detail="Flight not found")
+    assert_not_departed(flight, "booked")
 
     # Defect Hook: OVERBOOKING_RACE bypasses the seat availability check, so
     # the booking is accepted (201 instead of 409). The defect shows in the
@@ -307,13 +326,18 @@ def get_booking_by_reference(
     return booking
 
 
-@router.post("/{booking_id}/cancel", response_model=BookingCancelResponse)
+@router.post(
+    "/{booking_id}/cancel",
+    response_model=BookingCancelResponse,
+    responses={409: {"model": ErrorDetail, "description": "Already cancelled, or the flight has departed."}},
+)
 def cancel_booking(
     booking_id: int,
     request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    """Cancel a booking before departure, release its seats and refund a payment."""
     # Row lock: overlapping cancellations of one booking run one at a time, so
     # the CANCELLED check and the seat restore below are atomic.
     booking = db.get(Booking, booking_id, with_for_update=True)
@@ -326,6 +350,7 @@ def cancel_booking(
         raise HTTPException(status_code=409, detail="Booking is already cancelled")
 
     flight = db.get(Flight, booking.flight_id, with_for_update=True)
+    assert_not_departed(flight, "cancelled")
     seats_to_release = booking.seats
 
     # Restore seat inventory on flight, never past its capacity: a booking

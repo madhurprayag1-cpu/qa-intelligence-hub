@@ -279,5 +279,7 @@ async def test_mock_and_live_paths_produce_the_same_report_schema(tmp_path):
     assert offline["metadata"]["model_version_reported"] == live.NOT_REPORTED
     assert live_report["metadata"]["model_version_reported"] == "gemini-3.1-flash-lite-001"
     # The live path sent the configured seed and temperature on every call.
-    assert seen and all(p["generationConfig"] == {"temperature": 1.0, "seed": 1729} for p in seen)
+    assert seen and all(
+        p["generationConfig"] == {"temperature": 1.0, "maxOutputTokens": 4096, "seed": 1729} for p in seen
+    )
     assert "test-key-not-a-secret" not in json.dumps(live_report)
