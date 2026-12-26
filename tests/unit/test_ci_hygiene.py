@@ -87,6 +87,7 @@ def test_ci_cancels_only_superseded_pull_request_runs():
         "slack-alert.yml",
         "migrate-production.yml",
         "branch-cleanup.yml",
+        "quickstart-check.yml",
     ],
 )
 def test_every_job_has_a_timeout(workflow):
