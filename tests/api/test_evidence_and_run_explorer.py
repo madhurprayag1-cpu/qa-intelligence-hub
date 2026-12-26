@@ -1,5 +1,6 @@
 from urllib.parse import quote
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core import evidence_explorer
@@ -100,6 +101,7 @@ def test_get_individual_test_details_are_the_stored_record(client: TestClient):
         assert (detail["domain"], detail["layer"]) == (rec["domain"].upper(), rec["layer"].upper())
         assert (detail["capability_id"], detail["priority"]) == (cap["id"], cap["priority"])
         assert detail["preconditions"] == cap["preconditions"]
+        assert detail["duration_recorded"] is True
 
         # The snapshot holds none of these, so the answer says "not recorded".
         assert detail["assertions"] == []
@@ -159,6 +161,27 @@ def test_stored_checks_are_returned_as_recorded(client: TestClient, monkeypatch)
     response = client.get(f"/qa/tests/{quote(record['test_id'], safe='')}")
     assert response.status_code == 200
     assert response.json()["assertions"] == checks
+
+
+@pytest.mark.parametrize(
+    "stored, recorded, seconds, milliseconds",
+    [
+        ({"duration": 1.25}, True, 1.25, 1250),
+        ({"duration": 0}, True, 0, 0),
+        ({"duration": None}, False, 0, 0),
+        ({}, False, 0, 0),
+    ],
+    ids=["stored", "stored as zero", "stored as null", "not stored"],
+)
+def test_detail_says_whether_a_duration_was_recorded(
+    client: TestClient, monkeypatch, stored, recorded, seconds, milliseconds
+):
+    """A test that took 0 s and a test without a stored duration both answer 0; the flag tells them apart."""
+    record = {"test_id": "pytest::tests.sample::test_stored", "status": "PASS", **stored}
+    monkeypatch.setattr(evidence_explorer, "get_run_records", lambda run_id=None: ("RUN-SAMPLE", [record]))
+    detail = client.get(f"/qa/tests/{quote(record['test_id'], safe='')}").json()
+    assert detail["duration_recorded"] is recorded
+    assert (detail["duration_sec"], detail["duration_ms"]) == (seconds, milliseconds)
 
 
 def test_list_runs_and_run_detail(client: TestClient):

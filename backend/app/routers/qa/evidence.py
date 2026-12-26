@@ -18,6 +18,11 @@ from app.schemas.qa import QaLatestEvidence, QaRunPage, QaRunSummary, QaTestEvid
 
 router = APIRouter()
 
+# Also answered by the two list routes: a page of an unknown run is never another run's page.
+_RUN_NOT_FOUND: dict[int | str, dict[str, Any]] = {
+    404: {"model": ErrorDetail, "description": "No stored run has this run_id."}
+}
+
 
 def _tests_page(run_id: str | None, **filters: Any) -> dict[str, Any]:
     """One page of a run's tests; 404 when ``run_id`` names no stored run."""
@@ -71,7 +76,7 @@ def get_latest_evidence(
     }
 
 
-@router.get("/tests", response_model=QaTestPage)
+@router.get("/tests", response_model=QaTestPage, responses=_RUN_NOT_FOUND)
 def list_tests(
     run_id: ShortQuery = None,
     domain: ShortQuery = None,
@@ -95,7 +100,7 @@ def list_tests(
 
 @router.get("/tests/{test_id:path}", response_model=QaTestEvidence, responses={404: {"model": ErrorDetail}})
 def get_test_details(test_id: str, run_id: ShortQuery = None):
-    """Returns granular test evidence including Expected vs Actual assertions."""
+    """Returns the stored evidence of one test in the chosen run (the latest run when none is named)."""
     details = get_detailed_test_evidence(test_id, run_id=run_id)
     if not details:
         in_run = f" in run '{run_id}'" if run_id else ""
@@ -118,7 +123,7 @@ def get_run_details(run_id: str):
     return run_info
 
 
-@router.get("/runs/{run_id}/tests", response_model=QaTestPage)
+@router.get("/runs/{run_id}/tests", response_model=QaTestPage, responses=_RUN_NOT_FOUND)
 def get_run_tests(
     run_id: str,
     domain: ShortQuery = None,
