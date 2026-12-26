@@ -4,12 +4,13 @@ Adheres to AGENTS.md Sections 2, 5, 6, 11, 24:
 - Verifies /qa/layers endpoint for test pyramid metadata
 - Verifies /qa/regression/impact for git diff impact calculation
 - Verifies /qa/test-runner/execute is a labelled simulation that is never persisted
-- Verifies /qa/reporting/release-report for AI-generated executive sign-offs
+- Verifies /qa/reporting/release-report for the template release summary
 """
 
 import secrets
 
 from agents import UIHealingAgent
+import pytest
 from fastapi.testclient import TestClient
 from tests.helpers.sessions import _qa_staff_session  # noqa: F401  (autouse fixture: QA staff session)
 
@@ -30,14 +31,18 @@ def test_get_qa_layers(client: TestClient):
 
 
 def test_get_qa_layers_include_all_catalog_layers(client: TestClient):
-    """The explicit catalog view exposes all 11 layers and labels capability counts."""
+    """The explicit catalog view exposes every catalog layer with its catalog count."""
     resp = client.get("/qa/layers?include_all=true")
     assert resp.status_code == 200
     data = resp.json()
 
-    assert data["total_layers"] == 11
+    summary = client.get("/qa/catalog/summary").json()
+    assert data["total_layers"] == 12
     assert data["total_capabilities"] == data["total_tests"]
     assert data["total_capabilities"] == sum(layer["test_count"] for layer in data["layers"])
+    assert data["total_capabilities"] == summary["total_capabilities"], "a catalog layer is missing from the list"
+    counts = {layer["id"]: layer["test_count"] for layer in data["layers"]}
+    assert counts["core"] == summary["by_layer"]["CORE"]
     layer_ids = [layer["id"] for layer in data["layers"]]
     assert layer_ids == [
         "database",
@@ -51,7 +56,24 @@ def test_get_qa_layers_include_all_catalog_layers(client: TestClient):
         "domain",
         "ui",
         "performance",
+        "core",
     ]
+
+
+@pytest.mark.parametrize("path", ["/qa/layers", "/qa/layers?include_all=true"])
+def test_layer_names_say_what_the_assistants_are(client: TestClient, path):
+    """The assistants are fixed rules, so neither view calls them agents or an agentic evaluation."""
+    layers = client.get(path).json()["layers"]
+    assistants = next(layer for layer in layers if layer["id"] == "agents")
+    assert (assistants["name"], assistants["layer_type"]) == ("Rule-based QA assistants", "Assistant checks")
+    assert "gentic" not in str(layers)
+
+
+def test_default_layer_counts_are_the_simulated_results(client: TestClient):
+    """Without include_all, test_count is what the simulated runner generates, not a count of real tests."""
+    for layer in client.get("/qa/layers").json()["layers"]:
+        run = client.post("/qa/test-runner/execute", json={"layer": layer["id"]}).json()
+        assert run["total_tests"] == layer["test_count"], layer["id"]
 
 
 def test_calculate_regression_impact_preset(client: TestClient):
@@ -253,7 +275,7 @@ def test_ai_providers_status_never_exposes_key_material(client: TestClient, monk
 
 
 def test_get_qa_layers_include_all(client: TestClient):
-    """Verify full 11-layer topology when include_all is requested."""
+    """Verify the full layer list when include_all is requested."""
     resp = client.get("/qa/layers?include_all=true")
     assert resp.status_code == 200
     data = resp.json()
