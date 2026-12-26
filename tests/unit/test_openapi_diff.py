@@ -163,6 +163,67 @@ def test_backward_compatible_changes_do_not_block(mutate):
     assert _rules(_spec(), head) == []
 
 
+NULL = {"type": "null"}
+INTEGER_OR_NUMBER = [{"type": "integer"}, {"type": "number"}]
+
+
+def _with_property(schema, name, value):
+    spec = _spec()
+    spec["components"]["schemas"][schema]["properties"][name] = value
+    return spec
+
+
+@pytest.mark.parametrize("combinator", ["anyOf", "oneOf"])
+def test_null_added_to_a_union_in_a_response_is_breaking(combinator):
+    """An integer-or-float number that can now be null."""
+    base = _with_property("Booking", "score", {combinator: INTEGER_OR_NUMBER})
+    head = _with_property("Booking", "score", {combinator: [*INTEGER_OR_NUMBER, NULL]})
+    assert [(f.rule, f.level, f.location) for f in od.compare_specs(base, head)] == [
+        ("response-became-nullable", od.BREAKING, "response 200 application/json.score"),
+        ("response-became-nullable", od.BREAKING, "response 201 application/json.score"),
+    ]
+    # The other way round is safe for a client that already handles null.
+    assert od.compare_specs(head, base) == []
+
+
+def test_null_removed_from_a_union_in_a_request_is_breaking():
+    base = _with_property("BookingCreate", "price", {"anyOf": [*INTEGER_OR_NUMBER, NULL]})
+    head = _with_property("BookingCreate", "price", {"anyOf": INTEGER_OR_NUMBER})
+    assert _rules(base, head) == ["request-null-no-longer-accepted"]
+    assert _rules(head, base) == [], "accepting null as well breaks nobody"
+
+
+def test_null_added_behind_a_reference_is_breaking():
+    """The union names a component, and that component can now be null."""
+    union = {"anyOf": [{"$ref": "#/components/schemas/Leg"}, {"$ref": "#/components/schemas/Score"}]}
+    base, head = _with_property("Booking", "extra", union), _with_property("Booking", "extra", union)
+    base["components"]["schemas"]["Score"] = {"anyOf": INTEGER_OR_NUMBER}
+    head["components"]["schemas"]["Score"] = {"anyOf": [*INTEGER_OR_NUMBER, NULL]}
+    assert _rules(base, head) == ["response-became-nullable"] * 2
+
+
+def test_union_that_refers_to_itself_terminates():
+    loop = {"anyOf": [{"$ref": "#/components/schemas/Loop"}, {"type": "string"}]}
+    spec = _with_property("Booking", "loop", {"$ref": "#/components/schemas/Loop"})
+    spec["components"]["schemas"]["Loop"] = loop
+    assert od.compare_specs(spec, copy.deepcopy(spec)) == []
+
+
+@pytest.mark.parametrize("nullable", [False, True])
+def test_union_changes_without_a_null_change_are_judged_as_before(nullable):
+    null = [NULL] if nullable else []
+    base = _with_property("Booking", "score", {"anyOf": [*INTEGER_OR_NUMBER, *null]})
+    wider = _with_property("Booking", "score", {"anyOf": [*INTEGER_OR_NUMBER, {"type": "string"}, *null]})
+    assert od.compare_specs(base, wider) == []
+
+
+def test_null_kept_while_the_union_becomes_one_type_is_no_null_finding():
+    """Null was possible before and still is: only the type change is reported."""
+    base = _with_property("Booking", "score", {"anyOf": [*INTEGER_OR_NUMBER, NULL]})
+    head = _with_property("Booking", "score", {"anyOf": [{"type": "integer"}, NULL]})
+    assert set(_rules(base, head)) == {"type-changed"}
+
+
 def test_recursive_schema_terminates():
     spec = _spec()
     spec["components"]["schemas"]["Leg"]["properties"]["next"] = {"$ref": "#/components/schemas/Leg"}

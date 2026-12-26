@@ -1,23 +1,26 @@
 """Deterministic LLM guardrails for the RAG query and ingestion planes.
 
-Maps to OWASP Top 10 for LLM Applications (2025), see
+Maps to OWASP Top 10 for LLM Applications 2026, with the 2025 ID in brackets, see
 ``docs/security/OWASP_LLM_TOP10.md``:
 
-* LLM01 Prompt Injection: ``detect_prompt_injection`` flags instruction-override,
-  role override and role tags, prompt extraction, instructions smuggled into a
-  document for the model, data-exfiltration requests, encoded or obfuscated
-  payloads, and the common non-English override phrasings, in a user question
-  (direct) or a retrieved chunk (indirect). The attack families it is tested
-  against are listed in tests/security/test_prompt_injection_suite.py.
-* LLM02 Sensitive Information Disclosure: ``redact_sensitive`` masks secrets
-  and card/SSN numbers before text is indexed and before an answer leaves the API.
-* LLM07 System Prompt Leakage: ``DEFAULT_RAG_SYSTEM_PROMPT`` holds behaviour
-  rules only, never credentials, so leaking it discloses nothing sensitive.
+* LLM01:2026 Prompt Injection (LLM01:2025): ``detect_prompt_injection`` flags
+  instruction-override, role override and role tags, prompt extraction,
+  instructions smuggled into a document for the model, data-exfiltration
+  requests, encoded or obfuscated payloads, and the common non-English override
+  phrasings, in a user question (direct) or a retrieved chunk (indirect). The
+  attack families it is tested against, and the known types it does not detect,
+  are listed in tests/security/test_prompt_injection_suite.py.
+* LLM02:2026 Sensitive Information Disclosure (LLM02:2025): ``redact_sensitive``
+  masks secrets and card/SSN numbers before text is indexed and before an answer
+  leaves the API.
+* LLM08:2026 Hidden Context Exposure (LLM07:2025, System Prompt Leakage):
+  ``DEFAULT_RAG_SYSTEM_PROMPT`` holds behaviour rules only, never credentials, so
+  leaking it discloses nothing sensitive.
 
 The checks are pattern based on purpose: they are provider independent,
 explainable in review and run in CI without any model or API key. They are a
 first layer, not a complete defence; a real deployment would add a classifier
-model and keep privileges low (LLM06).
+model and keep privileges low (LLM03:2026 Excessive Agency, LLM06:2025).
 """
 
 from __future__ import annotations

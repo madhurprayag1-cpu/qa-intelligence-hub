@@ -1,12 +1,13 @@
 """P2-10: security response headers served by Vercel for every route.
 
-Parses vercel.json and checks the headers blocks. script-src is enforced for
+Parses vercel.json and checks the headers blocks. The policy is enforced for
 every path except FastAPI's /docs and /redoc (Swagger UI and ReDoc load their
-scripts from a CDN and run an inline script); the rest of the policy (styles,
-fonts, images, connections) stays report-only because the app still sets
-inline style attributes. The inline theme script in frontend/index.html is
-allowed by hash, so this test recomputes the hash to catch drift when that
-script changes.
+scripts from a CDN and run an inline script). One part is looser than the
+report-only copy: the enforced connect-src also allows other https hosts
+(docs/SECURITY_HEADERS.md says why). The inline theme script in
+frontend/index.html is allowed by hash, so this test recomputes the hash to
+catch drift when that script changes. tests/ui/csp_enforced.spec.ts opens the
+app with these headers in a real browser.
 """
 
 from __future__ import annotations
@@ -68,7 +69,6 @@ def test_static_security_headers_present_for_all_routes():
 def test_enforced_csp_restricts_scripts_to_same_origin():
     """script-src is enforced: only same-origin files plus the hashed theme script."""
     enforced = _enforced_csp()
-    assert set(enforced) == {"script-src", "object-src", "base-uri", "frame-ancestors"}
     script_src = enforced["script-src"]
     assert script_src[0] == "'self'"
     assert len(script_src) == 2 and re.fullmatch(r"'sha256-[A-Za-z0-9+/]{43}='", script_src[1]), script_src
@@ -77,14 +77,50 @@ def test_enforced_csp_restricts_scripts_to_same_origin():
     assert enforced["frame-ancestors"] == ["'none'"]
 
 
+def test_enforced_csp_covers_styles_fonts_images_and_forms():
+    enforced = _enforced_csp()
+    assert enforced["default-src"] == ["'self'"]
+    assert enforced["style-src"] == ["'self'"]
+    assert enforced["font-src"] == ["'self'"]
+    assert enforced["img-src"] == ["'self'", "data:"]
+    assert enforced["form-action"] == ["'self'"]
+
+
+def test_only_connect_src_differs_between_the_enforced_and_the_report_only_policy():
+    """Same directives, same sources; connections to other https hosts are reported, not blocked."""
+    enforced = _enforced_csp()
+    report_only = _csp_directives(_all_routes_headers()["Content-Security-Policy-Report-Only"])
+    assert enforced.pop("connect-src") == ["'self'", "https:"]
+    assert report_only.pop("connect-src") == ["'self'"]
+    assert enforced == report_only
+
+
 def test_enforced_csp_allows_no_unsafe_or_remote_scripts():
+    allowed_schemes = {("img-src", "data:"), ("connect-src", "https:")}
     for directive, sources in _enforced_csp().items():
         for source in sources:
-            assert source not in {"'unsafe-inline'", "'unsafe-eval'", "'unsafe-hashes'", "*", "data:", "blob:"}, (
+            assert source not in {"'unsafe-inline'", "'unsafe-eval'", "'unsafe-hashes'", "*", "blob:"}, (
                 directive,
                 source,
             )
-            assert "://" not in source and not source.endswith(":"), (directive, source)
+            if (directive, source) not in allowed_schemes:
+                assert "://" not in source and not source.endswith(":"), (directive, source)
+
+
+def test_assets_are_checked_on_every_use_and_fonts_are_cached_for_a_week():
+    """The rule goes by path, so it also covers a 404 under /assets: a browser must never keep that one."""
+    assert _block("/assets/(.*)") == {"Cache-Control": "public, max-age=0, must-revalidate"}
+    assert _block("/fonts/(.*)") == {"Cache-Control": "public, max-age=604800"}
+    assert all("/assets/" not in path.as_posix() for path in (REPO_ROOT / "frontend" / "public").rglob("*"))
+
+
+def test_only_assets_and_fonts_get_a_cache_rule():
+    """index.html, 404.html, qa-value-metrics.json and the API keep their own caching, so a deploy shows at once."""
+    cached = [b["source"] for b in CONFIG["headers"] if any(h["key"].lower() == "cache-control" for h in b["headers"])]
+    assert sorted(cached) == ["/assets/(.*)", "/fonts/(.*)"]
+    rules = [re.compile(rf"^{source}$") for source in cached]
+    for path in ["/", "/index.html", "/404.html", "/404.css", "/qa-value-metrics.json", "/health", "/assets"]:
+        assert not any(rule.match(path) for rule in rules), path
 
 
 def test_api_docs_keep_only_framing_protection():

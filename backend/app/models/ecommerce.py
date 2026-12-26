@@ -148,9 +148,8 @@ class EcomOrderLineModel(Base):
     Migration b3c4d5e6f7a8 backfills rows for orders placed before the table;
     ``scripts/db/backfill_order_lines.py`` is the optional manual re-run.
 
-    ``sku`` has no foreign key to ``ecommerce_products``: checkout accepts a SKU
-    that is not in the catalog (it tracks no stock for it), so a foreign key
-    would turn those checkouts into errors.
+    ``sku`` has no foreign key to ``ecommerce_products``. Checkout sells only
+    catalog products, but older orders may hold a SKU that is not in the catalog.
     """
 
     __tablename__ = "ecommerce_order_lines"

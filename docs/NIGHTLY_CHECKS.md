@@ -64,10 +64,11 @@ provider's price page before enabling a model.
 
 Budget: before each call the run reserves the worst case (estimated prompt
 tokens plus `max_output_tokens`). If that would exceed the budget the run stops
-with `budget_exhausted` and lists the cases it did not run. `ClaudeProvider`
-caps output at 1024 tokens, so for Claude the reservation is a hard bound. The
-Gemini and OpenAI providers send no output cap, so the run also stops as soon
-as recorded spend passes the budget: the overshoot is at most one response. Token counts are
+with `budget_exhausted` and lists the cases it did not run. `max_output_tokens`
+is 1024, the output cap that the Claude and OpenAI providers send. Gemini gets a
+cap of 4096, because its cap also counts thinking tokens, so one Gemini answer
+can use more than was reserved. The run therefore also stops as soon as recorded
+spend passes the budget: the overshoot is at most one response. Token counts are
 character-based estimates, so the reported cost is an estimate, not an invoice.
 
 Default provider: Gemini on the free tier of the Gemini API, model

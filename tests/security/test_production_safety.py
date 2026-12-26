@@ -19,6 +19,7 @@ from app.core.production_safety import (
 )
 from app.main import app
 from tests.conftest import auth_headers
+from tests.helpers.flights import future_flights
 
 
 @pytest.fixture
@@ -215,7 +216,7 @@ ID_FORMS = {
 def demo_user_booking_id(client):
     """A paid booking that belongs to the public demo user, created with writes enabled."""
     headers = auth_headers()
-    flight = max(client.get("/flights").json(), key=lambda row: row["available_seats"])
+    flight = max(future_flights(), key=lambda row: row["available_seats"])
     booking = client.post(
         "/bookings",
         headers=headers,

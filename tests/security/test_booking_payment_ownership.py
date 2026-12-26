@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from app.core.auth import DEMO_USERS, User
 from tests.conftest import auth_headers, auth_headers_for_user
+from tests.helpers.flights import future_flights
 
 OWNER = User(id=8101, email="ownership-owner@example.test", name="Ownership Owner", role="passenger")
 OTHER_PASSENGER = User(id=8102, email="ownership-other@example.test", name="Other Passenger", role="passenger")
@@ -28,7 +29,7 @@ def _headers(identity: str) -> dict[str, str]:
 
 
 def _booking(client: TestClient) -> dict:
-    flights = client.get("/flights").json()
+    flights = future_flights()
     flight = max(flights, key=lambda f: f.get("available_seats", 0))
     response = client.post(
         "/bookings",

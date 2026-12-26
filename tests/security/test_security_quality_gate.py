@@ -272,6 +272,7 @@ def test_generate_pr_markdown_report_includes_security_table():
         security_vulnerabilities=0,
         critical_security_vulnerabilities=0,
         pci_dss_violations=0,
+        security_compliance_rate=1.0,
     )
     res = evaluate_policy_gate(inp, PRESET_POLICIES["PRODUCTION_STRICT"])
     md = generate_pr_markdown_report(res)
@@ -456,3 +457,22 @@ def test_api_quality_gate_policies_includes_security_fields():
     assert "max_pci_dss_violations" in strict
     assert "min_security_compliance_rate" in strict
     assert strict["max_pci_dss_violations"] == 0
+
+
+@pytest.mark.parametrize("mode", ["gate", "attack", "custom"])
+def test_scanner_text_says_whose_payloads_and_what_the_exit_code_means(mode, tmp_path, capsys):
+    arguments = ["--mode", mode]
+    if mode == "custom":
+        suite = tmp_path / "suite.json"
+        suite.write_text(json.dumps([{"name": "mine", "endpoint": "/x", "payload": {"a": "b"}}]), encoding="utf-8")
+        arguments += ["--suite-file", str(suite)]
+    assert run_scanner_cli(arguments) == 0
+    out = capsys.readouterr().out
+    assert ("Payloads from the suite file, fixed patterns" in out) is (mode == "custom")
+    assert ("Fixed payloads, fixed patterns" in out) is (mode != "custom")
+
+    with pytest.raises(SystemExit):
+        run_scanner_cli(["--help"])
+    text = " ".join(capsys.readouterr().out.split())
+    assert "must be found" not in text
+    assert "attack payloads are expected to be found; the exit code does not check it" in text

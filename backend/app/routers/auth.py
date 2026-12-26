@@ -1,7 +1,8 @@
 import hmac
+import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr
 from app.core.auth import (
     DEMO_USERS,
@@ -9,7 +10,8 @@ from app.core.auth import (
     create_access_token,
     get_current_user,
 )
-from app.core.config import settings
+from app.core.errors import unprocessable
+from app.core.production_safety import is_production_runtime
 from app.schemas.auth import DemoUser
 from app.schemas.common import ErrorDetail
 
@@ -18,10 +20,12 @@ _TURNED_OFF_RESPONSES: dict[int | str, dict[str, Any]] = {
     403: {"model": ErrorDetail, "description": "Turned off on this deployment (not a temporary outage)."}
 }
 
+logger = logging.getLogger("qahub.auth")
+
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 # Input cap (roadmap P2-9). Checked in the route, not with Field(max_length), so
-# the 422 never echoes the submitted password back in a validation error body.
+# an oversized attempt gets its log line too.
 MAX_PASSWORD_CHARS = 128
 # Compared against when the email is unknown, so an unknown account costs the
 # same constant-time comparison as a known one (no timing signal).
@@ -39,24 +43,37 @@ class TokenResponse(BaseModel):
     user: User
 
 
-@router.post("/login", response_model=TokenResponse, responses=_TURNED_OFF_RESPONSES)
-async def login(payload: LoginRequest):
+def _log_login(request: Request, result: str) -> None:
+    """One line per attempt: the result and the request ID, never the email or the password."""
+    logger.log(
+        logging.INFO if result == "success" else logging.WARNING,
+        "login attempt",
+        extra={"result": result, "request_id": getattr(request.state, "request_id", None)},
+    )
+
+
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+    responses={**_TURNED_OFF_RESPONSES, 401: {"model": ErrorDetail, "description": "Wrong email or password."}},
+)
+async def login(payload: LoginRequest, request: Request):
     """Authenticate with email and password, issuing a JWT access token."""
-    if settings.environment.lower() in {"production", "prod"}:
+    if is_production_runtime():
+        _log_login(request, "turned_off")
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Demo authentication is disabled in production"
         )
     if len(payload.password) > MAX_PASSWORD_CHARS:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"password must be at most {MAX_PASSWORD_CHARS} characters",
-        )
+        _log_login(request, "password_too_long")
+        raise unprocessable(f"password must be at most {MAX_PASSWORD_CHARS} characters", loc=("body", "password"))
     email_clean = payload.email.lower()
     user_record = DEMO_USERS.get(email_clean)
 
     expected = user_record["password"] if user_record else _NO_ACCOUNT_PASSWORD
     password_ok = hmac.compare_digest(expected.encode("utf-8"), payload.password.encode("utf-8"))
     if not user_record or not password_ok:
+        _log_login(request, "invalid_credentials")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
@@ -71,13 +88,14 @@ async def login(payload: LoginRequest):
     )
 
     token = create_access_token(user)
+    _log_login(request, "success")
     return TokenResponse(access_token=token, token_type="bearer", user=user)
 
 
 @router.get("/demo-users", response_model=list[DemoUser])
 async def list_demo_users():
     """List non-sensitive synthetic demo personas; credentials are never returned."""
-    if settings.environment.lower() in {"production", "prod"}:
+    if is_production_runtime():
         raise HTTPException(status_code=404, detail="Not found")
     return [{"role": user["role"], "name": user["name"], "email": user["email"]} for user in DEMO_USERS.values()]
 
