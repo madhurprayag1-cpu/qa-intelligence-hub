@@ -2780,7 +2780,7 @@
         "type": "object"
       },
       "FraudEvaluationRequest": {
-        "description": "Real-time transaction fraud evaluation request.",
+        "description": "Transaction fraud evaluation request.",
         "properties": {
           "account_id": {
             "title": "Account Id",
@@ -10134,6 +10134,7 @@
                 "type": "null"
               }
             ],
+            "description": "Optional. If sent, it must be the source account's currency.",
             "title": "Currency"
           },
           "destination_account_id": {
@@ -12130,7 +12131,7 @@
     },
     "/fintech/fraud/evaluate": {
       "post": {
-        "description": "Evaluates real-time transaction risk using automated velocity and geographic rules.\nSupports defect simulation:\n- FRAUD_VELOCITY_BYPASS: Bypasses rate-limiting and approves high velocity attacks.",
+        "description": "Scores the risk of one transaction with fixed velocity, corridor and amount rules.\nSupports defect simulation:\n- FRAUD_VELOCITY_BYPASS: Bypasses rate-limiting and approves high velocity attacks.",
         "operationId": "evaluate_fraud_risk_fintech_fraud_evaluate_post",
         "parameters": [
           {
@@ -12307,7 +12308,7 @@
     },
     "/fintech/transfers": {
       "post": {
-        "description": "Executes an atomic double-entry fund transfer between two accounts.\nThe caller must own the source account (admin and staff may move any);\nthe database is the only ledger and both accounts are locked while it changes.\nSupports defect simulation:\n- DOUBLE_DEBIT_RACE: Reports a double debit that drives the balance negative.\n  Simulated only: nothing is written, because the ledger's CHECK (balance >= 0) refuses it.\n- KYC_TIER_LIMIT_BYPASS: Permits transfer amounts exceeding customer KYC daily limit.",
+        "description": "Executes an atomic double-entry fund transfer between two accounts.\nThe caller must own the source account (admin and staff may move any);\nthe database is the only ledger and both accounts are locked while it changes.\nBoth accounts must be active and hold the same currency (422 otherwise).\nThe KYC tier limit is daily: the source account's settled transfers since\n00:00 UTC plus this one, in units of the account's own currency (422 above it).\nSupports defect simulation:\n- DOUBLE_DEBIT_RACE: Reports a double debit that drives the balance negative.\n  Simulated only: nothing is written, because the ledger's CHECK (balance >= 0) refuses it.\n- KYC_TIER_LIMIT_BYPASS: Skips the KYC daily limit.",
         "operationId": "execute_transfer_fintech_transfers_post",
         "parameters": [
           {

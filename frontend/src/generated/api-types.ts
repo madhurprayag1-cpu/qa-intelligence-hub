@@ -690,7 +690,7 @@ export interface paths {
         put?: never;
         /**
          * Evaluate Fraud Risk
-         * @description Evaluates real-time transaction risk using automated velocity and geographic rules.
+         * @description Scores the risk of one transaction with fixed velocity, corridor and amount rules.
          *     Supports defect simulation:
          *     - FRAUD_VELOCITY_BYPASS: Bypasses rate-limiting and approves high velocity attacks.
          */
@@ -755,10 +755,13 @@ export interface paths {
          * @description Executes an atomic double-entry fund transfer between two accounts.
          *     The caller must own the source account (admin and staff may move any);
          *     the database is the only ledger and both accounts are locked while it changes.
+         *     Both accounts must be active and hold the same currency (422 otherwise).
+         *     The KYC tier limit is daily: the source account's settled transfers since
+         *     00:00 UTC plus this one, in units of the account's own currency (422 above it).
          *     Supports defect simulation:
          *     - DOUBLE_DEBIT_RACE: Reports a double debit that drives the balance negative.
          *       Simulated only: nothing is written, because the ledger's CHECK (balance >= 0) refuses it.
-         *     - KYC_TIER_LIMIT_BYPASS: Permits transfer amounts exceeding customer KYC daily limit.
+         *     - KYC_TIER_LIMIT_BYPASS: Skips the KYC daily limit.
          */
         post: operations["execute_transfer_fintech_transfers_post"];
         delete?: never;
@@ -3281,7 +3284,7 @@ export interface components {
         };
         /**
          * FraudEvaluationRequest
-         * @description Real-time transaction fraud evaluation request.
+         * @description Transaction fraud evaluation request.
          */
         FraudEvaluationRequest: {
             /** Account Id */
@@ -6216,7 +6219,10 @@ export interface components {
              * @description Positive amount in the source account's currency.
              */
             amount?: number | string | null;
-            /** Currency */
+            /**
+             * Currency
+             * @description Optional. If sent, it must be the source account's currency.
+             */
             currency?: string | null;
             /** Destination Account Id */
             destination_account_id?: string | null;
