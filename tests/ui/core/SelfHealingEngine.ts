@@ -15,10 +15,7 @@ export class AmbiguousMatchError extends SelfHealingError {
   readonly matchCount: number;
 
   constructor(selector: string, matchCount: number) {
-    super(
-      `Self-healing rejected ambiguous locator '${selector}': matched ${matchCount} elements in DOM. ` +
-        `Strict verification invariant violated: refusing to interact with ambiguous elements.`
-    );
+    super(`Self-healing rejected '${selector}': ${matchCount} elements in the DOM carry its name. Nothing was done.`);
     this.name = "AmbiguousMatchError";
     this.selector = selector;
     this.matchCount = matchCount;
@@ -35,17 +32,26 @@ export class HealingFailedError extends SelfHealingError {
   }
 }
 
+/** Elements exist, but none can be said to be the wanted one. A person has to look at the selector. */
+export class HealingNeedsReviewError extends HealingFailedError {
+  constructor(originalSelector: string, reason: string) {
+    super(originalSelector, `needs review: ${reason}`);
+    this.name = "HealingNeedsReviewError";
+  }
+}
+
 export interface HealingCandidate {
   selector: string;
   strategy: "TEST_ID" | "ACCESSIBLE_ROLE" | "PLACEHOLDER" | "TEXT" | "ID";
   confidence: number;
   justification: string;
-  matchCount?: number;
+  /** Position of the element among all elements of the document when the candidates were read. */
+  elementIndex: number;
 }
 
 export interface HealingResult {
   healed: boolean;
-  status: "ORIGINAL_RESOLVED" | "VERIFIED" | "AMBIGUOUS_MATCH" | "HEALING_FAILED";
+  status: "ORIGINAL_RESOLVED" | "VERIFIED" | "NEEDS_REVIEW" | "AMBIGUOUS_MATCH" | "HEALING_FAILED";
   originalSelector: string;
   healedSelector?: string;
   matchCount: number;
@@ -60,18 +66,130 @@ export interface HealingResult {
 
 export interface HealingOptions {
   timeoutMs?: number;
+  /**
+   * The name of the wanted element. It replaces the names in the selector; a selector with
+   * only a position, a tag or a class gives none, so it cannot be healed without this.
+   * It is compared with the test id, id, label, placeholder and visible text of each element.
+   */
+  wantedName?: string;
   throwOnAmbiguous?: boolean;
   throwOnFailure?: boolean;
   apiUrl?: string;
 }
 
+/** An element of the page with every name it carries. */
+interface NamedElement {
+  index: number;
+  names: string[];
+  kind: "clickable" | "field" | "other";
+}
+
+// They tell the kind of element, not which one: "search-flights-btn" and "Search Flights" are one name.
+const WIDGET_WORDS = new Set(["btn", "button", "link", "input", "field", "textbox"]);
+
+/** A name as comparable words: "search-flights-btn", "searchFlights" and "🔍 Search Flights" are all "search flights". */
+function comparable(name: string): string {
+  const words = name
+    .replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, "$1 $2")
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu);
+  return (words ?? []).filter((word) => !WIDGET_WORDS.has(word)).join(" ");
+}
+
+/** The last step of a CSS or XPath selector: the element itself, without its ancestors. Empty for a list of selectors. */
+function lastStep(selector: string, isXPath: boolean): string {
+  let step = "";
+  let quote = "";
+  let depth = 0;
+  for (const char of selector) {
+    if (quote) {
+      if (char === quote) quote = "";
+    } else if (char === "'" || char === '"') {
+      quote = char;
+    } else if (char === "[" || char === "(") {
+      depth += 1;
+    } else if (char === "]" || char === ")") {
+      depth -= 1;
+    } else if (depth === 0 && char === (isXPath ? "|" : ",")) {
+      return "";
+    } else if (depth === 0 && (isXPath ? char === "/" : /[\s>+~]/.test(char))) {
+      step = "";
+      continue;
+    }
+    step += char;
+  }
+  return step.trim();
+}
+
+const NAME_ATTRIBUTES = ["data-testid", "id", "name", "aria-label", "placeholder", "title", "value"];
+const QUOTED = String.raw`(?:"([^"]*)"|'([^']*)')`;
+// The only parts of a selector that are read. Each one is positive and exact.
+const TAG = /^(?:[a-z][\w-]*|\*)/i;
+const CSS_CLASS = /^\.[\w-]+/;
+const CSS_ID = /^#([\w-]+)/;
+const CSS_ATTRIBUTE = new RegExp(String.raw`^\[\s*([\w-]+)\s*=\s*${QUOTED}\s*\]`);
+const CSS_TEXT = new RegExp(String.raw`^:text-is\(\s*${QUOTED}\s*\)`);
+const XPATH_TEST = new RegExp(
+  String.raw`^(?:\[|and\b)\s*(?:@([\w-]+)|text\(\)|\.|normalize-space\((?:\.|text\(\))?\))\s*=\s*${QUOTED}\s*(?:\]|(?=and\b))`
+);
+
 /**
- * Specialist Playwright Self-Healing Locator Engine (AGENTS.md Section 6 & 16).
+ * The names a CSS or XPath selector gives for its own element. Classes are style, not a name.
  *
- * Implements autonomous recovery of broken CSS/XPath locators via semantic W3C ARIA
- * accessibility tree evaluation and explicit DOM verification.
+ * The step is read from start to end. When one part is not in the list above (a negation, a
+ * partial match, a position, a choice), the selector gives no name: that part may exclude the
+ * element that carries the name.
+ */
+function namesInStep(selector: string): string[] {
+  const source = selector.trim().replace(/^(?:css|xpath)=/, "");
+  const isXPath = /^(?:\(|\.?\/)/.test(source);
+  if (source.includes("\\")) return [];
+  const step = lastStep(source, isXPath);
+  const names: string[] = [];
+  let rest = step.replace(TAG, "");
+  while (rest) {
+    const attribute = rest.match(isXPath ? XPATH_TEST : CSS_ATTRIBUTE);
+    const text = isXPath ? null : rest.match(CSS_TEXT);
+    const id = isXPath ? null : rest.match(CSS_ID);
+    const part = attribute ?? text ?? id ?? (isXPath ? null : rest.match(CSS_CLASS));
+    if (!part) return [];
+    // An XPath test without an attribute compares the text of the element
+    if (attribute && (attribute[1] === undefined || NAME_ATTRIBUTES.includes(attribute[1]))) {
+      names.push(attribute[2] ?? attribute[3]);
+    }
+    if (text) names.push(text[1] ?? text[2]);
+    if (id) names.push(id[1]);
+    rest = rest.slice(part[0].length);
+  }
+  return names;
+}
+
+// One Playwright call with one quoted value; only getByRole takes options, and only a name.
+const LOCATOR_CALL = new RegExp(
+  String.raw`(getByTestId|getByPlaceholder|getByText|getByLabel|getByRole|locator)\(\s*(?:"([^"\\]*)"|'([^'\\]*)')` +
+    String.raw`(?:\s*,\s*\{\s*name:\s*(?:"([^"\\]*)"|'([^'\\]*)')\s*(?:,\s*exact:\s*(?:true|false)\s*)?\})?\s*\)`
+);
+const LOCATOR_CHAIN = new RegExp(String.raw`^(?:page\.)?(?:${LOCATOR_CALL.source}\.)*${LOCATOR_CALL.source}$`);
+
+/** Every name the broken selector gives for the wanted element; none for position, tag or class only. */
+export function namesInSelector(selector: string): string[] {
+  const code = selector.trim();
+  if (!LOCATOR_CHAIN.test(code)) return namesInStep(code);
+  const call = [...code.matchAll(new RegExp(LOCATOR_CALL, "g"))].at(-1)!;
+  const value = call[2] ?? call[3];
+  const name = call[4] ?? call[5];
+  if (call[1] === "getByRole") return name ? [name] : [];
+  if (name !== undefined) return [];
+  return call[1] === "locator" ? namesInStep(value) : [value];
+}
+
+/**
+ * Playwright locator helper for a broken selector (AGENTS.md Section 6 & 16).
  *
- * Invariant: Never silently accepts an ambiguous or incorrect element (count must be strictly 1).
+ * It acts on another locator only when exactly one element carries the name of the wanted
+ * element and that locator matches this element alone. The name comes from the selector
+ * itself or from the caller (`wantedName`). In every other case it does nothing: no name or
+ * no element with that name is NEEDS_REVIEW, several elements are AMBIGUOUS_MATCH.
  */
 export class SelfHealingEngine {
   private readonly defaultTimeoutMs: number;
@@ -82,17 +200,18 @@ export class SelfHealingEngine {
 
   /**
    * Resolves a Playwright locator string (e.g. "page.getByTestId('xyz')" or CSS/XPath)
-   * into an executable Playwright Locator on the current page.
+   * into an executable Playwright Locator on the current page. A call counts only when it is
+   * the whole string: inside a longer expression it may be a filter for another element.
    */
   resolveLocator(page: Page, selector: string): Locator {
     // 1. page.getByTestId('id')
-    const tidMatch = selector.match(/getByTestId\(['"]([^'"]+)['"]\)/);
+    const tidMatch = selector.match(/^(?:page\.)?getByTestId\(['"]([^'"]+)['"]\)$/);
     if (tidMatch) {
       return page.getByTestId(tidMatch[1]);
     }
 
     // 2. page.getByRole('button' | 'link' | 'textbox', { name: '...' })
-    const roleMatch = selector.match(/getByRole\(['"](\w+)['"],\s*\{\s*name:\s*['"]([^'"]+)['"]\s*\}\)/);
+    const roleMatch = selector.match(/^(?:page\.)?getByRole\(['"](\w+)['"],\s*\{\s*name:\s*['"]([^'"]+)['"]\s*\}\)$/);
     if (roleMatch) {
       const role = roleMatch[1] as any;
       const name = roleMatch[2];
@@ -100,19 +219,19 @@ export class SelfHealingEngine {
     }
 
     // 3. page.getByPlaceholder('...')
-    const phMatch = selector.match(/getByPlaceholder\(['"]([^'"]+)['"]\)/);
+    const phMatch = selector.match(/^(?:page\.)?getByPlaceholder\(['"]([^'"]+)['"]\)$/);
     if (phMatch) {
       return page.getByPlaceholder(phMatch[1]);
     }
 
     // 4. page.getByText('...')
-    const txtMatch = selector.match(/getByText\(['"]([^'"]+)['"]\)/);
+    const txtMatch = selector.match(/^(?:page\.)?getByText\(['"]([^'"]+)['"]\)$/);
     if (txtMatch) {
       return page.getByText(txtMatch[1]);
     }
 
     // 5. page.locator('#id') or raw selector
-    const locMatch = selector.match(/locator\(['"]([^'"]+)['"]\)/);
+    const locMatch = selector.match(/^(?:page\.)?locator\(['"]([^'"]+)['"]\)$/);
     if (locMatch) {
       return page.locator(locMatch[1]);
     }
@@ -145,14 +264,15 @@ export class SelfHealingEngine {
 
     // Evaluate in-page DOM to retrieve candidates
     const extracted = await page.evaluate(() => {
-      const items: Array<{ type: string; value: string; extra?: string }> = [];
+      const items: Array<{ type: string; value: string; index: number }> = [];
+      const all = Array.from(document.querySelectorAll("*"));
 
       // A. data-testid attributes
       const testIdElements = document.querySelectorAll("[data-testid]");
       testIdElements.forEach((el) => {
         const tid = el.getAttribute("data-testid");
         if (tid) {
-          items.push({ type: "TEST_ID", value: tid });
+          items.push({ type: "TEST_ID", value: tid, index: all.indexOf(el) });
         }
       });
 
@@ -161,7 +281,7 @@ export class SelfHealingEngine {
       buttons.forEach((b) => {
         const text = (b.textContent || (b as HTMLInputElement).value || b.getAttribute("aria-label") || "").trim();
         if (text && text.length < 50) {
-          items.push({ type: "BUTTON", value: text });
+          items.push({ type: "BUTTON", value: text, index: all.indexOf(b) });
         }
       });
 
@@ -170,7 +290,7 @@ export class SelfHealingEngine {
       inputs.forEach((inp) => {
         const ph = inp.getAttribute("placeholder");
         if (ph && ph.trim()) {
-          items.push({ type: "PLACEHOLDER", value: ph.trim() });
+          items.push({ type: "PLACEHOLDER", value: ph.trim(), index: all.indexOf(inp) });
         }
       });
 
@@ -179,7 +299,7 @@ export class SelfHealingEngine {
       links.forEach((a) => {
         const text = (a.textContent || a.getAttribute("aria-label") || "").trim();
         if (text && text.length < 50) {
-          items.push({ type: "LINK", value: text });
+          items.push({ type: "LINK", value: text, index: all.indexOf(a) });
         }
       });
 
@@ -188,7 +308,7 @@ export class SelfHealingEngine {
       ids.forEach((el) => {
         const id = el.getAttribute("id");
         if (id && !id.startsWith("root") && !id.startsWith("app") && !id.startsWith("__")) {
-          items.push({ type: "ID", value: id });
+          items.push({ type: "ID", value: id, index: all.indexOf(el) });
         }
       });
 
@@ -202,6 +322,7 @@ export class SelfHealingEngine {
           strategy: "TEST_ID",
           confidence: 0.98,
           justification: `Explicit automated test contract data-testid="${item.value}". Decoupled from styling.`,
+          elementIndex: item.index,
         });
       } else if (item.type === "BUTTON") {
         rawCandidates.push({
@@ -209,6 +330,7 @@ export class SelfHealingEngine {
           strategy: "ACCESSIBLE_ROLE",
           confidence: 0.95,
           justification: `W3C ARIA accessible role 'button' with name '${item.value}'.`,
+          elementIndex: item.index,
         });
       } else if (item.type === "PLACEHOLDER") {
         rawCandidates.push({
@@ -216,6 +338,7 @@ export class SelfHealingEngine {
           strategy: "PLACEHOLDER",
           confidence: 0.92,
           justification: `User-facing placeholder '${item.value}'. Stable across DOM restyling.`,
+          elementIndex: item.index,
         });
       } else if (item.type === "LINK") {
         rawCandidates.push({
@@ -223,6 +346,7 @@ export class SelfHealingEngine {
           strategy: "ACCESSIBLE_ROLE",
           confidence: 0.90,
           justification: `W3C ARIA accessible role 'link' with name '${item.value}'.`,
+          elementIndex: item.index,
         });
       } else if (item.type === "ID") {
         rawCandidates.push({
@@ -230,6 +354,7 @@ export class SelfHealingEngine {
           strategy: "ID",
           confidence: 0.85,
           justification: `Element identifier id="${item.value}".`,
+          elementIndex: item.index,
         });
       }
     }
@@ -246,13 +371,43 @@ export class SelfHealingEngine {
     return Array.from(map.values()).sort((a, b) => b.confidence - a.confidence);
   }
 
+  /** Every element of the page that has a name, with its kind: what can be clicked, and what can be filled. */
+  private async readNamedElements(page: Page): Promise<NamedElement[]> {
+    return await page.evaluate(() => {
+      const clickableRoles = ["button", "link", "tab", "menuitem", "option", "checkbox", "radio", "switch"];
+      const clickableInputs = ["button", "submit", "reset", "image", "checkbox", "radio"];
+      const buttonInputs = ["button", "submit", "reset"];
+      const found: Array<{ index: number; names: string[]; kind: "clickable" | "field" | "other" }> = [];
+      Array.from(document.querySelectorAll("*")).forEach((el, index) => {
+        const tag = el.tagName.toLowerCase();
+        const role = el.getAttribute("role") ?? "";
+        const type = tag === "input" ? (el as HTMLInputElement).type : "";
+        let kind: "clickable" | "field" | "other" = "other";
+        if (["button", "a", "summary"].includes(tag) || clickableRoles.includes(role) || clickableInputs.includes(type)) {
+          kind = "clickable";
+        } else if (["input", "textarea", "select"].includes(tag) || role === "textbox") {
+          kind = "field";
+        }
+        const names = ["data-testid", "id", "name", "aria-label", "title", "placeholder", "alt"].map(
+          (attribute) => el.getAttribute(attribute) ?? ""
+        );
+        Array.from((el as HTMLInputElement).labels ?? []).forEach((label) => names.push(label.textContent ?? ""));
+        if (buttonInputs.includes(type)) names.push((el as HTMLInputElement).value);
+        else if (kind === "clickable") names.push(el.textContent ?? "");
+        const given = names.map((name) => name.trim()).filter((name) => name && name.length < 200);
+        if (given.length > 0) found.push({ index, names: given, kind });
+      });
+      return found;
+    });
+  }
+
   /**
-   * Attempts to heal a broken selector and execute the given action on the live page.
+   * Tries the original selector, and on failure the one element that carries the wanted name.
    *
-   * Strict Verification Invariant:
-   * 1. A candidate must match EXACTLY ONE element (count === 1).
-   * 2. If count > 1, the match is rejected as AMBIGUOUS_MATCH to prevent misclicks.
-   * 3. If count === 0, healing is marked HEALING_FAILED.
+   * 1. `wantedName`, or else the name in the selector, says which element is wanted.
+   * 2. Exactly one element of the right kind (clickable for a click, a field for a fill) must carry them.
+   * 3. The new locator must match that element and no other.
+   * If one of these fails, nothing is clicked or filled.
    */
   async executeWithHealing(
     page: Page,
@@ -291,61 +446,81 @@ export class SelfHealingEngine {
     const diagnosis = this.diagnoseFailure(brokenSelector);
     const candidates = await this.extractCandidates(page, brokenSelector);
 
-    let verifiedCandidate: HealingCandidate | null = null;
-    let ambiguousCandidate: { candidate: HealingCandidate; count: number } | null = null;
+    // Step 3: The elements that carry the wanted name (all of them, when the selector gives several)
+    const givenNames = options?.wantedName === undefined ? namesInSelector(brokenSelector) : [options.wantedName];
+    const wanted = givenNames.filter((name) => comparable(name));
+    const wantedText = wanted.map((name) => `"${name}"`).join(" and ");
+    const kind = actionName === "fill" ? "field" : "clickable";
+    const named =
+      wanted.length === 0
+        ? []
+        : (await this.readNamedElements(page)).filter((element) => {
+            const names = element.names.map(comparable);
+            return element.kind === kind && wanted.every((name) => names.includes(comparable(name)));
+          });
 
-    // Step 3: Strict DOM verification loop
-    for (const candidate of candidates) {
-      const loc = this.resolveLocator(page, candidate.selector);
-      try {
-        const count = await loc.count();
-        candidate.matchCount = count;
-        if (count === 1) {
-          verifiedCandidate = candidate;
-          break; // Found verified unique match
-        } else if (count > 1 && !ambiguousCandidate) {
-          ambiguousCandidate = { candidate, count };
-        }
-      } catch {
-        continue;
+    // Step 4: Act only on a locator that matches this one element and no other
+    if (named.length === 1) {
+      for (const candidate of candidates.filter((c) => c.elementIndex === named[0].index)) {
+        const target = this.resolveLocator(page, candidate.selector);
+        if (!(await this.matchesOnly(target, named[0].index))) continue;
+        await actionFn(target);
+
+        return {
+          healed: true,
+          status: "VERIFIED",
+          originalSelector: brokenSelector,
+          healedSelector: candidate.selector,
+          matchCount: 1,
+          strategy: candidate.strategy,
+          confidence: candidate.confidence,
+          verified: true,
+          durationMs: Date.now() - startTime,
+          diagnosis,
+          justification: `${candidate.justification} [Verified: the only ${kind} element named ${wantedText}].`,
+          candidates: candidates.map((c) => c.selector),
+        };
       }
     }
 
-    // Step 4: Decision & Invariant Enforcement
-    if (verifiedCandidate) {
-      const targetLoc = this.resolveLocator(page, verifiedCandidate.selector);
-      await actionFn(targetLoc);
-
-      return {
-        healed: true,
-        status: "VERIFIED",
-        originalSelector: brokenSelector,
-        healedSelector: verifiedCandidate.selector,
-        matchCount: 1,
-        strategy: verifiedCandidate.strategy,
-        confidence: verifiedCandidate.confidence,
-        verified: true,
-        durationMs: Date.now() - startTime,
-        diagnosis,
-        justification: `${verifiedCandidate.justification} [Verified: exactly 1 matching element found in DOM].`,
-        candidates: candidates.map((c) => c.selector),
-      };
-    }
-
-    if (ambiguousCandidate) {
+    if (named.length > 1) {
       if (throwOnAmbiguous) {
-        throw new AmbiguousMatchError(ambiguousCandidate.candidate.selector, ambiguousCandidate.count);
+        throw new AmbiguousMatchError(brokenSelector, named.length);
       }
       return {
         healed: false,
         status: "AMBIGUOUS_MATCH",
         originalSelector: brokenSelector,
-        matchCount: ambiguousCandidate.count,
+        matchCount: named.length,
         confidence: 0.0,
         verified: false,
         durationMs: Date.now() - startTime,
         diagnosis,
-        justification: `Ambiguous match rejected: candidate '${ambiguousCandidate.candidate.selector}' matched ${ambiguousCandidate.count} elements in DOM. Refusing to interact to prevent state corruption.`,
+        justification: `Ambiguous match rejected: ${named.length} ${kind} elements are named ${wantedText}. Nothing was done.`,
+        candidates: candidates.map((c) => c.selector),
+      };
+    }
+
+    if (candidates.length > 0) {
+      const reason =
+        wanted.length === 0
+          ? "the selector gives no element name, only position, tag or style"
+          : named.length === 0
+            ? `no ${kind} element is named ${wantedText}`
+            : `no locator matches only the element named ${wantedText}`;
+      if (throwOnFailure) {
+        throw new HealingNeedsReviewError(brokenSelector, reason);
+      }
+      return {
+        healed: false,
+        status: "NEEDS_REVIEW",
+        originalSelector: brokenSelector,
+        matchCount: named.length,
+        confidence: 0.0,
+        verified: false,
+        durationMs: Date.now() - startTime,
+        diagnosis,
+        justification: `Needs review: ${reason}. Nothing was done.`,
         candidates: candidates.map((c) => c.selector),
       };
     }
@@ -366,6 +541,20 @@ export class SelfHealingEngine {
       justification: "Healing failed: no resilient semantic locator found in DOM.",
       candidates: candidates.map((c) => c.selector),
     };
+  }
+
+  /** True when the locator matches one element, and it is the element at this position of the document. */
+  private async matchesOnly(locator: Locator, index: number): Promise<boolean> {
+    try {
+      if ((await locator.count()) !== 1) return false;
+      return await locator.evaluate(
+        (el, position) => document.querySelectorAll("*")[position] === el,
+        index,
+        { timeout: this.defaultTimeoutMs }
+      );
+    } catch {
+      return false; // a selector Playwright cannot read, or the page changed meanwhile
+    }
   }
 
   /**

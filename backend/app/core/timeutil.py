@@ -26,7 +26,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Annotated, Optional, overload
 
-from pydantic import AfterValidator
+from pydantic import AfterValidator, WithJsonSchema
 
 UTC = timezone.utc
 
@@ -86,6 +86,10 @@ def isoformat_utc_z(value: datetime) -> str:
 
 # A response-model field for a stored timestamp. Validation turns any value
 # into naive UTC, so pydantic serialises it exactly as before
-# (``2026-10-15T09:00:00``, never ``...Z`` or ``+00:00``); the OpenAPI schema
-# stays a plain ``date-time`` string.
-NaiveUtcDateTime = Annotated[datetime, AfterValidator(as_naive_utc)]
+# (``2026-10-15T09:00:00``, never ``...Z`` or ``+00:00``). The OpenAPI schema is
+# a plain string: the ``date-time`` format (RFC 3339) would require an offset.
+NaiveUtcDateTime = Annotated[
+    datetime,
+    AfterValidator(as_naive_utc),
+    WithJsonSchema({"type": "string", "description": "UTC, ISO 8601, sent without an offset."}),
+]

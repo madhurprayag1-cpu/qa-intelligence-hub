@@ -80,8 +80,8 @@ async def test_gemini_seed_goes_in_generation_config_only_when_set():
     await GeminiProvider(api_key=FAKE_KEY, model="m", seed=11, transport=_recording_transport(seen, body)).generate(
         "q", temperature=1.0
     )
-    assert seen[0]["generationConfig"] == {"temperature": 0.0}, "default keeps the old payload"
-    assert seen[1]["generationConfig"] == {"temperature": 1.0, "seed": 11}
+    assert seen[0]["generationConfig"] == {"temperature": 0.0, "maxOutputTokens": 4096}, "no seed by default"
+    assert seen[1]["generationConfig"] == {"temperature": 1.0, "maxOutputTokens": 4096, "seed": 11}
 
 
 @pytest.mark.anyio

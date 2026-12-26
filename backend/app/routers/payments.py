@@ -7,9 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.core.defects import DefectType, get_active_defect
 from app.core.auth import User, get_current_user
-from app.core.config import settings
+from app.core.production_safety import is_production_runtime
 from app.db.database import get_db
 from app.models.booking import Booking
+from app.models.flight import Flight
 from app.models.payment import (
     Payment,
     PaymentMethod,
@@ -21,6 +22,7 @@ from app.routers.bookings import (
     BOOKING_WRITE_ROLES,
     IDEMPOTENCY_KEY_DESCRIPTION,
     assert_booking_access,
+    assert_not_departed,
     idempotent_create,
 )
 from app.schemas.common import ErrorDetail
@@ -52,7 +54,14 @@ ACTIVE_PAYMENT_STATUSES = (
     "",
     response_model=PaymentResponse,
     status_code=201,
-    responses=_TURNED_OFF_RESPONSES,
+    responses={
+        **_TURNED_OFF_RESPONSES,
+        409: {
+            "model": ErrorDetail,
+            "description": "The booking is already paid or cancelled, the flight has departed, or the first "
+            "request with this Idempotency-Key is still running.",
+        },
+    },
 )
 def create_payment(
     payload: PaymentCreate,
@@ -67,8 +76,8 @@ def create_payment(
         description=IDEMPOTENCY_KEY_DESCRIPTION,
     ),
 ):
-    """Pay a CONFIRMED booking. Send an Idempotency-Key header to make client retries safe."""
-    if settings.environment.lower() in {"production", "prod"} and current_user.email != "passenger@qahub.io":
+    """Pay a CONFIRMED booking before departure. Send an Idempotency-Key header to make client retries safe."""
+    if is_production_runtime() and current_user.email != "passenger@qahub.io":
         raise HTTPException(
             status_code=403, detail="Payments are disabled until production authentication is configured"
         )
@@ -126,6 +135,8 @@ def _create_payment(payload: PaymentCreate, request: Request, current_user: User
                 f"Booking cannot be paid in status {booking.status}; only {PAYABLE_BOOKING_STATUS} bookings can be paid"
             ),
         )
+
+    assert_not_departed(db.get(Flight, booking.flight_id), "paid")
 
     previous_attempts = db.execute(select(func.count(Payment.id)).where(Payment.booking_id == booking.id)).scalar_one()
 

@@ -16,6 +16,7 @@ Business rules pinned here:
 - CDR history is paged: limit 1..200 (default 50), offset >= 0.
 """
 
+import secrets
 from contextlib import contextmanager
 
 import pytest
@@ -28,10 +29,13 @@ from app.core.production_safety import ProductionSafetyMiddleware
 from app.routers import telecom as telecom_router
 from app.routers.telecom import reset_telecom_store, resolve_defect
 from domains.telecom.defects import TELECOM_DEFECT_REGISTRY, TelecomDefectType
-from domains.telecom.factories import CDRFactory, SubscriberFactory
+from domains.telecom.factories import CDRFactory, SIMFactory, SubscriberFactory
 from domains.telecom.models import SubscriptionStatus
 from tests.conftest import auth_headers, auth_headers_for_user, authenticated
 
+# Lines, SIM cards and usage records stay in the database, so each run takes new
+# indexes. A multiple of 3: the plans repeat every 3 indexes, so each test keeps its plan.
+RUN = 3 * (secrets.randbelow(32_000_000) + 1_000_000)
 RESET_BODY = {"status": "RESET", "message": "Telecom in-memory stores cleared"}
 PROD_DENIED = "This operation is disabled in the public production demo."
 UNKNOWN_MSISDN = "+19995550000"
@@ -55,10 +59,16 @@ def clean_telecom_store():
 
 
 def _provision(client, index: int) -> str:
-    sub = SubscriberFactory.build(index, status=SubscriptionStatus.ACTIVE)
+    sub = SubscriberFactory.build(RUN + index, status=SubscriptionStatus.ACTIVE)
     created = client.post("/telecom/subscribers", json=sub.model_dump(mode="json"))
     assert created.status_code == 201
     return sub.msisdn
+
+
+def _new_sim(index: int) -> dict:
+    """The body of a SIM swap to a card that no line of an earlier run holds."""
+    sim = SIMFactory.build(RUN + index)
+    return {"new_iccid": sim.iccid, "new_imsi": sim.imsi}
 
 
 def _suspend(client, msisdn: str):
@@ -172,7 +182,7 @@ NON_OWNERS = [pytest.param(OTHER, id="other_passenger"), pytest.param(QA, id="qa
 
 
 def _line(client, index: int, headers=OWNER, **overrides) -> str:
-    sub = SubscriberFactory.build(index, status=SubscriptionStatus.ACTIVE, **overrides)
+    sub = SubscriberFactory.build(RUN + index, status=SubscriptionStatus.ACTIVE, **overrides)
     created = client.post("/telecom/subscribers", headers=headers, json=sub.model_dump(mode="json"))
     assert created.status_code == 201, created.text
     return sub.msisdn
@@ -224,7 +234,7 @@ def test_non_owner_cannot_rate_usage_on_another_users_line(client, caller):
     msisdn = _line(client, 7203)
     balance = telecom_router._SUBSCRIBER_STORE[msisdn].balance
 
-    response = _rate(client, CDRFactory.build_voice_cdr(7203, msisdn=msisdn, duration_seconds=60), caller)
+    response = _rate(client, CDRFactory.build_voice_cdr(RUN + 7203, msisdn=msisdn, duration_seconds=60), caller)
 
     assert response.status_code == 404
     assert telecom_router._SUBSCRIBER_STORE[msisdn].balance == balance
@@ -245,7 +255,7 @@ def test_admin_can_act_on_any_line(client):
     swap = client.post(
         f"/telecom/subscribers/{msisdn}/sim-swap",
         headers=ADMIN,
-        json={"new_iccid": "8931072050000000001", "new_imsi": "310260720500001"},
+        json=_new_sim(720500),
     )
     assert swap.status_code == 200
     assert swap.json()["status"] == "SWAP_COMPLETED"
@@ -253,7 +263,7 @@ def test_admin_can_act_on_any_line(client):
 
 def test_provisioning_another_users_msisdn_is_refused_and_keeps_their_line(client):
     msisdn = _line(client, 7206)
-    hijack = SubscriberFactory.build(7206, status=SubscriptionStatus.SUSPENDED)
+    hijack = SubscriberFactory.build(RUN + 7206, status=SubscriptionStatus.SUSPENDED)
 
     response = client.post("/telecom/subscribers", headers=OTHER, json=hijack.model_dump(mode="json"))
 
@@ -272,14 +282,14 @@ def test_unknown_subscriber_profile_is_404_not_a_fabricated_line(client):
 
 
 def test_rating_usage_for_unknown_subscriber_is_404_not_a_new_line(client):
-    response = _rate(client, CDRFactory.build_voice_cdr(7207, msisdn=UNKNOWN_MSISDN, duration_seconds=60))
+    response = _rate(client, CDRFactory.build_voice_cdr(RUN + 7207, msisdn=UNKNOWN_MSISDN, duration_seconds=60))
 
     assert response.status_code == 404
     assert UNKNOWN_MSISDN not in telecom_router._SUBSCRIBER_STORE
 
 
 def test_provisioning_when_the_database_fails_is_503_and_stores_nothing(client, monkeypatch):
-    sub = SubscriberFactory.build(7208, status=SubscriptionStatus.ACTIVE)
+    sub = SubscriberFactory.build(RUN + 7208, status=SubscriptionStatus.ACTIVE)
 
     with _database_down(monkeypatch, "commit"):
         response = client.post("/telecom/subscribers", headers=OWNER, json=sub.model_dump(mode="json"))
@@ -300,7 +310,7 @@ def test_status_change_when_the_database_fails_is_503_and_changes_nothing(client
 
 def test_cdr_history_when_the_database_fails_is_503_not_another_store(client, monkeypatch):
     msisdn = _line(client, 7210)
-    assert _rate(client, CDRFactory.build_voice_cdr(7210, msisdn=msisdn, duration_seconds=60)).status_code == 200
+    assert _rate(client, CDRFactory.build_voice_cdr(RUN + 7210, msisdn=msisdn, duration_seconds=60)).status_code == 200
 
     with _database_down(monkeypatch, "query"):
         response = client.get(f"/telecom/subscribers/{msisdn}/cdrs", headers=OWNER)
@@ -320,7 +330,7 @@ def test_cdr_history_of_a_line_with_no_usage_is_empty(client):
 def test_cdr_history_is_paged(client):
     msisdn = _line(client, 7212, balance=500.0)
     for n in range(3):
-        cdr = CDRFactory.build_voice_cdr(721200 + n, msisdn=msisdn, duration_seconds=60 + n)
+        cdr = CDRFactory.build_voice_cdr(RUN + 721200 + n, msisdn=msisdn, duration_seconds=60 + n)
         assert _rate(client, cdr).status_code == 200
 
     everything = client.get(f"/telecom/subscribers/{msisdn}/cdrs", headers=OWNER).json()
@@ -364,7 +374,7 @@ def test_def_tc_002_is_the_overage_bug_not_a_sim_swap_race(client):
     swap = client.post(
         f"/telecom/subscribers/{msisdn}/sim-swap",
         headers={**OWNER, "X-Simulate-Defect": "DEF-TC-002"},
-        json={"new_iccid": "8931072150000000001", "new_imsi": "310260721500001"},
+        json=_new_sim(721500),
     )
 
     assert swap.status_code == 200
@@ -378,7 +388,7 @@ def test_defect_enum_names_do_not_inject_defects(client):
     swap = client.post(
         f"/telecom/subscribers/{msisdn}/sim-swap",
         headers={**OWNER, "X-Simulate-Defect": "SIM_SWAP_RACE"},
-        json={"new_iccid": "8931072160000000001", "new_imsi": "310260721600001"},
+        json=_new_sim(721600),
     )
 
     assert swap.json()["status"] == "SWAP_COMPLETED"

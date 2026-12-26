@@ -28,6 +28,7 @@ from app.models.booking import Booking
 from app.models.flight import Flight
 from app.routers import bookings, flights
 from tests.conftest import auth_headers_for_user
+from tests.helpers.flights import not_departed
 from tests.helpers.typed_responses import as_naive_columns as _as_naive_columns
 
 # (method, path, component the 200 response references, is a list)
@@ -139,7 +140,10 @@ def owned_booking(client, db_session):
     )
     headers = auth_headers_for_user(owner)
     flight_id = db_session.execute(
-        select(Flight.id).where(Flight.active.is_(True), Flight.available_seats >= 2).order_by(Flight.id).limit(1)
+        select(Flight.id)
+        .where(Flight.active.is_(True), Flight.available_seats >= 2, not_departed())
+        .order_by(Flight.id)
+        .limit(1)
     ).scalar_one()
     created = client.post(
         "/bookings",

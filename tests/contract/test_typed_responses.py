@@ -191,7 +191,8 @@ def healthcare_records(client):
     healthcare.reset_healthcare_store()
     suffix = secrets.token_hex(4).upper()
     owner = User(
-        id=96000 + secrets.randbelow(900),
+        # A new user in each run: the lists below must hold this test's records only.
+        id=960_000_000 + secrets.randbelow(100_000_000),
         email=f"typed-{suffix.lower()}@example.test",
         name="Typed Owner",
         role="passenger",
@@ -245,11 +246,15 @@ def test_healthcare_patient_reads_bytes_unchanged(client, db_session, healthcare
     # A clinician sees every patient without the owner-only keys: absent, not null.
     clinician = User(id=96999, email="typed-clinician@example.test", name="Clinician", role="practitioner")
     clinician_headers = auth_headers_for_user(clinician)
-    clinician_list = client.get("/healthcare/patients", params={"limit": 200}, headers=clinician_headers)
+    # The list is sorted by ID and a page holds 200: start at this test's first patient,
+    # because the database may hold more patients than one page.
+    offset = db_session.query(HealthcarePatientModel).filter(HealthcarePatientModel.id < rec.mrn).count()
+    page = {"limit": 200, "offset": offset}
+    clinician_list = client.get("/healthcare/patients", params=page, headers=clinician_headers)
     assert clinician_list.status_code == 200
     ours = [row for row in clinician_list.json() if row["id"] == rec.mrn]
     assert ours and set(ours[0]) == {"id", "mrn", "first_name", "last_name", "gender", "status"}
-    raw = healthcare.list_patients(request, 200, 0, clinician, db_session)
+    raw = healthcare.list_patients(request, 200, offset, clinician, db_session)
     assert clinician_list.content == _legacy_body(raw)
     TypeAdapter(List[HealthcarePatientSummary]).validate_python(clinician_list.json())
 

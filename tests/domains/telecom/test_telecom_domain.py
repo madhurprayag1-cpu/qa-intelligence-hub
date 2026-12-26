@@ -6,6 +6,8 @@ Adheres strictly to AGENTS.md Sections 8, 9, 11, 12, 13, 17, 37:
 - Verifies detection of all 6 intentional telecom defects (DEF-TC-001 through DEF-TC-006).
 """
 
+import secrets
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -32,6 +34,10 @@ from domains.telecom.models import (
     SubscriptionStateMachine,
     SubscriptionStatus,
 )
+
+# Lines, SIM cards and usage records stay in the database, so each run takes new
+# indexes. A multiple of 3: the plans repeat every 3 indexes, so each test keeps its plan.
+RUN = 3 * (secrets.randbelow(32_000_000) + 1_000_000)
 
 
 @pytest.fixture(autouse=True)
@@ -170,7 +176,7 @@ def test_api_list_plans_and_provision_subscriber(client):
     plans = plans_res.json()
     assert len(plans) >= 3
 
-    sub = SubscriberFactory.build(10, status=SubscriptionStatus.ACTIVE)
+    sub = SubscriberFactory.build(RUN + 10, status=SubscriptionStatus.ACTIVE)
     create_res = client.post("/telecom/subscribers", json=sub.model_dump(mode="json"))
     assert create_res.status_code == 201
     created = create_res.json()
@@ -185,13 +191,14 @@ def test_api_list_plans_and_provision_subscriber(client):
 @pytest.mark.requirement("REQ-TC-SWAP-001", "REQ-TC-DEFECT-001")
 def test_defect_def_tc_001_sim_swap_race_detected(client):
     """DEF-TC-001: Race condition leaves twin active SIMs during swap."""
-    sub = SubscriberFactory.build(20, status=SubscriptionStatus.ACTIVE)
+    sub = SubscriberFactory.build(RUN + 20, status=SubscriptionStatus.ACTIVE)
     client.post("/telecom/subscribers", json=sub.model_dump(mode="json"))
+    first_sim, second_sim = SIMFactory.build(RUN + 21), SIMFactory.build(RUN + 22)
 
     # Normal mode: clean swap
     swap_res = client.post(
         f"/telecom/subscribers/{sub.msisdn}/sim-swap",
-        json={"new_iccid": "8931099999999999999", "new_imsi": "310260999999999"},
+        json={"new_iccid": first_sim.iccid, "new_imsi": first_sim.imsi},
     )
     assert swap_res.status_code == 200
     assert swap_res.json()["twin_sim_active"] is False
@@ -199,7 +206,7 @@ def test_defect_def_tc_001_sim_swap_race_detected(client):
     # Defect mode: race causes twin active SIMs
     defect_swap = client.post(
         f"/telecom/subscribers/{sub.msisdn}/sim-swap",
-        json={"new_iccid": "8931088888888888888", "new_imsi": "310260888888888"},
+        json={"new_iccid": second_sim.iccid, "new_imsi": second_sim.imsi},
         headers={"X-Simulate-Defect": TelecomDefectType.SIM_SWAP_RACE.value},
     )
     assert defect_swap.status_code == 200
@@ -211,13 +218,15 @@ def test_defect_def_tc_001_sim_swap_race_detected(client):
 @pytest.mark.requirement("REQ-TC-DEFECT-001")
 def test_defect_def_tc_002_cdr_overage_miscalculation_detected(client):
     """DEF-TC-002: Fractional MB rounded up to whole GBs inflating charges."""
-    sub = SubscriberFactory.build(30, plan_id="PLAN-PREPAID-STARTER", status=SubscriptionStatus.ACTIVE, balance=100.0)
+    sub = SubscriberFactory.build(
+        RUN + 30, plan_id="PLAN-PREPAID-STARTER", status=SubscriptionStatus.ACTIVE, balance=100.0
+    )
     # Deplete data allowance
     sub.data_used_mb = sub.plan.data_gb_included * 1024.0
     client.post("/telecom/subscribers", json=sub.model_dump(mode="json"))
 
     # Usage: 50 MB transferred
-    cdr = CDRFactory.build_data_cdr(101, msisdn=sub.msisdn, mb_transferred=50.0)
+    cdr = CDRFactory.build_data_cdr(RUN + 101, msisdn=sub.msisdn, mb_transferred=50.0)
 
     # Defect mode: overbills by rounding 50 MB to 1 full GB (1024 MB * 0.02 = $20.48)
     defect_rate = client.post(
@@ -234,11 +243,11 @@ def test_defect_def_tc_002_cdr_overage_miscalculation_detected(client):
 @pytest.mark.requirement("REQ-TC-ROAM-001", "REQ-TC-DEFECT-001")
 def test_defect_def_tc_003_unauthorized_roaming_leak_detected(client):
     """DEF-TC-003: Processes roaming CDR for non-roaming subscriber."""
-    sub = SubscriberFactory.build(40, roaming_allowed=False, balance=50.0)
+    sub = SubscriberFactory.build(RUN + 40, roaming_allowed=False, balance=50.0)
     client.post("/telecom/subscribers", json=sub.model_dump(mode="json"))
 
     roaming_cdr = CDRFactory.build_voice_cdr(
-        201, msisdn=sub.msisdn, zone=RatingZone.ROAMING_ZONE_1, duration_seconds=120
+        RUN + 201, msisdn=sub.msisdn, zone=RatingZone.ROAMING_ZONE_1, duration_seconds=120
     )
 
     # Normal mode: rejects with 403 Forbidden
@@ -259,10 +268,10 @@ def test_defect_def_tc_003_unauthorized_roaming_leak_detected(client):
 @pytest.mark.requirement("REQ-TC-CDR-001", "REQ-TC-DEFECT-001")
 def test_defect_def_tc_004_double_billing_cdr_race_detected(client):
     """DEF-TC-004: Duplicate CDR submission allowed without deduplication."""
-    sub = SubscriberFactory.build(50, balance=100.0)
+    sub = SubscriberFactory.build(RUN + 50, balance=100.0)
     client.post("/telecom/subscribers", json=sub.model_dump(mode="json"))
 
-    cdr = CDRFactory.build_voice_cdr(301, msisdn=sub.msisdn, duration_seconds=180)
+    cdr = CDRFactory.build_voice_cdr(RUN + 301, msisdn=sub.msisdn, duration_seconds=180)
 
     # First submission succeeds
     res1 = client.post("/telecom/cdr/rate", json={"cdr": cdr.model_dump(mode="json")})
@@ -286,7 +295,7 @@ def test_defect_def_tc_004_double_billing_cdr_race_detected(client):
 @pytest.mark.requirement("REQ-TC-FSM-001", "REQ-TC-DEFECT-001")
 def test_defect_def_tc_005_invalid_state_transition_detected(client):
     """DEF-TC-005: State machine bypass permits illegal activation."""
-    sub = SubscriberFactory.build(60, status=SubscriptionStatus.CANCELLED)
+    sub = SubscriberFactory.build(RUN + 60, status=SubscriptionStatus.CANCELLED)
     client.post("/telecom/subscribers", json=sub.model_dump(mode="json"))
 
     # Normal mode: CANCELLED -> ACTIVE is rejected with 422
@@ -309,7 +318,7 @@ def test_defect_def_tc_005_invalid_state_transition_detected(client):
 @pytest.mark.requirement("REQ-TC-PII-001", "REQ-TC-DEFECT-001")
 def test_defect_def_tc_006_cdr_pii_unmasked_log_detected(client):
     """DEF-TC-006: Diagnostic response exposes unmasked CPNI PII."""
-    sub = SubscriberFactory.build(70)
+    sub = SubscriberFactory.build(RUN + 70)
     client.post("/telecom/subscribers", json=sub.model_dump(mode="json"))
 
     # Normal mode: PII is masked

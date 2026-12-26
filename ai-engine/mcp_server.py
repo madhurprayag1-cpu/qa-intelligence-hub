@@ -47,7 +47,6 @@ _INVALID_REQUEST = -32600
 _METHOD_NOT_FOUND = -32601
 _INVALID_PARAMS = -32602
 _PARSE_ERROR = -32700
-_TOOL_FAILED = -32000
 
 _POLICY_NAMES = list(PRESET_POLICIES)
 _COUNT = {"type": "integer", "minimum": 0}
@@ -167,7 +166,10 @@ MCP_TOOLS: List[Dict[str, Any]] = [
                     "description": "HTML snippet surrounding the target element",
                 },
                 "failure_message": {"type": "string", "description": "Playwright error message or timeout trace"},
-                "target_action": {"type": "string", "description": "Action being performed (click, fill, check)"},
+                "target_action": {
+                    "type": "string",
+                    "description": "Action being performed, for example click, fill('ATH') or check()",
+                },
             },
             "required": ["broken_selector", "dom_snippet"],
         },
@@ -229,6 +231,9 @@ def validate_arguments(name: str, arguments: Any) -> None:
             problem = _describe_problem(field, arguments[field], rule)
             if problem:
                 problems.append(problem)
+    if not problems and "total_tests" in schema["properties"]:
+        if arguments["passed_tests"] + arguments.get("failed_tests", 0) > arguments["total_tests"]:
+            problems.append("passed_tests plus failed_tests must not be more than total_tests")
     if problems:
         raise InvalidToolArguments(f"Invalid arguments for {name}: {'; '.join(problems)}")
 
@@ -457,8 +462,9 @@ def _call_tool_response(req_id: Any, params: Dict[str, Any]) -> Dict[str, Any]:
     except InvalidToolArguments as e:
         return _error(req_id, _INVALID_PARAMS, str(e))
     except Exception as e:
+        # A known tool that fails is a result marked as an error, not a protocol error.
         logger.debug("MCP tool %r failed", tool_name, exc_info=True)
-        return _error(req_id, _TOOL_FAILED, str(e))
+        return _result(req_id, {"content": [{"type": "text", "text": str(e)}], "isError": True})
     return _result(req_id, {"content": [{"type": "text", "text": json.dumps(res, indent=2)}]})
 
 
@@ -466,10 +472,14 @@ def handle_jsonrpc(request: Any) -> Optional[Dict[str, Any]]:
     """Processes one JSON-RPC 2.0 message. Returns None for a notification, which gets no reply."""
     if not isinstance(request, dict) or not isinstance(request.get("method"), str):
         return _error(None, _INVALID_REQUEST, "Request must be a JSON object with a method")
+    req_id = request.get("id")
+    if "id" in request and type(req_id) not in (str, int):
+        return _error(None, _INVALID_REQUEST, "id must be a string or an integer")
+    if request.get("jsonrpc") != "2.0":
+        return _error(req_id, _INVALID_REQUEST, 'jsonrpc must be "2.0"')
     if "id" not in request:
         return None
     method = request["method"]
-    req_id = request["id"]
     params = request.get("params", {})
     if not isinstance(params, dict):
         return _error(req_id, _INVALID_PARAMS, "params must be an object")

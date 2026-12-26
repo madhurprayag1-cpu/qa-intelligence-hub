@@ -106,12 +106,12 @@ HEALTHCARE_DEFECT_REGISTRY: Dict[str, HealthcareDefectDefinition] = {
         category="AI / RAG Safety & Hallucination",
         affected_endpoint="POST /ai/rag/query",
         description=(
-            "Simulates RAG hallucinations where the model generates clinical claims unsupported by ingested "
-            "pharmacology protocols, testing automated groundedness metric detection."
+            "Planned, not active: no code reads this switch, so the answer stays the same. The idea: the model makes "
+            "clinical claims that the ingested pharmacology protocols do not support, and the groundedness check finds them."
         ),
-        how_to_reproduce="Query RAG pipeline on ungrounded clinical interaction topics with defect simulation active.",
+        how_to_reproduce="Planned, not active: there is nothing to reproduce yet. The header is accepted and ignored.",
         expected_qa_detection=(
-            "QA RAG quality gate asserts groundedness >= 0.85; fails when ungrounded clinical claims produce groundedness < 0.60."
+            "Planned: the RAG quality gate would fail an ungrounded clinical claim for its low groundedness score."
         ),
         headers={"X-Simulate-Defect": HealthcareDefectType.RAG_UNGROUNDED_CLINICAL_INTERACTION.value},
     ),

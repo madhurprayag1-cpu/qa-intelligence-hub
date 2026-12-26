@@ -61,10 +61,12 @@ What the code does:
   Sentry chunk is still loading are queued (at most 10) and sent once it loads.
 - 5% of page loads send performance traces. No session replay.
 
-Content-Security-Policy: the report-only header in `vercel.json` has
-`connect-src 'self'`, so requests to the Sentry ingest host will show up as
-report-only violations (nothing is blocked) until that host is added there.
-`vercel.json` was not changed for this.
+Content-Security-Policy: add the Sentry ingest host (the host in the DSN) to
+`connect-src` in both CSP headers of `vercel.json` before you set the DSN.
+Today the enforced header still allows any https host, so without that step
+events are sent but show up as report-only violations. Once the enforced
+`connect-src` is strict, a missing host means that no event arrives. See
+[SECURITY_HEADERS.md](SECURITY_HEADERS.md).
 
 To turn it off: delete `VITE_SENTRY_DSN` in Vercel and redeploy.
 
@@ -81,9 +83,8 @@ What the code does:
 - Flag unset or anything other than exactly `true` -> the analytics component
   renders nothing and its code is never downloaded (it is a lazy chunk).
 - With the flag on, `@vercel/analytics` loads `/_vercel/insights/script.js`
-  from the same origin. The existing Content-Security-Policy
-  (`script-src 'self'`, `connect-src 'self'`) already allows this, so
-  `vercel.json` did not change.
+  from the same origin, which the Content-Security-Policy in `vercel.json`
+  allows (`script-src 'self'`).
 
 To turn it off: set the variable to `false` (or delete it) and redeploy.
 

@@ -5,7 +5,7 @@ Adheres strictly to AGENTS.md Sections 1-13, 18-21 and docs/ROADMAP.md Task 7.2:
 - Validates double-entry bookkeeping ledger models (sum of debits == sum of credits).
 - Validates SWIFT ISO 20022 message schemas (pain.001 Credit Transfer Initiation).
 - Validates customer KYC verification tiers & AML sanctions screening.
-- Validates real-time transaction fraud velocity heuristics and geographic anomaly scoring.
+- Validates transaction fraud velocity heuristics and geographic anomaly scoring.
 - Validates FinTech SUT REST API endpoints (Accounts, Double-Entry Transfers, SWIFT, KYC, Fraud, FX).
 - Verifies intentional synthetic defect injection & detection (DEF-FT-001 through DEF-FT-006).
 - Validates domain-scoped RAG knowledge ingestion and isolated vector retrieval.
@@ -78,7 +78,10 @@ def test_fintech_domain_pack_registered():
     # Assert metadata & regulatory standards
     meta = pack.metadata
     assert "ISO 20022" in meta["iso_standard"]
-    assert "PCI DSS 4.0" in meta["regulatory_frameworks"]
+    assert meta["regulatory_frameworks"] == [
+        "PCI DSS 4.0 (sample text only)",
+        "Bank Secrecy Act / AML (simulated rules)",
+    ]
     assert "USD" in meta["supported_currencies"]
     assert meta["aml_reporting_threshold"] == 10000.0
 
@@ -224,7 +227,9 @@ def test_fx_calculator_precision():
         to_curr=Currency.EUR,
         amount=1000.0,
     )
+    assert res["exchange_rate"] == 0.9215
     assert res["fee_amount"] == 5.0  # 0.5% fee
+    assert res["converted_amount"] == 916.89  # (1000 - 5) * 0.9215 = 916.8925
     assert res["precision_verified"] is True
     assert res["drift_detected"] is False
 
@@ -235,17 +240,20 @@ def test_fx_calculator_precision():
         amount=1000.0,
         simulate_rounding_defect=True,
     )
+    assert defect_res["converted_amount"] == 916.0  # the 89 cents are gone
     assert defect_res["drift_detected"] is True
     assert defect_res["precision_verified"] is False
 
 
 # --- 3. FinTech REST API Lifecycle ---
+# Accounts stay in the database. Built without an index, each one has a new IBAN,
+# so these tests can run again on the same database.
 
 
 @pytest.mark.requirement("REQ-FT-ACCT-001")
 def test_fintech_api_account_lifecycle(client: TestClient):
     """Verify POST and GET /fintech/accounts endpoints."""
-    account = AccountFactory.build(index=10)
+    account = AccountFactory.build()
     payload = account.model_dump()
 
     # 1. Create Account
@@ -268,8 +276,8 @@ def test_fintech_api_account_lifecycle(client: TestClient):
 @pytest.mark.requirement("REQ-FT-LEDGER-001")
 def test_fintech_api_transfers_double_entry_success(client: TestClient):
     """Verify atomic double-entry fund transfer between two accounts."""
-    src = AccountFactory.build(account_holder="Source User", balance=5000.0, index=20)
-    dst = AccountFactory.build(account_holder="Dest User", balance=1000.0, index=21)
+    src = AccountFactory.build(account_holder="Source User", balance=5000.0)
+    dst = AccountFactory.build(account_holder="Dest User", balance=1000.0)
 
     client.post("/fintech/accounts", json=src.model_dump())
     client.post("/fintech/accounts", json=dst.model_dump())
@@ -291,8 +299,8 @@ def test_fintech_api_transfers_double_entry_success(client: TestClient):
 @pytest.mark.requirement("REQ-FT-TRANSFER-001")
 def test_fintech_api_transfers_insufficient_funds_rejected(client: TestClient):
     """Verify transfer exceeding available balance is rejected with 409 Conflict."""
-    src = AccountFactory.build(balance=200.0, index=30)
-    dst = AccountFactory.build(balance=1000.0, index=31)
+    src = AccountFactory.build(balance=200.0)
+    dst = AccountFactory.build(balance=1000.0)
 
     client.post("/fintech/accounts", json=src.model_dump())
     client.post("/fintech/accounts", json=dst.model_dump())
@@ -370,8 +378,8 @@ def test_defect_def_ft_001_double_debit_detected(client: TestClient):
     DEF-FT-001 Verification:
     Simulates DOUBLE_DEBIT_RACE defect and confirms balance integrity detection.
     """
-    src = AccountFactory.build(balance=1000.0, index=50)
-    dst = AccountFactory.build(balance=500.0, index=51)
+    src = AccountFactory.build(balance=1000.0)
+    dst = AccountFactory.build(balance=500.0)
 
     client.post("/fintech/accounts", json=src.model_dump())
     client.post("/fintech/accounts", json=dst.model_dump())
@@ -411,6 +419,8 @@ def test_defect_def_ft_002_precision_rounding_drift_detected(client: TestClient)
     # Normal behavior: Preserves exact cents
     normal_resp = client.post("/fintech/exchange/calculate", json=payload)
     assert normal_resp.status_code == 200
+    assert normal_resp.json()["fee_amount"] == 5.0
+    assert normal_resp.json()["converted_amount"] == 916.89
     assert normal_resp.json()["precision_verified"] is True
     assert normal_resp.json()["drift_detected"] is False
 
@@ -424,6 +434,7 @@ def test_defect_def_ft_002_precision_rounding_drift_detected(client: TestClient)
     defect_data = defect_resp.json()
 
     # QA Precision Assertion: Cent discrepancy detected
+    assert defect_data["converted_amount"] == 916.0
     assert defect_data["drift_detected"] is True
     assert defect_data["precision_verified"] is False
 
@@ -434,8 +445,8 @@ def test_defect_def_ft_003_kyc_tier_limit_bypass_detected(client: TestClient):
     DEF-FT-003 Verification:
     Simulates KYC_TIER_LIMIT_BYPASS defect and confirms compliance violation detection.
     """
-    src = AccountFactory.build(balance=20000.0, kyc_tier=KYCTier.TIER_1_BASIC, index=60)  # $1,000 limit
-    dst = AccountFactory.build(balance=100.0, index=61)
+    src = AccountFactory.build(balance=20000.0, kyc_tier=KYCTier.TIER_1_BASIC)  # $1,000 limit
+    dst = AccountFactory.build(balance=100.0)
 
     client.post("/fintech/accounts", json=src.model_dump())
     client.post("/fintech/accounts", json=dst.model_dump())
@@ -486,7 +497,7 @@ def test_defect_def_ft_006_idor_statement_access_detected(client: TestClient):
     DEF-FT-006 Verification:
     Simulates IDOR_ACCOUNT_STATEMENT_ACCESS and confirms security flaw detection.
     """
-    account = AccountFactory.build(index=70)
+    account = AccountFactory.build()
     client.post("/fintech/accounts", json=account.model_dump())
 
     # Normal behavior: Unauthorized role receives 403 Forbidden

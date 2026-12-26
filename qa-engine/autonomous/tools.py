@@ -579,9 +579,13 @@ class ToolRegistry:
         }
 
     def _tool_security_scanner(self, mode: str = "gate") -> Dict[str, Any]:
+        from security_scanner import read_scan_report
+
         py_exe = _resolve_python()
         out_json = _REPO_ROOT / "test-results" / "autonomous-security.json"
         out_json.parent.mkdir(parents=True, exist_ok=True)
+        # Never reuse the report of an earlier run.
+        out_json.unlink(missing_ok=True)
         cmd = [
             py_exe,
             str(_REPO_ROOT / "qa-engine" / "security_scanner.py"),
@@ -599,18 +603,16 @@ class ToolRegistry:
             errors="replace",
             timeout=self._runtime_timeout_seconds(),
         )
-        data = {}
-        if out_json.exists():
-            try:
-                data = json.loads(out_json.read_text(encoding="utf-8"))
-            except (OSError, ValueError) as exc:
-                logger.warning("Ignoring unreadable security scan report %s: %s", out_json, exc)
+        report = read_scan_report(out_json, p.returncode)
+        if report is None:
+            logger.warning("No readable payload pattern report at %s", out_json)
+            report = {"status": "NOT_EVALUATED"}
         return {
             "exit_code": p.returncode,
-            "status": data.get("status", "SECURE" if p.returncode == 0 else "VULNERABLE"),
-            "vulnerabilities": data.get("vulnerabilities", 0),
-            "compliance_rate": data.get("compliance_rate"),
-            "findings": data.get("findings", []),
+            "status": report["status"],
+            "vulnerabilities": report.get("vulnerabilities_count"),
+            "compliance_rate": report.get("compliance_rate"),
+            "findings": report.get("findings", []),
         }
 
     def _tool_performance_runner(self) -> Dict[str, Any]:

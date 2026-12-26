@@ -113,6 +113,14 @@ def _rag_rows(result: QualityGateResult, policy: QualityGatePolicy) -> list[str]
     ]
 
 
+def _security_row(label: str, count: int, evaluated: bool, fail_label: str) -> str:
+    """One payload pattern row. Without a report a zero is not a result, so it is not shown as one."""
+    if count == 0 and not evaluated:
+        return f"| **{label}** | `N/A` | 0 | ➖ Not evaluated |"
+    status = "✅ None found" if count == 0 else f"❌ {fail_label}"
+    return f"| **{label}** | `{count}` | 0 | {status} |"
+
+
 def _summary_table(result: QualityGateResult, policy: QualityGatePolicy) -> str:
     """The metric/result/threshold/status table that opens the PR report."""
     rag_grounded_row, rag_relevance_row, rag_citation_row, rag_refusal_row = _rag_rows(result, policy)
@@ -120,6 +128,8 @@ def _summary_table(result: QualityGateResult, policy: QualityGatePolicy) -> str:
     sec_vulns = result.signals.get("security_vulnerabilities", 0)
     crit_sec = result.signals.get("critical_security_vulnerabilities", 0)
     pci_sec = result.signals.get("pci_dss_violations", 0)
+    # Every payload pattern report has a rate; the rate is None when no report was given.
+    scanned = result.signals.get("security_compliance_rate") is not None
 
     flaky_count = result.signals.get("flaky_tests", 0)
     quarantined_flaky = result.signals.get("quarantined_flaky_test_ids", [])
@@ -131,9 +141,9 @@ def _summary_table(result: QualityGateResult, policy: QualityGatePolicy) -> str:
 | **Failed Tests** | `{result.failed_tests}` | 0 | {"✅ Pass" if result.failed_tests == 0 else "❌ Fail"} |
 | **Critical Defects** | `{result.signals.get("critical_defects", 0)}` | 0 | {"✅ None" if result.signals.get("critical_defects", 0) == 0 else "❌ Critical"} |
 | **Contract Failures** | `{result.signals.get("contract_failures", 0)}` | 0 | {"✅ Verified" if result.signals.get("contract_failures", 0) == 0 else "❌ Broken"} |
-| **Security Findings** | `{sec_vulns}` | 0 | {"✅ None found" if sec_vulns == 0 else "❌ Finding"} |
-| **Critical OWASP Flaws** | `{crit_sec}` | 0 | {"✅ None found" if crit_sec == 0 else "❌ Critical Flaw"} |
-| **PCI DSS Violations** | `{pci_sec}` | 0 | {"✅ None found" if pci_sec == 0 else "❌ Unmasked Card Data"} |
+{_security_row("Security Findings", sec_vulns, scanned, "Finding")}
+{_security_row("Critical OWASP Flaws", crit_sec, scanned, "Critical Flaw")}
+{_security_row("PCI DSS Violations", pci_sec, scanned, "Unmasked Card Data")}
 | **Flaky Tests** | `{flaky_count}` ({len(quarantined_flaky)} quarantined) | <= {policy.max_flaky_tests} | {"✅ Stable" if flaky_count == 0 else "⚠️ Flaky"} |
 {_format_traceability_row(result.signals.get("untested_high_risk_requirements"), policy.max_untested_high_risk_requirements)}
 {_format_mutation_row(result.signals.get("mutation_score"), policy.min_mutation_score, len(result.signals.get("mutation_regressions", [])) + len(result.signals.get("mutation_errors", [])))}
