@@ -1,6 +1,6 @@
 import type { QaPlatformState } from "../useQaPlatform";
 
-/** Defect RCA agent: analyses a failure log and shows the probable root cause. */
+/** Rule-based RCA assistant: matches a failure log against fixed rules and shows the probable cause. */
 export function RcaAgentCard({ qa }: { qa: QaPlatformState }) {
   const {
     handleRunRCA,
@@ -15,9 +15,9 @@ export function RcaAgentCard({ qa }: { qa: QaPlatformState }) {
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">Specialist Agent: Defect Root Cause Analysis (RCA)</h2>
+          <h2 className="card-title">RCA Assistant (rule-based root cause analysis)</h2>
           <p className="card-subtitle">
-            Agentic failure diagnosis analyzing log traces, determining severity, and generating remediation strategies.
+            Matches the pasted log against fixed rules (no LLM) and suggests a probable cause, a severity and a next step.
           </p>
         </div>
       </div>
@@ -61,7 +61,7 @@ export function RcaAgentCard({ qa }: { qa: QaPlatformState }) {
             disabled={rcaLoading}
             data-testid="run-rca-btn"
           >
-            {rcaLoading ? <span className="spinner" /> : "Run Defect RCA Diagnosis ➔"}
+            {rcaLoading ? <span className="spinner" /> : "Run RCA Assistant ➔"}
           </button>
         </div>
       </form>
@@ -85,7 +85,7 @@ export function RcaAgentCard({ qa }: { qa: QaPlatformState }) {
 
           <div className="qpv-findings-grid">
             <div>
-              <strong>Root Cause:</strong>{" "}
+              <strong>Probable Cause:</strong>{" "}
               <span className="qpv-text-secondary">{rcaResult.root_cause}</span>
             </div>
             <div>
@@ -94,7 +94,7 @@ export function RcaAgentCard({ qa }: { qa: QaPlatformState }) {
             </div>
             <div>
               <strong>Recommended Fix:</strong>{" "}
-              <span className="qpv-text-success">{rcaResult.recommended_fix}</span>
+              <span className="qpv-text-secondary">{rcaResult.recommended_fix}</span>
             </div>
           </div>
         </div>

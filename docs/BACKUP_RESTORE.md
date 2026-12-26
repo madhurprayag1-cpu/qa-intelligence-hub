@@ -1,11 +1,16 @@
 # Backup and Restore Runbook (Neon Postgres, production)
 
-Status: **runbook drafted, no restore drill run yet.** The section 6 SQL was
-checked on a disposable local PostgreSQL 16 after `alembic upgrade head`. The RPO/RTO numbers below
-are **proposals**. Neon plan limits are quoted from Neon's public docs on
-2026-12-14 and **must be confirmed by the owner** against the plan the
-production project is actually on. Nothing in this page has been tested
-against the live database.
+Status: **runbook drafted. No dated record of a restore drill is stored in this
+repository.** The
+[v0.1.0 release note](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/releases/tag/v0.1.0)
+mentions a timed restore drill, without a date, duration or output. Do not quote a
+drill result until the record in section 11 is filled in.
+
+The section 6 SQL was checked on a disposable local PostgreSQL 16 after
+`alembic upgrade head`. The RPO/RTO numbers below are **proposals**. Neon plan
+limits are quoted from Neon's public docs on 2026-12-14 and **must be confirmed by
+the owner** against the plan the production project is actually on. This repository
+holds no output from running these steps against the live database.
 
 Roadmap item: P2-16 (backup, restore and retention). Retention jobs and the
 `quality_gate_runs (policy_name, created_at DESC)` index are separate follow-ups
@@ -249,7 +254,7 @@ branch or affect it in any way."
 | 4 | **Connect**: select the drill branch, the database and role, turn **off** Connection pooling, copy the direct connection string into an environment variable in your shell only. | Owner |
 | 5 | Run section 6 queries against the drill branch. Save output. Expected: same `alembic_version` as production at the target time; counts equal to, or explainably lower than, the baseline; 6.4 maxima not after the target time; 6.5 all zero; 6.6 passes. | Owner |
 | 6 | Optional app check from section 6 (local API against the drill branch, `GET /health/ready`). | Owner |
-| 7 | Record evidence (date, plan, history window, target time, query output, time taken from step 3 to step 5) without any connection string or hostname. | Owner records; Reviewer checks |
+| 7 | Record evidence (date, plan, history window, target time, query output, time taken from step 3 to step 5) without any connection string or hostname. | Owner records in section 11; Reviewer checks |
 | 8 | Delete the drill branch (**Branches** > select it > **⋮ > Delete**) or let auto-delete remove it. Unset the environment variable. | Owner |
 
 Measured time from step 3 to the end of step 5 is the drill's evidence for
@@ -347,12 +352,26 @@ unset NEON_DIRECT_URL
 - [ ] Confirm the Neon plan, the history window setting, and the production
       branch name in the Console.
 - [ ] Agree or change the RPO/RTO proposals in section 5.
-- [ ] Run the section 7 drill once and record the evidence.
+- [ ] Fill in the section 11 record for a restore drill (section 7) and for a
+      rollback.
 - [ ] Take the first manual snapshot and/or `pg_dump`.
 - [ ] Confirm whether the Preview database is a separate Neon project or a
       child branch of production (affects section 8 step 4).
 - [ ] Confirm with section 6.3 counts which tables actually hold production
       rows (section 3 is a code reading).
+
+## 11. Drill and rollback record
+
+**EMPTY: to be filled in by the owner.** An empty row means that this repository holds no
+record. It does not say whether the event took place. Add one row per event, and only
+with evidence. Never paste a connection string or hostname.
+
+| Event | Date (UTC) | Duration | Result | Evidence (link or output) |
+|---|---|---|---|---|
+| Restore drill (section 7) | _not recorded_ | _not recorded_ | _not recorded_ | _not recorded_ |
+| Production rollback and re-promote ([INCIDENT_RUNBOOK.md](INCIDENT_RUNBOOK.md) section 5) | _not recorded_ | _not recorded_ | _not recorded_ | _not recorded_ |
+
+---
 
 ## Sources (Neon docs, read 2026-12-14)
 

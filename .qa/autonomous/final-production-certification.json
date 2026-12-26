@@ -1,4 +1,5 @@
 {
+  "notice": "Historical. Not current evidence, not a certification.",
   "goal": "FINAL-PRODUCTION-SIGNOFF",
   "application_release_sha": "a0326fcb18556d0f1ee979c1bb7ba6a5331da755",
   "main_ci_run": "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/37661603415",
@@ -32,5 +33,5 @@
     "ci_run": "37663693580",
     "production_deployment_id": "dpl_CHDyvsJAeLL1X6xosAcXv5grUEJ9"
   },
-  "note": "Immutable certification snapshot for the earlier application release. Current production certification is maintained in docs/ROADMAP.md and .qa/task-checkpoint.json."
+  "note": "Snapshot of an earlier application release. The current release state is in docs/ROADMAP.md and .qa/task-checkpoint.json."
 }

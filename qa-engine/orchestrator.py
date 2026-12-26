@@ -1,19 +1,13 @@
-"""Autonomous QA Intelligence Hub Master Agent Orchestration Layer.
+"""Scripted pipeline runner for the local QA checks (docs/ENGINEERING_PRINCIPLES.md).
 
-Adheres strictly to MASTER PROMPT Sections 4, 5, 6, 16, 17, 19, 20, 21:
-- Coordinates specialist agents:
-    - Discovery Agent
-    - Planning Agent
-    - Execution Agents (API, UI, Database, Contract, Security, Performance, Domain Packs, AI/RAG)
-    - Defect RCA & Autonomous Repair Agent (capped at max 3 attempts per defect)
-    - Evidence Agent (structured evidence persistence)
-    - Release / Quality Gate Agent
-- Executes the autonomous closed-loop:
-    DISCOVER -> PLAN -> EXECUTE -> COLLECT EVIDENCE -> ANALYZE -> FIX -> TEST -> REGRESSION -> SECURITY -> QUALITY GATE -> RELEASE
-- Invariants:
-    - Never weakens assertions
-    - Branch-isolated repair attempts
-    - Zero destructive mutations to production
+Runs a fixed list of steps in a fixed order. No step calls a language model:
+    DISCOVER -> PLAN -> PYTEST -> PLAYWRIGHT (optional) -> COLLECT EVIDENCE
+    -> PAYLOAD PATTERN CHECK -> TEMPLATE PATCH CHECK (optional) -> QUALITY GATE
+- The gate reads the RAG scores from the benchmark report. Without a report of
+  the current revision they are "not measured" and the gate fails.
+- The patch check looks at a stored patch and never applies it, so it does not
+  reduce the number of open defects.
+- Nothing is deployed or merged from here.
 """
 
 import argparse
@@ -43,12 +37,8 @@ if sys.stdout and hasattr(sys.stdout, "reconfigure"):
 
 from catalog_manager import generate_and_save_catalogs
 from evidence_engine import EvidenceEngine, get_current_git_sha
-from quality_gate import (
-    PRESET_POLICIES,
-    QualityGateInput,
-    QualityGateResult,
-    evaluate_policy_gate,
-)
+from autonomous.rag_report import RagMeasurement, evaluate_gate_with_rag, read_rag_measurement
+from quality_gate import PRESET_POLICIES, QualityGateInput, QualityGateResult
 from domain_registry import domain_registry
 from regression_selector import select_regression_tests
 from governance_controls import validate_execution_policy
@@ -209,7 +199,7 @@ class ExecutionAgent:
 
 
 class SecurityAuditAgent:
-    """Runs automated DAST security scan and validates PCI/OWASP compliance."""
+    """Runs the payload pattern check (text matching only: no HTTP requests, no compliance assessment)."""
 
     def run(self, json_output_path: Path) -> Dict[str, Any]:
         start = time.perf_counter()
@@ -267,14 +257,14 @@ class SecurityAuditAgent:
             "status": status,
             "elapsed_ms": elapsed,
             "exit_code": p.returncode,
-            "compliance_rate": report_data.get("compliance_rate", 1.0),
+            "compliance_rate": report_data.get("compliance_rate"),
             "vulnerabilities": report_data.get("vulnerabilities", 0),
             "output": p.stdout,
         }
 
 
 class AutonomousRepairAgent:
-    """Performs bounded autonomous repairs for safe defects (max 3 attempts per defect)."""
+    """Runs the template patch check for one defect. The stored patch is never applied."""
 
     MAX_ATTEMPTS = 3
 
@@ -289,7 +279,8 @@ class AutonomousRepairAgent:
             attempts += 1
             result = execute_remediation_workflow(defect_id=defect_id, context=context, run_regression=True)
             last_result = result
-            if result.status == "VERIFIED_SUCCESS":
+            # Only a failed regression run is worth repeating; every other answer is final.
+            if result.status != "REJECTED_REGRESSION_FAILURE":
                 break
 
         elapsed = (time.perf_counter() - start) * 1000
@@ -315,7 +306,7 @@ class ReleaseGovernanceAgent:
         failed_tests: int,
         critical_defects: int,
         security_findings: int,
-        rag_groundedness: float,
+        rag: RagMeasurement,
         policy_name: str = "PRODUCTION_STRICT",
     ) -> QualityGateResult:
         gate_input = QualityGateInput(
@@ -325,20 +316,13 @@ class ReleaseGovernanceAgent:
             critical_defects=critical_defects,
             contract_failures=0,
             security_vulnerabilities=security_findings,
-            critical_security_vulnerabilities=0,
-            pci_dss_violations=0,
-            security_compliance_rate=1.0,
-            rag_groundedness_score=rag_groundedness,
-            rag_context_relevance_score=0.88,
-            rag_citation_accuracy_score=0.92,
-            rag_truthful_refusal_score=0.95,
         )
         pol = PRESET_POLICIES.get(policy_name, PRESET_POLICIES["PRODUCTION_STRICT"])
-        return evaluate_policy_gate(gate_input, policy=pol)
+        return evaluate_gate_with_rag(gate_input, pol, rag)
 
 
 class MasterOrchestrator:
-    """Coordinates the entire autonomous QA closed loop."""
+    """Runs the scripted pipeline steps in order and reports what each one measured."""
 
     def __init__(self):
         self.discovery = DiscoveryAgent()
@@ -446,15 +430,13 @@ class MasterOrchestrator:
             )
         )
 
-        # 7. ANALYZE & AUTO-REPAIR (If target defect specified or failures detected)
+        # 7. TEMPLATE PATCH CHECK (only when a target defect is given)
+        # The stored patch is never applied, so no defect is fixed here.
         defects_fixed = 0
         defects_found = run_summary.failed_tests
         remaining_defects = run_summary.failed_tests
         if target_defect:
             repair_res = self.repair.remediate_defect(target_defect)
-            if repair_res["success"]:
-                defects_fixed += 1
-                remaining_defects = max(0, remaining_defects - 1)
             phases.append(
                 LoopPhaseResult(
                     phase_name="AUTONOMOUS_REPAIR",
@@ -466,13 +448,14 @@ class MasterOrchestrator:
 
         # 8. QUALITY GATE EVALUATION
         p8_start = time.perf_counter()
+        rag = read_rag_measurement(_REPO_ROOT, regression_revision)
         gate_res = self.governance.evaluate(
             total_tests=run_summary.total_tests,
             passed_tests=run_summary.passed_tests,
             failed_tests=run_summary.failed_tests,
             critical_defects=remaining_defects,
             security_findings=sec_res.get("vulnerabilities", 0),
-            rag_groundedness=0.92,
+            rag=rag,
             policy_name=policy_name,
         )
         p8_elapsed = (time.perf_counter() - p8_start) * 1000
@@ -481,7 +464,12 @@ class MasterOrchestrator:
                 phase_name="QUALITY_GATE",
                 status="PASSED" if gate_res.status == "PASSED" else "FAILED",
                 duration_ms=p8_elapsed,
-                details={"policy": policy_name, "status": gate_res.status, "violations": gate_res.violations},
+                details={
+                    "policy": policy_name,
+                    "status": gate_res.status,
+                    "violations": gate_res.violations,
+                    "rag_evaluation": rag.summary(),
+                },
             )
         )
 
@@ -536,11 +524,11 @@ MasterAgentOrchestrator = MasterOrchestrator
 
 
 async def main():
-    parser = argparse.ArgumentParser(description="Autonomous QA Intelligence Hub Master Orchestrator")
-    parser.add_argument("--goal", help="Execute high-level engineering goal (e.g., GOAL-AUTO-001)")
+    parser = argparse.ArgumentParser(description="QA Intelligence Hub scripted pipeline runner")
+    parser.add_argument("--goal", help="Run the scripted task list of a goal (e.g., GOAL-AUTO-001)")
     parser.add_argument("--e2e", action="store_true", help="Include Playwright E2E suite")
     parser.add_argument("--policy", default="PRODUCTION_STRICT", help="Quality Gate policy tier")
-    parser.add_argument("--remediate", help="Defect ID to remediate (DEF-001 through DEF-005)")
+    parser.add_argument("--remediate", help="Defect ID for the template patch check (DEF-001 through DEF-005)")
     parser.add_argument("--json", action="store_true", help="Output full report as JSON")
     args = parser.parse_args()
 
@@ -553,7 +541,7 @@ async def main():
             print(json.dumps(goal_rep.to_dict(), indent=2))
         else:
             print("\n=======================================================")
-            print(">> AUTONOMOUS CLOSED-LOOP QA FACTORY REPORT")
+            print(">> SCRIPTED PIPELINE RUNNER: GOAL REPORT")
             print("=======================================================")
             print(f"Goal ID:                {goal_rep.goal_id}")
             print(f"Objective:              {goal_rep.objective}")
@@ -585,7 +573,7 @@ async def main():
         print(json.dumps(asdict(report), indent=2))
     else:
         print("\n=======================================================")
-        print(">> AUTONOMOUS QA INTELLIGENCE HUB ORCHESTRATION REPORT")
+        print(">> SCRIPTED PIPELINE RUNNER REPORT")
         print("=======================================================")
         print(f"Run ID:                 {report.run_id}")
         print(f"Overall Status:         {report.overall_status}")
@@ -594,7 +582,7 @@ async def main():
         print(f"Executed Tests:         {report.executed_tests}")
         print(f"Passed Tests:           {report.passed_tests}")
         print(f"Failed Tests:           {report.failed_tests}")
-        print(f"Security Audit Status:  {report.security_status}")
+        print(f"Payload Pattern Check:  {report.security_status}")
         print(f"Quality Gate Status:    {report.quality_gate_status}")
         print("-------------------------------------------------------")
         print("Phases Executed:")

@@ -4,7 +4,7 @@ import { ProviderDiagnosticsCard } from "./ProviderDiagnosticsCard";
 import { SelfHealCard } from "./SelfHealCard";
 import { StressBenchmarkCard } from "./StressBenchmarkCard";
 
-/** Self-healing sub-tab: locator healing, stress benchmark and AI provider diagnostics. */
+/** Locator sub-tab: locator suggestion, in-process benchmark and AI provider diagnostics. */
 export function QaSelfHealTab({
   qa,
   readOnlyDemo,
@@ -16,10 +16,10 @@ export function QaSelfHealTab({
 }) {
   return (
     <div className="fade-in qpv-stack-24">
-      {/* 1. Playwright Self-Healing UI Agent */}
+      {/* 1. Rule-based locator suggestion */}
       <SelfHealCard qa={qa} />
 
-      {/* 2. High-Concurrency Load & Stress Benchmark Launcher */}
+      {/* 2. In-process benchmark */}
       <StressBenchmarkCard qa={qa} readOnlyDemo={readOnlyDemo} />
 
       {/* 3. AI Provider Diagnostic Matrix */}

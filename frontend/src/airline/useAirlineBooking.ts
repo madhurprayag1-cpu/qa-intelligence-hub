@@ -1,11 +1,26 @@
 import type React from "react";
-import { useEffect, useState } from "react";
-import { createBooking, errorMessage, fetchAirports, getBookingById, processPayment, searchFlights } from "../api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  createBooking,
+  errorMessage,
+  fetchAirports,
+  getBookingById,
+  isAbortError,
+  processPayment,
+  searchFlights,
+} from "../api";
+import { useLatestRequest } from "../hooks/useLatestRequest";
 import type { Airport, Booking, Flight, PaymentMethod, PaymentResponse, ThreeDSStatus } from "../types";
 import { formatLocalDateOffset } from "./dates";
 
 const DEFAULT_ORIGIN = "ATH";
 const DEFAULT_DESTINATION = "SKG";
+
+/** fetch() rejects with a TypeError ("Failed to fetch") when the server cannot be reached. */
+function loadErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof TypeError) return "Could not reach the server. Check your connection and retry.";
+  return errorMessage(err, fallback);
+}
 
 /**
  * State of the airline booking flow (search, passenger details, payment, receipt)
@@ -48,11 +63,18 @@ export function useAirlineBooking() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  // Set when the airport list could not be loaded; retryLoad() asks again.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // A newer request of the same kind wins, so a late answer never replaces it.
+  const latestAirports = useLatestRequest();
+  const latestFlights = useLatestRequest();
+  // True once any flight search was answered, also with an empty list.
+  const flightsLoaded = useRef(false);
 
-  // Initial load: airports for the route selectors and the first flight cards.
-  useEffect(() => {
-    fetchAirports()
+  const loadAirports = useCallback(() => {
+    latestAirports(() => fetchAirports())
       .then((data) => {
+        setLoadError(null);
         setAirports(data);
         const [firstAirport, secondAirport] = data;
         if (firstAirport && secondAirport) {
@@ -68,46 +90,65 @@ export function useAirlineBooking() {
           );
         }
       })
-      .catch((err: unknown) => setError(errorMessage(err, "Failed to load airports")));
+      .catch((err: unknown) => {
+        if (!isAbortError(err)) setLoadError(loadErrorMessage(err, "Failed to load airports"));
+      });
+  }, [latestAirports]);
 
+  const loadFlights = useCallback(
+    (from: string, to: string, date: string) =>
+      latestFlights(() => searchFlights(from, to, date)).then((results) => {
+        flightsLoaded.current = true;
+        setFlights(results);
+        return results;
+      }),
+    [latestFlights]
+  );
+
+  // Initial load: airports for the route selectors and the first flight cards.
+  useEffect(() => {
+    loadAirports();
     // Initial flight cards use the same date-scoped search path as the
     // user-facing workflow. This avoids loading a multi-year schedule just
     // to render the initial booking view and makes E2E startup deterministic.
-    searchFlights(DEFAULT_ORIGIN, DEFAULT_DESTINATION, formatLocalDateOffset(1))
-      .then(setFlights)
-      .catch(() => {});
-  }, []);
+    loadFlights(DEFAULT_ORIGIN, DEFAULT_DESTINATION, formatLocalDateOffset(1)).catch(() => {});
+  }, [loadAirports, loadFlights]);
 
-  const handleSearch = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+  // Retry is about the airports. Flights that are shown, or being searched for,
+  // belong to the selected route and stay; only a page without any gets them.
+  const retryLoad = () => {
+    loadAirports();
+    if (!flightsLoaded.current && !loading) loadFlights(origin, destination, travelDate).catch(() => {});
+  };
+
+  /** A search the user asked for: shows progress, and an error unless a newer search replaced it. */
+  const runSearch = async (from: string, to: string, fallbackError: string) => {
     setError(null);
     setLoading(true);
     try {
-      const results = await searchFlights(origin, destination, travelDate);
-      setFlights(results);
-      if (results.length === 0) {
-        setError(`No active flights found between ${origin} and ${destination} on ${travelDate}`);
-      }
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to search flights";
-      setError(message);
-    } finally {
+      const results = await loadFlights(from, to, travelDate);
       setLoading(false);
+      return results;
+    } catch (err: unknown) {
+      if (isAbortError(err)) return null;
+      setError(loadErrorMessage(err, fallbackError));
+      setLoading(false);
+      return null;
+    }
+  };
+
+  const handleSearch = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const results = await runSearch(origin, destination, "Failed to search flights");
+    if (results?.length === 0) {
+      setError(`No active flights found between ${origin} and ${destination} on ${travelDate}`);
     }
   };
 
   const handleQuickRoute = (orig: string, dest: string) => {
     setOrigin(orig);
     setDestination(dest);
-    setError(null);
-    setLoading(true);
-    searchFlights(orig, dest, travelDate)
-      .then((res) => setFlights(res))
-      .catch((err: unknown) => {
-        const message = err instanceof Error ? err.message : "Search failed";
-        setError(message);
-      })
-      .finally(() => setLoading(false));
+    void runSearch(orig, dest, "Search failed");
   };
 
   const selectFlight = (flight: Flight) => {
@@ -244,6 +285,8 @@ export function useAirlineBooking() {
     paymentResult,
     loading,
     error,
+    loadError,
+    retryLoad,
     successMsg,
     handleSearch,
     handleQuickRoute,

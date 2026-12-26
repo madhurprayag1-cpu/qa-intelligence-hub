@@ -1,11 +1,15 @@
-"""Automated Continuous Security Scanning (DAST) Engine.
+"""Payload pattern check (not a DAST scan; it sends no HTTP request).
 
-Adheres strictly to AGENTS.md Section 6, 21, and docs/ROADMAP.md Task 6.5:
-- Specialist Security DAST scanning using SecurityTestingAgent
-- Evaluates OWASP Top 10 vectors (SQLi, XSS, Prompt Injection, IDOR)
-- Enforces PCI DSS Requirement 3.2 & 3.4 (zero unmasked PANs or stored CVVs)
-- Generates structured JSON reports for CI Quality Gate consumption
-- Provides baseline gatekeeper and attack verification suites
+Matches fixed sample payloads against fixed strings and regular expressions in
+SecurityTestingAgent (ai-engine/agents.py). See docs/ENGINEERING_PRINCIPLES.md Sections 6 and 21:
+- Patterns: SQL injection, XSS, prompt injection, unmasked card numbers and CVVs
+- One ownership rule: a passenger payload whose user and target emails differ is a finding
+- Two suites: clean payloads that must give no finding, attack payloads that must be found
+- Writes a JSON report that the release quality gate reads
+
+A clean result says nothing about the running API. The DAST scan is the separate OWASP ZAP
+workflow (docs/DAST.md). The report keys, the SECURE/VULNERABLE status values and the CI file
+name security-dast-report.json are kept because CI and the quality gate read them.
 """
 
 import argparse
@@ -138,12 +142,12 @@ ATTACK_VERIFICATION_SUITE: List[Dict[str, Any]] = [
 ]
 
 
-def run_dast_scan(
+def run_payload_pattern_check(
     suite: Optional[List[Dict[str, Any]]] = None,
     mode: str = "gate",
     agent: Optional[SecurityTestingAgent] = None,
 ) -> Dict[str, Any]:
-    """Execute automated DAST scan synchronously."""
+    """Run the payload pattern check synchronously."""
     scanner_agent = agent or SecurityTestingAgent()
 
     if suite is None:
@@ -182,31 +186,31 @@ def save_scan_report(report: Dict[str, Any], filepath: str | Path) -> None:
 
 def run_cli(args_list: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="QA Intelligence Hub — Automated Continuous Security Scanning (DAST) Gate"
+        description="QA Intelligence Hub: payload pattern check (no HTTP request sent; not a DAST scan)"
     )
     parser.add_argument(
         "--mode",
         choices=["gate", "attack", "custom"],
         default="gate",
-        help="Scan mode: 'gate' (verifies baseline clean release readiness), 'attack' (verifies detection of attack vectors)",
+        help="'gate' (clean payloads must give no finding), 'attack' (attack payloads must be found)",
     )
     parser.add_argument(
         "--suite-file",
         type=str,
         default=None,
-        help="Path to custom JSON file containing probe cases",
+        help="Path to custom JSON file containing payload cases",
     )
     parser.add_argument(
         "--output-json",
         type=str,
         default=None,
-        help="Path to write JSON scan report",
+        help="Path to write the JSON report",
     )
     parser.add_argument(
         "--fail-on-vulnerabilities",
         action="store_true",
         default=True,
-        help="Exit with code 1 if any vulnerabilities are found",
+        help="Exit with code 1 if there are any findings",
     )
 
     args = parser.parse_args(args_list)
@@ -215,23 +219,24 @@ def run_cli(args_list: Optional[List[str]] = None) -> int:
     if args.suite_file and Path(args.suite_file).exists():
         custom_suite = json.loads(Path(args.suite_file).read_text(encoding="utf-8"))
 
-    report = run_dast_scan(suite=custom_suite, mode=args.mode)
+    report = run_payload_pattern_check(suite=custom_suite, mode=args.mode)
 
     if args.output_json:
         save_scan_report(report, args.output_json)
-        print(f"DAST security scan report saved to: {args.output_json}")
+        print(f"Payload pattern check report saved to: {args.output_json}")
 
     print("\n=======================================================")
-    print(f"🛡️  DAST Security Scan Summary (Mode: {args.mode.upper()})")
+    print(f"🛡️  Payload Pattern Check Summary (Mode: {args.mode.upper()})")
+    print("Fixed payloads, fixed patterns; no HTTP request sent; not a DAST scan")
     print("=======================================================")
     print(f"Status:                 {report['status']}")
-    print(f"Total Probes:           {report['total_scans']}")
-    print(f"Passed Probes:          {report['passed_scans']}")
-    print(f"Failed Probes:          {report['failed_scans']}")
-    print(f"Vulnerabilities:        {report['vulnerabilities_count']}")
-    print(f"Critical Flaws (OWASP): {report['critical_vulnerabilities']}")
-    print(f"PCI DSS Violations:     {report['pci_dss_violations']}")
-    print(f"Compliance Rate:        {report['compliance_rate']:.1%}")
+    print(f"Total Payloads:         {report['total_scans']}")
+    print(f"Payloads Without Match: {report['passed_scans']}")
+    print(f"Payloads With Match:    {report['failed_scans']}")
+    print(f"Findings:               {report['vulnerabilities_count']}")
+    print(f"Critical Findings:      {report['critical_vulnerabilities']}")
+    print(f"Card Data Findings:     {report['pci_dss_violations']}")
+    print(f"No-Match Rate:          {report['compliance_rate']:.1%}")
     print("=======================================================\n")
 
     if args.mode == "gate" and report["vulnerabilities_count"] > 0 and args.fail_on_vulnerabilities:
