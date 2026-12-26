@@ -282,7 +282,7 @@ export interface paths {
         put?: never;
         /**
          * Create Booking
-         * @description Book seats on a flight. Send an Idempotency-Key header to make client retries safe.
+         * @description Book seats on a flight that has not departed. Send an Idempotency-Key header to make client retries safe.
          */
         post: operations["create_booking_bookings_post"];
         delete?: never;
@@ -354,7 +354,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel Booking */
+        /**
+         * Cancel Booking
+         * @description Cancel a booking before departure, release its seats and refund a payment.
+         */
         post: operations["cancel_booking_bookings__booking_id__cancel_post"];
         delete?: never;
         options?: never;
@@ -415,8 +418,9 @@ export interface paths {
          * Validate Cart
          * @description Validates cart items and calculates subtotal, discounts, shipping, tax, and total.
          *     Products are looked up in the database (any instance's catalog changes count). 400 for an
-         *     empty cart or a discontinued product, 404 for an unknown SKU, 422 for a malformed item.
-         *     Supports defect DEF-EC-005 (STALE_CART_INVENTORY): permits stale/inactive items.
+         *     empty cart, a discontinued product or a unit price that is not the catalog's, 404 for an unknown
+         *     SKU, 422 for a malformed item.
+         *     Supports defect DEF-EC-005 (STALE_CART_INVENTORY): permits stale/inactive items, at the price sent.
          */
         post: operations["validate_cart_ecommerce_cart_validate_post"];
         delete?: never;
@@ -438,7 +442,9 @@ export interface paths {
          * Process Checkout
          * @description Executes checkout: inventory deduction, price reconciliation, and order creation.
          *     Persists order to PostgreSQL with tenant isolation; stock is decremented with a guarded
-         *     UPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 503 if the database fails.
+         *     UPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 404 for an unknown SKU, 400 for
+         *     a discontinued product or a unit price that is not the catalog's, 409 for too little stock, 503 if
+         *     the database fails.
          *     Supports defects:
          *     - DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check; the catalog shows negative stock
          *       (the database stores 0, which its CHECK constraint requires).
@@ -530,6 +536,7 @@ export interface paths {
         /**
          * Update Order Status
          * @description Transitions order state per strict state machine. Only the order's owner or admin/staff (404 otherwise).
+         *     The order row is locked while the transition is checked, so of two conflicting changes only one passes.
          *     Supports defect DEF-EC-004 (ORDER_STATE_DESYNC): allows illegal status jumps.
          */
         put: operations["update_order_status_ecommerce_orders__order_id__status_put"];
@@ -581,7 +588,9 @@ export interface paths {
         /**
          * Process Refund
          * @description Processes product returns and disburses refunds for an order the caller owns (admin/staff excepted; 404 otherwise).
-         *     Persists return record to PostgreSQL with tenant isolation.
+         *     Persists return record to PostgreSQL with tenant isolation. The amount is paid in whole cents (rounded half up).
+         *     409 when the return_id was already paid, when all refunds of the order together would exceed its total,
+         *     or when more units would come back than were bought.
          *     Supports defect DEF-EC-006 (REFUND_DOUBLE_CREDIT): allows duplicate payouts on identical return_id.
          */
         post: operations["process_refund_ecommerce_refunds_post"];
@@ -690,7 +699,7 @@ export interface paths {
         put?: never;
         /**
          * Evaluate Fraud Risk
-         * @description Evaluates real-time transaction risk using automated velocity and geographic rules.
+         * @description Scores the risk of one transaction with fixed velocity, corridor and amount rules.
          *     Supports defect simulation:
          *     - FRAUD_VELOCITY_BYPASS: Bypasses rate-limiting and approves high velocity attacks.
          */
@@ -755,10 +764,13 @@ export interface paths {
          * @description Executes an atomic double-entry fund transfer between two accounts.
          *     The caller must own the source account (admin and staff may move any);
          *     the database is the only ledger and both accounts are locked while it changes.
+         *     Both accounts must be active and hold the same currency (422 otherwise).
+         *     The KYC tier limit is daily: the source account's settled transfers since
+         *     00:00 UTC plus this one, in units of the account's own currency (422 above it).
          *     Supports defect simulation:
          *     - DOUBLE_DEBIT_RACE: Reports a double debit that drives the balance negative.
          *       Simulated only: nothing is written, because the ledger's CHECK (balance >= 0) refuses it.
-         *     - KYC_TIER_LIMIT_BYPASS: Permits transfer amounts exceeding customer KYC daily limit.
+         *     - KYC_TIER_LIMIT_BYPASS: Skips the KYC daily limit.
          */
         post: operations["execute_transfer_fintech_transfers_post"];
         delete?: never;
@@ -1085,7 +1097,7 @@ export interface paths {
         put?: never;
         /**
          * Create Payment
-         * @description Pay a CONFIRMED booking. Send an Idempotency-Key header to make client retries safe.
+         * @description Pay a CONFIRMED booking before departure. Send an Idempotency-Key header to make client retries safe.
          */
         post: operations["create_payment_payments_post"];
         delete?: never;
@@ -1270,7 +1282,11 @@ export interface paths {
         };
         /**
          * Get Test Layers
-         * @description Returns the comprehensive test pyramid topology.
+         * @description Returns the test layers.
+         *
+         *     With include_all=true: every layer, with the number of entries the test
+         *     catalog lists for it (0 when no catalog is deployed). Without it: the layers
+         *     of the simulated runner, with the number of example results it generates.
          */
         get: operations["get_test_layers_qa_layers_get"];
         put?: never;
@@ -1315,7 +1331,7 @@ export interface paths {
         put?: never;
         /**
          * Trigger Orchestrator Loop
-         * @description Triggers the Master Agent Orchestrator closed-loop cycle.
+         * @description Runs the scripted test pipeline: a fixed list of steps, no language model, nothing deployed or merged.
          *
          *     Answers 503 without starting a run when QA_ORCHESTRATOR_RUN_ENABLED is false.
          */
@@ -1337,7 +1353,7 @@ export interface paths {
         put?: never;
         /**
          * Run Stress Test
-         * @description Executes an async high-concurrency load test and returns statistical latency distribution and RPS.
+         * @description Runs an async load test (at most 30 concurrent requests); returns latency percentiles and requests per second.
          */
         post: operations["run_stress_test_qa_performance_stress_test_post"];
         delete?: never;
@@ -1701,7 +1717,7 @@ export interface paths {
         };
         /**
          * Get Test Details
-         * @description Returns granular test evidence including Expected vs Actual assertions.
+         * @description Returns the stored evidence of one test in the chosen run (the latest run when none is named).
          */
         get: operations["get_test_details_qa_tests__test_id__get"];
         put?: never;
@@ -2126,6 +2142,11 @@ export interface components {
         AiRagQueryResponse: {
             /** Answer */
             answer: string;
+            /**
+             * Answer Truncated
+             * @description True when the AI provider stopped the answer at its output limit, false when it reported a normal end. Null when not known, for example for the rule-based provider.
+             */
+            answer_truncated?: boolean | null;
             /** Citation Accuracy Score */
             citation_accuracy_score: number;
             /** Citations */
@@ -2975,6 +2996,29 @@ export interface components {
              */
             detail: string;
         };
+        /**
+         * ErrorEnvelope
+         * @description Body of a server fault (500), a database outage (503) or a database conflict (409).
+         *
+         *     See ``app.core.errors.error_body``. Quote ``request_id`` when reporting it.
+         */
+        ErrorEnvelope: {
+            /**
+             * Detail
+             * @description Human-readable reason for the error.
+             */
+            detail: string;
+            /**
+             * Error Code
+             * @description Stable machine-readable code, e.g. INTERNAL_SERVER_ERROR or CONFLICT.
+             */
+            error_code: string;
+            /**
+             * Request Id
+             * @description The request's X-Request-ID, or null when none was assigned.
+             */
+            request_id: string | null;
+        };
         /** EvaluateQualityGateRequest */
         EvaluateQualityGateRequest: {
             /**
@@ -3224,7 +3268,7 @@ export interface components {
             airline: components["schemas"]["FlightAirlineRef"];
             /**
              * Arrival Time
-             * Format: date-time
+             * @description UTC, ISO 8601, sent without an offset.
              */
             arrival_time: string;
             /** Available Seats */
@@ -3233,7 +3277,7 @@ export interface components {
             base_price: number;
             /**
              * Departure Time
-             * Format: date-time
+             * @description UTC, ISO 8601, sent without an offset.
              */
             departure_time: string;
             destination: components["schemas"]["FlightAirportRef"];
@@ -3256,7 +3300,7 @@ export interface components {
             airline: string;
             /**
              * Arrival Time
-             * Format: date-time
+             * @description UTC, ISO 8601, sent without an offset.
              */
             arrival_time: string;
             /** Available Seats */
@@ -3265,7 +3309,7 @@ export interface components {
             base_price: number;
             /**
              * Departure Time
-             * Format: date-time
+             * @description UTC, ISO 8601, sent without an offset.
              */
             departure_time: string;
             /** Destination */
@@ -3281,7 +3325,7 @@ export interface components {
         };
         /**
          * FraudEvaluationRequest
-         * @description Real-time transaction fraud evaluation request.
+         * @description Transaction fraud evaluation request.
          */
         FraudEvaluationRequest: {
             /** Account Id */
@@ -4820,7 +4864,7 @@ export interface components {
             total_layers: number;
             /**
              * Total Tests
-             * @description Sum of test_count; with include_all it counts cataloged capabilities.
+             * @description Sum of test_count, see there. Not the test count of a CI run.
              */
             total_tests: number;
         };
@@ -5354,9 +5398,20 @@ export interface components {
             defect_association: string | null;
             /** Domain */
             domain: string;
-            /** Duration Ms */
+            /**
+             * Duration Ms
+             * @description 0 also when no duration was recorded: check duration_recorded.
+             */
             duration_ms: number;
-            /** Duration Sec */
+            /**
+             * Duration Recorded
+             * @description Whether the stored record holds a duration. Tells 0 from missing.
+             */
+            duration_recorded: boolean;
+            /**
+             * Duration Sec
+             * @description 0 also when no duration was recorded: check duration_recorded.
+             */
             duration_sec: number;
             /**
              * Endpoint
@@ -5439,7 +5494,10 @@ export interface components {
             name: string;
             /** Path */
             path: string;
-            /** Test Count */
+            /**
+             * Test Count
+             * @description With include_all: catalog entries of this layer, 0 when no catalog is deployed. Without it: example results the simulated runner generates, not a count of real tests.
+             */
             test_count: number;
         };
         /**
@@ -5760,7 +5818,7 @@ export interface components {
             return_id: string;
             /**
              * Sku
-             * @description Catalog SKU of the returned product (422 if unknown). Defaults to the order's first line item.
+             * @description SKU of the returned product (422 if it is unknown or not in the order). Defaults to the order's first line item.
              */
             sku?: string | null;
         };
@@ -6216,7 +6274,10 @@ export interface components {
              * @description Positive amount in the source account's currency.
              */
             amount?: number | string | null;
-            /** Currency */
+            /**
+             * Currency
+             * @description Optional. If sent, it must be the source account's currency.
+             */
             currency?: string | null;
             /** Destination Account Id */
             destination_account_id?: string | null;
@@ -6604,6 +6665,15 @@ export interface operations {
                     "application/json": components["schemas"]["AirlineSummary"][];
                 };
             };
+            /** @description The database cannot be reached. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     list_airports_airports_get: {
@@ -6622,6 +6692,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AirportSummary"][];
+                };
+            };
+            /** @description The database cannot be reached. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };
@@ -6686,6 +6765,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description Wrong email or password. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Turned off on this deployment (not a temporary outage). */
@@ -6755,6 +6843,15 @@ export interface operations {
             };
             /** @description Turned off on this deployment (not a temporary outage). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The flight has departed or has too few seats, or the first request with this Idempotency-Key is still running. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6873,6 +6970,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BookingCancelResponse"];
+                };
+            };
+            /** @description Already cancelled, or the flight has departed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -7030,6 +7136,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckoutResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Conflict */
@@ -7697,6 +7821,15 @@ export interface operations {
                     "application/json": components["schemas"]["FlightListItem"][];
                 };
             };
+            /** @description The database cannot be reached. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     search_flights_alias_flights_search_get: {
@@ -7728,6 +7861,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database cannot be reached. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };
@@ -8164,6 +8306,15 @@ export interface operations {
             };
             /** @description Turned off on this deployment (not a temporary outage). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The booking is already paid or cancelled, the flight has departed, or the first request with this Idempotency-Key is still running. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9081,6 +9232,15 @@ export interface operations {
                     "application/json": components["schemas"]["QaTestPage"];
                 };
             };
+            /** @description No stored run has this run_id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -9202,6 +9362,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QaTestPage"];
+                };
+            };
+            /** @description No stored run has this run_id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -9482,6 +9651,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database cannot be reached. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };

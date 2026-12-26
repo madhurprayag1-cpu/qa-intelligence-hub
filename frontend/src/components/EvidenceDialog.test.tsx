@@ -16,6 +16,7 @@ const evidence = {
   defect_association: null,
   domain: "AIRLINE",
   duration_ms: 1250,
+  duration_recorded: true,
   duration_sec: 1.25,
   endpoint: null,
   environment: "github_actions_ci",

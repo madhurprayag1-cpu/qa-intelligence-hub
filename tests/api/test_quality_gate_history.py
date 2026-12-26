@@ -9,6 +9,7 @@ Adheres to AGENTS.md Sections 14, 22, 24 & 25:
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
+from sqlalchemy.exc import DataError, OperationalError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -109,3 +110,53 @@ def test_list_and_get_quality_gate_runs(test_client_with_db):
     # 4. Unknown run returns 404
     missing_res = test_client_with_db.get("/quality-gate/runs/QG-RUN-NONEXISTENT")
     assert missing_res.status_code == 404
+
+
+class _FailingSession:
+    """A session whose statements and commits raise ``error``; records the rollback."""
+
+    def __init__(self, error: Exception):
+        self.error = error
+        self.rolled_back = False
+
+    def add(self, _record):
+        return None
+
+    def commit(self):
+        raise self.error
+
+    def execute(self, _query):
+        raise self.error
+
+    def rollback(self):
+        self.rolled_back = True
+
+
+HISTORY_CALLS = [
+    pytest.param("GET", "/quality-gate/runs?policy=A", None, id="list"),
+    pytest.param("GET", "/quality-gate/runs/QG-RUN-1", None, id="read"),
+    pytest.param("POST", "/quality-gate/evaluate", {"total_tests": 1, "passed_tests": 1}, id="write"),
+]
+
+
+@pytest.mark.parametrize("method, path, body", HISTORY_CALLS)
+@pytest.mark.parametrize(
+    "error, expected",
+    [
+        pytest.param(DataError("SELECT", {}, Exception("bad value")), 422, id="bad-value"),
+        pytest.param(OperationalError("SELECT", {}, Exception("connection refused")), 503, id="database-down"),
+    ],
+)
+def test_history_tells_a_bad_value_from_a_dead_database(test_client_with_db, method, path, body, error, expected):
+    session = _FailingSession(error)
+    app.dependency_overrides[get_db] = lambda: session
+
+    response = test_client_with_db.request(method, path, json=body)
+
+    assert response.status_code == expected, response.text
+    if expected == 422:
+        assert response.json()["detail"][0]["type"] == "value_error.storage"
+    else:
+        assert response.json() == {"detail": "Quality gate history is temporarily unavailable"}
+    # A failed write never leaves the session in a broken transaction.
+    assert session.rolled_back == (method == "POST")

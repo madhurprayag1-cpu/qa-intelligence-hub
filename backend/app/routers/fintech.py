@@ -9,6 +9,9 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
   record the caller does not own answers 404, exactly like a missing one (P1-2).
 - Transfers lock both accounts (SELECT ... FOR UPDATE, in account-id order) and
   use Decimal amounts, so concurrent transfers cannot overdraw or create money (P1-3).
+- The KYC tier limit is a daily one: it counts what the source account has sent
+  since 00:00 UTC, in units of the account's own currency. Both accounts of a
+  transfer must be active and hold the same currency; nothing is converted.
 - Realistic defect injection hooks for QA demonstration (DEF-FT-001 through DEF-FT-006).
   resolve_defect() maps the X-Simulate-Defect header to exactly one registry
   defect, so each code fires the defect GET /fintech/defects documents for it
@@ -17,12 +20,14 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 
 import logging
 import secrets
+from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
-from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import or_, select, update
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic_core import PydanticCustomError
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -61,6 +66,20 @@ logger = logging.getLogger("qahub.fintech")
 # Pagination for list endpoints (gap review M3).
 LIST_DEFAULT_LIMIT = 50
 LIST_MAX_LIMIT = 200
+# Largest OFFSET the database can hold (a signed 64-bit integer).
+LIST_MAX_OFFSET = 2**63 - 1
+
+
+def _offset_fits_database(value: int) -> int:
+    if value > LIST_MAX_OFFSET:
+        raise PydanticCustomError(
+            "less_than_equal", "Input should be less than or equal to {le}", {"le": LIST_MAX_OFFSET}
+        )
+    return value
+
+
+# 422 for an offset the database would refuse. A validator, not ``le``, so the published schema stays as it is.
+ListOffset = Annotated[int, Query(ge=0), AfterValidator(_offset_fits_database)]
 
 
 def resolve_defect(header_value: Optional[str]) -> Optional[FinTechDefectType]:
@@ -78,7 +97,7 @@ DB_UNAVAILABLE_DETAIL = (
 )
 INVALID_TRANSFER_MSG = "Invalid transfer parameters: source, destination, and positive amount required."
 
-# Daily transfer limit per KYC tier; None means no limit.
+# Daily transfer limit per KYC tier, in units of the account's own currency; None means no limit.
 _KYC_TIER_LIMITS: Dict[str, Optional[Decimal]] = {
     KYCTier.TIER_1_BASIC.value: Decimal("1000.00"),
     KYCTier.TIER_2_VERIFIED.value: Decimal("25000.00"),
@@ -107,7 +126,9 @@ class TransferRequest(BaseModel):
         allow_inf_nan=False,
         description="Positive amount in the source account's currency.",
     )
-    currency: Optional[str] = Field(default=None, max_length=3)
+    currency: Optional[str] = Field(
+        default=None, max_length=3, description="Optional. If sent, it must be the source account's currency."
+    )
     reference: Optional[str] = Field(default=None, max_length=64)
 
 
@@ -196,7 +217,7 @@ def create_account(
 def list_accounts(
     request: Request,
     limit: int = Query(default=LIST_DEFAULT_LIMIT, ge=1, le=LIST_MAX_LIMIT),
-    offset: int = Query(default=0, ge=0),
+    offset: ListOffset = 0,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[BankAccount]:
@@ -255,7 +276,7 @@ def list_transactions_for_account(
     account_id: str,
     request: Request,
     limit: int = Query(default=LIST_DEFAULT_LIMIT, ge=1, le=LIST_MAX_LIMIT),
-    offset: int = Query(default=0, ge=0),
+    offset: ListOffset = 0,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[Dict[str, Any]]:
@@ -324,6 +345,39 @@ def _lock_accounts(db: Session, account_ids: List[str]) -> Dict[str, FinTechAcco
     return locked
 
 
+def _sent_today(db: Session, account_id: str, now: datetime) -> Decimal:
+    """What the account has sent since 00:00 UTC. Call it only while holding the account's row lock,
+    so that every earlier transfer from the account is committed and counted."""
+    midnight = now.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    total = db.execute(
+        select(func.sum(FinTechTransactionModel.amount)).where(
+            FinTechTransactionModel.source_account_id == account_id,
+            FinTechTransactionModel.created_at >= midnight,
+            FinTechTransactionModel.status == "SETTLED",
+        )
+    ).scalar_one()
+    return Decimal(total or 0)
+
+
+def _check_accounts_can_trade(
+    source: FinTechAccountModel, dest: FinTechAccountModel, stated_currency: Optional[str]
+) -> None:
+    """422 unless both accounts are active and hold one currency, the stated one if the client sent it."""
+    for account, field in ((source, "source_account_id"), (dest, "destination_account_id")):
+        if not account.is_active:
+            raise unprocessable(f"Account '{account.account_id}' is inactive.", loc=("body", field))
+    if stated_currency and stated_currency.upper() != source.currency:
+        raise unprocessable(
+            f"The source account holds {source.currency}, not {stated_currency}.", loc=("body", "currency")
+        )
+    if dest.currency != source.currency:
+        raise unprocessable(
+            f"The accounts hold different currencies ({source.currency} and {dest.currency}). "
+            "A transfer does not convert money.",
+            loc=("body", "destination_account_id"),
+        )
+
+
 @router.post(
     "/transfers",
     status_code=status.HTTP_201_CREATED,
@@ -342,10 +396,13 @@ def execute_transfer(
     Executes an atomic double-entry fund transfer between two accounts.
     The caller must own the source account (admin and staff may move any);
     the database is the only ledger and both accounts are locked while it changes.
+    Both accounts must be active and hold the same currency (422 otherwise).
+    The KYC tier limit is daily: the source account's settled transfers since
+    00:00 UTC plus this one, in units of the account's own currency (422 above it).
     Supports defect simulation:
     - DOUBLE_DEBIT_RACE: Reports a double debit that drives the balance negative.
       Simulated only: nothing is written, because the ledger's CHECK (balance >= 0) refuses it.
-    - KYC_TIER_LIMIT_BYPASS: Permits transfer amounts exceeding customer KYC daily limit.
+    - KYC_TIER_LIMIT_BYPASS: Skips the KYC daily limit.
     """
     src_id = payload.source_account_id
     dst_id = payload.destination_account_id
@@ -374,18 +431,22 @@ def execute_transfer(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"Destination account '{dst_id}' not found.",
                 )
+            _check_accounts_can_trade(source, dest, payload.currency)
 
+            now = utc_now()  # after the lock: the stored time and the counted day are the same
+            currency = source.currency
             max_limit = _KYC_TIER_LIMITS.get(source.kyc_tier, _DEFAULT_KYC_LIMIT)
-            if not is_kyc_defect and max_limit is not None and amount > max_limit:
-                raise unprocessable(
-                    f"Transfer amount ${amount:.2f} exceeds KYC daily limit of ${max_limit:.2f} "
-                    f"for tier '{source.kyc_tier}'.",
-                    loc=("body", "amount"),
-                )
+            if not is_kyc_defect and max_limit is not None:
+                sent_today = _sent_today(db, src_id, now)
+                if sent_today + amount > max_limit:
+                    raise unprocessable(
+                        f"Transfer amount {amount:.2f} {currency} plus {sent_today:.2f} {currency} already sent today "
+                        f"exceeds KYC daily limit of {max_limit:.2f} {currency} for tier '{source.kyc_tier}'.",
+                        loc=("body", "amount"),
+                    )
 
             source_balance = Decimal(source.balance)
             dest_balance = Decimal(dest.balance)
-            currency = source.currency
             if not is_double_debit_defect and source_balance < amount:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
@@ -398,7 +459,6 @@ def execute_transfer(
             db.rollback()  # release the row locks; nothing was written
             raise
 
-        now = utc_now()
         txn_id = f"TXN-{secrets.token_hex(8).upper()}"
         record = {
             "transaction_id": txn_id,
@@ -536,7 +596,7 @@ async def evaluate_fraud_risk(
     x_simulate_defect: Optional[str] = Header(default=None, alias="X-Simulate-Defect"),
 ) -> FraudEvaluationResponse:
     """
-    Evaluates real-time transaction risk using automated velocity and geographic rules.
+    Scores the risk of one transaction with fixed velocity, corridor and amount rules.
     Supports defect simulation:
     - FRAUD_VELOCITY_BYPASS: Bypasses rate-limiting and approves high velocity attacks.
     """

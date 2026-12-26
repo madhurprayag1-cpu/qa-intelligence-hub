@@ -71,6 +71,7 @@ const evidence = {
   defect_association: null,
   domain: "airline",
   duration_ms: 1250,
+  duration_recorded: true,
   duration_sec: 1.25,
   endpoint: "/flights",
   environment: "ci",

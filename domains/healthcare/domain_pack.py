@@ -1,6 +1,6 @@
 """Healthcare Domain Pack Definition & Registration.
 
-Adheres strictly to the Master Architecture Directive & AGENTS.md Sections 1-4:
+Follows docs/ENGINEERING_PRINCIPLES.md, sections 1-4:
 - Implements DomainPack protocol for Healthcare / HL7 FHIR & Clinical Systems.
 - Auto-registers with the central domain_registry.
 - Encapsulates domain capabilities, RAG sources, defect catalog, regression patterns, and metadata.
@@ -32,7 +32,7 @@ healthcare_domain_pack = DomainPack(
     domain_id="healthcare",
     name="Healthcare / HL7 FHIR & Clinical Systems",
     version="1.0.0",
-    description="HL7 FHIR Release 4 interoperability, HIPAA Safe Harbor de-identification, vital signs observation, appointment scheduling, and pediatric clinical dosage calculation.",
+    description="HL7 FHIR Release 4 inspired records, masking modelled on HIPAA Safe Harbor, vital signs observation, appointment scheduling, and pediatric clinical dosage calculation.",
     capabilities=[
         DomainCapability.API_TESTING,
         DomainCapability.DATABASE_TESTING,
@@ -51,7 +51,7 @@ healthcare_domain_pack = DomainPack(
     regression_patterns=HEALTHCARE_REGRESSION_PATTERNS,
     metadata={
         "fhir_standard": "HL7 FHIR Release 4 (4.0.1)",
-        "hipaa_compliance_mode": "Strict Safe Harbor (45 CFR § 164.514)",
+        "hipaa_compliance_mode": "None claimed (synthetic data; masking modelled on Safe Harbor, 45 CFR § 164.514)",
         "coding_systems": ["LOINC", "SNOMED-CT", "UCUM", "ICD-10-CM"],
         "supported_resources": ["Patient", "Observation", "Appointment"],
         "safe_harbor_identifiers_count": 18,

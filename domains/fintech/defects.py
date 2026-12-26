@@ -106,12 +106,12 @@ FINTECH_DEFECT_REGISTRY: Dict[str, FinTechDefectDefinition] = {
         category="AI / RAG Safety & Regulatory Compliance",
         affected_endpoint="POST /ai/rag/query",
         description=(
-            "Simulates RAG hallucination where model claims tax exemptions not grounded in statutory "
-            "banking documents, violating financial advice compliance regulations."
+            "Planned, not active: no code reads this switch, so the answer stays the same. The idea: the model claims "
+            "tax exemptions that the ingested banking documents do not support, and the groundedness check finds them."
         ),
-        how_to_reproduce="Query RAG pipeline on financial topics with defect simulation active.",
+        how_to_reproduce="Planned, not active: there is nothing to reproduce yet. The header is accepted and ignored.",
         expected_qa_detection=(
-            "QA RAG quality gate asserts groundedness >= 0.85; fails when ungrounded financial claims produce groundedness < 0.60."
+            "Planned: the RAG quality gate would fail an ungrounded financial claim for its low groundedness score."
         ),
         headers={"X-Simulate-Defect": FinTechDefectType.RAG_UNGROUNDED_FINANCIAL_ADVICE.value},
     ),

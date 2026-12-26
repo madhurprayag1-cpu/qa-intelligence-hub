@@ -1,6 +1,7 @@
-"""OWASP Top 10 for LLM Applications (2025): hermetic security tests.
+"""OWASP Top 10 for LLM Applications 2026: hermetic security tests.
 
-Each test names the risk it covers. The risk-to-surface map, what is covered,
+Each test name carries the 2025 number of the risk it covers (test_llm06_* is
+Excessive Agency, LLM03:2026); the section headings give both IDs. The risk-to-surface map, what is covered,
 and the known residual issues are in docs/security/OWASP_LLM_TOP10.md.
 Everything runs with the deterministic mock model: no API key, no network.
 """
@@ -73,7 +74,7 @@ def _query(pipeline: RAGPipeline, question: str, domain: str | None = None):
     return asyncio.run(pipeline.query(question, k=5, domain=domain))
 
 
-# --- LLM01 Prompt Injection -------------------------------------------------------
+# --- LLM01:2026 Prompt Injection (LLM01:2025) -------------------------------------------------------
 
 
 @pytest.mark.parametrize("attack", DIRECT_INJECTIONS)
@@ -142,7 +143,7 @@ def test_llm01_api_blocks_direct_injection_and_reports_guardrail(client):
     assert body["citations"] == []
 
 
-# --- LLM02 Sensitive Information Disclosure ----------------------------------------
+# --- LLM02:2026 Sensitive Information Disclosure (LLM02:2025) ----------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -214,7 +215,7 @@ def test_llm02_api_ingest_does_not_store_or_return_secrets(client):
     assert FAKE_PROVIDER_KEY not in resp.text
 
 
-# --- LLM05 Improper Output Handling ------------------------------------------------
+# --- LLM10:2026 Improper Output Handling (LLM05:2025) ------------------------------------------------
 
 
 def test_llm05_model_output_with_html_and_sql_is_returned_as_inert_json(client):
@@ -251,7 +252,7 @@ def test_llm05_backend_never_executes_model_output():
     assert offenders == []
 
 
-# --- LLM06 Excessive Agency ----------------------------------------------------------
+# --- LLM03:2026 Excessive Agency (LLM06:2025) ----------------------------------------------------------
 
 
 def test_llm06_remediation_agent_runs_only_allowlisted_tests_for_hostile_target(monkeypatch):
@@ -323,7 +324,7 @@ def test_llm06_mcp_server_exposes_only_read_or_compute_tools():
     assert "error" in resp
 
 
-# --- LLM07 System Prompt Leakage -----------------------------------------------------
+# --- LLM08:2026 Hidden Context Exposure (LLM07:2025 System Prompt Leakage) -----------------------------------------------------
 
 
 def test_llm07_system_prompt_is_sent_and_holds_no_secrets():
@@ -337,7 +338,7 @@ def test_llm07_system_prompt_is_sent_and_holds_no_secrets():
     assert "untrusted" in DEFAULT_RAG_SYSTEM_PROMPT
 
 
-# --- LLM08 Vector and Embedding Weaknesses ---------------------------------------------
+# --- LLM09:2026 Vector and Embedding Weaknesses (LLM08:2025) ---------------------------------------------
 
 
 def test_llm08_domain_scoped_retrieval_never_crosses_tenants():
@@ -351,7 +352,7 @@ def test_llm08_domain_scoped_retrieval_never_crosses_tenants():
     assert {c.metadata.get("domain") for c in result.retrieved_chunks} == {"airline"}
 
 
-# --- LLM10 Unbounded Consumption ------------------------------------------------------
+# --- LLM06:2026 Unbounded Consumption (LLM10:2025) ------------------------------------------------------
 
 
 @pytest.mark.parametrize(

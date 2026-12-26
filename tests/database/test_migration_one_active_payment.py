@@ -37,6 +37,7 @@ from sqlalchemy.exc import IntegrityError
 from app.models.payment import ACTIVE_PAYMENT_STATUSES, ACTIVE_PAYMENT_WHERE, Payment, PaymentStatus
 from app.routers import payments as payments_router
 from tests.conftest import auth_headers
+from tests.helpers.flights import future_flights
 from vercel_migrate import upgrade_with_guards
 from tests.helpers.migrations import MIGRATIONS_DIR, scratch_url_for, query as _query
 
@@ -288,7 +289,7 @@ def test_migration_checks_before_indexing_and_never_writes_rows():
 
 
 def test_second_payment_still_gets_the_same_409(client):
-    flights = [f for f in client.get("/flights").json() if f.get("available_seats", 0) > 2]
+    flights = [f for f in future_flights() if f.get("available_seats", 0) > 2]
     flight_id = flights[0]["id"]
     booking = client.post(
         "/bookings",
