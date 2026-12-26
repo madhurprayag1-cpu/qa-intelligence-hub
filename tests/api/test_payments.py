@@ -1,10 +1,10 @@
 import pytest
 from tests.conftest import authenticated
+from tests.helpers.flights import future_flights
 
 
 def _create_booking(client) -> dict:
-    flights = client.get("/flights").json()
-    assert len(flights) > 0
+    flights = future_flights()
     available_flights = [f for f in flights if f.get("available_seats", 0) > 2]
     flight = available_flights[0] if available_flights else flights[0]
     flight_id = flight["id"]

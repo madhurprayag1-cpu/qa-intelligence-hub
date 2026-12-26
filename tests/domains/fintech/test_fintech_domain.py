@@ -5,7 +5,7 @@ Adheres strictly to AGENTS.md Sections 1-13, 18-21 and docs/ROADMAP.md Task 7.2:
 - Validates double-entry bookkeeping ledger models (sum of debits == sum of credits).
 - Validates SWIFT ISO 20022 message schemas (pain.001 Credit Transfer Initiation).
 - Validates customer KYC verification tiers & AML sanctions screening.
-- Validates real-time transaction fraud velocity heuristics and geographic anomaly scoring.
+- Validates transaction fraud velocity heuristics and geographic anomaly scoring.
 - Validates FinTech SUT REST API endpoints (Accounts, Double-Entry Transfers, SWIFT, KYC, Fraud, FX).
 - Verifies intentional synthetic defect injection & detection (DEF-FT-001 through DEF-FT-006).
 - Validates domain-scoped RAG knowledge ingestion and isolated vector retrieval.
@@ -78,7 +78,10 @@ def test_fintech_domain_pack_registered():
     # Assert metadata & regulatory standards
     meta = pack.metadata
     assert "ISO 20022" in meta["iso_standard"]
-    assert "PCI DSS 4.0" in meta["regulatory_frameworks"]
+    assert meta["regulatory_frameworks"] == [
+        "PCI DSS 4.0 (sample text only)",
+        "Bank Secrecy Act / AML (simulated rules)",
+    ]
     assert "USD" in meta["supported_currencies"]
     assert meta["aml_reporting_threshold"] == 10000.0
 
@@ -224,7 +227,9 @@ def test_fx_calculator_precision():
         to_curr=Currency.EUR,
         amount=1000.0,
     )
+    assert res["exchange_rate"] == 0.9215
     assert res["fee_amount"] == 5.0  # 0.5% fee
+    assert res["converted_amount"] == 916.89  # (1000 - 5) * 0.9215 = 916.8925
     assert res["precision_verified"] is True
     assert res["drift_detected"] is False
 
@@ -235,6 +240,7 @@ def test_fx_calculator_precision():
         amount=1000.0,
         simulate_rounding_defect=True,
     )
+    assert defect_res["converted_amount"] == 916.0  # the 89 cents are gone
     assert defect_res["drift_detected"] is True
     assert defect_res["precision_verified"] is False
 
@@ -413,6 +419,8 @@ def test_defect_def_ft_002_precision_rounding_drift_detected(client: TestClient)
     # Normal behavior: Preserves exact cents
     normal_resp = client.post("/fintech/exchange/calculate", json=payload)
     assert normal_resp.status_code == 200
+    assert normal_resp.json()["fee_amount"] == 5.0
+    assert normal_resp.json()["converted_amount"] == 916.89
     assert normal_resp.json()["precision_verified"] is True
     assert normal_resp.json()["drift_detected"] is False
 
@@ -426,6 +434,7 @@ def test_defect_def_ft_002_precision_rounding_drift_detected(client: TestClient)
     defect_data = defect_resp.json()
 
     # QA Precision Assertion: Cent discrepancy detected
+    assert defect_data["converted_amount"] == 916.0
     assert defect_data["drift_detected"] is True
     assert defect_data["precision_verified"] is False
 

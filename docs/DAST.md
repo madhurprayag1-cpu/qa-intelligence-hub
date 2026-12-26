@@ -111,6 +111,10 @@ Rules:
 
 - Only ignore a rule after triage, with a reason and an issue link on the
   line. Prefer `OUTOFSCOPE` for one URL over `IGNORE` for the whole rule.
+- The comment line right above an override is `# review-by: YYYY-MM-DD`
+  (`tests/unit/test_ci_hygiene.py` checks that it is there). Triage the alert
+  again by that day, then set a new date or remove the override. Nothing expires
+  by itself.
 - Do not hide failures with `continue-on-error`; only the artifact upload
   uses it.
 - After changing the rules, run the workflow manually and check the summary.
@@ -121,7 +125,8 @@ Rules:
 |---|---|---|---|
 | 40018 SQL Injection (High, Medium confidence) | `POST /qa/test-runner/execute` | False positive, `OUTOFSCOPE` for this rule and URL only (2026-12-14, run 49340101290) | The handler builds no SQL from the body: `layer` is compared with a fixed list, `policy_name` is a dict lookup with a fallback, `tag` and `files` are unused, and the only write is an ORM `INSERT` of server-side values with bound parameters. ZAP's boolean, error, UNION and ORDER BY payloads replayed on every field against Postgres 16 with `log_statement=all`: no payload text in any SQL statement, and the responses differ only in `duration_ms` (wall-clock jitter) and the time-based `quality_gate.run_id`, which ZAP's true/false response comparison read as a signal. |
 
-Rule 40018 still runs on every other URL.
+Rule 40018 still runs on every other URL. Review this override by 2027-06-14,
+or earlier when the handler of that route changes.
 
 ## Maintenance
 

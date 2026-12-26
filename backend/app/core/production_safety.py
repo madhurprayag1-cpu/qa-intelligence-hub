@@ -37,6 +37,9 @@ HOSTED_RUNTIME_MARKERS = (
     "FLY_APP_NAME",  # Fly.io
     "RAILWAY_ENVIRONMENT_NAME",  # Railway
     "DYNO",  # Heroku
+    "AWS_LAMBDA_FUNCTION_NAME",  # AWS Lambda
+    "WEBSITE_SITE_NAME",  # Azure App Service and Azure Functions
+    "CONTAINER_APP_NAME",  # Azure Container Apps
 )
 
 

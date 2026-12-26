@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from app.models.flight import Flight
 from tests.conftest import authenticated
+from tests.helpers.flights import not_departed
 
 
 def test_list_and_get_defects(client: TestClient):
@@ -37,7 +38,7 @@ def test_overbooking_race_defect_simulation(client: TestClient, db_session: Sess
     (201 instead of 409) without writing a negative seat count.
     """
     # Find or adjust a flight with 0 available seats
-    flight = db_session.query(Flight).filter(Flight.active.is_(True)).first()
+    flight = db_session.query(Flight).filter(Flight.active.is_(True), not_departed()).first()
     assert flight is not None
     original_seats = flight.available_seats
 
@@ -81,7 +82,9 @@ def test_overbooking_race_defect_simulation(client: TestClient, db_session: Sess
 
 def test_calculation_drift_defect_simulation(client: TestClient, db_session: Session):
     """Verify that CALCULATION_DRIFT header introduces price drift on booking and payment."""
-    flight = db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 5).first()
+    flight = (
+        db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 5, not_departed()).first()
+    )
     assert flight is not None
 
     booking_payload = {
@@ -117,7 +120,9 @@ def test_calculation_drift_defect_simulation(client: TestClient, db_session: Ses
 
 def test_upstream_gateway_timeout_defect_simulation(client: TestClient, db_session: Session):
     """Verify that UPSTREAM_GATEWAY_TIMEOUT simulates 504 gateway failure in payment endpoint."""
-    flight = db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 2).first()
+    flight = (
+        db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 2, not_departed()).first()
+    )
     assert flight is not None
 
     with authenticated(client):
@@ -170,7 +175,9 @@ def test_stale_inventory_defect_simulation(client: TestClient):
 
 def test_schema_contract_violation_defect_simulation(client: TestClient, db_session: Session):
     """Verify that SCHEMA_CONTRACT_VIOLATION header omits required passenger_email in response."""
-    flight = db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 2).first()
+    flight = (
+        db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 2, not_departed()).first()
+    )
     assert flight is not None
 
     with authenticated(client):

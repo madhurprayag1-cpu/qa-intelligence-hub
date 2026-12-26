@@ -24,6 +24,9 @@ class AIResponse:
     input_tokens: int | None = None
     output_tokens: int | None = None
     latency_ms: int | None = None
+    # True: cut at the provider's output limit. False: the provider reported a normal end.
+    # None: not known (mock answer, or an end reason that is neither).
+    truncated: bool | None = None
 
 
 class AIProvider(ABC):
@@ -151,9 +154,13 @@ READ_TIMEOUT_S = 20.0
 # the old single-request timeout, so a call never takes longer than before.
 CALL_DEADLINE_S = 30.0
 # Output-token cap of one answer. Sent as Claude "max_tokens" and OpenAI
-# "max_completion_tokens" (OpenAI deprecated "max_tokens"). Gemini gets none yet: its
-# maxOutputTokens also counts thinking tokens, so a cap can cut an answer to nothing.
+# "max_completion_tokens" (OpenAI deprecated "max_tokens").
 MAX_OUTPUT_TOKENS = 1024
+# Sent as Gemini maxOutputTokens, which also counts thinking tokens, and gemini-2.5-flash
+# thinks by default. The cap is larger so that thinking leaves room for the answer; it is a
+# chosen value, not a vendor recommendation. Source, page dated 2026-10-14:
+# https://ai.google.dev/gemini-api/docs/generate-content/thinking
+GEMINI_MAX_OUTPUT_TOKENS = 4096
 # Retries after the first attempt, only for timeouts, transport errors, 429, 5xx.
 MAX_RETRIES = 2
 BACKOFF_BASE_S = 0.5
@@ -174,7 +181,7 @@ class ProviderUnavailableError(httpx.HTTPError):
 
     reason is one of: "timeout", "transport_error", "rate_limited",
     "upstream_error" (5xx), "rejected" (other 4xx, not retried),
-    "malformed_response".
+    "malformed_response", "output_limit" (the answer was cut before any text).
     """
 
     def __init__(
@@ -204,6 +211,34 @@ def _retry_after_seconds(response: httpx.Response) -> float | None:
     except ValueError:
         return None
     return seconds if seconds >= 0 else None
+
+
+@dataclass(frozen=True)
+class _ParsedAnswer:
+    text: str
+    truncated: bool | None
+
+
+def _parsed_answer(
+    read_text: Callable[[], Any], end_reason: Any, *, cut: tuple[str, ...], normal: tuple[str, ...]
+) -> _ParsedAnswer:
+    """The answer text and whether the provider's end reason says that it was cut.
+
+    A cut answer may come without any text part: that is an empty text, not a
+    malformed answer. In every other case a missing text raises, as before.
+    """
+    truncated = True if end_reason in cut else False if end_reason in normal else None
+    try:
+        text = read_text()
+    except (KeyError, IndexError, TypeError):
+        if not truncated:
+            raise
+        text = ""
+    if text is None and truncated:
+        text = ""
+    if not isinstance(text, str):
+        raise TypeError("answer text is not a string")
+    return _ParsedAnswer(text, truncated)
 
 
 class _HTTPProvider(AIProvider):
@@ -256,11 +291,11 @@ class _HTTPProvider(AIProvider):
         *,
         headers: dict[str, str],
         payload: dict[str, Any],
-        parse: Callable[[Any], str],
-    ) -> str:
+        parse: Callable[[Any], _ParsedAnswer],
+    ) -> _ParsedAnswer:
         """POST with a per-request timeout, bounded retries and an overall deadline.
 
-        Returns the parsed answer text or raises ProviderUnavailableError.
+        Returns the parsed answer or raises ProviderUnavailableError.
         """
         started = time.monotonic()
         timeout = httpx.Timeout(self.read_timeout_s, connect=self.connect_timeout_s)
@@ -288,10 +323,8 @@ class _HTTPProvider(AIProvider):
                     status = response.status_code
                     if status < 400:
                         try:
-                            text = parse(response.json())
-                            if not isinstance(text, str):
-                                raise TypeError("answer text is not a string")
-                        except (ValueError, KeyError, IndexError, TypeError):
+                            answer = parse(response.json())
+                        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
                             # Not retried: the same request would get the same shape.
                             raise ProviderUnavailableError(
                                 self.provider_name,
@@ -299,7 +332,12 @@ class _HTTPProvider(AIProvider):
                                 status_code=status,
                                 attempts=attempt,
                             ) from None
-                        return text
+                        if answer.truncated and not answer.text.strip():
+                            # Not retried: the same request would hit the same limit.
+                            raise ProviderUnavailableError(
+                                self.provider_name, "output_limit", status_code=status, attempts=attempt
+                            )
+                        return answer
                     if status == 429:
                         reason = "rate_limited"
                     elif status in RETRYABLE_STATUS:
@@ -362,25 +400,30 @@ class GeminiProvider(_HTTPProvider):
         headers = {"x-goog-api-key": self.api_key, "content-type": "application/json"}
         payload: dict[str, Any] = {
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": temperature},
+            "generationConfig": {"temperature": temperature, "maxOutputTokens": GEMINI_MAX_OUTPUT_TOKENS},
         }
         if self.seed is not None:
             payload["generationConfig"]["seed"] = self.seed
         if system:
             payload["systemInstruction"] = {"parts": [{"text": system}]}
 
-        text = await self._post_json(
-            url,
-            headers=headers,
-            payload=payload,
-            parse=lambda data: data["candidates"][0]["content"]["parts"][0]["text"],
-        )
+        def parse(data: Any) -> _ParsedAnswer:
+            candidate = data["candidates"][0]
+            return _parsed_answer(
+                lambda: candidate["content"]["parts"][0]["text"],
+                candidate.get("finishReason"),
+                cut=("MAX_TOKENS",),
+                normal=("STOP",),
+            )
+
+        answer = await self._post_json(url, headers=headers, payload=payload, parse=parse)
         return AIResponse(
-            text=text,
+            text=answer.text,
+            truncated=answer.truncated,
             model=self.model,
             provider="gemini",
             input_tokens=len(prompt.split()),
-            output_tokens=len(text.split()),
+            output_tokens=len(answer.text.split()),
             latency_ms=int((time.perf_counter() - start) * 1000),
         )
 
@@ -393,7 +436,8 @@ class ClaudeProvider(_HTTPProvider):
     def __init__(
         self,
         api_key: str | None = None,
-        model: str = "claude-3-5-sonnet-20241022",
+        # The model that the live evaluation runs and prices (.qa/live-llm-eval.json).
+        model: str = "claude-haiku-4-5",
         **http_options: Any,
     ):
         super().__init__(**http_options)
@@ -426,14 +470,21 @@ class ClaudeProvider(_HTTPProvider):
         if system:
             payload["system"] = system
 
-        text = await self._post_json(
-            "https://api.anthropic.com/v1/messages",
-            headers=headers,
-            payload=payload,
-            parse=lambda data: data["content"][0]["text"],
+        def parse(data: Any) -> _ParsedAnswer:
+            # Both "cut" reasons: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+            return _parsed_answer(
+                lambda: data["content"][0]["text"],
+                data.get("stop_reason"),
+                cut=("max_tokens", "model_context_window_exceeded"),
+                normal=("end_turn", "stop_sequence"),
+            )
+
+        answer = await self._post_json(
+            "https://api.anthropic.com/v1/messages", headers=headers, payload=payload, parse=parse
         )
         return AIResponse(
-            text=text,
+            text=answer.text,
+            truncated=answer.truncated,
             model=self.model,
             provider="claude",
             latency_ms=int((time.perf_counter() - start) * 1000),
@@ -488,14 +539,18 @@ class OpenAIProvider(_HTTPProvider):
         if self.seed is not None:
             payload["seed"] = self.seed
 
-        text = await self._post_json(
-            "https://api.openai.com/v1/chat/completions",
-            headers=headers,
-            payload=payload,
-            parse=lambda data: data["choices"][0]["message"]["content"],
+        def parse(data: Any) -> _ParsedAnswer:
+            choice = data["choices"][0]
+            return _parsed_answer(
+                lambda: choice["message"]["content"], choice.get("finish_reason"), cut=("length",), normal=("stop",)
+            )
+
+        answer = await self._post_json(
+            "https://api.openai.com/v1/chat/completions", headers=headers, payload=payload, parse=parse
         )
         return AIResponse(
-            text=text,
+            text=answer.text,
+            truncated=answer.truncated,
             model=self.model,
             provider="openai",
             latency_ms=int((time.perf_counter() - start) * 1000),

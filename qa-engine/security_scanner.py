@@ -4,7 +4,8 @@ Matches fixed sample payloads against fixed strings and regular expressions in
 SecurityTestingAgent (ai-engine/agents.py). See docs/ENGINEERING_PRINCIPLES.md Sections 6 and 21:
 - Patterns: SQL injection, XSS, prompt injection, unmasked card numbers and CVVs
 - One ownership rule: a passenger payload whose user and target emails differ is a finding
-- Two suites: clean payloads that must give no finding, attack payloads that must be found
+- Two suites: clean payloads that must give no finding (exit code 1 otherwise), and attack
+  payloads that are expected to be found (checked by the tests, not by the exit code)
 - Writes a JSON report that the release quality gate reads
 
 A clean result says nothing about the running API. The DAST scan is the separate OWASP ZAP
@@ -184,6 +185,23 @@ def save_scan_report(report: Dict[str, Any], filepath: str | Path) -> None:
     out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
 
+def read_scan_report(filepath: str | Path, exit_code: int = 0) -> Optional[Dict[str, Any]]:
+    """The report of a finished run, or None when it does not say what was found.
+
+    A failed run whose report has no finding is no measurement either.
+    """
+    try:
+        report = json.loads(Path(filepath).read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return None
+    if not isinstance(report, dict) or report.get("status") not in ("SECURE", "VULNERABLE"):
+        return None
+    scans, found = report.get("total_scans"), report.get("vulnerabilities_count")
+    if type(scans) is not int or type(found) is not int or scans < 1 or found < 0:
+        return None
+    return None if exit_code != 0 and found == 0 else report
+
+
 def run_cli(args_list: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         description="QA Intelligence Hub: payload pattern check (no HTTP request sent; not a DAST scan)"
@@ -192,7 +210,8 @@ def run_cli(args_list: Optional[List[str]] = None) -> int:
         "--mode",
         choices=["gate", "attack", "custom"],
         default="gate",
-        help="'gate' (clean payloads must give no finding), 'attack' (attack payloads must be found)",
+        help="'gate' (clean payloads must give no finding, otherwise exit code 1), 'attack' (attack payloads "
+        "are expected to be found; the exit code does not check it)",
     )
     parser.add_argument(
         "--suite-file",
@@ -227,7 +246,8 @@ def run_cli(args_list: Optional[List[str]] = None) -> int:
 
     print("\n=======================================================")
     print(f"🛡️  Payload Pattern Check Summary (Mode: {args.mode.upper()})")
-    print("Fixed payloads, fixed patterns; no HTTP request sent; not a DAST scan")
+    payloads = "Fixed payloads" if custom_suite is None else "Payloads from the suite file"
+    print(f"{payloads}, fixed patterns; no HTTP request sent; not a DAST scan")
     print("=======================================================")
     print(f"Status:                 {report['status']}")
     print(f"Total Payloads:         {report['total_scans']}")

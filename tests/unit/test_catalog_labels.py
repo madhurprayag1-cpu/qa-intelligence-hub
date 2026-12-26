@@ -1,6 +1,16 @@
-"""Catalog text says that it is generated, and the CLI prints entries and distinct tests."""
+"""Catalog text says that it is generated, the CLI prints entries and distinct tests, and
+an incomplete collection never replaces the catalog."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
 
 import catalog_manager
+import orchestrator
 from catalog_manager import AUTO_TEXT_LABEL, classify_playwright_test, classify_pytest_test, count_distinct_tests
 
 
@@ -52,3 +62,85 @@ def test_generate_prints_both_numbers_and_keeps_the_summary_keys(monkeypatch, ca
         "by_status",
         "status_source",
     }
+
+
+QA_ENGINE = Path(catalog_manager.__file__).resolve().parent
+
+_COLLECT_FROM_ELSEWHERE = """
+import json, sys
+from pathlib import Path
+import catalog_manager
+catalog_manager._REPO_ROOT = Path(sys.argv[1])
+catalog_manager.subprocess.check_output = lambda *args, **kwargs: ""
+print(json.dumps([item.source_test for item in catalog_manager.collect_all_capabilities()]))
+"""
+
+
+@pytest.mark.parametrize("folder", [".", "backend", "tests/unit", "/"])
+def test_collection_does_not_depend_on_the_current_folder(tmp_path, folder):
+    root = tmp_path / "repo"
+    for name in ("backend/tests/test_b.py", "tests/unit/test_a.py"):
+        (root / name).parent.mkdir(parents=True)
+        (root / name).write_text("def test_one():\n    pass\n", encoding="utf-8")
+    (root / "pytest.ini").write_text("[pytest]\ntestpaths = backend/tests tests\n", encoding="utf-8")
+
+    done = subprocess.run(
+        [sys.executable, "-c", _COLLECT_FROM_ELSEWHERE, str(root)],
+        cwd=root / folder,
+        env={**os.environ, "PYTHONPATH": str(QA_ENGINE)},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout.splitlines()[-1]) == [
+        "backend/tests/test_b.py::test_one",
+        "tests/unit/test_a.py::test_one",
+    ]
+
+
+@pytest.fixture
+def incomplete_collection(monkeypatch, tmp_path):
+    """A repository with a committed catalog of 6 entries where Playwright cannot be listed."""
+    catalog = tmp_path / "tests" / "catalog" / "master_catalog.json"
+    monkeypatch.setattr(catalog_manager, "_REPO_ROOT", tmp_path)
+    monkeypatch.setattr(orchestrator, "_REPO_ROOT", tmp_path)
+    monkeypatch.setattr(catalog_manager, "collect_all_capabilities", lambda strict=False: _items())
+    catalog_manager.generate_and_save_catalogs()
+
+    def collect(strict=False):
+        if strict:
+            raise catalog_manager.CollectionError("Playwright collection returned no tests")
+        return _items()[:1]
+
+    monkeypatch.setattr(catalog_manager, "collect_all_capabilities", collect)
+    return catalog
+
+
+def test_incomplete_collection_keeps_the_catalog_and_fails(incomplete_collection, capsys):
+    before = incomplete_collection.read_bytes()
+
+    assert catalog_manager.main([]) == 1
+
+    assert incomplete_collection.read_bytes() == before
+    error = capsys.readouterr().err
+    assert "Playwright collection returned no tests" in error
+    assert "not changed" in error
+
+
+def test_pipeline_step_reports_an_incomplete_collection(incomplete_collection):
+    before = incomplete_collection.read_bytes()
+
+    step = orchestrator.DiscoveryAgent().run()
+
+    assert step["status"] == "FAILED"
+    assert "Playwright collection returned no tests" in step["error"]
+    assert step["total_capabilities"] == 6, "the count of the unchanged catalog"
+    assert incomplete_collection.read_bytes() == before
+
+
+def test_pipeline_step_without_any_catalog_counts_nothing(incomplete_collection):
+    incomplete_collection.unlink()
+    step = orchestrator.DiscoveryAgent().run()
+    assert (step["status"], step["total_capabilities"]) == ("FAILED", 0)

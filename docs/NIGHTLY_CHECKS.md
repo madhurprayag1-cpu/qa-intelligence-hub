@@ -1,8 +1,11 @@
 # Nightly checks
 
-Two scheduled GitHub Actions workflows run outside the pull-request CI so that
-PR feedback stays fast. Neither is a required PR check, and neither targets a
-deployed environment.
+This page covers two of the scheduled GitHub Actions workflows. They run outside
+the pull-request CI so that PR feedback stays fast. Neither is a required PR
+check, and neither targets a deployed environment. [ALERTING.md](ALERTING.md)
+lists the other scheduled workflows. `load-stress-soak.yml` has no schedule: it
+starts by hand only and had no run on GitHub on 25 Dec 2026. The numbers in
+[PERFORMANCE.md](PERFORMANCE.md) come from a local run.
 
 | Workflow | Schedule (UTC) | Default state | Evidence artifact |
 |---|---|---|---|
@@ -61,10 +64,11 @@ provider's price page before enabling a model.
 
 Budget: before each call the run reserves the worst case (estimated prompt
 tokens plus `max_output_tokens`). If that would exceed the budget the run stops
-with `budget_exhausted` and lists the cases it did not run. `ClaudeProvider`
-caps output at 1024 tokens, so for Claude the reservation is a hard bound. The
-Gemini and OpenAI providers send no output cap, so the run also stops as soon
-as recorded spend passes the budget: the overshoot is at most one response. Token counts are
+with `budget_exhausted` and lists the cases it did not run. `max_output_tokens`
+is 1024, the output cap that the Claude and OpenAI providers send. Gemini gets a
+cap of 4096, because its cap also counts thinking tokens, so one Gemini answer
+can use more than was reserved. The run therefore also stops as soon as recorded
+spend passes the budget: the overshoot is at most one response. Token counts are
 character-based estimates, so the reported cost is an estimate, not an invoice.
 
 Default provider: Gemini on the free tier of the Gemini API, model
