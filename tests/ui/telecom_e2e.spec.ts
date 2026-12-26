@@ -136,10 +136,7 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
   // -------------------------------------------------------------------
   // 6. Subscription Lifecycle – Status Transition ACTIVE → SUSPENDED
   // -------------------------------------------------------------------
-  // KNOWN GAP (today's behaviour, asserted so a fix must flip the test): the form sends the
-  // status in upper case, and the API accepts lower case only, so every transition from this
-  // form is refused. After the fix: "STATUS: suspended", a success banner and no error banner.
-  test("TC-06 (known gap): the lifecycle form's transition to SUSPENDED is refused and the line stays active", async ({ page }) => {
+  test("TC-06: the lifecycle form moves an active line to suspended", async ({ page }) => {
     const tcPage = new TelecomPage(page);
     await tcPage.goto();
 
@@ -157,11 +154,9 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     await tcPage.selectSubStatus.selectOption("SUSPENDED");
     await tcPage.submitTransitionBtn.click();
 
-    await expect(tcPage.errorBanner).toContainText("Input should be 'pending_activation', 'active', 'suspended'", {
-      timeout: 10000,
-    });
-    await expect(tcPage.subscriberStatus).toHaveText("STATUS: active");
-    await expect(tcPage.successBanner).toBeHidden();
+    await expect(tcPage.successBanner).toContainText("transitioned to status: suspended", { timeout: 10000 });
+    await expect(tcPage.subscriberStatus).toHaveText("STATUS: suspended");
+    await expect(tcPage.errorBanner).toBeHidden();
   });
 
   // -------------------------------------------------------------------

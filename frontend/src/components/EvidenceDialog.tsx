@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { fetchQATestDetails, request, type QATestEvidence } from "../api";
+import { fetchQATestDetails, type QATestEvidence } from "../api";
 import { formatDateTime, formatDurationMs } from "../format";
 import { useApiResource } from "../hooks/useApiResource";
 import { AsyncBoundary } from "./DataState";
@@ -15,14 +15,6 @@ interface EvidenceDialogProps {
   onClose: () => void;
 }
 
-function loadEvidence(testId: string, runId: string | undefined, signal: AbortSignal): Promise<QATestEvidence> {
-  if (!runId) return fetchQATestDetails(testId, { signal });
-  return request<QATestEvidence>(`/qa/tests/${encodeURIComponent(testId)}?run_id=${encodeURIComponent(runId)}`, {
-    signal,
-    errorMessage: `No stored result for ${testId} in ${runId}`,
-  });
-}
-
 /**
  * The stored result of one test. A native modal <dialog>: the browser keeps it
  * in view above the page, keeps focus inside it and closes it on Escape.
@@ -30,9 +22,20 @@ function loadEvidence(testId: string, runId: string | undefined, signal: AbortSi
 export function EvidenceDialog({ testId, runId, onClose }: EvidenceDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const resource = useApiResource<QATestEvidence>(JSON.stringify([testId, runId]), (signal) =>
-    loadEvidence(testId, runId, signal)
+    fetchQATestDetails(testId, { runId, signal })
   );
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const evidence = resource.data;
+
+  const retry = () => {
+    // The pressed button goes away with the error, so the focus moves to the heading instead of being lost.
+    // Focusable only from here on: an opening dialog must still start on the Close button.
+    if (headingRef.current) {
+      headingRef.current.tabIndex = -1;
+      headingRef.current.focus();
+    }
+    resource.reload();
+  };
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -58,7 +61,7 @@ export function EvidenceDialog({ testId, runId, onClose }: EvidenceDialogProps) 
         <div className="ed-head">
           <div className="ed-head-text">
             <span className="badge badge-primary">{evidence?.capability_id || testId}</span>
-            <h3 id="evidence-modal-title" className="ed-title">
+            <h3 id="evidence-modal-title" className="ed-title" ref={headingRef}>
               {evidence?.test_name || "Stored test result"}
             </h3>
           </div>
@@ -80,7 +83,7 @@ export function EvidenceDialog({ testId, runId, onClose }: EvidenceDialogProps) 
           error={resource.error?.message}
           errorTitle="Test evidence unavailable"
           errorTestId="evidence-load-error"
-          onRetry={resource.reload}
+          onRetry={retry}
         >
           {evidence && <EvidenceBody evidence={evidence} />}
         </AsyncBoundary>
@@ -105,7 +108,7 @@ function EvidenceBody({ evidence }: { evidence: QATestEvidence }) {
         </div>
         <div>
           <dt>Duration</dt>
-          <dd>{formatDurationMs(evidence.duration_ms)}</dd>
+          <dd>{evidence.duration_recorded ? formatDurationMs(evidence.duration_ms) : NOT_RECORDED}</dd>
         </div>
         <div>
           <dt>Recorded at</dt>

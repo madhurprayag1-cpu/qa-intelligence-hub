@@ -119,7 +119,7 @@ describe("App", () => {
     render(<App />);
 
     await waitFor(() =>
-      expect(screen.getByTestId("readonly-pending-banner")).toHaveTextContent("Could not reach the backend"),
+      expect(screen.getByTestId("readonly-pending-banner")).toHaveTextContent("The backend health check failed"),
     );
     const save = await screen.findByTestId("submit-patient-btn");
     expect(save).toBeDisabled();
@@ -143,6 +143,28 @@ describe("App", () => {
 
     expect(await screen.findByText("Backend: HEALTHY")).toBeInTheDocument();
     expect(screen.queryByTestId("readonly-pending-banner")).not.toBeInTheDocument();
+  });
+
+  it("the header Retry also asks for the AI status again", async () => {
+    let up = false;
+    stubBackend([
+      { match: (url) => url.endsWith("/health"), respond: () => (up ? jsonResponse(HEALTHY) : jsonResponse({}, 503)) },
+      {
+        match: (url) => url.endsWith("/ai/providers/status"),
+        respond: () =>
+          up ? jsonResponse({ active_provider: "mock", current_mode: "HERMETIC_MOCK" }) : jsonResponse({}, 503),
+      },
+    ]);
+    const user = userEvent.setup();
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("ai-provider-pill")).toHaveTextContent("AI: UNAVAILABLE"));
+    // The backend answered 503, so the page must not say that it could not be reached.
+    expect(await screen.findByTestId("readonly-pending-banner")).toHaveTextContent("The backend health check failed");
+    up = true;
+    await user.click(await screen.findByTestId("health-retry-btn"));
+
+    await waitFor(() => expect(screen.getByTestId("ai-provider-pill")).toHaveTextContent("AI: MOCK (HERMETIC)"));
   });
 
   it("always renders the AI status, before and after its request settles", async () => {
@@ -511,7 +533,8 @@ describe("App loads QA data only when its tab opens", () => {
 
 describe("App sections keep their own messages", () => {
   it("does not show the tracker's error on the booking tab, and keeps it for the tracker", async () => {
-    stubBackend();
+    // The first flight search works, so any error on the booking tab would be the tracker's.
+    stubBackend([{ match: (url) => url.includes("/search/flights"), respond: () => jsonResponse([]) }]);
     const user = userEvent.setup();
 
     render(<App />);

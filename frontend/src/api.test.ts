@@ -17,6 +17,7 @@ import {
   fetchDefects,
   fetchHealth,
   fetchQACatalog,
+  fetchQATestDetails,
   fetchQaValueMetrics,
   fetchQualityGateRuns,
   fetchWithAuthRetry,
@@ -333,6 +334,26 @@ describe("fetchQACatalog", () => {
       page: "2",
       limit: "25",
     });
+  });
+});
+
+describe("fetchQATestDetails", () => {
+  it("asks for the given run, or for the latest one", async () => {
+    const fetchMock = stubFetch(() => jsonResponse({}));
+    await fetchQATestDetails("a::b", { runId: "RUN 1" });
+    await fetchQATestDetails("a::b");
+    expect(fetchMock.mock.calls.map(([url]) => requestUrl(url))).toEqual([
+      `${API_BASE}/qa/tests/a%3A%3Ab?run_id=RUN%201`,
+      `${API_BASE}/qa/tests/a%3A%3Ab`,
+    ]);
+  });
+
+  it("keeps the status and the reason of a failure, and an abort stays an abort", async () => {
+    stubFetch(() => jsonResponse({ detail: "down" }, 503));
+    await expect(fetchQATestDetails("t")).rejects.toMatchObject({ kind: "http", status: 503, detail: "down" });
+
+    const cancelled = AbortSignal.abort();
+    await expect(fetchQATestDetails("t", { signal: cancelled })).rejects.toMatchObject({ kind: "aborted" });
   });
 });
 

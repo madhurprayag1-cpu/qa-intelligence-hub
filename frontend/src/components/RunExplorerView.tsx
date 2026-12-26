@@ -14,6 +14,7 @@ import { useApiResource } from "../hooks/useApiResource";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { AsyncBoundary, LoadError, LoadingSkeleton } from "./DataState";
+import { onActivationKey } from "../utils/keyboard";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { EvidenceDialog } from "./EvidenceDialog";
 import { ciRunUrl, NOT_RECORDED, orNotRecorded, runStatus, shortSha } from "./evidenceFormat";
@@ -294,7 +295,7 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                 tabIndex={0}
                 className={`run-card-item rx-select-card${selectedRunId === r.run_id ? " active-run-item is-selected" : ""}`}
                 onClick={() => setSelectedRunId(r.run_id)}
-                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setSelectedRunId(r.run_id); }}
+                onKeyDown={onActivationKey(() => setSelectedRunId(r.run_id))}
                 data-testid={`run-item-${r.run_id}`}
               >
                 <div className="rx-run-item-head">
@@ -419,7 +420,7 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                             role="button"
                             tabIndex={0}
                             onClick={() => handleDomainSelect(dom)}
-                            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") handleDomainSelect(dom); }}
+                            onKeyDown={onActivationKey(() => handleDomainSelect(dom))}
                             className={`rx-select-card rx-domain-card${selectedDomain === dom ? " is-selected" : ""}`}
                             data-testid={`domain-card-${dom}`}
                           >

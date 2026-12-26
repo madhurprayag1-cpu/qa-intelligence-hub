@@ -116,7 +116,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
           role="button"
           tabIndex={0}
           onClick={() => setStatusFilter("ALL")}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("ALL"); }}
+          onKeyDown={onActivationKey(() => setStatusFilter("ALL"))}
         >
           <span className="stat-label">Stored Test Results</span>
           <span className={statValueClass}>{countText(testData?.total)}</span>
@@ -127,7 +127,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
           role="button"
           tabIndex={0}
           onClick={() => setStatusFilter("PASSED")}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("PASSED"); }}
+          onKeyDown={onActivationKey(() => setStatusFilter("PASSED"))}
         >
           <span className="stat-label">Passed Tests</span>
           <span className={`${statValueClass} tx-text-success`}>{countText(testData?.passed)}</span>
@@ -138,7 +138,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
           role="button"
           tabIndex={0}
           onClick={() => setStatusFilter("FAILED")}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("FAILED"); }}
+          onKeyDown={onActivationKey(() => setStatusFilter("FAILED"))}
         >
           <span className="stat-label">Failed Tests</span>
           <span className={`${statValueClass} ${(testData?.failed ?? 0) > 0 ? "tx-text-danger" : "tx-text-muted"}`}>
@@ -151,7 +151,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
           role="button"
           tabIndex={0}
           onClick={() => setStatusFilter("SKIPPED")}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStatusFilter("SKIPPED"); }}
+          onKeyDown={onActivationKey(() => setStatusFilter("SKIPPED"))}
         >
           <span className="stat-label">Skipped / Blocked</span>
           <span className={`${statValueClass} tx-text-warning`}>{countText(skippedOrBlocked)}</span>
@@ -268,7 +268,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
               <option value="SECURITY">Security & RBAC</option>
               <option value="DATABASE">Database Invariants</option>
               <option value="AI_RAG">AI & RAG</option>
-              <option value="AGENTS">Agentic Evaluation</option>
+              <option value="AGENTS">Assistant checks</option>
               <option value="CONTRACT">OpenAPI Contract</option>
               <option value="REGRESSION">Regression Selector</option>
               <option value="PERFORMANCE">Performance Benchmarks</option>

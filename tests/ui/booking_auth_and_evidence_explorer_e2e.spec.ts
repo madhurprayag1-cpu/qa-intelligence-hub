@@ -115,6 +115,7 @@ const evidenceFor = (testId: string) => ({
   execution_id: "",
   duration_sec: 0.017,
   duration_ms: 17,
+  duration_recorded: true,
   timestamp: "2026-12-20T07:54:21Z",
   environment: "github_actions_ci",
   commit_sha: "abcdef1234567890",
@@ -367,6 +368,28 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
     await expect(firstAssertion).toContainText("FAILED");
     await expect(firstAssertion).toContainText("Expected: HTTP 200");
     await expect(firstAssertion).toContainText("Actual: HTTP 500");
+  });
+
+  test("TEST 6D: A failed load is not called a missing result, and Retry keeps the focus in the dialog", async ({ page }) => {
+    await mockEvidenceApi(page);
+    let status = 503;
+    await page.route(/\/qa\/tests\/[^?]+/, (route) =>
+      status === 200 ? route.fallback() : route.fulfill({ status, json: { detail: "synthetic answer" } }),
+    );
+    await openQaTab(page, "tests");
+    await page.getByTestId(`view-evidence-btn-${LAST_ROW}`).click();
+
+    const error = page.getByTestId("evidence-load-error");
+    await expect(error).toContainText("Could not load the stored result.");
+    status = 404;
+    await error.getByRole("button", { name: "Retry" }).click();
+    await expect(error).toContainText("No stored result for");
+    await expect(error).not.toContainText("Could not load");
+
+    status = 200;
+    await error.getByRole("button", { name: "Retry" }).press("Enter");
+    await expect(page.getByTestId("evidence-result")).toBeVisible();
+    await expect(page.locator("#evidence-modal-title")).toBeFocused();
   });
 
   test("TEST 6B: An API failure leaves no result or count on the summary cards", async ({ page }) => {

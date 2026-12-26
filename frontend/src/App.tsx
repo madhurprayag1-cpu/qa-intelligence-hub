@@ -156,9 +156,16 @@ function AppShell() {
       .then(setHealth)
       .catch(() => setHealth(null));
   }, []);
-  const retryHealth = () => {
+  const loadAiStatus = useCallback(() => {
+    fetchAIProvidersStatus()
+      .then(setAiProviderStatus)
+      .catch(() => setAiStatusFailed(true));
+  }, []);
+  const retryBackend = () => {
     setHealth(undefined);
+    setAiStatusFailed(false);
     loadHealth();
+    loadAiStatus();
   };
 
   // Initial load: only what the shell shows. QA data loads when its tab opens.
@@ -167,11 +174,8 @@ function AppShell() {
     ensureAuthSession().catch(() => {});
 
     loadHealth();
-
-    fetchAIProvidersStatus()
-      .then(setAiProviderStatus)
-      .catch(() => setAiStatusFailed(true));
-  }, [loadHealth]);
+    loadAiStatus();
+  }, [loadHealth, loadAiStatus]);
 
   // Start here panel: first-visit intro with a short tour (gap review M15).
   const { open: startHereOpen, dismiss: dismissStartHere, reopen: reopenStartHere, focusRequest: startHereFocus } =
@@ -444,8 +448,8 @@ function AppShell() {
               "Checking the backend… steps that save data stay switched off until it answers."
             ) : (
               <>
-                Could not reach the backend health check, so steps that save data stay switched off.{" "}
-                <button type="button" className="btn btn-secondary btn-sm" onClick={retryHealth} data-testid="health-retry-btn">
+                The backend health check failed, so steps that save data stay switched off.{" "}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={retryBackend} data-testid="health-retry-btn">
                   Retry
                 </button>
               </>
@@ -457,7 +461,7 @@ function AppShell() {
         {readOnlyConfirmed && activeTab !== "qa-platform" && (
           <StatusBanner tone="info" testId="readonly-demo-banner">
             Read-only public demo: searching and browsing work, but steps that save data (bookings, payments,
-            cancellations, new records) are switched off here. The full flows run end to end in CI — see QA
+            cancellations, new records) are switched off here. The full flows run end to end in CI: see QA
             Architecture &amp; Quality Gates → Test Explorer.
           </StatusBanner>
         )}
@@ -503,7 +507,7 @@ function AppShell() {
 
       {/* Footer */}
       <footer className="app-footer" data-testid="app-footer">
-        <p>QA Intelligence Hub — Production-Oriented Quality Engineering & Architecture Portfolio</p>
+        <p>QA Intelligence Hub: Production-Oriented Quality Engineering & Architecture Portfolio</p>
         <p className="footer-links">
           <a href={REPO_URL} target="_blank" rel="noopener noreferrer" data-testid="footer-github-link">
             Source code on GitHub
