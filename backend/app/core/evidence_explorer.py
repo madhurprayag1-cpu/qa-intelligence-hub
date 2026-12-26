@@ -536,6 +536,7 @@ def get_detailed_test_evidence(test_id_or_cap_id: str, run_id: Optional[str] = N
         "execution_id": "",
         "duration_sec": duration,
         "duration_ms": round(float(duration) * 1000, 1),
+        "duration_recorded": rec.get("duration") is not None,
         "timestamp": rec.get("timestamp"),
         "environment": rec.get("environment"),
         "commit_sha": rec.get("commit_sha"),

@@ -340,6 +340,8 @@ async def execute_rag_query(payload: RAGQueryRequest):
                 "citation_accuracy": citation_eval.score,
                 "truthful_refusal": 1.0,  # deprecated constant, not a measurement
             },
+            # Not known: the provider layer does not pass on why an answer ended.
+            "answer_truncated": None,
         }
     except UnsupportedDomainError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
