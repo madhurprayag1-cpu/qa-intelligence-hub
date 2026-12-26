@@ -1,11 +1,11 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 6934,
+    "total_capabilities": 6935,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
-      "fintech": 115,
+      "fintech": 116,
       "ecommerce": 181,
       "telecom": 85,
       "platform": 6315
@@ -16,7 +16,7 @@
       "AI_RAG": 650,
       "CONTRACT": 179,
       "DATABASE": 329,
-      "DOMAIN_PACK": 302,
+      "DOMAIN_PACK": 303,
       "PERFORMANCE": 48,
       "REGRESSION": 16,
       "CORE": 108,
@@ -25,12 +25,12 @@
       "UI_E2E": 388
     },
     "by_priority": {
-      "HIGH": 6524,
+      "HIGH": 6525,
       "CRITICAL": 410
     },
     "by_status": {
       "VERIFIED": 5276,
-      "UNVERIFIED": 1658
+      "UNVERIFIED": 1659
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-50598718787-CEE18089",
@@ -2641,6 +2641,7 @@
     {"id":"CAP-FT-TEST_KYC_BYPASS_CODE_BYPASSE","domain":"fintech","feature":"Kyc Bypass Code Bypasses The Kyc Limit","layer":"DOMAIN_PACK","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Kyc Bypass Code Bypasses The Kyc Limit (FINTECH domain, DOMAIN_PACK layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Kyc Bypass Code Bypasses The Kyc Limit passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/domains/fintech/test_fintech_defect_resolution.py::test_kyc_bypass_code_bypasses_the_kyc_limit","current_status":"VERIFIED"},
     {"id":"CAP-FT-TEST_PRECISION_DRIFT_CODE_FI","domain":"fintech","feature":"Precision Drift Code Fires The Rounding Drift","layer":"DOMAIN_PACK","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Precision Drift Code Fires The Rounding Drift (FINTECH domain, DOMAIN_PACK layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Precision Drift Code Fires The Rounding Drift passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/domains/fintech/test_fintech_defect_resolution.py::test_precision_drift_code_fires_the_rounding_drift","current_status":"VERIFIED"},
     {"id":"CAP-FT-TEST_UNREGISTERED_VELOCITY_A","domain":"fintech","feature":"Unregistered Velocity Alias Does Not Bypass Fraud Rules","layer":"DOMAIN_PACK","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Unregistered Velocity Alias Does Not Bypass Fraud Rules (FINTECH domain, DOMAIN_PACK layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Unregistered Velocity Alias Does Not Bypass Fraud Rules passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/domains/fintech/test_fintech_defect_resolution.py::test_unregistered_velocity_alias_does_not_bypass_fraud_rules","current_status":"VERIFIED"},
+    {"id":"CAP-FT-TEST_VELOCITY_SWITCH_DESCRIB","domain":"fintech","feature":"Velocity Switch Describes The Limit That The Rule Uses","layer":"DOMAIN_PACK","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Velocity Switch Describes The Limit That The Rule Uses (FINTECH domain, DOMAIN_PACK layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Velocity Switch Describes The Limit That The Rule Uses passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/domains/fintech/test_fintech_defect_resolution.py::test_velocity_switch_describes_the_limit_that_the_rule_uses","current_status":"UNVERIFIED"},
     {"id":"CAP-FT-TEST_UNREGISTERED_IDOR_ALIAS","domain":"fintech","feature":"Unregistered Idor Alias Does Not Open The Account","layer":"DOMAIN_PACK","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Unregistered Idor Alias Does Not Open The Account (FINTECH domain, DOMAIN_PACK layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Unregistered Idor Alias Does Not Open The Account passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/domains/fintech/test_fintech_defect_resolution.py::test_unregistered_idor_alias_does_not_open_the_account","current_status":"VERIFIED"},
     {"id":"CAP-FT-TEST_FINTECH_DOMAIN_PACK_REG","domain":"fintech","feature":"Fintech Domain Pack Registered","layer":"DOMAIN_PACK","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Fintech Domain Pack Registered (FINTECH domain, DOMAIN_PACK layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Fintech Domain Pack Registered passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/domains/fintech/test_fintech_domain.py::test_fintech_domain_pack_registered","current_status":"VERIFIED"},
     {"id":"CAP-FT-TEST_ACCOUNT_FACTORY_BUILD_A","domain":"fintech","feature":"Account Factory Build And Batch","layer":"DOMAIN_PACK","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Account Factory Build And Batch (FINTECH domain, DOMAIN_PACK layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Account Factory Build And Batch passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/domains/fintech/test_fintech_domain.py::test_account_factory_build_and_batch","current_status":"VERIFIED"},

@@ -86,12 +86,12 @@ FINTECH_DEFECT_REGISTRY: Dict[str, FinTechDefectDefinition] = {
     FinTechDefectType.FRAUD_VELOCITY_BYPASS.value: FinTechDefectDefinition(
         id=FinTechDefectType.FRAUD_VELOCITY_BYPASS.value,
         code="DEF-FT-004",
-        name="Real-Time Fraud Velocity Rate-Limiting Bypass",
+        name="Fraud Velocity Limit Bypass",
         category="Fraud Prevention & Rate Limiting",
         affected_endpoint="POST /fintech/fraud/evaluate",
         description=(
-            "Bypasses velocity rate-limiting rules, permitting an account with > 5 transactions/minute "
-            "to receive an 'ALLOW' action instead of an automated challenge or block."
+            "Skips the velocity rule of the fraud check. A request that reports more than 3 transactions in the "
+            "last minute, and breaks no other rule, gets the action 'ALLOW' instead of 'CHALLENGE_2FA'."
         ),
         how_to_reproduce="Include HTTP header 'X-Simulate-Defect: FRAUD_VELOCITY_BYPASS' in POST /fintech/fraud/evaluate.",
         expected_qa_detection=(

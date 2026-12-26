@@ -345,7 +345,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
 
       setSwiftResult(res);
       setSuccessMsg(
-        `SWIFT ISO 20022 message processed: Status ${String(res.status)}, Amount ${swiftCurrency} ${amt}.`
+        `Simulated SWIFT message processed: Status ${String(res.status)}, Amount ${swiftCurrency} ${amt}.`
       );
     } catch (err: unknown) {
       if (isStaffAuthError(err)) {
