@@ -139,6 +139,16 @@ for (const width of [360, 412, 768, 1280]) {
   });
 }
 
+/** Wait for the running animations inside an element to end. Endless ones (spinners) are left out. */
+async function waitForAnimationsToEnd(element: Locator) {
+  await element.evaluate(async (root) => {
+    const ending = root
+      .getAnimations({ subtree: true })
+      .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.allSettled(ending.map((animation) => animation.finished));
+  });
+}
+
 for (const width of [360, 768, 1280]) {
   test.describe(`QA sub-tabs at ${width}px`, () => {
     test.use({ viewport: { width, height: 800 } });
@@ -150,6 +160,8 @@ for (const width of [360, 768, 1280]) {
       await expect(page.getByTestId("stat-total-capabilities")).toHaveText(/^\d+$/);
       await expect(page.getByTestId("stat-ai-provider")).not.toHaveText("…");
       await page.evaluate(() => document.fonts.ready);
+      // The QA page slides up while it opens: measure it at rest.
+      await waitForAnimationsToEnd(page.getByRole("main"));
       // Distance from the top of the page content: scrolling does not change it.
       const subTabsTop = () =>
         page.getByTestId("qa-subtab-overview").evaluate((tab) => {
@@ -159,7 +171,7 @@ for (const width of [360, 768, 1280]) {
       const before = await subTabsTop();
 
       latestRun.release();
-      await expect(page.getByTestId("stat-latest-run-stamp")).toBeVisible();
+      await expect(page.getByTestId("stat-latest-run-stamp")).toHaveText(/^RUN-/);
 
       // A sub-tab that moves between press and release does not open.
       expect(await subTabsTop()).toBe(before);
