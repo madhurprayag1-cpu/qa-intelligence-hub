@@ -3,8 +3,8 @@
 Adheres strictly to AGENTS.md Section 12, docs/ROADMAP.md Task 7.1:
 - Reuses PersonGenerator and IdentifierGenerator from core base_factories.py.
 - 100% synthetic, deterministic, and safe for portfolio demonstrations.
-- Strictly adheres to HIPAA Safe Harbor: never uses real patient PHI or confidential records.
-- Generates compliant HL7 FHIR R4 JSON payloads and clinical edge cases.
+- Never uses real patient data. Not a HIPAA de-identification tool and not a compliance claim.
+- Builds synthetic JSON shaped like HL7 FHIR R4 resources, plus clinical edge cases.
 """
 
 import secrets
@@ -33,7 +33,7 @@ class SyntheticPatient:
 
 
 class PatientFactory:
-    """Deterministic Synthetic Patient Generator (HIPAA Safe Harbor Compliant)."""
+    """Builds synthetic patients from fixed name lists and an index (only the email holds a random part)."""
 
     _FIRST_NAMES_MALE = ["James", "David", "Michael", "Robert", "John", "Alexander", "Dimitris"]
     _FIRST_NAMES_FEMALE = ["Mary", "Jennifer", "Sarah", "Elena", "Sofia", "Maria", "Emily"]

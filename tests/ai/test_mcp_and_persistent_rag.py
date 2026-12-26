@@ -10,6 +10,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(_REPO_ROOT / "ai-engine") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "ai-engine"))
 
+import mcp_server
 from mcp_server import call_tool, handle_jsonrpc, list_tools
 
 VALID_ARGUMENTS = {
@@ -294,3 +295,46 @@ def test_stdio_session_replies_to_requests_and_not_to_notifications():
     assert replies[2]["error"]["code"] == -32700
     assert len(replies[3]["result"]["tools"]) == len(VALID_ARGUMENTS)
     assert "23kg" in replies[4]["result"]["content"][0]["text"]
+
+
+def test_tool_that_fails_while_running_answers_a_result_marked_as_error(monkeypatch):
+    def broken_pipeline():
+        raise RuntimeError("synthetic index fault")
+
+    monkeypatch.setattr(mcp_server, "RAGPipeline", broken_pipeline)
+    response = _rpc_call("query_rag_knowledge", VALID_ARGUMENTS["query_rag_knowledge"])
+
+    assert "error" not in response
+    assert response["result"]["isError"] is True
+    assert response["result"]["content"] == [{"type": "text", "text": "synthetic index fault"}]
+
+
+def test_successful_tool_result_is_not_marked_as_error():
+    response = _rpc_call("query_rag_knowledge", VALID_ARGUMENTS["query_rag_knowledge"])
+    assert response["result"].get("isError", False) is False
+
+
+@pytest.mark.parametrize("message", [{}, {"jsonrpc": "1.0"}, {"jsonrpc": 2.0}, {"jsonrpc": None}])
+@pytest.mark.parametrize("method", ["ping", "tools/list", "initialize"])
+def test_missing_or_wrong_jsonrpc_member_is_an_invalid_request(method, message):
+    response = handle_jsonrpc({**message, "id": 7, "method": method, "params": {"protocolVersion": "2025-06-18"}})
+    assert response["error"]["code"] == -32600
+    assert response["id"] == 7
+
+
+@pytest.mark.parametrize("req_id", [None, True, 1.5, [1], {"a": 1}])
+def test_request_id_must_be_a_string_or_an_integer(req_id):
+    response = handle_jsonrpc({"jsonrpc": "2.0", "id": req_id, "method": "ping"})
+    assert response["error"]["code"] == -32600
+    assert response["id"] is None
+
+
+@pytest.mark.parametrize("name", ["evaluate_quality_gate", "generate_release_report"])
+@pytest.mark.parametrize("counts", [(1, 50, 0), (10, 10, 1), (0, 1, 0)])
+def test_more_results_than_tests_are_invalid_arguments(name, counts):
+    total, passed, failed = counts
+    arguments = {**VALID_ARGUMENTS[name], "total_tests": total, "passed_tests": passed, "failed_tests": failed}
+    response = _rpc_call(name, arguments)
+
+    assert response["error"]["code"] == -32602
+    assert "passed_tests plus failed_tests must not be more than total_tests" in response["error"]["message"]

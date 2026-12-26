@@ -1,6 +1,6 @@
 """Regression Test Impact Mapping for E-Commerce Domain.
 
-Adheres to AGENTS.md Section 5 & Master Architecture Directive:
+Follows docs/ENGINEERING_PRINCIPLES.md, section 5:
 - Maps changed files or PR diff tokens to targeted e-commerce test suites.
 - Plugs dynamically into qa-engine/regression_selector.py without core modifications.
 """

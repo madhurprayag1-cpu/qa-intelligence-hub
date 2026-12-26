@@ -1,6 +1,6 @@
 """Airline Domain Pack Definition & Registration.
 
-Adheres strictly to the Master Architecture Directive:
+Follows docs/ENGINEERING_PRINCIPLES.md:
 - Implements DomainPack protocol for Airline / NDC Aviation.
 - Auto-registers with domain_registry.
 """
@@ -30,7 +30,7 @@ airline_domain_pack = DomainPack(
     domain_id="airline",
     name="Airline / NDC Aviation",
     version="1.0.0",
-    description="IATA NDC airline distribution, flight search, seat inventory, and 3DS payment quality engineering.",
+    description="NDC-inspired airline booking, flight search, seat inventory, and 3DS payment quality engineering.",
     capabilities=[
         DomainCapability.UI_AUTOMATION,
         DomainCapability.API_TESTING,
@@ -55,7 +55,7 @@ airline_domain_pack = DomainPack(
     },
     regression_patterns=AIRLINE_REGRESSION_PATTERNS,
     metadata={
-        "iata_compliance": "NDC 21.3",
+        "iata_compliance": "None claimed (NDC-inspired names only; no NDC messages or schemas)",
         "supported_currencies": ["EUR", "USD", "GBP"],
         "payment_methods_count": 7,
     },

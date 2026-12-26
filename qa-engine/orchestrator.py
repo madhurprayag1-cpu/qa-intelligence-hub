@@ -4,7 +4,8 @@ Runs a fixed list of steps in a fixed order. No step calls a language model:
     DISCOVER -> PLAN -> PYTEST -> PLAYWRIGHT (optional) -> COLLECT EVIDENCE
     -> PAYLOAD PATTERN CHECK -> TEMPLATE PATCH CHECK (optional) -> QUALITY GATE
 - The gate reads the RAG scores from the benchmark report. Without a report of
-  the current revision they are "not measured" and the gate fails.
+  the current revision they are "not measured" and the gate fails. The same holds
+  for the payload pattern report: unreadable means "not evaluated".
 - The patch check looks at a stored patch and never applies it, so it does not
   reduce the number of open defects.
 - Nothing is deployed or merged from here.
@@ -35,7 +36,7 @@ if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     except (OSError, ValueError):  # io.UnsupportedOperation, or a closed/detached stream
         pass
 
-from catalog_manager import generate_and_save_catalogs
+from catalog_manager import CollectionError, generate_and_save_catalogs
 from evidence_engine import EvidenceEngine, get_current_git_sha
 from autonomous.rag_report import RagMeasurement, evaluate_gate_with_rag, read_rag_measurement
 from quality_gate import PRESET_POLICIES, QualityGateInput, QualityGateResult
@@ -50,7 +51,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class LoopPhaseResult:
     phase_name: str
-    status: str  # "PASSED" | "FAILED" | "SKIPPED"
+    status: str  # "PASSED" | "FAILED" | "SKIPPED" | "NOT_EVALUATED"
     duration_ms: float
     details: Dict[str, Any] = field(default_factory=dict)
     errors: List[str] = field(default_factory=list)
@@ -67,7 +68,7 @@ class AutonomousRunReport:
     executed_tests: int
     passed_tests: int
     failed_tests: int
-    security_status: str
+    security_status: str  # "PASSED" | "FAILED" | "NOT_EVALUATED"
     quality_gate_status: str
     defects_found: int
     defects_fixed: int
@@ -75,13 +76,31 @@ class AutonomousRunReport:
     evidence_run_id: Optional[str] = None
 
 
+def _committed_capability_count() -> int:
+    """Entries of the catalog file as it is; 0 when there is none to read."""
+    try:
+        catalog = json.loads((_REPO_ROOT / "tests" / "catalog" / "master_catalog.json").read_text(encoding="utf-8"))
+        return int(catalog["summary"]["total_capabilities"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
+
+
 class DiscoveryAgent:
-    """Discovers available capabilities, domain packs, routes, schemas, and tests."""
+    """Collects the tests, writes the catalog and lists the domain packs."""
 
     def run(self) -> Dict[str, Any]:
         start = time.perf_counter()
-        catalog_summary = generate_and_save_catalogs()
         domains = domain_registry.list_domain_ids()
+        try:
+            catalog_summary = generate_and_save_catalogs()
+        except CollectionError as exc:
+            return {
+                "status": "FAILED",
+                "elapsed_ms": (time.perf_counter() - start) * 1000,
+                "total_capabilities": _committed_capability_count(),
+                "domains": domains,
+                "error": f"Test catalog not changed: {exc}",
+            }
         elapsed = (time.perf_counter() - start) * 1000
         return {
             "status": "PASSED",
@@ -201,22 +220,31 @@ class ExecutionAgent:
 class SecurityAuditAgent:
     """Runs the payload pattern check (text matching only: no HTTP requests, no compliance assessment)."""
 
+    @staticmethod
+    def _not_evaluated(start: float, exit_code: int, output: str) -> Dict[str, Any]:
+        """No readable report: nothing is known about the findings, so none are counted."""
+        return {
+            "status": "NOT_EVALUATED",
+            "elapsed_ms": (time.perf_counter() - start) * 1000,
+            "exit_code": exit_code,
+            "compliance_rate": None,
+            "vulnerabilities": None,
+            "output": output,
+        }
+
     def run(self, json_output_path: Path) -> Dict[str, Any]:
+        from security_scanner import read_scan_report
+
         start = time.perf_counter()
         json_output_path.parent.mkdir(parents=True, exist_ok=True)
+        # Never reuse the report of an earlier run.
+        json_output_path.unlink(missing_ok=True)
         py_exe = _get_python_executable()
 
         try:
             timeout_seconds = _get_orchestration_timeout_seconds()
         except ValueError as exc:
-            return {
-                "status": "FAILED",
-                "elapsed_ms": (time.perf_counter() - start) * 1000,
-                "exit_code": 1,
-                "compliance_rate": 0.0,
-                "vulnerabilities": 1,
-                "output": f"Execution policy rejected: {exc}",
-            }
+            return self._not_evaluated(start, 1, f"Execution policy rejected: {exc}")
         cmd = [
             py_exe,
             str(_REPO_ROOT / "qa-engine" / "security_scanner.py"),
@@ -234,31 +262,19 @@ class SecurityAuditAgent:
                 timeout=timeout_seconds,
             )
         except subprocess.TimeoutExpired:
-            return {
-                "status": "FAILED",
-                "elapsed_ms": (time.perf_counter() - start) * 1000,
-                "exit_code": 124,
-                "compliance_rate": 0.0,
-                "vulnerabilities": 1,
-                "output": f"Security scan timed out after {timeout_seconds} seconds.",
-            }
-        elapsed = (time.perf_counter() - start) * 1000
+            return self._not_evaluated(start, 124, f"Security scan timed out after {timeout_seconds} seconds.")
+        report = read_scan_report(json_output_path, p.returncode)
+        if report is None:
+            logger.warning("No readable payload pattern report at %s", json_output_path)
+            return self._not_evaluated(start, p.returncode, p.stdout)
 
-        status = "PASSED" if p.returncode == 0 else "FAILED"
-        report_data = {}
-        if json_output_path.exists():
-            try:
-                with open(json_output_path, "r", encoding="utf-8") as f:
-                    report_data = json.load(f)
-            except (OSError, ValueError) as exc:
-                logger.warning("Ignoring unreadable pytest JSON report %s: %s", json_output_path, exc)
-
+        findings = report["vulnerabilities_count"]
         return {
-            "status": status,
-            "elapsed_ms": elapsed,
+            "status": "PASSED" if p.returncode == 0 and findings == 0 else "FAILED",
+            "elapsed_ms": (time.perf_counter() - start) * 1000,
             "exit_code": p.returncode,
-            "compliance_rate": report_data.get("compliance_rate"),
-            "vulnerabilities": report_data.get("vulnerabilities", 0),
+            "compliance_rate": report.get("compliance_rate"),
+            "vulnerabilities": findings,
             "output": p.stdout,
         }
 
@@ -305,7 +321,7 @@ class ReleaseGovernanceAgent:
         passed_tests: int,
         failed_tests: int,
         critical_defects: int,
-        security_findings: int,
+        security_findings: Optional[int],  # None: the pattern check was not evaluated
         rag: RagMeasurement,
         policy_name: str = "PRODUCTION_STRICT",
     ) -> QualityGateResult:
@@ -315,10 +331,15 @@ class ReleaseGovernanceAgent:
             failed_tests=failed_tests,
             critical_defects=critical_defects,
             contract_failures=0,
-            security_vulnerabilities=security_findings,
+            security_vulnerabilities=security_findings or 0,
         )
         pol = PRESET_POLICIES.get(policy_name, PRESET_POLICIES["PRODUCTION_STRICT"])
-        return evaluate_gate_with_rag(gate_input, pol, rag)
+        result = evaluate_gate_with_rag(gate_input, pol, rag)
+        if security_findings is None:
+            result.violations.append("Payload pattern check not evaluated: no readable report")
+            result.passed = False
+            result.status = "FAILED"
+        return result
 
 
 class MasterOrchestrator:
@@ -344,7 +365,11 @@ class MasterOrchestrator:
         disc_res = self.discovery.run()
         phases.append(
             LoopPhaseResult(
-                phase_name="DISCOVER", status=disc_res["status"], duration_ms=disc_res["elapsed_ms"], details=disc_res
+                phase_name="DISCOVER",
+                status=disc_res["status"],
+                duration_ms=disc_res["elapsed_ms"],
+                details=disc_res,
+                errors=[disc_res["error"]] if "error" in disc_res else [],
             )
         )
 
@@ -454,7 +479,7 @@ class MasterOrchestrator:
             passed_tests=run_summary.passed_tests,
             failed_tests=run_summary.failed_tests,
             critical_defects=remaining_defects,
-            security_findings=sec_res.get("vulnerabilities", 0),
+            security_findings=None if sec_res["status"] == "NOT_EVALUATED" else sec_res.get("vulnerabilities", 0),
             rag=rag,
             policy_name=policy_name,
         )
@@ -478,7 +503,12 @@ class MasterOrchestrator:
         # Determine overall release status
         if not required_runs_passed or run_summary.skipped_tests:
             overall_status = "NOT_READY"
-        elif execution_complete and gate_res.status == "PASSED" and sec_res["status"] == "PASSED":
+        elif (
+            execution_complete
+            and disc_res["status"] == "PASSED"
+            and gate_res.status == "PASSED"
+            and sec_res["status"] == "PASSED"
+        ):
             overall_status = "PRODUCTION_READY"
         elif run_summary.passed_tests > 0 and sec_res["status"] == "PASSED":
             overall_status = "CONDITIONAL"
@@ -589,6 +619,8 @@ async def main():
         for p in report.phases:
             icon = "[PASS]" if p.status == "PASSED" else "[FAIL]"
             print(f"  {icon:<6} {p.phase_name:<20} {p.status:<8} ({p.duration_ms:.1f}ms)")
+            for error in p.errors:
+                print(f"         {error}")
         print("=======================================================\n")
 
 

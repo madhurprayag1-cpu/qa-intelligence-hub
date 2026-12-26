@@ -15,7 +15,8 @@ from contextlib import contextmanager
 import pytest
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, InterfaceError, InternalError, OperationalError, ProgrammingError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from app.core.errors import UnhandledErrorMiddleware
 from app.db.database import get_db
@@ -540,3 +541,96 @@ def test_require_finite_rejects_overflow_with_given_message():
     assert info.value.detail == [{"loc": ["body"], "msg": "Total overflowed", "type": "value_error.overflow"}]
     with pytest.raises(HTTPException):
         require_finite([float("nan")], "nan")
+
+
+# --------------------------------------------------------------------------
+# Database unavailable: 503 with a request ID, and nothing else is one.
+
+UNAVAILABLE_BODY = {
+    "detail": "The database is temporarily unavailable. Retry later.",
+    "error_code": "DATABASE_UNAVAILABLE",
+}
+OUTAGES = [
+    pytest.param(OperationalError("SELECT 1", {}, Exception(SECRET_TEXT)), id="operational"),
+    pytest.param(OperationalError("SELECT 1", {}, sqlite3.OperationalError("database is locked")), id="sqlite-locked"),
+    pytest.param(InterfaceError("SELECT 1", {}, Exception(SECRET_TEXT)), id="interface"),
+    pytest.param(PoolTimeoutError(f"QueuePool limit reached {SECRET_TEXT}"), id="pool-timeout"),
+]
+
+
+@pytest.mark.parametrize("error", OUTAGES)
+@pytest.mark.parametrize("path", ["/airports", "/airlines", "/flights", "/search/flights?origin=ATH&destination=SKG"])
+def test_unavailable_database_returns_503_with_request_id(client, path, error):
+    with _db_dependency_raises(error):
+        response = client.get(path, headers={"Origin": ALLOWED_ORIGIN, "X-Request-ID": "req-503"})
+
+    assert response.status_code == 503
+    assert response.json() == {**UNAVAILABLE_BODY, "request_id": "req-503"}
+    assert response.headers.get("retry-after") == "5"
+    assert response.headers.get("cache-control") == "no-store"
+    assert response.headers.get("access-control-allow-origin") == ALLOWED_ORIGIN
+    assert response.headers.get("x-request-id") == "req-503"
+    assert SECRET_TEXT not in response.text
+
+
+def test_unavailable_database_is_logged_once_with_the_exception(client, caplog):
+    error = OperationalError("SELECT 1", {}, Exception("connection refused"))
+    with caplog.at_level(logging.DEBUG, logger="qahub.errors"):
+        with _db_dependency_raises(error):
+            client.get("/airlines", headers={"X-Request-ID": "req-log-503"})
+
+    [record] = _records(caplog, "req-log-503")
+    assert record.levelno == logging.ERROR
+    assert record.getMessage() == "database unavailable"
+    assert record.method == "GET"
+    assert record.path == "/airlines"
+    assert record.exc_info[0] is OperationalError
+    assert record.exc_info[1] is error
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "SELECT * FROM missing",
+        "SELECT missing FROM parent",
+        "SELEC 1",
+        "SELECT missing(1)",
+        "INSERT INTO parent (x) VALUES (1)",
+    ],
+)
+def test_sqlite_statement_bug_stays_a_500(client, caplog, statement):
+    # SQLite reports a wrong statement with the class it uses for an outage.
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.execute("CREATE TABLE parent (id INTEGER PRIMARY KEY)")
+        with pytest.raises(sqlite3.OperationalError) as info:
+            conn.execute(statement)
+    finally:
+        conn.close()
+
+    with caplog.at_level(logging.ERROR, logger="qahub.errors"):
+        with _db_dependency_raises(OperationalError(statement, {}, info.value)):
+            response = client.get("/airlines", headers={"X-Request-ID": "req-sqlite-bug"})
+
+    assert response.status_code == 500
+    assert response.json() == {**INTERNAL_BODY, "request_id": "req-sqlite-bug"}
+    [record] = _records(caplog, "req-sqlite-bug")
+    assert record.getMessage() == "unhandled request failure"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(
+            ProgrammingError("SELECT", {}, _FakePgError("relation does not exist", "42P01")), id="missing-table"
+        ),
+        pytest.param(InternalError("SELECT", {}, Exception("driver state")), id="internal"),
+        pytest.param(TimeoutError("a Python timeout that is not the pool's"), id="python-timeout"),
+        pytest.param(KeyError("bug"), id="code-bug"),
+    ],
+)
+def test_code_and_schema_faults_stay_a_500(client, error):
+    with _db_dependency_raises(error):
+        response = client.get("/airlines", headers={"X-Request-ID": "req-bug"})
+    assert response.status_code == 500
+    assert response.json() == {**INTERNAL_BODY, "request_id": "req-bug"}

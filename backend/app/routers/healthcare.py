@@ -1,8 +1,8 @@
 """Healthcare Clinical REST API & SUT Router.
 
 Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
-- Production-grade synthetic SUT endpoints for HL7 FHIR R4 Patient, Observation, and Appointment resources.
-- Safe Harbor de-identification, clinical validation, and pediatric dosage calculation.
+- Synthetic SUT endpoints for resources shaped like HL7 FHIR R4 Patient, Observation, and Appointment.
+- SSN and phone masking, clinical validation, and pediatric dosage calculation.
 - PostgreSQL (SQLAlchemy) is the source of truth for every read. IDs the server
   makes are random and checked against the database (roadmap P1-3), so a cold
   start never reuses one; the in-memory lists only keep the recent write echoes.
@@ -26,8 +26,10 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 import logging
 import secrets
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Optional, Sequence
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from pydantic import AfterValidator, ValidationError
+from pydantic_core import PydanticCustomError
 from sqlalchemy import select
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -66,9 +68,17 @@ from app.schemas.healthcare import (
 from domains.healthcare.defects import HEALTHCARE_DEFECT_REGISTRY, HealthcareDefectType
 from domains.healthcare.factories import ClinicalDosageCalculator
 from domains.healthcare.models import (
+    FHIRAddress,
     FHIRAppointment,
+    FHIRAppointmentParticipant,
+    FHIRCodeableConcept,
+    FHIRCoding,
+    FHIRHumanName,
+    FHIRIdentifier,
     FHIRObservation,
     FHIRPatient,
+    FHIRQuantity,
+    FHIRTelecom,
     HIPAAMasker,
     PediatricDosageRequest,
     PediatricDosageResponse,
@@ -107,6 +117,8 @@ EXCLUSION_VIOLATION = "23P01"
 
 LIST_LIMIT_DEFAULT = 50
 LIST_LIMIT_MAX = 200
+# Largest OFFSET the database can hold (a signed 64-bit integer).
+LIST_OFFSET_MAX = 2**63 - 1
 DB_UNAVAILABLE_DETAIL = "Healthcare records are temporarily unavailable. Retry later."
 
 # Server-made IDs: prefix + 12 random hex digits (roadmap P1-3).
@@ -118,6 +130,26 @@ _NEW_ID_ATTEMPTS = 5
 # Dosage request texts are only echoed, never stored; capped in the handler (P2-9)
 # so the shared PediatricDosageRequest schema stays as it is.
 DOSAGE_TEXT_CAPS = {"patient_id": ID_MAX_LENGTH, "drug_name": 200}
+
+
+# Every field name of the FHIR models. Any other name in an error location is a key the caller chose.
+_FHIR_FIELD_NAMES = frozenset(
+    name
+    for model in (
+        FHIRAddress,
+        FHIRAppointment,
+        FHIRAppointmentParticipant,
+        FHIRCodeableConcept,
+        FHIRCoding,
+        FHIRHumanName,
+        FHIRIdentifier,
+        FHIRObservation,
+        FHIRPatient,
+        FHIRQuantity,
+        FHIRTelecom,
+    )
+    for name in model.model_fields
+)
 
 
 def resolve_defect(header_value: Optional[str]) -> Optional[HealthcareDefectType]:
@@ -152,7 +184,8 @@ def parse_utc_instant(value: Any) -> Optional[datetime]:
     """Reads an ISO 8601 date/time as an aware UTC datetime; None if it is not one.
 
     A time without an offset is read as UTC. The migration's backfill reads the
-    old text columns the same way.
+    old text columns the same way. Raises OverflowError when the UTC time falls
+    outside the years 1 to 9999.
     """
     if not isinstance(value, str) or not value.strip():
         return None
@@ -163,6 +196,23 @@ def parse_utc_instant(value: Any) -> Optional[datetime]:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc)
+
+
+def _utc_instant_of(resource: str, field: str, value: Any) -> Optional[datetime]:
+    """``parse_utc_instant`` for a body field: 422 when its UTC time has no calendar date."""
+    try:
+        return parse_utc_instant(value)
+    except OverflowError:
+        raise unprocessable(
+            f"FHIR R4 {resource} Contract Validation Failure: {field} is outside the years 1 to 9999 in UTC",
+            loc=("body", field),
+        ) from None
+
+
+def _refuse_nul(value: str, loc: Sequence[str | int]) -> None:
+    """422 for an ID with a NUL character: PostgreSQL text cannot hold one, so no record has it."""
+    if "\x00" in value:
+        raise unprocessable(f"{loc[-1]} must not contain a NUL character", loc=loc)
 
 
 def reset_healthcare_store() -> None:
@@ -179,8 +229,20 @@ def _limit_param() -> Any:
     )
 
 
-def _offset_param() -> Any:
-    return Query(default=0, ge=0, description="Number of items to skip before the first returned item.")
+def _offset_fits_database(value: int) -> int:
+    if value > LIST_OFFSET_MAX:
+        raise PydanticCustomError(
+            "less_than_equal", "Input should be less than or equal to {le}", {"le": LIST_OFFSET_MAX}
+        )
+    return value
+
+
+# 422 for an offset the database would refuse. A validator, not ``le``, so the published schema stays as it is.
+ListOffset = Annotated[
+    int,
+    Query(ge=0, description="Number of items to skip before the first returned item."),
+    AfterValidator(_offset_fits_database),
+]
 
 
 def _db_unavailable(request: Request, action: str, db: Session) -> HTTPException:
@@ -198,6 +260,25 @@ def _db_unavailable(request: Request, action: str, db: Session) -> HTTPException
     return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=DB_UNAVAILABLE_DETAIL)
 
 
+def _invalid_fhir(resource: str, exc: ValidationError) -> HTTPException:
+    """The 422 for a resource that breaks its FHIR model: each field and the rule it broke.
+
+    The sent values are left out because they can be patient data. That covers
+    keys the caller chose: a location stops before the first one.
+    """
+    errors: Dict[Any, Dict[str, Any]] = {}
+    for error in exc.errors(include_url=False, include_context=False, include_input=False):
+        field: List[Any] = []
+        for part in error["loc"]:
+            if isinstance(part, str) and part not in _FHIR_FIELD_NAMES:
+                break
+            field.append(part)
+        name = ".".join(str(part) for part in field)
+        message = f"FHIR R4 {resource} Contract Validation Failure: {name}: {error['msg']}"
+        errors.setdefault((message, error["type"]), {"loc": ["body", *field], "msg": message, "type": error["type"]})
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=list(errors.values()))
+
+
 def _commit(db: Session, request: Request, action: str) -> None:
     """Commits a write. Value and constraint errors go to the app-wide 422/409
     handlers; any other database error is a 503, never a silent success."""
@@ -210,7 +291,11 @@ def _commit(db: Session, request: Request, action: str) -> None:
         raise _db_unavailable(request, action, db)
 
 
-def _get_patient_row(db: Session, request: Request, patient_id: str) -> Optional[HealthcarePatientModel]:
+def _get_patient_row(
+    db: Session, request: Request, patient_id: str, loc: Sequence[str | int] = ("path", "patient_id")
+) -> Optional[HealthcarePatientModel]:
+    """The patient, or None. ``loc`` names the request field that holds the ID."""
+    _refuse_nul(patient_id, loc)
     try:
         return db.get(HealthcarePatientModel, patient_id)
     except SQLAlchemyError:
@@ -357,8 +442,8 @@ def create_patient(
     if not is_schema_defect:
         try:
             FHIRPatient.model_validate(stored)
-        except Exception as exc:
-            raise unprocessable(f"FHIR R4 Patient Contract Validation Failure: {exc}") from exc
+        except ValidationError as exc:
+            raise _invalid_fhir("Patient", exc) from None
 
     # HIPAA Safe Harbor Masking. The database only ever holds the masked SSN.
     masked_ssn = HIPAAMasker.mask_ssn(raw_ssn or patient_data.get("ssn_masked"))
@@ -384,7 +469,7 @@ def create_patient(
         stored["telecom"] = telecom
     stored["phone_masked"] = HIPAAMasker.mask_phone(raw_phone)
 
-    existing = _get_patient_row(db, request, patient_id)
+    existing = _get_patient_row(db, request, patient_id, loc=("body", "id"))
     if existing is not None:
         _assert_patient_access(current_user, existing)
 
@@ -436,7 +521,7 @@ def create_patient(
 def list_patients(
     request: Request,
     limit: int = _limit_param(),
-    offset: int = _offset_param(),
+    offset: ListOffset = 0,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[Dict[str, Any]]:
@@ -469,7 +554,7 @@ def get_patient(
     x_simulate_defect: Optional[str] = Header(default=None, alias="X-Simulate-Defect"),
 ) -> Dict[str, Any]:
     """
-    Retrieves a synthetic patient record with HIPAA-compliant masking, for the
+    Retrieves a synthetic patient record with SSN and phone masked, for the
     patient's owner, an admin or a clinician (404 for anyone else). The SSN is
     returned masked to its last four digits only.
     Supports defect simulation:
@@ -579,24 +664,36 @@ def record_observation(
 
     try:
         FHIRObservation.model_validate(stored)
-    except Exception as exc:
-        raise unprocessable(f"FHIR R4 Observation Contract Validation Failure: {exc}") from exc
+    except ValidationError as exc:
+        raise _invalid_fhir("Observation", exc) from None
+
+    codings = (observation_data.get("code") or {}).get("coding") or [{}]
+    coding = codings[0] if isinstance(codings[0], dict) else {}
+    if coding.get("display", "") is None:
+        raise unprocessable(
+            "FHIR R4 Observation Contract Validation Failure: code.coding.0.display must be text or left out",
+            loc=("body", "code", "coding", 0, "display"),
+        )
 
     subj = observation_data.get("subject") or {}
-    patient_ref = _patient_ref(subj.get("reference")) or _patient_ref(observation_data.get("patient_id"))
+    patient_ref = _patient_ref(subj.get("reference"))
+    patient_loc: Sequence[str] = ("body", "subject", "reference")
+    if not patient_ref:
+        patient_ref = _patient_ref(observation_data.get("patient_id"))
+        patient_loc = ("body", "patient_id")
     if not patient_ref:
         raise unprocessable(
             "FHIR R4 Observation Contract Validation Failure: subject.reference must name a Patient",
             loc=("body", "subject", "reference"),
         )
 
-    patient = _get_patient_row(db, request, patient_ref)
+    effective_text = observation_data.get("effectiveDateTime", isoformat_utc(utc_now()))
+    effective_at = _utc_instant_of("Observation", "effectiveDateTime", effective_text)
+
+    patient = _get_patient_row(db, request, patient_ref, loc=patient_loc)
     if patient is not None:
         _assert_patient_access(current_user, patient)
 
-    effective_text = observation_data.get("effectiveDateTime", isoformat_utc(utc_now()))
-    codings = (observation_data.get("code") or {}).get("coding") or [{}]
-    coding = codings[0] if isinstance(codings[0], dict) else {}
     val_q = observation_data.get("valueQuantity") or {}
 
     try:
@@ -622,7 +719,7 @@ def record_observation(
                 unit=val_q.get("unit", ""),
                 status=observation_data.get("status", "final"),
                 effective_date_time=effective_text,
-                effective_at=parse_utc_instant(effective_text),
+                effective_at=effective_at,
             )
         )
     except (DataError, IntegrityError):
@@ -647,7 +744,7 @@ def list_observations(
         ),
     ),
     limit: int = _limit_param(),
-    offset: int = _offset_param(),
+    offset: ListOffset = 0,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[Dict[str, Any]]:
@@ -664,6 +761,7 @@ def list_observations(
             loc=("query", "patient_id"),
             error_type="string_too_long",
         )
+    _refuse_nul(patient_id or "", ("query", "patient_id"))
     try:
         query = db.query(HealthcareObservationModel)
         if patient_id:
@@ -756,13 +854,13 @@ def schedule_appointment(
 
     try:
         FHIRAppointment.model_validate(stored)
-    except Exception as exc:
-        raise unprocessable(f"FHIR R4 Appointment Contract Validation Failure: {exc}") from exc
+    except ValidationError as exc:
+        raise _invalid_fhir("Appointment", exc) from None
 
     new_start = appointment_data.get("start")
     new_end = appointment_data.get("end")
-    start_at = parse_utc_instant(new_start)
-    end_at = parse_utc_instant(new_end)
+    start_at = _utc_instant_of("Appointment", "start", new_start)
+    end_at = _utc_instant_of("Appointment", "end", new_end)
     if start_at is None or end_at is None:
         raise unprocessable(
             "FHIR R4 Appointment Contract Validation Failure: start and end must be ISO 8601 date-times",
@@ -777,8 +875,9 @@ def schedule_appointment(
     # Extract practitioner and patient references
     practitioner_ref = None
     patient_ref = None
-    for p in appointment_data.get("participant", []):
+    for position, p in enumerate(appointment_data.get("participant", [])):
         actor_ref = (p.get("actor") or {}).get("reference", "")
+        _refuse_nul(actor_ref, ("body", "participant", position, "actor", "reference"))
         if practitioner_ref is None and "Practitioner" in actor_ref:
             practitioner_ref = actor_ref
         if patient_ref is None and "Patient" in actor_ref:
@@ -860,7 +959,7 @@ def schedule_appointment(
 def list_appointments(
     request: Request,
     limit: int = _limit_param(),
-    offset: int = _offset_param(),
+    offset: ListOffset = 0,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[Dict[str, Any]]:

@@ -80,4 +80,28 @@ test.describe("Accessibility: key user journeys, light theme @a11y", () => {
     await expectTheme(page, "light");
     await expectNoNewA11yViolations(page, testInfo, "light-run-explorer");
   });
+
+  test("A11Y-L10: scripted pipeline result that is blocked, with a passed phase", async ({ page }, testInfo) => {
+    const phase = (phase_name: string, status: string) => ({ phase_name, status, duration_ms: 1, details: {} });
+    await page.route("**/qa/orchestrator/run", (route) =>
+      route.fulfill({
+        json: {
+          run_id: "ORCH-SYNTHETIC",
+          overall_status: "BLOCKED_BY_QUALITY_GATE",
+          executed_tests: 20,
+          passed_tests: 20,
+          failed_tests: 0,
+          total_duration_sec: 1,
+          security_status: "PASSED",
+          quality_gate_status: "FAILED",
+          phases: [phase("RUN", "PASSED"), phase("QUALITY_GATE", "FAILED"), phase("SECURITY_AUDIT", "NOT_EVALUATED")],
+        },
+      }),
+    );
+    await page.goto("/?tab=qa-platform&subtab=catalog");
+    await page.getByTestId("trigger-orchestrator-btn").click();
+    await page.getByText("RUN: PASSED").waitFor();
+    await expectTheme(page, "light");
+    await expectNoNewA11yViolations(page, testInfo, "light-blocked-pipeline-result");
+  });
 });

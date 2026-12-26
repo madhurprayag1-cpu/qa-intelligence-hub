@@ -28,22 +28,6 @@ const HOOKS = new Set([
   "telecom-view",
 ]);
 
-/** Known gaps: spacing, text and table helpers with no rule yet. Shrink this list, never grow it. */
-const WITHOUT_RULE = new Set([
-  "data-table",
-  "divider",
-  "mb-2",
-  "mb-3",
-  "mt-1",
-  "mt-2",
-  "mt-3",
-  "mt-4",
-  "step-num",
-  "text-secondary",
-  "text-sm",
-  "text-xs",
-]);
-
 /** The source text of each className value: a quoted string or a balanced {...}. */
 function classNameValues(source: string): string[] {
   const values: string[] = [];
@@ -97,7 +81,7 @@ describe("class names", () => {
     expect(views.length).toBeGreaterThan(20);
     for (const { file, text } of views) {
       for (const name of classNameValues(text).flatMap(staticClassNames)) {
-        if (!rules.has(name) && !HOOKS.has(name) && !WITHOUT_RULE.has(name)) missing.add(`${name} (${file})`);
+        if (!rules.has(name) && !HOOKS.has(name)) missing.add(`${name} (${file})`);
       }
     }
     expect([...missing].sort()).toEqual([]);
@@ -132,6 +116,16 @@ describe("index.css component rules", () => {
       expect(getComputedStyle(button).opacity).toBe("0.6");
     },
   );
+
+  it.each(["select", "input", "textarea"])("a switched off %s does not invite a click", (tag) => {
+    const field = document.createElement(tag) as HTMLInputElement;
+    document.body.append(field);
+    expect(getComputedStyle(field).cursor).not.toBe("not-allowed");
+
+    field.disabled = true;
+
+    expect(getComputedStyle(field).cursor).toBe("not-allowed");
+  });
 
   it("the fade-in animation leaves no transform behind, so fixed dialogs inside it stay in place", () => {
     const rule = /\n\.fade-in\s*\{([^}]*)\}/.exec(indexCss)?.[1] ?? "";

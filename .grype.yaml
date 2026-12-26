@@ -1,8 +1,9 @@
 # Grype configuration, read automatically from the repo root by
 # .github/workflows/supply-chain.yml (sbom-and-scan).
 #
-# The gate fails on any Critical vulnerability with a fix available.
-# Unfixed Criticals do not fail it but are annotated on every run.
+# The gate fails on any Critical or High vulnerability with a fix available.
+# Those without a fix do not fail it: every run annotates each Critical and
+# counts the Highs. Dated count: docs/SUPPLY_CHAIN.md.
 #
 # Accepted risks: add an entry only when the package cannot be upgraded.
 # Each entry must say why the risk is accepted and when to re-check it,

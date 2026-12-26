@@ -2,7 +2,7 @@
 
 **Scope:** all HTTP operations in the app's OpenAPI document: 102 operations. This is a route-level policy inventory, not a penetration-test attestation. `test_openapi_routes_are_fully_classified_in_security_inventory` and `test_policy_table_matches_security_inventory` fail when a route and this table differ.
 
-**Verified against:** commit `b0035dd` (2026-12-25).
+**Verified against:** the code in the same commit as this file, last checked on 2026-12-25.
 
 **Policy:** the recruiter-facing web app, public reference catalogs, synthetic QA catalog/evidence, and non-persistent analysis actions remain publicly reachable. "Production" below means `is_production_runtime()` is true (`backend/app/core/production_safety.py`). There, the middleware answers `403` to all `POST`, `PUT`, `PATCH`, and `DELETE` operations unless the exact `POST` path is in `PUBLIC_READ_ONLY_POST_PATHS` (12 paths). Telecom CDR rating is intentionally excluded because the handler persists billing state. Sensitive record reads return `404`, with or without a token; they are matched by path prefix, so every form of an ID is covered (`test_read_policy_covers_every_id_form`, `test_read_policy_covers_every_sensitive_read_in_the_inventory`). Authentication-required endpoints still enforce their dependencies. Test-only defect injection and caller-supplied role headers are ignored in production.
 
@@ -24,7 +24,7 @@
 | GET | `/health` | Public read-only | Health status only; no credentials or database contents |
 | GET | `/health/ready` | Public read-only | Readiness probe; runs `SELECT 1` only; returns up/down and latency, never driver errors or connection details |
 | POST | `/auth/login` | Privileged / disabled | Demo-password authentication disabled in production (403); not in public POST allowlist |
-| GET | `/auth/demo-users` | Public read-only / disabled | Role, name and email of the synthetic personas, never passwords; returns 404 when `ENVIRONMENT` is `production` or `prod` |
+| GET | `/auth/demo-users` | Public read-only / disabled | Role, name and email of the synthetic personas, never passwords; returns 404 in production |
 | POST | `/auth/demo-session` | Public action | Issues a synthetic passenger token only; rate-limited; production write operations remain blocked |
 | GET | `/auth/me` | Authenticated read | Requires a valid signed bearer token |
 | GET | `/airlines` | Public read-only | Public reference catalog |
@@ -138,7 +138,7 @@
 
 ## What this document does not prove
 
-It describes the code at the commit above. The Vercel Firewall rule and the environment
+It describes the code, not a deployment. The Vercel Firewall rule and the environment
 variables of a deployment are platform settings: check them in the Vercel dashboard
 ([VERCEL_FIREWALL.md](VERCEL_FIREWALL.md)). The post-deploy smoke test checks a
 deployment from outside ([POST_DEPLOY_SMOKE.md](POST_DEPLOY_SMOKE.md)).

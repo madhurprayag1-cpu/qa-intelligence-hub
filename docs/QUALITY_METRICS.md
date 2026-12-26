@@ -12,7 +12,7 @@ The backend CI test step produces:
 
 The existing backend CI evidence artifact uploads these files. Coverage includes `backend/app`, `qa-engine`, and `ai-engine`.
 
-Run locally after installing `backend/requirements-dev.txt` (it has `pytest-cov`), against a migrated and seeded PostgreSQL database as in [CONTRIBUTING.md](../CONTRIBUTING.md):
+Run locally after installing `backend/requirements-dev.txt` (it has `pytest-cov`), against a migrated and seeded PostgreSQL database as in [AGENTS.md, Test](../AGENTS.md#test):
 
 ```bash
 PYTHONPATH=backend:qa-engine:ai-engine python -m pytest \

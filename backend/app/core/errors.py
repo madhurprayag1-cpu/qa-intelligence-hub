@@ -3,23 +3,29 @@
 FastAPI documents every 422 response as ``HTTPValidationError``: ``detail`` is
 a list of ``{"loc", "msg", "type"}`` objects. Errors raised by handlers use the
 same shape, so clients (and the API fuzz gate, ``qa-engine/api_fuzz.py``) can
-parse every 422 the same way.
+parse every 422 the same way. FastAPI's own validation errors are cut down to
+those three keys, so an answer never repeats the submitted body.
 
-Server faults and database conflicts (unique and foreign-key violations
-only) use one JSON shape,
+Server faults, an unavailable database (503) and database conflicts (unique
+and foreign-key violations only) use one JSON shape,
 ``{"detail", "error_code", "request_id"}``, so a client always gets JSON it can
 show and a request ID it can quote, never a plain-text 500 or a stack trace.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import math
-from typing import Iterable, Sequence, Union, cast
+from email.message import Message as EmailMessage
+from typing import Any, Callable, Iterable, Sequence, Union, cast
 
 from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import DataError, IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError, InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+from starlette.datastructures import Headers
 from starlette.types import ASGIApp, ExceptionHandler, Message, Receive, Scope, Send
 
 logger = logging.getLogger("qahub.errors")
@@ -35,6 +41,14 @@ INTERNAL_ERROR_MESSAGE = "An unexpected error occurred. Quote the request ID whe
 INTERNAL_ERROR_CODE = "INTERNAL_SERVER_ERROR"
 CONFLICT_MESSAGE = "The request conflicts with existing data. Retry, or change the conflicting value."
 CONFLICT_ERROR_CODE = "CONFLICT"
+UNAVAILABLE_MESSAGE = "The database is temporarily unavailable. Retry later."
+UNAVAILABLE_ERROR_CODE = "DATABASE_UNAVAILABLE"
+UNAVAILABLE_RETRY_AFTER_SECONDS = 5
+
+# Bounds for a 422 answer. One bad body can hold an error per list item, and
+# ``loc`` holds field names the client chose, so both are cut.
+MAX_VALIDATION_ERRORS = 50
+MAX_ERROR_TEXT_CHARS = 300
 
 
 def error_body(detail: str, error_code: str, request_id: str | None) -> dict:
@@ -58,6 +72,155 @@ def internal_error_response(request_id: str | None) -> JSONResponse:
 
 def validation_detail(msg: str, loc: Loc = ("body",), error_type: str = "value_error") -> list:
     return [{"loc": list(loc), "msg": msg, "type": error_type}]
+
+
+def _shorten(text: str) -> str:
+    return text if len(text) <= MAX_ERROR_TEXT_CHARS else text[:MAX_ERROR_TEXT_CHARS] + "..."
+
+
+async def _request_validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    # FastAPI's default answer adds ``input`` and ``ctx``, which repeat the
+    # submitted body: a password, a megabyte of text, or a value JSON cannot hold.
+    errors = exc.errors()
+    detail = [
+        {
+            "loc": [_shorten(part) if isinstance(part, str) else part for part in error["loc"]],
+            "msg": _shorten(error["msg"]),
+            "type": error["type"],
+        }
+        for error in errors[:MAX_VALIDATION_ERRORS]
+    ]
+    unlisted = len(errors) - len(detail)
+    if unlisted:
+        detail += validation_detail(f"{unlisted} more errors are not listed.", error_type="value_error.more_errors")
+    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": detail})
+
+
+def _is_json(content_type: str | None) -> bool:
+    """The content types FastAPI parses as JSON: application/json and application/*+json."""
+    if not content_type:
+        return False
+    message = EmailMessage()
+    message["content-type"] = content_type
+    subtype = message.get_content_subtype()
+    return message.get_content_maintype() == "application" and (subtype == "json" or subtype.endswith("+json"))
+
+
+def _published_field_names(app: Any) -> frozenset[str]:
+    """Every field name in the app's own API document. Any other key in a body is one the caller chose."""
+    schemas = app.openapi().get("components", {}).get("schemas", {}) if isinstance(app, FastAPI) else {}
+    return frozenset(name for schema in schemas.values() for name in schema.get("properties", {}))
+
+
+def _is_non_finite(value: Any) -> bool:
+    return isinstance(value, float) and not math.isfinite(value)
+
+
+def _has_half_surrogate_pair(value: Any) -> bool:
+    return isinstance(value, str) and any("\ud800" <= char <= "\udfff" for char in value)
+
+
+def _path_to(is_bad: Callable[[Any], bool], value: Any, field_names: frozenset[str]) -> list[str | int] | None:
+    """The path to the first bad value in ``value``, or None. It ends before a key the caller chose."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if is_bad(key):
+                return []
+            path = _path_to(is_bad, item, field_names)
+            if path is not None:
+                return [key, *path] if key in field_names else []
+        return None
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            path = _path_to(is_bad, item, field_names)
+            if path is not None:
+                return [index, *path]
+        return None
+    return [] if is_bad(value) else None
+
+
+def _loc_of(is_bad: Callable[[Any], bool], value: Any, app: Any) -> list[str | int]:
+    try:
+        return ["body", *(_path_to(is_bad, value, _published_field_names(app)) or [])]
+    except RecursionError:
+        return ["body"]
+
+
+def _unsendable_value(body: bytes, app: Any = None) -> list | None:
+    """The 422 detail when ``body`` parses but holds a value JSON cannot carry back, else None."""
+    try:
+        value = json.loads(body)
+    except (ValueError, RecursionError):
+        return None  # not readable as JSON: FastAPI answers that itself
+    try:
+        json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except UnicodeEncodeError:
+        return validation_detail(
+            "The body holds text that is not valid Unicode (half of a surrogate pair).",
+            _loc_of(_has_half_surrogate_pair, value, app),
+            error_type="value_error.invalid_text",
+        )
+    except ValueError:
+        return validation_detail(
+            "The body holds a number that is NaN or infinite.",
+            _loc_of(_is_non_finite, value, app),
+            error_type="value_error.non_finite_number",
+        )
+    except RecursionError:
+        return None
+    return None
+
+
+class StrictJsonBodyMiddleware:
+    """Answers 422 to a JSON body with NaN, Infinity or half a surrogate pair.
+
+    Python's JSON parser accepts all three, but no JSON response and no UTF-8
+    column can hold them, so they used to fail late as a 500. Checked here, in
+    one place, because a free-form field (``dict[str, Any]``) or a plain
+    ``float`` lets them through model validation.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] != "http"
+            or scope["method"] in {"GET", "HEAD", "OPTIONS"}
+            or not _is_json(Headers(scope=scope).get("content-type"))
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        chunks: list[bytes] = []
+        more_body = True
+        while more_body:
+            message = await receive()
+            if message["type"] != "http.request":
+                # The client left mid-body: hand the disconnect on.
+                await self.app(scope, _replay_first(message, receive), send)
+                return
+            chunks.append(message.get("body", b""))
+            more_body = message.get("more_body", False)
+        body = b"".join(chunks)
+
+        detail = _unsendable_value(body, scope.get("app"))
+        if detail is not None:
+            response = JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": detail})
+            await response(scope, receive, send)
+            return
+        whole: Message = {"type": "http.request", "body": body, "more_body": False}
+        await self.app(scope, _replay_first(whole, receive), send)
+
+
+def _replay_first(message: Message, receive: Receive) -> Receive:
+    """A ``receive`` that returns ``message`` once and then reads the connection again."""
+    pending = [message]
+
+    async def replay() -> Message:
+        return pending.pop() if pending else await receive()
+
+    return replay
 
 
 def unprocessable(msg: str, loc: Loc = ("body",), error_type: str = "value_error") -> HTTPException:
@@ -131,6 +294,31 @@ async def _integrity_conflict(request: Request, exc: IntegrityError) -> JSONResp
     )
 
 
+# SQLite raises OperationalError for a wrong statement too (PostgreSQL uses
+# ProgrammingError). Those are bugs, so they stay a 500.
+_SQLITE_STATEMENT_BUGS = ("no such ", "has no column named", "syntax error")
+
+
+async def _database_unavailable(request: Request, exc: Exception) -> JSONResponse:
+    request_id = getattr(request.state, "request_id", None)
+    message = str(getattr(exc, "orig", ""))
+    if any(marker in message for marker in _SQLITE_STATEMENT_BUGS):
+        _log_unhandled(exc, request_id, request.method, request.url.path)
+        return internal_error_response(request_id)
+    # No connection, a dropped connection, a statement timeout or no free
+    # connection in the pool: the same request can work a moment later.
+    logger.error(
+        "database unavailable",
+        exc_info=(type(exc), exc, exc.__traceback__),
+        extra={"request_id": request_id, "method": request.method, "path": request.url.path},
+    )
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content=error_body(UNAVAILABLE_MESSAGE, UNAVAILABLE_ERROR_CODE, request_id),
+        headers={"Cache-Control": "no-store", "Retry-After": str(UNAVAILABLE_RETRY_AFTER_SECONDS)},
+    )
+
+
 def _log_unhandled(exc: BaseException, request_id: str | None, method: str | None, path: str | None) -> None:
     logger.error(
         "unhandled request failure",
@@ -186,6 +374,12 @@ async def _unhandled_error(request: Request, exc: Exception) -> JSONResponse:
 def register_error_handlers(app: FastAPI) -> None:
     # Starlette dispatches by exception class but types every handler as taking
     # Exception, so the narrower handler signatures need a cast.
+    app.add_exception_handler(RequestValidationError, cast(ExceptionHandler, _request_validation_error))
     app.add_exception_handler(DataError, cast(ExceptionHandler, _database_value_error))
     app.add_exception_handler(IntegrityError, cast(ExceptionHandler, _integrity_conflict))
+    for unavailable in (OperationalError, InterfaceError, PoolTimeoutError):
+        app.add_exception_handler(unavailable, _database_unavailable)
     app.add_exception_handler(Exception, _unhandled_error)
+    # Added first, so it runs innermost: after the request ID, CORS and the
+    # production write guard, right before the routes read the body.
+    app.add_middleware(StrictJsonBodyMiddleware)

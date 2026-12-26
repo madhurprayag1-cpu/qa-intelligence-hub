@@ -1141,9 +1141,10 @@
   border-radius: 4px;
 }
 
+/* --success-text: the chip also sits on the red "blocked" banner, where --success is under 4.5:1. */
 .qa-platform-view .qpv-chip-phase--passed {
   background: var(--success-bg);
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .qa-platform-view .qpv-chip-phase--failed {

@@ -12,14 +12,14 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 
 import logging
 import uuid
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Dict, List, Optional, cast
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, ValidationError
 from app.core.timeutil import isoformat_utc, utc_now
-from app.core.errors import unprocessable
-from sqlalchemy import ColumnElement, CursorResult, case, select, update
-from sqlalchemy.exc import SQLAlchemyError
+from app.core.errors import _is_conflict, unprocessable
+from sqlalchemy import ColumnElement, CursorResult, case, func, select, update
+from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.auth import User, get_current_domain_user, require_roles
@@ -98,7 +98,10 @@ class RefundCreate(BaseModel):
         default=None,
         min_length=1,
         max_length=32,
-        description="Catalog SKU of the returned product (422 if unknown). Defaults to the order's first line item.",
+        description=(
+            "SKU of the returned product (422 if it is unknown or not in the order). "
+            "Defaults to the order's first line item."
+        ),
     )
     quantity: int = Field(default=1, ge=1, le=1_000_000)
     reason: str = Field(default="Customer Return", min_length=1, max_length=255)
@@ -122,8 +125,14 @@ def resolve_defect(header_value: Optional[str]) -> Optional[EcommerceDefectType]
     return None
 
 
-def _storage_unavailable(request: Request, action: str, exc: Exception) -> HTTPException:
-    """Log a database failure with the request ID and build the 503 for the client."""
+def _storage_unavailable(request: Request, action: str, exc: SQLAlchemyError) -> HTTPException:
+    """Log a database failure with the request ID and build the 503 for the client.
+
+    A value the database cannot store and a write that lost a race are not outages:
+    those errors go on to the app's handlers (422 and 409, app.core.errors).
+    """
+    if isinstance(exc, DataError) or (isinstance(exc, IntegrityError) and _is_conflict(exc)):
+        raise exc
     request_id = getattr(request.state, "request_id", None)
     logger.error(
         "ecommerce database error during %s (request_id=%s): %s",
@@ -202,6 +211,28 @@ def _catalog_product(db: Session, sku: str) -> Optional[Product]:
     return _PRODUCT_STORE.get(sku)
 
 
+def _sellable_product(db: Session, sku: str) -> Product:
+    """The catalog product a cart line names: 404 for an unknown SKU, 400 for a discontinued product."""
+    product = _catalog_product(db, sku)
+    if product is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Product {sku} not found.")
+    if not product.is_active:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Product {sku} is discontinued.")
+    return product
+
+
+def _at_catalog_price(item: CartItem, product: Product) -> CartItem:
+    """The cart line at the catalog's unit price: 400 when the client sent another one (compared in cents)."""
+    if round(item.unit_price, 2) != round(product.price, 2):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Price mismatch for {item.sku}: client asserted {item.unit_price}, authoritative is {product.price}"
+            ),
+        )
+    return item.model_copy(update={"unit_price": product.price})
+
+
 def _seed_promos() -> Dict[str, Any]:
     summer = PromoCodeFactory.build_summer_sale()
     welcome = PromoCodeFactory.build_welcome_discount()
@@ -253,7 +284,12 @@ def list_products(
         if db.query(EcomProductModel).count() == 0:
             for p in list(_PRODUCT_STORE.values()):
                 db.add(_product_row(p))
-            db.commit()
+            try:
+                db.commit()
+            except IntegrityError as exc:
+                if not _is_conflict(exc):
+                    raise
+                db.rollback()  # another request stored the catalog first: read its rows below
         rows = {row.sku: row for row in db.scalars(select(EcomProductModel).order_by(EcomProductModel.sku))}
     except SQLAlchemyError as exc:
         db.rollback()
@@ -318,8 +354,9 @@ def validate_cart(
     """
     Validates cart items and calculates subtotal, discounts, shipping, tax, and total.
     Products are looked up in the database (any instance's catalog changes count). 400 for an
-    empty cart or a discontinued product, 404 for an unknown SKU, 422 for a malformed item.
-    Supports defect DEF-EC-005 (STALE_CART_INVENTORY): permits stale/inactive items.
+    empty cart, a discontinued product or a unit price that is not the catalog's, 404 for an unknown
+    SKU, 422 for a malformed item.
+    Supports defect DEF-EC-005 (STALE_CART_INVENTORY): permits stale/inactive items, at the price sent.
     """
     is_stale_defect = resolve_defect(x_simulate_defect) is EcommerceDefectType.STALE_CART_INVENTORY
     if not payload.items:
@@ -341,18 +378,13 @@ def validate_cart(
 
     promo = _promo(payload.promo_code)
 
-    # Check inventory availability
-    for item in cart_items:
+    # Check every line against the catalog (the simulated stale cart skips this)
+    if not is_stale_defect:
         try:
-            prod = _catalog_product(db, item.sku)
+            cart_items = [_at_catalog_price(item, _sellable_product(db, item.sku)) for item in cart_items]
         except SQLAlchemyError as exc:
             db.rollback()
             raise _storage_unavailable(request, "validate_cart", exc)
-        if not prod:
-            if not is_stale_defect:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Product {item.sku} not found.")
-        elif not prod.is_active and not is_stale_defect:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Product {item.sku} is discontinued.")
 
     totals = PricingCalculator.calculate_cart(cart_items, shipping_tier=tier, promo=promo)
     return {
@@ -368,7 +400,12 @@ def validate_cart(
     "/checkout",
     status_code=status.HTTP_201_CREATED,
     response_model=CheckoutResult,
-    responses={409: {"model": ErrorDetail}, 503: {"model": ErrorDetail}},
+    responses={
+        400: {"model": ErrorDetail},
+        404: {"model": ErrorDetail},
+        409: {"model": ErrorDetail},
+        503: {"model": ErrorDetail},
+    },
 )
 @serialized(_STORE_LOCK)
 def process_checkout(
@@ -381,7 +418,9 @@ def process_checkout(
     """
     Executes checkout: inventory deduction, price reconciliation, and order creation.
     Persists order to PostgreSQL with tenant isolation; stock is decremented with a guarded
-    UPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 503 if the database fails.
+    UPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 404 for an unknown SKU, 400 for
+    a discontinued product or a unit price that is not the catalog's, 409 for too little stock, 503 if
+    the database fails.
     Supports defects:
     - DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check; the catalog shows negative stock
       (the database stores 0, which its CHECK constraint requires).
@@ -393,7 +432,14 @@ def process_checkout(
     is_promo_stack = defect is EcommerceDefectType.PROMO_STACKING_EXPLOIT
     is_price_tamper = defect is EcommerceDefectType.PRICE_TAMPERING_INJECTION
 
-    # 1. Price Reconciliation
+    # 1. Catalog check and price reconciliation. DEF-EC-003 trusts the client's prices, nothing else.
+    items = checkout_req.items
+    try:
+        products = {item.sku: _sellable_product(db, item.sku) for item in items}
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise _storage_unavailable(request, "checkout", exc)
+
     if is_price_tamper and checkout_req.client_asserted_total is not None:
         total_amount = float(checkout_req.client_asserted_total)
         subtotal = total_amount
@@ -401,21 +447,10 @@ def process_checkout(
         shipping = 0.0
         tax = 0.0
     else:
-        for item in checkout_req.items:
-            try:
-                prod = _catalog_product(db, item.sku)
-            except SQLAlchemyError as exc:
-                db.rollback()
-                raise _storage_unavailable(request, "checkout", exc)
-            if prod and abs(item.unit_price - prod.price) > 0.01:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Price mismatch for {item.sku}: client asserted {item.unit_price}, authoritative is {prod.price}",
-                )
-
+        items = [_at_catalog_price(item, products[item.sku]) for item in items]
         promo = _promo(checkout_req.promo_code)
         totals = PricingCalculator.calculate_cart(
-            checkout_req.items,
+            items,
             shipping_tier=checkout_req.shipping_tier,
             promo=promo,
         )
@@ -438,7 +473,7 @@ def process_checkout(
         order_id=order_id,
         customer_id=checkout_req.customer_id,
         customer_email=checkout_req.customer_email,
-        items=checkout_req.items,
+        items=items,
         status=OrderStatus.PAYMENT_AUTHORIZED,
         subtotal=subtotal,
         discount_amount=discount,
@@ -454,12 +489,11 @@ def process_checkout(
     new_stock: Dict[str, int] = {}
     shortage: Optional[tuple[str, int, int]] = None
     try:
-        for item in checkout_req.items:
-            if db.get(EcomProductModel, item.sku) is None:
-                prod = _PRODUCT_STORE.get(item.sku)
-                if prod is None:
-                    continue  # SKU in no catalog (database or seed): no stock is tracked for it
-                db.add(_product_row(prod))
+        # Always in SKU order: two checkouts that share products lock their rows in the same
+        # order, so neither can hold a row the other one waits for (no deadlock).
+        for item in sorted(items, key=lambda it: it.sku):
+            if db.get(EcomProductModel, item.sku) is None:  # built-in catalog product not stored yet
+                db.add(_product_row(products[item.sku]))
                 db.flush()
             stock_col = EcomProductModel.stock_quantity
             stmt = update(EcomProductModel).where(EcomProductModel.sku == item.sku)
@@ -492,7 +526,7 @@ def process_checkout(
                     owner_user_id=current_user.id,
                     customer_id=checkout_req.customer_id,
                     customer_email=checkout_req.customer_email,
-                    items=[it.model_dump() for it in checkout_req.items],
+                    items=[it.model_dump() for it in items],
                     status=order.status.value,
                     subtotal=Decimal(str(subtotal)),
                     discount_amount=Decimal(str(discount)),
@@ -518,7 +552,7 @@ def process_checkout(
                     unit_price=Decimal(str(it.unit_price)),
                     quantity=it.quantity,
                 )
-                for line_no, it in enumerate(checkout_req.items, start=1)
+                for line_no, it in enumerate(items, start=1)
             )
             db.commit()
     except SQLAlchemyError as exc:
@@ -606,10 +640,16 @@ def list_orders(
     ]
 
 
-def _load_owned_order(request: Request, db: Session, order_id: str, current_user: User, action: str) -> EcomOrderModel:
-    """The order's DB row, or 404 when it is missing or owned by someone else."""
+def _load_owned_order(
+    request: Request, db: Session, order_id: str, current_user: User, action: str, *, lock: bool = False
+) -> EcomOrderModel:
+    """The order's DB row, or 404 when it is missing or owned by someone else.
+
+    ``lock`` holds the row (SELECT ... FOR UPDATE) until the transaction ends, so what a
+    handler checks on the order stays true until it has written, whichever instance it runs on.
+    """
     try:
-        db_order = db.get(EcomOrderModel, order_id)
+        db_order = db.get(EcomOrderModel, order_id, with_for_update=True if lock else None)
     except SQLAlchemyError as exc:
         db.rollback()
         raise _storage_unavailable(request, action, exc)
@@ -665,33 +705,63 @@ def get_order(
     }
 
 
-def _return_sku(request: Request, db: Session, db_order: EcomOrderModel, requested: Optional[str]) -> str:
+def _return_sku(db: Session, order_id: str, lines: List[Dict[str, Any]], requested: Optional[str]) -> str:
     """The returned product's SKU, with its catalog row in the database (the return's foreign key).
 
-    Defaults to the order's first line item (ecommerce_order_lines, else the JSON
-    ``items``). 422 when the SKU is not a catalog product.
+    Defaults to the order's first line item. 422 when the SKU is not a catalog
+    product or not in the order. Raises SQLAlchemyError; the caller turns it into 503.
     """
-    sku = requested
+    ordered = [line["sku"] for line in lines if isinstance(line, dict) and line.get("sku")]
+    sku = requested or next(iter(ordered), None)
     if not sku:
-        try:
-            lines = _order_lines(db_order)
-        except SQLAlchemyError as exc:
-            db.rollback()
-            raise _storage_unavailable(request, "process_refund", exc)
-        sku = next((line.get("sku") for line in lines if isinstance(line, dict) and line.get("sku")), None)
-    if not sku:
-        raise unprocessable(f"Order {db_order.order_id} has no line items: give the returned sku.", loc=("body", "sku"))
-    try:
-        if db.get(EcomProductModel, sku) is None:
-            product = _PRODUCT_STORE.get(sku)
-            if product is None:
-                raise unprocessable(f"Product {sku} not found.", loc=("body", "sku"))
-            db.add(_product_row(product))
-            db.flush()
-    except SQLAlchemyError as exc:
-        db.rollback()
-        raise _storage_unavailable(request, "process_refund", exc)
+        raise unprocessable(f"Order {order_id} has no line items to return.", loc=("body", "sku"))
+    product = None
+    if db.get(EcomProductModel, sku) is None:
+        product = _PRODUCT_STORE.get(sku)
+        if product is None:
+            raise unprocessable(f"Product {sku} not found.", loc=("body", "sku"))
+    if sku not in ordered:
+        raise unprocessable(f"Product {sku} is not in order {order_id}.", loc=("body", "sku"))
+    if product is not None:
+        db.add(_product_row(product))
+        db.flush()
     return sku
+
+
+def _check_refund_limits(
+    db: Session, db_order: EcomOrderModel, lines: List[Dict[str, Any]], sku: str, quantity: int, amount: Decimal
+) -> None:
+    """409 when this return would refund more than the order's total or return more of ``sku`` than was bought.
+
+    Counts every stored return of the order that was not rejected. The caller holds the
+    order's row lock, so no other refund of this order can be added in between.
+    """
+    returned = case((EcomReturnModel.sku == sku, EcomReturnModel.quantity), else_=0)
+    totals = db.execute(
+        select(
+            func.coalesce(func.sum(EcomReturnModel.refund_amount), 0),
+            func.coalesce(func.sum(returned), 0),
+        ).where(EcomReturnModel.order_id == db_order.order_id, EcomReturnModel.status != "REJECTED")
+    ).one()
+    refunded: Decimal = totals[0]
+    already_returned: int = totals[1]
+    if refunded + amount > db_order.total_amount:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Refund of {amount} exceeds what is left of order {db_order.order_id}: "
+                f"total {db_order.total_amount}, already refunded {Decimal(refunded):.2f}."
+            ),
+        )
+    bought = sum(line.get("quantity", 0) for line in lines if isinstance(line, dict) and line.get("sku") == sku)
+    if already_returned + quantity > bought:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Return of {quantity} x {sku} exceeds order {db_order.order_id}: "
+                f"bought {bought}, already returned {already_returned}."
+            ),
+        )
 
 
 @router.put(
@@ -710,9 +780,10 @@ def update_order_status(
 ) -> Dict[str, Any]:
     """
     Transitions order state per strict state machine. Only the order's owner or admin/staff (404 otherwise).
+    The order row is locked while the transition is checked, so of two conflicting changes only one passes.
     Supports defect DEF-EC-004 (ORDER_STATE_DESYNC): allows illegal status jumps.
     """
-    db_order = _load_owned_order(request, db, order_id, current_user, "update_order_status")
+    db_order = _load_owned_order(request, db, order_id, current_user, "update_order_status", lock=True)
 
     target_status_str = payload.status
     if target_status_str == "PAID":
@@ -774,15 +845,19 @@ def process_refund(
 ) -> Dict[str, Any]:
     """
     Processes product returns and disburses refunds for an order the caller owns (admin/staff excepted; 404 otherwise).
-    Persists return record to PostgreSQL with tenant isolation.
+    Persists return record to PostgreSQL with tenant isolation. The amount is paid in whole cents (rounded half up).
+    409 when the return_id was already paid, when all refunds of the order together would exceed its total,
+    or when more units would come back than were bought.
     Supports defect DEF-EC-006 (REFUND_DOUBLE_CREDIT): allows duplicate payouts on identical return_id.
     """
     return_id = payload.return_id
     order_id = payload.order_id
-    amount = payload.amount
+    amount = Decimal(str(payload.amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if amount <= 0:
+        raise unprocessable("Refund amount must be at least 0.01.", loc=("body", "amount"))
 
     # Refunds must attach to a real order the caller may act on: check before any side effect.
-    db_order = _load_owned_order(request, db, order_id, current_user, "process_refund")
+    db_order = _load_owned_order(request, db, order_id, current_user, "process_refund", lock=True)
 
     is_double_credit = resolve_defect(x_simulate_defect) is EcommerceDefectType.REFUND_DOUBLE_CREDIT
 
@@ -802,8 +877,10 @@ def process_refund(
     # DB Persistence. Under DEF-EC-006 a duplicate payout keeps the first return row
     # (return_id is its primary key) and is reported in the response only.
     if existing_return is None:
-        sku = _return_sku(request, db, db_order, payload.sku)
         try:
+            lines = _order_lines(db_order)
+            sku = _return_sku(db, order_id, lines, payload.sku)
+            _check_refund_limits(db, db_order, lines, sku, payload.quantity, amount)
             db.add(
                 EcomReturnModel(
                     return_id=return_id,
@@ -811,7 +888,7 @@ def process_refund(
                     sku=sku,
                     quantity=payload.quantity,
                     reason=payload.reason,
-                    refund_amount=Decimal(str(amount)),
+                    refund_amount=amount,
                     status="DISBURSED",
                 )
             )
@@ -824,7 +901,7 @@ def process_refund(
         "refund_id": _new_id("RFND"),
         "return_id": return_id,
         "order_id": order_id,
-        "disbursed_amount": amount,
+        "disbursed_amount": float(amount),
         "processed_at": utc_now().isoformat(),
         "duplicate_credit": already_disbursed and is_double_credit,
     }

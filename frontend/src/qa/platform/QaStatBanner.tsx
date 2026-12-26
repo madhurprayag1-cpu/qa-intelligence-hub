@@ -1,4 +1,5 @@
 import { displayCount } from "../../displayCount";
+import { onActivationKey } from "../../utils/keyboard";
 import type { QaPlatformState } from "../useQaPlatform";
 import { latestRunResult, layerCount, runStamp, storedRun } from "./qaPlatformFormat";
 
@@ -26,7 +27,7 @@ export function QaStatBanner({ qa }: { qa: QaPlatformState }) {
         role="button"
         tabIndex={0}
         onClick={() => setQaSubTab("tests")}
-        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setQaSubTab("tests"); }}
+        onKeyDown={onActivationKey(() => setQaSubTab("tests"))}
         data-testid="stat-card-automated-tests"
         title="Click to open Automated Test Execution Explorer"
       >
@@ -39,7 +40,7 @@ export function QaStatBanner({ qa }: { qa: QaPlatformState }) {
         role="button"
         tabIndex={0}
         onClick={() => setQaSubTab("runs")}
-        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setQaSubTab("runs"); }}
+        onKeyDown={onActivationKey(() => setQaSubTab("runs"))}
         data-testid="stat-card-quality-gate"
         title="Click to open the Run Explorer"
       >

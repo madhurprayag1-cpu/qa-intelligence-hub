@@ -78,8 +78,8 @@ export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInT
       <SectionBanners error={booking.error} successMsg={booking.successMsg} readOnlyBannerShown={readOnlyDemo} />
       {booking.loadError && !booking.error && (
         <LoadError
-          title="Backend unavailable"
-          message={booking.loadError}
+          title={booking.loadError.title}
+          message={booking.loadError.message}
           onRetry={booking.retryLoad}
           testId="error-banner"
         />
@@ -386,9 +386,9 @@ export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInT
                         onChange={(e) => setBaggageTier(Number(e.target.value))}
                         data-testid="ancillary-baggage-select"
                       >
-                        <option value={0}>Carry-on Only (Up to 8kg) — €0.00</option>
-                        <option value={1}>1 Standard Bag (23kg) — +€35.00</option>
-                        <option value={2}>2 Checked Bags (46kg) — +€70.00</option>
+                        <option value={0}>Carry-on Only (Up to 8kg): €0.00</option>
+                        <option value={1}>1 Standard Bag (23kg): +€35.00</option>
+                        <option value={2}>2 Checked Bags (46kg): +€70.00</option>
                       </select>
                     </div>
 
@@ -403,9 +403,9 @@ export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInT
                         onChange={(e) => setSeatPreference(e.target.value)}
                         data-testid="ancillary-seat-select"
                       >
-                        <option value="STANDARD">Standard Allocated — €0.00</option>
-                        <option value="WINDOW_AISLE">Preferred Window / Aisle — +€15.00</option>
-                        <option value="EXTRA_LEGROOM">Extra Legroom Exit Row — +€45.00</option>
+                        <option value="STANDARD">Standard Allocated: €0.00</option>
+                        <option value="WINDOW_AISLE">Preferred Window / Aisle: +€15.00</option>
+                        <option value="EXTRA_LEGROOM">Extra Legroom Exit Row: +€45.00</option>
                       </select>
                     </div>
 
@@ -420,12 +420,12 @@ export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInT
                         onChange={(e) => setMealPreference(e.target.value)}
                         data-testid="ancillary-meal-select"
                       >
-                        <option value="STANDARD">Complimentary Snack & Drink — €0.00</option>
-                        <option value="GOURMET">Chef Gourmet Hot Meal — +€20.00</option>
-                        <option value="VEGAN">Vegan / Plant-Based — €0.00</option>
-                        <option value="GLUTEN_FREE">Gluten-Free Certified — €0.00</option>
-                        <option value="HALAL">Certified Halal Meal — €0.00</option>
-                        <option value="KOSHER">Certified Kosher Meal — €0.00</option>
+                        <option value="STANDARD">Complimentary Snack & Drink: €0.00</option>
+                        <option value="GOURMET">Chef Gourmet Hot Meal: +€20.00</option>
+                        <option value="VEGAN">Vegan / Plant-Based: €0.00</option>
+                        <option value="GLUTEN_FREE">Gluten-Free Certified: €0.00</option>
+                        <option value="HALAL">Certified Halal Meal: €0.00</option>
+                        <option value="KOSHER">Certified Kosher Meal: €0.00</option>
                       </select>
                     </div>
                   </div>

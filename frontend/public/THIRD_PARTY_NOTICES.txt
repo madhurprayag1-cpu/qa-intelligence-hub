@@ -27,6 +27,20 @@ react, react-dom, scheduler
 @sentry/replay-canvas
   Copyright (c) 2024 Functional Software, Inc. dba Sentry
 
+@sentry/rrweb, @sentry/rrweb-snapshot (included through @sentry/replay and
+@sentry/replay-canvas; forked from rrweb-io/rrweb)
+  Copyright (c) 2018 Contributors (https://github.com/rrweb-io/rrweb/graphs/contributors) and SmartX Inc.
+
+fflate (included through @sentry/replay)
+  Copyright (c) 2026 Arjun Barrett
+
+preact (included through @sentry/feedback)
+  Copyright (c) 2015-present Jason Miller
+
+cookie (one function, included through @sentry/core)
+  Copyright (c) 2012-2014 Roman Shtylman
+  Copyright (c) 2015 Douglas Christopher Wilson
+
 @vercel/analytics
   Copyright (c) 2026 Vercel, Inc.
 
@@ -259,6 +273,26 @@ Apache License
 3. SIL Open Font License 1.1
 ----------------------------
 
+The font files are modified: they hold only Latin letters, punctuation and the
+symbols this site shows.
+
 Inter: Copyright (c) 2016 The Inter Project Authors. Full text: /fonts/Inter-OFL.txt
 JetBrains Mono: Copyright 2020 The JetBrains Mono Project Authors.
 Full text: /fonts/JetBrainsMono-OFL.txt
+
+4. Zero-Clause BSD License
+--------------------------
+
+tslib (one helper function, included through @sentry/replay)
+  Copyright (c) Microsoft Corporation.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.

@@ -4,6 +4,8 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 - Production-grade synthetic SUT endpoints for Subscriber provisioning, SIM swap, Rating, and Billing.
 - Dual-plane execution: PostgreSQL (SQLAlchemy models) is the source of truth for lines; the
   in-memory store is a per-instance cache that never decides whether a line exists (roadmap P1-3).
+- Rating, status changes and SIM swaps lock the subscriber's row (SELECT ... FOR UPDATE) until they
+  commit, so two app instances sharing PostgreSQL cannot lose a charge or work on an old status or SIM.
 - Strict tenant isolation: every read and write checks owner_user_id (app.core.ownership).
 - Realistic defect injection hooks for QA demonstration (DEF-TC-001 through DEF-TC-006).
 """
@@ -15,7 +17,8 @@ from decimal import Decimal
 from typing import Annotated, Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field, StringConstraints, ValidationError, WithJsonSchema
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, ValidationError, WithJsonSchema
+from pydantic_core import PydanticCustomError
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -47,6 +50,7 @@ from domains.telecom.models import (
 router = APIRouter(prefix="/telecom", tags=["telecom-domain"])
 
 # Serialises handlers that mutate this module's in-memory stores (see app.core.concurrency).
+# It works inside one process only; between processes the row lock in _owned_line does.
 _STORE_LOCK = store_lock()
 
 # Per-instance in-memory cache for synthetic Telecom SUT execution. Lines are read
@@ -119,6 +123,25 @@ class CDRHistoryItem(BaseModel):
 # List endpoints are paged (gap review M3): never load every row.
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
+# Largest OFFSET the database can hold (a signed 64-bit integer).
+MAX_PAGE_OFFSET = 2**63 - 1
+
+
+def _offset_fits_database(value: int) -> int:
+    if value > MAX_PAGE_OFFSET:
+        raise PydanticCustomError(
+            "less_than_equal", "Input should be less than or equal to {le}", {"le": MAX_PAGE_OFFSET}
+        )
+    return value
+
+
+# 422 for an offset the database would refuse. A validator, not ``le``, so the published schema stays as it is.
+PageOffset = Annotated[
+    int,
+    Query(ge=0, description="Number of records to skip."),
+    AfterValidator(_offset_fits_database),
+]
+
 STORAGE_UNAVAILABLE = "Telecom storage is unavailable. Retry later and quote the X-Request-ID header."
 
 logger = logging.getLogger("qahub.telecom")
@@ -168,14 +191,21 @@ def _not_found(msisdn: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Subscriber {msisdn} not found")
 
 
-def _owned_line(db: Session, request: Request, user: User, msisdn: str) -> TelecomSubscriberModel:
+def _owned_line(
+    db: Session, request: Request, user: User, msisdn: str, *, for_update: bool = False
+) -> TelecomSubscriberModel:
     """The persisted line, if the caller owns it or is privileged (roadmap P1-2).
 
     A missing line and another user's line both answer 404, so callers cannot
-    probe which MSISDNs exist.
+    probe which MSISDNs exist. ``for_update`` locks the row until the
+    transaction ends and reads it after the lock is granted, so the caller works
+    on the committed values. SQLite ignores FOR UPDATE.
     """
     with _database(db, request, "load subscriber"):
-        row = db.query(TelecomSubscriberModel).filter(TelecomSubscriberModel.msisdn == msisdn).first()
+        query = db.query(TelecomSubscriberModel).filter(TelecomSubscriberModel.msisdn == msisdn)
+        if for_update:
+            query = query.with_for_update().populate_existing()
+        row = query.first()
     assert_owner_or_role(user, row.owner_user_id if row else None, not_found_detail=f"Subscriber {msisdn} not found")
     if row is None:
         raise _not_found(msisdn)
@@ -356,7 +386,7 @@ def list_subscriber_cdrs(
     msisdn: str,
     request: Request,
     limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE, description="Page size (max 200)."),
-    offset: int = Query(0, ge=0, description="Number of records to skip."),
+    offset: PageOffset = 0,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[CDRHistoryItem]:
@@ -401,7 +431,7 @@ def update_subscriber_status(
     Supports defect simulation:
     - DEF-TC-005 (INVALID_STATE_TRANSITION): Bypasses FSM rules and permits illegal transition.
     """
-    row = _owned_line(db, request, current_user, msisdn)
+    row = _owned_line(db, request, current_user, msisdn, for_update=True)
     updated = _active_subscriber(row).model_copy(deep=True)
 
     if resolve_defect(x_simulate_defect) is TelecomDefectType.INVALID_STATE_TRANSITION:
@@ -440,7 +470,7 @@ def execute_sim_swap(
     Supports defect simulation:
     - DEF-TC-001 (SIM_SWAP_RACE): Leaves both old and new SIM active simultaneously.
     """
-    row = _owned_line(db, request, current_user, msisdn)
+    row = _owned_line(db, request, current_user, msisdn, for_update=True)
     sub = _active_subscriber(row)
 
     old_iccid = sub.sim.iccid
@@ -511,7 +541,7 @@ def rate_cdr(
     """
     cdr = req.cdr
     defect = resolve_defect(x_simulate_defect)
-    db_sub = _owned_line(db, request, current_user, cdr.msisdn)
+    db_sub = _owned_line(db, request, current_user, cdr.msisdn, for_update=True)
     sub = _active_subscriber(db_sub)
 
     is_roaming = cdr.call_type in (CallType.ROAMING_VOICE, CallType.ROAMING_DATA) or cdr.zone != RatingZone.DOMESTIC

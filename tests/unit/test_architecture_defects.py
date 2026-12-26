@@ -38,6 +38,29 @@ CORE_DOMAIN_LISTS = (
 )
 
 
+# The telecom registry has a long description and no name, so the text of each
+# table row is held here: (text in the docs, words of the registry description
+# that it rests on). A changed row or a changed registry entry fails, and the
+# text must then be compared with the telecom router again.
+TELECOM_DESCRIPTIONS = {
+    "DEF-TC-001": ("Two SIMs stay active after a SIM swap", "remain concurrently active"),
+    "DEF-TC-002": (
+        "Data overage is rounded up to whole gigabytes before pricing",
+        "rounds fractional megabytes up to whole gigabytes prior to tariff multiplication",
+    ),
+    "DEF-TC-003": (
+        "A roaming record is rated for a line that may not roam",
+        "roaming_allowed=False instead of rejecting",
+    ),
+    "DEF-TC-004": (
+        "The same usage record is billed twice",
+        "same network usage record to be rated and billed multiple times",
+    ),
+    "DEF-TC-005": ("A cancelled or barred line goes back to active", "barred or cancelled subscribers to reactivate"),
+    "DEF-TC-006": ("The subscriber answer exposes unmasked MSISDN and IMSI", "expose unmasked MSISDN, IMSI"),
+}
+
+
 class Defect(NamedTuple):
     switch: str
     code: str
@@ -53,8 +76,9 @@ def _registry_defects() -> dict[str, list[Defect]]:
         "E-Commerce": [
             Defect(EcommerceDefectType(key).name, key, d.name) for key, d in ECOMMERCE_DEFECT_REGISTRY.items()
         ],
-        # The telecom registry has a description and no separate name.
-        "Telecom": [Defect(TelecomDefectType(key).name, key, "") for key in TELECOM_DEFECT_REGISTRY],
+        "Telecom": [
+            Defect(TelecomDefectType(key).name, key, TELECOM_DESCRIPTIONS[key][0]) for key in TELECOM_DEFECT_REGISTRY
+        ],
     }
 
 
@@ -96,10 +120,13 @@ def _unread_switches() -> set[str]:
 @pytest.mark.parametrize("domain", sorted(REGISTRY))
 def test_architecture_defects_equal_the_registry(domain):
     documented = [defect for defect, _ in _architecture_rows().get(domain, [])]
-    if domain == "Telecom":
-        assert all(defect.name for defect in documented), "a telecom row has no description"
-        documented = [defect._replace(name="") for defect in documented]
     assert documented == REGISTRY[domain]
+
+
+def test_telecom_descriptions_rest_on_the_registry_text():
+    assert set(TELECOM_DESCRIPTIONS) == set(TELECOM_DEFECT_REGISTRY)
+    for code, (_, basis) in TELECOM_DESCRIPTIONS.items():
+        assert basis in TELECOM_DEFECT_REGISTRY[code], code
 
 
 @pytest.mark.parametrize("domain", sorted(REGISTRY))

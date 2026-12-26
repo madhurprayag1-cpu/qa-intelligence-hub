@@ -6,6 +6,7 @@ Every test injects an httpx.MockTransport, so nothing touches the network.
 import asyncio
 import json
 import logging
+from pathlib import Path
 
 import httpx
 import pytest
@@ -135,8 +136,10 @@ async def test_5xx_exhausted_raises_instead_of_returning_error_text(name):
         httpx.Response(200, json={"unexpected": True}),
         httpx.Response(200, text="<html>not json</html>"),
         httpx.Response(200, json={"candidates": [], "content": [], "choices": []}),
+        httpx.Response(200, json=["a list"]),
+        httpx.Response(200, json={"candidates": ["text"], "content": "text", "choices": ["text"]}),
     ],
-    ids=["missing-keys", "not-json", "empty-lists"],
+    ids=["missing-keys", "not-json", "empty-lists", "list-body", "text-items"],
 )
 async def test_malformed_response_raises_without_retry(name, response):
     rec = Recorder([response])
@@ -230,6 +233,85 @@ async def test_output_token_cap_is_sent(name, parameter):
     provider, _ = build(name, rec)
     await provider.generate(PROMPT)
     assert json.loads(rec.requests[0].content)[parameter] == ai_provider.MAX_OUTPUT_TOKENS == 1024
+
+
+@pytest.mark.anyio
+async def test_gemini_output_token_cap_leaves_room_for_thinking():
+    rec = Recorder([ok("gemini")])
+    provider, _ = build("gemini", rec)
+    await provider.generate(PROMPT)
+    cap = json.loads(rec.requests[0].content)["generationConfig"]["maxOutputTokens"]
+    assert cap == ai_provider.GEMINI_MAX_OUTPUT_TOKENS == 4096
+    assert cap > ai_provider.MAX_OUTPUT_TOKENS, "Gemini counts thinking tokens in this cap"
+
+
+def ended(name, reason, text="partial answer"):
+    """A 200 answer that ended for ``reason``; ``text`` None leaves the text out, as the real APIs do."""
+    if name == "gemini":
+        content = {"role": "model"} if text is None else {"role": "model", "parts": [{"text": text}]}
+        body = {"candidates": [{"content": content, "finishReason": reason}]}
+    elif name == "claude":
+        body = {"content": [] if text is None else [{"type": "text", "text": text}], "stop_reason": reason}
+    else:
+        body = {"choices": [{"message": {"content": text}, "finish_reason": reason}]}
+    return httpx.Response(200, json=body)
+
+
+CUT = [
+    ("gemini", "MAX_TOKENS"),
+    ("claude", "max_tokens"),
+    ("claude", "model_context_window_exceeded"),
+    ("openai", "length"),
+]
+NORMAL_END = [("gemini", "STOP"), ("claude", "end_turn"), ("claude", "stop_sequence"), ("openai", "stop")]
+OTHER_END = [("gemini", "SAFETY"), ("claude", "refusal"), ("openai", "content_filter"), ("openai", None)]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "name, reason, truncated",
+    [(*case, True) for case in CUT] + [(*case, False) for case in NORMAL_END] + [(*case, None) for case in OTHER_END],
+)
+async def test_answer_says_whether_it_was_cut(name, reason, truncated):
+    provider, _ = build(name, Recorder([ended(name, reason)]))
+    answer = await provider.generate(PROMPT)
+    assert answer.text == "partial answer"
+    assert answer.truncated is truncated
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("name", PROVIDERS)
+async def test_answer_without_an_end_reason_is_not_called_complete(name):
+    provider, _ = build(name, Recorder([ok(name)]))
+    assert (await provider.generate(PROMPT)).truncated is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("name, reason", CUT)
+@pytest.mark.parametrize("text", [None, "", " \n"], ids=["no-text", "empty", "blank"])
+async def test_answer_cut_to_nothing_has_its_own_reason(name, reason, text):
+    rec = Recorder([ended(name, reason, text)])
+    provider, sleeps = build(name, rec)
+    with pytest.raises(ProviderUnavailableError) as err:
+        await provider.generate(PROMPT)
+    assert err.value.reason == "output_limit"
+    assert not err.value.retryable, "the same request would hit the same limit"
+    assert len(rec.requests) == 1
+    assert sleeps == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("name, reason", NORMAL_END)
+async def test_missing_text_after_a_normal_end_is_still_malformed(name, reason):
+    provider, _ = build(name, Recorder([ended(name, reason, None)]))
+    with pytest.raises(ProviderUnavailableError) as err:
+        await provider.generate(PROMPT)
+    assert err.value.reason == "malformed_response"
+
+
+def test_default_claude_model_is_the_evaluated_one():
+    config = json.loads((Path(__file__).resolve().parents[2] / ".qa/live-llm-eval.json").read_text(encoding="utf-8"))
+    assert ClaudeProvider(api_key=FAKE_KEY).model == config["default_models"]["claude"]
 
 
 class _ListHandler(logging.Handler):

@@ -132,6 +132,26 @@ async def test_reporting_agent_blocks_go_when_revision_bound_evidence_is_missing
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("contract_failures, decision", [(0, "**GO:"), (2, "**NO-GO:")])
+async def test_contract_failures_alone_give_no_go(contract_failures, decision):
+    context = {
+        "total_tests": 10,
+        "passed_tests": 10,
+        "contract_failures": contract_failures,
+        "security_passed": True,
+        "coverage_complete": True,
+        "review_approved": True,
+        "tested_revision": "release-sha-123",
+        "release_revision": "release-sha-123",
+        "evidence_uri": "ci://runs/123/artifacts",
+    }
+    run = await ReportingAgent().execute("Generate release sign-off", context)
+
+    assert decision in run.output
+    assert ("API contract failures 2 > allowed 0" in run.output) is (contract_failures > 0)
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize(
     "assistant", [DefectRCAAgent, RequirementAgent, SecurityTestingAgent, ReportingAgent, UIHealingAgent]
 )

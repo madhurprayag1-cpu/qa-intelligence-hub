@@ -39,8 +39,6 @@ SECURITY_DOCS = [
     "docs/THREAT_MODEL.md",
     "docs/security/OWASP_LLM_TOP10.md",
 ]
-# Has one out-of-range anchor into AGENTS.md. Remove the entry when it is fixed.
-LINE_ANCHORS_NOT_CHECKED = {"docs/DEPLOYMENT.md"}
 
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _INLINE_CODE = re.compile(r"`[^`]*`")
@@ -177,9 +175,15 @@ def test_relative_links_resolve(name):
     assert broken_links(doc) == []
 
 
-@pytest.mark.parametrize("name", sorted(set(ALL_DOCS) - LINE_ANCHORS_NOT_CHECKED))
+@pytest.mark.parametrize("name", ALL_DOCS)
 def test_line_anchors_resolve(name):
     assert broken_line_anchors(ROOT / name) == []
+
+
+def test_line_anchors_are_checked_in_every_doc():
+    """No document is left out of the check above."""
+    [mark] = test_line_anchors_resolve.pytestmark
+    assert mark.args == ("name", ALL_DOCS)
 
 
 @pytest.mark.parametrize("name", SECURITY_DOCS)

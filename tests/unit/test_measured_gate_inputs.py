@@ -1,7 +1,7 @@
 """The local gates use measured RAG scores, and the local file tools stay in the repository.
 
 A missing, unreadable, incomplete or foreign benchmark report fails the gate;
-no score is ever assumed.
+no score is ever assumed. The same holds for the payload pattern report.
 """
 
 import asyncio
@@ -45,10 +45,15 @@ def _tool_gate(policy="PRODUCTION_STRICT"):
     return tools.ToolRegistry()._tool_quality_gate_evaluator(10, 10, 0, policy_name=policy)
 
 
-def _orchestrator_gate(root):
+def _orchestrator_gate(root, security_findings=0):
     rag = read_rag_measurement(root, REVISION)
     return orchestrator.ReleaseGovernanceAgent().evaluate(
-        total_tests=10, passed_tests=10, failed_tests=0, critical_defects=0, security_findings=0, rag=rag
+        total_tests=10,
+        passed_tests=10,
+        failed_tests=0,
+        critical_defects=0,
+        security_findings=security_findings,
+        rag=rag,
     )
 
 
@@ -102,6 +107,10 @@ def test_missing_report_leaves_the_scores_unset(repo):
         {"metrics": GOOD_METRICS | {"groundedness": 10**400}},
         {"total_queries": 0},
         {"failed_queries": None},
+        {"passed_queries": 0},
+        {"passed_queries": 0, "failed_queries": 15},
+        {"passed_queries": None},
+        {"passed_queries": True},
     ],
 )
 def test_doubtful_report_counts_as_not_measured(repo, change):
@@ -113,7 +122,7 @@ def test_doubtful_report_counts_as_not_measured(repo, change):
 
 @pytest.mark.parametrize(
     "revision",
-    ["UNKNOWN_COMMIT", "local-unresolved", "", None, "a" * 39, "a" * 41, "A" * 40, "g" * 40, "a" * 40 + "\n"],
+    ["UNKNOWN_COMMIT", "local-unresolved", "", None, "a" * 39, "a" * 41, "A" * 40, "g" * 40, "a" * 40 + "\n", "0" * 40],
 )
 def test_revision_that_is_no_commit_sha_counts_as_not_measured(repo, monkeypatch, revision):
     """Two equal values prove nothing when neither names a commit."""
@@ -148,6 +157,122 @@ def test_low_score_and_failed_questions_fail_the_gate(repo):
     gate = _tool_gate()
     assert gate["passed"] is False
     assert gate["violations"] == ["RAG benchmark: 1 of 15 questions failed"]
+
+
+# --- Payload pattern report -----------------------------------------------------
+
+CLEAN_SCAN = {"status": "SECURE", "total_scans": 5, "vulnerabilities_count": 0, "compliance_rate": 1.0, "findings": []}
+SCAN_WITH_FINDINGS = CLEAN_SCAN | {"status": "VULNERABLE", "vulnerabilities_count": 2, "compliance_rate": 0.6}
+UNUSABLE_SCANS = {
+    "missing": None,
+    "empty": "",
+    "not-json": "{not json",
+    "list": "[]",
+    "no-count": json.dumps({"status": "SECURE"}),
+    "text-count": json.dumps(CLEAN_SCAN | {"vulnerabilities_count": "0"}),
+    "boolean-count": json.dumps(CLEAN_SCAN | {"vulnerabilities_count": False}),
+    "nothing-scanned": json.dumps(CLEAN_SCAN | {"total_scans": 0}),
+    "nested": "[" * 200_000,
+}
+
+
+@pytest.fixture
+def scan(repo, monkeypatch):
+    """Runs both pattern check steps with a scanner that writes ``report`` and exits with ``code``."""
+    path = repo / "test-results" / "autonomous-security.json"
+    monkeypatch.setattr(orchestrator, "_REPO_ROOT", repo)
+
+    def run_steps(report, code=0):
+        def fake_run(cmd, **kwargs):
+            if report is not None:
+                path.write_text(report if isinstance(report, str) else json.dumps(report), encoding="utf-8")
+            return SimpleNamespace(returncode=code, stdout="", stderr="")
+
+        monkeypatch.setattr(subprocess, "run", fake_run)
+        steps = []
+        for step in (
+            lambda: orchestrator.SecurityAuditAgent().run(path),
+            lambda: tools.ToolRegistry()._tool_security_scanner(),
+        ):
+            # A report of an earlier run is never read again.
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(json.dumps(CLEAN_SCAN), encoding="utf-8")
+            steps.append(step())
+        return steps
+
+    return run_steps
+
+
+@pytest.mark.parametrize("report", UNUSABLE_SCANS.values(), ids=UNUSABLE_SCANS)
+@pytest.mark.parametrize("code", [0, 1])
+def test_pattern_check_without_a_readable_report_is_not_evaluated(scan, report, code):
+    for step in scan(report, code):
+        assert step["status"] == "NOT_EVALUATED"
+        assert step["vulnerabilities"] is None
+        assert step["compliance_rate"] is None
+
+
+def test_pattern_check_reports_the_findings_of_the_report(scan):
+    pipeline, tool = scan(SCAN_WITH_FINDINGS, 1)
+    assert (pipeline["status"], pipeline["vulnerabilities"]) == ("FAILED", 2)
+    assert (tool["status"], tool["vulnerabilities"]) == ("VULNERABLE", 2)
+    pipeline, tool = scan(CLEAN_SCAN)
+    assert (pipeline["status"], pipeline["vulnerabilities"]) == ("PASSED", 0)
+    assert (tool["status"], tool["vulnerabilities"]) == ("SECURE", 0)
+
+
+def test_pattern_check_that_times_out_is_not_evaluated(repo, monkeypatch):
+    def timeout(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd, 1)
+
+    monkeypatch.setattr(subprocess, "run", timeout)
+    step = orchestrator.SecurityAuditAgent().run(repo / "scan.json")
+    assert (step["status"], step["exit_code"], step["vulnerabilities"]) == ("NOT_EVALUATED", 124, None)
+
+
+def test_gate_fails_when_the_pattern_check_was_not_evaluated(repo):
+    write_rag_report(repo, REVISION)
+    assert _orchestrator_gate(repo).status == "PASSED"
+
+    result = _orchestrator_gate(repo, security_findings=None)
+
+    assert (result.passed, result.status) == (False, "FAILED")
+    assert result.violations == ["Payload pattern check not evaluated: no readable report"]
+
+
+@pytest.mark.parametrize("discover, scan_status", [("FAILED", "PASSED"), ("PASSED", "NOT_EVALUATED")])
+def test_pipeline_is_not_production_ready_with_a_step_that_did_not_run(repo, monkeypatch, discover, scan_status):
+    record = SimpleNamespace(status="PASS", commit_sha=REVISION)
+    summary = SimpleNamespace(total_tests=2, passed_tests=2, failed_tests=0, skipped_tests=0, pass_rate=1.0)
+    evidence = SimpleNamespace(
+        parse_junit_xml=lambda path: [record],
+        parse_playwright_json=lambda path: [record],
+        save_run_summary=lambda records, **kwargs: summary,
+    )
+    write_rag_report(repo, REVISION)
+    monkeypatch.setattr(orchestrator, "_REPO_ROOT", repo)
+    monkeypatch.setattr(orchestrator, "get_current_git_sha", lambda: REVISION)
+    monkeypatch.setattr(orchestrator, "EvidenceEngine", lambda: evidence)
+    master = orchestrator.MasterOrchestrator()
+    found = {"status": discover, "elapsed_ms": 0, "total_capabilities": 2}
+    if discover == "FAILED":
+        found["error"] = "collection failed"
+    monkeypatch.setattr(master.discovery, "run", lambda: found)
+    monkeypatch.setattr(master.execution, "run_pytest", lambda path: (0, ""))
+    monkeypatch.setattr(master.execution, "run_playwright", lambda path: (0, ""))
+    vulnerabilities = 0 if scan_status == "PASSED" else None
+    monkeypatch.setattr(
+        master.security,
+        "run",
+        lambda path: {"status": scan_status, "elapsed_ms": 0, "vulnerabilities": vulnerabilities},
+    )
+
+    report = asyncio.run(master.execute_autonomous_loop(run_e2e=True))
+
+    assert report.overall_status != "PRODUCTION_READY"
+    assert report.security_status == scan_status
+    assert report.quality_gate_status == ("PASSED" if scan_status == "PASSED" else "FAILED")
+    assert report.phases[0].errors == (["collection failed"] if discover == "FAILED" else [])
 
 
 # --- rag_evaluator tool ---------------------------------------------------------

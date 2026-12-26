@@ -174,6 +174,18 @@ export class EcommercePage extends BasePage {
     return this.byTestId(`qty-val-${sku}`);
   }
 
+  /** Unit price and quantity as the cart row shows them. */
+  async cartLine(sku: string): Promise<{ unitPrice: number; quantity: number }> {
+    const price = (await this.cartRow(sku).locator("td").nth(1).textContent()) ?? "";
+    const quantity = (await this.cartQtyVal(sku).textContent()) ?? "";
+    return { unitPrice: Number(price.replace("$", "")), quantity: Number(quantity) };
+  }
+
+  /** The order ID in the confirmation box. */
+  async confirmedOrderId(): Promise<string> {
+    return ((await this.checkoutOrderId.textContent()) ?? "").replace("ORDER:", "").trim();
+  }
+
   /**
    * Fill and submit the checkout form.
    * Waits for the order confirmation box to appear.

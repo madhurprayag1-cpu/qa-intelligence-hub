@@ -45,11 +45,11 @@ Steps only the repository owner takes (production, dashboards, secrets).
 |---|---|
 | [THREAT_MODEL.md](THREAT_MODEL.md) | STRIDE threat model of backend, frontend, AI calls and workflows, with open gaps and tables for the [OWASP Top 10:2025](https://top10.owasp.org/2025/0x00_2025-Introduction/) and the [API Security Top 10:2023](https://owasp.org/www-project-api-security/) |
 | [ASVS_MAPPING.md](ASVS_MAPPING.md) | Mapping to [OWASP ASVS](https://asvs.owasp.org/) 4.0.3 with evidence. Version 5.0.0 is current and uses other numbers |
-| [security/OWASP_LLM_TOP10.md](security/OWASP_LLM_TOP10.md) | [OWASP Top 10 for LLM applications](https://genai.owasp.org/top-10-for-llm-applications-2026/): risks, controls, tests (2025 IDs, with a table to the 2026 IDs) |
+| [security/OWASP_LLM_TOP10.md](security/OWASP_LLM_TOP10.md) | [OWASP Top 10 for LLM applications](https://genai.owasp.org/top-10-for-llm-applications-2026/): risks, controls, tests and known gaps, with the 2026 IDs and the 2025 IDs beside them |
 | [SECURITY_ENDPOINT_INVENTORY.md](SECURITY_ENDPOINT_INVENTORY.md) | Route-level access policy for every public API operation |
 | [DAST.md](DAST.md) | OWASP ZAP scan of a test copy of the API |
 | [SUPPLY_CHAIN.md](SUPPLY_CHAIN.md) | CI supply-chain controls: SHA pins, SBOM, image scan, audits |
-| [SECURITY_HEADERS.md](SECURITY_HEADERS.md) | Enforced and report-only CSP, real 404 for unknown paths, function maxDuration |
+| [SECURITY_HEADERS.md](SECURITY_HEADERS.md) | Enforced and report-only CSP, cache headers, real 404 for unknown paths, function maxDuration |
 
 ## Testing and quality
 

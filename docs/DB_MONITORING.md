@@ -88,7 +88,8 @@ configured") and succeeds. Nothing connects to the database.
 
 4. **Set the plan limit.** Set the repository variable `DB_HEALTH_PLAN_LIMIT_MB`
    to the storage limit of the Neon plan in use. It defaults to `512`, which
-   assumes the Free plan's 0.5 GB per project (INFERENCE: confirm the plan).
+   is stricter than the 1 GB per project of the Free plan ([SLO.md](SLO.md), with
+   source and date). Which plan the project uses is not recorded here: check it in Neon.
    Optional variables: `DB_HEALTH_WARN_PERCENT` (default `70`, only a warning
    line) and `DB_HEALTH_FAIL_PERCENT` (default `85`, fails the run).
 

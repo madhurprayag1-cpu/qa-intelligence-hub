@@ -309,8 +309,10 @@ describe.each(FIRST_VIEWS.filter((view) => view.notice))("$name after a failed h
   const openDuringOutage = async () => {
     const backend = stubSwitchableBackend("down");
     render(<View readOnlyDemo />);
-    await screen.findAllByRole("alert");
+    const alerts = await screen.findAllByRole("alert");
     await settled();
+    // Also true when the backend did answer, with an error.
+    expect(alerts.map((alert) => alert.textContent).join()).toContain("The backend health check failed");
     expect(screen.queryByTestId(notice)).not.toBeInTheDocument();
     // Not knowing whether the records are hidden, the view does not ask for them.
     expect(backend.hiddenRequests()).toEqual([]);

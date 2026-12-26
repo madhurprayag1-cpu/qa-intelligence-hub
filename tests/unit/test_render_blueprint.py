@@ -89,6 +89,28 @@ def test_compose_mounts_the_postgres_18_volume_path_and_requires_credentials(nam
         assert re.search(rf"^\s*{variable}: \$\{{{variable}:\?", text, re.M), f"{name}: {variable} must be required"
 
 
+def _service(text, name):
+    block = re.search(rf"^  {name}:\n((?:    .*\n|\n)+)", text, re.M)
+    assert block, f"no service {name}"
+    return block.group(1)
+
+
+@pytest.mark.parametrize("name", ["compose.yaml", "compose.portfolio.yaml"])
+def test_compose_database_check_uses_tcp(name):
+    """While the image prepares a new volume it runs a temporary server that
+    listens on the local socket only. A check over the socket answers too early."""
+    postgres = _service((REPO_ROOT / "docker" / name).read_text(encoding="utf-8"), "postgres")
+    assert re.search(r"^      test: .*\bpg_isready -h 127\.0\.0\.1 ", postgres, re.M)
+
+
+def test_compose_backend_is_healthy_only_when_its_database_answers():
+    backend = _service((REPO_ROOT / "docker" / "compose.portfolio.yaml").read_text(encoding="utf-8"), "backend")
+    check = re.search(r"^    healthcheck:\n((?:      .*\n)+)", backend, re.M)
+    assert check, "the backend service has no healthcheck"
+    assert "http://127.0.0.1:8000/health/ready" in check.group(1)
+    assert re.search(r"^      postgres:\n        condition: service_healthy$", backend, re.M)
+
+
 def test_nginx_proxies_every_api_prefix():
     conf = (REPO_ROOT / "docker" / "nginx.conf").read_text(encoding="utf-8")
     prefixes = re.search(r"location ~ \^/\(([^)]+)\)", conf).group(1).split("|")

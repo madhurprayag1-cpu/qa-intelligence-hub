@@ -36,6 +36,7 @@ const evidence = {
   defect_association: null,
   domain: "airline",
   duration_ms: 1250,
+  duration_recorded: true,
   duration_sec: 1.25,
   endpoint: "/flights",
   environment: "ci",
@@ -86,6 +87,32 @@ describe("TestExplorerView", () => {
 
     expect(await screen.findByTestId("test-row-CAP-1")).toBeInTheDocument();
     expect(screen.queryByTestId("test-explorer-error")).not.toBeInTheDocument();
+  });
+
+  it("filters from a summary card with Space, without scrolling the page", async () => {
+    const fetchMock = stubFetch(() => jsonResponse(list("CAP-1")));
+    render(<TestExplorerView />);
+    await screen.findByTestId("test-row-CAP-1");
+
+    for (const [label, status] of [
+      ["Passed Tests", "PASSED"],
+      ["Failed Tests", "FAILED"],
+      ["Skipped / Blocked", "SKIPPED"],
+      ["Stored Test Results", "ALL"],
+    ] as const) {
+      const card = screen.getByRole("button", { name: new RegExp(`^${label}`) });
+      expect(fireEvent.keyDown(card, { key: " " })).toBe(false);
+      await waitFor(() => expect(requestUrl(fetchMock.mock.lastCall![0])).toContain(`status=${status}`));
+    }
+  });
+
+  it("names the assistant layer as what it is", async () => {
+    stubFetch(() => jsonResponse(list("CAP-1")));
+    render(<TestExplorerView />);
+    await screen.findByTestId("test-row-CAP-1");
+
+    const options = within(screen.getByTestId("filter-layer-select")).getAllByRole<HTMLOptionElement>("option");
+    expect(options.find((option) => option.value === "AGENTS")).toHaveTextContent("Assistant checks");
   });
 
   it("debounces typing into one search request", async () => {

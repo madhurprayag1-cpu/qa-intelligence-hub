@@ -12,11 +12,13 @@ It is disabled by default: without the provider's API key it writes a
 Budget control: before each model call the run reserves the worst-case cost
 (estimated prompt tokens + ``max_output_tokens``). If that reservation would
 take spend over the budget, the run stops with status ``budget_exhausted``.
-ClaudeProvider caps output at 1024 tokens, so the reservation is a hard
-bound; Gemini/OpenAI providers send no output cap, so the run also stops as
-soon as recorded spend passes the budget (overshoot at most one response).
+The config reserves 1024 output tokens, the cap that the Claude and OpenAI
+providers send. Gemini gets a cap of 4096 (thinking tokens count towards it), so
+one answer can use more than was reserved; the run therefore also stops as soon
+as recorded spend passes the budget (overshoot at most one response).
 Token counts are character-based estimates (the providers do not all report
-usage), so treat reported cost as an estimate, not an invoice.
+usage) plus the thinking tokens that Gemini reports, so treat reported cost as an
+estimate, not an invoice.
 
 Rate limits: free API tiers (the default is Gemini's free tier) cap requests per
 minute. ``min_seconds_between_calls`` paces calls per provider, and a call
@@ -158,18 +160,28 @@ _MAX_VERSION_CHARS = 100
 
 
 class _RecordsModelVersion:
-    """Keeps the model version the provider reports in each response body.
+    """Keeps the model version and thinking tokens the provider reports in each response body.
 
     Gemini answers with ``modelVersion`` and Anthropic/OpenAI with ``model``: the
     exact snapshot that served the call, which can differ from the configured alias.
-    Only that one field is read; the rest of the body is left to the provider.
+    That field and Gemini's thinking token count are read; the rest of the body is
+    left to the provider.
     """
 
     reported_model_version: Optional[str] = None
+    # Thinking tokens of the last answer (Gemini usageMetadata.thoughtsTokenCount). Google bills
+    # them as output tokens, but they are not in the answer text.
+    # https://ai.google.dev/api/generate-content and https://ai.google.dev/gemini-api/docs/thinking
+    reported_thinking_tokens: int = 0
 
     async def _post_json(self, url, *, headers, payload, parse):  # type: ignore[no-untyped-def]
         def parse_and_record(data: Any) -> str:
+            self.reported_thinking_tokens = 0
             if isinstance(data, dict):
+                usage = data.get("usageMetadata")
+                thinking = usage.get("thoughtsTokenCount") if isinstance(usage, dict) else None
+                if type(thinking) is int and thinking > 0:
+                    self.reported_thinking_tokens = thinking
                 version = data.get("modelVersion") or data.get("model")
                 if isinstance(version, str) and version.strip():
                     self.reported_model_version = _safe_detail(version)[:_MAX_VERSION_CHARS]
@@ -536,7 +548,7 @@ class BudgetedProvider(AIProvider):
         version = getattr(self.inner, "reported_model_version", None)
         if isinstance(version, str) and version and version not in self.model_versions:
             self.model_versions.append(version)
-        output_tokens = self.estimate_tokens(response.text or "")
+        output_tokens = self.estimate_tokens(response.text or "") + getattr(self.inner, "reported_thinking_tokens", 0)
         call_cost = self.cost(input_tokens, output_tokens)
         self.spent_usd += call_cost
         self.calls.append(
