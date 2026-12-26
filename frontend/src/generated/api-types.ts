@@ -125,7 +125,8 @@ export interface paths {
         put?: never;
         /**
          * Audit Endpoint Security
-         * @description Run automated DAST and payload security analysis using SecurityTestingAgent (AGENTS.md Section 6 & 21).
+         * @description Check one request payload for known injection, authorization and card data patterns.
+         *     No HTTP request is sent, so this is not DAST; the DAST scan is the separate ZAP workflow.
          */
         post: operations["audit_endpoint_security_ai_security_audit_post"];
         delete?: never;
@@ -145,8 +146,8 @@ export interface paths {
         put?: never;
         /**
          * Run Security Scan Suite
-         * @description Run automated DAST batch scan over a suite of attack or baseline cases using SecurityTestingAgent.
-         *     Returns full DAST audit metrics, compliance rate, OWASP and PCI DSS violations.
+         * @description Run the payload pattern checker over a list of probe cases.
+         *     No HTTP request is sent, so this is not DAST. Returns counts, compliance rate and findings.
          */
         post: operations["run_security_scan_suite_ai_security_scan_suite_post"];
         delete?: never;
@@ -1639,7 +1640,7 @@ export interface paths {
         put?: never;
         /**
          * Self Heal Selector
-         * @description Invokes specialist UIHealingAgent to recover broken Playwright locators using W3C ARIA standards.
+         * @description Runs the rule-based UIHealingAgent to suggest a locator for a broken Playwright selector.
          */
         post: operations["self_heal_selector_qa_self_heal_selector_post"];
         delete?: never;

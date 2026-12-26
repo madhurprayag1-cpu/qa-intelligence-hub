@@ -1,12 +1,12 @@
-"""Autonomous Closed-Loop Engineering & QA Factory Coordinator.
+"""Scripted pipeline runner for a goal and its fixed task list.
 
-Adheres strictly to MASTER PROMPT Sections 1, 7, 8, 9, 16, 17, 18, 19, 20, 22, 23, 24:
-- Accepts high-level engineering goals (e.g., GOAL-AUTO-001)
-- Drives the autonomous closed loop:
-    DISCOVER -> PLAN -> EXECUTE -> COLLECT -> ANALYZE -> RCA -> FIX -> REGRESS -> QUALITY GATE -> PERSIST
-- Bounded auto-repair loop (max 3 attempts per defect)
+Follows docs/ENGINEERING_PRINCIPLES.md:
+- Loads a goal (e.g., GOAL-AUTO-001) and its tasks
+- Runs the tasks in dependency order:
+    DISCOVER -> PLAN -> AUDITS -> RCA -> REGRESS -> EVIDENCE -> DOCS -> QUALITY GATE -> PERSIST
+- Retries a failed task (max 3 attempts)
 - Resumes automatically from persistent state (.qa/autonomous/state.json)
-- Yields machine-readable execution report and production readiness verdict
+- Writes a machine-readable execution report and a local verdict
 """
 
 import argparse
@@ -35,7 +35,7 @@ from autonomous.agent_framework import (
 from autonomous.goal_engine import GoalEngine
 from autonomous.state_store import StateStore
 from autonomous.task_graph import TaskGraph
-from autonomous.tools import ToolRegistry, tool_registry
+from autonomous.tools import ToolRegistry, current_rag_measurement, tool_registry
 
 
 @dataclass
@@ -69,9 +69,18 @@ class AutonomousExecutionReport:
         return asdict(self)
 
 
+# The RAG audit writes the report that the release gate reads; the RCA task depends on it.
+_RAG_AUDIT_TASKS = ("TASK-13-RAG-AUDIT", "TASK-15-DEFECT-RCA")
+
+
 def _reset_run_evidence_tasks(graph: TaskGraph) -> None:
-    """Keep completed audits on resume, but require new release-run evidence."""
-    for task_id in _FACTORY_EVIDENCE_TASKS:
+    """Keep completed audits on resume, but require new release-run evidence.
+
+    The RAG audit is kept only while the gate can still use its report: the report
+    is git-ignored and belongs to one commit, so it can be missing or out of date.
+    """
+    rag_tasks = () if current_rag_measurement().usable else _RAG_AUDIT_TASKS
+    for task_id in (*rag_tasks, *_FACTORY_EVIDENCE_TASKS):
         task = graph.get_task(task_id)
         if task is not None:
             task.status, task.result, task.failure_reason = "PENDING", None, None
@@ -80,7 +89,7 @@ def _reset_run_evidence_tasks(graph: TaskGraph) -> None:
 
 
 class AutonomousExecutionEngine:
-    """Master coordinator driving goal-oriented autonomous execution."""
+    """Runs the tasks of a goal in dependency order."""
 
     def __init__(
         self,
@@ -99,7 +108,7 @@ class AutonomousExecutionEngine:
         max_iterations: int = 50,
         require_human_approval: bool = True,
     ) -> AutonomousExecutionReport:
-        """Executes the closed loop until goal satisfaction or genuine blocker."""
+        """Runs the task list until it is complete or a task is blocked."""
         start_time = time.perf_counter()
         run_id = f"RUN-FACTORY-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}-{uuid4().hex[:12]}"
         current_evidence = _FactoryEvidence(run_id)
@@ -134,11 +143,11 @@ class AutonomousExecutionEngine:
 
         self.state_store.record_event(
             event_type="GOAL_STARTED",
-            description=f"Autonomous execution engine started goal {goal_id}",
+            description=f"Scripted pipeline runner started goal {goal_id}",
             metadata={"run_id": run_id, "goal_id": goal_id},
         )
 
-        # 2. Main Autonomous Loop
+        # 2. Main task loop
         while not graph.is_complete() and iteration < max_iterations:
             iteration += 1
             next_task = graph.get_next_task()
@@ -313,7 +322,7 @@ class AutonomousExecutionEngine:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Autonomous QA Intelligence Hub Execution Factory")
+    parser = argparse.ArgumentParser(description="QA Intelligence Hub scripted pipeline runner")
     parser.add_argument("--goal", default="GOAL-AUTO-001", help="Goal identifier to execute")
     parser.add_argument("--no-resume", action="store_true", help="Start fresh without loading prior state")
     parser.add_argument("--auto-merge", action="store_true", help="Permit autonomous merge if repository policy allows")
@@ -331,7 +340,7 @@ def main():
         print(json.dumps(report.to_dict(), indent=2))
     else:
         print("\n=======================================================")
-        print(">> AUTONOMOUS CLOSED-LOOP QA FACTORY REPORT")
+        print(">> SCRIPTED PIPELINE RUNNER: GOAL REPORT")
         print("=======================================================")
         print(f"Goal ID:                {report.goal_id}")
         print(f"Objective:              {report.objective}")

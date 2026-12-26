@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { ApiSchema } from "../apiContract";
+import { stubDialogMethods } from "../test/dialogMock";
 import { jsonResponse, stubFetch } from "../test/fetchMock";
 import { expectScopedViewStyles, readSource } from "../test/styleHygiene";
 import { RunExplorerView } from "./RunExplorerView";
@@ -94,12 +95,21 @@ const evidence = {
   timestamp: "2026-12-01T00:00:01Z",
 } satisfies ApiSchema<"QaTestEvidence">;
 
-function stubRunsBackend() {
+beforeEach(stubDialogMethods);
+
+/** The run and test routes; `extra` answers a path first. */
+function stubRunsBackend(
+  overrides: { run?: object; testRow?: object; extra?: (path: string) => Response | undefined } = {},
+) {
+  const servedRun = { ...run, ...overrides.run };
+  const servedRow = { ...testRow, ...overrides.testRow };
   return stubFetch((url) => {
     const path = new URL(url).pathname;
-    if (path.endsWith("/qa/runs")) return jsonResponse({ total: 1, page: 1, limit: 50, total_pages: 1, runs: [run] });
-    if (path.endsWith("/qa/runs/RUN-1")) return jsonResponse(run);
-    if (path.endsWith("/qa/runs/RUN-1/tests")) return jsonResponse({ total: 1, items: [testRow], tests: [testRow] });
+    const extra = overrides.extra?.(path);
+    if (extra) return extra;
+    if (path.endsWith("/qa/runs")) return jsonResponse({ total: 1, page: 1, limit: 50, total_pages: 1, runs: [servedRun] });
+    if (path.endsWith("/qa/runs/RUN-1")) return jsonResponse(servedRun);
+    if (path.endsWith("/qa/runs/RUN-1/tests")) return jsonResponse({ total: 1, items: [servedRow], tests: [servedRow] });
     if (path.endsWith("/qa/tests/CAP-1")) return jsonResponse(evidence);
     return jsonResponse({ detail: "not stubbed" }, 404);
   });
@@ -121,7 +131,125 @@ describe("RunExplorerView shows the contract's own fields", () => {
 
     fireEvent.click(await screen.findByTestId("view-run-evidence-CAP-1"));
 
-    expect(await screen.findByText("tests/api/test_flights.py::test_search_flights")).toBeInTheDocument();
+    await screen.findByTestId("evidence-result");
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("File: tests/api/test_flights.py");
+    expect(dialog).toHaveTextContent("Function: test_search_flights");
+  });
+});
+
+describe("RunExplorerView shows only what the API stored", () => {
+  it("shows a failed run as failed in the list and in the summary", async () => {
+    const failedCounts = { passed: 1, failed: 2, total: 3 };
+    stubRunsBackend({
+      run: {
+        run_id: "RUN-1",
+        overall_status: "FAIL",
+        status: "FAIL",
+        total_tests: 3,
+        passed: 1,
+        failed: 2,
+        pass_rate: 33.33,
+        domain_breakdown: { airline: failedCounts, telecom: { passed: 0, failed: 0, total: 0 } },
+        transaction_id: "",
+        execution_id: "",
+        quality_gate: { policy: "", passed: false, status: "NOT_RECORDED", audit_mode: "" },
+        quality_gate_result: "NOT_RECORDED",
+      },
+      testRow: { status: "FAIL" },
+    });
+    render(<RunExplorerView />);
+
+    const summary = await screen.findByTestId("run-summary-view");
+    expect(screen.getByTestId("run-result")).toHaveTextContent(/^FAILED$/);
+    expect(screen.getByTestId("run-result")).toHaveClass("badge-danger");
+    expect(summary).toHaveTextContent("1 of 3 tests passed");
+    expect(summary).toHaveTextContent("Domain Distribution (1 with tests)");
+    expect(summary).toHaveTextContent("abcdef1");
+    expect(summary).toHaveTextContent("1 Dec 2026");
+    expect(summary).not.toHaveTextContent(/100%|Txn|Exec|Gate|NOT_RECORDED|PASSED/);
+
+    const listed = screen.getByTestId("run-item-RUN-1");
+    expect(within(listed).getByText("FAILED")).toHaveClass("badge-danger");
+
+    const row = (await screen.findByTestId("view-run-evidence-CAP-1")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("FAILED")).toHaveClass("badge-danger");
+    expect(summary).toHaveTextContent("Run Test Cases (showing 1 of 1)");
+  });
+
+  it("says Not recorded for the values a run did not store", async () => {
+    stubRunsBackend({
+      run: { commit_sha: null, environment: null, timestamp: "", duration_sec: 0, duration_formatted: "0.00s" },
+    });
+    render(<RunExplorerView />);
+
+    const summary = await screen.findByTestId("run-summary-view");
+    expect(summary).toHaveTextContent("Commit: Not recorded | Date: Not recorded");
+    for (const label of ["Duration", "Environment"]) {
+      expect(within(summary).getAllByText(label)[0]?.nextElementSibling).toHaveTextContent("Not recorded");
+    }
+    // Not a CI run id, so there is no CI page to link to.
+    expect(screen.queryByTestId("run-ci-link")).not.toBeInTheDocument();
+  });
+
+  it("shows no result and no run count when the runs API fails", async () => {
+    stubRunsBackend({ extra: () => jsonResponse({ detail: "Evidence service unavailable" }, 503) });
+    render(<RunExplorerView />);
+
+    expect(await screen.findByTestId("runs-load-error")).toHaveTextContent("Runs unavailable");
+    expect(screen.getByRole("heading", { name: "Execution Runs" })).toBeInTheDocument();
+    expect(screen.getByTestId("run-explorer-container")).not.toHaveTextContent(/PASS|100%/);
+  });
+
+  it("opens a test's evidence from the selected run and gives the focus back on close", async () => {
+    const fetchMock = stubRunsBackend();
+    render(<RunExplorerView />);
+
+    const button = await screen.findByTestId("view-run-evidence-CAP-1");
+    fireEvent.click(button);
+    expect(fetchMock.mock.lastCall?.[0]).toMatch(/\/qa\/tests\/CAP-1\?run_id=RUN-1$/);
+    await screen.findByTestId("evidence-result");
+    fireEvent.click(screen.getByTestId("close-evidence-modal"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+  });
+
+  async function lookUp(answer: object) {
+    stubRunsBackend({ extra: (path) => (path.includes("/qa/capabilities/") ? jsonResponse(answer) : undefined) });
+    render(<RunExplorerView />);
+    fireEvent.change(screen.getByTestId("cap-search-input"), { target: { value: "CAP-9" } });
+    fireEvent.click(screen.getByTestId("cap-search-btn"));
+    return screen.findByTestId("searched-cap-details");
+  }
+
+  it("invents no result for a capability without a stored one", async () => {
+    const details = await lookUp({
+      capability_id: "CAP-9",
+      name: "Refunds",
+      status: "VERIFIED",
+      capability: {},
+      latest_execution: null,
+    });
+
+    expect(details).toHaveTextContent("The latest stored run has no result for this capability.");
+    expect(details).toHaveTextContent("Domain: Not recorded | Layer: Not recorded | Priority: Not recorded");
+    expect(details).toHaveTextContent("Source: Not recorded");
+    expect(details).not.toHaveTextContent(/PASS|VERIFIED|RUN-LATEST|AIRLINE|HIGH/i);
+  });
+
+  it("shows a capability's latest stored result as it is", async () => {
+    const details = await lookUp({
+      capability_id: "CAP-9",
+      name: "Refunds",
+      status: "VERIFIED",
+      capability: { domain: "airline", layer: "API", priority: "LOW", source_test: "tests/api/test_refunds.py" },
+      latest_execution: { ...evidence, test_id: "CAP-1", status: "FAIL" },
+    });
+
+    expect(screen.getByTestId("cap-latest-result")).toHaveTextContent("RUN-1: FAILED");
+    expect(details).toHaveTextContent("Domain: AIRLINE | Layer: API | Priority: LOW");
+    fireEvent.click(screen.getByTestId("cap-latest-result"));
+    expect(await screen.findByTestId("evidence-result")).toBeInTheDocument();
   });
 });
 

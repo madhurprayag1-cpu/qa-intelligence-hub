@@ -283,7 +283,7 @@ describe("TelecomView main actions", () => {
   it("confirms masking when the profile has no diagnostic trace", async () => {
     stubTelecom((url, init) =>
       (init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+15550100042"))
-        ? jsonResponse(subscriber())
+        ? jsonResponse(subscriber({ sim: { ...subscriber().sim, imsi: "310410*********", puk_code: "********" } }))
         : undefined,
     );
     const user = userEvent.setup();
@@ -292,8 +292,24 @@ describe("TelecomView main actions", () => {
     await provision(user);
     await user.click(screen.getByTestId("inspect-cpni-btn"));
 
-    expect(await screen.findByTestId("telecom-success-banner")).toHaveTextContent("CPNI COMPLIANT");
+    expect(await screen.findByTestId("telecom-success-banner")).toHaveTextContent("Numbers masked");
     expect(screen.queryByTestId("cpni-leak-alert")).not.toBeInTheDocument();
+  });
+
+  it("does not claim masking when the profile shows the full IMSI", async () => {
+    stubTelecom((url, init) =>
+      (init?.method ?? "GET") === "GET" && url.endsWith(encodeURIComponent("+15550100042"))
+        ? jsonResponse(subscriber({ sim: { ...subscriber().sim, imsi: "310410123456789", puk_code: "********" } }))
+        : undefined,
+    );
+    const user = userEvent.setup();
+
+    render(<TelecomView />);
+    await provision(user);
+    await user.click(screen.getByTestId("inspect-cpni-btn"));
+
+    expect(await screen.findByTestId("telecom-error-banner")).toHaveTextContent("Not masked");
+    expect(screen.queryByTestId("telecom-success-banner")).not.toBeInTheDocument();
   });
 
   it("swaps the SIM and shows that the old card was deactivated", async () => {

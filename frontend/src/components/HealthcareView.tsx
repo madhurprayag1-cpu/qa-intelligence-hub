@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   calculatePediatricDosage,
   createHealthcarePatient,
@@ -10,8 +10,10 @@ import {
   recordHealthcareObservation,
   scheduleHealthcareAppointment,
 } from "../api";
+import { HEALTH_CHECK_FAILED, useDemoReads } from "../hooks/useDemoReads";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { LoadError, LoadingSkeleton } from "./DataState";
+import { DefectSwitchOffNote, HiddenInDemoNotice } from "./HiddenInDemo";
 import { useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
 import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -24,11 +26,27 @@ import type {
   PediatricDosageResponse,
 } from "../types";
 
+/** A 45-minute visit at 09:00 UTC on the first weekday at least two weeks from now. */
+function defaultVisitSlot(): { start: string; end: string } {
+  const day = new Date();
+  day.setUTCDate(day.getUTCDate() + 14);
+  while (day.getUTCDay() === 0 || day.getUTCDay() === 6) day.setUTCDate(day.getUTCDate() + 1);
+  const date = day.toISOString().slice(0, 10);
+  return { start: `${date}T09:00:00Z`, end: `${date}T09:45:00Z` };
+}
+
 function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: boolean } = {}) {
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
+  const { demoReads, recheck } = useDemoReads(readOnlyDemo);
+  const defectsOff = demoReads === "hidden";
   // State: Patient Intake
   const [patients, setPatients] = useState<HealthcarePatient[]>([]);
   const [activePatient, setActivePatient] = useState<HealthcarePatient | null>(null);
+  // Read when a list answer lands, so it sees a choice made while it was loading.
+  const activePatientId = useRef<string | null>(null);
+  useEffect(() => {
+    activePatientId.current = activePatient?.id ?? null;
+  }, [activePatient]);
   const [firstName, setFirstName] = useState("Jane");
   const [lastName, setLastName] = useState("Doe");
   const [dob, setDob] = useState("1992-06-15");
@@ -48,14 +66,16 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
   // State: Appointments
   const [practitioners, setPractitioners] = useState<HealthcarePractitioner[]>([]);
   const [selectedPractitioner, setSelectedPractitioner] = useState<string>("");
-  const [apptStart, setApptStart] = useState("2026-10-16T09:00:00Z");
-  const [apptEnd, setApptEnd] = useState("2026-10-16T09:45:00Z");
+  const [apptStart, setApptStart] = useState(() => defaultVisitSlot().start);
+  const [apptEnd, setApptEnd] = useState(() => defaultVisitSlot().end);
   const [appointments, setAppointments] = useState<HealthcareAppointment[]>([]);
   const [apptDefect, setApptDefect] = useState<string>("");
 
   // State: Dosage Calculator
   const [dosageDrug, setDosageDrug] = useState("Amoxicillin");
-  const [dosageWeight, setDosageWeight] = useState("15.5");
+  // 15.7 kg x 20 mg/kg = 314 mg: not a multiple of 10, so DEF-HC-004 (rounds down
+  // to the nearest 10 mg) changes the default result.
+  const [dosageWeight, setDosageWeight] = useState("15.7");
   const [dosageMgPerKg, setDosageMgPerKg] = useState("20");
   const [dosageFreq, setDosageFreq] = useState("8");
   const [dosageDefect, setDosageDefect] = useState<string>("");
@@ -92,6 +112,10 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
   };
 
   // Load patients, practitioners and appointments; each list fails on its own.
+  // The public demo hides patients and appointments, so they are requested only
+  // when it is known that this is not the public demo.
+  // Patients and appointments share their "latest" guard with the reload after an
+  // enrolment or booking, so an older list never replaces a newer one.
   const loadDirectory = async () => {
     setDirectoryLoading(true);
     setDirectoryErrors([]);
@@ -103,9 +127,9 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
     try {
       results = await latestDirectory((signal) =>
         Promise.allSettled([
-          fetchHealthcarePatients({ signal }),
+          demoReads === "allowed" ? latestPatients((newest) => fetchHealthcarePatients({ signal: newest })) : [],
           fetchHealthcarePractitioners({ signal }),
-          fetchHealthcareAppointments({ signal }),
+          demoReads === "allowed" ? latestAppointments((newest) => fetchHealthcareAppointments({ signal: newest })) : [],
         ])
       );
     } catch (err: unknown) {
@@ -119,38 +143,52 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
 
     if (pts.status === "fulfilled") {
       setPatients(pts.value);
+      // A retry keeps the chosen patient while the list still has it.
+      const chosenId = activePatientId.current;
       const [firstPatient] = pts.value;
-      if (firstPatient) {
+      if (chosenId && pts.value.some((p) => p.id === chosenId)) {
+        void loadObservations(chosenId);
+      } else if (firstPatient) {
         setActivePatient(firstPatient);
         void loadObservations(firstPatient.id);
       }
-    } else {
+    } else if (!isAbortError(pts.reason)) {
       errors.push(`Patients: ${reason(pts, "Failed to fetch healthcare patients")}`);
     }
     if (prs.status === "fulfilled") {
       setPractitioners(prs.value);
       const [firstPractitioner] = prs.value;
-      if (firstPractitioner) setSelectedPractitioner(firstPractitioner.id);
+      if (firstPractitioner) {
+        setSelectedPractitioner((prev) => (prs.value.some((p) => p.id === prev) ? prev : firstPractitioner.id));
+      }
     } else {
       errors.push(`Practitioners: ${reason(prs, "Failed to fetch practitioners")}`);
     }
     if (appts.status === "fulfilled") {
       setAppointments(appts.value);
-    } else {
+    } else if (!isAbortError(appts.reason)) {
       errors.push(`Appointments: ${reason(appts, "Failed to fetch appointments")}`);
     }
-    setDirectoryErrors(errors);
+    // A newer list may have failed meanwhile; keep its error.
+    setDirectoryErrors((prev) => [...prev, ...errors]);
     setDirectoryLoading(false);
   };
 
   useEffect(() => {
+    if (demoReads === "checking") return;
     // Deferred one tick so the loader's state updates run outside the effect body.
     const timer = setTimeout(() => {
       void loadDirectory();
     }, 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [demoReads]);
+
+  const retryDirectory = () => {
+    if (!recheck()) void loadDirectory();
+  };
+  const directoryProblems =
+    demoReads === "unknown" ? [`Patients and appointments: ${HEALTH_CHECK_FAILED}`, ...directoryErrors] : directoryErrors;
 
   // 1. Patient Intake Submission
   const handlePatientIntake = async (e: React.FormEvent) => {
@@ -178,6 +216,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
       );
 
       setActivePatient(result);
+      void loadObservations(result.id);
       setPatients((prev) => [...prev.filter((p) => p.id !== result.id), result]);
       try {
         const updatedList = await latestPatients((signal) => fetchHealthcarePatients({ signal }));
@@ -191,9 +230,8 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
         }
       }
       setSuccessMsg(
-        `Patient ${firstName} ${lastName} enrolled successfully (MRN: ${result.id}). HIPAA de-identification applied.`
+        `Patient ${firstName} ${lastName} enrolled successfully (MRN: ${result.id}). SSN and phone masked (HIPAA-inspired).`
       );
-      void loadObservations(result.id);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Patient intake failed");
     } finally {
@@ -229,7 +267,8 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
 
       await recordHealthcareObservation(obsPayload);
       setSuccessMsg(`Clinical observation recorded for Patient ${activePatient.id} (${obsDisplay}: ${obsValue} ${obsUnit}).`);
-      await loadObservations(activePatient.id);
+      // The patient shown now, which may not be the one shown when the form was sent.
+      await loadObservations(activePatientId.current ?? activePatient.id);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Observation submission failed");
     } finally {
@@ -376,7 +415,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
             <span className="domain-pill" style={{ background: "var(--success-bg)", color: "var(--success-text)", border: "1px solid var(--success-border)" }}>
               🏥 HEALTHCARE DOMAIN SUT
             </span>
-            <span className="domain-standard-tag">HL7 FHIR R4 • HIPAA Safe Harbor • Clinical Precision</span>
+            <span className="domain-standard-tag">FHIR R4-inspired records • HIPAA-inspired masking demo • Dosage check</span>
           </div>
           <button
             type="button"
@@ -388,8 +427,8 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
           </button>
         </div>
         <p className="domain-desc">
-          Execute realistic healthcare workflows: Patient Intake with HIPAA PHI de-identification,
-          HL7 FHIR R4 Vital/Lab Observations, Outpatient Appointment scheduling with calendar conflict protection,
+          Execute realistic healthcare workflows: Patient Intake that masks the SSN and phone number,
+          FHIR R4-inspired Vital/Lab Observations, Outpatient Appointment scheduling with calendar conflict protection,
           and Pediatric Clinical Dosage calculations.
         </p>
       </section>
@@ -409,25 +448,30 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
 
       {/* Main Grid: 2 Columns */}
       <div className="domain-grid">
-        {/* LEFT COLUMN: Patient Intake & HIPAA Masking */}
+        {/* LEFT COLUMN: Patient Intake & Masking */}
         <div className="domain-card-column">
           <section className="form-card" data-testid="patient-intake-card">
             <div className="card-header-styled">
               <span className="step-num">1</span>
               <div>
-                <h3>Patient Intake & Safe Harbor De-Identification</h3>
-                <p className="subtext">Ingest synthetic FHIR R4 Patient record and enforce Safe Harbor masking</p>
+                <h3>Patient Intake & SSN / Phone Masking</h3>
+                <p className="subtext">Save a synthetic FHIR R4-inspired patient record; the SSN and phone come back masked</p>
               </div>
             </div>
 
-            {directoryLoading && (
+            {(directoryLoading || demoReads === "checking") && (
               <LoadingSkeleton rows={2} label="Loading clinical records…" testId="healthcare-loading" />
             )}
-            {directoryErrors.length > 0 && (
+            {demoReads === "hidden" && (
+              <HiddenInDemoNotice testId="healthcare-records-hidden">
+                This public site does not send patient or appointment records to visitors. The dosage calculator still works.
+              </HiddenInDemoNotice>
+            )}
+            {demoReads !== "checking" && directoryProblems.length > 0 && (
               <LoadError
                 title="Some clinical data could not be loaded"
-                message={directoryErrors.join(" • ")}
-                onRetry={() => void loadDirectory()}
+                message={directoryProblems.join(" • ")}
+                onRetry={retryDirectory}
                 testId="healthcare-load-error"
               />
             )}
@@ -557,8 +601,10 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
                   value={patientDefect}
                   onChange={(e) => setPatientDefect(e.target.value)}
                   data-testid="select-patient-defect"
+                  {...writeActionProps(readOnlyDemo)}
+                  aria-describedby={defectsOff ? "hc-patient-defect-off" : undefined}
                 >
-                  <option value="">None (Standard HIPAA Safe Harbor)</option>
+                  <option value="">None (SSN and phone masked)</option>
                   <option value="DEF-HC-001">
                     DEF-HC-001: PHI Exposure - Unmasked SSN Leak
                   </option>
@@ -572,6 +618,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
                     FHIR_SCHEMA_VALIDATION_FAILURE (DEF-HC-002)
                   </option>
                 </select>
+                {defectsOff && <DefectSwitchOffNote id="hc-patient-defect-off" />}
               </div>
 
               <button
@@ -580,11 +627,11 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
                 {...writeActionProps(readOnlyDemo, loading)}
                 data-testid="submit-patient-btn"
               >
-                {loading ? "Processing Intake..." : "🩺 Enrol Patient & Apply HIPAA Masking"}
+                {loading ? "Processing Intake..." : "🩺 Enrol Patient & Mask SSN"}
               </button>
             </form>
 
-            {/* Active Patient Safe Harbor Display Card */}
+            {/* Active patient, with the masked fields */}
             {activePatient && (
               <div className="status-box mt-4" data-testid="active-patient-card">
                 <div className="status-box-header">
@@ -596,7 +643,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
                     data-testid="hipaa-status-badge"
                   >
                     {activePatient.ssn_masked && activePatient.ssn_masked.includes("***")
-                      ? "🛡️ SAFE HARBOR COMPLIANT"
+                      ? "🛡️ SSN MASKED"
                       : "🚨 PHI LEAK DETECTED"}
                   </span>
                 </div>
@@ -635,7 +682,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
             <div className="card-header-styled">
               <span className="step-num">2</span>
               <div>
-                <h3>HL7 FHIR R4 Clinical Observations</h3>
+                <h3>Clinical Observations (FHIR R4-inspired)</h3>
                 <p className="subtext">Log diagnostic vitals & lab results with LOINC codings</p>
               </div>
             </div>
@@ -824,6 +871,8 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
                   value={apptDefect}
                   onChange={(e) => setApptDefect(e.target.value)}
                   data-testid="select-appt-defect"
+                  {...writeActionProps(readOnlyDemo)}
+                  aria-describedby={defectsOff ? "hc-appt-defect-off" : undefined}
                 >
                   <option value="">None (Enforce Calendar Locking)</option>
                   <option value="DEF-HC-003">
@@ -833,6 +882,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
                     CONCURRENT_APPOINTMENT_DOUBLE_BOOKING (DEF-HC-003)
                   </option>
                 </select>
+                {defectsOff && <DefectSwitchOffNote id="hc-appt-defect-off" />}
               </div>
 
               <button
@@ -927,6 +977,8 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
                   value={dosageDefect}
                   onChange={(e) => setDosageDefect(e.target.value)}
                   data-testid="select-dosage-defect"
+                  {...writeActionProps(readOnlyDemo)}
+                  aria-describedby={defectsOff ? "hc-dosage-defect-off" : undefined}
                 >
                   <option value="">None (Precision Decimal Verification)</option>
                   <option value="DEF-HC-004">
@@ -936,6 +988,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
                     CLINICAL_DOSAGE_ROUNDING_ERROR (DEF-HC-004)
                   </option>
                 </select>
+                {defectsOff && <DefectSwitchOffNote id="hc-dosage-defect-off" />}
               </div>
 
               <button

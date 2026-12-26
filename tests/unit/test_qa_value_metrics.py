@@ -92,12 +92,6 @@ def inputs(tmp_path: Path) -> Path:
                 {"number": 3, "created_at": "2026-12-10T00:00:00Z", "merged_at": "2026-12-11T00:00:00Z"},
             ],
             "deployments": [{"environment": "Production"}] * 4 + [{"environment": "Preview"}] * 3,
-            "smoke_runs": [
-                {"event": "deployment_status", "conclusion": "success"},
-                {"event": "deployment_status", "conclusion": "failure"},
-                {"event": "deployment_status", "conclusion": "skipped"},
-                {"event": "schedule", "conclusion": "failure"},
-            ],
         },
     )
     _art(
@@ -178,10 +172,139 @@ def test_build_computes_every_metric_from_its_source(inputs: Path) -> None:
     assert m["fuzz_known_findings"]["value"] == 1
     assert m["mutation_score"]["value"] == 80.0
     assert m["mutation_score"]["source"].endswith("workflow run 12 (main @ abcdef1)")
-    assert m["deploy_frequency"]["value"] == 2.0  # 4 production deploys in 2 weeks
-    assert m["lead_time"]["value"] == 4.0
-    assert m["change_failure_rate"]["value"] == 50.0  # only deployment-triggered, completed runs
+    assert m["production_builds"]["value"] == 2.0  # 4 production builds in 2 weeks
+    assert "not a deploy count" in m["production_builds"]["detail"]
+    assert m["live_deploys"]["status"] == "na"  # builds alone do not prove a deploy
+    assert m["pr_open_to_merge"]["value"] == 4.0
+    assert "not when the change goes live" in m["pr_open_to_merge"]["detail"]
+    assert m["live_change_failure_rate"]["status"] == "na"
     assert m["escaped_defects"]["status"] == "na"
+
+
+OLD, NEW, NEXT = "a" * 40, "b" * 40, "c" * 40
+REVISION_ONLY = ["deployed-revision"]
+
+
+def _delivery(root: Path, runs: List[Dict[str, Any]], builds: int = 3) -> Dict[str, Dict[str, Any]]:
+    """Delivery metrics for smoke runs given as day, served revision and failed checks (no "served" = no report)."""
+    history = []
+    for rid, r in enumerate(runs, start=1):
+        at = f"2026-12-{r['day']:02d}T00:00:00Z"
+        failed = r.get("failed", [])
+        event, conclusion = r.get("event", "schedule"), "failure" if failed else "success"
+        history.append({"id": rid, "event": event, "conclusion": conclusion, "created_at": at})
+        if "served" not in r:
+            continue
+        checks = [{"name": "api-health", "passed": True, "blocking": True}]
+        checks += [{"name": n, "passed": False, "blocking": True} for n in failed]
+        checks += [{"name": "ai-rate-limit-same-ip", "passed": False, "blocking": False}]  # a warning
+        report = {
+            "verdict": "FAIL" if failed else "PASS",
+            "served_revision": r["served"],
+            "generated_at": at,
+            "checks": checks,
+        }
+        _art(root, qvm.SMOKE_ARTIFACT, rid, "deploy-smoke.json", report)
+    _write(
+        root / qvm.HISTORY_FILE,
+        {
+            "window_days": 14,
+            "fetched_at": "2026-12-15T00:00:00+00:00",
+            "deployments": [{"environment": "Production"}] * builds,
+            "smoke_runs": history[::-1],  # the API lists the newest first
+        },
+    )
+    return _metrics(qvm.build(root, None, now=NOW))
+
+
+def test_three_builds_and_one_promotion_are_one_deploy(tmp_path: Path) -> None:
+    m = _delivery(
+        tmp_path,
+        [{"day": 1, "served": OLD}, {"day": 7, "served": OLD}, {"day": 8, "served": NEW}, {"day": 9, "served": NEW}],
+        builds=3,
+    )
+    assert m["production_builds"]["value"] == 1.5  # 3 builds in 2 weeks
+    assert m["live_deploys"]["value"] == 0.5  # 1 deploy in 2 observed weeks
+    assert m["live_deploys"]["detail"].startswith("1 new revision(s) seen live in 4 smoke runs over 14.0 days")
+
+
+def test_builds_without_a_promotion_are_zero_deploys(tmp_path: Path) -> None:
+    m = _delivery(tmp_path, [{"day": 1, "served": OLD}, {"day": 14, "served": OLD}], builds=3)
+    assert m["live_deploys"]["value"] == 0
+
+
+def test_revision_only_smoke_failure_is_not_a_failed_change(tmp_path: Path) -> None:
+    m = _delivery(
+        tmp_path,
+        [
+            {"day": 1, "served": OLD, "event": "deployment_status", "failed": REVISION_ONLY},
+            {"day": 2, "served": "unknown", "event": "deployment_status", "failed": REVISION_ONLY},
+            {"day": 3, "served": NEW, "event": "repository_dispatch"},
+        ],
+    )
+    assert m["live_change_failure_rate"]["value"] == 0
+    assert m["live_change_failure_rate"]["detail"].startswith("0 of 2 revision(s) seen live failed")
+
+
+@pytest.mark.parametrize("failed", (["db-backed-airports"], ["db-backed-airports", *REVISION_ONLY]))
+def test_real_smoke_failure_is_a_failed_change_once_per_revision(tmp_path: Path, failed: List[str]) -> None:
+    m = _delivery(
+        tmp_path,
+        [
+            {"day": 1, "served": OLD},
+            {"day": 3, "served": NEW, "failed": failed},
+            {"day": 4, "served": NEW, "failed": failed},
+        ],
+    )
+    assert m["live_change_failure_rate"]["value"] == 50.0  # 1 of 2 live revisions, not 2 of 3 runs
+
+
+@pytest.mark.parametrize("extra", ({"served": "unknown", "failed": ["api-health"]}, {"failed": ["no report"]}))
+def test_failure_of_an_unknown_revision_makes_the_rate_na(tmp_path: Path, extra: Dict[str, Any]) -> None:
+    m = _delivery(tmp_path, [{"day": 1, "served": OLD}, {"day": 3, **extra}])
+    assert m["live_change_failure_rate"]["status"] == "na"
+    assert "1 failed smoke run(s) do not say which revision was live" in m["live_change_failure_rate"]["detail"]
+
+
+def test_smoke_runs_that_do_not_watch_production_are_ignored(tmp_path: Path) -> None:
+    m = _delivery(
+        tmp_path,
+        [
+            {"day": 1, "served": OLD},
+            {"day": 2, "served": NEW, "event": "pull_request", "failed": ["new-check"]},
+            {"day": 3, "served": NEXT, "event": "workflow_dispatch", "failed": ["api-health"]},
+        ],
+    )
+    assert m["live_deploys"]["value"] == 0
+    assert m["live_change_failure_rate"]["value"] == 0
+
+
+def test_less_than_a_week_of_smoke_reports_gives_no_weekly_rate(tmp_path: Path) -> None:
+    m = _delivery(tmp_path, [{"day": 13, "served": OLD}, {"day": 14, "served": NEW}])
+    assert m["live_deploys"]["status"] == "na"
+    assert "cover 2.0 days" in m["live_deploys"]["detail"]
+
+
+def test_fetch_smoke_downloads_only_available_production_reports(tmp_path: Path) -> None:
+    def art(run: int, expired: bool = False) -> Dict[str, Any]:
+        return {
+            "name": qvm.SMOKE_ARTIFACT,
+            "workflow_run": {"id": run},
+            "created_at": "2026-12-13T00:00:00Z",
+            "expired": expired,
+        }
+
+    calls: List[Sequence[str]] = []
+
+    def fake(args: Sequence[str]) -> str:
+        calls.append(args)
+        return json.dumps({"artifacts": [art(5), art(4), art(3, expired=True), art(2)]}) if args[0] == "api" else ""
+
+    events = {5: "schedule", 4: "pull_request", 3: "schedule", 2: "deployment_status", 1: "schedule"}
+    runs = [{"id": i, "event": e} for i, e in events.items()]
+    since = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    assert qvm._fetch_smoke(fake, "example/repo", tmp_path, runs, since) == [5, 2]
+    assert f"name={qvm.SMOKE_ARTIFACT}&per_page=100" in calls[0][1]
 
 
 def test_missing_inputs_are_na_with_a_reason_never_zero(tmp_path: Path) -> None:

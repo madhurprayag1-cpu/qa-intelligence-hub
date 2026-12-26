@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { at } from "../test/at";
 import { jsonResponse, requestHeader, requestJsonBody, requestUrl, stubFetch } from "../test/fetchMock";
@@ -122,6 +122,59 @@ describe("FinTechView accounts overview", () => {
     expect(screen.queryByTestId("accounts-unavailable")).not.toBeInTheDocument();
   });
 
+  it("keeps the chosen account and transfer route when the accounts load again after a failure", async () => {
+    let accountsUp = true;
+    const fetchMock = stubFetch((url) => {
+      if (!url.endsWith("/fintech/accounts")) return jsonResponse([]);
+      return accountsUp
+        ? jsonResponse([account("ACC-1", "USD", 10), account("ACC-2", "USD", 20), account("ACC-3", "USD", 30)])
+        : jsonResponse({ detail: "Ledger service unavailable" }, 503);
+    });
+
+    render(<FinTechView />);
+    fireEvent.click(await screen.findByTestId("account-card-ACC-3"));
+    fireEvent.change(screen.getByTestId("select-transfer-source"), { target: { value: "ACC-2" } });
+    fireEvent.change(screen.getByTestId("select-transfer-dest"), { target: { value: "ACC-3" } });
+
+    accountsUp = false;
+    fireEvent.click(screen.getByTestId("fintech-refresh-btn"));
+    await screen.findByTestId("accounts-load-error");
+    accountsUp = true;
+    fireEvent.click(screen.getByTestId("accounts-load-error-retry"));
+
+    expect(await screen.findByTestId("account-card-ACC-3")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("select-transfer-source")).toHaveValue("ACC-2");
+    expect(screen.getByTestId("select-transfer-dest")).toHaveValue("ACC-3");
+    await waitFor(() => {
+      const statements = fetchMock.mock.calls.map(([url]) => requestUrl(url)).filter((url) => url.includes("ACC-"));
+      expect(statements.at(-1)).toContain("ACC-3");
+    });
+  });
+
+  it("does not undo an account choice made while the accounts are refreshing", async () => {
+    let calls = 0;
+    let answer: (response: Response) => void = () => {};
+    const accounts = [account("ACC-1", "USD", 10), account("ACC-2", "USD", 20)];
+    stubFetch((url) => {
+      if (!url.endsWith("/fintech/accounts")) return jsonResponse([]);
+      calls += 1;
+      if (calls === 1) return jsonResponse(accounts);
+      return new Promise<Response>((resolve) => {
+        answer = resolve;
+      });
+    });
+
+    render(<FinTechView />);
+    await screen.findByTestId("account-card-ACC-2");
+    fireEvent.click(screen.getByTestId("fintech-refresh-btn"));
+    await waitFor(() => expect(calls).toBe(2));
+    fireEvent.click(screen.getByTestId("account-card-ACC-2"));
+    answer(jsonResponse([account("ACC-1", "USD", 11), account("ACC-2", "USD", 22)]));
+
+    await waitFor(() => expect(screen.getByTestId("account-card-ACC-2")).toHaveTextContent("22"));
+    expect(screen.getByTestId("account-card-ACC-2")).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("formats each balance in the account's own currency, not always with a dollar sign", async () => {
     window.localStorage.setItem("qa_auth_token", "valid-token");
     stubFetch((url) =>
@@ -138,6 +191,125 @@ describe("FinTechView accounts overview", () => {
     expect(eurBalance).not.toHaveTextContent("$");
     const usdBalance = screen.getByTestId("account-card-ACC-USD").querySelector('[data-testid="account-balance"]');
     expect(usdBalance).toHaveTextContent("$2,500.50");
+  });
+});
+
+describe("FinTechView answers that arrive out of order", () => {
+  type Held = { url: string; answer: (body: unknown, status?: number) => Promise<void> };
+
+  /** Loads three accounts, then holds every later request until the test answers it. */
+  async function openWithHeldRequests() {
+    const held: Held[] = [];
+    let hold = false;
+    const accounts = [account("ACC-1", "USD", 10), account("ACC-2", "USD", 20), account("ACC-3", "USD", 30)];
+    stubFetch((url) => {
+      if (url.endsWith("/auth/demo-session")) return jsonResponse(SESSION);
+      if (!hold) return url.endsWith("/fintech/accounts") ? jsonResponse(accounts) : jsonResponse([]);
+      return new Promise<Response>((resolve) => {
+        held.push({
+          url,
+          answer: (body, status) =>
+            act(async () => {
+              resolve(jsonResponse(body, status));
+              await new Promise((done) => setTimeout(done, 0));
+            }),
+        });
+      });
+    });
+    render(<FinTechView />);
+    await screen.findByText("No transaction records found for this account.");
+    hold = true;
+    /** Waits for the nth held request whose URL contains the text. */
+    const request = (part: string, nth = 0) =>
+      waitFor(() => at(held.filter(({ url }) => url.includes(part)), nth));
+    return { accounts, request };
+  }
+
+  const statement = (accId: string, id: string) => ({
+    transaction_id: id,
+    source_account_id: accId,
+    destination_account_id: "ACC-X",
+    amount: 5,
+    currency: "USD",
+    status: "SETTLED",
+  });
+
+  it.each([
+    ["the refresh answers last", false],
+    ["the refresh answers first", true],
+  ])("an account opened during a refresh ends the loading state and is kept: %s", async (_name, refreshFirst) => {
+    const { accounts, request } = await openWithHeldRequests();
+    const opened = account("ACC-9", "USD", 90);
+
+    fireEvent.click(screen.getByTestId("fintech-refresh-btn"));
+    const refresh = await request("/fintech/accounts");
+    fireEvent.click(screen.getByTestId("submit-new-account-btn"));
+    await (await request("/fintech/accounts", 1)).answer(opened, 201);
+    const newer = await request("/fintech/accounts", 2);
+    if (refreshFirst) await refresh.answer(accounts);
+    await newer.answer([...accounts, opened]);
+    if (!refreshFirst) await refresh.answer(accounts);
+    await (await request("ACC-9", 1)).answer([statement("ACC-9", "TX-NEW")]);
+
+    expect(screen.queryByTestId("accounts-loading")).not.toBeInTheDocument();
+    expect(screen.getByTestId("account-card-ACC-9")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("transactions-table")).toHaveTextContent("TX-NEW");
+  });
+
+  it("an account opened during a Retry clears the old load error", async () => {
+    const { accounts, request } = await openWithHeldRequests();
+    const opened = account("ACC-9", "USD", 90);
+    fireEvent.click(screen.getByTestId("fintech-refresh-btn"));
+    await (await request("/fintech/accounts")).answer({ detail: "Ledger service unavailable" }, 503);
+
+    fireEvent.click(screen.getByTestId("accounts-load-error-retry"));
+    await request("/fintech/accounts", 1);
+    fireEvent.click(screen.getByTestId("submit-new-account-btn"));
+    await (await request("/fintech/accounts", 2)).answer(opened, 201);
+    await (await request("/fintech/accounts", 3)).answer([...accounts, opened]);
+
+    expect(screen.queryByTestId("accounts-loading")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("accounts-load-error")).not.toBeInTheDocument();
+  });
+
+  it("ends the loading state when the list after opening an account fails", async () => {
+    const { request } = await openWithHeldRequests();
+    fireEvent.click(screen.getByTestId("fintech-refresh-btn"));
+    await request("/fintech/accounts");
+    fireEvent.click(screen.getByTestId("submit-new-account-btn"));
+    await (await request("/fintech/accounts", 1)).answer(account("ACC-9", "USD", 90), 201);
+    await (await request("/fintech/accounts", 2)).answer({ detail: "Ledger service unavailable" }, 503);
+
+    expect(screen.queryByTestId("accounts-loading")).not.toBeInTheDocument();
+    expect(screen.getByTestId("accounts-load-error")).toHaveTextContent("Ledger service unavailable");
+    expect(screen.getByTestId("account-card-ACC-9")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the accounts load again", 200],
+    ["the accounts fail to load again", 503],
+  ])("shows the statement of the account picked during a transfer when %s", async (_name, status) => {
+    const { accounts, request } = await openWithHeldRequests();
+
+    fireEvent.click(screen.getByTestId("submit-transfer-btn"));
+    const transfer = await request("/fintech/transfers");
+    fireEvent.click(screen.getByTestId("account-card-ACC-3"));
+    await (await request("ACC-3")).answer([statement("ACC-3", "TX-BEFORE")]);
+    await transfer.answer({
+      transaction_id: "TX-1",
+      currency: "USD",
+      status: "SETTLED",
+      amount: "250",
+      source_account_id: "ACC-1",
+      destination_account_id: "ACC-2",
+    });
+    const list = await request("/fintech/accounts", 0);
+    await list.answer(status === 200 ? accounts : { detail: "Ledger service unavailable" }, status);
+    await (await request("ACC-3", 1)).answer([statement("ACC-3", "TX-AFTER")]);
+    if (status === 200) await (await request("ACC-3", 2)).answer([statement("ACC-3", "TX-AFTER")]);
+
+    await waitFor(() => expect(screen.getByTestId("transactions-table")).toHaveTextContent("TX-AFTER"));
+    expect(screen.getByText(/Statement History for/)).toHaveTextContent("ACC-3");
   });
 });
 

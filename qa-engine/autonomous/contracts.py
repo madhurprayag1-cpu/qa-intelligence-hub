@@ -1,6 +1,6 @@
 """Standard Agent Contract and Definition-of-Done Schemas.
 
-Adheres strictly to MASTER PROMPT Sections 2, 3, 10, 11:
+Follows docs/ENGINEERING_PRINCIPLES.md:
 - Reusable Standard Agent Contract
 - Explicit permissions per role
 - Machine-readable structured results
@@ -22,7 +22,7 @@ class AgentPermission(str, Enum):
 
 
 class ReleaseLifecycleState(str, Enum):
-    """Adheres strictly to MASTER PROMPT Section 31 (7 distinct release states)."""
+    """The 7 distinct release states."""
 
     DEVELOPMENT_COMPLETE = "DEVELOPMENT_COMPLETE"
     QUALITY_GATE_PASSED = "QUALITY_GATE_PASSED"

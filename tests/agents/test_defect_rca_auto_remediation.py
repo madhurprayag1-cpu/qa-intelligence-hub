@@ -1,26 +1,20 @@
-"""Deterministic Automated Test Suite for Phase 6 Task 6.3:
-Agentic Defect RCA Auto-Remediation.
+"""Tests of the template patch check for defects DEF-001 through DEF-005.
 
-Adheres strictly to AGENTS.md Sections 5, 6, 7, 9, 11, 24, 35 and docs/ROADMAP.md:
-- Autonomous connection between DefectRCAAgent and synthetic code patch synthesis.
-- Validation of remediation patches across intentional defects DEF-001 through DEF-005:
-    * DEF-001: FARE_CALCULATION_OVERCHARGE / CALCULATION_DRIFT
-    * DEF-002: STALE_SEAT_INVENTORY / OVERBOOKING_RACE
-    * DEF-003: PAYMENT_GATEWAY_TIMEOUT / UPSTREAM_GATEWAY_TIMEOUT
-    * DEF-004: RAG_UNGROUNDED_HALLUCINATION
-    * DEF-005: SQL_INJECTION_VULNERABILITY / SCHEMA_CONTRACT_VIOLATION
-- Automatic execution of impacted regression test suites selected via regression_selector.
-- Enforces strict invariant: A fix is ONLY successful if defect is resolved AND regression suite remains green.
-- Rejection of invalid / regression-breaking patches.
-- Quality Gate governance enforcement (PRODUCTION_STRICT).
-- REST API /ai/rca/remediate integration.
+- A stored patch exists for each defect, and its text passes or fails the check.
+- The impacted tests picked by regression_selector run on the code as it is.
+- Success needs a passing patch check, green tests and a gate with measured RAG scores.
+- POST /ai/rca/remediate returns the same result.
 """
 
 import pytest
 from fastapi.testclient import TestClient
 
+import remediation
 from app.main import app
+from autonomous.rag_report import read_rag_measurement
+from evidence_engine import get_current_git_sha
 from tests.conftest import auth_headers
+from tests.helpers.rag_report import GOOD_METRICS, write_rag_report
 from agents import DefectRCAAgent
 from regression_selector import select_regression_tests
 from remediation import (
@@ -34,6 +28,16 @@ from remediation import (
 
 # The routes under test need a QA staff token off Vercel (roadmap P1-6).
 client = TestClient(app, headers=auth_headers("qa@qahub.io"))
+
+
+@pytest.fixture(autouse=True)
+def rag_report_root(monkeypatch, tmp_path):
+    """The gate reads this test's benchmark report, not one left in test-results/."""
+    monkeypatch.setattr(
+        remediation, "read_rag_measurement", lambda _root, revision: read_rag_measurement(tmp_path, revision)
+    )
+    write_rag_report(tmp_path, get_current_git_sha())
+    return tmp_path
 
 
 # --- 1. Patch Synthesis Tests (DEF-001 through DEF-005) ---
@@ -142,6 +146,53 @@ def test_remediation_workflow_verified_success(defect_id):
     assert len(result.violations) == 0
 
 
+def _green_run(monkeypatch, passed=3):
+    monkeypatch.setattr(remediation, "execute_in_process_regression", lambda files: (True, passed, 0, 0, []))
+
+
+def test_gate_uses_the_reported_rag_scores(monkeypatch):
+    _green_run(monkeypatch)
+    result = execute_remediation_workflow("DEF-001")
+    assert result.status == "VERIFIED_SUCCESS"
+    assert result.quality_gate_result.signals["rag_groundedness_score"] == GOOD_METRICS["groundedness"]
+    assert "The patch was not applied. 3 regression tests ran on the code as it is." in result.resolution_details
+
+
+def test_missing_rag_report_is_not_verified(monkeypatch, rag_report_root):
+    _green_run(monkeypatch)
+    (rag_report_root / "test-results" / "rag-eval-report.json").unlink()
+    result = execute_remediation_workflow("DEF-001")
+    assert result.status == "NOT_VERIFIED"
+    assert result.quality_gate_passed is False
+    assert result.quality_gate_result.signals["rag_groundedness_score"] is None
+
+
+def test_low_rag_score_blocks_the_gate(monkeypatch, rag_report_root):
+    _green_run(monkeypatch)
+    write_rag_report(rag_report_root, get_current_git_sha(), GOOD_METRICS | {"groundedness": 0.5})
+    result = execute_remediation_workflow("DEF-001")
+    assert result.status == "REJECTED_REGRESSION_FAILURE"
+    assert result.quality_gate_passed is False
+
+
+def test_empty_regression_run_is_not_verified(monkeypatch):
+    _green_run(monkeypatch, passed=0)
+    result = execute_remediation_workflow("DEF-001")
+    assert result.status == "NOT_VERIFIED"
+    assert result.regression_passed is False
+    assert result.tests_executed == result.tests_passed == 0
+
+
+@pytest.mark.parametrize("defect_id", ["DEF-999", "", "A", "TIMEOUT"])
+def test_unknown_defect_has_no_patch(defect_id):
+    with pytest.raises(remediation.UnknownDefectError):
+        synthesize_code_patch(defect_id)
+    result = execute_remediation_workflow(defect_id)
+    assert result.status == "UNKNOWN_DEFECT"
+    assert result.defect_resolved is False
+    assert result.tests_executed == 0
+
+
 def test_remediation_fails_when_defect_not_resolved():
     """Verify that an invalid patch that fails functional resolution is rejected."""
     flawed_patch = SyntheticCodePatch(
@@ -169,10 +220,11 @@ async def test_defect_rca_agent_execute_remediation():
         context={"remediate": True, "defect_id": "DEF-001"},
     )
     assert run.status == "COMPLETED"
-    assert "Agentic Defect RCA Auto-Remediation: VERIFIED_SUCCESS" in run.output
+    assert "RCA assistant, stored patch check: VERIFIED_SUCCESS" in run.output
     assert "DEF-001" in run.output
     assert "Target File" in run.output
     assert "Proposed Synthetic Code Patch" in run.output
+    assert "**Defect Resolved**: `Not verified, the patch is not applied`" in run.output
 
     # Verify structured events emitted
     event_types = [e.event_type for e in run.events]
@@ -182,6 +234,53 @@ async def test_defect_rca_agent_execute_remediation():
     assert "REGRESSION_EXECUTED" in event_types
     assert "QUALITY_GATE_EVALUATED" in event_types
     assert "REMEDIATION_VERIFIED" in event_types
+
+
+def _event_text(run, event_type):
+    return next(e.description for e in run.events if e.event_type == event_type)
+
+
+@pytest.mark.anyio
+async def test_rca_report_says_not_run_when_nothing_ran():
+    run = await DefectRCAAgent().execute(
+        task="Check defect DEF-001", context={"defect_id": "DEF-001", "run_regression": False}
+    )
+    assert run.status == "FAILED"
+    assert "RCA assistant, stored patch check: NOT_VERIFIED" in run.output
+    assert "**Regression Passed**: `not run`" in run.output
+    assert "**Quality Gate**: `not run`" in run.output
+    assert _event_text(run, "REGRESSION_EXECUTED") == "Regression step: not run"
+    assert _event_text(run, "QUALITY_GATE_EVALUATED").endswith("not run")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("defect_id", ["DEF-001", "DEF-002", "DEF-003", "DEF-004", "DEF-005", "DEF-999"])
+async def test_rca_report_claims_no_resolved_defect(defect_id):
+    """The patch is never applied, so a good patch text is not a resolved defect."""
+    run = await DefectRCAAgent().execute(
+        task=f"Check defect {defect_id}", context={"defect_id": defect_id, "run_regression": False}
+    )
+    patch_text = "failed" if defect_id == "DEF-999" else "passed"
+    assert f"**Patch Text Check**: `{patch_text}`" in run.output
+    assert "**Defect Resolved**: `Not verified, the patch is not applied`" in run.output
+    assert "Yes" not in run.output.split("####")[0]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "outcome,regression_event",
+    [
+        ((False, 2, 1, 0, ["one test failed"]), "Regression step: 2 passed, 1 failed"),
+        ((False, 0, 0, 0, ["collection error"]), "Regression step: 0 passed, 0 failed"),
+    ],
+    ids=["failed-test", "broken-run"],
+)
+async def test_rca_report_says_failed_when_the_regression_run_failed(monkeypatch, outcome, regression_event):
+    monkeypatch.setattr(remediation, "execute_in_process_regression", lambda files: outcome)
+    run = await DefectRCAAgent().execute(task="Check defect DEF-001", context={"defect_id": "DEF-001"})
+    assert "stored patch check: REJECTED_REGRESSION_FAILURE" in run.output
+    assert "**Regression Passed**: `❌ Failed`" in run.output
+    assert _event_text(run, "REGRESSION_EXECUTED") == regression_event
 
 
 @pytest.mark.anyio

@@ -1,4 +1,5 @@
 {
+  "notice": "Historical. Not current evidence, not a certification. Fixed AI scores that were never measured were removed from this record. Security status, compliance and check wording was corrected too. No PCI DSS or other compliance assessment was done.",
   "goal_id": "GOAL-AUTO-001",
   "objective": "Complete the remaining production-readiness work for QA Intelligence Hub.",
   "run_id": "RUN-FACTORY-20261007-070733",
@@ -14,9 +15,9 @@
   "acceptance_criteria_met": 20,
   "total_acceptance_criteria": 20,
   "test_count": 475,
-  "security_status": "SECURE",
+  "security_status": "PAYLOAD_PATTERN_CHECK_ONLY",
   "performance_status": "WITHIN_SLA",
-  "rag_groundedness": 0.92,
+  "rag_groundedness": null,
   "quality_gate_status": "PASSED",
   "evidence_run_id": "RUN-FACTORY-20261007-070733",
   "commit_sha": "66efc3195ce4869fa633fe10d70251e6236ae640",
@@ -94,7 +95,7 @@
     },
     {
       "task_id": "TASK-11-SECURITY-AUDIT",
-      "name": "DAST Security & PCI DSS Masking Audit",
+      "name": "Payload Pattern & Card Masking Check",
       "agent_id": "SecurityAgent",
       "status": "PASSED",
       "retries": 0
@@ -194,13 +195,13 @@
       "pass_rate": 1.0
     },
     "security_results": {
-      "status": "SECURE",
+      "status": "PAYLOAD_PATTERN_CHECK_ONLY",
       "findings": 0,
-      "compliance_pct": 100.0
+      "compliance_pct": null
     },
     "ai_rag_results": {
-      "groundedness": 0.92,
-      "faithfulness": 0.94
+      "groundedness": null,
+      "faithfulness": null
     },
     "performance_results": {
       "p95_latency_ms": 118.0,
@@ -263,7 +264,7 @@
       {
         "state": "PRODUCTION_READY",
         "timestamp": "2026-10-07T07:07:35.665761+00:00",
-        "reason": "Release cycle fully certified and verified in production."
+        "reason": "Recorded by the local script; not a verified production state."
       }
     ],
     "final_verdict": "PRODUCTION_READY",

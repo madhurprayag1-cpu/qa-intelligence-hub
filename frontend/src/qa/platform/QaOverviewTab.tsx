@@ -7,7 +7,7 @@ export function QaOverviewTab() {
         <div>
           <h2 className="card-title">Connected Quality Engineering Platform</h2>
           <p className="card-subtitle">
-            System Architecture mapped from AGENTS.md Section 39
+            The four parts of this portfolio platform
           </p>
         </div>
       </div>
@@ -18,7 +18,7 @@ export function QaOverviewTab() {
             1. System Under Test (SUT)
           </h3>
           <p className="qpv-overview-text">
-            Synthetic airline reservation & NDC domain with PostgreSQL 18, SQLAlchemy 2.0, Alembic migrations, and multi-method payments.
+            Synthetic airline booking demo (NDC-inspired) with PostgreSQL, SQLAlchemy 2.0, Alembic migrations and simulated payments.
           </p>
         </div>
 
@@ -27,7 +27,7 @@ export function QaOverviewTab() {
             2. QA Engine & Gates
           </h3>
           <p className="qpv-overview-text">
-            Test registry with tag filtering, result normalization, and configurable release readiness quality gate metrics.
+            Test catalog, stored CI results and configurable quality gate policies.
           </p>
         </div>
 
@@ -36,7 +36,7 @@ export function QaOverviewTab() {
             3. AI Engine & RAG
           </h3>
           <p className="qpv-overview-text">
-            Replaceable model providers (AIProvider abstraction) ensuring zero vendor lock-in, RAG evaluation metrics, and specialist agents.
+            One provider interface with an offline mock, RAG evaluation metrics and rule-based QA assistants (no LLM).
           </p>
         </div>
 
@@ -45,7 +45,7 @@ export function QaOverviewTab() {
             4. CI/CD & Automation
           </h3>
           <p className="qpv-overview-text">
-            GitHub Actions pipeline with isolated PostgreSQL service container, automated database migrations, synthetic seeding, and regression testing.
+            GitHub Actions pipeline with a PostgreSQL service container, database migrations, synthetic seed data and regression tests.
           </p>
         </div>
       </div>

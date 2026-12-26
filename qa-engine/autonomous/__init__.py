@@ -1,13 +1,13 @@
-"""Autonomous Quality Engineering and Software Engineering Execution System.
+"""Scripted pipeline runner: a fixed task list run by rule-based steps (no language model).
 
-Adheres strictly to MASTER PROMPT Section 1-25:
+Follows docs/ENGINEERING_PRINCIPLES.md:
 - Standard Agent Contract
 - Goal Engine (.qa/goals/ & .qa/autonomous/goals/)
 - Dependency Task Graph
 - Persistent Resumable Execution State (.qa/autonomous/)
 - Central Tool Registry with Role-Based Permissions
-- Autonomous Closed Loop with RCA, Auto-Fix (max 3 attempts), and Regression
-- Five-Domain Comprehensive Audit & 10D RAG Evaluation
+- Task retries (max 3), failure analysis, template patch check, and regression
+- Five-domain test runs and the RAG benchmark (scores are read, never assumed)
 - Multi-Signal Quality Gate Integration (PRODUCTION_STRICT)
 """
 

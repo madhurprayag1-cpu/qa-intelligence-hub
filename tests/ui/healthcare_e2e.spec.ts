@@ -6,7 +6,7 @@ import { HealthcarePage } from "./pages/HealthcarePage";
  *
  * Tests the complete FHIR clinical workflow through the real browser:
  *   - Domain selection from the persistent Domain Selector
- *   - Patient Intake with HIPAA Safe Harbor SSN/phone masking
+ *   - Patient Intake with SSN and phone masking
  *   - LOINC vital/lab observation recording and table rendering
  *   - Practitioner appointment scheduling (happy + double-booking prevention)
  *   - Pediatric dosage calculation (happy + defect simulation)
@@ -14,10 +14,19 @@ import { HealthcarePage } from "./pages/HealthcarePage";
  *
  * Rules (AGENTS.md §16):
  *   - Uses real frontend → backend API → PostgreSQL persistence flow.
- *   - No domain APIs are mocked.
+ *   - No domain APIs are mocked. HC-10 only empties the patient list, because
+ *     other tests enroll patients in the same database.
  *   - Relies only on stable data-testid / ARIA selectors.
  *   - No arbitrary sleeps; uses deterministic Playwright waits.
  */
+/** A 45-minute slot no other test or earlier run uses: a random minute in 2030-2039. */
+function uniqueSlot(): { startDateTime: string; endDateTime: string } {
+  const iso = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
+  const minutes = Math.floor(Math.random() * 10 * 365 * 24 * 60);
+  const start = Date.UTC(2030, 0, 1) + minutes * 60_000;
+  return { startDateTime: iso(start), endDateTime: iso(start + 45 * 60_000) };
+}
+
 test.describe("Healthcare FHIR Workflow E2E Suite", () => {
   // -------------------------------------------------------------------
   // 1. Domain Selection
@@ -43,9 +52,9 @@ test.describe("Healthcare FHIR Workflow E2E Suite", () => {
   });
 
   // -------------------------------------------------------------------
-  // 2. Patient Intake & HIPAA Masking
+  // 2. Patient Intake & Masking
   // -------------------------------------------------------------------
-  test("HC-02: Patient intake enrolls patient and applies HIPAA SSN/phone masking", async ({ page }) => {
+  test("HC-02: Patient intake enrolls patient and masks the SSN and phone", async ({ page }) => {
     const hcPage = new HealthcarePage(page);
     await hcPage.goto();
 
@@ -61,13 +70,13 @@ test.describe("Healthcare FHIR Workflow E2E Suite", () => {
     });
 
     expect(msg).toContain("enrolled successfully");
-    expect(msg).toContain("HIPAA");
+    expect(msg).toContain("SSN and phone masked");
 
     // Active patient card should now be visible
     await expect(hcPage.activePatientCard).toBeVisible();
 
-    // HIPAA badge displayed
-    await expect(hcPage.hipaaStatusBadge).toBeVisible();
+    // The badge says what was checked, not a compliance claim
+    await expect(hcPage.hipaaStatusBadge).toContainText("SSN MASKED");
 
     // SSN must be masked – should NOT contain the raw digits
     const ssnText = await hcPage.patientSsnMasked.textContent() ?? "";
@@ -147,24 +156,16 @@ test.describe("Healthcare FHIR Workflow E2E Suite", () => {
       email: `appt.patient${ts}@synthetic.qahub.io`,
     });
 
-    // Schedule with a distinct future time slot
-    await hcPage.scheduleAppointment({
-      startDateTime: "2027-01-15T10:00:00Z",
-      endDateTime: "2027-01-15T10:45:00Z",
-    });
+    await hcPage.scheduleAppointment(uniqueSlot());
 
-    // Success or the appointment table shows the record
-    const successOrTable = await Promise.race([
-      hcPage.successBanner.waitFor({ state: "visible", timeout: 12000 }).then(() => "success"),
-      hcPage.appointmentsListWrapper.waitFor({ state: "visible", timeout: 12000 }).then(() => "table"),
-    ]);
-    expect(["success", "table"]).toContain(successOrTable);
+    await expect(hcPage.successBanner).toContainText(/Appointment \S+ scheduled with Practitioner\//);
+    await expect(hcPage.appointmentsTable).toBeVisible();
   });
 
   // -------------------------------------------------------------------
-  // 6. Appointment – Double-Booking Prevention Defect Simulation
+  // 6. Appointment – Double-Booking Defect Simulation
   // -------------------------------------------------------------------
-  test("HC-06: DEF-HC-003 double-booking defect triggers error banner", async ({ page }) => {
+  test("HC-06: a taken slot is refused, and DEF-HC-003 books it twice", async ({ page }) => {
     const hcPage = new HealthcarePage(page);
     await hcPage.goto();
 
@@ -177,18 +178,17 @@ test.describe("Healthcare FHIR Workflow E2E Suite", () => {
       email: `dblbook.patient${ts}@synthetic.qahub.io`,
     });
 
-    // Inject double-booking defect
-    await hcPage.scheduleAppointment({
-      startDateTime: "2027-03-01T09:00:00Z",
-      endDateTime: "2027-03-01T09:45:00Z",
-      defect: "DEF-HC-003",
-    });
+    // Book the slot once, and prove a second booking of it is refused.
+    const slot = uniqueSlot();
+    await hcPage.scheduleAppointment(slot);
+    await expect(hcPage.successBanner).toContainText(/Appointment \S+ scheduled/);
+    await hcPage.scheduleAppointment(slot);
+    await expect(hcPage.errorBanner).toContainText("Practitioner calendar conflict");
 
-    // The defect should produce an error or a success with "conflict" in the message
-    const errorVisible = await hcPage.errorBanner.isVisible().catch(() => false);
-    const successText = await hcPage.successBanner.textContent().catch(() => "");
-    const defectDetected = errorVisible || successText.toLowerCase().includes("conflict");
-    expect(defectDetected).toBeTruthy();
+    // The defect skips that check: the same slot is now booked a second time.
+    await hcPage.scheduleAppointment({ ...slot, defect: "DEF-HC-003" });
+    await expect(hcPage.successBanner).toContainText("double booking");
+    await expect(hcPage.errorBanner).toHaveCount(0);
   });
 
   // -------------------------------------------------------------------
@@ -216,27 +216,20 @@ test.describe("Healthcare FHIR Workflow E2E Suite", () => {
   // -------------------------------------------------------------------
   // 8. Dosage – DEF-HC-004 Rounding Defect Simulation
   // -------------------------------------------------------------------
-  test("HC-08: DEF-HC-004 dosage rounding defect is detected and reported", async ({ page }) => {
+  test("HC-08: DEF-HC-004 rounds the default dose down and the result reports it", async ({ page }) => {
     const hcPage = new HealthcarePage(page);
     await hcPage.goto();
 
-    await hcPage.calculateDosage({
-      drug: "Amoxicillin",
-      weightKg: "80",
-      mgPerKg: "500",
-      frequencyHours: "8",
-      defect: "DEF-HC-004",
-    });
+    // Default form values: 15.7 kg x 20 mg/kg = 314 mg.
+    await hcPage.calculateDosage({});
+    await expect(page.getByTestId("dosage-single-dose")).toHaveText("314 mg");
+    await expect(page.getByTestId("dosage-precision-badge")).toContainText("PRECISION VERIFIED");
 
-    // The defect response is rendered in the result or surfaced as a validation
-    // alert. Wait on those observable states instead of sleeping.
-    await expect(hcPage.errorBanner.or(hcPage.dosageResultBox)).toBeVisible({ timeout: 12000 });
-    const errorVisible = await hcPage.errorBanner.isVisible();
-    if (errorVisible) {
-      await expect(hcPage.errorBanner).toContainText(/dosage|dose|overflow|exceed|max/i);
-    } else {
-      await expect(hcPage.dosageResultBox).toContainText(/exceed|overflow|warning|max/i);
-    }
+    // The defect rounds down to the nearest 10 mg.
+    await hcPage.calculateDosage({ defect: "DEF-HC-004" });
+    await expect(page.getByTestId("dosage-single-dose")).toHaveText("310 mg");
+    await expect(page.getByTestId("dosage-precision-badge")).toContainText("ROUNDING ERROR DETECTED");
+    await expect(page.getByTestId("dosage-warning-alert")).toBeVisible();
   });
 
   // -------------------------------------------------------------------
@@ -259,35 +252,28 @@ test.describe("Healthcare FHIR Workflow E2E Suite", () => {
 
     // After enrollment, the SSN field should contain unmasked data (defect behavior)
     await expect(hcPage.activePatientCard).toBeVisible({ timeout: 12000 });
-    const ssnText = await hcPage.patientSsnMasked.textContent() ?? "";
-    // DEF-HC-001: raw SSN should NOT be masked → it contains the digits
-    const defectActive = ssnText.includes("999") || !ssnText.includes("***");
-    expect(defectActive).toBeTruthy();
+    // DEF-HC-001: the full SSN comes back, and the badge says so
+    await expect(hcPage.patientSsnMasked).toHaveText("999-88-7777");
+    await expect(hcPage.hipaaStatusBadge).toContainText("PHI LEAK DETECTED");
   });
 
   // -------------------------------------------------------------------
   // 10. Validation – Submit observation without active patient
   // -------------------------------------------------------------------
-  test("HC-10: Submitting observation without active patient shows error", async ({ page }) => {
+  test("HC-10: Without an active patient, observations and appointments cannot be submitted", async ({ page }) => {
+    await page.route("**/healthcare/patients", (route) =>
+      route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: "[]" }),
+    );
+    const patientsLoaded = page.waitForResponse((r) => r.url().endsWith("/healthcare/patients") && r.request().method() === "GET");
     const hcPage = new HealthcarePage(page);
     await hcPage.goto();
+    await patientsLoaded;
 
-    // Wait for view to load but do NOT enroll a patient
-    await expect(hcPage.vitalObservationCard).toBeVisible();
-
-    // Directly submit the observation form (requires active patient)
-    // First clear the preloaded active patient by navigating to the domain fresh
-    // The error handling message should surface
-    await hcPage.submitObservationBtn.click();
-
-    // Either error banner is shown, or the button is disabled in the current state
-    const errorVisible = await hcPage.errorBanner.isVisible().catch(() => false);
-    // If no error, the component guards it at the UI level (button disabled/no-op)
-    // Both outcomes are acceptable guards
-    if (errorVisible) {
-      await expect(hcPage.errorBanner).toContainText(/patient/i);
-    }
-    // If not visible, the UI guard prevented submission – assert view is still stable
-    await expect(hcPage.view).toBeVisible();
+    await expect(hcPage.selectPractitioner.locator("option").first()).toBeAttached();
+    await expect(hcPage.activePatientCard).toHaveCount(0);
+    await expect(hcPage.submitObservationBtn).toBeDisabled();
+    await expect(hcPage.submitAppointmentBtn).toBeDisabled();
+    // The intake form is the way forward, so it stays open.
+    await expect(hcPage.submitPatientBtn).toBeEnabled();
   });
 });
