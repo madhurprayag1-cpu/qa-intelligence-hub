@@ -12,10 +12,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core import auth
+from app.core import auth, production_safety
 from app.core.config import settings
 from app.core.production_safety import HOSTED_RUNTIME_MARKERS, is_production_runtime
 from app.main import app
+from tests.conftest import auth_headers
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _ALL_SIGNALS = ("APP_ENV", "VERCEL", "VERCEL_ENV", *HOSTED_RUNTIME_MARKERS)
@@ -88,6 +89,48 @@ def test_vercel_dev_is_local(clean_env):
 def test_hosting_platform_marker_is_production(clean_env, marker):
     clean_env.setenv(marker, "some-service")
     assert is_production_runtime() is True
+
+
+@pytest.mark.parametrize(
+    "marker",
+    ["AWS_LAMBDA_FUNCTION_NAME", "WEBSITE_SITE_NAME", "CONTAINER_APP_NAME"],
+    ids=["lambda", "app-service", "aca"],
+)
+def test_lambda_and_azure_hosts_are_production(clean_env, marker):
+    clean_env.delenv(marker, raising=False)
+    assert is_production_runtime() is False
+    clean_env.setenv(marker, "some-service")
+    assert is_production_runtime() is True
+
+
+def _without_the_edge_policy(monkeypatch) -> TestClient:
+    """The route's own check alone: the middleware is told this is development."""
+    monkeypatch.setattr(production_safety, "is_production_runtime", lambda: False)
+    return TestClient(app)
+
+
+@pytest.mark.parametrize(
+    "signal", [{"environment": "prodution"}, {"VERCEL": "1"}, {"K_SERVICE": "api"}], ids=["typo", "vercel", "cloud-run"]
+)
+def test_routes_follow_the_shared_production_check(clean_env, signal):
+    """The four routes with a check of their own refuse on every production signal."""
+    for name, value in signal.items():
+        if name == "environment":
+            clean_env.setattr(settings, name, value)
+        else:
+            clean_env.setenv(name, value)
+    client = _without_the_edge_policy(clean_env)
+    staff = auth_headers("qa@qahub.io")
+
+    login = {"email": "qa@qahub.io", "password": "qa123"}
+    booking = {"flight_id": 1, "passenger_name": "Route Check", "passenger_email": "route@example.com", "seats": 1}
+    answers = {
+        "demo-users": client.get("/auth/demo-users").status_code,
+        "login": client.post("/auth/login", json=login).status_code,
+        "bookings": client.post("/bookings", headers=staff, json=booking).status_code,
+        "payments": client.post("/payments", headers=staff, json={"booking_id": 1, "method": "CASH"}).status_code,
+    }
+    assert answers == {"demo-users": 404, "login": 403, "bookings": 403, "payments": 403}
 
 
 def test_misconfigured_vercel_ignores_role_header_and_blocks_writes(clean_env):

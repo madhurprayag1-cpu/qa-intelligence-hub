@@ -1,7 +1,7 @@
-"""Automated Audit Suite for 10-Dimensional RAG Evaluation Dataset.
+"""Automated audit of the RAG evaluation dataset: 15 cases in 10 categories.
 
-Adheres strictly to MASTER PROMPT Section 10, AGENTS.md Sections 10, 18, 19:
-- Validates RAG across all 10 critical dimensions:
+Follows docs/ENGINEERING_PRINCIPLES.md, sections 10, 18 and 19:
+- Checks RAG in 10 question categories:
     1. Standard questions
     2. Domain-specific questions across all 5 domains
     3. Paraphrased questions

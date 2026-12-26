@@ -3,10 +3,11 @@ from fastapi.testclient import TestClient
 
 from app.core.auth import User
 from tests.conftest import authenticated_as
+from tests.helpers.flights import future_flights
 
 
 def _create_booking(client: TestClient, owner_id: int = 801) -> dict:
-    flights = client.get("/flights").json()
+    flights = future_flights()
     flight = next(item for item in flights if item.get("available_seats", 0) > 3)
     owner = User(
         id=owner_id,
@@ -73,7 +74,7 @@ def test_passenger_cannot_create_or_read_payment_for_another_users_booking(clien
 
 @pytest.mark.requirement("REQ-AUTHZ-002")
 def test_booking_creation_requires_authentication(client: TestClient):
-    flight = client.get("/flights").json()[0]
+    flight = future_flights()[0]
     response = client.post(
         "/bookings",
         json={

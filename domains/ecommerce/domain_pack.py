@@ -1,6 +1,6 @@
 """E-Commerce Domain Pack Definition & Registration.
 
-Adheres strictly to Master Architecture Directive & AGENTS.md Sections 1-4:
+Follows docs/ENGINEERING_PRINCIPLES.md, sections 1-4:
 - Implements DomainPack protocol for E-Commerce / Digital Retail Systems.
 - Auto-registers with the central domain_registry.
 - Encapsulates domain capabilities, RAG sources, defect catalog, regression patterns, and metadata.
@@ -56,7 +56,7 @@ ecommerce_domain_pack = DomainPack(
     defect_catalog={d.code: f"{d.name}: {d.description}" for d in ECOMMERCE_DEFECT_REGISTRY.values()},
     regression_patterns=ECOMMERCE_REGRESSION_PATTERNS,
     metadata={
-        "regulatory_standard": "FTC Mail Order Rule / Consumer Rights Directive / PCI DSS",
+        "regulatory_standard": "None applied (FTC Mail Order Rule, Consumer Rights Directive and PCI DSS are sample topics only)",
         "primary_currency": "USD",
         "supported_categories": ["ELECTRONICS", "APPAREL", "HOME_GOODS", "BOOKS", "BEAUTY"],
     },

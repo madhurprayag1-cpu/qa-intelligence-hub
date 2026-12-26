@@ -32,6 +32,7 @@ from sqlalchemy import select
 from app.models.booking import Booking
 from app.models.flight import Flight
 from tests.conftest import auth_headers
+from tests.helpers.flights import future_flights
 
 from resilience.fault_injection import (
     OUTAGE_MESSAGE,
@@ -58,10 +59,9 @@ def _bookings_for(email: str) -> int:
 
 @pytest.fixture()
 def bookable_flight_id(api) -> int:
-    flights = api.get(SEARCH_URL).json()
-    roomy = [f for f in flights if f["available_seats"] >= 5]
-    assert roomy, "seed data has no ATH-SKG flight with 5 free seats"
-    return roomy[-1]["flight_id"]
+    roomy = [f for f in future_flights() if f["available_seats"] >= 5]
+    assert roomy, "seed data has no future flight with 5 free seats"
+    return roomy[-1]["id"]
 
 
 def _booking_payload(flight_id: int, email: str) -> dict:

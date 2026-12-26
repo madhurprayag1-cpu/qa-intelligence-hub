@@ -1,9 +1,9 @@
 """Airline Domain Synthetic Test Data Factories.
 
-Adheres strictly to the Master Architecture Directive:
+Follows docs/ENGINEERING_PRINCIPLES.md:
 - Domain-specific synthetic passenger, booking, and payment payload generation.
 - Reuses PersonGenerator and IdentifierGenerator from core base_factories.
-- 100% deterministic, synthetic, and safe for portfolio demonstrations.
+- Synthetic values only (partly random), safe for portfolio demonstrations.
 - Strictly backward-compatible with all existing tests and fixtures.
 """
 

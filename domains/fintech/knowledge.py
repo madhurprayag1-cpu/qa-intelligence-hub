@@ -30,7 +30,7 @@ FINTECH_KNOWLEDGE_DOCS: List[Dict[str, Any]] = [
     {
         "document_id": "FINTECH-ISO20022-01",
         "text": (
-            "Interbank and cross-border payments strictly adhere to the ISO 20022 messaging standard. The pain.001 message "
+            "Synthetic policy text: interbank and cross-border payments use the ISO 20022 messaging standard. The pain.001 message "
             "(Customer Credit Transfer Initiation) initiates payments from a debtor to a creditor. Mandatory attributes include "
             "debtor IBAN, creditor IBAN, receiving agent SWIFT BIC, instructed amount, currency, and a 4-character ISO purpose code "
             "(e.g., SALA for salary, INTE for interest). Transactions missing valid IBAN checksums or recognized BIC codes fail "
@@ -47,7 +47,7 @@ FINTECH_KNOWLEDGE_DOCS: List[Dict[str, Any]] = [
     {
         "document_id": "FINTECH-KYC-AML-01",
         "text": (
-            "Customer onboarding enforces Anti-Money Laundering (AML) and Know Your Customer (KYC) compliance regulations. "
+            "Synthetic policy text: customer onboarding applies Anti-Money Laundering (AML) and Know Your Customer (KYC) rules. "
             "Onboarding is categorized into three verification tiers: Tier 1 Basic with a $1,000 daily transfer ceiling; Tier 2 Verified "
             "requiring tax identification and proof of address with a $25,000 daily limit; and Tier 3 Enhanced for corporate accounts. "
             "Any single transaction exceeding $10,000 triggers an automated Bank Secrecy Act (BSA) Currency Transaction Report (CTR) flag. "
@@ -81,7 +81,7 @@ FINTECH_KNOWLEDGE_DOCS: List[Dict[str, Any]] = [
     {
         "document_id": "FINTECH-PCIDSS-01",
         "text": (
-            "All payment processing adheres strictly to PCI DSS 4.0 Requirement 3. Primary Account Numbers (PAN) must be masked "
+            "Synthetic policy text on the topic of PCI DSS 4.0 Requirement 3: Primary Account Numbers (PAN) must be masked "
             "to show only the first six and last four digits, or replaced with irreversible tokens. Sensitive Authentication Data (SAD), "
             "including card validation values (CVV/CVC) and full magnetic stripe data, must never be stored post-authorization under any "
             "circumstances. Cryptographic keys for tokenized payment storage must be rotated every 12 months."

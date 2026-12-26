@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 from tests.conftest import authenticated
+from tests.helpers.flights import future_flights
 
 
 @pytest.mark.requirement("REQ-AUTH-001")
@@ -65,8 +66,7 @@ def test_tampered_jwt_token_rejection(client: TestClient):
 @pytest.mark.requirement("REQ-AUTHZ-001")
 def test_idor_passenger_cannot_inspect_other_passenger_booking(client: TestClient):
     # 1. Create a booking for victim passenger
-    flights_resp = client.get("/flights")
-    available_flights = [f for f in flights_resp.json() if f.get("available_seats", 0) > 3]
+    available_flights = [f for f in future_flights() if f.get("available_seats", 0) > 3]
     flight = available_flights[0]
 
     with authenticated(client, email="qa@qahub.io"):
@@ -102,8 +102,7 @@ def test_idor_passenger_cannot_inspect_other_passenger_booking(client: TestClien
 
 @pytest.mark.requirement("REQ-AUTHZ-001")
 def test_idor_passenger_cannot_cancel_other_passenger_booking(client: TestClient):
-    flights_resp = client.get("/flights")
-    available_flights = [f for f in flights_resp.json() if f.get("available_seats", 0) > 3]
+    available_flights = [f for f in future_flights() if f.get("available_seats", 0) > 3]
     flight = available_flights[0]
 
     with authenticated(client, email="qa@qahub.io"):
@@ -136,8 +135,7 @@ def test_idor_passenger_cannot_cancel_other_passenger_booking(client: TestClient
 
 
 def test_staff_role_can_inspect_booking_for_customer_support(client: TestClient):
-    flights_resp = client.get("/flights")
-    available_flights = [f for f in flights_resp.json() if f.get("available_seats", 0) > 3]
+    available_flights = [f for f in future_flights() if f.get("available_seats", 0) > 3]
     flight = available_flights[0]
 
     with authenticated(client):
@@ -236,7 +234,7 @@ def test_auth_demo_session_issuance_and_booking_authorization(client: TestClient
     assert me_resp.json()["email"] == "passenger@qahub.io"
 
     # 3. Create booking with server-issued demo token
-    flights = client.get("/flights").json()
+    flights = future_flights()
     flight = next(f for f in flights if f.get("available_seats", 0) > 2)
     booking_resp = client.post(
         "/bookings",

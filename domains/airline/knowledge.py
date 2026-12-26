@@ -62,7 +62,7 @@ AIRLINE_KNOWLEDGE_DOCS: List[Dict[str, Any]] = [
     {
         "document_id": "AIRLINE-NDC-01",
         "text": (
-            "The airline reservation engine implements IATA NDC 21.3 schemas. The AirShopping service exposes "
+            "Synthetic policy text on the topic of IATA NDC 21.3 schemas: the AirShopping service exposes "
             "multi-carrier flight offer discovery. The OfferPrice service guarantees 30-minute fare and seat locks "
             "for selected offers. The OrderCreate service generates confirmed Passenger Name Records (PNR) and "
             "OrderIDs. The OrderCancel service executes synchronous reservation teardown and refund dispatch. The NDC standard also defines ancillary offers (ancillaries), including baggage, seat selection, and meal services, alongside the core flight offer."
