@@ -25,7 +25,7 @@ if str(_REPO_ROOT / "ai-engine") not in sys.path:
 from autonomous.rag_report import evaluate_gate_with_rag, read_rag_measurement
 from evidence_engine import get_current_git_sha
 from quality_gate import PRESET_POLICIES, QualityGateInput, QualityGateResult
-from regression_selector import RegressionPlan, select_regression_tests
+from regression_selector import RegressionPlan, get_effective_file_map, select_regression_tests
 from governance_controls import validate_execution_policy
 
 
@@ -283,6 +283,16 @@ def _remediation_timeout_seconds() -> int:
     return timeout_seconds
 
 
+def _runnable_test_files(test_files: List[str]) -> List[str]:
+    """The requested files that may run: named in the regression map and present in this repository.
+
+    Paths are resolved from the repository root, never from the current folder, so the
+    answer is the same when the API is started from backend/.
+    """
+    allowlist = {name for config in get_effective_file_map().values() for name in config["tests"]}
+    return [name for name in test_files if name in allowlist and (_REPO_ROOT / name).is_file()]
+
+
 def execute_in_process_regression(
     test_files: List[str],
 ) -> Tuple[bool, int, int, int, List[str]]:
@@ -311,7 +321,7 @@ def execute_in_process_regression(
     except ValueError as exc:
         return False, 0, 1, 0, [f"Execution policy rejected: {exc}"]
 
-    valid_files = [f for f in test_files if Path(f).exists()]
+    valid_files = _runnable_test_files(test_files)
     if not valid_files:
         return True, 0, 0, 0, []
 

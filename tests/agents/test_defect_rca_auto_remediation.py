@@ -6,6 +6,9 @@
 - POST /ai/rca/remediate returns the same result.
 """
 
+import subprocess
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -25,6 +28,8 @@ from remediation import (
     validate_defect_resolution,
 )
 
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # The routes under test need a QA staff token off Vercel (roadmap P1-6).
 client = TestClient(app, headers=auth_headers("qa@qahub.io"))
@@ -126,6 +131,48 @@ def test_regression_impact_selection_for_defect_patches():
 
     plan_def004 = select_regression_tests(["ai-engine/rag.py"])
     assert any("ai" in t or "rag" in t for t in plan_def004.selected_test_files)
+
+
+def test_regression_tests_run_when_started_from_the_backend_folder(monkeypatch):
+    """The README starts the API from backend/, so the current folder is not the repository root."""
+    monkeypatch.chdir(REPO_ROOT / "backend")
+    is_green, passed, failed, _skipped, errors = remediation.execute_in_process_regression(
+        ["tests/unit/test_openapi_diff.py"]
+    )
+    assert (is_green, failed, errors) == (True, 0, [])
+    assert passed > 0
+
+
+@pytest.mark.parametrize("defect_id", ["DEF-001", "DEF-002", "DEF-003", "DEF-004", "DEF-005"])
+def test_every_picked_test_file_runs_from_the_repository_root(monkeypatch, defect_id):
+    monkeypatch.chdir(REPO_ROOT / "backend")
+    started = []
+    real_run = subprocess.run
+
+    def fake_pytest(command, **kwargs):
+        if "pytest" not in command:
+            return real_run(command, **kwargs)
+        started.append((command[-1], Path(kwargs["cwd"])))
+        return subprocess.CompletedProcess(command, 0, stdout="2 passed in 0.01s\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_pytest)
+    result = execute_remediation_workflow(defect_id)
+    assert started == [(name, REPO_ROOT) for name in result.regression_plan.selected_test_files]
+    assert result.tests_executed == 2 * len(started) > 0
+
+
+@pytest.mark.parametrize("folder", [".", "backend"])
+def test_only_test_files_of_the_regression_map_can_run(monkeypatch, folder):
+    monkeypatch.chdir(REPO_ROOT / folder)
+    monkeypatch.setattr(subprocess, "run", lambda *_args, **_kwargs: pytest.fail("a file outside the map was run"))
+    outside = [
+        "tests/conftest.py",
+        "tests/api/../api/test_bookings.py",
+        str(REPO_ROOT / "tests" / "api" / "test_bookings.py"),
+        "../README.md",
+        "-V",
+    ]
+    assert remediation.execute_in_process_regression(outside) == (True, 0, 0, 0, [])
 
 
 # --- 4. Autonomous Remediation Workflow Tests ---
