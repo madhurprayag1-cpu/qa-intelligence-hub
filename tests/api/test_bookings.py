@@ -1,5 +1,6 @@
 import pytest
 from tests.conftest import authenticated
+from tests.helpers.flights import future_flights
 
 
 @pytest.mark.requirement("REQ-BOOK-001")
@@ -22,10 +23,7 @@ def test_booking_validation_contract(client):
 @pytest.mark.requirement("REQ-BOOK-001")
 def test_create_and_retrieve_booking(client):
     # Find an active flight
-    flights_resp = client.get("/flights")
-    assert flights_resp.status_code == 200
-    flights = flights_resp.json()
-    assert len(flights) > 0
+    flights = future_flights()
 
     available_flights = [f for f in flights if f.get("available_seats", 0) > 5]
     target_flight = available_flights[0] if available_flights else flights[0]
@@ -81,9 +79,7 @@ def test_booking_not_found(client):
 
 @pytest.mark.requirement("REQ-BOOK-001")
 def test_booking_insufficient_seats(client):
-    flights_resp = client.get("/flights")
-    assert flights_resp.status_code == 200
-    target_flight = flights_resp.json()[0]
+    target_flight = future_flights()[0]
 
     # Attempt to book more seats than available if possible, or validation limit
     # Schema limits seats to max 9. If available seats was less than 9, test that:

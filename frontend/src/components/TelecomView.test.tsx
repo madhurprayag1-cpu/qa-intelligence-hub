@@ -235,24 +235,28 @@ describe("TelecomView main actions", () => {
     );
   });
 
-  it("moves the line to a new lifecycle status", async () => {
+  it.each([
+    ["ACTIVE", "active"],
+    ["SUSPENDED", "suspended"],
+    ["TERMINATED", "terminated"],
+  ])("sends the status %s as the value the API accepts", async (choice, sent) => {
     const fetchMock = stubTelecom((url, init) =>
-      init?.method === "POST" && url.endsWith("/status") ? jsonResponse(subscriber({ status: "suspended" })) : undefined,
+      init?.method === "POST" && url.endsWith("/status") ? jsonResponse(subscriber({ status: sent })) : undefined,
     );
     const user = userEvent.setup();
 
     render(<TelecomView />);
     await provision(user);
-    await user.selectOptions(screen.getByTestId("select-sub-status"), "SUSPENDED");
+    await user.selectOptions(screen.getByTestId("select-sub-status"), choice);
     await user.click(screen.getByTestId("submit-transition-btn"));
 
     expect(await screen.findByTestId("telecom-success-banner")).toHaveTextContent(
-      "Subscriber +15550100042 transitioned to status: suspended.",
+      `Subscriber +15550100042 transitioned to status: ${sent}.`,
     );
-    expect(screen.getByTestId("subscriber-status")).toHaveTextContent("STATUS: suspended");
+    expect(screen.getByTestId("subscriber-status")).toHaveTextContent(`STATUS: ${sent}`);
     const [[url, init]] = callsTo(fetchMock, "POST", "/status") as [[string, RequestInit]];
     expect(url).toContain(encodeURIComponent("+15550100042"));
-    expect(requestJsonBody(init)).toEqual({ target_status: "SUSPENDED" });
+    expect(requestJsonBody(init)).toEqual({ target_status: sent });
   });
 
   it("reports a CPNI leak when the profile carries a diagnostic trace", async () => {

@@ -18,6 +18,7 @@ import { EcommercePage } from "./pages/EcommercePage";
  *   - Real frontend → backend API → PostgreSQL persistence.
  *   - No domain APIs mocked.
  *   - Deterministic waits; no arbitrary sleeps.
+ *   - One expected result per test. A defect test asserts the defect's own effect.
  */
 test.describe("E-Commerce Retail Workflow E2E Suite", () => {
   // -------------------------------------------------------------------
@@ -71,27 +72,16 @@ test.describe("E-Commerce Retail Workflow E2E Suite", () => {
 
     await expect(ecPage.productList).toBeVisible({ timeout: 10000 });
 
-    // Get initial count
-    const allCards = ecPage.page.locator('[data-testid^="product-card-"]');
-    const initialCount = await allCards.count();
+    // Built-in catalog: the headphones are ELECTRONICS, the T-shirt is APPAREL.
+    await expect(ecPage.productCard("SKU-ECOM-1001")).toBeVisible();
+    await expect(ecPage.productCard("SKU-ECOM-1003")).toBeVisible();
 
-    // Apply a category filter
-    const categorySelect = ecPage.selectProductCategory;
-    const options = await categorySelect.locator("option").allTextContents();
-    const filterableCategories = options.filter((o) => o.toLowerCase() !== "all");
+    await ecPage.selectProductCategory.selectOption("APPAREL");
 
-    if (filterableCategories.length > 0) {
-      await categorySelect.selectOption({ index: 1 });
-      // The list is rendered from the selected category; assert its state
-      // after the controlled filter change rather than using a fixed delay.
-      const selectedCategory = await categorySelect.inputValue();
-      await expect(categorySelect).toHaveValue(selectedCategory);
-      const filteredCount = await allCards.count();
-      // Either the list is shorter or remains full (all items match filter)
-      expect(filteredCount).toBeLessThanOrEqual(initialCount);
-    }
-    // If no filterable categories exist, assert catalog still visible
-    await expect(ecPage.productList).toBeVisible();
+    await expect(ecPage.productCard("SKU-ECOM-1001")).toHaveCount(0);
+    await expect(ecPage.productCard("SKU-ECOM-1003")).toBeVisible();
+    const cards = ecPage.page.locator('[data-testid^="product-card-"]');
+    await expect(cards.filter({ hasNotText: "APPAREL" })).toHaveCount(0);
   });
 
   // -------------------------------------------------------------------
@@ -257,60 +247,76 @@ test.describe("E-Commerce Retail Workflow E2E Suite", () => {
   // -------------------------------------------------------------------
   // 9. RMA / Refund Workflow
   // -------------------------------------------------------------------
-  test("EC-09: RMA refund submission produces a refund result", async ({ page }) => {
+  test("EC-09: RMA refund of an own order is paid out in full", async ({ page }) => {
     const ecPage = new EcommercePage(page);
     await ecPage.goto();
 
-    await expect(ecPage.returnsSection).toBeVisible();
+    // A refund needs an order of this user: buy one unit of the product that the page puts into the cart.
+    const cartRow = ecPage.page.locator('[data-testid^="cart-row-"]').first();
+    await expect(cartRow).toBeVisible({ timeout: 10000 });
+    const sku = ((await cartRow.getAttribute("data-testid")) ?? "").replace("cart-row-", "");
+    const unitPrice = (await ecPage.cartLine(sku)).unitPrice;
+    const ts = Date.now();
+    await ecPage.checkout({ customerId: `CUST-RMA-${ts}`, email: `rma.e2e${ts}@synthetic.qahub.io` });
+    const orderId = await ecPage.confirmedOrderId();
+
+    await ecPage.processRefund({
+      rmaId: `RMA-E2E-${ts}`,
+      orderId,
+      sku,
+      amount: unitPrice.toFixed(2),
+      reason: "E2E test return: product defective",
+    });
+
+    await expect(ecPage.refundResultBox).toContainText(`DISBURSED: $${unitPrice.toFixed(2)}`, { timeout: 12000 });
+    await expect(ecPage.successBanner).toContainText(`for Return RMA-E2E-${ts}.`);
+    await expect(ecPage.errorBanner).toBeHidden();
+  });
+
+  test("EC-12: RMA refund of an unknown order is refused", async ({ page }) => {
+    const ecPage = new EcommercePage(page);
+    await ecPage.goto();
 
     const ts = Date.now();
     await ecPage.processRefund({
       rmaId: `RMA-E2E-${ts}`,
       orderId: `ORD-E2E-${ts}`,
-      sku: "SKU-001",
+      sku: "SKU-ECOM-1001",
       amount: "19.99",
-      reason: "E2E test return – product defective",
+      reason: "E2E test return: unknown order",
     });
 
-    // A completed refund produces a result; an unknown synthetic order is
-    // explicitly rejected. Either outcome must be observable and meaningful.
-    await expect(ecPage.refundResultBox.or(ecPage.errorBanner)).toBeVisible({ timeout: 12000 });
-    if (await ecPage.errorBanner.isVisible()) {
-      await expect(ecPage.errorBanner).toContainText(/order|refund|RMA|not found|invalid/i);
-    } else {
-      await expect(ecPage.refundResultBox).toContainText(/refund|RMA|amount|status/i);
-    }
+    await expect(ecPage.errorBanner).toContainText(`Order ORD-E2E-${ts} not found.`, { timeout: 12000 });
+    await expect(ecPage.refundResultBox).toBeHidden();
   });
 
   // -------------------------------------------------------------------
-  // 10. DEF-EC-002 Race Condition Overselling Defect
+  // 10. DEF-EC-002 Promo Stacking Defect
   // -------------------------------------------------------------------
-  test("EC-10: DEF-EC-002 overselling race defect is detected in checkout", async ({ page }) => {
+  test("EC-10: DEF-EC-002 promo stacking charges only 5% of the subtotal", async ({ page }) => {
     const ecPage = new EcommercePage(page);
     await ecPage.goto();
 
-    await expect(ecPage.productList).toBeVisible({ timeout: 10000 });
-    const productCards = ecPage.page.locator('[data-testid^="product-card-"]');
-    await expect(productCards.first()).toBeVisible({ timeout: 10000 });
-    const firstCardTestId = await productCards.first().getAttribute("data-testid") ?? "";
-    const sku = firstCardTestId.replace("product-card-", "");
-    await ecPage.addToCart(sku).click();
-    await expect(ecPage.cartRow(sku)).toBeVisible();
+    const cartRow = ecPage.page.locator('[data-testid^="cart-row-"]').first();
+    await expect(cartRow).toBeVisible({ timeout: 10000 });
+    const sku = ((await cartRow.getAttribute("data-testid")) ?? "").replace("cart-row-", "");
+    const line = await ecPage.cartLine(sku);
+    const subtotal = line.unitPrice * line.quantity;
 
-    // Inject checkout defect
+    // The correct total for the same cart: no promo code, so at least the subtotal plus tax.
+    await ecPage.validateCartBtn.click();
+    await expect(ecPage.cartTotalAmount).toBeVisible({ timeout: 12000 });
+    const correctTotal = Number(((await ecPage.cartTotalAmount.textContent()) ?? "").replace("$", ""));
+    expect(correctTotal).toBeGreaterThan(subtotal);
+
     await ecPage.selectCheckoutDefect.selectOption("DEF-EC-002");
-
     const ts = Date.now();
-    await ecPage.inputCustomerId.fill(`CUST-RACE-${ts}`);
-    await ecPage.inputCustomerEmail.fill(`race.e2e${ts}@synthetic.qahub.io`);
-    await ecPage.submitCheckoutBtn.click();
+    await ecPage.checkout({ customerId: `CUST-PROMO-${ts}`, email: `promo.e2e${ts}@synthetic.qahub.io` });
 
-    await expect(ecPage.errorBanner.or(ecPage.orderConfirmationBox)).toBeVisible({ timeout: 15000 });
-    if (await ecPage.errorBanner.isVisible()) {
-      await expect(ecPage.errorBanner).toContainText(/stock|inventory|race|order|checkout/i);
-    } else {
-      await expect(ecPage.orderConfirmationBox).toContainText(/order|total|authorized/i);
-    }
+    // The defect's own effect: 95% off, no shipping, no tax, and the order is still authorized.
+    const chargedTotal = Number(((await ecPage.checkoutTotalAmount.textContent()) ?? "").replace("$", ""));
+    expect(chargedTotal).toBeCloseTo(subtotal * 0.05, 2);
+    await expect(ecPage.orderConfirmationBox).toContainText("STATUS: PAYMENT_AUTHORIZED");
   });
 
   // -------------------------------------------------------------------

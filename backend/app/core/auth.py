@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import os
 import secrets
 import time
@@ -56,16 +57,13 @@ MAX_TOKEN_EXPIRY_SECONDS = 24 * 3600
 DEFAULT_JWT_ISSUER = "qa-intelligence-hub"
 DEFAULT_JWT_AUDIENCE = "qa-intelligence-hub-api"
 
-# Tokens minted before iss/aud existed had a fixed 24 h life. They stay valid
-# until their own exp (JWT_ACCEPT_LEGACY_TOKENS=false turns this off); no new
-# token has that shape, so the grace path empties itself within 24 h of deploy.
-LEGACY_TOKEN_MAX_LIFETIME_SECONDS = 24 * 3600
+# How far ahead of this instance's clock a token's issue time may be: the
+# instance that signed it can run slightly fast. exp and nbf get no allowance.
+CLOCK_SKEW_SECONDS = 60
 
 # Claims create_access_token owns. custom_claims may add claims, never replace
 # these: an override of role/sub/email would mint another identity.
 RESERVED_CLAIMS = frozenset({"sub", "email", "name", "role", "iat", "exp", "nbf", "iss", "aud"})
-
-_FALSE_VALUES = frozenset({"0", "false", "no", "off"})
 
 
 def token_expiry_seconds() -> int:
@@ -93,10 +91,6 @@ def jwt_issuer() -> str:
 
 def jwt_audience() -> str:
     return os.getenv("JWT_AUDIENCE", "").strip() or DEFAULT_JWT_AUDIENCE
-
-
-def _legacy_tokens_accepted() -> bool:
-    return os.getenv("JWT_ACCEPT_LEGACY_TOKENS", "").strip().lower() not in _FALSE_VALUES
 
 
 # Kept for importers of the old constant: the lifetime configured at start-up.
@@ -206,19 +200,31 @@ def _audience_matches(aud: Any, expected: str) -> bool:
     return False
 
 
-def _is_legacy_token(payload: Dict[str, Any]) -> bool:
-    """A token minted before iss/aud existed: neither claim, a 24 h life at most."""
-    if "iss" in payload or "aud" in payload or not _legacy_tokens_accepted():
-        return False
-    iat, exp = payload.get("iat"), payload.get("exp")
-    if not isinstance(iat, int) or isinstance(iat, bool) or not isinstance(exp, (int, float)):
-        return False
-    return 0 < exp - iat <= LEGACY_TOKEN_MAX_LIFETIME_SECONDS
+def _numeric_date(value: Any) -> Optional[float]:
+    """A JWT time claim as a finite number, else None (missing, text, boolean, NaN, infinity)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
+
+
+def _verify_times(payload: Dict[str, Any]) -> None:
+    """exp must be ahead, iat is required and not in the future, nbf (optional) must have passed."""
+    now = int(time.time())
+    exp = _numeric_date(payload.get("exp"))
+    if exp is None or exp < now:
+        raise _unauthorized("Authentication token has expired")
+    iat = _numeric_date(payload.get("iat"))
+    if iat is None or iat > now + CLOCK_SKEW_SECONDS:
+        raise _unauthorized("Invalid token issue time")
+    if "nbf" in payload:
+        nbf = _numeric_date(payload["nbf"])
+        if nbf is None or nbf > now:
+            raise _unauthorized("Authentication token is not valid yet")
 
 
 def _verify_issuer_and_audience(payload: Dict[str, Any]) -> None:
-    if _is_legacy_token(payload):
-        return
     iss = payload.get("iss")
     if (
         not isinstance(iss, str)
@@ -229,7 +235,7 @@ def _verify_issuer_and_audience(payload: Dict[str, Any]) -> None:
 
 
 def decode_access_token(token: str) -> Dict[str, Any]:
-    """Validates signature, algorithm, expiry, issuer and audience of an access token."""
+    """Validates signature, algorithm, times (exp, iat, nbf), issuer and audience of an access token."""
     parts = token.split(".")
     if len(parts) != 3:
         raise _unauthorized("Malformed authentication token")
@@ -261,10 +267,7 @@ def decode_access_token(token: str) -> Dict[str, Any]:
     if not isinstance(payload, dict):
         raise _unauthorized("Invalid token payload")
 
-    exp = payload.get("exp")
-    if not isinstance(exp, (int, float)) or isinstance(exp, bool) or exp < int(time.time()):
-        raise _unauthorized("Authentication token has expired")
-
+    _verify_times(payload)
     _verify_issuer_and_audience(payload)
     return payload
 

@@ -2,17 +2,23 @@ from datetime import date, datetime, time, timedelta
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
+from app.core.errors import unprocessable
 from app.domains.airline.defects import DefectType, get_active_defect
 from app.db.database import get_db
 from app.models.airport import Airport
 from app.models.airline import Airline
 from app.models.flight import Flight
+from app.schemas.common import ErrorEnvelope
 from app.schemas.flight_search import FlightSearchResult
 
 router = APIRouter(prefix="/search", tags=["flight-search"])
 
 
-@router.get("/flights", response_model=list[FlightSearchResult])
+@router.get(
+    "/flights",
+    response_model=list[FlightSearchResult],
+    responses={503: {"model": ErrorEnvelope, "description": "The database cannot be reached. Retry later."}},
+)
 def search_flights(
     request: Request,
     origin: str = Query(..., min_length=3, max_length=3),
@@ -37,6 +43,11 @@ def search_flights(
     )
 
     if travel_date:
+        # Checked here, not with Query(lt=...), so the OpenAPI contract is unchanged.
+        if travel_date == date.max:
+            raise unprocessable(
+                f"travel_date must be before {date.max}", ("query", "travel_date"), "value_error.out_of_range"
+            )
         # A travel date represents one calendar day, not an open-ended
         # lower-bound search. Keep historical and future schedule instances
         # independently searchable without leaking adjacent dates.

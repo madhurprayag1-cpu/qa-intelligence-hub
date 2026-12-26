@@ -7,6 +7,12 @@ import { CatalogPagination } from "./CatalogPagination";
 import { CatalogTable } from "./CatalogTable";
 import { countsResult, latestRunResult, layerCount, runStamp, storedRun } from "./qaPlatformFormat";
 
+/** Chip look of a pipeline phase. A check that was not evaluated is neither passed nor failed; any unknown word stays red. */
+function phaseChipTone(status: string): string {
+  if (status === "PASSED") return "qpv-chip-phase--passed";
+  return status === "NOT_EVALUATED" ? "badge-secondary" : "qpv-chip-phase--failed";
+}
+
 /** Test catalog sub-tab: scripted pipeline status, evidence snapshot, filters, table and paging. */
 export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDemo: boolean }) {
   const {
@@ -92,9 +98,9 @@ export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOn
               {orchestratorReport.phases?.map((p: OrchestratorPhase, idx: number) => (
                 <span
                   key={idx}
-                  className={`qpv-chip-phase ${p.status === "PASSED" ? "qpv-chip-phase--passed" : "qpv-chip-phase--failed"}`}
+                  className={`qpv-chip-phase ${phaseChipTone(p.status)}`}
                 >
-                  {p.phase_name}: {p.status} ({Math.round(p.duration_ms)}ms)
+                  {p.phase_name}: {p.status === "NOT_EVALUATED" ? "not evaluated" : p.status} ({Math.round(p.duration_ms)}ms)
                 </span>
               ))}
             </div>

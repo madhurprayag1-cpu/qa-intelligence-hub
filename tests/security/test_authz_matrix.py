@@ -46,6 +46,7 @@ from domains.fintech.factories import AccountFactory
 from domains.telecom.factories import CDRFactory, SubscriberFactory
 from domains.telecom.models import SubscriptionStatus
 from tests.conftest import auth_headers, auth_headers_for_user
+from tests.helpers.flights import future_flights
 from tests.security.authz_matrix_policy import (
     ANONYMOUS,
     EXPECTED_KNOWN_GAP_COUNTS,
@@ -154,7 +155,7 @@ def _ok(response, what: str) -> dict:
 
 
 def _booking(client: TestClient) -> dict:
-    flights = client.get("/flights").json()
+    flights = future_flights()
     flight = max(flights, key=lambda f: f.get("available_seats", 0))
     return _ok(
         client.post(

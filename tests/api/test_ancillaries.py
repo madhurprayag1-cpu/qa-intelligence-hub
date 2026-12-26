@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 from tests.conftest import authenticated
+from tests.helpers.flights import future_flights
 
 
 @pytest.mark.requirement("REQ-ANC-001")
@@ -25,10 +26,7 @@ def test_get_ancillary_catalog(client: TestClient):
 
 @pytest.mark.requirement("REQ-ANC-001")
 def test_booking_with_custom_ancillaries_pricing(client: TestClient):
-    flights_resp = client.get("/flights")
-    assert flights_resp.status_code == 200
-    flights = flights_resp.json()
-    assert len(flights) > 0
+    flights = future_flights()
 
     available_flights = [f for f in flights if f.get("available_seats", 0) > 5]
     flight = available_flights[0] if available_flights else flights[0]
@@ -74,8 +72,7 @@ def test_booking_with_custom_ancillaries_pricing(client: TestClient):
 
 @pytest.mark.requirement("REQ-ANC-001")
 def test_booking_default_ancillaries_is_zero(client: TestClient):
-    flights_resp = client.get("/flights")
-    available_flights = [f for f in flights_resp.json() if f.get("available_seats", 0) > 3]
+    available_flights = [f for f in future_flights() if f.get("available_seats", 0) > 3]
     flight = available_flights[0]
 
     payload = {
@@ -97,8 +94,7 @@ def test_booking_default_ancillaries_is_zero(client: TestClient):
 
 @pytest.mark.requirement("REQ-ANC-001")
 def test_invalid_ancillary_selection_rejected(client: TestClient):
-    flights_resp = client.get("/flights")
-    available_flights = [f for f in flights_resp.json() if f.get("available_seats", 0) > 3]
+    available_flights = [f for f in future_flights() if f.get("available_seats", 0) > 3]
     flight = available_flights[0]
 
     # Baggage tier 5 is invalid (only 0, 1, 2 permitted)
@@ -122,8 +118,7 @@ def test_invalid_ancillary_selection_rejected(client: TestClient):
 
 @pytest.mark.requirement("REQ-CANCEL-001", "REQ-ANC-001")
 def test_cancellation_refunds_full_amount_including_ancillaries(client: TestClient):
-    flights_resp = client.get("/flights")
-    available_flights = [f for f in flights_resp.json() if f.get("available_seats", 0) > 3]
+    available_flights = [f for f in future_flights() if f.get("available_seats", 0) > 3]
     flight = available_flights[0]
 
     payload = {

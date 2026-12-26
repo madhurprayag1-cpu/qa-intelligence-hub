@@ -1,6 +1,6 @@
 """Unit tests for DomainRegistry, DomainPack, and BaseFactories.
 
-Adheres to Master Architecture Directive Step 1:
+Follows docs/ENGINEERING_PRINCIPLES.md:
 - Verifies dynamic domain registration without hardcoded switches.
 - Verifies active domain defaults to 'airline'.
 - Verifies QA_DOMAIN environment override.

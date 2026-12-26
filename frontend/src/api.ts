@@ -36,7 +36,7 @@ import type {
 // demo blocks a state-changing request.
 export const PUBLIC_DEMO_BLOCKED_DETAIL = "This operation is disabled in the public production demo.";
 export const PUBLIC_DEMO_FRIENDLY_MESSAGE =
-  "Read-only public demo: this step saves data, so it is switched off here. The full flow runs end to end in CI — see QA Architecture & Quality Gates → Test Explorer.";
+  "Read-only public demo: this step saves data, so it is switched off here. The full flow runs end to end in CI: see QA Architecture & Quality Gates → Test Explorer.";
 
 export function friendlyApiError(detail: unknown): string | undefined {
   if (detail === PUBLIC_DEMO_BLOCKED_DETAIL) return PUBLIC_DEMO_FRIENDLY_MESSAGE;
@@ -796,6 +796,7 @@ export function fetchLlmEvalLatest(options: { signal?: AbortSignal } = {}): Prom
 
 export interface OrchestratorPhase {
   phase_name: string;
+  /** PASSED, FAILED or, for a check without a usable report, NOT_EVALUATED (which is not a pass). */
   status: string;
   duration_ms: number;
   details?: Record<string, unknown>;
@@ -809,6 +810,7 @@ export interface OrchestratorReport {
   executed_tests: number;
   passed_tests: number;
   failed_tests: number;
+  /** NOT_EVALUATED when the security check has no usable report; the gate then fails. */
   security_status: string;
   quality_gate_status: string;
   defects_found: number;
@@ -1305,30 +1307,8 @@ export interface QACapability {
 }
 
 // QA evidence explorer (GET /qa/tests, /qa/tests/{id}, /qa/runs): contract types.
-//
-// The views read the contract's own fields (duration_ms, source_function,
-// evidence_artifact, http_method + endpoint). The two optional blocks below are
-// UI evidence sections the backend does not send yet; the views show them only
-// when present.
-type QATestEvidenceUiOnly = {
-  ui_evidence?: {
-    browser?: string;
-    viewport?: string;
-    page?: string;
-    action_sequence?: string[];
-    assertion_sequence?: string[];
-    screenshot_ref?: string;
-  };
-  security_evidence?: {
-    probe?: string;
-    expected_behavior?: string;
-    actual_result?: string;
-    vulnerability_status?: string;
-  };
-};
-
 export type QATestItem = ApiSchema<"QaTestSummary">;
-export type QATestEvidence = ApiSchema<"QaTestEvidence"> & QATestEvidenceUiOnly;
+export type QATestEvidence = ApiSchema<"QaTestEvidence">;
 export type QATestListResponse = ApiSchema<"QaTestPage">;
 export type QARunSummary = ApiSchema<"QaRunSummary">;
 
@@ -1391,12 +1371,26 @@ export function fetchQATests(params?: QAListParams, options: ReadOptions = {}): 
   });
 }
 
-export function fetchQATestDetails(testId: string, options: ReadOptions = {}): Promise<QATestDetails> {
-  return request<QATestDetails>(`/qa/tests/${encodeURIComponent(testId)}`, {
-    signal: options.signal,
-    errorMessage: `Test evidence not found: ${testId}`,
-    formatDetail: withContext(`Test evidence not found: ${testId}`),
-  });
+/**
+ * The stored result of one test in `runId`, or in the latest stored run when it
+ * is left out. Only a 404 means that nothing is stored; every other failure
+ * says that the result could not be loaded.
+ */
+export async function fetchQATestDetails(
+  testId: string,
+  { runId, signal }: ReadOptions & { runId?: string } = {},
+): Promise<QATestDetails> {
+  const query = runId ? `?run_id=${encodeURIComponent(runId)}` : "";
+  try {
+    return await request<QATestDetails>(`/qa/tests/${encodeURIComponent(testId)}${query}`, { signal });
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.kind === "aborted") throw err;
+    const message =
+      err.status === 404
+        ? `No stored result for ${testId} in ${runId ? `this run (${runId})` : "the latest stored run"}.`
+        : `Could not load the stored result. ${err.message}`;
+    throw new ApiError(err.kind, message, { status: err.status, detail: err.detail, cause: err });
+  }
 }
 
 export function fetchQARuns(

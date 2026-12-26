@@ -63,18 +63,19 @@ export function useAirlineBooking() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  // Set when the airport list could not be loaded; retryLoad() asks again.
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // Set when the first load of the page failed; retryLoad() asks again.
+  const [airportsError, setAirportsError] = useState<string | null>(null);
+  const [flightsError, setFlightsError] = useState<string | null>(null);
   // A newer request of the same kind wins, so a late answer never replaces it.
   const latestAirports = useLatestRequest();
   const latestFlights = useLatestRequest();
-  // True once any flight search was answered, also with an empty list.
+  // True while the page shows the answer to the newest flight search, also an empty one.
   const flightsLoaded = useRef(false);
 
   const loadAirports = useCallback(() => {
     latestAirports(() => fetchAirports())
       .then((data) => {
-        setLoadError(null);
+        setAirportsError(null);
         setAirports(data);
         const [firstAirport, secondAirport] = data;
         if (firstAirport && secondAirport) {
@@ -91,18 +92,39 @@ export function useAirlineBooking() {
         }
       })
       .catch((err: unknown) => {
-        if (!isAbortError(err)) setLoadError(loadErrorMessage(err, "Failed to load airports"));
+        if (!isAbortError(err)) setAirportsError(loadErrorMessage(err, "Failed to load airports"));
       });
   }, [latestAirports]);
 
   const loadFlights = useCallback(
     (from: string, to: string, date: string) =>
-      latestFlights(() => searchFlights(from, to, date)).then((results) => {
-        flightsLoaded.current = true;
-        setFlights(results);
-        return results;
-      }),
+      latestFlights(() => searchFlights(from, to, date)).then(
+        (results) => {
+          flightsLoaded.current = true;
+          setFlights(results);
+          setFlightsError(null);
+          return results;
+        },
+        (err: unknown) => {
+          // Flights of an earlier route must not stay under the error of this one.
+          if (!isAbortError(err)) {
+            flightsLoaded.current = false;
+            setFlights([]);
+          }
+          throw err;
+        }
+      ),
     [latestFlights]
+  );
+
+  /** A search the page starts itself; its failure is shown with a Retry. */
+  const loadFirstFlights = useCallback(
+    (from: string, to: string, date: string) => {
+      loadFlights(from, to, date).catch((err: unknown) => {
+        if (!isAbortError(err)) setFlightsError(loadErrorMessage(err, "Failed to load flights"));
+      });
+    },
+    [loadFlights]
   );
 
   // Initial load: airports for the route selectors and the first flight cards.
@@ -111,19 +133,25 @@ export function useAirlineBooking() {
     // Initial flight cards use the same date-scoped search path as the
     // user-facing workflow. This avoids loading a multi-year schedule just
     // to render the initial booking view and makes E2E startup deterministic.
-    loadFlights(DEFAULT_ORIGIN, DEFAULT_DESTINATION, formatLocalDateOffset(1)).catch(() => {});
-  }, [loadAirports, loadFlights]);
+    loadFirstFlights(DEFAULT_ORIGIN, DEFAULT_DESTINATION, formatLocalDateOffset(1));
+  }, [loadAirports, loadFirstFlights]);
 
-  // Retry is about the airports. Flights that are shown, or being searched for,
-  // belong to the selected route and stay; only a page without any gets them.
+  // Flights that are shown, or being searched for, belong to the selected route
+  // and stay; only a page without any gets them.
   const retryLoad = () => {
     loadAirports();
-    if (!flightsLoaded.current && !loading) loadFlights(origin, destination, travelDate).catch(() => {});
+    if (!flightsLoaded.current && !loading) loadFirstFlights(origin, destination, travelDate);
   };
+  const loadError = airportsError
+    ? { title: "Backend unavailable", message: airportsError }
+    : flightsError
+    ? { title: "Flights unavailable", message: flightsError }
+    : null;
 
   /** A search the user asked for: shows progress, and an error unless a newer search replaced it. */
   const runSearch = async (from: string, to: string, fallbackError: string) => {
     setError(null);
+    setFlightsError(null);
     setLoading(true);
     try {
       const results = await loadFlights(from, to, travelDate);

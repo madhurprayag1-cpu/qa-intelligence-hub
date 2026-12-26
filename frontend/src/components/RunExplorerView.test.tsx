@@ -71,6 +71,7 @@ const evidence = {
   defect_association: null,
   domain: "airline",
   duration_ms: 1250,
+  duration_recorded: true,
   duration_sec: 1.25,
   endpoint: "/flights",
   environment: "ci",
@@ -291,6 +292,19 @@ describe("RunExplorerView styles (P3-1)", () => {
     expect(domainCard).toHaveClass("is-selected");
     fireEvent.click(domainCard);
     expect(domainCard).not.toHaveClass("is-selected");
+  });
+
+  it("selects a run or a domain with Enter or Space without scrolling the page", async () => {
+    stubRunsBackend();
+    render(<RunExplorerView />);
+    await screen.findByTestId("domain-card-airline");
+
+    // fireEvent answers false when the page stopped the browser's own action (Space scrolls).
+    expect(fireEvent.keyDown(screen.getByTestId("run-item-RUN-1"), { key: " " })).toBe(false);
+    expect(fireEvent.keyDown(screen.getByTestId("domain-card-airline"), { key: " " })).toBe(false);
+    expect(screen.getByTestId("domain-card-airline")).toHaveClass("is-selected");
+    expect(fireEvent.keyDown(screen.getByTestId("domain-card-airline"), { key: "Enter" })).toBe(false);
+    expect(screen.getByTestId("domain-card-airline")).not.toHaveClass("is-selected");
   });
 
   it("shows zero failures in the muted colour class", async () => {

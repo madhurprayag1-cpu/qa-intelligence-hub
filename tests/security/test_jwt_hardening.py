@@ -1,4 +1,4 @@
-"""JWT hygiene (roadmap P2-10): reserved claims, iss/aud, expiry, legacy grace.
+"""JWT hygiene (roadmap P2-10): reserved claims, iss/aud, issue time, expiry.
 
 All secrets and identities are synthetic. Tokens are built with the app's own
 signing key so each test exercises exactly one decode rule.
@@ -56,11 +56,6 @@ def _claims(**overrides) -> dict:
     return {key: value for key, value in claims.items() if value is not None}
 
 
-def _legacy_claims(**overrides) -> dict:
-    """The shape every token had before this change: no iss, no aud, 24 h life."""
-    return _claims(**{"iss": None, "aud": None, "exp": FROZEN_NOW + 86_400, **overrides})
-
-
 def _rejected(token: str) -> HTTPException:
     with pytest.raises(HTTPException) as exc_info:
         auth.decode_access_token(token)
@@ -77,7 +72,7 @@ def frozen_time(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def default_jwt_env(monkeypatch):
-    for name in ("JWT_ISSUER", "JWT_AUDIENCE", "JWT_EXPIRY_SECONDS", "JWT_ACCEPT_LEGACY_TOKENS"):
+    for name in ("JWT_ISSUER", "JWT_AUDIENCE", "JWT_EXPIRY_SECONDS"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -135,8 +130,10 @@ def test_audience_list_containing_this_api_is_accepted(frozen_time):
         {"iss": "https://evil.example.test"},
         {"aud": "another-api"},
         {"aud": ["another-api"]},
-        {"iss": None},  # aud alone is not the legacy shape
-        {"aud": None},  # iss alone is not the legacy shape
+        {"iss": None},
+        {"aud": None},
+        {"iss": None, "aud": None},
+        {"iss": None, "aud": None, "exp": FROZEN_NOW + 1},
     ],
 )
 def test_wrong_or_partial_issuer_audience_is_rejected(frozen_time, overrides):
@@ -150,46 +147,44 @@ def test_token_from_another_deployment_issuer_is_rejected(monkeypatch, frozen_ti
     assert _rejected(token).detail == "Invalid token issuer or audience"
 
 
-# --- legacy grace path ---------------------------------------------------------
+def test_no_setting_accepts_a_token_without_issuer_and_audience(monkeypatch, frozen_time):
+    monkeypatch.setenv("JWT_ACCEPT_LEGACY_TOKENS", "true")
+    assert _rejected(_sign(_claims(iss=None, aud=None))).detail == "Invalid token issuer or audience"
 
 
-def test_unexpired_legacy_token_without_iss_aud_still_works(frozen_time):
-    """Tokens issued before iss/aud existed keep working until they expire."""
-    payload = auth.decode_access_token(_sign(_legacy_claims()))
-    assert payload["role"] == "passenger"
+# --- issue time and not-before -------------------------------------------------
 
 
-def test_expired_legacy_token_is_rejected(frozen_time):
-    token = _sign(_legacy_claims(iat=FROZEN_NOW - 86_401, exp=FROZEN_NOW - 1))
-    assert _rejected(token).detail == "Authentication token has expired"
+@pytest.mark.parametrize("iat", [None, True, "1800000000", [FROZEN_NOW], float("nan"), float("-inf")])
+def test_token_without_a_numeric_issue_time_is_rejected(frozen_time, iat):
+    assert _rejected(_sign(_claims(iat=iat))).detail == "Invalid token issue time"
 
 
-def test_legacy_token_longer_than_the_old_24h_life_is_rejected(frozen_time):
-    token = _sign(_legacy_claims(exp=FROZEN_NOW + 86_401))
-    assert _rejected(token).detail == "Invalid token issuer or audience"
+def test_issue_time_may_be_ahead_by_the_clock_allowance_only(frozen_time):
+    allowed = frozen_time + auth.CLOCK_SKEW_SECONDS
+    assert 0 < auth.CLOCK_SKEW_SECONDS <= 120
+    assert auth.decode_access_token(_sign(_claims(iat=allowed)))["iat"] == allowed
+    assert _rejected(_sign(_claims(iat=allowed + 1))).detail == "Invalid token issue time"
 
 
-def test_legacy_token_without_iat_is_rejected(frozen_time):
-    token = _sign(_legacy_claims(iat=None))
-    assert _rejected(token).detail == "Invalid token issuer or audience"
+@pytest.mark.parametrize("iat", [FROZEN_NOW - 3600, FROZEN_NOW - 0.5])
+def test_past_issue_time_is_accepted(frozen_time, iat):
+    assert auth.decode_access_token(_sign(_claims(iat=iat)))["sub"] == "101"
 
 
-def test_legacy_token_with_zero_lifetime_is_rejected(frozen_time):
-    token = _sign(_legacy_claims(iat=FROZEN_NOW, exp=FROZEN_NOW))
-    assert _rejected(token).detail == "Invalid token issuer or audience"
+@pytest.mark.parametrize("nbf", [FROZEN_NOW + 1, FROZEN_NOW + 3600, True, "0", float("nan")])
+def test_token_before_its_not_before_time_is_rejected(frozen_time, nbf):
+    assert _rejected(_sign(_claims(nbf=nbf))).detail == "Authentication token is not valid yet"
 
 
-def test_legacy_token_with_a_one_second_lifetime_still_works(frozen_time):
-    payload = auth.decode_access_token(_sign(_legacy_claims(iat=FROZEN_NOW, exp=FROZEN_NOW + 1)))
-    assert payload["sub"] == "101"
+@pytest.mark.parametrize("nbf", [FROZEN_NOW, FROZEN_NOW - 60])
+def test_token_after_its_not_before_time_is_accepted(frozen_time, nbf):
+    assert auth.decode_access_token(_sign(_claims(nbf=nbf)))["sub"] == "101"
 
 
-def test_legacy_token_with_boolean_iat_is_rejected(monkeypatch):
-    # A small clock keeps exp - True inside the legacy 24 h window, so only the
-    # bool check stands between this token and the legacy grace path.
-    monkeypatch.setattr(time, "time", lambda: 100.0)
-    token = _sign(_legacy_claims(iat=True, exp=200))
-    assert _rejected(token).detail == "Invalid token issuer or audience"
+@pytest.mark.parametrize("exp", [None, True, "1800003600", float("nan"), float("inf"), FROZEN_NOW - 1])
+def test_token_without_a_finite_future_expiry_is_rejected(frozen_time, exp):
+    assert _rejected(_sign(_claims(exp=exp))).detail == "Authentication token has expired"
 
 
 def test_payload_that_is_not_a_json_object_is_rejected(frozen_time):
@@ -198,11 +193,6 @@ def test_payload_that_is_not_a_json_object_is_rejected(frozen_time):
     signing_input = f"{header_segment}.{payload_segment}".encode()
     signature = _b64url(hmac.new(auth.JWT_SECRET.encode(), signing_input, hashlib.sha256).digest())
     assert _rejected(f"{header_segment}.{payload_segment}.{signature}").detail == "Invalid token payload"
-
-
-def test_legacy_grace_can_be_switched_off(monkeypatch, frozen_time):
-    monkeypatch.setenv("JWT_ACCEPT_LEGACY_TOKENS", "false")
-    assert _rejected(_sign(_legacy_claims())).detail == "Invalid token issuer or audience"
 
 
 # --- header --------------------------------------------------------------------

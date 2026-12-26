@@ -19,6 +19,7 @@ import { TelecomPage } from "./pages/TelecomPage";
  *   - Real frontend → backend API → PostgreSQL persistence.
  *   - No domain APIs mocked.
  *   - Deterministic waits; no arbitrary sleeps.
+ *   - One expected result per test. A defect test asserts the defect's own effect.
  */
 test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
   // -------------------------------------------------------------------
@@ -72,18 +73,16 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
 
     await expect(tcPage.plansList).toBeVisible({ timeout: 10000 });
 
-    const planCards = tcPage.page.locator('[data-testid^="plan-card-"]');
-    const count = await planCards.count();
+    // The page selects the first plan of the built-in catalog.
+    const unlimited = tcPage.planCard("PLAN-5G-UNLIMITED");
+    const starter = tcPage.planCard("PLAN-PREPAID-STARTER");
+    await expect(unlimited).toHaveAttribute("aria-pressed", "true");
 
-    if (count >= 2) {
-      // Click second plan
-      await planCards.nth(1).click();
-      // The second plan card should now have selected styling
-      await expect(planCards.nth(1)).toHaveClass(/selected|active|plan-selected/);
-    } else {
-      // Only one plan – verify it's visible
-      await expect(planCards.first()).toBeVisible();
-    }
+    await starter.click();
+
+    await expect(starter).toHaveAttribute("aria-pressed", "true");
+    await expect(starter).toHaveClass(/selected-plan/);
+    await expect(unlimited).toHaveAttribute("aria-pressed", "false");
   });
 
   // -------------------------------------------------------------------
@@ -131,15 +130,13 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     });
 
     await expect(tcPage.activeSubscriberCard).toBeVisible({ timeout: 10000 });
-    await expect(tcPage.subscriberBalance).toBeVisible();
-    const balText = await tcPage.subscriberBalance.textContent() ?? "";
-    expect(balText).toMatch(/\$?[\d.]+/);
+    await expect(tcPage.subscriberBalance).toHaveText("$100.00");
   });
 
   // -------------------------------------------------------------------
   // 6. Subscription Lifecycle – Status Transition ACTIVE → SUSPENDED
   // -------------------------------------------------------------------
-  test("TC-06: Subscription lifecycle FSM transitions ACTIVE to SUSPENDED", async ({ page }) => {
+  test("TC-06: the lifecycle form moves an active line to suspended", async ({ page }) => {
     const tcPage = new TelecomPage(page);
     await tcPage.goto();
 
@@ -157,8 +154,9 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     await tcPage.selectSubStatus.selectOption("SUSPENDED");
     await tcPage.submitTransitionBtn.click();
 
-    // Either transition succeeded or a handled error surfaced
-    await expect(tcPage.successBanner.or(tcPage.errorBanner)).toBeVisible({ timeout: 10000 });
+    await expect(tcPage.successBanner).toContainText("transitioned to status: suspended", { timeout: 10000 });
+    await expect(tcPage.subscriberStatus).toHaveText("STATUS: suspended");
+    await expect(tcPage.errorBanner).toBeHidden();
   });
 
   // -------------------------------------------------------------------
@@ -191,9 +189,8 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
 
     // Swap result box visible with status
     await expect(tcPage.swapResultBox).toBeVisible({ timeout: 15000 });
-    await expect(tcPage.simSwapStatus).toBeVisible();
-    const swapStatusText = await tcPage.simSwapStatus.textContent() ?? "";
-    expect(swapStatusText.trim().length).toBeGreaterThan(0);
+    await expect(tcPage.simSwapStatus).toHaveText("STATUS: SWAP_COMPLETED");
+    await expect(tcPage.swapResultBox).toContainText("OLD SIM DEACTIVATED");
   });
 
   // -------------------------------------------------------------------
@@ -204,6 +201,8 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     await tcPage.goto();
 
     // Provision a subscriber first so CDR rating has context
+    // 600 MB on a plan with 512 MB included and $0.05 per MB above: 88 x 0.05 = $4.40.
+    await tcPage.selectPlan("PLAN-IOT-FLEET");
     const ts = Date.now();
     await tcPage.provisionSubscriber({
       msisdn: `+1555${String(ts).slice(-7)}`,
@@ -218,16 +217,13 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
       callType: "DATA",
       zone: "DOMESTIC",
       destination: "+1-555-019-9999",
-      bytes: "52428800", // 50 MB
+      bytes: String(600 * 1024 * 1024),
     });
 
     await expect(tcPage.cdrResultBox).toBeVisible({ timeout: 15000 });
     await expect(tcPage.cdrId).toBeVisible();
-    await expect(tcPage.cdrRatedAmount).toBeVisible();
-
-    // Rated amount must be a numeric value
-    const amountText = await tcPage.cdrRatedAmount.textContent() ?? "";
-    expect(amountText).toMatch(/\$?[\d.]+/);
+    await expect(tcPage.cdrRatedAmount).toHaveText("$4.40");
+    await expect(tcPage.cdrRemainingBalance).toHaveText("$195.60");
   });
 
   // -------------------------------------------------------------------
@@ -237,6 +233,8 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     const tcPage = new TelecomPage(page);
     await tcPage.goto();
 
+    // 3 minutes on a plan without voice minutes at $0.25 per minute.
+    await tcPage.selectPlan("PLAN-IOT-FLEET");
     const ts = Date.now();
     await tcPage.provisionSubscriber({
       msisdn: `+1555${String(ts).slice(-7)}`,
@@ -254,9 +252,8 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     });
 
     await expect(tcPage.cdrResultBox).toBeVisible({ timeout: 15000 });
-    await expect(tcPage.cdrRatedAmount).toBeVisible();
-    const amountText = await tcPage.cdrRatedAmount.textContent() ?? "";
-    expect(amountText).toMatch(/\$?[\d.]+/);
+    await expect(tcPage.cdrRatedAmount).toHaveText("$0.75");
+    await expect(tcPage.cdrRemainingBalance).toHaveText("$199.25");
   });
 
   // -------------------------------------------------------------------
@@ -283,6 +280,7 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     // DEF-TC-006 is a demonstrated sensitive-data exposure, not simply any
     // success state. Assert the exposed-data alert itself.
     await expect(tcPage.cpniLeakAlert).toBeVisible({ timeout: 12000 });
+    await expect(tcPage.cpniLeakAlert).toContainText(`310414${String(ts).slice(-9)}`);
   });
 
   // -------------------------------------------------------------------
@@ -311,21 +309,21 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     });
 
     await expect(tcPage.swapResultBox).toBeVisible({ timeout: 15000 });
-    const swapText = await tcPage.swapResultBox.textContent() ?? "";
-    // Twin-SIM defect: both old and new ICCIDs active = twin_sim_active flag or an error
-    const defectDetected =
-      /twin|duplicate|conflict|false/i.test(swapText) ||
-      (await tcPage.errorBanner.isVisible().catch(() => false));
-    expect(defectDetected).toBeTruthy();
+    // The defect's own effect: the swap is reported as done while both SIM cards stay active.
+    await expect(tcPage.simSwapStatus).toHaveText("STATUS: SWAP_PROCESSED_WITH_RACE");
+    await expect(tcPage.swapResultBox).toContainText("TWIN SIM ACTIVE");
+    await expect(tcPage.errorBanner).toBeHidden();
   });
 
   // -------------------------------------------------------------------
   // 12. DEF-TC-002 CDR Overage Miscalculation
   // -------------------------------------------------------------------
-  test("TC-12: DEF-TC-002 CDR overage miscalculation defect inflates billed amount", async ({ page }) => {
+  test("TC-12: DEF-TC-002 CDR overage miscalculation bills a whole GB for 2 MB", async ({ page }) => {
     const tcPage = new TelecomPage(page);
     await tcPage.goto();
 
+    // 512 MB included, $0.05 per MB above.
+    await tcPage.selectPlan("PLAN-IOT-FLEET");
     const ts = Date.now();
     await tcPage.provisionSubscriber({
       msisdn: `+1555${String(ts).slice(-7)}`,
@@ -335,41 +333,27 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     });
     await expect(tcPage.activeSubscriberCard).toBeVisible({ timeout: 10000 });
 
-    // Normal CDR first – record baseline amount
+    // Without the defect 1 MB is inside the included data.
     await tcPage.rateCDR({
       callType: "DATA",
       zone: "DOMESTIC",
       destination: "+1-555-019-9999",
-      bytes: "1048576", // 1 MB
+      bytes: String(1024 * 1024),
     });
-    await expect(tcPage.cdrResultBox).toBeVisible({ timeout: 15000 });
-    const normalAmount = parseFloat(
-      ((await tcPage.cdrRatedAmount.textContent()) ?? "0").replace(/[^0-9.]/g, "")
-    );
+    await expect(tcPage.cdrRatedAmount).toHaveText("$0.00");
 
-    // Now inject over-rating defect
+    // Another size than the first record: the same usage again is refused as a duplicate, which proves nothing here.
     await tcPage.rateCDR({
       callType: "DATA",
       zone: "DOMESTIC",
       destination: "+1-555-019-9999",
-      bytes: "1048576",
+      bytes: String(2 * 1024 * 1024),
       defect: "DEF-TC-002",
     });
-    await expect(tcPage.cdrResultBox).toBeVisible({ timeout: 15000 });
-    const readAmount = async () =>
-      parseFloat(((await tcPage.cdrRatedAmount.textContent()) ?? "0").replace(/[^0-9.]/g, ""));
 
-    // The over-rated amount should differ from the normal amount (higher), or
-    // the platform should surface an error. Poll: the DOM updates a render
-    // after the response arrives, so a single read can still see the old value.
-    await expect
-      .poll(
-        async () => {
-          const errorVisible = await tcPage.errorBanner.isVisible().catch(() => false);
-          return errorVisible || (await readAmount()) > normalAmount;
-        },
-        { timeout: 6000, message: "DEF-TC-002 should over-rate the CDR or raise an error" },
-      )
-      .toBeTruthy();
+    // The defect's own effect: 2 MB are rounded up to 1 GB and billed at 1024 x 0.05.
+    await expect(tcPage.cdrRatedAmount).toHaveText("$51.20");
+    await expect(tcPage.cdrRemainingBalance).toHaveText("$448.80");
+    await expect(tcPage.errorBanner).toBeHidden();
   });
 });

@@ -101,12 +101,19 @@ def test_order_reads_return_the_stored_lines(client, db_session):
     assert listed[order_id]["items"] == detail.json()["items"]
 
 
-def test_checkout_of_a_sku_outside_the_catalog_still_succeeds(client, db_session):
-    """No foreign key on sku: checkout accepts a SKU it tracks no stock for."""
+def test_checkout_of_a_sku_outside_the_catalog_is_404_and_stores_nothing(client, db_session):
+    """One unknown SKU refuses the whole cart: no order, no line, and the known product keeps its stock."""
+    known = _product(client, 4.0, stock=10)
     outside = {"sku": f"SKU-NOCAT-{uuid.uuid4().hex[:8]}", "name": "Not in the catalog", "price": 3.0}
-    resp = _checkout(client, [(outside, 1)])
-    assert resp.status_code == 201, resp.text
-    assert [r.sku for r in _lines(db_session, resp.json()["order_id"])] == [outside["sku"]]
+    resp = _checkout(client, [(known, 1), (outside, 1)])
+    assert resp.status_code == 404, resp.text
+    assert resp.json()["detail"] == f"Product {outside['sku']} not found."
+    stored = select(EcomOrderLineModel.id).where(EcomOrderLineModel.sku.in_([known["sku"], outside["sku"]]))
+    assert db_session.scalars(stored).all() == []
+    stock = db_session.execute(
+        text("SELECT stock_quantity FROM ecommerce_products WHERE sku = :sku"), {"sku": known["sku"]}
+    ).scalar_one()
+    assert stock == 10
 
 
 def test_failed_checkout_writes_no_order_and_no_lines(client, db_session):

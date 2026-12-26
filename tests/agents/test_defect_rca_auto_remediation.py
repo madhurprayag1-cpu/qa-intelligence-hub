@@ -320,3 +320,17 @@ def test_api_rca_remediate_endpoint_success():
     assert "regression_plan" in data
     assert data["tests_executed"] > 0
     assert data["tests_failed"] == 0
+
+
+@pytest.mark.anyio
+async def test_unknown_defect_report_names_no_file_and_no_patch():
+    run = await DefectRCAAgent().execute(
+        task="Remediate defect DEF-999", context={"remediate": True, "defect_id": "DEF-999"}
+    )
+    lookup = next(event for event in run.events if event.event_type == "PATCH_SYNTHESIZED")
+
+    assert run.status == "FAILED"
+    assert lookup.description == "No stored patch for defect ID DEF-999"
+    assert "- **Target File**: `none`" in run.output
+    assert "Proposed Synthetic Code Patch" not in run.output
+    assert "```diff" not in run.output

@@ -42,6 +42,10 @@ the committed catalog, or when an entry claims a status the committed evidence d
 not support. An entry still marked UNVERIFIED after CI has since recorded it is
 allowed (it understates, never overstates), so evidence-only refresh PRs pass.
 
+Both commands collect from the repository root, whatever the current folder is. When the
+collection is incomplete (a pytest error, or no Playwright tests because `npm ci` was not
+run) both exit 1 and the committed catalog stays as it is.
+
 Both commands print two numbers: catalog entries, and distinct tests with pytest
 parameters collapsed. Run them without DATABASE_URL, as evidence-check.yml does: the
 tests that are defined only on PostgreSQL are then not collected, so a CI run on
@@ -49,6 +53,7 @@ PostgreSQL has more cases than the catalog. Vitest tests are not in the catalog.
 """
 
 import argparse
+import configparser
 import hashlib
 import json
 import re
@@ -332,10 +337,24 @@ def classify_playwright_test(raw_line: str) -> Optional[CapabilityItem]:
     )
 
 
+def _pytest_collect_args() -> List[str]:
+    """Collect the ``testpaths`` of pytest.ini from the repository root.
+
+    Without a path pytest collects from the current folder, for example only
+    backend/tests when the API was started in backend/.
+    """
+    ini = _REPO_ROOT / "pytest.ini"
+    config = configparser.ConfigParser(interpolation=None)
+    config.read(ini, encoding="utf-8")
+    paths = [str(_REPO_ROOT / path) for path in config.get("pytest", "testpaths").split()]
+    options = ["--collect-only", "-p", "no:cacheprovider", "-p", "no:terminal"]
+    return [*options, "-c", str(ini), "--rootdir", str(_REPO_ROOT), *paths]
+
+
 def collect_all_capabilities(strict: bool = False) -> List[CapabilityItem]:
     """Collects all pytest and playwright tests and transforms them into CapabilityItems.
 
-    strict=True (used by --check) raises CollectionError instead of silently
+    strict=True (used by --check and before the catalog is written) raises CollectionError instead of silently
     returning a partial inventory when pytest or Playwright collection fails.
     """
     import pytest
@@ -349,7 +368,7 @@ def collect_all_capabilities(strict: bool = False) -> List[CapabilityItem]:
                 self.collected.append(item.nodeid)
 
     col = Collector()
-    exit_code = pytest.main(["--collect-only", "-p", "no:cacheprovider", "-p", "no:terminal"], plugins=[col])
+    exit_code = pytest.main(_pytest_collect_args(), plugins=[col])
     if strict and (exit_code != 0 or not col.collected):
         raise CollectionError(f"pytest collection failed (exit code {int(exit_code)})")
 
@@ -572,11 +591,13 @@ def check_catalogs(
 
 
 def generate_and_save_catalogs(output_dir: Optional[Path] = None) -> Dict[str, Any]:
-    """Generates tests/catalog/master_catalog.json (the only catalog file)."""
-    out = output_dir or (_REPO_ROOT / "tests" / "catalog")
-    out.mkdir(parents=True, exist_ok=True)
+    """Generates tests/catalog/master_catalog.json (the only catalog file).
 
-    capabilities = collect_all_capabilities()
+    Raises CollectionError, and writes nothing, when the collection is incomplete.
+    """
+    out = output_dir or (_REPO_ROOT / "tests" / "catalog")
+    capabilities = collect_all_capabilities(strict=True)
+    out.mkdir(parents=True, exist_ok=True)
     meta, index = load_committed_evidence()
     apply_evidence_status(capabilities, index)
     docs = build_catalogs(capabilities, meta)
@@ -640,7 +661,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     if args.check:
         return run_check()
-    generate_and_save_catalogs()
+    try:
+        generate_and_save_catalogs()
+    except CollectionError as exc:
+        print(f"Catalog not changed: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 
