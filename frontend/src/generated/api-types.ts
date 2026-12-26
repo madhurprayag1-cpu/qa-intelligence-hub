@@ -415,8 +415,9 @@ export interface paths {
          * Validate Cart
          * @description Validates cart items and calculates subtotal, discounts, shipping, tax, and total.
          *     Products are looked up in the database (any instance's catalog changes count). 400 for an
-         *     empty cart or a discontinued product, 404 for an unknown SKU, 422 for a malformed item.
-         *     Supports defect DEF-EC-005 (STALE_CART_INVENTORY): permits stale/inactive items.
+         *     empty cart, a discontinued product or a unit price that is not the catalog's, 404 for an unknown
+         *     SKU, 422 for a malformed item.
+         *     Supports defect DEF-EC-005 (STALE_CART_INVENTORY): permits stale/inactive items, at the price sent.
          */
         post: operations["validate_cart_ecommerce_cart_validate_post"];
         delete?: never;
@@ -438,7 +439,9 @@ export interface paths {
          * Process Checkout
          * @description Executes checkout: inventory deduction, price reconciliation, and order creation.
          *     Persists order to PostgreSQL with tenant isolation; stock is decremented with a guarded
-         *     UPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 503 if the database fails.
+         *     UPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 404 for an unknown SKU, 400 for
+         *     a discontinued product or a unit price that is not the catalog's, 409 for too little stock, 503 if
+         *     the database fails.
          *     Supports defects:
          *     - DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check; the catalog shows negative stock
          *       (the database stores 0, which its CHECK constraint requires).
@@ -530,6 +533,7 @@ export interface paths {
         /**
          * Update Order Status
          * @description Transitions order state per strict state machine. Only the order's owner or admin/staff (404 otherwise).
+         *     The order row is locked while the transition is checked, so of two conflicting changes only one passes.
          *     Supports defect DEF-EC-004 (ORDER_STATE_DESYNC): allows illegal status jumps.
          */
         put: operations["update_order_status_ecommerce_orders__order_id__status_put"];
@@ -581,7 +585,9 @@ export interface paths {
         /**
          * Process Refund
          * @description Processes product returns and disburses refunds for an order the caller owns (admin/staff excepted; 404 otherwise).
-         *     Persists return record to PostgreSQL with tenant isolation.
+         *     Persists return record to PostgreSQL with tenant isolation. The amount is paid in whole cents (rounded half up).
+         *     409 when the return_id was already paid, when all refunds of the order together would exceed its total,
+         *     or when more units would come back than were bought.
          *     Supports defect DEF-EC-006 (REFUND_DOUBLE_CREDIT): allows duplicate payouts on identical return_id.
          */
         post: operations["process_refund_ecommerce_refunds_post"];
@@ -5760,7 +5766,7 @@ export interface components {
             return_id: string;
             /**
              * Sku
-             * @description Catalog SKU of the returned product (422 if unknown). Defaults to the order's first line item.
+             * @description SKU of the returned product (422 if it is unknown or not in the order). Defaults to the order's first line item.
              */
             sku?: string | null;
         };
@@ -7030,6 +7036,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckoutResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Conflict */

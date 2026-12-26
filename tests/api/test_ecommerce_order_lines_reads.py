@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import uuid
 from contextlib import contextmanager
+from decimal import Decimal
 from typing import Any, Iterator
 
 from sqlalchemy import delete, event, select, update
@@ -32,7 +33,7 @@ def _product(client, price: float) -> dict[str, Any]:
         "name": f"Line Read Widget {price}",
         "category": "ELECTRONICS",
         "price": price,
-        "stock_quantity": 50,
+        "stock_quantity": 100,
         "weight_kg": 0.5,
         "is_active": True,
     }
@@ -125,22 +126,23 @@ def test_json_fallback_when_the_order_has_no_rows(client, db_session):
 
 def test_response_bytes_match_the_json_read_for_a_checkout_order(client, db_session):
     """Rows and JSON give the same bytes: same keys, same order, floats stay floats."""
-    catalog = _product(client, 19.99)
+    catalog, whole, older = _product(client, 19.99), _product(client, 20), _product(client, 5.0)
     on_postgres = db_session.bind.dialect.name == "postgresql"
-    # Not in the catalog: checkout accepts any price for them. A 17-digit float
+    # Checkout stores the catalog price (cents), but orders placed before it checked every
+    # line may hold any price: give the last line one, in both places. A 17-digit float
     # only round-trips on PostgreSQL: SQLite (offline runs) returns NUMERIC
     # with 10 decimal places.
     long_price = 0.1 + 0.2 if on_postgres else 0.15
-    outside = [
-        {"sku": f"SKU-X-{uuid.uuid4().hex[:8]}", "product_name": "Whole price", "unit_price": 20, "quantity": 1},
-        {
-            "sku": f"SKU-X-{uuid.uuid4().hex[:8]}",
-            "product_name": "Long float",
-            "unit_price": long_price,
-            "quantity": 99,
-        },
-    ]
-    order_id = _checkout(client, [_line(catalog, 2), *outside])
+    lines = [_line(catalog, 2), _line(whole, 1), _line(older, 99)]
+    order_id = _checkout(client, lines)
+    lines = [*_order_json(db_session, order_id)[:2], {**lines[2], "unit_price": long_price}]
+    db_session.execute(update(EcomOrderModel).where(EcomOrderModel.order_id == order_id).values(items=lines))
+    db_session.execute(
+        update(EcomOrderLineModel)
+        .where(EcomOrderLineModel.order_id == order_id, EcomOrderLineModel.line_no == 3)
+        .values(unit_price=Decimal(str(long_price)))
+    )
+    db_session.commit()
 
     detail_from_rows = client.get(f"/ecommerce/orders/{order_id}", headers=OWNER).content
     item_from_rows = _listed(client, order_id)

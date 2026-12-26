@@ -9235,7 +9235,7 @@
                 "type": "null"
               }
             ],
-            "description": "Catalog SKU of the returned product (422 if unknown). Defaults to the order's first line item.",
+            "description": "SKU of the returned product (422 if it is unknown or not in the order). Defaults to the order's first line item.",
             "title": "Sku"
           }
         },
@@ -11186,7 +11186,7 @@
     },
     "/ecommerce/cart/validate": {
       "post": {
-        "description": "Validates cart items and calculates subtotal, discounts, shipping, tax, and total.\nProducts are looked up in the database (any instance's catalog changes count). 400 for an\nempty cart or a discontinued product, 404 for an unknown SKU, 422 for a malformed item.\nSupports defect DEF-EC-005 (STALE_CART_INVENTORY): permits stale/inactive items.",
+        "description": "Validates cart items and calculates subtotal, discounts, shipping, tax, and total.\nProducts are looked up in the database (any instance's catalog changes count). 400 for an\nempty cart, a discontinued product or a unit price that is not the catalog's, 404 for an unknown\nSKU, 422 for a malformed item.\nSupports defect DEF-EC-005 (STALE_CART_INVENTORY): permits stale/inactive items, at the price sent.",
         "operationId": "validate_cart_ecommerce_cart_validate_post",
         "parameters": [
           {
@@ -11276,7 +11276,7 @@
     },
     "/ecommerce/checkout": {
       "post": {
-        "description": "Executes checkout: inventory deduction, price reconciliation, and order creation.\nPersists order to PostgreSQL with tenant isolation; stock is decremented with a guarded\nUPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 503 if the database fails.\nSupports defects:\n- DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check; the catalog shows negative stock\n  (the database stores 0, which its CHECK constraint requires).\n- DEF-EC-002 (PROMO_STACKING_EXPLOIT): Allows double promo application resulting in negative/free total.\n- DEF-EC-003 (PRICE_TAMPERING_INJECTION): Accepts client-asserted total blindly without verification.",
+        "description": "Executes checkout: inventory deduction, price reconciliation, and order creation.\nPersists order to PostgreSQL with tenant isolation; stock is decremented with a guarded\nUPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 404 for an unknown SKU, 400 for\na discontinued product or a unit price that is not the catalog's, 409 for too little stock, 503 if\nthe database fails.\nSupports defects:\n- DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check; the catalog shows negative stock\n  (the database stores 0, which its CHECK constraint requires).\n- DEF-EC-002 (PROMO_STACKING_EXPLOIT): Allows double promo application resulting in negative/free total.\n- DEF-EC-003 (PRICE_TAMPERING_INJECTION): Accepts client-asserted total blindly without verification.",
         "operationId": "process_checkout_ecommerce_checkout_post",
         "parameters": [
           {
@@ -11316,6 +11316,26 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "409": {
             "content": {
@@ -11531,7 +11551,7 @@
     },
     "/ecommerce/orders/{order_id}/status": {
       "put": {
-        "description": "Transitions order state per strict state machine. Only the order's owner or admin/staff (404 otherwise).\nSupports defect DEF-EC-004 (ORDER_STATE_DESYNC): allows illegal status jumps.",
+        "description": "Transitions order state per strict state machine. Only the order's owner or admin/staff (404 otherwise).\nThe order row is locked while the transition is checked, so of two conflicting changes only one passes.\nSupports defect DEF-EC-004 (ORDER_STATE_DESYNC): allows illegal status jumps.",
         "operationId": "update_order_status_ecommerce_orders__order_id__status_put",
         "parameters": [
           {
@@ -11757,7 +11777,7 @@
     },
     "/ecommerce/refunds": {
       "post": {
-        "description": "Processes product returns and disburses refunds for an order the caller owns (admin/staff excepted; 404 otherwise).\nPersists return record to PostgreSQL with tenant isolation.\nSupports defect DEF-EC-006 (REFUND_DOUBLE_CREDIT): allows duplicate payouts on identical return_id.",
+        "description": "Processes product returns and disburses refunds for an order the caller owns (admin/staff excepted; 404 otherwise).\nPersists return record to PostgreSQL with tenant isolation. The amount is paid in whole cents (rounded half up).\n409 when the return_id was already paid, when all refunds of the order together would exceed its total,\nor when more units would come back than were bought.\nSupports defect DEF-EC-006 (REFUND_DOUBLE_CREDIT): allows duplicate payouts on identical return_id.",
         "operationId": "process_refund_ecommerce_refunds_post",
         "parameters": [
           {
