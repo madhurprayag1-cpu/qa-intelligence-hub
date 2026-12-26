@@ -69,6 +69,9 @@ def _healthy_site():
         f"{BASE}/smoke-check/no-such-page": HttpResult(404, {"content-type": "text/html"}, NOT_FOUND_HTML, 20.0),
         f"{BASE}/assets/index-abc.js": HttpResult(200, {"content-type": "text/javascript"}, b"x", 5.0),
         f"{BASE}/assets/index-def.css": HttpResult(200, {"content-type": "text/css"}, b"x", 5.0),
+        f"{BASE}/fonts/Inter-Regular.woff2": HttpResult(
+            200, {"content-type": "font/woff2", "cache-control": "public, max-age=604800"}, b"x", 5.0
+        ),
         f"{BASE}/airports": _json([{"code": "AMS", "name": "Schiphol", "city": "Amsterdam", "country": "Netherlands"}]),
         f"{BASE}/fintech/defects": _json([{"id": "FIN-001", "code": "OVERDRAFT_RACE", "name": "Race"}]),
         f"{BASE}/healthcare/practitioners": _json(
@@ -234,8 +237,22 @@ def test_unknown_path_check_is_blocking():
     assert "non-blocking" not in markdown
 
 
-def test_every_production_check_is_blocking():
-    assert [c["name"] for c in _production_checks() if c.get("blocking", True) is False] == []
+def test_only_the_cache_header_check_is_non_blocking():
+    assert [c["name"] for c in _production_checks() if c.get("blocking", True) is False] == ["font-cache-header"]
+
+
+def test_font_cache_check_expects_the_vercel_json_value_and_only_warns():
+    check = next(c for c in _production_checks() if c["name"] == "font-cache-header")
+    config = json.loads((Path(__file__).resolve().parents[2] / "vercel.json").read_text())
+    rule = next(b for b in config["headers"] if b["source"] == "/fonts/(.*)")
+    assert check["headers_equal"] == {"cache-control": rule["headers"][0]["value"]}
+    assert (Path(__file__).resolve().parents[2] / "frontend" / "public" / check["path"].lstrip("/")).is_file()
+
+    site = _healthy_site()
+    site[f"{BASE}{check['path']}"] = HttpResult(200, {"content-type": "font/woff2"}, b"x", 5.0)
+    report = build_report(BASE, "production", _run(FakeSite(site)))
+    assert report["verdict"] == "PASS"
+    assert report["summary"]["failed"] == 0 and report["summary"]["warnings"] == 1
 
 
 def _with_non_blocking_404():
