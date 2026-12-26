@@ -37,7 +37,6 @@ from evaluation import (
     citation_accuracy,
     context_relevance,
     groundedness,
-    truthful_refusal,
 )
 from rag import RAGPipeline
 
@@ -310,7 +309,6 @@ async def execute_rag_query(payload: RAGQueryRequest):
         ]
 
         citation_eval = citation_accuracy(structured_citations, query_result.retrieved_chunks)
-        refusal_eval = truthful_refusal(q, is_refusal=query_result.refusal, should_refuse=query_result.refusal)
 
         return {
             "question": query_result.question,
@@ -323,7 +321,8 @@ async def execute_rag_query(payload: RAGQueryRequest):
             "groundedness_score": grounded.score if not query_result.refusal else 1.0,
             "context_relevance_score": ctx_relevance.score if not query_result.refusal else 1.0,
             "citation_accuracy_score": citation_eval.score,
-            "truthful_refusal_score": refusal_eval.score,
+            # Not measured: a live question has no expected outcome. "refusal" says what happened.
+            "truthful_refusal_score": None,
             "confidence": query_result.confidence,
             "model": query_result.model,
             "provider": query_result.provider,
@@ -339,7 +338,7 @@ async def execute_rag_query(payload: RAGQueryRequest):
                 "grounded": grounded.passed if not query_result.refusal else True,
                 "context_relevance": ctx_relevance.score if not query_result.refusal else 1.0,
                 "citation_accuracy": citation_eval.score,
-                "truthful_refusal": refusal_eval.score,
+                "truthful_refusal": 1.0,  # deprecated constant, not a measurement
             },
         }
     except UnsupportedDomainError as exc:
@@ -474,7 +473,8 @@ class SecurityAuditRequest(BaseModel):
 @router.post("/security/audit", response_model=AiSecurityAuditResponse, dependencies=[QA_STAFF])
 async def audit_endpoint_security(payload: SecurityAuditRequest):
     """
-    Run automated DAST and payload security analysis using SecurityTestingAgent (AGENTS.md Section 6 & 21).
+    Check one request payload for known injection, authorization and card data patterns.
+    No HTTP request is sent, so this is not DAST; the DAST scan is the separate ZAP workflow.
     """
     agent = SecurityTestingAgent()
     context = {
@@ -509,8 +509,8 @@ class SecurityScanSuiteRequest(BaseModel):
 @router.post("/security/scan-suite", response_model=AiSecurityScanReport, dependencies=[QA_STAFF])
 async def run_security_scan_suite(req: SecurityScanSuiteRequest):
     """
-    Run automated DAST batch scan over a suite of attack or baseline cases using SecurityTestingAgent.
-    Returns full DAST audit metrics, compliance rate, OWASP and PCI DSS violations.
+    Run the payload pattern checker over a list of probe cases.
+    No HTTP request is sent, so this is not DAST. Returns counts, compliance rate and findings.
     """
     agent = SecurityTestingAgent()
     if req.suite:

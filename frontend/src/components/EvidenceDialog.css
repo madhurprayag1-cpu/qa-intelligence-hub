@@ -1,0 +1,147 @@
+/*
+ * Evidence dialog of the Test Explorer and the Run Explorer. A modal <dialog>
+ * is in the browser's top layer, so its position does not depend on the page
+ * around it. Colours use the theme variables of index.css.
+ */
+.evidence-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(850px, calc(100vw - 24px));
+  height: fit-content;
+  max-width: none;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.evidence-dialog::backdrop {
+  background: var(--overlay-scrim);
+}
+
+.evidence-dialog .ed-content {
+  padding: 0 20px 20px;
+}
+
+/* The close button stays in view while the content scrolls. */
+.evidence-dialog .ed-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 -20px 16px;
+  padding: 16px 20px 12px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.evidence-dialog .ed-head-text {
+  min-width: 0;
+}
+
+.evidence-dialog .ed-title {
+  margin: 6px 0 0;
+  font-size: 18px;
+}
+
+.evidence-dialog .ed-close {
+  flex-shrink: 0;
+  padding: 6px 12px;
+}
+
+.evidence-dialog .ed-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.evidence-dialog .ed-facts dt {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.evidence-dialog .ed-facts dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.evidence-dialog .ed-facts .ed-wide {
+  grid-column: 1 / -1;
+}
+
+.evidence-dialog .ed-result.is-success {
+  color: var(--success-text);
+}
+
+.evidence-dialog .ed-result.is-danger {
+  color: var(--danger-text);
+}
+
+.evidence-dialog .ed-result.is-warning {
+  color: var(--warning-text);
+}
+
+.evidence-dialog .ed-section-title {
+  margin: 20px 0 8px;
+  font-size: 14px;
+}
+
+.evidence-dialog .ed-box {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--bg-input);
+  font-size: 13px;
+}
+
+.evidence-dialog .ed-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.evidence-dialog .ed-checks {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.evidence-dialog .ed-check {
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.evidence-dialog .ed-check.is-success {
+  border-color: var(--success-border);
+}
+
+.evidence-dialog .ed-check.is-danger {
+  border-color: var(--danger-border);
+}
+
+.evidence-dialog .ed-check.is-warning {
+  border-color: var(--warning-border);
+}
+
+.evidence-dialog .ed-check-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}

@@ -1,5 +1,7 @@
 # Final Production Certification Report: GOAL-AUTO-001
 
+> **Historical. Not current evidence, not a certification.** Pull request 5 has since been merged; the states below are from the time of writing.
+
 - **Goal ID**: `GOAL-AUTO-001`
 - **Validated Feature SHA**: `701c6e378023f18b7cde19a29aef8d536bc7eb1a`
 - **Source Branch**: `feature/master-autonomous-orchestration`
@@ -17,7 +19,7 @@
 | **Independent Acceptance** | **ACCEPTED** | Full audit across 475 capabilities |
 | **Agent Acceptance** | **ACCEPTED** | 14 specialist agents verified |
 | **Project Acceptance** | **ACCEPTED** | All 5 domains + backend + frontend verified |
-| **Release Authorized** | **TRUE** | `release-authorization.json` signed |
+| **Release Authorized** | **TRUE** | recorded in `release-authorization.json` (a plain file, not a signature) |
 | **Branch Protection Governance** | **AWAITING_APPROVAL** | Human approval required per GitHub branch rules |
 | **PR Mergeability** | **DIRTY** | Merge conflict with `main` in `docs/ROADMAP.md` |
 | **Main CI** | **PENDING_MERGE** | Triggers upon merge to `main` |
@@ -57,7 +59,7 @@ PRODUCTION_READY
   - `GET /openapi.json` → 200 OK
 - **Runtime Errors**: `NO_CRITICAL_ERRORS_OBSERVED`
 - **AI Mode**: `MOCK/HERMETIC` (Production abstraction configured; live keys decoupled)
-- **Security Smoke**: `SECURE` (0 vulnerabilities)
+- **Security Smoke**: payload pattern check only, no findings
 
 ---
 

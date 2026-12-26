@@ -1,9 +1,11 @@
-"""Deterministic Automated Test Suite for Phase 6 Task 6.5:
-Automated Continuous Security Scanning (DAST) Gate.
+"""Deterministic tests for the payload pattern check and its place in the quality gate.
+
+The check matches fixed payloads against fixed patterns and sends no HTTP request. The
+DAST scan is the separate OWASP ZAP workflow (docs/DAST.md).
 
 Adheres strictly to AGENTS.md Sections 6, 21, 24 and docs/ROADMAP.md Task 6.5:
 - Verifies SecurityTestingAgent batch scanning and convenience methods
-- Verifies DAST security scanner execution (baseline vs attack verification suites)
+- Verifies the payload pattern check (baseline and attack suites)
 - Enforces Quality Gate rejection on OWASP vulnerabilities (SQLi, XSS, Prompt Injection, IDOR)
 - Enforces Quality Gate rejection on PCI DSS non-compliance (unmasked PAN, CVV storage)
 - Verifies parse_security_scan_json integration into multi-signal quality gate
@@ -38,7 +40,8 @@ from quality_gate import (
 from security_scanner import (
     ATTACK_VERIFICATION_SUITE,
     BASELINE_GATE_SUITE,
-    run_dast_scan,
+    run_payload_pattern_check,
+    run_cli as run_scanner_cli,
     save_scan_report,
 )
 
@@ -112,17 +115,17 @@ async def test_security_agent_scan_suite_attacks():
 # --- 2. Security Scanner Module Tests ---
 
 
-def test_run_dast_scan_baseline_sync():
-    """Verify run_dast_scan executes synchronously and passes baseline."""
-    report = run_dast_scan(mode="gate")
+def test_payload_pattern_check_baseline_sync():
+    """Verify run_payload_pattern_check executes synchronously and passes baseline."""
+    report = run_payload_pattern_check(mode="gate")
     assert report["status"] == "SECURE"
     assert report["compliance_rate"] == 1.0
     assert report["vulnerabilities_count"] == 0
 
 
-def test_run_dast_scan_attack_sync(tmp_path):
-    """Verify run_dast_scan executes attack suite and serializes report."""
-    report = run_dast_scan(mode="attack")
+def test_payload_pattern_check_attack_sync(tmp_path):
+    """Verify run_payload_pattern_check executes attack suite and serializes report."""
+    report = run_payload_pattern_check(mode="attack")
     assert report["status"] == "VULNERABLE"
     assert report["vulnerabilities_count"] > 0
 
@@ -133,6 +136,19 @@ def test_run_dast_scan_attack_sync(tmp_path):
     loaded = json.loads(out_file.read_text(encoding="utf-8"))
     assert loaded["status"] == "VULNERABLE"
     assert loaded["vulnerabilities_count"] == report["vulnerabilities_count"]
+
+
+def test_payload_pattern_check_cli_does_not_call_itself_dast(capsys, tmp_path):
+    """The CLI names the check for what it is; the report keys that CI reads stay the same."""
+    out_file = tmp_path / "report.json"
+    assert run_scanner_cli(["--mode", "gate", "--output-json", str(out_file)]) == 0
+    out = capsys.readouterr().out
+    assert "Payload Pattern Check Summary (Mode: GATE)" in out
+    assert "no HTTP request sent; not a DAST scan" in out
+    assert "DAST Security Scan" not in out
+    assert "Compliance Rate" not in out
+    report = json.loads(out_file.read_text(encoding="utf-8"))
+    assert {"status", "compliance_rate", "vulnerabilities_count", "pci_dss_violations", "scan_mode"} <= set(report)
 
 
 # --- 3. Quality Gate Ingestion & Policy Evaluation ---
@@ -263,7 +279,11 @@ def test_generate_pr_markdown_report_includes_security_table():
     assert "Security Findings" in md
     assert "Critical OWASP Flaws" in md
     assert "PCI DSS Violations" in md
-    assert "Masked / Compliant" in md
+    assert "Masked / Compliant" not in md
+    assert "✅ Secure" not in md
+    assert md.count("✅ None found") == 3
+    assert "payload pattern check report" in md
+    assert "not a DAST scan and not a PCI DSS assessment" in md
 
 
 def test_generate_pr_markdown_report_formats_findings_breakdown():
@@ -289,13 +309,14 @@ def test_generate_pr_markdown_report_formats_findings_breakdown():
     md = generate_pr_markdown_report(res)
 
     assert "BLOCKED" in md
-    assert "Security DAST & PCI DSS Audit Findings" in md
+    assert "Payload Pattern Check Findings" in md
+    assert "Security DAST" not in md
     assert "[CRITICAL] PCI_DSS_EXPOSURE" in md
     assert "Remediation" in md
 
 
 def test_run_cli_with_security_json_clean(tmp_path):
-    """Verify CLI returns exit code 0 when given a clean security DAST report."""
+    """Verify CLI returns exit code 0 when given a clean payload pattern report."""
     clean_report = {
         "status": "SECURE",
         "total_scans": 5,
@@ -331,11 +352,11 @@ def test_run_cli_with_security_json_clean(tmp_path):
     assert out_md.exists()
     content = out_md.read_text(encoding="utf-8")
     assert "APPROVED" in content
-    assert "Masked / Compliant" in content
+    assert "None found" in content
 
 
 def test_run_cli_with_security_json_vulnerable(tmp_path):
-    """Verify CLI returns exit code 1 when security DAST report has vulnerabilities."""
+    """Verify CLI returns exit code 1 when the payload pattern report has findings."""
     vuln_report = {
         "status": "VULNERABLE",
         "total_scans": 5,

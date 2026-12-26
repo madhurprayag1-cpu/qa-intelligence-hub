@@ -62,6 +62,10 @@
   border: 1px solid var(--danger-border);
 }
 
+.qa-platform-view .qpv-border-warning {
+  border: 1px solid var(--warning-border);
+}
+
 .qa-platform-view .qpv-text-danger {
   color: var(--danger-text);
 }
@@ -125,11 +129,13 @@
 
 .qa-platform-view .qpv-stack-24 {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
 }
 
 .qa-platform-view .qpv-table {
   width: 100%;
+  min-width: 640px;
   border-collapse: collapse;
   font-size: 12px;
 }
@@ -225,6 +231,7 @@
 /* AI & RCA assistant */
 .qa-platform-view .qpv-stack-20 {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
 }
 
@@ -492,6 +499,7 @@
 
 .qa-platform-view .qpv-history-table {
   width: 100%;
+  min-width: 860px;
   border-collapse: collapse;
   font-size: 12px;
   background: var(--bg-surface);
@@ -649,7 +657,7 @@
 
 .qa-platform-view .qpv-command-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 12px;
 }
@@ -689,7 +697,7 @@
 
 .qa-platform-view .qpv-runner-form-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   gap: 16px;
   align-items: flex-end;
   margin-bottom: 16px;
@@ -783,6 +791,27 @@
   font-size: 11px;
 }
 
+.qa-platform-view .qpv-status-other {
+  color: var(--danger-text);
+  font-weight: 700;
+  font-size: 11px;
+}
+
+/* A result in words instead of one word: smaller than the big stat numbers. */
+.qa-platform-view .qpv-stat-sentence {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.qa-platform-view .qpv-run-stamp {
+  overflow-wrap: anywhere;
+}
+
+/* Ten sub-tabs do not fit one row on a tablet: wrap them, never widen the page. */
+.qa-platform-view .qpv-subnav {
+  flex-wrap: wrap;
+}
+
 .qa-platform-view .qpv-report-title {
   font-size: 15px;
   font-weight: 700;
@@ -839,7 +868,7 @@
   line-height: 1.5;
 }
 
-/* Self-healing UI & stress benchmark */
+/* Locator suggestion & in-process benchmark */
 .qa-platform-view .qpv-heal-form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -854,7 +883,12 @@
 
 .qa-platform-view .qpv-heal-result {
   margin-top: 20px;
-  border: 1px solid var(--success-border);
+}
+
+.qa-platform-view .qpv-heal-review {
+  margin: 0 0 14px;
+  color: var(--warning-text);
+  font-size: 14px;
 }
 
 .qa-platform-view .qpv-healed-selector {

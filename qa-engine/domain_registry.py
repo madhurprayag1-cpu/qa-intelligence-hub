@@ -1,12 +1,13 @@
-"""Domain Pack Architecture & Dynamic Domain Registry.
+"""Domain packs and the registry that holds them.
 
-Adheres strictly to the Master Architecture Directive:
-- Reusable QA platform core with pluggable domain packs.
-- Pluggable domain registry with zero hardcoded switch/if-else logic.
-- Dynamic domain pack registration: any industry (Airline, Healthcare, E-commerce,
-  Telecom, Banking/FinTech, Insurance, Logistics, etc.) can be plugged in without
-  modifying core engine code.
-- Active domain selectable via QA_DOMAIN environment variable (defaults to 'airline').
+- All domain packs share one harness: the same DomainPack contract, registry and QA tools.
+- Packs are looked up by id, per request, with no process-wide switch.
+- Adding a pack (Insurance or Logistics, for example) is not free of core edits. The pack must
+  be added to the fixed list in DomainRegistry.auto_discover below and to SUPPORTED_QA_DOMAINS
+  in backend/app/core/config.py. Reports also sort tests by domain in catalog_manager.py,
+  ci_evidence_snapshot.py, evidence_engine.py and backend/app/core/evidence_explorer.py.
+  docs/FDE_ONBOARD_A_DOMAIN.md has the full steps.
+- The default domain comes from the QA_DOMAIN environment variable ('airline' when unset).
 """
 
 import logging
@@ -37,8 +38,7 @@ class DomainCapability(str, Enum):
 class DomainPack:
     """
     Standard interface contract for domain packs.
-    Every industry domain (Phase 1 Airline, future Healthcare, E-commerce, Telecom,
-    FinTech, etc.) implements this contract to plug into the QA Intelligence Hub.
+    Every domain (airline, healthcare, fintech, ecommerce, telecom) implements this contract.
     """
 
     domain_id: str
@@ -87,7 +87,7 @@ class DomainRegistry:
         self._default_domain = default_domain.strip().lower()
 
     def register(self, pack: DomainPack) -> None:
-        """Dynamically registers a domain pack into the platform."""
+        """Registers a domain pack in this registry."""
         self._registry[pack.domain_id.lower()] = pack
 
     def unregister(self, domain_id: str) -> Optional[DomainPack]:
@@ -176,7 +176,7 @@ class DomainRegistry:
         }
 
     def auto_discover(self) -> None:
-        """Dynamically imports and registers installed domain packages."""
+        """Imports the domain packs named here; each pack registers itself. A new pack must be added to this list."""
         import importlib
 
         for pkg_name in ("airline", "healthcare", "fintech", "ecommerce", "telecom"):

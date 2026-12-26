@@ -1,5 +1,7 @@
 # Autonomous Release Pull Request Manifest
 
+> **Historical. Not current evidence, not a certification.** Fixed AI scores that were never measured were removed from this record. Security status, compliance and check wording was corrected too. No PCI DSS or other compliance assessment was done. The smoke check ran against a local test client, not production.
+
 - **Goal ID**: GOAL-AUTO-001
 - **Objective**: Complete the remaining production-readiness work for QA Intelligence Hub.
 - **Commit SHA**: `5dc450c4944869b7a49c7294ecc0f4a300eef5ba`
@@ -24,9 +26,9 @@
 | 7 | Domain Tests | PASS | All five domain packs pass (airline, healthcare, fintech, ecom, telecom) |
 | 8 | Database Tests | PASS | Database schema and transaction invariants pass |
 | 9 | Contract Tests | PASS | OpenAPI contract tests pass |
-| 10 | Security Tests | PASS | DAST security scanner reports SECURE with 100% compliance |
+| 10 | Security Tests | PASS | Payload pattern check reported no findings (not a compliance assessment) |
 | 11 | Performance Tests | PASS | p95 latency is within 250ms SLA |
-| 12 | AI / RAG Evaluation | PASS | 10D RAG evaluation passes with >= 0.85 groundedness |
+| 12 | AI / RAG Evaluation | PASS | RAG tests passed; groundedness was not measured |
 | 13 | Agent Evaluation | PASS | Specialist agents benchmark verified |
 | 14 | Full Regression | PASS | Full 415 backend test suite regression passes 100% |
 | 15 | Frontend Build | PASS | Frontend TypeScript and Vite production build succeeds |
@@ -38,7 +40,7 @@
 
 ---
 
-## Production Smoke Validation
+## Local Smoke Validation
 - All Endpoints Responding: `True`
 - Details: `{
   "/health": {
@@ -59,5 +61,5 @@
 
 ## Governance Evidence
 - Autonomous Execution Run: `RUN-TEST-002`
-- Evidence Path: `.qa/autonomous/latest_evidence.json`
+- Evidence Path: none kept
 - Quality Gate: `PRODUCTION_STRICT` (Fail-Closed)

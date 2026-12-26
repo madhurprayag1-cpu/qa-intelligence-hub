@@ -1,0 +1,183 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ApiSchema } from "../apiContract";
+import { stubDialogMethods } from "../test/dialogMock";
+import { jsonResponse, stubFetch } from "../test/fetchMock";
+import { readSource } from "../test/styleHygiene";
+import { EvidenceDialog } from "./EvidenceDialog";
+import { ciRunUrl, describeResult, orNotRecorded, runStatus, shortSha } from "./evidenceFormat";
+
+/** A stored record as the API sends it: only the fields a CI snapshot holds are filled. */
+const evidence = {
+  actual_result: "Test failed",
+  assertions: [],
+  capability_id: "CAP-AIR-SEARCH",
+  commit_sha: "abcdef1234567890",
+  defect_association: null,
+  domain: "AIRLINE",
+  duration_ms: 1250,
+  duration_sec: 1.25,
+  endpoint: null,
+  environment: "github_actions_ci",
+  evidence_artifact: "GitHub Actions CI run #42; JUnit XML testcase search",
+  execution_id: "",
+  expected_result: "Test completes with all assertions passing",
+  failure_reason: "AssertionError: 3 != 4",
+  feature: "Search flights",
+  http_method: null,
+  layer: "API",
+  preconditions: null,
+  priority: null,
+  response_status: null,
+  response_validation: null,
+  run_id: "RUN-CI-42-ABCDEF12",
+  sensitive_data_masked: false,
+  source_file: "tests/api/test_flights.py",
+  source_function: "test_search_flights",
+  status: "FAIL",
+  test_id: "pytest::tests.api.test_flights::test_search_flights",
+  test_name: "Search flights",
+  timestamp: "2026-12-01T00:00:01Z",
+} satisfies ApiSchema<"QaTestEvidence">;
+
+beforeEach(stubDialogMethods);
+
+async function openDialog(answer: object = evidence, props: { runId?: string; onClose?: () => void } = {}) {
+  const fetchMock = stubFetch(() => jsonResponse(answer));
+  render(<EvidenceDialog testId="CAP-AIR-SEARCH" onClose={props.onClose ?? (() => {})} runId={props.runId} />);
+  await screen.findByTestId("evidence-result");
+  return { dialog: screen.getByRole("dialog"), fetchMock };
+}
+
+describe("EvidenceDialog", () => {
+  it("shows a failed record as failed, with its run, commit and CI link", async () => {
+    const { dialog } = await openDialog();
+
+    expect(dialog).toHaveAccessibleName("Search flights");
+    expect(screen.getByTestId("evidence-result")).toHaveTextContent("FAILED");
+    expect(screen.getByTestId("evidence-result")).toHaveClass("ed-result", "is-danger");
+    expect(dialog).not.toHaveTextContent(/pass(ed)?\b/i);
+    expect(dialog).toHaveTextContent("Failure reason: AssertionError: 3 != 4");
+    expect(dialog).toHaveTextContent("RUN-CI-42-ABCDEF12");
+    expect(within(dialog).getByText("abcdef1")).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("1.25 s");
+    expect(screen.getByTestId("evidence-ci-link")).toHaveAttribute(
+      "href",
+      "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/42",
+    );
+  });
+
+  it("adds nothing for the values that were not stored", async () => {
+    const { dialog } = await openDialog({
+      ...evidence,
+      status: "PASS",
+      failure_reason: null,
+      commit_sha: null,
+      environment: null,
+      timestamp: null,
+      source_function: "",
+      evidence_artifact: "",
+      run_id: "RUN-LOCAL",
+    });
+
+    expect(screen.getByTestId("evidence-no-checks")).toHaveTextContent("This run stored no per-check details.");
+    expect(screen.queryByTestId("test-assertion-list")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("evidence-http")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("evidence-ci-link")).not.toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent(/HTTP|mask|redacted|EXEC-|verified/i);
+    for (const label of ["Commit", "Environment", "Recorded at"]) {
+      expect(within(dialog).getByText(label).nextElementSibling).toHaveTextContent("Not recorded");
+    }
+    expect(dialog).toHaveTextContent("Function: Not recorded");
+    expect(dialog).toHaveTextContent("Evidence reference: Not recorded");
+  });
+
+  it("shows stored checks and a stored HTTP request when a record holds them", async () => {
+    const check = (name: string, status: string) => ({ assertion_index: 0, name, status, expected: "200", actual: "500" });
+    const { dialog } = await openDialog({
+      ...evidence,
+      http_method: "GET",
+      endpoint: "/flights",
+      assertions: [check("status ok", "PASS"), check("body ok", "FAIL")],
+    });
+
+    expect(screen.getByTestId("assertion-item-0")).toHaveClass("ed-check", "is-success");
+    expect(screen.getByTestId("assertion-item-1")).toHaveClass("ed-check", "is-danger");
+    expect(screen.getByTestId("assertion-item-1")).toHaveTextContent("body okFAILEDExpected: 200Actual: 500");
+    expect(screen.getByTestId("evidence-http")).toHaveTextContent("Request: GET /flights");
+    // No response status was stored, so none is shown.
+    expect(dialog).not.toHaveTextContent("HTTP null");
+    expect(screen.getByTestId("evidence-http")).not.toHaveTextContent("Response");
+  });
+
+  it("asks for the result of the given run", async () => {
+    const { fetchMock } = await openDialog(evidence, { runId: "RUN-CI-42-ABCDEF12" });
+    expect(fetchMock.mock.calls[0]?.[0]).toMatch(/\/qa\/tests\/CAP-AIR-SEARCH\?run_id=RUN-CI-42-ABCDEF12$/);
+  });
+
+  it("says that the evidence is unavailable when the API fails, and retries", async () => {
+    let calls = 0;
+    stubFetch(() => {
+      calls += 1;
+      return calls === 1 ? jsonResponse({ detail: "No stored record" }, 404) : jsonResponse(evidence);
+    });
+    render(<EvidenceDialog testId="CAP-AIR-SEARCH" onClose={() => {}} />);
+
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Stored test result");
+    expect(await screen.findByTestId("evidence-load-error")).toHaveTextContent("Test evidence unavailable");
+    expect(screen.queryByTestId("evidence-result")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("evidence-load-error-retry"));
+    expect(await screen.findByTestId("evidence-result")).toBeInTheDocument();
+  });
+
+  it("closes from the Close button and from a click outside, not from a click inside", async () => {
+    const onClose = vi.fn();
+    const { dialog } = await openDialog(evidence, { onClose });
+    expect(screen.getByTestId("close-evidence-modal")).toHaveFocus();
+
+    fireEvent.click(screen.getByTestId("evidence-result"));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(dialog);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("close-evidence-modal"));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps its styles in EvidenceDialog.css, with theme colours only", () => {
+    const css = readSource(import.meta.url, "./EvidenceDialog.css");
+    for (const text of [readSource(import.meta.url, "./EvidenceDialog.tsx"), css]) {
+      expect(text).not.toMatch(/style=\{|#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+    }
+  });
+});
+
+describe("evidence formatting", () => {
+  it("names each result and never shows an unknown one as passed", () => {
+    expect(describeResult("PASS")).toEqual({ label: "PASSED", tone: "success" });
+    expect(describeResult("failed")).toEqual({ label: "FAILED", tone: "danger" });
+    expect(describeResult("SKIP")).toEqual({ label: "SKIPPED", tone: "warning" });
+    expect(describeResult("BLOCKED")).toEqual({ label: "BLOCKED", tone: "warning" });
+    expect(describeResult(null)).toEqual({ label: "UNKNOWN", tone: "warning" });
+  });
+
+  it("reads a run with a failed test as failed, whatever its status says", () => {
+    expect(runStatus({ overall_status: "PASS", failed: 1 })).toBe("FAIL");
+    expect(runStatus({ overall_status: "FAIL", failed: 0 })).toBe("FAIL");
+    expect(runStatus({ overall_status: "PASS", failed: 0 })).toBe("PASS");
+  });
+
+  it("links only to runs stored by CI", () => {
+    expect(ciRunUrl("RUN-CI-50598718787-CEE18089")).toMatch(/\/actions\/runs\/50598718787$/);
+    for (const other of ["RUN-1", "RUN-CI-", "RUN-CI-12", "X-RUN-CI-12-AB", "RUN-CI-1/2-AB", "", null]) {
+      expect(ciRunUrl(other)).toBeNull();
+    }
+  });
+
+  it("says Not recorded for empty values", () => {
+    expect(orNotRecorded("")).toBe("Not recorded");
+    expect(orNotRecorded(null)).toBe("Not recorded");
+    expect(shortSha(null)).toBe("Not recorded");
+    expect(shortSha("abcdef1234567")).toBe("abcdef1");
+  });
+});

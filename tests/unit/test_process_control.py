@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 import orchestrator
+from tests.helpers.rag_report import write_rag_report
 from process_control import run_with_process_tree_timeout
 
 
@@ -66,14 +67,15 @@ def test_playwright_timeout_clears_old_and_partial_report(tmp_path, monkeypatch)
 
 
 @pytest.mark.parametrize(
-    "run_e2e,pytest_code,ui_code,pytest_status,ui_status,verdict",
+    "run_e2e,pytest_code,ui_code,pytest_status,ui_status,rag_report,verdict",
     [
-        (True, 0, 0, "PASS", "PASS", "PRODUCTION_READY"),
-        (True, 124, 0, "PASS", "PASS", "NOT_READY"),
-        (True, 0, 124, "PASS", "PASS", "NOT_READY"),
-        (True, 0, 0, "PASS", None, "NOT_READY"),
-        (True, 0, 0, "PASS", "SKIPPED", "NOT_READY"),
-        (False, 0, 0, "PASS", "PASS", "CONDITIONAL"),
+        (True, 0, 0, "PASS", "PASS", True, "PRODUCTION_READY"),
+        (True, 0, 0, "PASS", "PASS", False, "CONDITIONAL"),
+        (True, 124, 0, "PASS", "PASS", True, "NOT_READY"),
+        (True, 0, 124, "PASS", "PASS", True, "NOT_READY"),
+        (True, 0, 0, "PASS", None, True, "NOT_READY"),
+        (True, 0, 0, "PASS", "SKIPPED", True, "NOT_READY"),
+        (False, 0, 0, "PASS", "PASS", True, "CONDITIONAL"),
     ],
 )
 def test_orchestrator_requires_each_requested_suite_to_pass(
@@ -84,8 +86,11 @@ def test_orchestrator_requires_each_requested_suite_to_pass(
     ui_code,
     pytest_status,
     ui_status,
+    rag_report,
     verdict,
 ):
+    if rag_report:
+        write_rag_report(tmp_path, "a" * 40)
     monkeypatch.setattr(orchestrator, "_REPO_ROOT", tmp_path)
     monkeypatch.setattr(orchestrator, "get_current_git_sha", lambda: "a" * 40)
     monkeypatch.setattr(
@@ -94,7 +99,7 @@ def test_orchestrator_requires_each_requested_suite_to_pass(
         lambda: orchestrator_evidence(
             pytest_status,
             ui_status,
-            expected_complete=verdict == "PRODUCTION_READY",
+            expected_complete=verdict == "PRODUCTION_READY" or not rag_report,
         ),
     )
     master = orchestrator.MasterOrchestrator()
@@ -111,7 +116,29 @@ def test_orchestrator_requires_each_requested_suite_to_pass(
     monkeypatch.setattr(master.security, "run", lambda path: {"status": "PASSED", "elapsed_ms": 0})
     monkeypatch.setattr(master.execution, "run_pytest", lambda path: (pytest_code, ""))
     monkeypatch.setattr(master.execution, "run_playwright", lambda path: (ui_code, ""))
-    assert asyncio.run(master.execute_autonomous_loop(run_e2e=run_e2e)).overall_status == verdict
+    report = asyncio.run(master.execute_autonomous_loop(run_e2e=run_e2e))
+    assert report.overall_status == verdict
+    if not rag_report:
+        assert report.quality_gate_status == "FAILED"
+
+
+def test_patch_check_does_not_reduce_the_open_defects(tmp_path, monkeypatch):
+    monkeypatch.setattr(orchestrator, "_REPO_ROOT", tmp_path)
+    monkeypatch.setattr(orchestrator, "get_current_git_sha", lambda: "a" * 40)
+    monkeypatch.setattr(
+        orchestrator, "EvidenceEngine", lambda: orchestrator_evidence("FAIL", None, expected_complete=False)
+    )
+    master = orchestrator.MasterOrchestrator()
+    passed = {"status": "PASSED", "elapsed_ms": 0}
+    monkeypatch.setattr(master.discovery, "run", lambda: passed | {"total_capabilities": 1})
+    monkeypatch.setattr(master.planning, "run", lambda: passed)
+    monkeypatch.setattr(master.security, "run", lambda path: passed)
+    monkeypatch.setattr(master.execution, "run_pytest", lambda path: (1, ""))
+    monkeypatch.setattr(master.repair, "remediate_defect", lambda defect: {"success": True, "elapsed_ms": 0})
+
+    report = asyncio.run(master.execute_autonomous_loop(target_defect="DEF-001"))
+
+    assert (report.defects_found, report.defects_fixed, report.remaining_defects) == (1, 0, 1)
 
 
 def orchestrator_evidence(pytest_status, ui_status, *, expected_complete):
