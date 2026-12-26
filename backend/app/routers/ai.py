@@ -50,11 +50,15 @@ logger = logging.getLogger("qahub.ai")
 # A live AI provider that could not answer (core/ai_provider.py already applied its
 # timeouts, bounded retries and total deadline). Transient causes (timeout, transport
 # error, 429, 5xx) answer 503 with Retry-After; anything a retry will not fix (bad
-# key, other 4xx, malformed answer) answers 502. The body never carries the key, the
+# key, other 4xx, malformed answer, answer cut to nothing) answers 502. The body never carries the key, the
 # URL, the prompt or the upstream body.
 AI_PROVIDER_RETRY_AFTER_SECONDS = 5
 AI_PROVIDER_BUSY_DETAIL = "The AI provider is temporarily unavailable. Retry later."
 AI_PROVIDER_FAILED_DETAIL = "The AI provider could not answer this request."
+
+
+# The root cause route applies fixed rules and calls no provider, whatever AI_PROVIDER says.
+RULE_BASED_PROVIDER = "rule-based (no model)"
 
 
 def _provider_unavailable(exc: ProviderUnavailableError) -> HTTPException:
@@ -101,7 +105,7 @@ router = APIRouter(prefix="/ai", tags=["ai-engine"], dependencies=[Depends(enfor
 # production edge middleware is not open.
 QA_STAFF = Depends(require_roles(["qa_engineer"]))
 
-# OWASP LLM10 (unbounded consumption): cap every free-text input that reaches the
+# OWASP LLM06:2026 (LLM10:2025, unbounded consumption): cap every free-text input that reaches the
 # chunker, embedder or model. Values are sized well above real use.
 MAX_QUESTION_CHARS = 2_000
 MAX_DOCUMENT_CHARS = 100_000
@@ -340,8 +344,7 @@ async def execute_rag_query(payload: RAGQueryRequest):
                 "citation_accuracy": citation_eval.score,
                 "truthful_refusal": 1.0,  # deprecated constant, not a measurement
             },
-            # Not known: the provider layer does not pass on why an answer ended.
-            "answer_truncated": None,
+            "answer_truncated": query_result.answer_truncated,
         }
     except UnsupportedDomainError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -350,7 +353,7 @@ async def execute_rag_query(payload: RAGQueryRequest):
     except ProviderUnavailableError as exc:
         raise _provider_unavailable(exc) from None
     except Exception:
-        # OWASP LLM02: log the cause server-side, never echo internals to callers.
+        # OWASP LLM02:2026 (LLM02:2025): log the cause server-side, never echo internals to callers.
         logger.exception("RAG query failed")
         raise HTTPException(status_code=500, detail="RAG query failed. See server logs.")
 
@@ -394,7 +397,7 @@ async def diagnose_failure(payload: RCARequest):
             else "Inspect entity lock state, database constraints, and service payload."
         ),
         "output": run.output,
-        "provider": "MockAIProvider",
+        "provider": RULE_BASED_PROVIDER,
         "events": [{"type": e.event_type, "description": e.description, "time": e.timestamp} for e in run.events],
     }
 

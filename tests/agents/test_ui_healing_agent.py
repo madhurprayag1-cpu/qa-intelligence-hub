@@ -361,6 +361,19 @@ def test_broken_search_button_never_gives_the_delete_button(broken_selector, fai
 
 
 @pytest.mark.parametrize(
+    "verb", ["Destroy", "Wipe", "Purge", "Decline", "Reject", "Void", "Disable", "Withdraw", "Uninstall"]
+)
+def test_destructive_verb_must_be_in_the_broken_selector(verb):
+    dom = f"<button>{verb} account</button>"
+    result = UIHealingAgent().heal_selector("#account-btn", dom, "")
+    named = UIHealingAgent().heal_selector(f"#{verb.lower()}-account-btn", dom, "")
+
+    assert result["status"] == "NEEDS_REVIEW"
+    assert result["healed_selector"] is None
+    assert named["status"] == "VERIFIED"
+
+
+@pytest.mark.parametrize(
     "broken_selector, failure_message, dom",
     [
         # The selector says only where the element was, so nothing can be compared.
@@ -1056,6 +1069,118 @@ def test_free_text_in_the_failure_message_is_not_a_selector():
 def test_an_editable_element_is_a_field(action, attribute, status):
     dom = f'<div {attribute} data-testid="comment"></div>'
     assert UIHealingAgent().heal_selector("#comment", dom, target_action=action)["status"] == status
+
+
+def _choice(role, text="News", test_id="news", more=""):
+    return f'<div role="{role}" aria-checked="false" data-testid="{test_id}"{more}>{text}</div>'
+
+
+@pytest.mark.parametrize("role", ["checkbox", "radio", "switch"])
+@pytest.mark.parametrize("action", ["check()", "click()", "isChecked()"])
+def test_a_custom_choice_control_is_found_by_its_role(role, action):
+    selector = f"page.getByRole('{role}', {{ name: 'News' }})"
+    for dom in (
+        _choice(role),
+        _choice(role) + _choice(role, "Offers", "offers"),
+        _choice(role) + _button("news-button"),
+    ):
+        result = UIHealingAgent().heal_selector(selector, dom, target_action=action)
+        assert result["code_replacement"] == f"await page.getByTestId('news').{action};", result["justification"]
+
+
+@pytest.mark.parametrize(
+    "broken_selector, action, dom",
+    [
+        # Another role than the wanted one, or a wanted field that is not surely this control.
+        ("page.getByRole('radio', { name: 'News' })", "check", _choice("checkbox")),
+        ("page.getByRole('switch', { name: 'News' })", "check", '<input type="checkbox" data-testid="news">'),
+        ("page.getByRole('checkbox', { name: 'News' })", "click", '<input data-testid="news">'),
+        ("page.getByRole('textbox', { name: 'News' })", "click", _choice("checkbox")),
+        ("page.getByRole('textbox', { name: 'News' })", "click", '<input type="checkbox" data-testid="news">'),
+        ("page.getByPlaceholder('News')", "click", _choice("checkbox")),
+        ("input#news", "check", _choice("checkbox")),
+        # Playwright does not read a role in capitals.
+        ("page.getByRole('checkbox', { name: 'News' })", "check", _choice("CHECKBOX")),
+        # Actions that do not work on the control.
+        ("page.getByRole('checkbox', { name: 'News' })", "fill('x')", _choice("checkbox")),
+        ("page.getByRole('checkbox', { name: 'News' })", "type('x')", _choice("checkbox")),
+        ("page.getByRole('radio', { name: 'News' })", "uncheck", _choice("radio")),
+        ("page.getByRole('radio', { name: 'News' })", "setChecked(false)", _choice("radio")),
+        ("page.getByRole('radio', { name: 'News' })", "uncheck", '<input type="radio" data-testid="news">'),
+        # The name is not surely the wanted one, or two controls have it.
+        ("page.getByRole('checkbox', { name: 'News' })", "check", _choice("checkbox", "Confirm news", "confirm-news")),
+        ("page.getByRole('checkbox', { name: 'News' })", "check", _choice("checkbox", "No news", "no-news")),
+        (
+            "page.getByRole('checkbox', { name: 'News' })",
+            "check",
+            _choice("checkbox") + _choice("checkbox", test_id="n2"),
+        ),
+        ("page.getByRole('checkbox', { name: 'News' })", "check", _choice("checkbox") + _choice("switch", "News", "s")),
+        ("page.getByRole('checkbox', { name: 'News' })", "check", _choice("checkbox", more=" hidden")),
+        (
+            "page.getByRole('checkbox', { name: 'Comment' })",
+            "check",
+            _choice("checkbox", "Comment tool", "comment-tool") + '<input type="checkbox" data-testid="comments">',
+        ),
+    ],
+)
+def test_a_doubtful_choice_control_needs_review(broken_selector, action, dom):
+    result = UIHealingAgent().heal_selector(broken_selector, dom, target_action=action)
+    assert (result["status"], result["healed_selector"]) == ("NEEDS_REVIEW", None), result["healed_selector"]
+    assert result["code_replacement"] == ""
+
+
+_OPTIONS = (
+    '<select data-testid="cabin"><option data-testid="economy" value="E">Economy</option><optgroup label="More">'
+    '<option data-testid="first" id="first-option">First</option></optgroup></select>'
+)
+
+
+@pytest.mark.parametrize(
+    "action", ["textContent()", "innerText()", "getAttribute('value')", "isEnabled()", "isDisabled()"]
+)
+@pytest.mark.parametrize(
+    "broken_selector, test_id",
+    [
+        ("#economy", "economy"),
+        ("page.getByRole('option', { name: 'Economy' })", "economy"),
+        ("page.getByText('First')", "first"),
+    ],
+)
+def test_an_option_with_its_own_test_id_can_be_read(broken_selector, test_id, action):
+    result = UIHealingAgent().heal_selector(broken_selector, _OPTIONS, target_action=action)
+    assert result["code_replacement"] == f"await page.getByTestId('{test_id}').{action};", result["justification"]
+    assert result["alternatives"] == []
+
+
+@pytest.mark.parametrize("action", ["click", "", "hover()", "isVisible()", "isHidden()", "check()", "press('Enter')"])
+def test_an_option_is_never_suggested_for_another_action(action):
+    result = UIHealingAgent().heal_selector("#economy", _OPTIONS, target_action=action)
+    assert (result["status"], result["healed_selector"]) == ("NEEDS_REVIEW", None)
+    assert (result["code_replacement"], result["alternatives"]) == ("", [])
+
+
+@pytest.mark.parametrize(
+    "dom",
+    [
+        # No test id of its own, or one that is not unique.
+        '<select><option id="economy">Economy</option></select>',
+        '<select><option data-testid="economy">A</option><option data-testid="economy">B</option></select>',
+        '<select><option data-testid="a">Economy</option><option data-testid="b">Economy</option></select>',
+        # Hidden, outside the page, or in markup that a browser reads in another way.
+        '<select hidden><option data-testid="economy">Economy</option></select>',
+        '<select><option data-testid="economy" hidden>Economy</option></select>',
+        '<template><select><option data-testid="economy">Economy</option></select></template>',
+        '<select><option data-testid="economy">Economy<option data-testid="first">First</select>',
+        '<select><div><option data-testid="economy">Economy</option></div></select>',
+        # Only a longer name fits.
+        '<select><option data-testid="economy-plus">Economy plus</option></select>',
+    ],
+)
+def test_a_doubtful_option_is_not_suggested(dom):
+    result = UIHealingAgent().heal_selector("#economy", dom, target_action="textContent")
+    assert result["status"] in {"NEEDS_REVIEW", "AMBIGUOUS_MATCH"}
+    assert (result["healed_selector"], result["code_replacement"]) == (None, "")
 
 
 @pytest.mark.parametrize(

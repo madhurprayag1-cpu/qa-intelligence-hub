@@ -57,10 +57,12 @@ class RAGQueryResult:
     confidence: str = "HIGH"
     domain: str | None = None
     refusal: bool = False
-    # Guardrail outcome (OWASP LLM01): injection patterns found in the question,
+    # Guardrail outcome (OWASP LLM01:2026, LLM01:2025): injection patterns found in the question,
     # and chunk IDs dropped from the context because they carried injected instructions.
     question_flags: list[str] = field(default_factory=list)
     blocked_chunk_ids: list[str] = field(default_factory=list)
+    # True when the provider cut the answer at its output limit, None when not known.
+    answer_truncated: bool | None = None
 
 
 class Chunker:
@@ -199,7 +201,7 @@ class RAGPipeline:
         if domain is not None:
             meta["domain"] = domain.lower()
         meta["ingested_at"] = datetime.utcnow().isoformat()
-        # OWASP LLM02: never index secrets or card numbers; redact before chunking
+        # OWASP LLM02:2026 (LLM02:2025): never index secrets or card numbers; redact before chunking
         # so a secret split across a chunk boundary is still caught.
         chunks = self.chunker.chunk(document_id, redact_sensitive(text), meta)
 
@@ -295,7 +297,7 @@ class RAGPipeline:
 
         threshold = min_score if min_score > 0.0 else self.DEFAULT_MIN_SCORE
 
-        # OWASP LLM01 (direct): refuse questions that try to override instructions.
+        # OWASP LLM01:2026 (LLM01:2025), direct: refuse questions that try to override instructions.
         question_flags = detect_prompt_injection(question)
         blocked_chunk_ids: list[str] = []
         if question_flags:
@@ -304,7 +306,7 @@ class RAGPipeline:
             scored_chunks = self.retrieve(question, k=k, min_score=threshold, domain=domain)
             # Filter for positive similarity relevance meeting threshold
             relevant_scored_chunks = [sc for sc in scored_chunks if sc[1] >= threshold]
-            # OWASP LLM01 (indirect): retrieved text is untrusted; drop chunks that
+            # OWASP LLM01:2026 (LLM01:2025), indirect: retrieved text is untrusted; drop chunks that
             # carry injected instructions instead of passing them to the model.
             blocked_chunk_ids = [sc[0].chunk_id for sc in relevant_scored_chunks if detect_prompt_injection(sc[0].text)]
             relevant_scored_chunks = [sc for sc in relevant_scored_chunks if sc[0].chunk_id not in blocked_chunk_ids]
@@ -314,12 +316,14 @@ class RAGPipeline:
             latency_ms = int((time.perf_counter() - start_time) * 1000)
             model_name = getattr(self.ai, "model_name", "mock-qa-model")
             provider_name = _provider_label(self.ai)
-            refusal_msg = (
-                INJECTION_BLOCKED_ANSWER
-                if question_flags
-                else "No relevant domain knowledge was found in the indexed sources to answer this question"
-                + (f" for domain '{domain}'." if domain else ".")
-            )
+            if question_flags:
+                refusal_msg = INJECTION_BLOCKED_ANSWER
+            else:
+                refusal_msg = "No relevant domain knowledge was found in the indexed sources to answer this question"
+                refusal_msg += f" for domain '{domain}'." if domain else "."
+                if not blocked_chunk_ids:
+                    # A weak match below the floor also ends here, often after a short question.
+                    refusal_msg += " No passage matched well enough. A fuller question may help."
             return RAGQueryResult(
                 question_flags=question_flags,
                 blocked_chunk_ids=blocked_chunk_ids,
@@ -385,9 +389,10 @@ class RAGPipeline:
             question_flags=question_flags,
             blocked_chunk_ids=blocked_chunk_ids,
             question=question,
-            # OWASP LLM02: output filter, defence in depth for secrets the model
+            # OWASP LLM02:2026 (LLM02:2025): output filter, defence in depth for secrets the model
             # produced or that reached the index before redaction existed.
             answer=redact_sensitive(response.text),
+            answer_truncated=response.truncated,
             context_text=context_text,
             retrieved_chunks=retrieved_chunks,
             citations=citations,
