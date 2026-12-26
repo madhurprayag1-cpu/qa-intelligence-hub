@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { AmbiguousMatchError, HealingFailedError, SelfHealingEngine } from "./core/SelfHealingEngine";
+import {
+  AmbiguousMatchError,
+  HealingFailedError,
+  HealingNeedsReviewError,
+  SelfHealingEngine,
+  namesInSelector,
+} from "./core/SelfHealingEngine";
 import { FlightBookingPage } from "./pages/FlightBookingPage";
 
 test.describe("Playwright Self-Healing Locator Engine (Task 6.4)", () => {
@@ -34,8 +40,8 @@ test.describe("Playwright Self-Healing Locator Engine (Task 6.4)", () => {
     // Intentionally pass a broken hierarchical XPath that does not exist
     const brokenXPath = "//div[99]/form/div[88]/button[77]";
 
-    // Self-healing executes click with autonomous recovery
-    const result = await healer.safeClick(page, brokenXPath);
+    // The path names no element, so the caller says which one is wanted
+    const result = await healer.safeClick(page, brokenXPath, { wantedName: "Search Flights" });
 
     // Verify healing telemetry and invariants
     expect(result.healed).toBe(true);
@@ -67,13 +73,18 @@ test.describe("Playwright Self-Healing Locator Engine (Task 6.4)", () => {
 
     // 1. Invariant: throwOnAmbiguous defaults to true and throws AmbiguousMatchError
     await expect(async () => {
-      await healer.safeClick(page, brokenSelector, { timeoutMs: 500, throwOnAmbiguous: true });
+      await healer.safeClick(page, brokenSelector, {
+        timeoutMs: 500,
+        throwOnAmbiguous: true,
+        wantedName: "Cancel Reservation",
+      });
     }).rejects.toThrow(AmbiguousMatchError);
 
     // 2. When non-throwing, returns AMBIGUOUS_MATCH with verified=false and count=2
     const nonThrowingResult = await healer.safeClick(page, brokenSelector, {
       timeoutMs: 500,
       throwOnAmbiguous: false,
+      wantedName: "Cancel Reservation",
     });
 
     expect(nonThrowingResult.healed).toBe(false);
@@ -145,7 +156,7 @@ test.describe("Playwright Self-Healing Locator Engine (Task 6.4)", () => {
     `);
 
     // Invoke self-healing through BasePage method
-    const result = await bookingPage.clickWithSelfHealing(".old-broken-search-btn-class");
+    const result = await bookingPage.clickWithSelfHealing(".old-broken-search-btn-class", { wantedName: "Search Flights" });
 
     expect(result.healed).toBe(true);
     expect(result.status).toBe("VERIFIED");
@@ -153,6 +164,129 @@ test.describe("Playwright Self-Healing Locator Engine (Task 6.4)", () => {
 
     const searched = await page.evaluate(() => (window as any).searched);
     expect(searched).toBe(true);
+  });
+
+  const CONTROLS = `
+    <a href="#help" data-testid="help-link">Help</a>
+    <button data-testid="cancel-booking-btn" onclick="window.clicked = 'CANCEL'">Cancel booking</button>
+    <section id="pay-panel"><button data-testid="pay-now-btn" onclick="window.clicked = 'PAY'">💳 Pay now</button></section>
+    <label for="mail">Pay now</label><input id="mail" placeholder="Card number" />
+  `;
+
+  for (const [what, selector, wantedName] of [
+    ["a renamed test id", '[data-testid="payNow"]', undefined],
+    ["a role with the visible name", "page.getByRole('link', { name: 'Pay now' })", undefined],
+    ["an XPath with the text", "//div/span[text()='Pay now']", undefined],
+    ["a class and the caller's name", ".btn-primary-x7f", "Pay now"],
+    ["an old test id and the caller's name", '[data-testid="checkout-btn"]', "Pay now"],
+  ] as const) {
+    test(`Scenario 6: ${what} heals to the element with that name only`, async ({ page }) => {
+      await page.setContent(CONTROLS);
+
+      const result = await healer.safeClick(page, selector, { timeoutMs: 200, wantedName });
+
+      expect(result.status).toBe("VERIFIED");
+      expect(result.healedSelector).toBe("page.getByTestId('pay-now-btn')");
+      expect(await page.evaluate(() => (window as any).clicked)).toBe("PAY");
+    });
+  }
+
+  for (const [what, selector, wantedName] of [
+    ["a position only", "//div[99]/form/div[88]/button[77]", undefined],
+    ["a class only", ".btn-pay-now", undefined],
+    ["the name of a parent only", "#pay-now-btn > button", undefined],
+    ["a name that no control carries", '[data-testid="refund-btn"]', undefined],
+    ["a part of a name", '[data-testid="cancel-btn"]', undefined],
+    ["two names that no single control carries", '#help-link[data-testid="pay-now-btn"].old', undefined],
+    ["a wanted name without words", '[data-testid="pay-now"].old', "Button"],
+    ["a name that a CSS selector excludes", '.old button:not([data-testid="cancel-booking"])', undefined],
+    ["a name that an XPath excludes", "//form/button[not(@id='cancel-booking')]", undefined],
+    ["a name that an XPath compares with !=", "//form/button[@id!='cancel-booking']", undefined],
+    ["the value of another attribute", '.old[data-parent-id="cancel-booking"]', undefined],
+    ["the start of a name", '.old[data-testid^="cancel-booking"]', undefined],
+    ["the text of something inside the element", '.old:has-text("Cancel booking")', undefined],
+    ["a list of selectors", "#pay-now-x, #cancel-booking", undefined],
+    ["a choice between names in an XPath", "//button[@id='refund' or @id='cancel-booking']", undefined],
+    ["a name that needs a position too", '.old[title="Cancel booking"]:nth-of-type(2)', undefined],
+    [
+      "a locator that a filter excludes",
+      "page.getByRole('button').filter({ hasNot: page.getByText('Cancel booking') })",
+      undefined,
+    ],
+  ] as const) {
+    test(`Scenario 7: ${what} needs review and clicks nothing`, async ({ page }) => {
+      await page.setContent(CONTROLS);
+
+      const result = await healer.safeClick(page, selector, { timeoutMs: 200, throwOnFailure: false, wantedName });
+
+      expect(result.status).toBe("NEEDS_REVIEW");
+      expect(result.healed).toBe(false);
+      expect(result.healedSelector).toBeUndefined();
+      expect(result.justification).toContain("Needs review");
+      await expect(healer.safeClick(page, selector, { timeoutMs: 200, wantedName })).rejects.toThrow(
+        HealingNeedsReviewError
+      );
+      expect(await page.evaluate(() => (window as any).clicked)).toBeUndefined();
+    });
+  }
+
+  test("Scenario 8: a fill heals to the field with that label, not to the button with the same name", async ({ page }) => {
+    await page.setContent(CONTROLS);
+
+    const result = await healer.safeFill(page, "#payNow", "4000", { timeoutMs: 200 });
+
+    expect(result.status).toBe("VERIFIED");
+    await expect(page.locator("#mail")).toHaveValue("4000");
+    expect(await page.evaluate(() => (window as any).clicked)).toBeUndefined();
+  });
+
+  test("Scenario 9: the name comes from the last step of the selector", () => {
+    expect(namesInSelector("#booking-form .row > button")).toEqual([]);
+    expect(namesInSelector("//form[@id='search']/button[2]")).toEqual([]);
+    expect(namesInSelector("//form[@id='search']/button[@name='go']")).toEqual(["go"]);
+    expect(namesInSelector("button#go-now.primary")).toEqual(["go-now"]);
+    expect(namesInSelector("page.locator('#go')")).toEqual(["go"]);
+    expect(namesInSelector("page.getByRole('button')")).toEqual([]);
+    expect(namesInSelector("page.getByTestId('trip').getByText('Pay now')")).toEqual(["Pay now"]);
+  });
+
+  test("Scenario 10: only an exact match on the element itself gives a name", () => {
+    const names: Record<string, string[]> = {
+      'button.old[type="submit"][data-testid="pay-now"]': ["pay-now"],
+      "xpath=//button[@type='submit' and @id=\"pay\"][normalize-space()='Pay now']": ["pay", "Pay now"],
+      'css=form:not(.old) > button[aria-label="Pay [now]"]': ["Pay [now]"],
+      'button:text-is("Pay now")': ["Pay now"],
+      "page.getByRole('button', { name: 'Pay now', exact: true })": ["Pay now"],
+    };
+    for (const [selector, expected] of Object.entries(names)) {
+      expect(namesInSelector(selector), selector).toEqual(expected);
+    }
+    for (const selector of [
+      '#pay:not(#cancel)',
+      'button:is(#cancel, #pay)',
+      'button:has([data-testid="cancel"])',
+      '[data-testid*="cancel"]',
+      '[data-testid="cancel" s]',
+      '[data-testid="cancel"',
+      '[title="say \\"[id="cancel"]\\""]',
+      "[title=\"x' or [id='cancel']\"]:hover",
+      "//button[contains(@id, 'cancel')]",
+      "//button[contains(text(), 'Cancel')]",
+      "//button[not(text()='Cancel')]",
+      "//button[@name='cancel'][2]",
+      "(//button[@name='cancel'])[2]",
+      "//a[@id='pay'] | //a[@id='cancel']",
+      "//button[@data-id='cancel']",
+      "//button[@id='cancel']/@id",
+      "text=Cancel",
+      "page.getByText('Cancel').nth(1)",
+      "page.getByText(/Cancel/)",
+      "page.getByTestId('pay').or(page.getByTestId('cancel'))",
+      "page.locator('button', { hasNot: page.locator('#cancel') })",
+      "page.locator('button:not(#cancel)')",
+    ]) {
+      expect(namesInSelector(selector), selector).toEqual([]);
+    }
   });
 });
 
@@ -163,12 +297,8 @@ test.describe("Playwright Self-Healing Locator Engine (Task 6.4)", () => {
  * the same engine against the real booking page (real frontend, backend and
  * database), so healing is exercised on a real journey and the page's real
  * DOM, with its many test ids, buttons and links.
- *
- * KNOWN GAP (today's behaviour, asserted so a fix must flip the test):
- *   SH-REAL-KG-01 On a real page, healing a broken selector "verifies" the
- *   first unique candidate in DOM order (all test ids share one confidence),
- *   whatever the broken selector pointed at. The intended control is not
- *   clicked; another control is (today the theme toggle).
+ * SH-REAL-04 to 06: a broken selector heals to the control that carries its
+ * name; without a name, or with a name no control carries, nothing is clicked.
  */
 test.describe("Self-healing locators on the real booking journey (N1)", () => {
   const searchRequests = (page: import("@playwright/test").Page) => {
@@ -229,22 +359,44 @@ test.describe("Self-healing locators on the real booking journey (N1)", () => {
     expect(lastTestId).toBeLessThan(firstRole);
   });
 
-  test("SH-REAL-KG-01 (known gap): healing a broken search-button XPath clicks an unrelated control", async ({ page }) => {
+  test("SH-REAL-04: a broken search-button XPath without a name needs review and clicks nothing", async ({ page }) => {
     const bookingPage = await openBookingPage(page);
     const requests = searchRequests(page);
+    const theme = await page.locator("html").getAttribute("data-theme");
 
-    const result = await new SelfHealingEngine(1000).safeClick(page, "//div[99]/form/div[88]/button[77]");
+    const result = await new SelfHealingEngine(1000).safeClick(page, "//div[99]/form/div[88]/button[77]", {
+      throwOnFailure: false,
+    });
 
-    // Reported as a verified heal...
-    expect(result.healed).toBe(true);
-    expect(result.status).toBe("VERIFIED");
-    expect(result.matchCount).toBe(1);
-    // ...but of another element: the first unique test id in DOM order
-    // (today the header's theme toggle), not the search button.
-    expect(result.healedSelector).toMatch(/^page\.getByTestId\('/);
-    expect(result.healedSelector).not.toContain("search-flights-btn");
-    // The intended action (a search) never happened.
+    expect(result.status).toBe("NEEDS_REVIEW");
+    expect(result.healed).toBe(false);
+    expect(result.healedSelector).toBeUndefined();
     expect(requests).toHaveLength(0);
+    // The first control of the page, the theme toggle, was not clicked instead.
+    expect(await page.locator("html").getAttribute("data-theme")).toBe(theme);
     await expect(bookingPage.searchButton).toBeEnabled();
+  });
+
+  test("SH-REAL-05: the same XPath with the wanted name heals to the search button and runs a search", async ({ page }) => {
+    await openBookingPage(page);
+    const requests = searchRequests(page);
+
+    const result = await new SelfHealingEngine(1000).safeClick(page, "//div[99]/form/div[88]/button[77]", {
+      wantedName: "Search Flights",
+    });
+
+    expect(result.status).toBe("VERIFIED");
+    expect(result.healedSelector).toBe("page.getByTestId('search-flights-btn')");
+    await expect.poll(() => requests.some((url) => url.includes("origin=LHR"))).toBe(true);
+  });
+
+  test("SH-REAL-06: a name that no control of the page carries needs review and clicks nothing", async ({ page }) => {
+    await openBookingPage(page);
+    const requests = searchRequests(page);
+
+    const healing = new SelfHealingEngine(1000).safeClick(page, '[data-testid="search-trains-btn"]');
+
+    await expect(healing).rejects.toThrow(HealingNeedsReviewError);
+    expect(requests).toHaveLength(0);
   });
 });

@@ -26,8 +26,9 @@ def _passenger_session(client):
         yield
 
 
-def _open_account(client, index: int, balance: float = 500.0) -> str:
-    account = AccountFactory.build(balance=balance, index=index)
+def _open_account(client, balance: float = 500.0) -> str:
+    # Without an index the factory makes a new IBAN in every run.
+    account = AccountFactory.build(balance=balance)
     created = client.post("/fintech/accounts", json=account.model_dump())
     assert created.status_code == 201
     return account.account_id
@@ -40,7 +41,7 @@ def _balance(client, account_id: str) -> float:
 
 
 def test_transfer_from_unknown_source_is_404(client):
-    destination = _open_account(client, 9101)
+    destination = _open_account(client)
 
     response = client.post(
         "/fintech/transfers",
@@ -53,7 +54,7 @@ def test_transfer_from_unknown_source_is_404(client):
 
 
 def test_transfer_to_unknown_destination_is_404_and_debits_nothing(client):
-    source = _open_account(client, 9102)
+    source = _open_account(client)
 
     response = client.post(
         "/fintech/transfers",

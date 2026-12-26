@@ -17,14 +17,16 @@ behaviour: the request fails with 503 and nothing is stored or leaked.
 
 from __future__ import annotations
 
+import secrets
 import uuid
 
 from sqlalchemy import or_
 
+from app.core.auth import User
 from app.models.healthcare import HealthcarePatientModel
 from app.models.telecom import TelecomSubscriberModel
 from domains.telecom.factories import SubscriberFactory
-from tests.conftest import auth_headers
+from tests.conftest import auth_headers, auth_headers_for_user
 
 from resilience.fault_injection import app_session, database_fault
 
@@ -60,7 +62,11 @@ def test_patient_write_fails_closed_when_database_fails(api):
 
 def test_patient_list_outage_fails_closed_without_leaking_other_patients(api):
     own_id, other_id = _patient_id(), _patient_id()
-    passenger = auth_headers("passenger@qahub.io")
+    # A new user in each run: the demo passenger's patients of earlier runs fill the first page of the list.
+    owner_id = 970_000_000 + secrets.randbelow(100_000_000)
+    passenger = auth_headers_for_user(
+        User(id=owner_id, email=f"res-{owner_id}@example.test", name="Resilience Owner", role="passenger")
+    )
     created_own = api.post("/healthcare/patients", json=_patient(own_id, "Own"), headers=passenger)
     created_other = api.post(
         "/healthcare/patients", json=_patient(other_id, "Other"), headers=auth_headers("qa@qahub.io")

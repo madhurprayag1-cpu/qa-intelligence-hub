@@ -11,6 +11,8 @@ Adheres strictly to AGENTS.md Sections 1-13, 18-21 and docs/ROADMAP.md Task 7.1:
 - Verifies smart regression selector integration and complete Airline domain isolation.
 """
 
+import secrets
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -35,6 +37,9 @@ from domains.healthcare.models import (
     HIPAAMasker,
 )
 from regression_selector import select_regression_tests
+
+# New in each run: stored patients and booked slots stay in the database.
+TAG = secrets.token_hex(6).upper()
 
 
 @pytest.fixture(autouse=True)
@@ -254,7 +259,7 @@ def test_healthcare_api_patient_crud(client: TestClient):
 @pytest.mark.requirement("REQ-HC-PATIENT-001")
 def test_healthcare_api_observations_flow(client: TestClient):
     """Verify recording and querying vital signs observations."""
-    vitals = ObservationFactory.build_vital_signs(patient_id="MRN-HC-4001")
+    vitals = ObservationFactory.build_vital_signs(patient_id=f"MRN-HC-4001-{TAG}")
 
     # Post each observation
     for obs in vitals:
@@ -262,7 +267,7 @@ def test_healthcare_api_observations_flow(client: TestClient):
         assert resp.status_code == 201
 
     # Query observations for patient
-    list_resp = client.get("/healthcare/observations?patient_id=MRN-HC-4001")
+    list_resp = client.get(f"/healthcare/observations?patient_id=MRN-HC-4001-{TAG}")
     assert list_resp.status_code == 200
     obs_list = list_resp.json()
     assert len(obs_list) == 3
@@ -272,8 +277,8 @@ def test_healthcare_api_observations_flow(client: TestClient):
 def test_healthcare_api_appointment_scheduling_and_conflict(client: TestClient):
     """Verify appointment scheduling and automated conflict detection (409 Conflict)."""
     base_appt = AppointmentFactory.build(
-        patient_id="MRN-HC-5001",
-        practitioner_id="PRAC-HC-007",
+        patient_id=f"MRN-HC-5001-{TAG}",
+        practitioner_id=f"PRAC-HC-007-{TAG}",
         start_time="2026-10-15T10:00:00",
         duration_minutes=30,
     )
@@ -285,7 +290,7 @@ def test_healthcare_api_appointment_scheduling_and_conflict(client: TestClient):
     # 2. Second overlapping appointment with same practitioner must be rejected with 409
     conflicting_appt = AppointmentFactory.build_conflicting_slot(
         base_appointment=base_appt,
-        new_patient_id="MRN-HC-5002",
+        new_patient_id=f"MRN-HC-5002-{TAG}",
     )
     resp2 = client.post("/healthcare/appointments", json=conflicting_appt)
     assert resp2.status_code == 409
@@ -371,16 +376,16 @@ def test_defect_def_hc_003_double_booking_race_detected(client: TestClient):
     Simulates CONCURRENT_APPOINTMENT_DOUBLE_BOOKING defect and confirms concurrency detection.
     """
     base_appt = AppointmentFactory.build(
-        patient_id="MRN-HC-7001",
-        practitioner_id="PRAC-HC-009",
+        patient_id=f"MRN-HC-7001-{TAG}",
+        practitioner_id=f"PRAC-HC-009-{TAG}",
         start_time="2026-11-01T09:00:00",
         duration_minutes=30,
     )
-    client.post("/healthcare/appointments", json=base_appt)
+    assert client.post("/healthcare/appointments", json=base_appt).status_code == 201
 
     conflicting_appt = AppointmentFactory.build_conflicting_slot(
         base_appointment=base_appt,
-        new_patient_id="MRN-HC-7002",
+        new_patient_id=f"MRN-HC-7002-{TAG}",
     )
 
     # Injected defect: Allows double booking with 201 instead of 409
