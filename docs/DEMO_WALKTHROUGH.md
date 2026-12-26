@@ -105,7 +105,7 @@ The four below are the Playwright visual-regression baselines from `tests/ui/vis
 
 ### Start here panel
 
-Captured from the live site with `scripts/capture_start_here.mjs` (Chromium, light theme, a fresh browser each time, so every capture is a first visit). The live site is a read-only demo with synthetic data; the only name shown is the public "Built by" credit.
+Captured on December 25, 2026 from a local production build with `scripts/capture_start_here.mjs` (Chromium, light theme, a fresh browser each time, so every capture is a first visit). The database held only the synthetic seed data; the only name shown is the public "Built by" credit.
 
 **Desktop, first visit** (1280x800): the Start here panel opens with a 5-step tour.
 
@@ -115,7 +115,7 @@ Captured from the live site with `scripts/capture_start_here.mjs` (Chromium, lig
 
 ![Home page after the Start here panel is dismissed](screenshots/start-here-dismissed.png)
 
-**Phone, first visit** (390x844): the panel stacks on a narrow screen. This capture was scrolled down, so the sticky domain bar covers the panel's heading and first lines; the updated script below captures the full page instead.
+**Phone, first visit** (390 px wide, full page): the panel stacks on a narrow screen.
 
 ![Start here panel on a 390 px wide phone](screenshots/start-here-phone.png)
 

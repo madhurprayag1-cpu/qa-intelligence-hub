@@ -102,7 +102,7 @@ python qa-engine/portfolio_demo.py                        # 7 local demo checks,
 python -m pytest tests/domains tests/contract -q          # no database server needed
 ```
 
-- **Full Pytest suite:** needs PostgreSQL and a fresh database for each full run. On SQLite, the PostgreSQL tests are skipped. Steps: [AGENTS.md, Test](AGENTS.md#test).
+- **Full Pytest suite:** needs PostgreSQL; use a fresh database for each full run. On SQLite, tests that need PostgreSQL are skipped or fail. Steps: [AGENTS.md, Test](AGENTS.md#test).
 - **Browser tests:** need Chromium and a seeded database. Steps are on the same page.
 
 ## Known limits

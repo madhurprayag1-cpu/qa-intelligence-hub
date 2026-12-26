@@ -4,7 +4,7 @@ This page covers two of the scheduled GitHub Actions workflows. They run outside
 the pull-request CI so that PR feedback stays fast. Neither is a required PR
 check, and neither targets a deployed environment. [ALERTING.md](ALERTING.md)
 lists the other scheduled workflows. `load-stress-soak.yml` has no schedule: it
-starts by hand only and had no run on GitHub on 25 Dec 2026. The numbers in
+starts by hand only and, as of 25 Dec 2026, had never run on GitHub. The numbers in
 [PERFORMANCE.md](PERFORMANCE.md) come from a local run.
 
 | Workflow | Schedule (UTC) | Default state | Evidence artifact |
@@ -68,16 +68,15 @@ with `budget_exhausted` and lists the cases it did not run. `max_output_tokens`
 is 1024, the output cap that the Claude and OpenAI providers send. Gemini gets a
 cap of 4096, because its cap also counts thinking tokens, so one Gemini answer
 can use more than was reserved. The run therefore also stops as soon as recorded
-spend passes the budget: the overshoot is at most one response. Token counts are
-character-based estimates, so the reported cost is an estimate, not an invoice.
+spend passes the budget: the overshoot is at most one response. Text tokens are
+estimated from the character count, and the thinking tokens that Gemini reports
+are added as output. The reported cost is therefore an estimate, not an invoice.
 
 Default provider: Gemini on the free tier of the Gemini API, model
 `gemini-3.1-flash-lite`. The key comes from Google AI Studio and needs no card;
-on the free tier the real cost is zero. If the key's Google project has billing
-turned on, the estimate can undercount, because thinking tokens are billed as
-output but not estimated. Gemini 3 models are meant to run at temperature 1.0
-(lower values can make them loop), so the config sets `temperature` to 1.0 for
-Gemini.
+on the free tier the real cost is zero. Gemini 3 models are meant to run at
+temperature 1.0 (lower values can make them loop), so the config sets
+`temperature` to 1.0 for Gemini.
 `gemini-2.5-flash` is no longer the default because Google limits 2.5 models to
 past users and new keys get HTTP 404. `gemini-3.1-flash-lite` is scheduled to
 shut down on 2027-05-07; its successor is `gemini-3.5-flash-lite`, which needs a

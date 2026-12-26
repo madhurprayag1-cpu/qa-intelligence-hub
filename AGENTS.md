@@ -95,8 +95,9 @@ The full Pytest suite must run on PostgreSQL, the way CI runs it. Use your own
 local database: `tests/conftest.py` refuses a non-local `DATABASE_URL`, and
 `REQUIRE_POSTGRES=1` turns any skipped test into a failure.
 
-**Use a fresh database for each full run.** Some tests insert rows with fixed
-IDs, so a second full run on the same database fails. Drop it and create it again.
+**Use a fresh database for each full run, as CI does.** Two full runs in a row on one
+database also passed when this was tested (December 2026), but every run uses up seats
+and stock. Give a new test new IDs per run, never fixed ones.
 
 ```bash
 dropdb --if-exists qa_<you> && createdb qa_<you>

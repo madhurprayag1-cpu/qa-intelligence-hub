@@ -6,6 +6,10 @@ app meets its latency budget at light load. It does not show where the app
 breaks, whether it degrades over time, or how slow the first request after
 idle is on Vercel plus Neon. These three runs cover that (gap review S8).
 
+**Status:** the GitHub workflow for them, `load-stress-soak.yml`, starts by hand only and,
+as of 25 December 2026, had never run on GitHub. The only results here are the local ones under
+[Example](#example-local-uvicorn-own-postgres-one-process-2026-12-14).
+
 | Run | Question it answers | Pass rule (`.qa/perf-thresholds.json`) |
 |---|---|---|
 | `stress` | At how many users does p95 or the error rate break? | Ramp `ramp.start_users` up by `step_users` to `max_users`, `step_duration_s` each. A step breaks when p95 > `max_p95_ms`, failure ratio > `max_failure_ratio` or it served fewer than `min_requests_per_step`. The knee is the last step that held; fails when knee < `min_knee_users`. Also reports peak throughput and the user count where it peaked. |
@@ -64,8 +68,10 @@ Exit codes: 0 pass, 1 threshold breached, 2 bad input or refused target.
 - Soak drift near 1.0 is stable. A rising drift with flat traffic points at a
   leak, a growing table scan or connection-pool exhaustion.
 - Cold start: a cold/warm ratio near 1 means the target was not cold. On
-  production the uptime probe (every 10 minutes) may keep the function warm;
-  `/health/ready` is the path that also wakes the database.
+  production, other traffic can keep the function warm; the uptime probe does not,
+  because it really runs only about 4 times a day
+  ([UPTIME_MONITORING.md](UPTIME_MONITORING.md)). `/health/ready` is the path that also
+  wakes the database.
 
 ## Example (local uvicorn, own Postgres, one process, 2026-12-14)
 

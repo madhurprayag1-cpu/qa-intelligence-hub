@@ -10,10 +10,10 @@ QA Intelligence Hub is a connected Quality Engineering platform. Contributions s
 - Preserve domain-pack isolation, public API contracts, and production safety boundaries.
 
 ## Local validation
-Run from the repository root unless noted.
+Install the tools first: [AGENTS.md, Set up and run](AGENTS.md#set-up-and-run). Run from the repository root unless noted.
 
 ```bash
-python -m pytest
+PYTHONPATH=backend:qa-engine:ai-engine python -m pytest tests/domains tests/contract -q   # a fast part, no database server
 
 cd frontend
 npm ci
@@ -24,13 +24,15 @@ cd ..
 
 npm ci  # installs the root package.json Playwright dependency and test script
 npx playwright install --with-deps chromium
-npm run test:e2e
+npm run test:e2e  # needs a migrated and seeded database
 
 python qa-engine/portfolio_demo.py
 python qa-engine/portfolio_demo.py --json
 ```
 
-The canonical CI run also validates PostgreSQL migrations/seeds, DAST, the RAG benchmark, frontend build, Playwright E2E, and the release checkpoint. A partial local run is not a substitute for required CI evidence.
+The full Pytest suite needs PostgreSQL and a migrated, seeded database, and the browser tests need a seeded one: follow the steps in [AGENTS.md, Test](AGENTS.md#test).
+
+The CI run also validates PostgreSQL migrations and seeds, the payload pattern check, the RAG benchmark, the frontend build, Playwright E2E and the release checkpoint. The DAST scan with OWASP ZAP is a separate workflow ([docs/DAST.md](docs/DAST.md)). A partial local run is not a substitute for required CI evidence.
 
 ## Lint, format and type checks
 CI's `Lint (Python)` workflow ([`lint-python.yml`](.github/workflows/lint-python.yml)) runs these with pinned versions; run the same locally from the repository root:

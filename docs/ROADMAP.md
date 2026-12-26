@@ -260,7 +260,7 @@ The phases below were built, and each phase's results describe its own run at th
   - [x] **Task 11.2**: Structured Evidence Engine (`qa-engine/evidence_engine.py`) parsing JUnit XML and Playwright telemetry into normalized evidence records saved to `.qa/evidence/latest_evidence.json`.
   - [x] **Task 11.3**: Scripted pipeline runner (`qa-engine/orchestrator.py`): discover, plan, tests, evidence, payload pattern check, optional template patch check, and the `PRODUCTION_STRICT` gate. No step calls a language model, and no patch is applied.
   - [x] **Task 11.4**: 10-Dimensional AI/RAG Evaluation Suite (`ai-engine/rag_dataset.py`, `tests/ai/test_rag_comprehensive_audit.py`) auditing retrieval precision, context grounding, hallucination resistance, adversarial safety, and truthful refusal.
-  - [x] **Task 11.5**: Dynamic Backend Test Explorer Endpoints (`backend/app/routers/qa/`) exposing `/qa/catalog`, `/qa/catalog/summary`, `/qa/evidence/latest`, `/qa/orchestrator/run`, and the 11-layer catalog view at `/qa/layers?include_all=true` (the default `/qa/layers` remains the 9-layer test-runner view).
+  - [x] **Task 11.5**: Dynamic Backend Test Explorer Endpoints (`backend/app/routers/qa/`) exposing `/qa/catalog`, `/qa/catalog/summary`, `/qa/evidence/latest`, `/qa/orchestrator/run`, and the 12-layer catalog view at `/qa/layers?include_all=true` (the default `/qa/layers` remains the 9-layer test-runner view).
   - [x] **Task 11.6**: Frontend Test Explorer & Live Telemetry Integration (`frontend/src/App.tsx`, `frontend/src/api.ts`) eliminating hardcoded test counters and embedding the interactive Capability Catalog & Evidence Explorer.
 * **Acceptance Criteria**:
   - The Pytest and Playwright suites of that time pass.

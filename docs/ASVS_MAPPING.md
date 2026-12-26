@@ -7,8 +7,8 @@ Source: <https://asvs.owasp.org/> (read 2026-12-25).
 
 **Target:** ASVS 4.0.3 Level 1, plus selected Level 2 items that this codebase
 already addresses or clearly misses.
-**Verified against:** commit `b0035dd` (2026-12-25). Evidence is a file, a test, or
-both; a bare `test_...` name is a test function somewhere under `tests/`.
+**Verified against:** the code in the same commit as this file, last checked on
+2026-12-25. Evidence is a file, a test, or both; a bare `test_...` name is a test function somewhere under `tests/`.
 **Companion:** [`THREAT_MODEL.md`](THREAT_MODEL.md) (STRIDE per trust boundary and
 the numbered gaps F1 to F14 referenced below).
 
@@ -34,7 +34,7 @@ This is a self-assessment by reading code and running tests, not a certification
 
 | ID | Lvl | Requirement (short) | Status | Evidence |
 |---|---|---|---|---|
-| 2.1.1 | L1 | Passwords at least 12 characters | Not met | Short fixed demo passwords (some under 12 characters) in `DEMO_USERS` (`core/auth.py`). Mitigation: `/auth/login` answers 403 when `ENVIRONMENT` is production (`routers/auth.py`) and 403 from the POST allowlist in protected mode (`tests/security/test_booking_owner_isolation.py::test_production_environment_safeguards`, `test_demo_login_is_turned_off_with_403`) |
+| 2.1.1 | L1 | Passwords at least 12 characters | Not met | Short fixed demo passwords (some under 12 characters) in `DEMO_USERS` (`core/auth.py`). Mitigation: `/auth/login` answers 403 in protected mode, from the POST allowlist and again in the route (`routers/auth.py`) (`tests/security/test_booking_owner_isolation.py::test_production_environment_safeguards`, `test_demo_login_is_turned_off_with_403`) |
 | 2.1.2 to 2.1.12 | L1 | Password policy, change, breach check, paste, show | N/A | No user registration or password change; only fixed synthetic personas |
 | 2.2.1 | L1 | Anti-automation on authentication | Partial | `/auth/demo-session` is rate-limited per process (`test_public_post_rate_limit_returns_429_and_retry_after`, F6); local `/auth/login` has no attempt limit or lockout |
 | 2.2.2 | L1 | No weak authenticators (SMS/email) | N/A | Not used |
@@ -77,12 +77,12 @@ This is a self-assessment by reading code and running tests, not a certification
 
 | ID | Lvl | Requirement (short) | Status | Evidence |
 |---|---|---|---|---|
-| 5.1.3 | L1 | Input validated against an allowlist / schema | Partial | Every JSON body has a Pydantic model with length caps on most text (`routers/`, `schemas/`), healthcare included (`HealthcarePatientInput`). Partial because the healthcare input models allow unknown FHIR fields (`extra="allow"` in `schemas/healthcare.py`), which are echoed to the sender but not written to the database, and some malformed values answer 500 (F13) |
+| 5.1.3 | L1 | Input validated against an allowlist / schema | Partial | Every JSON body has a Pydantic model with length caps on most text (`routers/`, `schemas/`), healthcare included (`HealthcarePatientInput`). Partial because the healthcare input models allow unknown FHIR fields (`extra="allow"` in `schemas/healthcare.py`), which are echoed to the sender but not written to the database |
 | 5.1.4 | L1 | Structured data strongly typed | Partial | Same as 5.1.3 |
 | 5.2.x | L1 | Sanitise untrusted HTML / templates | N/A | API returns JSON; no server-side templates |
 | 5.3.1 / 5.3.3 | L1 | Context-aware output encoding, XSS | Met | React escapes text; no `dangerouslySetInnerHTML`/`innerHTML` in `frontend/src`; `test_xss_payload_handling_in_booking`; `test_llm05_*` in `test_owasp_llm_top10.py` |
-| 5.3.4 | L1 | Parameterised queries | Met | SQLAlchemy ORM and bound parameters; the ZAP API scan sends SQL probes (`docs/DAST.md`). `test_sql_injection_defense` only shows that flight search refuses such text at validation, before a query |
-| 5.3.8 | L1 | No OS command injection | Met | No `shell=True`, `eval`, `exec` (per `docs/security/OWASP_LLM_TOP10.md` LLM05/06 and `test_llm06_*`) |
+| 5.3.4 | L1 | Parameterised queries | Met | SQLAlchemy ORM and bound parameters; the ZAP API scan sends SQL probes (`docs/DAST.md`). `test_sql_injection_defense` shows for four lookups that such text reaches the database only as a bound parameter |
+| 5.3.8 | L1 | No OS command injection | Met | No `shell=True`, `eval`, `exec` (per `docs/security/OWASP_LLM_TOP10.md`, LLM10:2026 and LLM03:2026, and `test_llm05_*`, `test_llm06_*`) |
 | 5.5.x | L1 | Safe deserialisation | Met | JSON only via Pydantic / `json.loads`; no pickle/YAML loading of request data found in routers |
 
 ## V7 Error handling and logging
@@ -92,13 +92,13 @@ This is a self-assessment by reading code and running tests, not a certification
 | 7.1.1 | L1 | No credentials or payment details in logs | Met | `errors.py` logs only the DB error class; `ObservabilityMiddleware` logs method, path, duration, not headers or bodies |
 | 7.1.2 | L1 | No other sensitive data in logs | Partial | Request logs hold the path without the query string and the error class (`core/observability.py`); the engine hides SQL parameters (`hide_parameters`, `db/database.py`). Unhandled errors are still logged with their traceback and message (`_log_unhandled`, `core/errors.py`), which may contain values |
 | 7.2.1 | L2 | Authentication decisions logged | Partial | Each login attempt that reaches the route writes one line with its result and request ID, no account and no password (`routers/auth.py`; `test_each_login_attempt_writes_one_line`); refused tokens show only as a 401 in the request line (F9) |
-| 7.4.1 | L1 | Generic message on unexpected errors | Met | Fixed JSON 500 (`test_unhandled_exception_returns_json_500_with_cors_and_request_id`), generic 503 on bootstrap failure (`test_bootstrap_failure_response_is_generic_and_non_cacheable`), fixed 502/503 for AI provider failures (`test_provider_timeout_never_leaks_key_or_upstream_error`). Validation errors (422) repeat the caller's own input (F12) |
+| 7.4.1 | L1 | Generic message on unexpected errors | Met | Fixed JSON 500 (`test_unhandled_exception_returns_json_500_with_cors_and_request_id`), generic 503 on bootstrap failure (`test_bootstrap_failure_response_is_generic_and_non_cacheable`), fixed 502/503 for AI provider failures (`test_provider_timeout_never_leaks_key_or_upstream_error`). FastAPI's validation errors (422) leave out the submitted input (`test_login_422_never_repeats_the_password`) |
 
 ## V8 Data protection
 
 | ID | Lvl | Requirement (short) | Status | Evidence |
 |---|---|---|---|---|
-| 8.2.1 | L1 | Anti-caching headers on sensitive data | Not met | `Cache-Control: no-store` is set only on `/health/ready`, the JSON 500 and the bootstrap failure, not on record reads; sensitive reads are 404 in protected mode, which limits impact |
+| 8.2.1 | L1 | Anti-caching headers on sensitive data | Not met | `Cache-Control: no-store` is set only on `/health/ready`, the JSON 500 and 503 of the error handlers and the bootstrap failure, not on record reads; sensitive reads are 404 in protected mode, which limits impact |
 | 8.2.2 | L1 | No sensitive data in browser storage | Partial | Only the JWT (identity claims, no secrets) is stored in `localStorage` |
 | 8.2.3 | L1 | Client storage cleared after session ends | Met | `logout()` removes `qa_auth_token` (`frontend/src/api.ts`) |
 | 8.3.1 | L1 | Sensitive data in body or headers, not URL | Met | Bearer token in a header; the Gemini key goes in the `x-goog-api-key` header (`core/ai_provider.py`; `test_gemini_key_travels_in_header_not_url`) |
@@ -124,9 +124,9 @@ This is a self-assessment by reading code and running tests, not a certification
 
 | ID | Lvl | Requirement (short) | Status | Evidence |
 |---|---|---|---|---|
-| 11.1.1 | L1 | Steps processed in order | Met | Booking state transitions checked, e.g. `tests/api/test_cancellation.py::test_cancel_already_cancelled_booking_fails` |
+| 11.1.1 | L1 | Steps processed in order | Met | Booking state transitions checked, e.g. `tests/api/test_cancellation.py::test_cancel_already_cancelled_booking_fails`; booking, payment and cancellation close at departure (`test_booking_closes_at_departure`) |
 | 11.1.2 / 11.1.4 | L1 | Anti-automation and limits | Partial | `/ai/*` 20/min and `POST /qa/*` 30/min per client IP, counted in PostgreSQL across instances (`core/rate_limit.py`; `tests/api/test_rate_limits_api.py`, `test_rl4_two_instances_share_one_count`); the other six public POST paths have a per-process 30/min limit (F6) |
-| 11.1.5 | L1 | Business-logic limits enforced | Met | Concurrency/double-booking checks (`core/concurrency.py`, healthcare appointment conflict check); public demo blocks writes |
+| 11.1.5 | L1 | Business-logic limits enforced | Met | Concurrency/double-booking checks (`core/concurrency.py`, healthcare appointment conflict check); refunds of an order stay within its total (`test_refunds_of_one_order_add_up_to_at_most_its_total`); transfers count against a daily limit (`test_parallel_transfers_share_one_daily_allowance`); public demo blocks writes |
 
 ## V12 Files and resources
 
@@ -153,7 +153,7 @@ This is a self-assessment by reading code and running tests, not a certification
 | 14.2.3 | L1 | SRI for third-party assets | Met | No third-party assets: fonts are self-hosted in `frontend/public/fonts` and the CSP `font-src` is `'self'` |
 | 14.3.2 | L1 | Debug mode off in production | Met | FastAPI `debug` not enabled (`main.py`) |
 | 14.4.1 | L1 | Correct Content-Type on responses | Met | FastAPI JSON responses |
-| 14.4.3 | L1 | Content-Security-Policy | Partial | `vercel.json` enforces `script-src 'self'` (plus the inline theme script's hash), `object-src 'none'`, `base-uri 'self'` and `frame-ancestors 'none'` on every path except `/docs` and `/redoc` (Swagger UI/ReDoc need CDN and inline scripts; they keep `frame-ancestors 'none'`). `default-src`, `style-src`, `font-src`, `img-src`, `connect-src` and `form-action` are still report-only. API responses from `_secure_headers` set no CSP. `tests/unit/test_vercel_security_headers.py` (F7) |
+| 14.4.3 | L1 | Content-Security-Policy | Partial | `vercel.json` enforces a full policy, with `script-src 'self'` plus the inline theme script's hash, on every path except `/docs` and `/redoc` (Swagger UI/ReDoc need CDN and inline scripts; they keep `frame-ancestors 'none'`). Partial because the enforced `connect-src` also allows `https:`; the strict `'self'` is report-only. API responses from `_secure_headers` set no CSP. `tests/unit/test_vercel_security_headers.py` (F7) |
 | 14.4.4 | L1 | `X-Content-Type-Options: nosniff` | Met | `_secure_headers` on every API response; `test_security_headers_are_set_on_public_responses` |
 | 14.4.5 | L1 | HSTS | Met | `Strict-Transport-Security: max-age=63072000; includeSubDomains` on every path in `vercel.json`; `test_static_security_headers_present_for_all_routes` |
 | 14.4.6 | L1 | Referrer-Policy | Met | `no-referrer` on API responses (`_secure_headers`), `strict-origin-when-cross-origin` on every path in `vercel.json` |

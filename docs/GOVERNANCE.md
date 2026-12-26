@@ -265,7 +265,7 @@ Validate HTTP status, content type, required fields, field types, enums, schema 
 
 - After an API change, run `python qa-engine/openapi_diff.py export` and commit the new baseline; `tests/contract/test_openapi_baseline.py` fails while it is stale.
 - An intentional break needs an entry in `.qa/openapi-breaking-allowlist.json` with the id the gate prints and a reason (consumers updated or none exist). It is reviewed in the PR. Remove the entry once the change is on `main`.
-- The first PR that adds the baseline has nothing to compare against, so the diff is skipped there with a notice.
+- The PR that adds the first baseline has nothing to compare against. Set `FIRST_BASELINE` to `"true"` in `ci.yml` in that PR and the diff is skipped with a notice; the setting has no effect once the base has a baseline. For every other change, a base that cannot be read or has no baseline fails the check. A manual run and the first push of a branch have no base, so they skip the diff with a notice.
 
 **Schema fuzzing.** The baseline says what the API promises; `qa-engine/api_fuzz.py` checks that the running API keeps that promise for inputs nobody wrote a test for. The `API Fuzz` workflow (`.github/workflows/api-fuzz.yml`) starts the API on the runner with an ephemeral PostgreSQL, and Schemathesis generates requests from `/openapi.json`: boundary and huge numbers, empty, long and NUL-containing strings, wrong types. A finding is a 5xx response (`ST101`) or a response that does not match its documented schema (`ST108`); content type and documented headers are checked too.
 

@@ -107,10 +107,12 @@ python qa-engine/task_checkpoint.py \
 
 ### Standard Output Format
 
+An example with made-up counts. The Security line covers the payload pattern check only: it is not a DAST or PCI DSS result.
+
 ```text
 TASK CHECKPOINT
 ----------------
-Task: Task 6.5: Automated Continuous Security Scanning (DAST) Gate
+Task: Task 6.5: Payload pattern check in the CI gate
 Status: PASSED
 Acceptance Criteria: PASSED
 Tests: PASSED (248/248 passed)
@@ -118,7 +120,7 @@ Regression: PASSED (100% hermetic pass)
 Playwright: PASSED (17/17 passed)
 Lint: PASSED (0 errors)
 Contract: PASSED (Verified)
-Security: PASSED (Zero findings, PCI DSS compliant)
+Security: PASSED (No payload pattern findings)
 RAG: PASSED (Grounded)
 Quality Gate: PASSED (PRODUCTION_STRICT)
 Data Safety: PASSED (Local hermetic)

@@ -56,7 +56,7 @@ A merge to `main` builds a Vercel deployment but does not make it live. Migratio
 ## 2. Component Breakdown
 
 ### A. System Under Test (SUT)
-* **Main demo**: Airline flight search, seat booking and simulated payment. Healthcare, FinTech, E-Commerce and Telecom have their own API routes and views.
+* **Main demo**: Airline flight search, seat booking and simulated payment. A booking, a payment and a cancellation are accepted only before the flight's departure time. Healthcare, FinTech, E-Commerce and Telecom have their own API routes and views.
 * **Payments (simulated, nothing is charged)**: 7 payment methods (`CASH`, `CREDIT_CARD`, `CREDIT_CARD_3DS`, `DEBIT_CARD`, `EASY_PAY`, `UPI`, `WALLET`) and 4 simulated 3DS results (`SUCCESS`, `FAILED`, `TIMEOUT`, `CANCELLED`).
 * **Database**: PostgreSQL, with schema migrations managed by Alembic. Versions: PostgreSQL 16 in CI, PostgreSQL 18 in Docker Compose. Production uses Neon, whose version is set in Neon and not in this repository. Without `DATABASE_URL`, local development uses a SQLite file.
 * **Request tracing**: `ObservabilityMiddleware` gives every request an `X-Request-ID` and logs its duration.
@@ -248,5 +248,5 @@ AI answers are scored by rules, not by exact string comparison:
 - **Steps**: discover, plan, pytest, Playwright (optional), collect evidence, payload pattern check, template patch check (optional), quality gate.
 - **Test catalog**: `qa-engine/catalog_manager.py` lists the collected tests in `tests/catalog/master_catalog.json` with a domain and a layer. An entry is a collected test, not a passed test.
 - **Evidence**: `qa-engine/evidence_engine.py` turns JUnit and Playwright reports into records with a commit SHA.
-- **Gate**: the RAG scores come from the benchmark report of the same commit. Without that report they count as "not measured" and the gate fails.
+- **Gate**: the RAG scores come from the benchmark report of the same commit. Without that report they count as "not measured" and the gate fails. A payload pattern check that gives no usable report counts as "not evaluated", and the gate fails too.
 - **Limits**: it applies no patch, merges nothing and deploys nothing. Releases are decided by the CI jobs and the steps in [DEPLOYMENT.md](DEPLOYMENT.md), not by this runner.
