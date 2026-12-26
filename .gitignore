@@ -58,6 +58,13 @@ allure-report/
 .qa/local-evidence/
 .qa/autonomous/events/
 .qa/autonomous/locks/
+# Records that a local run of the scripted pipeline (qa-engine/autonomous/) writes.
+.qa/autonomous/state.json
+.qa/autonomous/pr_release_manifest.json
+.qa/autonomous/goals/GOAL-AUTO-001.json
+.qa/autonomous/runs/RUN-FACTORY-*.json
+.qa/goals/GOAL-AUTO-001.json
+reports/RELEASE_PR_PROMOTION.md
 
 # ==============================
 # AI / RAG Generated Data

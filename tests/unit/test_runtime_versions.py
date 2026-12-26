@@ -91,13 +91,12 @@ def test_package_json_engines_match_ci(rel, ci_node):
         assert _node_major(engines["node"]) == ci_node
 
 
-@pytest.mark.parametrize("rel", ["vercel.json", "frontend/vercel.json"])
+@pytest.mark.parametrize("rel", ["vercel.json"])
 def test_vercel_node_runtimes_match_ci(rel, ci_node):
     """Vercel takes Python from .python-version; only a nodejsNN runtime can drift here."""
-    path = REPO_ROOT / rel
-    if not path.is_file():
-        return  # no file, nothing can drift (a skip would count against the release gate)
-    for name, fn in json.loads(path.read_text()).get("functions", {}).items():
+    functions = json.loads(_read(rel)).get("functions", {})
+    assert functions, f"{rel} names no function"
+    for name, fn in functions.items():
         match = re.search(r"nodejs(\d+)", fn.get("runtime", ""))
         if match:
             assert match.group(1) == ci_node, name
