@@ -84,7 +84,7 @@ Accepted header value: Airline takes the switch name. Healthcare, FinTech and E-
 | FinTech | `DOUBLE_DEBIT_RACE` | `DEF-FT-001` | Concurrent Transfer Double Debit / Balance Invariant Violation | works |
 | FinTech | `PRECISION_ROUNDING_DRIFT` | `DEF-FT-002` | Foreign Exchange Cent Rounding Drift | works |
 | FinTech | `KYC_TIER_LIMIT_BYPASS` | `DEF-FT-003` | KYC Tier Daily Transfer Limit Bypass | works |
-| FinTech | `FRAUD_VELOCITY_BYPASS` | `DEF-FT-004` | Real-Time Fraud Velocity Rate-Limiting Bypass | works |
+| FinTech | `FRAUD_VELOCITY_BYPASS` | `DEF-FT-004` | Fraud Velocity Limit Bypass | works |
 | FinTech | `RAG_UNGROUNDED_FINANCIAL_ADVICE` | `DEF-FT-005` | Ungrounded Financial Compliance / Tax Advice Claim | planned |
 | FinTech | `IDOR_ACCOUNT_STATEMENT_ACCESS` | `DEF-FT-006` | Insecure Direct Object Reference (IDOR) Bank Statement Access | works |
 | E-Commerce | `OVERSELLING_RACE` | `DEF-EC-001` | Flash Sale Overselling Concurrency Race | works |
