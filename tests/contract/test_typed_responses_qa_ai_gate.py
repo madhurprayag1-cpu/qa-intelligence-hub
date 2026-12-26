@@ -96,8 +96,10 @@ DOCUMENTED_ERRORS = [
     ("get", "/qa/catalog/summary", "503"),
     ("get", "/qa/capabilities", "503"),
     ("get", "/qa/capabilities/{capability_id}", "404"),
+    ("get", "/qa/tests", "404"),
     ("get", "/qa/tests/{test_id}", "404"),
     ("get", "/qa/runs/{run_id}", "404"),
+    ("get", "/qa/runs/{run_id}/tests", "404"),
     ("post", "/ai/rag/knowledge", "400"),
     ("post", "/ai/rag/query", "400"),
     ("post", "/ai/rag/query", "502"),
@@ -195,6 +197,8 @@ def test_documented_errors_use_error_detail(method, path, status):
         "/qa/capabilities/CAP-NO-SUCH-CAPABILITY",
         "/qa/tests/no_such_test_anywhere_xyz",
         "/qa/runs/RUN-NO-SUCH",
+        "/qa/tests?run_id=RUN-NO-SUCH",
+        "/qa/runs/RUN-NO-SUCH/tests",
         "/quality-gate/runs/QG-RUN-NO-SUCH",
     ],
 )
@@ -502,11 +506,32 @@ def test_result_field_may_be_null_but_is_always_present(component, field):
     assert field in schema["required"]
 
 
+def test_duration_recorded_is_always_in_the_test_detail():
+    schema = _openapi()["components"]["schemas"]["QaTestEvidence"]
+    assert schema["properties"]["duration_recorded"]["type"] == "boolean"
+    assert "duration_recorded" in schema["required"]
+
+
+def test_answer_truncated_is_an_added_optional_field(qa_staff, isolated_rag):
+    schema = _openapi()["components"]["schemas"]["AiRagQueryResponse"]
+    assert schema["properties"]["answer_truncated"]["anyOf"] == [{"type": "boolean"}, {"type": "null"}]
+    assert "answer_truncated" not in schema["required"], "an added field must not be required of older answers"
+    response = qa_staff.post("/ai/rag/query", json={"question": "What is the baggage allowance?", "domain": "airline"})
+    assert response.json()["answer_truncated"] is None, "the rule-based provider reports no output limit"
+
+
+@pytest.mark.parametrize("path", ["/airports", "/airlines"])
+def test_reference_lists_document_a_database_outage(path):
+    response = _openapi()["paths"][path]["get"]["responses"]["503"]
+    assert response["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/ErrorEnvelope"}
+
+
 def test_evidence_with_nothing_recorded_is_a_valid_answer(client):
     listed = client.get("/qa/tests", params={"limit": 1}).json()["items"][0]
     stored = client.get(f"/qa/tests/{listed['test_id']}").json()
     not_recorded = {
         "execution_id": "",
+        "duration_recorded": False,
         "http_method": None,
         "endpoint": None,
         "response_status": None,

@@ -148,8 +148,23 @@ def test_layers_view_falls_back_without_building_catalog(client: TestClient, mis
     resp = client.get("/qa/layers?include_all=true")
 
     assert resp.status_code == 200
-    assert resp.json()["total_layers"] == len(qa_router.TEST_LAYERS)
+    data = resp.json()
+    assert data["total_layers"] == len(data["layers"]) == 12
+    assert {layer["test_count"] for layer in data["layers"]} == {0}, "a count without a catalog is a typed number"
+    assert data["total_tests"] == 0
+    assert "total_capabilities" not in data
     assert list(missing_catalog.iterdir()) == []
+
+
+@pytest.mark.parametrize("summary", [{}, {"by_layer": None}, {"by_layer": {"UNIT": 3}}], ids=["none", "null", "one"])
+def test_layer_without_a_catalog_count_is_zero(client: TestClient, missing_catalog, summary):
+    (missing_catalog / "missing.json").write_text(json.dumps({"summary": summary, "capabilities": []}))
+
+    data = client.get("/qa/layers?include_all=true").json()
+
+    counts = {layer["id"]: layer["test_count"] for layer in data["layers"] if layer["test_count"]}
+    assert counts == ({"unit": 3} if summary.get("by_layer") else {})
+    assert data["total_capabilities"] == sum(counts.values())
 
 
 def test_catalog_is_read_once_and_reloaded_when_it_changes(monkeypatch, tmp_path):

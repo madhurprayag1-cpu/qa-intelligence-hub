@@ -12,10 +12,10 @@ Rules (``breaking`` unless stated):
 * parameters: removed; added as required; optional became required
 * request body: became required; media type removed; schema tightened
   (property became required, type changed, enum value removed, enum added,
-  min/max constraints tightened, null no longer accepted)
+  min/max constraints tightened, null no longer accepted, also in a union)
 * responses: a 2xx status code removed; media type removed; schema loosened
   for consumers (property removed, property no longer required, type changed,
-  enum value added, null now possible)
+  enum value added, null now possible, also in a union of several types)
 
 Added paths, operations, optional parameters and response properties are
 reported as ``info``. An intentional breaking change is accepted only through
@@ -40,7 +40,7 @@ import json
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Set, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BASELINE = REPO_ROOT / ".qa" / "openapi-baseline.json"
@@ -49,6 +49,8 @@ HTTP_METHODS = ("get", "put", "post", "delete", "patch", "options", "head", "tra
 # Request constraints that break clients when they become stricter.
 LOWER_BOUNDS = ("minLength", "minimum", "exclusiveMinimum", "minItems")
 UPPER_BOUNDS = ("maxLength", "maximum", "exclusiveMaximum", "maxItems")
+# Schema keywords that list alternatives, one of which can be null.
+UNIONS = ("anyOf", "oneOf")
 
 BREAKING = "breaking"
 INFO = "info"
@@ -135,19 +137,44 @@ class SchemaResolver:
         return (schema if isinstance(schema, dict) else {}), ref
 
 
+def _accepts_null(schema: Any, resolver: SchemaResolver, seen: FrozenSet[str] = frozenset()) -> bool:
+    """Whether null is valid here, directly or through a union member or a reference."""
+    schema, ref = resolver.resolve(schema)
+    if ref is not None:
+        if ref in seen:
+            return False  # a union that refers to itself adds nothing new
+        seen = seen | {ref}
+    types = schema.get("type")
+    if types == "null" or (isinstance(types, list) and "null" in types) or schema.get("nullable"):
+        return True
+    return any(
+        _accepts_null(variant, resolver, seen) for combinator in UNIONS for variant in schema.get(combinator) or []
+    )
+
+
 def _split_nullable(schema: Dict[str, Any], resolver: SchemaResolver) -> Tuple[Dict[str, Any], bool]:
-    """``anyOf: [X, {type: null}]`` (Pydantic Optional) becomes (X, nullable)."""
-    variants = schema.get("anyOf")
-    if isinstance(variants, list):
-        non_null = [v for v in variants if not (isinstance(v, dict) and v.get("type") == "null")]
-        if len(non_null) == 1 and len(non_null) < len(variants):
-            inner, _ = resolver.resolve(non_null[0])
-            return inner, True
+    """Splits a schema into its non-null part and whether null is accepted.
+
+    ``anyOf: [X, null]`` (Pydantic Optional) becomes X. A union of two or more
+    types keeps its union without the null member: ``anyOf: [X, Y, null]``
+    (an optional integer-or-float number) becomes ``anyOf: [X, Y]``.
+    """
+    nullable = _accepts_null(schema, resolver)
+    for combinator in UNIONS:
+        variants = schema.get(combinator)
+        if isinstance(variants, list):
+            non_null = [v for v in variants if not (isinstance(v, dict) and v.get("type") == "null")]
+            if len(non_null) == len(variants):
+                continue
+            if len(non_null) == 1:
+                inner, _ = resolver.resolve(non_null[0])
+                return inner, nullable
+            return {**schema, combinator: non_null}, nullable
     types = schema.get("type")
     if isinstance(types, list) and "null" in types:
         rest = [t for t in types if t != "null"]
-        return {**schema, "type": rest[0] if len(rest) == 1 else rest}, True
-    return schema, bool(schema.get("nullable"))
+        return {**schema, "type": rest[0] if len(rest) == 1 else rest}, nullable
+    return schema, nullable
 
 
 def _type_of(schema: Dict[str, Any]) -> Any:

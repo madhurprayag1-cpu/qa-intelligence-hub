@@ -1270,7 +1270,11 @@ export interface paths {
         };
         /**
          * Get Test Layers
-         * @description Returns the comprehensive test pyramid topology.
+         * @description Returns the test layers.
+         *
+         *     With include_all=true: every layer, with the number of entries the test
+         *     catalog lists for it (0 when no catalog is deployed). Without it: the layers
+         *     of the simulated runner, with the number of example results it generates.
          */
         get: operations["get_test_layers_qa_layers_get"];
         put?: never;
@@ -1315,7 +1319,7 @@ export interface paths {
         put?: never;
         /**
          * Trigger Orchestrator Loop
-         * @description Triggers the Master Agent Orchestrator closed-loop cycle.
+         * @description Runs the scripted test pipeline: a fixed list of steps, no language model, nothing deployed or merged.
          *
          *     Answers 503 without starting a run when QA_ORCHESTRATOR_RUN_ENABLED is false.
          */
@@ -1337,7 +1341,7 @@ export interface paths {
         put?: never;
         /**
          * Run Stress Test
-         * @description Executes an async high-concurrency load test and returns statistical latency distribution and RPS.
+         * @description Runs an async load test (at most 30 concurrent requests); returns latency percentiles and requests per second.
          */
         post: operations["run_stress_test_qa_performance_stress_test_post"];
         delete?: never;
@@ -1701,7 +1705,7 @@ export interface paths {
         };
         /**
          * Get Test Details
-         * @description Returns granular test evidence including Expected vs Actual assertions.
+         * @description Returns the stored evidence of one test in the chosen run (the latest run when none is named).
          */
         get: operations["get_test_details_qa_tests__test_id__get"];
         put?: never;
@@ -2126,6 +2130,11 @@ export interface components {
         AiRagQueryResponse: {
             /** Answer */
             answer: string;
+            /**
+             * Answer Truncated
+             * @description True when the AI provider stopped the answer at its output limit, false when it reported a normal end. Null when not known, for example for the rule-based provider.
+             */
+            answer_truncated?: boolean | null;
             /** Citation Accuracy Score */
             citation_accuracy_score: number;
             /** Citations */
@@ -2977,7 +2986,7 @@ export interface components {
         };
         /**
          * ErrorEnvelope
-         * @description Body of a server fault (500) or a database conflict (409).
+         * @description Body of a server fault (500), a database outage (503) or a database conflict (409).
          *
          *     See ``app.core.errors.error_body``. Quote ``request_id`` when reporting it.
          */
@@ -4843,7 +4852,7 @@ export interface components {
             total_layers: number;
             /**
              * Total Tests
-             * @description Sum of test_count; with include_all it counts cataloged capabilities.
+             * @description Sum of test_count, see there. Not the test count of a CI run.
              */
             total_tests: number;
         };
@@ -5377,9 +5386,20 @@ export interface components {
             defect_association: string | null;
             /** Domain */
             domain: string;
-            /** Duration Ms */
+            /**
+             * Duration Ms
+             * @description 0 also when no duration was recorded: check duration_recorded.
+             */
             duration_ms: number;
-            /** Duration Sec */
+            /**
+             * Duration Recorded
+             * @description Whether the stored record holds a duration. Tells 0 from missing.
+             */
+            duration_recorded: boolean;
+            /**
+             * Duration Sec
+             * @description 0 also when no duration was recorded: check duration_recorded.
+             */
             duration_sec: number;
             /**
              * Endpoint
@@ -5462,7 +5482,10 @@ export interface components {
             name: string;
             /** Path */
             path: string;
-            /** Test Count */
+            /**
+             * Test Count
+             * @description With include_all: catalog entries of this layer, 0 when no catalog is deployed. Without it: example results the simulated runner generates, not a count of real tests.
+             */
             test_count: number;
         };
         /**
@@ -6627,6 +6650,15 @@ export interface operations {
                     "application/json": components["schemas"]["AirlineSummary"][];
                 };
             };
+            /** @description The database cannot be reached. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     list_airports_airports_get: {
@@ -6645,6 +6677,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AirportSummary"][];
+                };
+            };
+            /** @description The database cannot be reached. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };
@@ -9122,6 +9163,15 @@ export interface operations {
                     "application/json": components["schemas"]["QaTestPage"];
                 };
             };
+            /** @description No stored run has this run_id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -9243,6 +9293,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QaTestPage"];
+                };
+            };
+            /** @description No stored run has this run_id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
