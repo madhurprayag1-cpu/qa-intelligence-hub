@@ -43,7 +43,9 @@ export function GateRunHistory({ qa }: { qa: QaPlatformState }) {
           </EmptyState>
         }
       >
-        <div className="qpv-scroll-x">
+        {/* Scrolls sideways on a phone and holds nothing focusable, so the box itself takes the focus. */}
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+        <div className="qpv-scroll-x" role="region" aria-label="Gate simulation history" tabIndex={0}>
           <table className="qpv-history-table">
             <thead>
               <tr className="qpv-table-head-row">

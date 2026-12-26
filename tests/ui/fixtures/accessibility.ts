@@ -7,7 +7,7 @@ import knownViolations from "./a11y-known-violations.json";
  *
  * Policy (see docs/GOVERNANCE.md, "UI parallelism, accessibility and visual
  * regression"):
- *   - Scan against WCAG 2.0/2.1 level A and AA rules.
+ *   - Scan against WCAG 2.0, 2.1 and 2.2 level A and AA rules.
  *   - Every violation fails the test unless it is recorded in
  *     a11y-known-violations.json for that journey. Recorded entries are real,
  *     open accessibility defects, not exemptions: each one names its defect ID.
@@ -15,7 +15,7 @@ import knownViolations from "./a11y-known-violations.json";
  *     fails the test, so a fixed defect must be removed from the list and can
  *     never silently come back.
  */
-export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
+export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 type KnownViolation = { journey: string; rule: string; defect: string; note: string };
 

@@ -141,7 +141,9 @@ export function StressBenchmarkCard({ qa, readOnlyDemo }: { qa: QaPlatformState;
             </div>
           </div>
 
-          <div className="qpv-scroll-x">
+          {/* Scrolls sideways on a phone and holds nothing focusable, so the box itself takes the focus. */}
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+          <div className="qpv-scroll-x" role="region" aria-label="Benchmark latencies" tabIndex={0}>
             <table className="qpv-table">
               <thead>
                 <tr className="qpv-table-head-row">
