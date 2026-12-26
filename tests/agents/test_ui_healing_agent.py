@@ -621,24 +621,24 @@ _PLAIN = "<button>Search</button>"
         pytest.param(
             _PLAIN + '<span id="l">Search</span><button aria-labelledby="l">Go</button>', "label", id="labelled-by"
         ),
-        pytest.param("<button>Search<b>flights</b></button>", "does not show", id="space-depends-on-styles"),
-        pytest.param("<button>Search <span hidden>old</span></button>", "does not show", id="hidden-part"),
+        pytest.param("<button>Search<b>flights</b></button>", "found no locator", id="space-depends-on-styles"),
+        pytest.param("<button>Search <span hidden>old</span></button>", "found no locator", id="hidden-part"),
         pytest.param(
-            '<button aria-label="Search" style="display: contents"></button>', "does not show", id="display-contents"
+            '<button aria-label="Search" style="display: contents"></button>', "found no locator", id="display-contents"
         ),
         pytest.param(
             '<button style="font-size:0"><span style="display:contents">Search</span></button>',
-            "does not show",
+            "found no locator",
             id="display-contents-child-without-size",
         ),
         pytest.param(
             '<div style="transform:scale(0)"><button><b><i style="display: contents">Search</i></b></button></div>',
-            "does not show",
+            "found no locator",
             id="display-contents-deeper-child-without-size",
         ),
         pytest.param('<div hidden><button data-testid="search">Search</button></div>', "hidden", id="hidden"),
         pytest.param('<template><button data-testid="search">Search</button></template>', "hidden", id="template"),
-        pytest.param("<button>Search", "does not show", id="not-closed"),
+        pytest.param("<button>Search", "found no locator", id="not-closed"),
         pytest.param('<!--><button data-testid="search">Search</button>-->', "another way", id="unsure-markup"),
         pytest.param("<div>" * 80 + '<button data-testid="search">Search</button>', "another way", id="too-deep"),
     ],
@@ -812,6 +812,272 @@ def test_typing_a_text_still_targets_a_field(action):
     assert result["healed_selector"] == "page.getByPlaceholder('Search')"
 
 
+def _button(test_id, text="Go"):
+    return f'<button data-testid="{test_id}">{text}</button>'
+
+
+@pytest.mark.parametrize(
+    "broken_selector, dom",
+    [
+        ("#flight-101-seat-12", _button("flight-101-seat-13")),
+        ("#flight-101-seat-12", _button("flight-101")),
+        ("#flight-101-seat-12", _button("seat-12")),
+        ("#seat-12-flight-101", _button("seat-101-flight-12")),
+        ("#row-1-col-2", _button("row-2-col-1")),
+        ("#row-1-col-2", _button("col-1-row-2")),
+        ("#seat-12", _button("row-12-seat-13")),
+        ("#seat-12", _button("seat", "Seat")),
+        ("#seat-12", _button("seat-112")),
+        ("#seat-12a", _button("seat-12b")),
+        ("#seat12", _button("seat-1-2")),
+        ("#gate-1-1", _button("gate-1")),
+        ("#plan-v1", _button("plan-v2")),
+        ("#option-a", _button("option-b")),
+        # One name fits, another name of the same element speaks against it.
+        ("#book-12", '<button data-testid="book-13" title="Book 12">Go</button>'),
+        ("text=Book 12", '<button class="b">Book 13 of 12</button>'),
+        ("//button[text()='Seat A']", _button("seat", "Seat B")),
+        ("//button[text()='Flight 101']", _button("go", "Flight 102")),
+        ("page.getByRole('button', { name: 'Seat 12', exact: true })", _button("s", "Seat 12B")),
+        ("page.getByLabel('Email 2')", '<input data-testid="email-1" placeholder="Email 2">'),
+        (".seat.a", '<button class="seat b" data-testid="q">Go</button>'),
+        # Other words, or the same words in another order.
+        ("#paris-london", _button("london-paris")),
+        ("#login", _button("no-login")),
+        ("text=Accept", _button("x", "Don't accept")),
+        ("page.getByText('Don\\'t save')", _button("save", "Save")),
+        ("input#name", '<input data-testid="last-name">'),
+        ("input#email", '<input data-testid="email-confirm">'),
+    ],
+)
+def test_a_similar_neighbour_is_not_suggested(broken_selector, dom):
+    result = UIHealingAgent().heal_selector(broken_selector, dom)
+
+    assert (result["status"], result["healed_selector"]) == ("NEEDS_REVIEW", None)
+    assert result["code_replacement"] == ""
+
+
+@pytest.mark.parametrize(
+    "broken_selector, test_id",
+    [
+        ("#flight-101-seat-12", "flight-101-seat-12-btn"),
+        ("#seat-btn-12", "seat-12"),
+        ("#seat12", "seat-12"),
+        ("#btn-checkout-v1", "complete-checkout"),
+        ("#row-3 .book-12", "book-12"),
+    ],
+)
+def test_the_same_numbers_are_suggested(broken_selector, test_id):
+    dom = f'<div id="row-3">{_button(test_id)}{_button("other-7")}</div>'
+    result = UIHealingAgent().heal_selector(broken_selector, dom)
+
+    assert result["healed_selector"] == f"page.getByTestId('{test_id}')"
+
+
+_CARD = '<div data-testid="card">Paris <button data-testid="book">Book</button></div>'
+_CARD_BUTTON = '<button data-testid="card">Card</button>'
+
+
+@pytest.mark.parametrize(
+    "broken_selector",
+    [
+        "page.getByTestId('card').filter({ hasText: 'Paris' }).getByRole('button', { name: 'Book' })",
+        "page.getByTestId('card').filter({ hasText: 'Paris' }).locator('button.book').first()",
+        "page.getByTestId('card').getByText('Book').nth(0).click()",
+        "[data-testid='card'] >> text=Book",
+        "//div[@data-testid='card']//button[text()='Book']",
+    ],
+)
+def test_the_last_step_of_a_chain_is_the_target(broken_selector):
+    result = UIHealingAgent().heal_selector(broken_selector, _CARD)
+    assert result["healed_selector"] == "page.getByTestId('book')"
+
+    # The element that only the first step names is never the target.
+    assert UIHealingAgent().heal_selector(broken_selector, _CARD_BUTTON)["status"] == "NEEDS_REVIEW"
+
+
+@pytest.mark.parametrize(
+    "broken_selector",
+    [
+        "page.locator('#card').filter({ hasText: 'Paris' })",
+        "page.locator('#card').filter({ hasText: 'Paris' }).locator('button')",
+        "page.locator('#card').filter({ has: page.locator('#x') }).first()",
+        "page.locator('#x').filter({ has: page.locator('#card') })",
+        "page.locator('#x', { has: page.locator('#card') })",
+        "page.locator('#card').nth(2)",
+        "page.locator('#x').and(page.locator('#card'))",
+        "page.locator('#x').or(page.locator('#card'))",
+        "page.locator('#card').locator('..')",
+        "page.locator('#card').contentFrame().getByText('Card')",
+        "page.frameLocator('#frame').locator('#card')",
+        "page.getByTestId('card-' + id)",
+        "page.getByTestId(`card-${id}`)",
+        "page.getByRole('button', { name: /card|pay/ })",
+        "page.get_by_test_id('card').nth(2)",
+        "iframe >> #card",
+        "#card >> nth=1",
+        "#card, #pay",
+        "#card + .card",
+        "div:has([data-testid='card'])",
+        ":is(#card, #pay)",
+        "//div[button[@id='card']]",
+        "//button[@id='card'][2]",
+        "(//button[@id='card'])[2]",
+        "//button[@id='card' or @id='pay']",
+        "//*[@id='card']/ancestor::div[@id='card']",
+        "document.querySelectorAll('#card')[1]",
+    ],
+)
+def test_a_chain_that_is_not_read_for_certain_needs_review(broken_selector):
+    """Also when the unclear locator is only in the failure text."""
+    for selector, failure in ((broken_selector, ""), ("#card", f"waiting for {broken_selector}")):
+        if failure and "page." in failure:
+            failure = failure.replace("page.", "", 1)
+        result = UIHealingAgent().heal_selector(selector, _CARD_BUTTON, failure)
+        assert (result["status"], result["healed_selector"]) == ("NEEDS_REVIEW", None), (selector, failure)
+
+
+@pytest.mark.parametrize(
+    "broken_selector, dom",
+    [
+        (
+            "tr#row-3 .delete-btn",
+            '<table><tr id="row-4"><td><button class="delete-btn">Delete</button></td></tr></table>',
+        ),
+        (".row-3 .book", '<div class="row-4"><button class="book">Book</button></div>'),
+        ("#card-3 >> text=Book", '<div id="card-4"><button>Book</button></div>'),
+        ("#departure .date", '<div id="return"><input class="date" placeholder="Date"></div>'),
+        (
+            "page.getByTestId('card').filter({ hasText: 'Paris' }).getByRole('button', { name: 'Book' })",
+            '<div data-testid="card">London <button>Book</button></div>',
+        ),
+        (
+            "page.getByRole('listitem').filter({ hasText: 'Card 1' }).getByRole('button', { name: 'Book' })",
+            "<ul><li>Card 1</li><li>Card 12 <button>Book</button></li></ul>",
+        ),
+        (
+            "//tr[contains(., 'Paris')]//button[text()='Book']",
+            "<table><tr><td>Paris</td></tr><tr><td>London <button>Book</button></td></tr></table>",
+        ),
+    ],
+)
+def test_the_same_button_in_another_row_or_card_needs_review(broken_selector, dom):
+    result = UIHealingAgent().heal_selector(broken_selector, dom)
+    assert (result["status"], result["healed_selector"]) == ("NEEDS_REVIEW", None)
+
+
+@pytest.mark.parametrize(
+    "broken_selector, dom",
+    [
+        (
+            "page.getByRole('row').filter({ hasText: 'Ann' }).getByRole('button', { name: 'Edit' })",
+            "<table><tr><td>Ann</td><td><button>Edit</button></td></tr></table>",
+        ),
+        (
+            "page.getByTestId('card').filter({ hasText: 'Paris' }).getByRole('button', { name: 'Book' })",
+            '<div data-testid="card"><h3>Paris</h3><button>Book</button></div>',
+        ),
+        (
+            "page.getByRole('listitem').filter({ hasText: 'Pari' }).getByRole('button', { name: 'Book' })",
+            "<ul><li>Paris <button>Book</button></li></ul>",
+        ),
+    ],
+)
+def test_a_place_that_the_check_did_not_find_is_not_called_missing(broken_selector, dom):
+    """The element is in the named place, but the check compares whole words of the joined text."""
+    result = UIHealingAgent().heal_selector(broken_selector, dom)
+
+    assert (result["status"], result["healed_selector"]) == ("NEEDS_REVIEW", None)
+    assert "the snippet does not clearly show the element inside" in result["justification"]
+
+
+_FIELDS = ('<textarea data-testid="comments"></textarea>', '<div contenteditable data-testid="comment-tool"></div>')
+
+
+@pytest.mark.parametrize(
+    "broken_selector, action, parts",
+    [
+        ("#comment", "fill('x')", _FIELDS),
+        ("#seat-12", "click", (_button("seat-12-info"), _button("s12"))),
+        ("#seat-12", "click", (_button("seat-12-info"), "<button>s12</button>")),
+    ],
+)
+def test_a_longer_name_needs_review_beside_another_close_name(broken_selector, action, parts):
+    for dom in ("".join(parts), "".join(reversed(parts))):
+        result = UIHealingAgent().heal_selector(broken_selector, dom, target_action=action)
+        assert (result["status"], result["healed_selector"]) == ("NEEDS_REVIEW", None), dom
+        assert (
+            "a wanted name does not fit exactly, and another element of the same kind has "
+            "a name with the same number or a word that starts the same."
+        ) in result["justification"]
+
+
+@pytest.mark.parametrize(
+    "broken_selector, test_id, other",
+    [
+        ("#save", "save-draft", "cancel"),
+        ("#seat-12", "seat-12-info", "seat-13"),
+        ("#seat-12", "seat-12", "s12"),
+        ("#comment", "comment", "comments"),
+    ],
+)
+def test_other_names_do_not_stop_the_suggestion(broken_selector, test_id, other):
+    result = UIHealingAgent().heal_selector(broken_selector, _button(test_id) + _button(other))
+    assert result["healed_selector"] == f"page.getByTestId('{test_id}')"
+
+
+@pytest.mark.parametrize(
+    "broken_selector, dom, test_id",
+    [
+        (".comment", '<button class="comment" data-testid="add">Go</button>' + _button("comments"), "add"),
+        ("#signin", _button("sign-in") + _button("signins"), "sign-in"),
+    ],
+)
+def test_a_whole_name_in_a_class_or_in_joined_words_is_not_a_longer_name(broken_selector, dom, test_id):
+    result = UIHealingAgent().heal_selector(broken_selector, dom)
+    assert result["healed_selector"] == f"page.getByTestId('{test_id}')", result["justification"]
+
+
+def test_free_text_in_the_failure_message_is_not_a_selector():
+    failure = "waiting for getByTestId('book') to be visible\n - waiting for element to be visible, enabled and stable"
+    assert UIHealingAgent().heal_selector("#book", _CARD, failure)["status"] == "VERIFIED"
+
+
+@pytest.mark.parametrize("action", ["fill('x')", "type('x')", "pressSequentially('x')"])
+@pytest.mark.parametrize(
+    "attribute, status",
+    [
+        ("contenteditable", "VERIFIED"),
+        ('contenteditable="true"', "VERIFIED"),
+        ('contenteditable="plaintext-only"', "VERIFIED"),
+        ('contenteditable="false"', "NEEDS_REVIEW"),
+    ],
+)
+def test_an_editable_element_is_a_field(action, attribute, status):
+    dom = f'<div {attribute} data-testid="comment"></div>'
+    assert UIHealingAgent().heal_selector("#comment", dom, target_action=action)["status"] == status
+
+
+@pytest.mark.parametrize(
+    "selector",
+    [
+        "locator(" + " " * 1990,
+        "page.locator('a'" + ", " * 900,
+        "(" * 1000 + ")" * 1000,
+        "css=" * 500,
+        "[" * 2000,
+        "getByText('" + "\\" * 1900,
+        ".row-3 " * 280 + ".x",
+        "a>>" * 600 + "b",
+    ],
+)
+def test_awkward_selectors_are_read_without_much_work(selector):
+    agent = UIHealingAgent()
+    dom = "<div class='row-3' id='q1'>" * 60 + "<b data-testid='x' class='title'>x</b>"
+    assert agent.heal_selector(selector, dom)["status"] == "NEEDS_REVIEW"
+    assert _count_calls(agent.heal_selector, selector, dom) < 100_000
+
+
 @pytest.mark.parametrize("other", ["search history", "Advanced search", "RESEARCH"])
 def test_exact_is_added_when_the_name_is_part_of_another_name(other):
     dom = f"{_PLAIN}<button>{other}</button>"
@@ -893,6 +1159,17 @@ def test_nesting_does_not_multiply_the_work(wrapper):
         _count_calls(UIHealingAgent().heal_selector, "#search", dom) for dom in (content, wrapper * 60 + content)
     )
     assert nested < 1.5 * flat
+
+
+def test_many_names_beside_a_longer_name_do_not_multiply_the_work():
+    dom = "<b id='aa-bb'></b>" + "".join(f"<b id='cc-{i}'></b>" for i in range(500))
+    few, many = (
+        _count_calls(
+            UIHealingAgent().heal_selector, "#aa", dom, "\n".join(f"waiting for #aa{' ' * i}" for i in range(n))
+        )
+        for n in (1, 200)
+    )
+    assert many < 2 * few
 
 
 def test_many_targets_do_not_multiply_the_work():

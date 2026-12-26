@@ -478,7 +478,16 @@ class _Words(NamedTuple):
     words: frozenset[str]
     # Also two or three words in a row as one: "signin" in a selector is "Sign In" on the page.
     with_joined: frozenset[str]
-    has_number: bool
+    in_order: tuple[str, ...]
+    # The numbers and single letters in order, each with the word before it: "row-2-seat-B".
+    marks: tuple[tuple[str, str], ...]
+    # The number in "v2" is a version: it may be missing in one of two names, but not differ.
+    versions: frozenset[str]
+
+    @property
+    def marks_key(self) -> str:
+        """The marks as one entry of the word index."""
+        return f"marks {self.marks}"
 
 
 class _WordIndex:
@@ -581,7 +590,7 @@ class _Snippet:
             parts = _split_words(name)
             joined = {"".join(parts[i : i + size]) for size in (2, 3) for i in range(len(parts) - size + 1)}
             with_joined = frozenset(parts) | joined
-            self._words[name] = _Words(frozenset(parts), with_joined, any(word.isdigit() for word in with_joined))
+            self._words[name] = _Words(frozenset(parts), with_joined, tuple(parts), *_marks_and_versions(name))
         return self._words[name]
 
     def may_be_named(self, el: _DomElement, name: str) -> bool:
@@ -646,7 +655,7 @@ _WIDGET_WORDS = {
 _STYLE_WORDS = frozenset(
     {"primary", "secondary", "danger", "outline", "lg", "sm", "md", "xl", "active", "disabled"}
 ) | frozenset(_WIDGET_WORDS)
-# An element whose own name has one of these words is suggested only when the broken selector
+# Also words that turn a name around. An element whose own name has one of these words is suggested only when the broken selector
 # or the failure text has the same word.
 _DESTRUCTIVE_WORDS = frozenset(
     {
@@ -656,8 +665,13 @@ _DESTRUCTIVE_WORDS = frozenset(
         "deactivate",
         "delete",
         "discard",
+        "don",
+        "dont",
         "erase",
         "logout",
+        "no",
+        "non",
+        "not",
         "refund",
         "remove",
         "reset",
@@ -666,8 +680,14 @@ _DESTRUCTIVE_WORDS = frozenset(
         "unsubscribe",
     }
 )
+# Words that tell one field from the next: "last-name" is not "name", "confirm-email" is not "email".
+_FIELD_QUALIFIERS = frozenset(
+    "arrival billing confirm confirmation current departure end first from last max middle min new old repeat return "
+    "shipping start to verify".split()
+)
 _CLICKABLE_ROLES = frozenset({"button", "link", "menuitem", "tab"})
 _FIELD_ROLES = frozenset({"textbox", "searchbox", "combobox", "spinbutton"})
+_CHOICE_ROLES = frozenset({"checkbox", "radio", "switch", "slider", "listbox"})
 _QUOTED = re.compile(r"'([^']*)'|\"([^\"]*)\"|`([^`]*)`")
 
 
@@ -678,24 +698,187 @@ def _split_words(text: str) -> list[str]:
     return [word for word in found if len(word) > 1 or word.isdigit()]
 
 
-def _quoted_strings(text: str) -> list[str]:
-    return ["".join(groups) for groups in _QUOTED.findall(text)]
+_NOT_A_MARK = re.compile(
+    r"\(?\b(?:e\.g\.|i\.e\.).*"  # An example: "Flight (e.g. QA-101)".
+    r"|(?<=[^\W\d_])['\u2019](?=[^\W\d_])"  # "Don't"
+    r"|(?:^|(?<=\s))(?:[Aa]|I)(?=\s+[a-z])",  # "Select a seat"
+    re.DOTALL,
+)
+_MARK_PARTS = re.compile(r"(?<![^\W_])v(\d+)(?![^\W_])|([^\W\d_]+)|(\d+)")
+
+
+def _marks_and_versions(name: str) -> tuple[tuple[tuple[str, str], ...], frozenset[str]]:
+    """The numbers and single letters that tell "seat-12" from "seat-13", and the versions such as "v2"."""
+    marks, versions, before = [], set(), ""
+    spaced = re.sub(r"([a-z])([A-Z])", r"\1 \2", _NOT_A_MARK.sub("", html.unescape(name)))
+    for version, word, number in _MARK_PARTS.findall(spaced.lower()):
+        if version:
+            versions.add(version)
+        elif number or len(word) == 1:
+            marks.append((before, number or word))
+        elif word not in _WIDGET_WORDS:
+            before = word
+    return tuple(marks), frozenset(versions)
+
+
+@dataclass
+class _Step:
+    """What one step of a selector says about an element."""
+
+    names: list[str] = field(default_factory=list)
+    classes: list[str] = field(default_factory=list)
+    texts: list[str] = field(default_factory=list)
+    # The tag or role; empty when the step gives none.
+    tags: frozenset[str] = frozenset()
 
 
 @dataclass
 class _Target:
-    """What a selector says about its element: names to look for and the kind of element."""
+    """What a selector says about its element: names to look for, the kind of element and where it is."""
 
-    names: list[str] = field(default_factory=list)
+    step: _Step = field(default_factory=_Step)
     kind: str | None = None
+    # The steps before the last one: elements around the target.
+    around: list[_Step] = field(default_factory=list)
+    # False when the selector has a form that is not read for certain.
+    clear: bool = True
+
+    @property
+    def names(self) -> list[str]:
+        return self.step.names + self.step.classes + self.step.texts
 
     def words(self) -> set[str]:
         return {word for name in self.names for word in _split_words(name)}
 
+    def has_names(self) -> bool:
+        return any(step.names or step.classes or step.texts for step in [*self.around, self.step])
 
-def _last_selector_step(selector: str) -> str:
-    """The step of a CSS or XPath selector that selects the element itself, not an ancestor."""
-    steps, current, quote, depth = [], "", "", 0
+    def inside(self, outer: "_Target") -> "_Target":
+        around = [*outer.around, outer.step, *self.around]
+        return _Target(self.step, self.kind, around, self.clear and outer.clear)
+
+
+_CODE_STRING = r"""'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`"""
+_CODE_REGEX = r"/(?:[^/\\]|\\.)+/[a-z]*"
+_CODE_CALL = re.compile(
+    rf"\s*(?:\.\s*)?(\w+)\(\s*(?:({_CODE_STRING}|{_CODE_REGEX}|\d+)\s*)?(?:,\s*)?"
+    rf"(?:(\{{(?:[^{{}}'\"`]|{_CODE_STRING})*\}})\s*)?(?:,\s*)?\)"
+)
+_CODE_OPTION = re.compile(rf"\s*(\w+)\s*:\s*({_CODE_STRING}|{_CODE_REGEX}|true|false|\d+)\s*(?:,|$)")
+_CODE_START = re.compile(r"(?:await\s+)?(?:(?:(?:this|self)\.)?page\s*\.\s*)?(?=(?:getBy[A-Z]\w*|locator)\()")
+_CODE_END = re.compile(r"\s*(?:[;.]\s*)?|\s+to be .*", re.DOTALL)
+_LOOKS_LIKE_CODE = re.compile(r"\b(?:getBy[A-Z]\w*|get_by_\w+|locator|frameLocator|frame_locator)\(")
+_PLAIN_REGEX = re.compile(r"/\^?([\w\s&,'!-]+)\$?/i?")
+_NAMING_CALLS = {
+    "getByRole",
+    "getByText",
+    "getByTestId",
+    "getByLabel",
+    "getByPlaceholder",
+    "getByAltText",
+    "getByTitle",
+}
+_ROLE_TAGS = {"listitem": "li", "row": "tr", "cell": "td", "list": "ul", "navigation": "nav"}
+# The functions of XPath and the pseudo-classes of CSS that say nothing about another element.
+_STEP_FUNCTIONS = frozenset(
+    "contains starts-with ends-with normalize-space string text not has-text text-is "
+    "nth-child nth-last-child nth-of-type nth-last-of-type".split()
+)
+_UNREAD_IN_STEP = re.compile(
+    r"\\|!=|\sor\s|\[[^\]]*(?:\[|/|::)"  # An escape, "or", or a condition on another element.
+    r"|\]\s*\[\s*(?!1\s*\])(?:\d|last|position)"  # The second of the elements that fit.
+)
+
+
+def _code_text(literal: str) -> str | None:
+    """The text of a string or of a regular expression that is only a text; None for any other."""
+    if literal.startswith("/"):
+        plain = _PLAIN_REGEX.fullmatch(literal)
+        return plain.group(1) if plain else None
+    if literal[0] not in "'\"`" or (literal[0] == "`" and "${" in literal):
+        return None
+    return re.sub(r"\\(.)", r"\1", literal[1:-1], flags=re.DOTALL)
+
+
+def _read_calls(text: str) -> list[tuple[str, str, dict[str, str]]] | None:
+    """The calls of a Playwright locator, e.g. ("getByRole", "'button'", {"name": "'Pay'"}); None when unclear."""
+    start = _CODE_START.match(text)
+    if not start:
+        return None
+    # Failure texts may repeat an XPath with the same quotes inside and outside.
+    raw = re.fullmatch(r"locator\((['\"])(//.*)\1\)", text[start.end() :].strip())
+    if raw and f"{raw.group(1)})." not in raw.group(2):
+        return [("locator", "`" + raw.group(2).replace("\\", "\\\\").replace("`", "\\`") + "`", {})]
+    calls: list[tuple[str, str, dict[str, str]]] = []
+    position = start.end()
+    while not _CODE_END.fullmatch(text, position):
+        call = _CODE_CALL.match(text, position)
+        if not call or (calls and calls[-1][0] in _ACTIONS):
+            return None
+        options: dict[str, str] = {}
+        inside, at = (call.group(3) or "{}")[1:-1].rstrip(), 0
+        while at < len(inside):
+            option = _CODE_OPTION.match(inside, at)
+            if not option:
+                return None
+            options[option.group(1)] = option.group(2)
+            at = option.end()
+        calls.append((call.group(1), call.group(2) or "", options))
+        position = call.end()
+    return calls
+
+
+def _read_code(text: str) -> _Target:
+    """The target of a Playwright locator: the last call that finds an element, inside the ones before it."""
+    unclear = _Target(clear=False)
+    calls = _read_calls(text)
+    if calls is None:
+        return unclear
+    target: _Target | None = None
+    for method, argument, options in calls:
+        value = _code_text(argument) if argument else None
+        if target is not None:
+            if method in _ACTIONS or method in {"first", "last"} or (method == "nth" and argument == "0"):
+                continue
+            if method == "filter" and not argument and set(options) == {"hasText"}:
+                has_text = _code_text(options["hasText"])
+                if has_text is None:
+                    return unclear
+                target.step.texts.append(has_text)
+                continue
+        if value is None:
+            return unclear
+        if method == "locator" and set(options) <= {"hasText"}:
+            found = _parse_target(value) if not _LOOKS_LIKE_CODE.search(value) else unclear
+            extra = options.get("hasText")
+        elif method in _NAMING_CALLS and set(options) <= {"exact"} | (
+            {"name", "level"} if method == "getByRole" else set()
+        ):
+            found, extra = _read_naming_call(method, value), options.get("name")
+        else:
+            return unclear
+        if extra is not None:
+            extra_text = _code_text(extra)
+            if extra_text is None:
+                return unclear
+            found.step.texts.append(extra_text)
+        target = found if target is None else found.inside(target)
+    return target or unclear
+
+
+def _read_naming_call(method: str, value: str) -> _Target:
+    if method == "getByRole":
+        role = value.lower()
+        kind = "clickable" if role in _CLICKABLE_ROLES else "field" if role in _FIELD_ROLES | _CHOICE_ROLES else "other"
+        return _Target(_Step(tags=frozenset({role, _ROLE_TAGS.get(role, role)})), kind)
+    if method == "getByTestId":
+        return _Target(_Step(names=[value]))
+    return _Target(_Step(texts=[value]), "field" if method in {"getByLabel", "getByPlaceholder"} else None)
+
+
+def _split_steps(selector: str) -> list[tuple[str, str]] | None:
+    """The steps of a CSS or XPath selector, each with the signs before it; None when a quote or bracket is open."""
+    steps, signs, current, quote, depth = [], "", "", "", 0
     for char in selector:
         if quote:
             quote = "" if char == quote else quote
@@ -705,63 +888,103 @@ def _last_selector_step(selector: str) -> str:
             depth += 1
         elif char in "])":
             depth -= 1
-        elif depth == 0 and char in "/>+~, \t\n":
-            steps.append(current)
-            current = ""
+        elif depth == 0 and char in "/>+~|, \t\n":
+            if current:
+                steps.append((signs, current))
+                signs = current = ""
+            signs += char
             continue
         current += char
-    steps.append(current)
-    return next((step for step in reversed(steps) if step), "")
+    if current:
+        steps.append((signs, current))
+    return None if quote or depth else steps
 
 
 def _parse_target(selector: str) -> _Target:
     """Read the element name and kind out of a CSS, XPath or Playwright selector.
 
-    Position, tag, type, style classes and ancestors are not a name.
+    Position, tag, type and style classes are not a name. The steps before the last one say
+    where the element is. A form that is not read for certain gives a target that is not clear.
     """
-    text = selector[:_MAX_SELECTOR_CHARS].split(".filter(")[0].strip()
-
-    calls = list(re.finditer(r"(getBy[A-Za-z]+|locator)\(", text))
-    if calls:
-        method, arguments = calls[-1].group(1), text[calls[-1].end() :]
-        strings = _quoted_strings(arguments)
-        if method == "locator":
-            return _parse_target(strings[0]) if strings else _Target()
-        if method == "getByRole":
-            role = strings[0].lower() if strings else ""
-            kind = "clickable" if role in _CLICKABLE_ROLES else "field" if role in _FIELD_ROLES else None
-            pattern = re.search(r"name:\s*/([^/]+)/", arguments)
-            return _Target(names=[pattern.group(1)] if pattern else strings[1:2], kind=kind)
-        return _Target(names=strings[:1], kind="field" if method in {"getByLabel", "getByPlaceholder"} else None)
-
-    text = text.split(">>")[-1].strip()
-    engine = re.match(r"(text|id|data-testid|css|xpath)=", text)
+    text = selector[:_MAX_SELECTOR_CHARS].strip()
+    if _LOOKS_LIKE_CODE.search(_QUOTED.sub("''", text)) or _CODE_START.match(text):
+        return _read_code(text)
+    if ">>" in text:
+        parts = [_parse_target(part) for part in text.split(">>")]
+        target = parts[0]
+        for part in parts[1:]:
+            target = part.inside(target)
+        # A part such as "nth=1" gives no name and picks among the elements before it.
+        in_a_text = any(">>" in quoted.group(0) for quoted in _QUOTED.finditer(text))
+        target.clear = target.clear and target.step != _Step() and not in_a_text
+        return target
+    engine = re.match(r"([A-Za-z][\w:-]*)=", text)
     if engine:
         value = text[engine.end() :]
-        return _parse_target(value) if engine.group(1) in {"css", "xpath"} else _Target(names=[value.strip("'\"")])
+        if engine.group(1) in {"css", "xpath"}:
+            return _read_steps(value.strip())
+        if engine.group(1) == "text":
+            return _Target(_Step(texts=[value.strip("'\"")]), clear=not value.startswith("/"))
+        return _Target(_Step(names=[value.strip("'\"")]), clear=engine.group(1) in {"id", "data-testid"})
+    return _read_steps(text)
 
-    step = _last_selector_step(text).split("::")[-1]
+
+def _read_steps(text: str) -> _Target:
+    """The target of a CSS or XPath selector: its last step, inside the ones before it."""
+    group = re.fullmatch(r"\((.*)\)(?:\[\s*1\s*\])?", text, re.DOTALL)
+    steps = _split_steps(group.group(1) if group else text)
+    if not steps or any(step.startswith("(") for _, step in steps):
+        return _Target(clear=False)
+    target = _Target()
+    for number, (signs, step) in enumerate(steps):
+        found = _read_step(step)
+        # "a, b" is either of two; "a + b" and "a/.." are not one inside the other.
+        found.clear = found.clear and not (number and set(signs) & set("+~|,"))
+        target = found.inside(target) if number else found
+    return target
+
+
+def _read_step(step: str) -> _Target:
+    axis = re.match(r"([a-z-]+)::", step)
+    clear = step not in {".", ".."} and (
+        not axis or axis.group(1) in {"child", "descendant", "descendant-or-self", "self"}
+    )
+    step = step[axis.end() :] if axis else step
     step = re.sub(r":?not\([^()]*(?:\([^()]*\)[^()]*)*\)", " ", step)
+    bare = _QUOTED.sub("''", step)
+    clear = clear and not _UNREAD_IN_STEP.search(bare) and set(re.findall(r"([\w$-]+)\(", bare)) <= _STEP_FUNCTIONS
     typed = re.search(r"[@\[]\s*(?:type|role)\s*=\s*['\"]?([\w-]+)['\"]?", step)
     if typed:
         step = step.replace(typed.group(0), " ")
     outside = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", _QUOTED.sub(" ", step))
     tag = re.match(r"[A-Za-z][\w-]*", outside)
     tag_name = tag.group(0).lower() if tag else ""
+    clear = clear and tag_name not in {"iframe", "frame"}
 
-    raw_names = [part for value in _quoted_strings(step) for part in value.split()]
-    raw_names += re.findall(r"\[\s*[\w-]+\s*[*^$~|]?=\s*([\w-]+)\s*\]", step)
-    raw_names += re.findall(r"[#.]([\w-]+)", outside)
+    found = _Step(tags=frozenset({tag_name} if tag_name else ()))
+    values: list[tuple[str, str]] = []
+    end = 0
+    for quoted in _QUOTED.finditer(step):
+        attribute = re.search(r"[@\[]\s*([\w-]+)\s*(?:[*^$~|]?=|,)\s*$", step[end : quoted.start()])
+        values.append((attribute.group(1).lower() if attribute else "", "".join(quoted.groups(""))))
+        end = quoted.end()
+    values += re.findall(r"\[\s*([\w-]+)\s*[*^$~|]?=\s*([\w-]+)\s*\]", step)
+    values += [("class" if sign == "." else "id", name) for sign, name in re.findall(r"([#.])([\w-]+)", outside)]
     kind = None
-    for word in (word for name in raw_names for word in _split_words(name)):
-        kind = kind or _WIDGET_WORDS.get(word)
+    for attribute_name, value in values:
+        for name in value.split() if attribute_name == "class" else [value]:
+            words = _split_words(name)
+            kind = kind or next((_WIDGET_WORDS[word] for word in words if word in _WIDGET_WORDS), None)
+            # A name made only of style or widget words ("btn-primary", "active") names no element.
+            if set(words) - _STYLE_WORDS or _marks_and_versions(name)[0]:
+                place = found.classes if attribute_name == "class" else found.names if attribute_name else found.texts
+                place.append(name)
     if tag_name in {"button", "a"}:
         kind = "clickable"
     elif tag_name in {"input", "textarea", "select"}:
         clickable = typed is not None and typed.group(1).lower() in {"submit", "button", "reset"}
         kind = "clickable" if clickable else "field"
-    # A name made only of style or widget words ("btn-primary", "active") names no element.
-    return _Target(names=[name for name in raw_names if set(_split_words(name)) - _STYLE_WORDS], kind=kind)
+    return _Target(found, kind, clear=clear)
 
 
 def _expected_targets(broken_selector: str, failure_message: str, target_action: str) -> list[_Target]:
@@ -770,12 +993,20 @@ def _expected_targets(broken_selector: str, failure_message: str, target_action:
     for line in (failure_message or "")[:_MAX_FAILURE_CHARS].splitlines():
         waiting = re.search(r"(?:waiting for|Locator:)\s", line)
         if waiting:
-            targets.append(_parse_target(line[waiting.end() :]))
+            rest = line[waiting.end() :]
+            target = _parse_target(rest)
+            # A line such as "waiting for element to be visible, enabled and stable" names no element.
+            if target.clear or re.search(r"[#.@\[][A-Za-z]|//|\w\(", rest):
+                targets.append(target)
     # Not press: Playwright also presses keys on buttons and links.
     if (target_action or "").strip().lower().startswith(("fill", "type", "presssequentially")):
         for target in targets:
             target.kind = target.kind or "field"
-    return [target for target in targets if target.words()]
+    return [target for target in targets if target.has_names() or not target.clear]
+
+
+def _is_editable(el: _DomElement) -> bool:
+    return el.attrs.get("contenteditable", "false").lower() in {"", "true", "plaintext-only"}
 
 
 def _element_kind(el: _DomElement) -> str:
@@ -784,7 +1015,7 @@ def _element_kind(el: _DomElement) -> str:
         return "clickable"
     if el.tag == "input" and el.attrs.get("type", "").lower() in {"button", "submit", "reset", "image"}:
         return "clickable"
-    if el.tag in {"input", "textarea", "select"} or role in _FIELD_ROLES:
+    if el.tag in {"input", "textarea", "select"} or role in _FIELD_ROLES or _is_editable(el):
         return "field"
     return "other"
 
@@ -812,28 +1043,28 @@ def _elements_named_by(snippet: _Snippet, targets: list[_Target], with_locator: 
     Every element of the snippet counts, also one without a usable locator. The classes of a
     container without a usable locator are not a name.
     """
+    targets = [target for target in targets if target.words()]
     if not targets:
         return []
     kinds = {target.kind for target in targets if target.kind}
     target_words = [target.words() for target in targets]
     forbidden = {word for word in _DESTRUCTIVE_WORDS if not all(word in words for words in target_words)}
-    # All targets must fit, so their names are checked together: (words, numbers, all in one word).
-    wanted_names: set[tuple[frozenset[str], frozenset[str], str]] = set()
+    # All targets must fit, so their names are checked together: (words, all in one word, numbers and letters).
+    wanted_names: set[tuple[frozenset[str], str, str]] = set()
     # A name without words must be there as it is.
     literal_names: set[str] = set()
     for name in {name for target in targets for name in target.names}:
-        parts = _split_words(name)
-        numbers = frozenset(word for word in parts if word.isdigit())
-        words = frozenset(parts) - numbers
+        wanted = snippet.words_of(name)
+        words = frozenset(word for word in wanted.words if not word.isdigit())
         if words:
             # Widget words tell the kind of element, unless they are the whole visible name ("Submit").
-            wanted_names.add((words - set(_WIDGET_WORDS) or words, numbers, "".join(parts)))
+            marks_key = wanted.marks_key if wanted.marks else ""
+            wanted_names.add((words - set(_WIDGET_WORDS) or words, "".join(wanted.in_order), marks_key))
         else:
             literal_names.add(name)
 
-    index = _WordIndex(frozenset().union(*(words | numbers | {joined} for words, numbers, joined in wanted_names)))
+    index = _WordIndex(frozenset().union(*(words | {joined, marks_key} for words, joined, marks_key in wanted_names)))
     rows: list[tuple[_DomElement, list[str]]] = []
-    without_number: list[int] = []
     for el in snippet.elements:
         kind = _element_kind(el)
         if el.tag in _NOT_IN_PAGE - {"select", "textarea"} or kinds - {kind}:
@@ -845,20 +1076,15 @@ def _elements_named_by(snippet: _Snippet, targets: list[_Target], with_locator: 
         carried = frozenset().union(*(words.with_joined for words in known))
         if not all_names or carried & forbidden or not literal_names <= set(all_names):
             continue
-        if not any(words.has_number for words in known):
-            without_number.append(len(rows))
         rows.append((el, names))
-        index.add_row(carried)
+        index.add_row(carried.union(words.marks_key for words in known))
 
     fitting = index.with_all(frozenset())
-    rows_without_number = index.rows(without_number)
-    for words, numbers, joined in wanted_names:
+    for words, joined, marks_key in wanted_names:
         fitting &= index.with_all(words) | index.with_word(joined)
-        if numbers:
-            same_number = rows_without_number
-            for number in numbers:
-                same_number |= index.with_word(number)
-            fitting &= same_number
+        if marks_key:
+            # One name of the element must have the same numbers and letters, after the same words.
+            fitting &= index.with_word(marks_key)
     named = [row for row, bit in zip(rows, reversed(f"{fitting:b}")) if bit == "1"]
 
     widget_words = frozenset(_WIDGET_WORDS)
@@ -1025,6 +1251,139 @@ def _occurs_twice(part: str, text: str) -> bool:
     return text.find(part, text.find(part) + 1) >= 0
 
 
+def _carries(
+    wanted: _Words, name: _Words, known_marks: set[tuple[str, str]], qualifiers: frozenset[str] = frozenset()
+) -> bool:
+    """True when a name has the wanted words in their order and the same numbers and letters.
+
+    ``known_marks`` are those of the elements around it in the selector; the name may have them too.
+    A name with one of the ``qualifiers`` is another name, unless it is wanted.
+    """
+    if name.words & qualifiers - wanted.words:
+        return False
+    words = [word for word in wanted.in_order if not word.isdigit()]
+    words = [word for word in words if word not in _WIDGET_WORDS] or words
+    if wanted.marks:
+        marks = tuple(mark for mark in name.marks if mark in wanted.marks or mark not in known_marks)
+        if marks != wanted.marks:
+            return False
+    if wanted.versions and name.versions and not wanted.versions & name.versions:
+        return False
+    if "".join(wanted.in_order) in name.with_joined or (len(words) == 1 and words[0] in name.with_joined):
+        return True
+    rest = iter(name.in_order)
+    return all(word in rest for word in words) or "".join(words) in "".join(name.in_order)
+
+
+def _differs_in_a_mark(wanted: list[_Words], names: list[_Words]) -> bool:
+    """True when a name has another number or letter after the same word: "seat-13" for "seat-12"."""
+    wanted_marks: dict[str, set[str]] = {}
+    for before, mark in (pair for words in wanted for pair in words.marks):
+        wanted_marks.setdefault(before, set()).add(mark)
+    for words in names:
+        marks: dict[str, set[str]] = {}
+        for before, mark in words.marks:
+            marks.setdefault(before, set()).add(mark)
+        if any(before in marks and not allowed & marks[before] for before, allowed in wanted_marks.items()):
+            return True
+    return False
+
+
+def _name_doubt(snippet: _Snippet, targets: list[_Target], el: _DomElement) -> bool:
+    """True when no name of the element is surely the wanted one, or another name of it speaks against that."""
+    qualifiers = _FIELD_QUALIFIERS if _element_kind(el) == "field" else frozenset()
+    own_names = [snippet.words_of(name) for name in _element_names(el)]
+    with_classes = own_names + [snippet.words_of(name) for name in el.attrs.get("class", "").split()]
+    around = {name for target in targets for step in target.around for name in step.names + step.classes}
+    known_marks = {mark for name in around for mark in snippet.words_of(name).marks}
+    wanted = [snippet.words_of(name) for name in {name for target in targets for name in target.names}]
+    if any(
+        not any(_carries(words, name, known_marks, qualifiers) for name in with_classes)
+        for words in wanted
+        if any(not word.isdigit() for word in words.words)
+    ):
+        return True
+    return _differs_in_a_mark(wanted, own_names)
+
+
+def _close_name_doubt(snippet: _Snippet, targets: list[_Target], el: _DomElement) -> bool:
+    """True when a wanted name does not fit exactly, and another element of the same kind has a name
+    with the same number or a word that starts the same.
+
+    That is a name with the same numbers ("s12" for "seat-12"), or, when the wanted name has no
+    number, a longer form of its only word ("comments" for "comment").
+    """
+    widget_words = frozenset(_WIDGET_WORDS)
+
+    def whole(words: _Words) -> str:
+        return "".join(word for word in words.in_order if word not in widget_words)
+
+    wanted = {snippet.words_of(name) for target in targets for name in target.names}
+    own_names = [snippet.words_of(name) for name in _element_names(el) + el.attrs.get("class", "").split()]
+    same = {words.words - widget_words for words in own_names} | {whole(words) for words in own_names}
+    longer = [words for words in wanted if not {words.words - widget_words, whole(words)} & same]
+    numbers: set[frozenset[str]] = set()
+    stems: set[str] = set()
+    for words in longer:
+        own_numbers = frozenset(mark for _, mark in words.marks if mark.isdigit())
+        rest = words.words - widget_words
+        if own_numbers:
+            numbers.add(own_numbers)
+        elif len(rest) == 1:
+            stems |= rest
+    if not numbers and not stems:
+        return False
+    kind, starts = _element_kind(el), tuple(stems)
+    for other in snippet.elements:
+        if other is el or _element_kind(other) != kind:
+            continue
+        for name in map(snippet.words_of, _element_names(other)):
+            if any(word.startswith(starts) for word in name.words):
+                return True
+            if name.marks and any(part <= {mark for _, mark in name.marks} for part in numbers):
+                return True
+    return False
+
+
+_MAX_STEPS_AROUND = 50
+
+
+def _place_doubt(snippet: _Snippet, targets: list[_Target], el: _DomElement) -> str:
+    """Why the element may be in another place than the selector says; empty when nothing speaks against it."""
+    steps = [step for target in targets for step in target.around if step.names or step.classes or step.texts]
+    if not steps:
+        return ""
+    if len(steps) > _MAX_STEPS_AROUND:
+        return "the selector has more steps than the check compares."
+    around = []
+    parent = el.parent
+    while parent is not None:
+        keys = ("data-testid", "id", "name", "aria-label", "title")
+        names = [snippet.words_of(parent.attrs[key]) for key in keys if parent.attrs.get(key)]
+        classes = [snippet.words_of(name) for name in parent.attrs.get("class", "").split()]
+        text = " ".join([parent.text, parent.attrs.get("aria-label", "")]).lower()
+        around.append(({parent.tag, parent.attrs.get("role", "").lower()}, names, classes, text))
+        parent = parent.parent
+    known_place = any(names for _, names, _, _ in around)
+    for step in steps:
+        wanted = [snippet.words_of(name) for name in step.names]
+        texts = [re.compile(rf"(?<!\w){re.escape(_normalize(text).lower())}(?!\w)") for text in step.texts]
+        # A text is looked for only in an element that the step describes in another way too.
+        shown = (wanted or step.tags or not texts) and any(
+            (not step.tags or step.tags & tags)
+            and all(any(_carries(words, name, set(name.marks)) for name in names) for words in wanted)
+            and all(text.search(whole) for text in texts)
+            for tags, names, _, whole in around
+        )
+        if not shown and (texts or (wanted and (known_place or any(words.marks for words in wanted)))):
+            return "the snippet does not clearly show the element inside the part of the page that the selector names."
+        if _differs_in_a_mark(
+            [snippet.words_of(name) for name in step.classes], [n for _, ns, cs, _ in around for n in ns + cs]
+        ):
+            return "the snippet shows the element in a part of the page with another number than in the selector."
+    return ""
+
+
 def _doubt(snippet: _Snippet, targets: list[_Target], named: list[_DomElement], action: str, call: str) -> str:
     """Why the only element with the name is still not suggested; empty when nothing speaks against it."""
     if len(named) != 1:
@@ -1034,6 +1393,17 @@ def _doubt(snippet: _Snippet, targets: list[_Target], named: list[_DomElement], 
         return "a browser may read the markup of the snippet in another way."
     if el.hidden or not el.in_page:
         return "the element looks hidden in the snippet, or its inline style cannot be read for certain."
+    other_place = _place_doubt(snippet, targets, el)
+    if _name_doubt(snippet, targets, el) or other_place:
+        return (
+            other_place
+            or "the names of the element differ from the wanted one in a number, a letter, a word or the word order."
+        )
+    if _close_name_doubt(snippet, targets, el):
+        return (
+            "a wanted name does not fit exactly, and another element of the same kind has "
+            "a name with the same number or a word that starts the same."
+        )
     if not action:
         return f"{call}."
     if not _action_suits(action, el):
@@ -1092,7 +1462,7 @@ def _action_call(target_action: str) -> tuple[str, str]:
     if needed is not None and (not kinds or kinds.pop(0) not in needed):
         return "", f"the action '{name}' needs a value"
     if kinds not in ([], ["options"]):
-        return "", f"the action '{name}' has arguments that Playwright does not accept"
+        return "", f"the action '{name}' has arguments that this check does not accept"
     return name, f"{name}({rest})"
 
 
@@ -1100,7 +1470,7 @@ def _action_suits(name: str, el: _DomElement) -> bool:
     """False when Playwright refuses the action on this kind of element, e.g. fill on a button."""
     kind = el.attrs.get("type", "").strip().lower() if el.tag == "input" else ""
     if name in {"fill", "clear"}:
-        return (el.tag == "input" and kind not in _NO_TYPING) or el.tag == "textarea" or "contenteditable" in el.attrs
+        return (el.tag == "input" and kind not in _NO_TYPING) or el.tag == "textarea" or _is_editable(el)
     if name in {"check", "uncheck", "setChecked", "isChecked"}:
         return kind in {"checkbox", "radio"} or el.attrs.get("role", "").lower() in {"checkbox", "radio", "switch"}
     if name == "selectOption":
@@ -2028,8 +2398,12 @@ class UIHealingAgent(BaseAgent):
           snippet matches the suggested locator, and the action is a known Playwright call that
           suits the element. Style sheets, sizes and page state are not checked.
         - NEEDS_REVIEW: no element, or more than one, carries that name, the selector gives
-          no name (position, tag or style only), or the snippet does not settle one of the
-          points above. Nothing is suggested, confidence is 0.0.
+          no name (position, tag or style only) or has a form that is not read for certain, the
+          names differ in a number or a letter, a wanted name does not fit exactly, and another
+          element of the same kind has a name with the same number or a word that starts the same,
+          the snippet does not clearly show the element inside the part of the page that the
+          selector names, or it does not settle one of the points above.
+          Nothing is suggested, confidence is 0.0.
         - AMBIGUOUS_MATCH: every usable locator matches more than one element.
         - HEALING_FAILED: the snippet has no usable locator and no element with that name.
 
@@ -2053,7 +2427,8 @@ class UIHealingAgent(BaseAgent):
         # Keep only the candidates of elements that carry the name in the broken selector and failure text
         targets = _expected_targets(broken_selector, failure_message, target_action)
         with_locator = {id(c["element"]) for c in raw_candidates}
-        named_elements = _elements_named_by(snippet, targets, with_locator)
+        selector_clear = all(target.clear for target in targets)
+        named_elements = _elements_named_by(snippet, targets, with_locator) if selector_clear else []
         named_ids = {id(el) for el in named_elements}
         # From the raw list: elements that share one selector all count, not only the first of them.
         named_selectors = {c["selector"] for c in raw_candidates if id(c["element"]) in named_ids}
@@ -2066,7 +2441,7 @@ class UIHealingAgent(BaseAgent):
 
         # Diagnose why original broke
         if "//" in broken_selector or "div[" in broken_selector or "tr[" in broken_selector:
-            diagnosis = "The original selector used an absolute or hierarchical XPath. Any layout change or wrapper div breaks the test."
+            diagnosis = "The original selector looks like an XPath or depends on tags. A layout change or a wrapper div can break the test."
         elif broken_selector.startswith("."):
             diagnosis = "The original selector relied on CSS classes that are vulnerable to CSS-in-JS hashes, utility framework changes, or restyling."
         elif "#" in broken_selector:
@@ -2126,18 +2501,18 @@ class UIHealingAgent(BaseAgent):
             if len(named_elements) > 1:
                 reason = f"{len(named_elements)} elements in the snippet carry the name in the broken selector."
             elif named_elements:
+                reason = doubt or "this check found no locator that surely matches only the element with that name."
+            elif not selector_clear:
+                reason = "the broken selector or failure text has a form that is not read for certain."
+            elif any(target.words() for target in targets):
                 reason = (
-                    doubt or "the snippet does not show a locator that surely matches only the element with that name."
+                    "this check found no element that clearly carries the name in the broken selector and failure text."
                 )
-            elif targets:
-                reason = "no element in the snippet clearly carries the name in the broken selector and failure text."
             else:
-                reason = "the broken selector and failure text give no element name, only position, tag or style."
+                reason = "this check found no element name in the broken selector and failure text."
             justification = f"Needs review: {reason} No locator suggested."
         else:
-            justification = (
-                "No locator suggested: the DOM snippet has no usable test id, role, placeholder, id or text."
-            )
+            justification = "No locator suggested: this check found no usable test id, role, placeholder, id or text."
 
         return {
             "status": status,
