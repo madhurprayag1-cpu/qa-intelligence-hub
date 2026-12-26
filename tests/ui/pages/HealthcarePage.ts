@@ -2,7 +2,7 @@ import { expect, Locator, Page } from "@playwright/test";
 import { BasePage } from "../core/BasePage";
 
 /**
- * HealthcarePage – Page Object for the Healthcare (FHIR) domain view.
+ * HealthcarePage – Page Object for the Healthcare (FHIR-inspired) domain view.
  * Wraps all stable data-testid selectors defined in HealthcareView.tsx.
  * Inherits navigation, resilient waits, and self-healing engine from BasePage.
  */

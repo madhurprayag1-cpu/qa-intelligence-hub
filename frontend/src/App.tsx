@@ -73,8 +73,8 @@ function handleTabKeyDown(event: React.KeyboardEvent<HTMLElement>) {
 }
 
 const DOMAIN_TABS: { id: SUTDomain; icon: string; label: string }[] = [
-  { id: "airline", icon: "✈️", label: "Airline (NDC)" },
-  { id: "healthcare", icon: "🏥", label: "Healthcare (FHIR)" },
+  { id: "airline", icon: "✈️", label: "Airline (NDC-inspired)" },
+  { id: "healthcare", icon: "🏥", label: "Healthcare (FHIR-inspired)" },
   { id: "fintech", icon: "💳", label: "FinTech (Ledger)" },
   { id: "ecommerce", icon: "🛒", label: "E-Commerce (Retail)" },
   { id: "telecom", icon: "📡", label: "Telecom (5G/BSS)" },
@@ -544,6 +544,11 @@ function AppShell() {
             <dd>
               Telecom terms: business support systems (plans and billing), call detail record (one call or data session),
               and customer proprietary network information (private usage data).
+            </dd>
+            <dt>FSM</dt>
+            <dd>
+              Finite state machine: a fixed list of allowed status changes. The shop and telecom demos use one to decide
+              which status an order or a phone line can move to next.
             </dd>
             <dt>pain.001.001.09</dt>
             <dd>The ISO 20022 message type a bank customer sends to start a credit transfer (a payment instruction).</dd>

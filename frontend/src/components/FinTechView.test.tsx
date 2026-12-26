@@ -347,6 +347,8 @@ describe("FinTechView SWIFT transfer (staff only, P1-6)", () => {
     fireEvent.click(screen.getByTestId("fintech-staff-signin-submit"));
 
     expect(await screen.findByTestId("swift-status")).toHaveTextContent("ACCEPTED_SETTLEMENT_IN_PROCESS");
+    // Nothing goes to a real payment network, and the message must say so.
+    expect(screen.getByTestId("fintech-success-banner")).toHaveTextContent(/^\W*Simulated SWIFT message processed: /);
     expect(screen.queryByTestId("fintech-staff-signin")).not.toBeInTheDocument();
     const swiftCalls = fetchMock.mock.calls.filter(([url]) => requestUrl(url).endsWith("/fintech/transfers/swift"));
     expect(swiftCalls).toHaveLength(2);
