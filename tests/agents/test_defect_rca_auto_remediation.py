@@ -178,7 +178,7 @@ def test_only_test_files_of_the_regression_map_can_run(monkeypatch, folder):
 # --- 4. Autonomous Remediation Workflow Tests ---
 @pytest.mark.parametrize("defect_id", ["DEF-001", "DEF-002", "DEF-003", "DEF-004", "DEF-005"])
 def test_remediation_workflow_verified_success(defect_id):
-    """Verify complete remediation workflow resolves each defect and passes regression under Quality Gate."""
+    """The patch text check, the regression tests on the code as it is and the Quality Gate all pass."""
     result = execute_remediation_workflow(
         defect_id=defect_id,
         run_regression=True,
@@ -228,6 +228,37 @@ def test_empty_regression_run_is_not_verified(monkeypatch):
     assert result.status == "NOT_VERIFIED"
     assert result.regression_passed is False
     assert result.tests_executed == result.tests_passed == 0
+
+
+@pytest.mark.parametrize(
+    "outcome,rag_scores,status",
+    [
+        ((True, 0, 0, 0, []), GOOD_METRICS, "NOT_VERIFIED"),
+        ((True, 3, 0, 0, []), None, "NOT_VERIFIED"),
+        ((True, 3, 0, 0, []), GOOD_METRICS | {"groundedness": 0.5}, "REJECTED_REGRESSION_FAILURE"),
+        ((False, 2, 1, 0, ["one test failed"]), GOOD_METRICS, "REJECTED_REGRESSION_FAILURE"),
+    ],
+    ids=["no-tests", "no-rag-report", "low-rag-score", "failed-test"],
+)
+def test_unverified_patch_does_not_claim_a_resolved_defect(monkeypatch, rag_report_root, outcome, rag_scores, status):
+    monkeypatch.setattr(remediation, "execute_in_process_regression", lambda files: outcome)
+    report = write_rag_report(rag_report_root, get_current_git_sha(), rag_scores)
+    if rag_scores is None:
+        report.unlink()
+    result = execute_remediation_workflow("DEF-001")
+    assert result.status == status
+    assert result.defect_resolved is False
+    assert result.diagnosis == "DEFECT_NOT_VERIFIED_DEF-001"
+    assert result.patch_text_passed is True
+
+
+def test_failed_patch_text_is_an_unresolved_defect(monkeypatch):
+    _green_run(monkeypatch)
+    monkeypatch.setattr(remediation, "validate_defect_resolution", lambda *_args: (False, "expected change missing"))
+    result = execute_remediation_workflow("DEF-001")
+    assert result.status == "REMEDIATION_FAILED"
+    assert result.patch_text_passed is result.defect_resolved is False
+    assert result.diagnosis == "UNRESOLVED_DEFECT"
 
 
 @pytest.mark.parametrize("defect_id", ["DEF-999", "", "A", "TIMEOUT"])
@@ -360,6 +391,7 @@ def test_api_rca_remediate_endpoint_success():
     assert data["defect_id"] == "DEF-001"
     assert data["status"] == "VERIFIED_SUCCESS"
     assert data["defect_resolved"] is True
+    assert data["diagnosis"] == "DEFECT_RESOLVED_DEF-001"
     assert data["regression_passed"] is True
     assert data["quality_gate_passed"] is True
     assert "patch" in data

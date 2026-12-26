@@ -2243,16 +2243,22 @@ export interface components {
         };
         /**
          * AiRemediationResponse
-         * @description POST /ai/rca/remediate.
+         * @description POST /ai/rca/remediate: check of a stored example patch. The patch is never applied.
          */
         AiRemediationResponse: {
             /** Defect Id */
             defect_id: string;
             /** Defect Name */
             defect_name: string;
-            /** Defect Resolved */
+            /**
+             * Defect Resolved
+             * @description True only with status VERIFIED_SUCCESS: the regression tests ran and passed on the code as it is. The patch itself is never applied or tested.
+             */
             defect_resolved: boolean;
-            /** Diagnosis */
+            /**
+             * Diagnosis
+             * @description DEFECT_RESOLVED_<id> only with status VERIFIED_SUCCESS, DEFECT_NOT_VERIFIED_<id> when only the patch text passed its check, else UNRESOLVED_DEFECT.
+             */
             diagnosis: string;
             /** Execution Time Ms */
             execution_time_ms: number;
@@ -2266,7 +2272,10 @@ export interface components {
             resolution_details: string;
             /** Severity */
             severity: string;
-            /** Status */
+            /**
+             * Status
+             * @description VERIFIED_SUCCESS: the patch text passed its check, the selected regression tests passed on the code as it is, and the quality gate passed. The patch was not applied, so this does not prove that it works. NOT_VERIFIED: no tests ran, or the gate lacks a measurement. PLAN_ONLY: serverless, nothing runs. REJECTED_REGRESSION_FAILURE: a test or the gate failed. REMEDIATION_FAILED: the patch text failed its check. UNKNOWN_DEFECT: no stored patch for this ID.
+             */
             status: string;
             /** Tests Executed */
             tests_executed: number;

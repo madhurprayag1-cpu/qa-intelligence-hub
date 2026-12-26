@@ -5,6 +5,7 @@
 - Evaluates the Quality Gate policy with measured results only
 - The patch is never applied: the tests run on the code as it is
 - Nothing run means NOT_VERIFIED with zero counts; an unknown defect ID is refused
+- A good patch text alone never means a resolved defect: defect_resolved needs VERIFIED_SUCCESS
 """
 
 import os
@@ -50,7 +51,7 @@ class RemediationExecutionResult:
     diagnosis: str
     severity: str
     patch: SyntheticCodePatch
-    defect_resolved: bool
+    defect_resolved: bool  # True only with status VERIFIED_SUCCESS
     regression_passed: bool
     regression_plan: RegressionPlan
     quality_gate_passed: bool
@@ -64,6 +65,7 @@ class RemediationExecutionResult:
     tests_failed: int = 0
     violations: List[str] = field(default_factory=list)
     quality_gate_result: Optional[QualityGateResult] = None
+    patch_text_passed: bool = False  # the stored text has the expected change; nothing was run for it
 
 
 PLAN_ONLY_STATUS = "PLAN_ONLY"
@@ -266,6 +268,12 @@ def validate_defect_resolution(defect_id: str, patch: SyntheticCodePatch) -> Tup
     return False, "No template patch check exists for this defect ID."
 
 
+def _diagnosis(defect_id: str, patch_text_passed: bool, defect_resolved: bool) -> str:
+    if defect_resolved:
+        return f"DEFECT_RESOLVED_{defect_id}"
+    return f"DEFECT_NOT_VERIFIED_{defect_id}" if patch_text_passed else "UNRESOLVED_DEFECT"
+
+
 def _remediation_timeout_seconds() -> int:
     try:
         timeout_seconds = int(os.getenv("QA_REMEDIATION_TIMEOUT_SECONDS", "300"))
@@ -369,13 +377,13 @@ def execute_in_process_regression(
 def _plan_only_result(
     patch: SyntheticCodePatch,
     plan: RegressionPlan,
-    defect_resolved: bool,
+    patch_text_passed: bool,
     resolution_details: str,
     start_time: float,
 ) -> RemediationExecutionResult:
     """Serverless answer: the patch and the regression plan, nothing executed.
 
-    Nothing is verified, so regression_passed and quality_gate_passed are False
+    Nothing is verified, so defect_resolved, regression_passed and quality_gate_passed are False
     and no test counts are reported; the caller runs the plan's pytest command
     locally or in CI.
     """
@@ -387,16 +395,17 @@ def _plan_only_result(
     return RemediationExecutionResult(
         defect_id=patch.defect_id,
         defect_name=patch.defect_name,
-        diagnosis=f"DEFECT_RESOLVED_{patch.defect_id}" if defect_resolved else "UNRESOLVED_DEFECT",
+        diagnosis=_diagnosis(patch.defect_id, patch_text_passed, defect_resolved=False),
         severity="HIGH" if "DEF-001" in patch.defect_id or "DEF-002" in patch.defect_id else "MEDIUM",
         patch=patch,
-        defect_resolved=defect_resolved,
+        defect_resolved=False,
         regression_passed=False,
         regression_plan=plan,
         quality_gate_passed=False,
         status=PLAN_ONLY_STATUS,
         execution_time_ms=int((time.perf_counter() - start_time) * 1000),
         resolution_details=message,
+        patch_text_passed=patch_text_passed,
     )
 
 
@@ -451,14 +460,14 @@ def execute_remediation_workflow(
     except UnknownDefectError as exc:
         return _unknown_defect_result(defect_id, str(exc), start_time)
 
-    # 1. Defect resolution check
-    defect_resolved, resolution_details = validate_defect_resolution(defect_id, patch)
+    # 1. Patch text check
+    patch_text_passed, resolution_details = validate_defect_resolution(defect_id, patch)
 
     # 2. Select impacted regression tests
     plan = select_regression_tests([patch.target_file])
 
     if is_serverless_runtime():
-        return _plan_only_result(patch, plan, defect_resolved, resolution_details, start_time)
+        return _plan_only_result(patch, plan, patch_text_passed, resolution_details, start_time)
 
     # 3. Execute regression tests if enabled. Until something ran, nothing is verified.
     regression_passed = False
@@ -489,7 +498,7 @@ def execute_remediation_workflow(
             total_tests=tests_passed + tests_failed,
             passed_tests=tests_passed,
             failed_tests=tests_failed,
-            critical_defects=0 if defect_resolved else 1,
+            critical_defects=0 if patch_text_passed else 1,
             contract_failures=0,
             security_vulnerabilities=0,
             metadata={"remediation_target": patch.target_file, "defect_id": patch.defect_id},
@@ -506,7 +515,7 @@ def execute_remediation_workflow(
     elapsed_ms = int((time.perf_counter() - start_time) * 1000)
 
     # Final verdict: success needs a passing patch check, a green regression run and a passing gate.
-    if not defect_resolved:
+    if not patch_text_passed:
         status = "REMEDIATION_FAILED"
     elif tests_failed or regression_errors:
         status = "REJECTED_REGRESSION_FAILURE"
@@ -520,7 +529,8 @@ def execute_remediation_workflow(
     ran = f"{tests_executed} regression tests ran on the code as it is." if tests_executed else "No tests ran."
     resolution_details = f"Template patch check: {resolution_details} The patch was not applied. {ran}"
 
-    diagnosis = f"DEFECT_RESOLVED_{patch.defect_id}" if defect_resolved else "UNRESOLVED_DEFECT"
+    defect_resolved = status == "VERIFIED_SUCCESS"
+    diagnosis = _diagnosis(patch.defect_id, patch_text_passed, defect_resolved)
     severity = "HIGH" if "DEF-001" in patch.defect_id or "DEF-002" in patch.defect_id else "MEDIUM"
 
     return RemediationExecutionResult(
@@ -541,4 +551,5 @@ def execute_remediation_workflow(
         tests_failed=tests_failed,
         violations=violations,
         quality_gate_result=qg_res,
+        patch_text_passed=patch_text_passed,
     )
