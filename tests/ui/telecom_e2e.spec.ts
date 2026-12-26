@@ -21,6 +21,17 @@ import { TelecomPage } from "./pages/TelecomPage";
  *   - Deterministic waits; no arbitrary sleeps.
  *   - One expected result per test. A defect test asserts the defect's own effect.
  */
+
+/**
+ * Nine digits that no other running test has: the last seven of the clock plus this worker's slot.
+ * The clock alone is not enough: TC-08 and TC-09 once started in the same millisecond, provisioned
+ * the same MSISDN and were both charged to it. Tests that run together never share a slot.
+ */
+function lineDigits(): string {
+  const slot = String(test.info().parallelIndex).padStart(2, "0");
+  return `${String(Date.now()).slice(-7)}${slot}`;
+}
+
 test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
   // -------------------------------------------------------------------
   // 1. Domain Selection
@@ -92,10 +103,10 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     const tcPage = new TelecomPage(page);
     await tcPage.goto();
 
-    const ts = Date.now();
-    const msisdn = `+1555${String(ts).slice(-7)}`;
-    const iccid = `890141032110${String(ts).slice(-8)}`;
-    const imsi = `310410${String(ts).slice(-9)}`;
+    const digits = lineDigits();
+    const msisdn = `+1555${digits}`;
+    const iccid = `890141032110${digits}`;
+    const imsi = `310410${digits}`;
 
     await tcPage.provisionSubscriber({
       msisdn,
@@ -120,12 +131,12 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     const tcPage = new TelecomPage(page);
     await tcPage.goto();
 
-    const ts = Date.now();
-    const msisdn = `+1555${String(ts).slice(-7)}`;
+    const digits = lineDigits();
+    const msisdn = `+1555${digits}`;
     await tcPage.provisionSubscriber({
       msisdn,
-      iccid: `890141032120${String(ts).slice(-8)}`,
-      imsi: `310410${String(ts).slice(-9)}`,
+      iccid: `890141032120${digits}`,
+      imsi: `310410${digits}`,
       balance: "100.00",
     });
 
@@ -140,11 +151,11 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     const tcPage = new TelecomPage(page);
     await tcPage.goto();
 
-    const ts = Date.now();
+    const digits = lineDigits();
     await tcPage.provisionSubscriber({
-      msisdn: `+1555${String(ts).slice(-7)}`,
-      iccid: `890141032130${String(ts).slice(-8)}`,
-      imsi: `310410${String(ts).slice(-9)}`,
+      msisdn: `+1555${digits}`,
+      iccid: `890141032130${digits}`,
+      imsi: `310410${digits}`,
       balance: "30.00",
     });
     await expect(tcPage.activeSubscriberCard).toBeVisible({ timeout: 10000 });
@@ -163,11 +174,11 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     const tcPage = new TelecomPage(page);
     await tcPage.goto();
 
-    const ts = Date.now();
+    const digits = lineDigits();
     await tcPage.provisionSubscriber({
-      msisdn: `+1556${String(ts).slice(-7)}`,
-      iccid: `890141032131${String(ts).slice(-8)}`,
-      imsi: `310411${String(ts).slice(-9)}`,
+      msisdn: `+1556${digits}`,
+      iccid: `890141032131${digits}`,
+      imsi: `310411${digits}`,
       balance: "30.00",
     });
     await expect(tcPage.subscriberStatus).toHaveText("STATUS: active", { timeout: 10000 });
@@ -191,25 +202,25 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     const tcPage = new TelecomPage(page);
     await tcPage.goto();
 
-    const ts = Date.now();
-    const originalMsisdn = `+1555${String(ts).slice(-7)}`;
-    const originalIccid = `890141032140${String(ts).slice(-8)}`;
+    const digits = lineDigits();
+    const originalMsisdn = `+1555${digits}`;
+    const originalIccid = `890141032140${digits}`;
 
     // Provision first
     await tcPage.provisionSubscriber({
       msisdn: originalMsisdn,
       iccid: originalIccid,
-      imsi: `310410${String(ts).slice(-9)}`,
+      imsi: `310410${digits}`,
       balance: "50.00",
     });
     await expect(tcPage.activeSubscriberCard).toBeVisible({ timeout: 10000 });
 
     // Perform SIM swap
-    const newIccid = `890141032150${String(ts).slice(-8)}`;
+    const newIccid = `890141032150${digits}`;
     await tcPage.simSwap({
       msisdn: originalMsisdn,
       newIccid,
-      newImsi: `310411${String(ts).slice(-9)}`,
+      newImsi: `310411${digits}`,
     });
 
     // Swap result box visible with status
@@ -228,11 +239,11 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     // Provision a subscriber first so CDR rating has context
     // 600 MB on a plan with 512 MB included and $0.05 per MB above: 88 x 0.05 = $4.40.
     await tcPage.selectPlan("PLAN-IOT-FLEET");
-    const ts = Date.now();
+    const digits = lineDigits();
     await tcPage.provisionSubscriber({
-      msisdn: `+1555${String(ts).slice(-7)}`,
-      iccid: `890141032160${String(ts).slice(-8)}`,
-      imsi: `310412${String(ts).slice(-9)}`,
+      msisdn: `+1555${digits}`,
+      iccid: `890141032160${digits}`,
+      imsi: `310412${digits}`,
       balance: "200.00",
     });
     await expect(tcPage.activeSubscriberCard).toBeVisible({ timeout: 10000 });
@@ -260,11 +271,11 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
 
     // 3 minutes on a plan without voice minutes at $0.25 per minute.
     await tcPage.selectPlan("PLAN-IOT-FLEET");
-    const ts = Date.now();
+    const digits = lineDigits();
     await tcPage.provisionSubscriber({
-      msisdn: `+1555${String(ts).slice(-7)}`,
-      iccid: `890141032170${String(ts).slice(-8)}`,
-      imsi: `310413${String(ts).slice(-9)}`,
+      msisdn: `+1555${digits}`,
+      iccid: `890141032170${digits}`,
+      imsi: `310413${digits}`,
       balance: "200.00",
     });
     await expect(tcPage.activeSubscriberCard).toBeVisible({ timeout: 10000 });
@@ -288,11 +299,11 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     const tcPage = new TelecomPage(page);
     await tcPage.goto();
 
-    const ts = Date.now();
+    const digits = lineDigits();
     await tcPage.provisionSubscriber({
-      msisdn: `+1555${String(ts).slice(-7)}`,
-      iccid: `890141032180${String(ts).slice(-8)}`,
-      imsi: `310414${String(ts).slice(-9)}`,
+      msisdn: `+1555${digits}`,
+      iccid: `890141032180${digits}`,
+      imsi: `310414${digits}`,
       balance: "50.00",
     });
     await expect(tcPage.activeSubscriberCard).toBeVisible({ timeout: 10000 });
@@ -305,7 +316,7 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     // DEF-TC-006 is a demonstrated sensitive-data exposure, not simply any
     // success state. Assert the exposed-data alert itself.
     await expect(tcPage.cpniLeakAlert).toBeVisible({ timeout: 12000 });
-    await expect(tcPage.cpniLeakAlert).toContainText(`310414${String(ts).slice(-9)}`);
+    await expect(tcPage.cpniLeakAlert).toContainText(`310414${digits}`);
   });
 
   // -------------------------------------------------------------------
@@ -315,12 +326,12 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     const tcPage = new TelecomPage(page);
     await tcPage.goto();
 
-    const ts = Date.now();
-    const msisdn = `+1555${String(ts).slice(-7)}`;
+    const digits = lineDigits();
+    const msisdn = `+1555${digits}`;
     await tcPage.provisionSubscriber({
       msisdn,
-      iccid: `890141032190${String(ts).slice(-8)}`,
-      imsi: `310415${String(ts).slice(-9)}`,
+      iccid: `890141032190${digits}`,
+      imsi: `310415${digits}`,
       balance: "50.00",
     });
     await expect(tcPage.activeSubscriberCard).toBeVisible({ timeout: 10000 });
@@ -328,8 +339,8 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     // Inject twin-SIM defect during swap
     await tcPage.simSwap({
       msisdn,
-      newIccid: `890141032200${String(ts).slice(-8)}`,
-      newImsi: `310416${String(ts).slice(-9)}`,
+      newIccid: `890141032200${digits}`,
+      newImsi: `310416${digits}`,
       defect: "DEF-TC-001",
     });
 
@@ -349,11 +360,11 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
 
     // 512 MB included, $0.05 per MB above.
     await tcPage.selectPlan("PLAN-IOT-FLEET");
-    const ts = Date.now();
+    const digits = lineDigits();
     await tcPage.provisionSubscriber({
-      msisdn: `+1555${String(ts).slice(-7)}`,
-      iccid: `890141032210${String(ts).slice(-8)}`,
-      imsi: `310417${String(ts).slice(-9)}`,
+      msisdn: `+1555${digits}`,
+      iccid: `890141032210${digits}`,
+      imsi: `310417${digits}`,
       balance: "500.00",
     });
     await expect(tcPage.activeSubscriberCard).toBeVisible({ timeout: 10000 });
