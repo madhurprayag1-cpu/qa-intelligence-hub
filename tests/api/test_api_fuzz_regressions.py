@@ -57,6 +57,9 @@ def test_database_value_errors_become_structured_422_without_leaking_the_value()
         ("post", f"/bookings/{INT32_OVERFLOW}/cancel", None),
         ("get", f"/payments/{INT32_OVERFLOW}", None),
         ("get", "/qa/production/incidents?status=OPEN%00", None),
+        ("get", "/quality-gate/runs?policy=A%00B", None),
+        ("get", "/quality-gate/runs/A%00B", None),
+        ("get", "/search/flights?origin=A%00B&destination=SKG", None),
         (
             "post",
             "/qa/production/observations",
@@ -73,7 +76,7 @@ def test_out_of_range_ids_and_oversized_text_are_client_errors(client, method, p
     with authenticated(client):
         resp = client.request(method.upper(), path, json=body)
     # SQLite (offline runs) accepts these values, PostgreSQL (CI) rejects them.
-    assert resp.status_code != 500, resp.text
+    assert resp.status_code < 500, resp.text
     if resp.status_code == 422:
         assert_validation_error(resp)
 

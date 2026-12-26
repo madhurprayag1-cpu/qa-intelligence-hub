@@ -2707,7 +2707,7 @@
             "$ref": "#/components/schemas/FlightAirlineRef"
           },
           "arrival_time": {
-            "format": "date-time",
+            "description": "UTC, ISO 8601, sent without an offset.",
             "title": "Arrival Time",
             "type": "string"
           },
@@ -2720,7 +2720,7 @@
             "type": "number"
           },
           "departure_time": {
-            "format": "date-time",
+            "description": "UTC, ISO 8601, sent without an offset.",
             "title": "Departure Time",
             "type": "string"
           },
@@ -2772,7 +2772,7 @@
             "type": "string"
           },
           "arrival_time": {
-            "format": "date-time",
+            "description": "UTC, ISO 8601, sent without an offset.",
             "title": "Arrival Time",
             "type": "string"
           },
@@ -2785,7 +2785,7 @@
             "type": "number"
           },
           "departure_time": {
-            "format": "date-time",
+            "description": "UTC, ISO 8601, sent without an offset.",
             "title": "Departure Time",
             "type": "string"
           },
@@ -12509,6 +12509,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The database cannot be reached. Retry later."
           }
         },
         "summary": "List Flights",
@@ -12585,6 +12595,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The database cannot be reached. Retry later."
           }
         },
         "summary": "Search Flights Alias",
@@ -15617,6 +15637,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The database cannot be reached. Retry later."
           }
         },
         "summary": "Search Flights",
