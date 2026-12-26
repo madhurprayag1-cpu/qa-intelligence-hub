@@ -282,7 +282,7 @@ export interface paths {
         put?: never;
         /**
          * Create Booking
-         * @description Book seats on a flight. Send an Idempotency-Key header to make client retries safe.
+         * @description Book seats on a flight that has not departed. Send an Idempotency-Key header to make client retries safe.
          */
         post: operations["create_booking_bookings_post"];
         delete?: never;
@@ -354,7 +354,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel Booking */
+        /**
+         * Cancel Booking
+         * @description Cancel a booking before departure, release its seats and refund a payment.
+         */
         post: operations["cancel_booking_bookings__booking_id__cancel_post"];
         delete?: never;
         options?: never;
@@ -1085,7 +1088,7 @@ export interface paths {
         put?: never;
         /**
          * Create Payment
-         * @description Pay a CONFIRMED booking. Send an Idempotency-Key header to make client retries safe.
+         * @description Pay a CONFIRMED booking before departure. Send an Idempotency-Key header to make client retries safe.
          */
         post: operations["create_payment_payments_post"];
         delete?: never;
@@ -6688,6 +6691,15 @@ export interface operations {
                     "application/json": components["schemas"]["TokenResponse"];
                 };
             };
+            /** @description Wrong email or password. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Turned off on this deployment (not a temporary outage). */
             403: {
                 headers: {
@@ -6755,6 +6767,15 @@ export interface operations {
             };
             /** @description Turned off on this deployment (not a temporary outage). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The flight has departed or has too few seats, or the first request with this Idempotency-Key is still running. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6873,6 +6894,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BookingCancelResponse"];
+                };
+            };
+            /** @description Already cancelled, or the flight has departed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -8164,6 +8194,15 @@ export interface operations {
             };
             /** @description Turned off on this deployment (not a temporary outage). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The booking is already paid or cancelled, the flight has departed, or the first request with this Idempotency-Key is still running. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

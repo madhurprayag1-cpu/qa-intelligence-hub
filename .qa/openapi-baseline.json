@@ -10809,6 +10809,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Wrong email or password."
+          },
           "403": {
             "content": {
               "application/json": {
@@ -10865,7 +10875,7 @@
     },
     "/bookings": {
       "post": {
-        "description": "Book seats on a flight. Send an Idempotency-Key header to make client retries safe.",
+        "description": "Book seats on a flight that has not departed. Send an Idempotency-Key header to make client retries safe.",
         "operationId": "create_booking_bookings_post",
         "parameters": [
           {
@@ -10919,6 +10929,16 @@
               }
             },
             "description": "Turned off on this deployment (not a temporary outage)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "The flight has departed or has too few seats, or the first request with this Idempotency-Key is still running."
           },
           "422": {
             "content": {
@@ -11060,6 +11080,7 @@
     },
     "/bookings/{booking_id}/cancel": {
       "post": {
+        "description": "Cancel a booking before departure, release its seats and refund a payment.",
         "operationId": "cancel_booking_bookings__booking_id__cancel_post",
         "parameters": [
           {
@@ -11082,6 +11103,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Already cancelled, or the flight has departed."
           },
           "422": {
             "content": {
@@ -13224,7 +13255,7 @@
     },
     "/payments": {
       "post": {
-        "description": "Pay a CONFIRMED booking. Send an Idempotency-Key header to make client retries safe.",
+        "description": "Pay a CONFIRMED booking before departure. Send an Idempotency-Key header to make client retries safe.",
         "operationId": "create_payment_payments_post",
         "parameters": [
           {
@@ -13278,6 +13309,16 @@
               }
             },
             "description": "Turned off on this deployment (not a temporary outage)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "The booking is already paid or cancelled, the flight has departed, or the first request with this Idempotency-Key is still running."
           },
           "422": {
             "content": {

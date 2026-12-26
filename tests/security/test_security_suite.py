@@ -1,32 +1,75 @@
+from contextlib import contextmanager
+from urllib.parse import quote
+
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from app.models.flight import Flight
-from tests.conftest import authenticated
+from tests.conftest import auth_headers, authenticated
+from tests.helpers.flights import not_departed
 
 
-def test_sql_injection_defense(client: TestClient):
+# Free text: long enough for a complete condition, statement or sleep.
+SQL_TEXTS = [
+    "' OR '1'='1",
+    "'; DROP TABLE flights; --",
+    "' UNION SELECT null, null, null --",
+    "1' OR '1' = '1' --",
+    "ATH' AND 1=1 --",
+    "' OR pg_sleep(5) IS NOT NULL --",
+]
+# Airport codes are exactly 3 characters: a quote is enough to break raw SQL.
+SQL_CODES = ["'OR", "'--", "';-", "A'T"]
+
+# (path, normal unknown value, texts, status and body of the normal answer)
+SQL_LOOKUPS = [
+    pytest.param("/search/flights?destination=SKG&origin={}", "ZZZ", SQL_CODES, 200, [], id="flight-origin"),
+    pytest.param("/flights/search?origin=ATH&destination={}", "ZZZ", SQL_CODES, 200, [], id="flight-destination"),
+    pytest.param(
+        "/bookings/reference/{}", "QAH-NONE", SQL_TEXTS, 404, {"detail": "Booking not found"}, id="booking-reference"
+    ),
+    pytest.param("/quality-gate/runs?policy={}", "NO_POLICY", SQL_TEXTS, 200, [], id="gate-policy-filter"),
+]
+
+
+@contextmanager
+def _recorded_sql():
+    """Every statement the app sends while the block runs, with its bound parameters."""
+    seen: list[tuple[str, str]] = []
+
+    def record(_conn, _cursor, statement, parameters, _context, _executemany):
+        seen.append((statement, repr(parameters)))
+
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        yield seen
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+
+
+@pytest.mark.parametrize("path, unknown, texts, status, body", SQL_LOOKUPS)
+def test_sql_injection_defense(client: TestClient, path, unknown, texts, status, body):
     """
-    Verify application is immune to SQL Injection via parameter constraints and ORM parameterization.
-    Tests various injection vectors on flight search origin and destination.
-    """
-    injection_vectors = [
-        "' OR '1'='1",
-        "'; DROP TABLE flights; --",
-        "' UNION SELECT null, null, null --",
-        "1' OR '1' = '1' --",
-        "ATH' AND 1=1 --",
-    ]
+    SQL text in a field that reaches the database is only a value nothing matches.
 
-    for vector in injection_vectors:
-        res = client.get(f"/search/flights?origin={vector}&destination=SKG")
-        # Origin is constrained by min_length=3, max_length=3
-        # Vectors with length != 3 must be blocked by FastAPI validation (422)
-        # Even if 3 chars like "'OR", ORM parameterized query must not execute SQL or leak database errors
-        assert res.status_code in [422, 200]
-        if res.status_code == 200:
-            assert isinstance(res.json(), list)
-            # Must not return all flights due to '1'='1' injection
-            assert len(res.json()) == 0
+    Each text gets the same status and empty result as a normal unknown value.
+    The recorded statements prove that the text got as far as the database, and
+    that it went there as a bound parameter and not as a part of the SQL.
+    """
+    headers = auth_headers("qa@qahub.io")
+    normal = client.get(path.format(unknown), headers=headers)
+    assert (normal.status_code, normal.json()) == (status, body)
+
+    for text in texts:
+        with _recorded_sql() as statements:
+            res = client.get(path.format(quote(text, safe="")), headers=headers)
+        assert (res.status_code, res.json()) == (status, body), text
+
+        as_parameter = repr(text)[1:-1].upper()
+        assert any(as_parameter in parameters.upper() for _, parameters in statements), f"{text} never reached the SQL"
+        assert not any(text.upper() in statement.upper() for statement, _ in statements), text
 
 
 def test_xss_payload_handling_in_booking(client: TestClient, db_session: Session):
@@ -34,7 +77,9 @@ def test_xss_payload_handling_in_booking(client: TestClient, db_session: Session
     Verify application safely persists and retrieves XSS payloads in passenger records
     without executing or crashing.
     """
-    flight = db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 2).first()
+    flight = (
+        db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 2, not_departed()).first()
+    )
     assert flight is not None
 
     xss_payloads = [
@@ -70,7 +115,9 @@ def test_sensitive_data_exposure_prevention(client: TestClient, db_session: Sess
     Ensure sensitive payment credentials (CVV, raw card numbers, passwords)
     are NEVER exposed in responses or stored unmasked.
     """
-    flight = db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 2).first()
+    flight = (
+        db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 2, not_departed()).first()
+    )
     assert flight is not None
 
     with authenticated(client):
@@ -112,7 +159,7 @@ def test_malformed_and_boundary_payload_protection(client: TestClient, db_sessio
     Verify system enforces strict boundary limits on payload schema.
     Rejects negative seats, string seats, invalid emails, and out-of-range values.
     """
-    flight = db_session.query(Flight).filter(Flight.active.is_(True)).first()
+    flight = db_session.query(Flight).filter(Flight.active.is_(True), not_departed()).first()
     assert flight is not None
 
     invalid_payloads = [
