@@ -1,8 +1,8 @@
-"""Specialist Agent Framework adhering to Standard Agent Contract.
+"""Scripted steps of the pipeline runner, one class per step. No step calls a language model.
 
 Follows docs/ENGINEERING_PRINCIPLES.md:
 - BaseAutonomousAgent defining common execution contract
-- Concrete specialist agents:
+- Step classes (named "Agent"; each runs fixed code):
     - DiscoveryAgent
     - PlanningAgent
     - APIAgent
@@ -117,7 +117,7 @@ class BaseAutonomousAgent(ABC):
 
 
 # ==============================================================================
-# Specialist Agent Implementations
+# Scripted Step Implementations
 # ==============================================================================
 
 
