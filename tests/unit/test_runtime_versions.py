@@ -1,4 +1,4 @@
-"""Python and Node versions must agree across CI, Render, Docker and Vercel.
+"""Python and Node versions must agree across CI, Render, Docker, Vercel and the docs.
 
 CI (.github/workflows/ci.yml) is the source of truth. Gap review S21.
 """
@@ -101,3 +101,18 @@ def test_vercel_node_runtimes_match_ci(rel, ci_node):
         match = re.search(r"nodejs(\d+)", fn.get("runtime", ""))
         if match:
             assert match.group(1) == ci_node, name
+
+
+@pytest.mark.parametrize("rel", ["docs/ARCHITECTURE.md", "docs/ROADMAP.md"])
+def test_docs_python_version_matches_python_version_file(rel):
+    documented = set(re.findall(r"\bPython (\d+\.\d+)", _read(rel)))
+    assert documented == {_major_minor(_read(".python-version"))}
+
+
+def test_architecture_postgres_versions_match_ci_and_compose():
+    ci = set(re.findall(r"^\s*image:\s*postgres:(\d+)", _read(".github/workflows/ci.yml"), re.M))
+    compose = set(re.findall(r"^\s*image:\s*postgres:(\d+)", _read("docker/compose.portfolio.yaml"), re.M))
+    assert len(ci) == len(compose) == 1
+    text = _read("docs/ARCHITECTURE.md")
+    assert set(re.findall(r"PostgreSQL (\d+) in CI", text)) == ci
+    assert set(re.findall(r"PostgreSQL (\d+) in Docker Compose", text)) == compose

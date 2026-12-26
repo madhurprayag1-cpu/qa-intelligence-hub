@@ -23,7 +23,7 @@ Steps only the repository owner takes (production, dashboards, secrets).
 | [DB_OWNER_STEPS.md](DB_OWNER_STEPS.md) | Validating `NOT VALID` constraints and other database steps on production Neon |
 | [OBSERVABILITY_SETUP.md](OBSERVABILITY_SETUP.md) | Turning on the optional error tracking and web analytics |
 | [VERCEL_FIREWALL.md](VERCEL_FIREWALL.md) | Current Vercel Firewall state and proposed WAF rules (not applied) |
-| [releases/v0.1.0-draft.md](releases/v0.1.0-draft.md) | Draft release notes for `v0.1.0` (not published) |
+| [releases/v0.1.0-draft.md](releases/v0.1.0-draft.md) | Release record for `v0.1.0` (published 2026-12-21) |
 
 ## Deploy and runbooks
 
@@ -43,11 +43,11 @@ Steps only the repository owner takes (production, dashboards, secrets).
 
 | Doc | What it covers |
 |---|---|
-| [THREAT_MODEL.md](THREAT_MODEL.md) | STRIDE threat model of backend, frontend, AI calls and workflows |
-| [ASVS_MAPPING.md](ASVS_MAPPING.md) | OWASP ASVS 4.0.3 mapping with evidence |
-| [security/OWASP_LLM_TOP10.md](security/OWASP_LLM_TOP10.md) | OWASP Top 10 for LLM applications: risks, controls, tests |
+| [THREAT_MODEL.md](THREAT_MODEL.md) | STRIDE threat model of backend, frontend, AI calls and workflows, with open gaps and tables for the [OWASP Top 10:2025](https://top10.owasp.org/2025/0x00_2025-Introduction/) and the [API Security Top 10:2023](https://owasp.org/www-project-api-security/) |
+| [ASVS_MAPPING.md](ASVS_MAPPING.md) | Mapping to [OWASP ASVS](https://asvs.owasp.org/) 4.0.3 with evidence. Version 5.0.0 is current and uses other numbers |
+| [security/OWASP_LLM_TOP10.md](security/OWASP_LLM_TOP10.md) | [OWASP Top 10 for LLM applications](https://genai.owasp.org/top-10-for-llm-applications-2026/): risks, controls, tests (2025 IDs, with a table to the 2026 IDs) |
 | [SECURITY_ENDPOINT_INVENTORY.md](SECURITY_ENDPOINT_INVENTORY.md) | Route-level access policy for every public API operation |
-| [DAST.md](DAST.md) | OWASP ZAP API scan |
+| [DAST.md](DAST.md) | OWASP ZAP scan of a test copy of the API |
 | [SUPPLY_CHAIN.md](SUPPLY_CHAIN.md) | CI supply-chain controls: SHA pins, SBOM, image scan, audits |
 | [SECURITY_HEADERS.md](SECURITY_HEADERS.md) | Enforced and report-only CSP, real 404 for unknown paths, function maxDuration |
 
@@ -93,6 +93,7 @@ Historical snapshots. Their counts, SHAs and statuses are stale.
 | [archive/RELEASE_EVIDENCE_2026-10-16.md](archive/RELEASE_EVIDENCE_2026-10-16.md) | Release evidence, October 16, 2026 |
 | [archive/RELEASE_EVIDENCE_2026-10-17.md](archive/RELEASE_EVIDENCE_2026-10-17.md) | Release evidence, October 17, 2026 |
 | [archive/RELEASE_EVIDENCE_2026-10-19.md](archive/RELEASE_EVIDENCE_2026-10-19.md) | Release evidence, October 19, 2026 |
+| [archive/README_EVIDENCE_HISTORY.md](archive/README_EVIDENCE_HISTORY.md) | Stored record behind the README test numbers; older README test and release text, December 5 to 20, 2026 |
 
 ## Multi-agent development
 
