@@ -803,8 +803,10 @@
   overflow-wrap: anywhere;
 }
 
+/* The stamp wraps to two lines; keep that height while it loads. */
 .qa-platform-view .qpv-run-stamp {
   overflow-wrap: anywhere;
+  min-height: 2lh;
 }
 
 /* Ten sub-tabs do not fit one row on a tablet: wrap them, never widen the page. */
