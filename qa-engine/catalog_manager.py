@@ -1,8 +1,11 @@
 """Master Capability Inventory Manager.
 
-Adheres strictly to MASTER PROMPT Section 3, AGENTS.md Sections 1-4, 5, 11-15:
+See docs/ENGINEERING_PRINCIPLES.md Sections 1-5 and 11-15:
 - Canonical machine-readable test capability inventory
-- Derives counts directly from active repository tests (zero fabricated counts)
+- Derives counts directly from the collected tests; one entry per collected case, so a
+  parameterized test has one entry per parameter set
+- The text of each entry (description, expected_result) is auto-generated from the test name
+  and labelled so. It is not a hand-written test case
 - Tags every capability with its domain (airline, healthcare, fintech, ecommerce, telecom, platform)
 - Generates tests/catalog/master_catalog.json, the only catalog file; per-domain counts are in
   summary.by_domain, and a per-domain view is the capabilities filtered by their `domain` key
@@ -38,6 +41,11 @@ Usage::
 the committed catalog, or when an entry claims a status the committed evidence does
 not support. An entry still marked UNVERIFIED after CI has since recorded it is
 allowed (it understates, never overstates), so evidence-only refresh PRs pass.
+
+Both commands print two numbers: catalog entries, and distinct tests with pytest
+parameters collapsed. Run them without DATABASE_URL, as evidence-check.yml does: the
+tests that are defined only on PostgreSQL are then not collected, so a CI run on
+PostgreSQL has more cases than the catalog. Vitest tests are not in the catalog.
 """
 
 import argparse
@@ -53,6 +61,8 @@ from typing import Any, Dict, List, Optional, Tuple
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _DOMAINS = ("airline", "healthcare", "fintech", "ecommerce", "telecom", "platform")
 UNVERIFIED = "UNVERIFIED"
+# Starts description and expected_result, so that generated text is not read as a written test case.
+AUTO_TEXT_LABEL = "Auto-generated from the test name"
 _EVIDENCE_STATUS = {"PASS": "VERIFIED", "FAIL": "FAILED", "SKIPPED": "SKIPPED"}
 _STATUS_KEYS = ("by_status", "status_source")
 _DOC_LINK_NODE_PREFIX = "tests/unit/test_docs_links.py::test_relative_links_resolve["
@@ -238,9 +248,9 @@ def classify_pytest_test(nodeid: str) -> CapabilityItem:
 
     production_safe = not any(k in test_name for k in ["destructive", "mutation", "drop", "delete_all"])
 
-    description = f"Verification of {feature_clean} in {domain.upper()} domain under {layer} layer."
+    description = f"{AUTO_TEXT_LABEL}: {feature_clean} ({domain.upper()} domain, {layer} layer)."
     preconditions = "Hermetic test environment active, dependencies loaded, test fixtures initialized."
-    expected_result = f"Test assertion succeeds verifying {feature_clean} without unhandled exceptions."
+    expected_result = f"{AUTO_TEXT_LABEL}: the test for {feature_clean} passes."
     evidence_requirement = "Pytest execution report, test duration, assertion traces, status code."
 
     return CapabilityItem(
@@ -311,9 +321,9 @@ def classify_playwright_test(raw_line: str) -> Optional[CapabilityItem]:
         layer="UI_E2E",
         priority="CRITICAL" if "defect" in scenario_part.lower() or "3ds" in scenario_part.lower() else "HIGH",
         test_type="E2E_JOURNEY",
-        description=f"Playwright browser E2E test verifying {scenario_part} against DOM and backend APIs.",
+        description=f"{AUTO_TEXT_LABEL}: Playwright browser test for {scenario_part}.",
         preconditions="React frontend running on :5173, FastAPI backend running on :8000, Chromium browser headless.",
-        expected_result="User interaction flow completes with valid DOM assertions and zero browser console errors.",
+        expected_result=f"{AUTO_TEXT_LABEL}: the browser test for {scenario_part} passes.",
         automation_status="AUTOMATED",
         production_safe=True,
         evidence_requirement="Playwright JSON execution artifact, screenshots on failure, trace ZIP on retry.",
@@ -390,6 +400,19 @@ def collect_all_capabilities(strict: bool = False) -> List[CapabilityItem]:
     if strict and not any(i.layer == "UI_E2E" for i in items):
         raise CollectionError("Playwright collection returned no tests (run `npm ci` first)")
     return items
+
+
+def count_distinct_tests(items: List[CapabilityItem]) -> int:
+    """Distinct tests: the parameter sets of one pytest test count once; a browser test is one test."""
+    return len(
+        {i.source_test if i.layer == "UI_E2E" else i.source_test.partition("[")[0] for i in items},
+    )
+
+
+def _counts_line(items: List[CapabilityItem]) -> str:
+    return (
+        f"Catalog entries: {len(items)}. Distinct tests (pytest parameters collapsed): {count_distinct_tests(items)}."
+    )
 
 
 def _pytest_key(module: str, name: str) -> str:
@@ -557,6 +580,7 @@ def generate_and_save_catalogs(output_dir: Optional[Path] = None) -> Dict[str, A
     meta, index = load_committed_evidence()
     apply_evidence_status(capabilities, index)
     docs = build_catalogs(capabilities, meta)
+    counts_line = _counts_line(capabilities)
     for name, doc in docs.items():
         with open(out / name, "w", encoding="utf-8") as f:
             capabilities = doc["capabilities"]
@@ -576,6 +600,7 @@ def generate_and_save_catalogs(output_dir: Optional[Path] = None) -> Dict[str, A
 
     summary = docs["master_catalog.json"]["summary"]
     print(f"Master Capability Inventory generated successfully at {out}")
+    print(counts_line)
     print(f"Total automated capabilities: {summary['total_capabilities']} (status: {summary['by_status']})")
     for d, count in summary["by_domain"].items():
         print(f"  - {d}: {count}")
@@ -593,6 +618,7 @@ def run_check(catalog_dir: Optional[Path] = None) -> int:
         return 1
     meta, index = load_committed_evidence()
     apply_evidence_status(capabilities, index)
+    print(_counts_line(capabilities))
     problems, notes = check_catalogs(build_catalogs(capabilities, meta), out, index)
     for note in notes:
         print(f"Note: {note}")

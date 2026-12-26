@@ -150,6 +150,10 @@ READ_TIMEOUT_S = 20.0
 # Hard deadline for one generate() call, retries and backoff included. It equals
 # the old single-request timeout, so a call never takes longer than before.
 CALL_DEADLINE_S = 30.0
+# Output-token cap of one answer. Sent as Claude "max_tokens" and OpenAI
+# "max_completion_tokens" (OpenAI deprecated "max_tokens"). Gemini gets none yet: its
+# maxOutputTokens also counts thinking tokens, so a cap can cut an answer to nothing.
+MAX_OUTPUT_TOKENS = 1024
 # Retries after the first attempt, only for timeouts, transport errors, 429, 5xx.
 MAX_RETRIES = 2
 BACKOFF_BASE_S = 0.5
@@ -415,7 +419,7 @@ class ClaudeProvider(_HTTPProvider):
         }
         payload: dict[str, Any] = {
             "model": self.model,
-            "max_tokens": 1024,
+            "max_tokens": MAX_OUTPUT_TOKENS,
             "temperature": temperature,
             "messages": [{"role": "user", "content": prompt}],
         }
@@ -479,6 +483,7 @@ class OpenAIProvider(_HTTPProvider):
             "model": self.model,
             "messages": messages,
             "temperature": temperature,
+            "max_completion_tokens": MAX_OUTPUT_TOKENS,
         }
         if self.seed is not None:
             payload["seed"] = self.seed

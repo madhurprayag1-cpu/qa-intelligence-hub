@@ -386,8 +386,21 @@ async function fetchPublicJson<T>(path: string, errorMessage: string): Promise<T
 }
 
 // /health has no response_model yet: hand-written fallback.
-export async function fetchHealth(): Promise<ApiResponseOr<"/health", "get", HealthStatus>> {
-  return fetchPublicJson("/health", "Health check failed");
+type HealthAnswer = ApiResponseOr<"/health", "get", HealthStatus>;
+const healthListeners = new Set<(health: HealthAnswer) => void>();
+
+/** Calls `listener` with every good /health answer, whoever asked for it; returns the unsubscribe function. */
+export function onHealthAnswer(listener: (health: HealthAnswer) => void): () => void {
+  healthListeners.add(listener);
+  return () => {
+    healthListeners.delete(listener);
+  };
+}
+
+export async function fetchHealth(): Promise<HealthAnswer> {
+  const health = await fetchPublicJson<HealthAnswer>("/health", "Health check failed");
+  healthListeners.forEach((listener) => listener(health));
+  return health;
 }
 
 // /airports has no response_model yet: hand-written fallback.
