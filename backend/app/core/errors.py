@@ -18,7 +18,7 @@ import json
 import logging
 import math
 from email.message import Message as EmailMessage
-from typing import Iterable, Sequence, Union, cast
+from typing import Any, Callable, Iterable, Sequence, Union, cast
 
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -106,7 +106,47 @@ def _is_json(content_type: str | None) -> bool:
     return message.get_content_maintype() == "application" and (subtype == "json" or subtype.endswith("+json"))
 
 
-def _unsendable_value(body: bytes) -> list | None:
+def _published_field_names(app: Any) -> frozenset[str]:
+    """Every field name in the app's own API document. Any other key in a body is one the caller chose."""
+    schemas = app.openapi().get("components", {}).get("schemas", {}) if isinstance(app, FastAPI) else {}
+    return frozenset(name for schema in schemas.values() for name in schema.get("properties", {}))
+
+
+def _is_non_finite(value: Any) -> bool:
+    return isinstance(value, float) and not math.isfinite(value)
+
+
+def _has_half_surrogate_pair(value: Any) -> bool:
+    return isinstance(value, str) and any("\ud800" <= char <= "\udfff" for char in value)
+
+
+def _path_to(is_bad: Callable[[Any], bool], value: Any, field_names: frozenset[str]) -> list[str | int] | None:
+    """The path to the first bad value in ``value``, or None. It ends before a key the caller chose."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if is_bad(key):
+                return []
+            path = _path_to(is_bad, item, field_names)
+            if path is not None:
+                return [key, *path] if key in field_names else []
+        return None
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            path = _path_to(is_bad, item, field_names)
+            if path is not None:
+                return [index, *path]
+        return None
+    return [] if is_bad(value) else None
+
+
+def _loc_of(is_bad: Callable[[Any], bool], value: Any, app: Any) -> list[str | int]:
+    try:
+        return ["body", *(_path_to(is_bad, value, _published_field_names(app)) or [])]
+    except RecursionError:
+        return ["body"]
+
+
+def _unsendable_value(body: bytes, app: Any = None) -> list | None:
     """The 422 detail when ``body`` parses but holds a value JSON cannot carry back, else None."""
     try:
         value = json.loads(body)
@@ -117,11 +157,14 @@ def _unsendable_value(body: bytes) -> list | None:
     except UnicodeEncodeError:
         return validation_detail(
             "The body holds text that is not valid Unicode (half of a surrogate pair).",
+            _loc_of(_has_half_surrogate_pair, value, app),
             error_type="value_error.invalid_text",
         )
     except ValueError:
         return validation_detail(
-            "The body holds a number that is NaN or infinite.", error_type="value_error.non_finite_number"
+            "The body holds a number that is NaN or infinite.",
+            _loc_of(_is_non_finite, value, app),
+            error_type="value_error.non_finite_number",
         )
     except RecursionError:
         return None
@@ -161,7 +204,7 @@ class StrictJsonBodyMiddleware:
             more_body = message.get("more_body", False)
         body = b"".join(chunks)
 
-        detail = _unsendable_value(body)
+        detail = _unsendable_value(body, scope.get("app"))
         if detail is not None:
             response = JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": detail})
             await response(scope, receive, send)

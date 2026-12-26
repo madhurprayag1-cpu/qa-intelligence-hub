@@ -145,6 +145,77 @@ describe("App", () => {
     expect(screen.queryByTestId("readonly-pending-banner")).not.toBeInTheDocument();
   });
 
+  it("switches saving on again when the Retry of a view gets a good health answer", async () => {
+    window.history.replaceState(null, "", "/?domain=healthcare");
+    let healthy = false;
+    stubBackend([
+      {
+        match: (url) => url.endsWith("/health"),
+        respond: () => (healthy ? jsonResponse({ ...HEALTHY, public_demo_read_only: false }) : jsonResponse({}, 503)),
+      },
+    ]);
+    const user = userEvent.setup();
+
+    render(<App />);
+    const save = await screen.findByTestId("submit-patient-btn");
+    const viewRetry = await screen.findByTestId("healthcare-load-error-retry");
+    expect(screen.getByTestId("readonly-pending-banner")).toHaveTextContent("The backend health check failed");
+    expect(save).toBeDisabled();
+
+    healthy = true;
+    await user.click(viewRetry);
+
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(screen.queryByTestId("readonly-pending-banner")).not.toBeInTheDocument();
+    expect(screen.getByTestId("health-status-pill")).toHaveTextContent("Backend: HEALTHY");
+  });
+
+  it("shows the public demo banner when the Retry of a view finds the read-only demo", async () => {
+    window.history.replaceState(null, "", "/?domain=healthcare");
+    let healthy = false;
+    stubBackend([
+      {
+        match: (url) => url.endsWith("/health"),
+        respond: () => (healthy ? jsonResponse({ ...HEALTHY, public_demo_read_only: true }) : jsonResponse({}, 503)),
+      },
+    ]);
+    const user = userEvent.setup();
+
+    render(<App />);
+    const viewRetry = await screen.findByTestId("healthcare-load-error-retry");
+    healthy = true;
+    await user.click(viewRetry);
+
+    expect(await screen.findByTestId("readonly-demo-banner")).toBeInTheDocument();
+    expect(screen.queryByTestId("readonly-pending-banner")).not.toBeInTheDocument();
+    expect(screen.getByTestId("submit-patient-btn")).toBeDisabled();
+  });
+
+  // The shell and the open view both ask /health at the start; either one can be the one that fails late.
+  it.each([0, 1])("keeps a good health answer when the other check fails after it (good answer: call %i)", async (good) => {
+    window.history.replaceState(null, "", "/?domain=healthcare");
+    const answers: ((response: Response) => void)[] = [];
+    stubBackend([
+      {
+        match: (url) => url.endsWith("/health"),
+        respond: () => new Promise<Response>((resolve) => answers.push(resolve)),
+      },
+    ]);
+
+    render(<App />);
+    const save = await screen.findByTestId("submit-patient-btn");
+    await waitFor(() => expect(answers).toHaveLength(2));
+    act(() => answers[good]?.(jsonResponse({ ...HEALTHY, public_demo_read_only: false })));
+    await waitFor(() => expect(save).toBeEnabled());
+    const failed = jsonResponse({}, 503);
+    act(() => answers[1 - good]?.(failed));
+    // Let the failed check settle before looking again.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+    expect(screen.getByTestId("health-status-pill")).toHaveTextContent("Backend: HEALTHY");
+    expect(save).toBeEnabled();
+  });
+
   it("the header Retry also asks for the AI status again", async () => {
     let up = false;
     stubBackend([

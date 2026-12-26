@@ -13206,7 +13206,7 @@
     },
     "/healthcare/patients/{patient_id}": {
       "get": {
-        "description": "Retrieves a synthetic patient record with HIPAA-compliant masking, for the\npatient's owner, an admin or a clinician (404 for anyone else). The SSN is\nreturned masked to its last four digits only.\nSupports defect simulation:\n- IDOR_PATIENT_RECORD_ACCESS: Permits access to unauthorized roles.",
+        "description": "Retrieves a synthetic patient record with SSN and phone masked, for the\npatient's owner, an admin or a clinician (404 for anyone else). The SSN is\nreturned masked to its last four digits only.\nSupports defect simulation:\n- IDOR_PATIENT_RECORD_ACCESS: Permits access to unauthorized roles.",
         "operationId": "get_patient_healthcare_patients__patient_id__get",
         "parameters": [
           {

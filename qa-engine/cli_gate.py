@@ -471,6 +471,20 @@ def _merge_rag_report(gate_input: QualityGateInput, rag_json: str) -> None:
         gate_input.rag_truthful_refusal_score = rag_input.rag_truthful_refusal_score
 
 
+def _security_report_has_result(security_json: str) -> bool:
+    """Whether the report says what was found: a finding, or a count of checked payloads above zero.
+
+    ``{}`` says neither, and the parser would read it as one clean scan.
+    """
+    data = json.loads(Path(security_json).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        return False
+    if data.get("findings") or data.get("vulnerabilities_count"):
+        return True
+    scans = data.get("total_scans", data.get("scans_count"))
+    return type(scans) is int and scans > 0
+
+
 def _merge_security_report(gate_input: QualityGateInput, security_json: str) -> None:
     """Payload pattern counts take the larger of report and current value; findings are appended."""
     sec_input = parse_security_scan_json(security_json)
@@ -607,6 +621,9 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
     if args.task_checkpoint:
         return _run_task_checkpoint(args)
 
+    if args.security_json and Path(args.security_json).exists() and not _security_report_has_result(args.security_json):
+        # Fail closed: a report without a result is not "no findings".
+        return _blocked_missing(f"payload pattern check not measured, the report holds no result: {args.security_json}")
     gate_input = _ingest_reports(args)
     _apply_cli_overrides(gate_input, args)
     blocked = _apply_evidence(gate_input, args, parser)

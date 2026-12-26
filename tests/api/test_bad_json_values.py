@@ -103,8 +103,34 @@ def test_every_route_with_a_body_refuses_the_value(client, value):
     ],
 )
 def test_value_inside_free_form_data_is_refused(client, raw):
-    detail = _assert_clean_422(_send(client, "POST", "/quality-gate/evaluate", raw))
-    assert detail[0]["loc"] == ["body"]
+    [error] = _assert_clean_422(_send(client, "POST", "/quality-gate/evaluate", raw))
+    field = "security_compliance_rate" if b"compliance_rate" in _as_bytes(raw) else "metadata"
+    assert error["loc"] == ["body", field]
+
+
+def _as_bytes(raw: str | bytes) -> bytes:
+    return raw if isinstance(raw, bytes) else raw.encode()
+
+
+@pytest.mark.parametrize(
+    "raw, loc",
+    [
+        ('{"valueQuantity": {"value": NaN}}', ["body", "valueQuantity", "value"]),
+        ('{"code": {"coding": [{"code": "a"}, {"display": "\\ud83d"}]}}', ["body", "code", "coding", 1, "display"]),
+        # Only the text is bad for a text error and only the number for a number error.
+        ('{"status": "\\ud83d", "valueQuantity": {"value": NaN}}', ["body", "valueQuantity", "value"]),
+        # A key the caller made up can be private data: the location stops before it.
+        ('{"valueQuantity": {"Jane Roe": {"value": NaN}}}', ["body", "valueQuantity"]),
+        ('{"Jane Roe": NaN}', ["body"]),
+        ('{"status": "final", "Jane\\ud83d": 1}', ["body"]),
+        ("NaN", ["body"]),
+    ],
+)
+def test_answer_names_the_field_but_no_key_the_caller_made_up(client, raw, loc):
+    response = _send(client, "POST", "/healthcare/observations", raw)
+    [error] = _assert_clean_422(response)
+    assert error["loc"] == loc
+    assert "Jane" not in response.text
 
 
 def test_whole_emoji_and_normal_numbers_still_pass(client):
@@ -289,7 +315,7 @@ def test_errors_beyond_the_limit_are_counted_not_listed():
 def test_answer_for_each_kind_of_bad_value(raw, error_type, message, content_type):
     response = _bare_client().post("/scores", content=raw, headers={"Content-Type": content_type})
     assert response.status_code == 422
-    assert response.json() == {"detail": [{"loc": ["body"], "msg": message, "type": error_type}]}
+    assert response.json() == {"detail": [{"loc": ["body", "scores"], "msg": message, "type": error_type}]}
 
 
 @pytest.mark.parametrize(

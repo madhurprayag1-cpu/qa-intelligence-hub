@@ -494,3 +494,42 @@ def test_failure_reason_names_missing_reference_facts_labels_only():
 def test_retrieval_table_handles_old_reports_without_the_fields():
     report = {"metadata": {}, "cases": [{"id": "RAG-OLD", "passed": True, "scores": {}}]}
     assert "| RAG-OLD |  | n/a | n/a | n/a | n/a | yes |" in live.render_retrieval_table(report)
+
+
+def _gemini_answering(*usages):
+    """A live Gemini provider whose answers carry the given usageMetadata values, in order."""
+    queue = list(usages)
+
+    def answer(_request):
+        candidate = {"content": {"parts": [{"text": "x" * 30}]}, "finishReason": "STOP"}
+        return httpx.Response(200, json={"candidates": [candidate], "usageMetadata": queue.pop(0)})
+
+    return live.LiveGeminiProvider(api_key="test-key", model="m", transport=httpx.MockTransport(answer))
+
+
+@pytest.mark.anyio
+async def test_gemini_thinking_tokens_are_recorded_as_output(tmp_path):
+    settings = _settings(tmp_path)
+    provider = _gemini_answering(
+        {"candidatesTokenCount": 10, "thoughtsTokenCount": 500},
+        {"candidatesTokenCount": 10},
+        {"thoughtsTokenCount": "many"},
+        None,
+    )
+    budgeted = live.BudgetedProvider(inner=provider, settings=settings)
+    for _ in range(4):
+        await budgeted.generate("question")
+
+    text_only = budgeted.estimate_tokens("x" * 30)
+    # An answer without a thinking count adds nothing, and never keeps the count of the answer before it.
+    assert [call["output_tokens_est"] for call in budgeted.calls] == [text_only + 500, text_only, text_only, text_only]
+    prompt_tokens = budgeted.calls[0]["input_tokens_est"]
+    assert budgeted.spent_usd == pytest.approx(budgeted.cost(prompt_tokens * 4, text_only * 4 + 500))
+
+
+@pytest.mark.anyio
+async def test_thinking_tokens_count_towards_the_budget(tmp_path):
+    settings = _settings(tmp_path, max_output_tokens=10, budget_usd=0.001)
+    budgeted = live.BudgetedProvider(inner=_gemini_answering({"thoughtsTokenCount": 4000}), settings=settings)
+    with pytest.raises(live.BudgetExhausted, match="Last response took spend"):
+        await budgeted.generate("question")

@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
-import { ensureAuthSession, fetchAIProvidersStatus, fetchHealth } from "./api";
+import { ensureAuthSession, fetchAIProvidersStatus, fetchHealth, onHealthAnswer } from "./api";
 import type { AIProviderStatusData, HealthStatus } from "./types";
 import { StartHerePanel } from "./components/StartHerePanel";
 import { START_HERE_BUTTON_ID, focusOpenedPanel, useStartHere } from "./components/startHere";
@@ -152,9 +152,8 @@ function AppShell() {
   const qaPlatform = useQaPlatform();
 
   const loadHealth = useCallback(() => {
-    fetchHealth()
-      .then(setHealth)
-      .catch(() => setHealth(null));
+    // A good answer arrives through onHealthAnswer below; a late failure does not undo it.
+    fetchHealth().catch(() => setHealth((current) => current ?? null));
   }, []);
   const loadAiStatus = useCallback(() => {
     fetchAIProvidersStatus()
@@ -167,6 +166,9 @@ function AppShell() {
     loadHealth();
     loadAiStatus();
   };
+
+  // Take every good /health answer, also one that the Retry of a view asked for.
+  useEffect(() => onHealthAnswer(setHealth), []);
 
   // Initial load: only what the shell shows. QA data loads when its tab opens.
   useEffect(() => {

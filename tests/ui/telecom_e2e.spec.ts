@@ -159,6 +159,31 @@ test.describe("Telecom 5G/BSS Workflow E2E Suite", () => {
     await expect(tcPage.errorBanner).toBeHidden();
   });
 
+  test("TC-06B: the lifecycle form offers only the next statuses, and a cancelled line can be terminated", async ({ page }) => {
+    const tcPage = new TelecomPage(page);
+    await tcPage.goto();
+
+    const ts = Date.now();
+    await tcPage.provisionSubscriber({
+      msisdn: `+1556${String(ts).slice(-7)}`,
+      iccid: `890141032131${String(ts).slice(-8)}`,
+      imsi: `310411${String(ts).slice(-9)}`,
+      balance: "30.00",
+    });
+    await expect(tcPage.subscriberStatus).toHaveText("STATUS: active", { timeout: 10000 });
+    await expect(tcPage.selectSubStatus.getByRole("option")).toHaveText(["SUSPENDED", "BARRED", "CANCELLED"]);
+
+    await tcPage.selectSubStatus.selectOption("CANCELLED");
+    await tcPage.submitTransitionBtn.click();
+    await expect(tcPage.subscriberStatus).toHaveText("STATUS: cancelled", { timeout: 10000 });
+    await expect(tcPage.selectSubStatus.getByRole("option")).toHaveText(["TERMINATED"]);
+
+    await tcPage.submitTransitionBtn.click();
+    await expect(tcPage.subscriberStatus).toHaveText("STATUS: terminated", { timeout: 10000 });
+    await expect(tcPage.submitTransitionBtn).toBeDisabled();
+    await expect(tcPage.errorBanner).toBeHidden();
+  });
+
   // -------------------------------------------------------------------
   // 7. SIM Swap – Happy Path
   // -------------------------------------------------------------------

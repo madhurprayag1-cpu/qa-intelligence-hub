@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { jsonResponse, requestHeader, requestJsonBody, requestUrl, stubFetch } from "../test/fetchMock";
@@ -235,14 +235,29 @@ describe("TelecomView main actions", () => {
     );
   });
 
+  /** Answers the provision with a line in the given status, and a status change with the status that was sent. */
+  function stubLine(status: string) {
+    return stubTelecom((url, init) => {
+      if (init?.method !== "POST") return undefined;
+      if (url.endsWith("/telecom/subscribers")) return jsonResponse(subscriber({ status }), 201);
+      if (!url.endsWith("/status")) return undefined;
+      const { target_status: sent } = requestJsonBody(init) as { target_status: string };
+      return jsonResponse(subscriber({ status: sent }));
+    });
+  }
+
+  function offeredStatuses() {
+    return within(screen.getByTestId("select-sub-status")).getAllByRole("option").map((option) => option.textContent);
+  }
+
   it.each([
-    ["ACTIVE", "active"],
-    ["SUSPENDED", "suspended"],
-    ["TERMINATED", "terminated"],
-  ])("sends the status %s as the value the API accepts", async (choice, sent) => {
-    const fetchMock = stubTelecom((url, init) =>
-      init?.method === "POST" && url.endsWith("/status") ? jsonResponse(subscriber({ status: sent })) : undefined,
-    );
+    ["suspended", "ACTIVE", "active"],
+    ["active", "SUSPENDED", "suspended"],
+    ["active", "BARRED", "barred"],
+    ["active", "CANCELLED", "cancelled"],
+    ["cancelled", "TERMINATED", "terminated"],
+  ])("moves a line from %s to %s with the value the API accepts", async (from, choice, sent) => {
+    const fetchMock = stubLine(from);
     const user = userEvent.setup();
 
     render(<TelecomView />);
@@ -257,6 +272,49 @@ describe("TelecomView main actions", () => {
     const [[url, init]] = callsTo(fetchMock, "POST", "/status") as [[string, RequestInit]];
     expect(url).toContain(encodeURIComponent("+15550100042"));
     expect(requestJsonBody(init)).toEqual({ target_status: sent });
+  });
+
+  it.each([
+    ["pending_activation", ["ACTIVE", "CANCELLED"]],
+    ["active", ["SUSPENDED", "BARRED", "CANCELLED"]],
+    ["suspended", ["ACTIVE", "BARRED", "CANCELLED"]],
+    ["barred", ["ACTIVE", "TERMINATED"]],
+    ["cancelled", ["TERMINATED"]],
+  ])("offers a line in status %s only the statuses that can follow", async (status, offered) => {
+    stubLine(status);
+    const user = userEvent.setup();
+
+    render(<TelecomView />);
+    await provision(user);
+
+    expect(offeredStatuses()).toEqual(offered);
+    expect(screen.getByTestId("submit-transition-btn")).toBeEnabled();
+  });
+
+  it("offers nothing after terminated, and every status when the state machine defect is on", async () => {
+    const fetchMock = stubLine("terminated");
+    const user = userEvent.setup();
+
+    render(<TelecomView />);
+    await provision(user);
+    expect(offeredStatuses()).toEqual(["No further status"]);
+    expect(screen.getByTestId("submit-transition-btn")).toBeDisabled();
+
+    await user.selectOptions(screen.getByTestId("select-lifecycle-defect"), "DEF-TC-005");
+    expect(offeredStatuses()).toEqual([
+      "PENDING_ACTIVATION",
+      "ACTIVE",
+      "SUSPENDED",
+      "BARRED",
+      "CANCELLED",
+      "TERMINATED",
+    ]);
+    await user.selectOptions(screen.getByTestId("select-sub-status"), "ACTIVE");
+    await user.click(screen.getByTestId("submit-transition-btn"));
+
+    expect(await screen.findByTestId("telecom-success-banner")).toHaveTextContent("transitioned to status: active");
+    const [[, init]] = callsTo(fetchMock, "POST", "/status") as [[string, RequestInit]];
+    expect(requestHeader(init, "X-Simulate-Defect")).toBe("DEF-TC-005");
   });
 
   it("reports a CPNI leak when the profile carries a diagnostic trace", async () => {

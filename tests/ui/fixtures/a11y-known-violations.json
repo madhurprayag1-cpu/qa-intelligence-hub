@@ -1,4 +1,4 @@
 {
-  "description": "Open accessibility defects that the axe-core journeys tolerate until they are fixed (currently none). Each entry is a real WCAG 2.1 AA failure, not an exemption. The list is a ratchet: a journey fails on any rule not listed here, and also fails if a listed rule stops firing, so a fixed defect must be removed and cannot regress unnoticed. Do not add entries to make a failing journey pass; fix the UI or record a new defect ID with owner approval.",
+  "description": "Open accessibility defects that the axe-core journeys tolerate until they are fixed (currently none). Each entry is a real WCAG 2.2 A or AA failure, not an exemption. The list is a ratchet: a journey fails on any rule not listed here, and also fails if a listed rule stops firing, so a fixed defect must be removed and cannot regress unnoticed. Do not add entries to make a failing journey pass; fix the UI or record a new defect ID with owner approval.",
   "violations": []
 }

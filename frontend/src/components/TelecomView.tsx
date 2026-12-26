@@ -48,12 +48,22 @@ const CDR_ZONE_OPTIONS = [
   ["ROAMING_ZONE_2", "Roaming Zone 2 (Rest of world)", "roaming_zone_2"],
 ] as const satisfies ReadonlyArray<readonly [string, string, NonNullable<CdrToRate["zone"]>]>;
 
-// Not every status can follow every other one; the backend's state machine decides that.
-const SUBSCRIPTION_STATUS_OPTIONS = [
-  ["ACTIVE", "ACTIVE", "active"],
-  ["SUSPENDED", "SUSPENDED", "suspended"],
-  ["TERMINATED", "TERMINATED", "terminated"],
-] as const satisfies ReadonlyArray<readonly [string, string, SubscriptionStatus]>;
+// The statuses that can follow each one: SubscriptionStateMachine.ALLOWED_TRANSITIONS in
+// domains/telecom/models.py (kept equal by tests/unit/test_telecom_status_options.py).
+const NEXT_SUBSCRIPTION_STATUSES: Record<SubscriptionStatus, readonly SubscriptionStatus[]> = {
+  pending_activation: ["active", "cancelled"],
+  active: ["suspended", "barred", "cancelled"],
+  suspended: ["active", "barred", "cancelled"],
+  barred: ["active", "terminated"],
+  cancelled: ["terminated"],
+  terminated: [],
+};
+const ALL_SUBSCRIPTION_STATUSES = Object.keys(NEXT_SUBSCRIPTION_STATUSES) as SubscriptionStatus[];
+
+function nextSubscriptionStatuses(current: string): readonly SubscriptionStatus[] {
+  const known = ALL_SUBSCRIPTION_STATUSES.find((status) => status === current);
+  return known ? NEXT_SUBSCRIPTION_STATUSES[known] : ALL_SUBSCRIPTION_STATUSES;
+}
 
 /** The backend enum value for a form option value (falls back to the first option). */
 function contractValue<T extends string>(options: ReadonlyArray<readonly [string, string, T]>, formValue: string): T {
@@ -140,7 +150,7 @@ function TelecomViewInner({
   const [activeSubscriber, setActiveSubscriber] = useState<TelecomSubscriber | null>(null);
 
   // State: CPNI & Lifecycle
-  const [targetSubStatus, setTargetSubStatus] = useState("ACTIVE");
+  const [chosenSubStatus, setChosenSubStatus] = useState("");
   const [cpniDefect, setCpniDefect] = useState<string>("");
   const [lifecycleDefect, setLifecycleDefect] = useState<string>("");
 
@@ -337,10 +347,18 @@ function TelecomViewInner({
     }
   };
 
+  // Only statuses the API accepts for this line. DEF-TC-005 turns that rule off, so it offers all.
+  const subStatusOptions =
+    lifecycleDefect === "DEF-TC-005"
+      ? ALL_SUBSCRIPTION_STATUSES
+      : nextSubscriptionStatuses(activeSubscriber?.status ?? "active");
+  const targetSubStatus =
+    subStatusOptions.find((status) => status.toUpperCase() === chosenSubStatus) ?? subStatusOptions[0];
+
   // 3. Update Lifecycle Status
   const handleUpdateStatus = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeSubscriber) {
+    if (!activeSubscriber || !targetSubStatus) {
       setError("Provision or select an active subscriber first.");
       return;
     }
@@ -351,7 +369,7 @@ function TelecomViewInner({
     try {
       const res = await updateTelecomSubscriberStatus(
         activeSubscriber.msisdn,
-        contractValue(SUBSCRIPTION_STATUS_OPTIONS, targetSubStatus),
+        targetSubStatus,
         lifecycleDefect ? lifecycleDefect : undefined
       );
       setActiveSubscriber(res);
@@ -648,15 +666,16 @@ function TelecomViewInner({
                 <label htmlFor="tc-status-target">Target Subscription Status</label>
                 <select
                   id="tc-status-target"
-                  value={targetSubStatus}
-                  onChange={(e) => setTargetSubStatus(e.target.value)}
+                  value={targetSubStatus?.toUpperCase() ?? ""}
+                  onChange={(e) => setChosenSubStatus(e.target.value)}
                   data-testid="select-sub-status"
                 >
-                  {SUBSCRIPTION_STATUS_OPTIONS.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
+                  {subStatusOptions.map((status) => (
+                    <option key={status} value={status.toUpperCase()}>
+                      {status.toUpperCase()}
                     </option>
                   ))}
+                  {!targetSubStatus && <option value="">No further status</option>}
                 </select>
               </div>
               <div className="form-group flex-1">
@@ -686,7 +705,7 @@ function TelecomViewInner({
                 type="button"
                 className="btn btn-secondary flex-1"
                 onClick={(e) => void handleUpdateStatus(e)}
-                {...writeActionProps(readOnlyDemo, loading || !activeSubscriber)}
+                {...writeActionProps(readOnlyDemo, loading || !activeSubscriber || !targetSubStatus)}
                 data-testid="submit-transition-btn"
               >
                 🔄 Apply State Transition

@@ -1,8 +1,8 @@
 """Healthcare Clinical REST API & SUT Router.
 
 Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
-- Production-grade synthetic SUT endpoints for HL7 FHIR R4 Patient, Observation, and Appointment resources.
-- Safe Harbor de-identification, clinical validation, and pediatric dosage calculation.
+- Synthetic SUT endpoints for resources shaped like HL7 FHIR R4 Patient, Observation, and Appointment.
+- SSN and phone masking, clinical validation, and pediatric dosage calculation.
 - PostgreSQL (SQLAlchemy) is the source of truth for every read. IDs the server
   makes are random and checked against the database (roadmap P1-3), so a cold
   start never reuses one; the in-memory lists only keep the recent write echoes.
@@ -26,7 +26,7 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 import logging
 import secrets
 from datetime import datetime, timezone
-from typing import Annotated, Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Optional, Sequence
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from pydantic import AfterValidator, ValidationError
 from pydantic_core import PydanticCustomError
@@ -184,7 +184,8 @@ def parse_utc_instant(value: Any) -> Optional[datetime]:
     """Reads an ISO 8601 date/time as an aware UTC datetime; None if it is not one.
 
     A time without an offset is read as UTC. The migration's backfill reads the
-    old text columns the same way.
+    old text columns the same way. Raises OverflowError when the UTC time falls
+    outside the years 1 to 9999.
     """
     if not isinstance(value, str) or not value.strip():
         return None
@@ -195,6 +196,23 @@ def parse_utc_instant(value: Any) -> Optional[datetime]:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc)
+
+
+def _utc_instant_of(resource: str, field: str, value: Any) -> Optional[datetime]:
+    """``parse_utc_instant`` for a body field: 422 when its UTC time has no calendar date."""
+    try:
+        return parse_utc_instant(value)
+    except OverflowError:
+        raise unprocessable(
+            f"FHIR R4 {resource} Contract Validation Failure: {field} is outside the years 1 to 9999 in UTC",
+            loc=("body", field),
+        ) from None
+
+
+def _refuse_nul(value: str, loc: Sequence[str | int]) -> None:
+    """422 for an ID with a NUL character: PostgreSQL text cannot hold one, so no record has it."""
+    if "\x00" in value:
+        raise unprocessable(f"{loc[-1]} must not contain a NUL character", loc=loc)
 
 
 def reset_healthcare_store() -> None:
@@ -273,7 +291,11 @@ def _commit(db: Session, request: Request, action: str) -> None:
         raise _db_unavailable(request, action, db)
 
 
-def _get_patient_row(db: Session, request: Request, patient_id: str) -> Optional[HealthcarePatientModel]:
+def _get_patient_row(
+    db: Session, request: Request, patient_id: str, loc: Sequence[str | int] = ("path", "patient_id")
+) -> Optional[HealthcarePatientModel]:
+    """The patient, or None. ``loc`` names the request field that holds the ID."""
+    _refuse_nul(patient_id, loc)
     try:
         return db.get(HealthcarePatientModel, patient_id)
     except SQLAlchemyError:
@@ -447,7 +469,7 @@ def create_patient(
         stored["telecom"] = telecom
     stored["phone_masked"] = HIPAAMasker.mask_phone(raw_phone)
 
-    existing = _get_patient_row(db, request, patient_id)
+    existing = _get_patient_row(db, request, patient_id, loc=("body", "id"))
     if existing is not None:
         _assert_patient_access(current_user, existing)
 
@@ -532,7 +554,7 @@ def get_patient(
     x_simulate_defect: Optional[str] = Header(default=None, alias="X-Simulate-Defect"),
 ) -> Dict[str, Any]:
     """
-    Retrieves a synthetic patient record with HIPAA-compliant masking, for the
+    Retrieves a synthetic patient record with SSN and phone masked, for the
     patient's owner, an admin or a clinician (404 for anyone else). The SSN is
     returned masked to its last four digits only.
     Supports defect simulation:
@@ -645,21 +667,33 @@ def record_observation(
     except ValidationError as exc:
         raise _invalid_fhir("Observation", exc) from None
 
+    codings = (observation_data.get("code") or {}).get("coding") or [{}]
+    coding = codings[0] if isinstance(codings[0], dict) else {}
+    if coding.get("display", "") is None:
+        raise unprocessable(
+            "FHIR R4 Observation Contract Validation Failure: code.coding.0.display must be text or left out",
+            loc=("body", "code", "coding", 0, "display"),
+        )
+
     subj = observation_data.get("subject") or {}
-    patient_ref = _patient_ref(subj.get("reference")) or _patient_ref(observation_data.get("patient_id"))
+    patient_ref = _patient_ref(subj.get("reference"))
+    patient_loc: Sequence[str] = ("body", "subject", "reference")
+    if not patient_ref:
+        patient_ref = _patient_ref(observation_data.get("patient_id"))
+        patient_loc = ("body", "patient_id")
     if not patient_ref:
         raise unprocessable(
             "FHIR R4 Observation Contract Validation Failure: subject.reference must name a Patient",
             loc=("body", "subject", "reference"),
         )
 
-    patient = _get_patient_row(db, request, patient_ref)
+    effective_text = observation_data.get("effectiveDateTime", isoformat_utc(utc_now()))
+    effective_at = _utc_instant_of("Observation", "effectiveDateTime", effective_text)
+
+    patient = _get_patient_row(db, request, patient_ref, loc=patient_loc)
     if patient is not None:
         _assert_patient_access(current_user, patient)
 
-    effective_text = observation_data.get("effectiveDateTime", isoformat_utc(utc_now()))
-    codings = (observation_data.get("code") or {}).get("coding") or [{}]
-    coding = codings[0] if isinstance(codings[0], dict) else {}
     val_q = observation_data.get("valueQuantity") or {}
 
     try:
@@ -685,7 +719,7 @@ def record_observation(
                 unit=val_q.get("unit", ""),
                 status=observation_data.get("status", "final"),
                 effective_date_time=effective_text,
-                effective_at=parse_utc_instant(effective_text),
+                effective_at=effective_at,
             )
         )
     except (DataError, IntegrityError):
@@ -727,6 +761,7 @@ def list_observations(
             loc=("query", "patient_id"),
             error_type="string_too_long",
         )
+    _refuse_nul(patient_id or "", ("query", "patient_id"))
     try:
         query = db.query(HealthcareObservationModel)
         if patient_id:
@@ -824,8 +859,8 @@ def schedule_appointment(
 
     new_start = appointment_data.get("start")
     new_end = appointment_data.get("end")
-    start_at = parse_utc_instant(new_start)
-    end_at = parse_utc_instant(new_end)
+    start_at = _utc_instant_of("Appointment", "start", new_start)
+    end_at = _utc_instant_of("Appointment", "end", new_end)
     if start_at is None or end_at is None:
         raise unprocessable(
             "FHIR R4 Appointment Contract Validation Failure: start and end must be ISO 8601 date-times",
@@ -840,8 +875,9 @@ def schedule_appointment(
     # Extract practitioner and patient references
     practitioner_ref = None
     patient_ref = None
-    for p in appointment_data.get("participant", []):
+    for position, p in enumerate(appointment_data.get("participant", [])):
         actor_ref = (p.get("actor") or {}).get("reference", "")
+        _refuse_nul(actor_ref, ("body", "participant", position, "actor", "reference"))
         if practitioner_ref is None and "Practitioner" in actor_ref:
             practitioner_ref = actor_ref
         if patient_ref is None and "Patient" in actor_ref:

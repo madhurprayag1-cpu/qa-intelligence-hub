@@ -1026,7 +1026,7 @@ export interface paths {
         };
         /**
          * Get Patient
-         * @description Retrieves a synthetic patient record with HIPAA-compliant masking, for the
+         * @description Retrieves a synthetic patient record with SSN and phone masked, for the
          *     patient's owner, an admin or a clinician (404 for anyone else). The SSN is
          *     returned masked to its last four digits only.
          *     Supports defect simulation:

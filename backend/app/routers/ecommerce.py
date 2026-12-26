@@ -284,7 +284,12 @@ def list_products(
         if db.query(EcomProductModel).count() == 0:
             for p in list(_PRODUCT_STORE.values()):
                 db.add(_product_row(p))
-            db.commit()
+            try:
+                db.commit()
+            except IntegrityError as exc:
+                if not _is_conflict(exc):
+                    raise
+                db.rollback()  # another request stored the catalog first: read its rows below
         rows = {row.sku: row for row in db.scalars(select(EcomProductModel).order_by(EcomProductModel.sku))}
     except SQLAlchemyError as exc:
         db.rollback()

@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+import security_scanner
 from cli_gate import (
     _apply_cli_overrides,
     _apply_evidence,
@@ -238,3 +239,28 @@ def test_missing_security_report_does_not_change_the_exit_code(policy, capsys):
     counts = ["--policy", policy, "--total", "5", "--passed", "5", "--failed", "0"]
     assert run_cli(counts) == 0
     assert capsys.readouterr().out.count("➖ Not evaluated") == 5  # 3 security rows, traceability, mutation
+
+
+@pytest.mark.parametrize(
+    "report",
+    [{}, [], None, {"status": "SECURE"}, {"findings": []}, {"total_scans": 0, "findings": []}, {"total_scans": "5"}],
+)
+def test_security_report_without_a_result_blocks_as_not_measured(tmp_path, capsys, report):
+    path = tmp_path / "sec.json"
+    path.write_text(json.dumps(report), encoding="utf-8")
+
+    assert run_cli(["--total", "5", "--passed", "5", "--failed", "0", "--security-json", str(path)]) == 1
+    captured = capsys.readouterr()
+    assert "None found" not in captured.out
+    assert captured.err == (
+        f"Quality gate BLOCKED: payload pattern check not measured, the report holds no result: {path}\n"
+    )
+
+
+def test_the_report_that_ci_writes_is_measured(tmp_path, capsys):
+    path = tmp_path / "sec.json"
+    assert security_scanner.run_cli(["--mode", "gate", "--output-json", str(path)]) == 0
+    capsys.readouterr()
+
+    assert run_cli(["--total", "5", "--passed", "5", "--failed", "0", "--security-json", str(path)]) == 0
+    assert capsys.readouterr().out.count("✅ None found") == 3
