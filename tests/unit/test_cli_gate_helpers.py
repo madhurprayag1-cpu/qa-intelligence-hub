@@ -14,6 +14,8 @@ from cli_gate import (
     _security_findings_section,
     _violations_section,
     build_arg_parser,
+    generate_pr_markdown_report,
+    run_cli,
 )
 from quality_gate import QualityGateInput, QualityGateResult
 
@@ -206,3 +208,33 @@ def test_flaky_section_notes_quarantine_state():
 def test_violations_section():
     assert "All quality gate invariants satisfied" in _violations_section([])
     assert _violations_section(["x", "y"]) == "\n#### ⚠️ Policy Violations Detected:\n- ❌ x\n- ❌ y\n"
+
+
+SECURITY_ROWS = ("Security Findings", "Critical OWASP Flaws", "PCI DSS Violations")
+
+
+def _security_rows(result) -> list[str]:
+    lines = generate_pr_markdown_report(result).splitlines()
+    return [next(line for line in lines if line.startswith(f"| **{name}** |")) for name in SECURITY_ROWS]
+
+
+def test_security_rows_without_a_report_say_not_evaluated():
+    assert _security_rows(_result()) == [f"| **{name}** | `N/A` | 0 | ➖ Not evaluated |" for name in SECURITY_ROWS]
+
+
+def test_security_rows_with_a_clean_report_say_none_found():
+    rows = _security_rows(_result(security_compliance_rate=1.0))
+    assert rows == [f"| **{name}** | `0` | 0 | ✅ None found |" for name in SECURITY_ROWS]
+
+
+def test_security_count_given_without_a_report_is_still_shown():
+    rows = _security_rows(_result(security_vulnerabilities=2))
+    assert rows[0] == "| **Security Findings** | `2` | 0 | ❌ Finding |"
+    assert "Not evaluated" in rows[1] and "Not evaluated" in rows[2]
+
+
+@pytest.mark.parametrize("policy", ["PRODUCTION_STRICT", "STAGING_STANDARD", "DEV_PR_FAST"])
+def test_missing_security_report_does_not_change_the_exit_code(policy, capsys):
+    counts = ["--policy", policy, "--total", "5", "--passed", "5", "--failed", "0"]
+    assert run_cli(counts) == 0
+    assert capsys.readouterr().out.count("➖ Not evaluated") == 5  # 3 security rows, traceability, mutation

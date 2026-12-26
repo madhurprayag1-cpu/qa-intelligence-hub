@@ -1,21 +1,28 @@
 """Booking and payment state rules (roadmap P1-4) and booking-reference clashes (P1-10)."""
 
 import uuid
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.auth import User
+from app.core.timeutil import to_aware, utc_now
+from app.main import app
 from app.models.flight import Flight
 from app.routers import bookings as bookings_router
 from app.routers.bookings import IdempotencyStore
 from app.schemas.payment import PaymentCreate
-from tests.conftest import authenticated
+from tests.conftest import authenticated, authenticated_as
+from tests.helpers.flights import not_departed
 
 
 def _flight(db_session: Session) -> Flight:
-    flight = db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 5).first()
+    flight = (
+        db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 5, not_departed()).first()
+    )
     assert flight is not None
     return flight
 
@@ -245,3 +252,127 @@ def test_booking_reference_exhaustion_returns_503_and_keeps_seats(client, db_ses
     assert resp.status_code == 503
     db_session.refresh(flight)
     assert flight.available_seats == seats_before
+
+
+# --- departed flights ----------------------------------------------------------
+
+
+@pytest.fixture
+def set_clock(monkeypatch, db_session):
+    """Moves the booking clock to an offset from the flight's departure time."""
+
+    def move(flight_id: int, offset: timedelta) -> None:
+        departure = to_aware(db_session.get(Flight, flight_id).departure_time)
+        monkeypatch.setattr(bookings_router, "utc_now", lambda: departure + offset)
+
+    return move
+
+
+ONE_MINUTE_BEFORE = timedelta(minutes=-1)
+AFTER_DEPARTURE = [
+    pytest.param(timedelta(0), id="at-departure"),
+    pytest.param(timedelta(minutes=1), id="one-minute-later"),
+    pytest.param(timedelta(days=365), id="one-year-later"),
+]
+
+
+def test_a_flight_of_the_past_schedule_cannot_be_booked(client, db_session):
+    departed = (
+        db_session.query(Flight)
+        .filter(Flight.active.is_(True), Flight.available_seats > 5, Flight.departure_time < utc_now())
+        .order_by(Flight.departure_time)
+        .first()
+    )
+    seats_before = departed.available_seats
+    with authenticated(client):
+        resp = client.post("/bookings", json=_booking_body(departed.id))
+        simulated = client.post(
+            "/bookings", json=_booking_body(departed.id), headers={"X-Simulate-Defect": "OVERBOOKING_RACE"}
+        )
+
+    assert (resp.status_code, resp.json()) == (409, {"detail": "Flight has departed and can no longer be booked"})
+    assert simulated.status_code == 409
+    db_session.refresh(departed)
+    assert departed.available_seats == seats_before
+
+
+@pytest.mark.parametrize("offset", AFTER_DEPARTURE)
+def test_booking_closes_at_departure(client, db_session, set_clock, offset):
+    flight = _flight(db_session)
+    set_clock(flight.id, offset)
+    with authenticated(client):
+        assert client.post("/bookings", json=_booking_body(flight.id)).status_code == 409
+
+    set_clock(flight.id, ONE_MINUTE_BEFORE)
+    with authenticated(client):
+        assert client.post("/bookings", json=_booking_body(flight.id)).status_code == 201
+
+
+@pytest.mark.parametrize("offset", AFTER_DEPARTURE)
+def test_payment_closes_at_departure(client, db_session, set_clock, offset):
+    booking = _book(client, db_session)
+    body = {"booking_id": booking["id"], "method": "CASH"}
+
+    set_clock(booking["flight_id"], offset)
+    refused = _pay(client, body)
+    assert (refused.status_code, refused.json()) == (409, {"detail": "Flight has departed and can no longer be paid"})
+    with authenticated(client):
+        assert client.get(f"/payments/{booking['id']}").status_code == 404
+        assert client.get(f"/bookings/{booking['id']}").json()["status"] == "CONFIRMED"
+
+    set_clock(booking["flight_id"], ONE_MINUTE_BEFORE)
+    assert _pay(client, body).status_code == 201
+
+
+@pytest.mark.parametrize("offset", AFTER_DEPARTURE)
+def test_cancellation_closes_at_departure(client, db_session, set_clock, offset):
+    booking = _book(client, db_session)
+    assert _pay(client, {"booking_id": booking["id"], "method": "CASH"}).status_code == 201
+    flight = db_session.get(Flight, booking["flight_id"])
+    db_session.refresh(flight)
+    seats_before = flight.available_seats
+
+    set_clock(flight.id, offset)
+    for email in ("passenger@qahub.io", "admin@qahub.io"):
+        with authenticated(client, email):
+            refused = client.post(f"/bookings/{booking['id']}/cancel")
+        assert (refused.status_code, refused.json()) == (
+            409,
+            {"detail": "Flight has departed and can no longer be cancelled"},
+        )
+    with authenticated(client):
+        assert client.get(f"/bookings/{booking['id']}").json()["status"] == "PAID"
+        assert client.get(f"/payments/{booking['id']}").json()["status"] == "PAID"
+    db_session.refresh(flight)
+    assert flight.available_seats == seats_before
+
+    set_clock(flight.id, ONE_MINUTE_BEFORE)
+    with authenticated(client):
+        cancelled = client.post(f"/bookings/{booking['id']}/cancel")
+    assert (cancelled.status_code, cancelled.json()["refund_status"]) == (200, "REFUNDED")
+
+
+def test_replay_after_departure_still_returns_the_original_booking(client, db_session, set_clock):
+    flight = _flight(db_session)
+    headers = _key()
+    with authenticated(client):
+        first = client.post("/bookings", json=_booking_body(flight.id), headers=headers)
+        set_clock(flight.id, timedelta(minutes=1))
+        replay = client.post("/bookings", json=_booking_body(flight.id), headers=headers)
+    assert first.status_code == replay.status_code == 201
+    assert replay.json() == first.json()
+
+
+def test_other_users_booking_on_a_departed_flight_stays_404(client, db_session, set_clock):
+    booking = _book(client, db_session)
+    set_clock(booking["flight_id"], timedelta(minutes=1))
+    stranger = User(id=4711, email="stranger@example.test", name="Stranger", role="passenger")
+    with authenticated_as(client, stranger):
+        assert client.post(f"/bookings/{booking['id']}/cancel").status_code == 404
+        assert client.post("/payments", json={"booking_id": booking["id"], "method": "CASH"}).status_code == 404
+
+
+@pytest.mark.parametrize("path", ["/bookings", "/bookings/{booking_id}/cancel", "/payments"])
+def test_the_409_is_documented(path):
+    declared = app.openapi()["paths"][path]["post"]["responses"]["409"]
+    assert declared["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/ErrorDetail"}

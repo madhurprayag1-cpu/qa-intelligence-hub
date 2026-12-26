@@ -526,6 +526,14 @@ class _WordIndex:
         return found
 
 
+def _is_list_option(el: _DomElement) -> bool:
+    """True for an option directly in a <select> of the page, or in one of its groups."""
+    outer = el.parent
+    if outer is not None and outer.tag == "optgroup":
+        outer = outer.parent
+    return el.tag == "option" and outer is not None and outer.tag == "select" and outer.in_page and not el.uneven
+
+
 class _Snippet:
     """The elements of an HTML snippet, with counts of the texts and attributes locators use.
 
@@ -573,10 +581,17 @@ class _Snippet:
                     self.button_names[name] += 1
                     self.button_name_of[id(el)] = name
 
-    def is_only_match(self, candidate: dict[str, Any]) -> bool:
-        """True when the locator surely matches one element of the snippet and no other."""
+    def is_only_match(self, candidate: dict[str, Any], action: str) -> bool:
+        """True when the locator surely matches one element of the snippet and no other.
+
+        An option of a list counts only by its test id and for an action that reads it.
+        """
         el = candidate["element"]
-        if not self.readable or not el.in_page or candidate["match_count"] != 1:
+        if not self.readable or candidate["match_count"] != 1:
+            return False
+        if _is_list_option(el):
+            return action in _READING_ACTIONS and candidate["type"] == "TEST_ID"
+        if not el.in_page:
             return False
         if el.tag in _REPEATED_TAGS and (el.uneven or not el.closed):
             return False
@@ -663,7 +678,10 @@ _DESTRUCTIVE_WORDS = frozenset(
         "clear",
         "close",
         "deactivate",
+        "decline",
         "delete",
+        "destroy",
+        "disable",
         "discard",
         "don",
         "dont",
@@ -672,12 +690,18 @@ _DESTRUCTIVE_WORDS = frozenset(
         "no",
         "non",
         "not",
+        "purge",
         "refund",
+        "reject",
         "remove",
         "reset",
         "revoke",
         "terminate",
+        "uninstall",
         "unsubscribe",
+        "void",
+        "wipe",
+        "withdraw",
     }
 )
 # Words that tell one field from the next: "last-name" is not "name", "confirm-email" is not "email".
@@ -1020,6 +1044,31 @@ def _element_kind(el: _DomElement) -> str:
     return "other"
 
 
+def _choice_role(el: _DomElement) -> str:
+    """The role of a control such as a checkbox, native or custom; empty for any other element."""
+    role = el.attrs.get("role", "").strip()
+    if not role and el.tag == "input":
+        kind = el.attrs.get("type", "").strip().lower()
+        return "slider" if kind == "range" else kind if kind in {"checkbox", "radio"} else ""
+    if not role and el.tag == "select":
+        return "listbox" if "multiple" in el.attrs or el.attrs.get("size", "") not in {"", "0", "1"} else ""
+    return role if role in _CHOICE_ROLES else ""
+
+
+def _element_kinds(el: _DomElement) -> set[str]:
+    """The kind of the element. A custom choice control, such as <div role="checkbox">, is a field too."""
+    return {_element_kind(el), "field"} if _choice_role(el) else {_element_kind(el)}
+
+
+def _role_doubt(targets: list[_Target], el: _DomElement) -> bool:
+    """True when a choice control, or an element found for one, has not surely the wanted role."""
+    role = _choice_role(el)
+    if role and _element_kind(el) != "field" and any(target.kind == "field" for target in targets):
+        return any(role not in target.step.tags for target in targets if target.kind == "field")
+    others = (_CHOICE_ROLES - {role}) | (_FIELD_ROLES if role else frozenset())
+    return any(target.step.tags & others for target in targets)
+
+
 def _element_names(el: _DomElement) -> list[str]:
     """The names of an element, without its classes. A container is not named by its children's text."""
     names = [el.attrs.get(key, "") for key in ("data-testid", "id", "name", "aria-label", "title", "placeholder")]
@@ -1067,7 +1116,7 @@ def _elements_named_by(snippet: _Snippet, targets: list[_Target], with_locator: 
     rows: list[tuple[_DomElement, list[str]]] = []
     for el in snippet.elements:
         kind = _element_kind(el)
-        if el.tag in _NOT_IN_PAGE - {"select", "textarea"} or kinds - {kind}:
+        if el.tag in _NOT_IN_PAGE - {"select", "textarea"} or kinds - _element_kinds(el):
             continue
         names = _element_names(el)
         use_classes = kind != "other" or id(el) in with_locator
@@ -1291,7 +1340,7 @@ def _differs_in_a_mark(wanted: list[_Words], names: list[_Words]) -> bool:
 
 def _name_doubt(snippet: _Snippet, targets: list[_Target], el: _DomElement) -> bool:
     """True when no name of the element is surely the wanted one, or another name of it speaks against that."""
-    qualifiers = _FIELD_QUALIFIERS if _element_kind(el) == "field" else frozenset()
+    qualifiers = _FIELD_QUALIFIERS if "field" in _element_kinds(el) else frozenset()
     own_names = [snippet.words_of(name) for name in _element_names(el)]
     with_classes = own_names + [snippet.words_of(name) for name in el.attrs.get("class", "").split()]
     around = {name for target in targets for step in target.around for name in step.names + step.classes}
@@ -1306,13 +1355,8 @@ def _name_doubt(snippet: _Snippet, targets: list[_Target], el: _DomElement) -> b
     return _differs_in_a_mark(wanted, own_names)
 
 
-def _close_name_doubt(snippet: _Snippet, targets: list[_Target], el: _DomElement) -> bool:
-    """True when a wanted name does not fit exactly, and another element of the same kind has a name
-    with the same number or a word that starts the same.
-
-    That is a name with the same numbers ("s12" for "seat-12"), or, when the wanted name has no
-    number, a longer form of its only word ("comments" for "comment").
-    """
+def _longer_names(snippet: _Snippet, targets: list[_Target], el: _DomElement) -> list[_Words]:
+    """The wanted names that no name of the element fits exactly."""
     widget_words = frozenset(_WIDGET_WORDS)
 
     def whole(words: _Words) -> str:
@@ -1321,21 +1365,30 @@ def _close_name_doubt(snippet: _Snippet, targets: list[_Target], el: _DomElement
     wanted = {snippet.words_of(name) for target in targets for name in target.names}
     own_names = [snippet.words_of(name) for name in _element_names(el) + el.attrs.get("class", "").split()]
     same = {words.words - widget_words for words in own_names} | {whole(words) for words in own_names}
-    longer = [words for words in wanted if not {words.words - widget_words, whole(words)} & same]
+    return [words for words in wanted if not {words.words - widget_words, whole(words)} & same]
+
+
+def _close_name_doubt(snippet: _Snippet, targets: list[_Target], el: _DomElement) -> bool:
+    """True when a wanted name does not fit exactly, and another element of the same kind has a name
+    with the same number or a word that starts the same.
+
+    That is a name with the same numbers ("s12" for "seat-12"), or, when the wanted name has no
+    number, a longer form of its only word ("comments" for "comment").
+    """
     numbers: set[frozenset[str]] = set()
     stems: set[str] = set()
-    for words in longer:
+    for words in _longer_names(snippet, targets, el):
         own_numbers = frozenset(mark for _, mark in words.marks if mark.isdigit())
-        rest = words.words - widget_words
+        rest = words.words - frozenset(_WIDGET_WORDS)
         if own_numbers:
             numbers.add(own_numbers)
         elif len(rest) == 1:
             stems |= rest
     if not numbers and not stems:
         return False
-    kind, starts = _element_kind(el), tuple(stems)
+    kinds, starts = _element_kinds(el), tuple(stems)
     for other in snippet.elements:
-        if other is el or _element_kind(other) != kind:
+        if other is el or not kinds & _element_kinds(other):
             continue
         for name in map(snippet.words_of, _element_names(other)):
             if any(word.startswith(starts) for word in name.words):
@@ -1391,7 +1444,12 @@ def _doubt(snippet: _Snippet, targets: list[_Target], named: list[_DomElement], 
     el = named[0]
     if not snippet.readable:
         return "a browser may read the markup of the snippet in another way."
-    if el.hidden or not el.in_page:
+    if _is_list_option(el) and not el.hidden:
+        if action not in _READING_ACTIONS:
+            return "the element is an option of a list, and this action is not suggested for one."
+        if _longer_names(snippet, targets, el):
+            return "the element is an option of a list, and a wanted name does not fit it exactly."
+    elif el.hidden or not el.in_page:
         return "the element looks hidden in the snippet, or its inline style cannot be read for certain."
     other_place = _place_doubt(snippet, targets, el)
     if _name_doubt(snippet, targets, el) or other_place:
@@ -1404,13 +1462,15 @@ def _doubt(snippet: _Snippet, targets: list[_Target], named: list[_DomElement], 
             "a wanted name does not fit exactly, and another element of the same kind has "
             "a name with the same number or a word that starts the same."
         )
+    if _role_doubt(targets, el):
+        return "the role of the element is not surely the one that the selector asks for."
     if not action:
         return f"{call}."
-    if not _action_suits(action, el):
+    if not _action_suits(action, call, el):
         return f"the action '{action}' does not suit this <{el.tag}> element."
     kinds = {target.kind for target in targets}
     for other in snippet.elements:
-        if "aria-labelledby" in other.attrs and other is not el and kinds & {None, _element_kind(other)}:
+        if "aria-labelledby" in other.attrs and other is not el and kinds & {None, *_element_kinds(other)}:
             return "another element takes its name from a label that the check does not follow."
     return ""
 
@@ -1439,6 +1499,8 @@ _ACTIONS: dict[str, frozenset[str] | None] = {
     "setChecked": frozenset({"boolean"}),
     "setInputFiles": frozenset({"string", "array"}),
 }
+# Actions that need no visible element. A browser does not show an option of a closed list to Playwright.
+_READING_ACTIONS = frozenset({"textContent", "innerText", "getAttribute", "isEnabled", "isDisabled"})
 _NO_TYPING = frozenset({"button", "submit", "reset", "image", "checkbox", "radio", "file", "hidden", "range", "color"})
 
 
@@ -1466,13 +1528,18 @@ def _action_call(target_action: str) -> tuple[str, str]:
     return name, f"{name}({rest})"
 
 
-def _action_suits(name: str, el: _DomElement) -> bool:
-    """False when Playwright refuses the action on this kind of element, e.g. fill on a button."""
+def _action_suits(name: str, call: str, el: _DomElement) -> bool:
+    """False when the action does not work on this kind of element, e.g. fill on a button."""
     kind = el.attrs.get("type", "").strip().lower() if el.tag == "input" else ""
+    role = _choice_role(el)
+    if name in {"type", "pressSequentially"}:
+        return not role
+    if role == "radio" and (name == "uncheck" or call.startswith("setChecked(false")):
+        return False  # A radio button is turned off only by choosing another one.
     if name in {"fill", "clear"}:
         return (el.tag == "input" and kind not in _NO_TYPING) or el.tag == "textarea" or _is_editable(el)
     if name in {"check", "uncheck", "setChecked", "isChecked"}:
-        return kind in {"checkbox", "radio"} or el.attrs.get("role", "").lower() in {"checkbox", "radio", "switch"}
+        return kind in {"checkbox", "radio"} or role in {"checkbox", "radio", "switch"}
     if name == "selectOption":
         return el.tag == "select"
     if name == "setInputFiles":
@@ -1662,11 +1729,21 @@ class DefectRCAAgent(BaseAgent):
                 gate_event = f"Evaluated Quality Gate policy '{policy_name}': {'PASSED' if remediation_res.quality_gate_passed else 'FAILED'}"
                 gate_text = "🟢 APPROVED" if remediation_res.quality_gate_passed else "🔴 BLOCKED"
 
+            patch = remediation_res.patch
+            if patch.diff:
+                patch_event = f"Looked up a stored patch for {patch.target_file} (not applied)"
+                patch_text = (
+                    f"#### Proposed Synthetic Code Patch (stored example, not applied):\n```diff\n{patch.diff}\n```\n\n"
+                )
+            else:
+                patch_event = f"No stored patch for defect ID {remediation_res.defect_id}"
+                patch_text = ""
+
             run.events.append(
                 AgentEvent(
                     timestamp=datetime.utcnow().isoformat(),
                     event_type="PATCH_SYNTHESIZED",
-                    description=f"Looked up a stored patch for {remediation_res.patch.target_file} (not applied)",
+                    description=patch_event,
                     metadata={
                         "target_file": remediation_res.patch.target_file,
                         "description": remediation_res.patch.description,
@@ -1711,13 +1788,12 @@ class DefectRCAAgent(BaseAgent):
                 f"### 🛠️ RCA assistant, stored patch check: {remediation_res.status}\n\n"
                 f"- **Defect ID**: `{remediation_res.defect_id}` ({remediation_res.defect_name})\n"
                 f"- **Diagnosis**: `{remediation_res.diagnosis}` (Severity: {remediation_res.severity})\n"
-                f"- **Target File**: `{remediation_res.patch.target_file}`\n"
+                f"- **Target File**: `{patch.target_file or 'none'}`\n"
                 f"- **Patch Text Check**: `{'passed' if remediation_res.defect_resolved else 'failed'}`\n"
                 f"- **Defect Resolved**: `Not verified, the patch is not applied`\n"
                 f"- **Regression Passed**: `{regression_text}`\n"
                 f"- **Quality Gate**: `{gate_text}`\n\n"
-                f"#### Proposed Synthetic Code Patch (stored example, not applied):\n"
-                f"```diff\n{remediation_res.patch.diff}\n```\n\n"
+                f"{patch_text}"
                 f"**Details**: {remediation_res.resolution_details}\n"
             )
             return run
@@ -2166,6 +2242,8 @@ class ReportingAgent(BaseAgent):
         )
         if not definition_of_done.passed:
             violations.extend(message for message in definition_of_done.errors if message not in violations)
+        if contract_failures:
+            violations.append(f"API contract failures {contract_failures} > allowed 0")
 
         pass_rate = (passed_tests / total_tests * 100.0) if total_tests > 0 else 0.0
         is_go = (
@@ -2173,6 +2251,7 @@ class ReportingAgent(BaseAgent):
             and critical_defects == 0
             and security_vulnerabilities == 0
             and failed_tests == 0
+            and not contract_failures
             and definition_of_done.passed
         )
         decision = "GO: the supplied signals pass the rules" if is_go else "NO-GO: the supplied signals fail the rules"
@@ -2396,7 +2475,8 @@ class UIHealingAgent(BaseAgent):
         broken selector and in the "waiting for ..." lines of the failure text:
         - VERIFIED: one element carries that name, exactly one element in the markup of this
           snippet matches the suggested locator, and the action is a known Playwright call that
-          suits the element. Style sheets, sizes and page state are not checked.
+          suits the element. Style sheets, sizes and page state are not checked. An option of a
+          <select> is suggested only by its own test id and for an action that reads it.
         - NEEDS_REVIEW: no element, or more than one, carries that name, the selector gives
           no name (position, tag or style only) or has a form that is not read for certain, the
           names differ in a number or a letter, a wanted name does not fit exactly, and another
@@ -2433,10 +2513,10 @@ class UIHealingAgent(BaseAgent):
         # From the raw list: elements that share one selector all count, not only the first of them.
         named_selectors = {c["selector"] for c in raw_candidates if id(c["element"]) in named_ids}
         named_candidates = [c for c in candidates if c["selector"] in named_selectors]
-        named_unique = [c for c in named_candidates if snippet.is_only_match(c)]
+        action_name, action_call = _action_call(target_action)
+        named_unique = [c for c in named_candidates if snippet.is_only_match(c, action_name)]
 
         ambiguous_candidates = [c for c in candidates if c["match_count"] > 1]
-        action_name, action_call = _action_call(target_action)
         doubt = _doubt(snippet, targets, named_elements, action_name, action_call)
 
         # Diagnose why original broke

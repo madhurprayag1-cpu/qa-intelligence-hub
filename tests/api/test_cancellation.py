@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.models.flight import Flight
 from app.models.payment import Payment
 from tests.conftest import authenticated
+from tests.helpers.flights import not_departed
 
 
 @pytest.mark.requirement("REQ-CANCEL-001")
@@ -14,7 +15,9 @@ def test_cancel_confirmed_unpaid_booking(client: TestClient, db_session: Session
     2. Booking status transitions from CONFIRMED to CANCELLED.
     3. Refund status is NOT_APPLICABLE since no payment was processed.
     """
-    flight = db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 5).first()
+    flight = (
+        db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 5, not_departed()).first()
+    )
     assert flight is not None
     original_seats = flight.available_seats
 
@@ -61,7 +64,9 @@ def test_cancel_paid_booking_triggers_refund(client: TestClient, db_session: Ses
     3. Associated payment record transitions to REFUNDED.
     4. Refund amount matches total booking fare.
     """
-    flight = db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 5).first()
+    flight = (
+        db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 5, not_departed()).first()
+    )
     assert flight is not None
     seats_to_book = 1
 
@@ -108,7 +113,9 @@ def test_cancel_paid_booking_triggers_refund(client: TestClient, db_session: Ses
 @pytest.mark.requirement("REQ-CANCEL-001")
 def test_cancel_already_cancelled_booking_fails(client: TestClient, db_session: Session):
     """Ensure duplicate cancellation request on already CANCELLED booking is rejected with 409 Conflict."""
-    flight = db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 2).first()
+    flight = (
+        db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 2, not_departed()).first()
+    )
     assert flight is not None
 
     with authenticated(client):

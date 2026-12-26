@@ -1,8 +1,8 @@
 """Domain RAG Knowledge Corpus for Telecommunications.
 
 Adheres strictly to AGENTS.md Section 10 (RAG Architecture):
-- Realistic telecom network policies, 3GPP standards, and BSS/OSS charging rules.
-- Fully synthetic, standard-based documentation.
+- Sample telecom network policies and BSS/OSS charging rules that use terms from 3GPP and GSMA documents.
+- Fully synthetic. The text claims no compliance with those documents, with CPNI rules or with the GDPR.
 - Used for RAG retrieval evaluation, groundedness verification, and domain partitioning.
 """
 
@@ -14,7 +14,7 @@ TELECOM_KNOWLEDGE_DOCS: List[Dict[str, Any]] = [
         "domain": "telecom",
         "title": "Fair Usage Policy (FUP) & Bandwidth Throttling Standards",
         "text": (
-            "Under the 5G Fair Usage Policy (FUP), unlimited data plans include an unthrottled high-speed quota "
+            "Synthetic policy text: under the 5G Fair Usage Policy (FUP), unlimited data plans include an unthrottled high-speed quota "
             "up to 50GB per billing cycle. Once the subscriber exceeds 50GB of cumulative data transfer, throttling reduces bandwidth "
             "to a maximum throughput of 128 kbps for remaining traffic. Video streaming is "
             "capped at 480p resolution while throttled. High-speed capacity automatically resets at 00:00:00 UTC "
@@ -33,7 +33,7 @@ TELECOM_KNOWLEDGE_DOCS: List[Dict[str, Any]] = [
         "domain": "telecom",
         "title": "International Roaming Tariffs and Zone Governance",
         "text": (
-            "International roaming requires active roaming authorization on the subscriber profile. "
+            "Synthetic policy text: international roaming requires active roaming authorization on the subscriber profile. "
             "Rating Zone 1 comprises Canada, Mexico, European Union member states, and the United Kingdom, "
             "where voice calls are billed at $0.50/minute and data at $0.05/MB. Rating Zone 2 comprises Asia-Pacific, "
             "Latin America, and the Middle East, billed at $1.50/minute and $0.20/MB. Maritime and satellite networks "
@@ -43,7 +43,7 @@ TELECOM_KNOWLEDGE_DOCS: List[Dict[str, Any]] = [
         ),
         "metadata": {
             "category": "roaming_tariffs",
-            "standards": ["3GPP TS 22.011", "GSMA PRD IR.21"],
+            "standards": ["3GPP TS 22.011 (sample topic only)", "GSMA PRD IR.21 (sample topic only)"],
             "version": "3.4",
         },
     },
@@ -52,7 +52,7 @@ TELECOM_KNOWLEDGE_DOCS: List[Dict[str, Any]] = [
         "domain": "telecom",
         "title": "Real-Time Online Charging System (OCS) & CDR Rating Architecture",
         "text": (
-            "In accordance with 3GPP TS 32.240 charging architecture, prepaid subscriptions are rated via "
+            "Synthetic policy text on the topic of the 3GPP TS 32.240 charging architecture: prepaid subscriptions are rated via "
             "the real-time Online Charging System (OCS) using the Gy/Diameter interface. Network elements "
             "request quota reservations prior to session establishment. If prepaid balance drops below the required "
             "reserve, the session is terminated. Postpaid subscriptions are rated asynchronously via the "
@@ -62,7 +62,7 @@ TELECOM_KNOWLEDGE_DOCS: List[Dict[str, Any]] = [
         ),
         "metadata": {
             "category": "charging_architecture",
-            "standards": ["3GPP TS 32.240", "3GPP TS 32.299"],
+            "standards": ["3GPP TS 32.240 (sample topic only)", "3GPP TS 32.299 (sample topic only)"],
             "version": "4.0",
         },
     },
@@ -71,7 +71,7 @@ TELECOM_KNOWLEDGE_DOCS: List[Dict[str, Any]] = [
         "domain": "telecom",
         "title": "Mobile Number Portability (MNP) & PAC Governance",
         "text": (
-            "Mobile Number Portability (MNP) allows subscribers to retain their MSISDN when switching mobile "
+            "Synthetic policy text: Mobile Number Portability (MNP) allows subscribers to retain their MSISDN when switching mobile "
             "network operators. The donor network must issue a Porting Authorisation Code (PAC) within 2 hours "
             "of customer request via SMS. PAC codes remain valid for exactly 30 calendar days from issuance. "
             "Upon submission to the recipient operator, the number porting transfer must complete on the next "
@@ -90,16 +90,16 @@ TELECOM_KNOWLEDGE_DOCS: List[Dict[str, Any]] = [
         "domain": "telecom",
         "title": "CDR Reconciliation, Deduplication, and Audit Governance",
         "text": (
-            "The mediation engine must enforce strict CDR deduplication over a 72-hour sliding window based on the "
+            "Synthetic policy text: the mediation engine must enforce strict CDR deduplication over a 72-hour sliding window based on the "
             "composite key: {imsi, start_time_epoch, destination, duration_seconds}. Any incoming CDR matching an "
             "already processed key within the window must be quarantined as DUPLICATE_USAGE and rejected from billing "
             "to prevent double charging. CDR audit logs must mask the last 4 digits of the MSISDN and all but the first "
-            "6 digits of the IMSI in accordance with FCC CPNI privacy rules and GDPR Article 32."
+            "6 digits of the IMSI. Related topics are the FCC CPNI privacy rules and GDPR Article 32."
         ),
         "metadata": {
             "category": "reconciliation_sla",
             "dedup_window_hours": 72,
-            "compliance": ["FCC CPNI", "GDPR Art 32"],
+            "compliance": ["None claimed (FCC CPNI and GDPR Art 32 are sample topics only)"],
             "version": "2.1",
         },
     },

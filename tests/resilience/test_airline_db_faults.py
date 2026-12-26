@@ -9,12 +9,11 @@ real routes, session, transaction and pool handle them. The suite checks:
 - a client retry with the same Idempotency-Key books exactly once;
 - a slow database slows the answer but never corrupts it.
 
-Known gaps (today's behaviour, asserted so a fix must flip the test):
+Gaps this suite recorded, both fixed:
 
-- KG-RES-01 ``test_known_gap_database_outage_is_500_not_retryable_503``:
-  a database outage on a business endpoint answers 500 INTERNAL_SERVER_ERROR
-  with no Retry-After, so clients cannot tell a transient outage from a bug.
-  Only ``/health/ready`` reports 503.
+- KG-RES-01 is fixed: a database outage answers 503 DATABASE_UNAVAILABLE with
+  Retry-After, so clients can tell it from a bug (500); see
+  ``test_database_outage_is_a_retryable_503``.
 - KG-RES-02 is fixed (roadmap P2-8): on PostgreSQL every app transaction now
   starts with ``statement_timeout`` and ``idle_in_transaction_session_timeout``
   (app.db.database.install_transaction_timeouts); see
@@ -23,15 +22,20 @@ Known gaps (today's behaviour, asserted so a fix must flip the test):
 
 from __future__ import annotations
 
+import socket
 import time
 import uuid
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
 
+from app.db.database import get_db
+from app.main import app
 from app.models.booking import Booking
 from app.models.flight import Flight
 from tests.conftest import auth_headers
+from tests.helpers.flights import future_flights
 
 from resilience.fault_injection import (
     OUTAGE_MESSAGE,
@@ -58,10 +62,9 @@ def _bookings_for(email: str) -> int:
 
 @pytest.fixture()
 def bookable_flight_id(api) -> int:
-    flights = api.get(SEARCH_URL).json()
-    roomy = [f for f in flights if f["available_seats"] >= 5]
-    assert roomy, "seed data has no ATH-SKG flight with 5 free seats"
-    return roomy[-1]["flight_id"]
+    roomy = [f for f in future_flights() if f["available_seats"] >= 5]
+    assert roomy, "seed data has no future flight with 5 free seats"
+    return roomy[-1]["id"]
 
 
 def _booking_payload(flight_id: int, email: str) -> dict:
@@ -85,7 +88,8 @@ def test_flight_search_outage_returns_json_error_without_leaking_internals(api):
     assert fault.faulted == 1
     assert response.headers["content-type"].startswith("application/json")
     body = response.json()
-    assert body["error_code"] == "INTERNAL_SERVER_ERROR"
+    assert response.status_code == 503
+    assert body["error_code"] == "DATABASE_UNAVAILABLE"
     assert body["request_id"] == "req-res-search-outage"
     assert response.headers["x-request-id"] == "req-res-search-outage"
     # Never an empty result list that a client would render as "no flights".
@@ -97,7 +101,7 @@ def test_flight_search_outage_returns_json_error_without_leaking_internals(api):
 def test_flight_search_recovers_after_database_outage(api):
     with database_fault(fail=True, when=SEARCH_STATEMENT):
         failures = [api.get(SEARCH_URL).status_code for _ in range(3)]
-    assert failures == [500, 500, 500]
+    assert failures == [503, 503, 503]
 
     # More requests than the PostgreSQL pool holds (5 + 5 overflow): every
     # pooled connection must be usable again once the database is back.
@@ -114,8 +118,8 @@ def test_booking_insert_failure_leaves_no_partial_write(api, bookable_flight_id)
         response = api.post("/bookings", json=_booking_payload(bookable_flight_id, email), headers=auth_headers())
 
     assert fault.faulted >= 1
-    assert response.status_code == 500
-    assert response.json()["error_code"] == "INTERNAL_SERVER_ERROR"
+    assert response.status_code == 503
+    assert response.json()["error_code"] == "DATABASE_UNAVAILABLE"
     # The seat decrement ran in the same transaction and must be rolled back.
     assert _seats(bookable_flight_id) == seats_before
     assert _bookings_for(email) == 0
@@ -129,7 +133,7 @@ def test_booking_retry_with_same_idempotency_key_books_exactly_once(api, bookabl
 
     with database_fault(fail=True, when=statement_starts_with("INSERT INTO bookings")):
         failed = api.post("/bookings", json=payload, headers=headers)
-    assert failed.status_code == 500
+    assert failed.status_code == 503
 
     # The failed attempt must not hold the key: the client's retry books.
     retried = api.post("/bookings", json=payload, headers=headers)
@@ -174,12 +178,12 @@ def test_slow_database_booking_still_decrements_seats_once(api, bookable_flight_
 
 
 # --------------------------------------------------------------------------
-# Known gaps: today's behaviour. A fix must change these assertions.
+# Former known gaps, now fixed.
 # --------------------------------------------------------------------------
 
 
-def test_known_gap_database_outage_is_500_not_retryable_503(api, bookable_flight_id):
-    """KG-RES-01: an outage should be 503 + Retry-After; today it is a generic 500."""
+def test_database_outage_is_a_retryable_503(api, bookable_flight_id):
+    """KG-RES-01 fixed: an outage is 503 + Retry-After, not a generic 500."""
     with database_fault(fail=True, when=SEARCH_STATEMENT):
         search = api.get(SEARCH_URL)
     with database_fault(fail=True, when=statement_starts_with("INSERT INTO bookings")):
@@ -188,9 +192,56 @@ def test_known_gap_database_outage_is_500_not_retryable_503(api, bookable_flight
         )
 
     for response in (search, booking):
-        assert response.status_code == 500
-        assert response.json()["error_code"] == "INTERNAL_SERVER_ERROR"
-        assert "retry-after" not in response.headers
+        assert response.status_code == 503
+        assert response.json()["error_code"] == "DATABASE_UNAVAILABLE"
+        assert int(response.headers["retry-after"]) > 0
+
+
+@pytest.mark.parametrize("path", ["/airports", "/airlines", "/flights", SEARCH_URL])
+def test_every_read_of_the_main_journey_answers_503_in_an_outage(api, path):
+    with database_fault(fail=True, when=statement_starts_with("SELECT")):
+        response = api.get(path, headers={"X-Request-ID": "req-res-read"})
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "The database is temporarily unavailable. Retry later.",
+        "error_code": "DATABASE_UNAVAILABLE",
+        "request_id": "req-res-read",
+    }
+    assert api.get(path).status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/flights", "/flights/search", "/search/flights"])
+def test_flight_reads_document_their_503(path):
+    declared = app.openapi()["paths"][path]["get"]["responses"]["503"]
+    assert declared["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/ErrorEnvelope"}
+
+
+@pytest.mark.parametrize("path", ["/airports", "/airlines", "/flights", SEARCH_URL])
+def test_database_that_refuses_connections_answers_503(api, path):
+    """The real driver and pool against a local port nobody listens on."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    dead = create_engine(f"postgresql+psycopg://nobody@127.0.0.1:{port}/none", connect_args={"connect_timeout": 2})
+
+    def _dead_session():
+        with Session(dead) as session:
+            yield session
+
+    previous = app.dependency_overrides.get(get_db)
+    app.dependency_overrides[get_db] = _dead_session
+    try:
+        response = api.get(path)
+    finally:
+        if previous is None:
+            app.dependency_overrides.pop(get_db)
+        else:
+            app.dependency_overrides[get_db] = previous
+        dead.dispose()
+
+    assert response.status_code == 503
+    assert response.json()["error_code"] == "DATABASE_UNAVAILABLE"
+    assert str(port) not in response.text
 
 
 def test_business_requests_set_a_statement_timeout(api):

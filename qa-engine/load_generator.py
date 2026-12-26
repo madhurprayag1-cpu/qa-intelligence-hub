@@ -1,7 +1,7 @@
-"""High-Concurrency Load & Stress Testing Generator.
+"""Small in-process load generator (asyncio workers).
 
 Adheres to AGENTS.md Section 5, 22, and 25:
-- Validates system scalability, latency degradation, and throughput under concurrent load
+- Sends a fixed number of requests with a fixed number of concurrent workers
 - Collects statistical latency distributions (p50, p90, p95, p99)
 - Analyzes error rates and HTTP response code distributions
 """
@@ -44,7 +44,7 @@ async def execute_load_test(
     concurrency: int = 10,
 ) -> LoadBenchmarkResult:
     """
-    Executes a high-concurrency benchmark by distributing `total_requests`
+    Runs a load test by distributing `total_requests`
     across `concurrency` asynchronous workers.
     """
     latencies_ms: List[float] = []

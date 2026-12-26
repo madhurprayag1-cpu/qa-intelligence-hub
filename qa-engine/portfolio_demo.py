@@ -6,8 +6,8 @@ See docs/ENGINEERING_PRINCIPLES.md Sections 1-6, 8-10, 18, 24, 35, 36 and 40.
 - Module 2: Synthetic Data Generation across 5 Domain Packs.
 - Module 3: Intentional Defect Engineering Catalogs (29 documented defects).
 - Module 4: Dual-Plane RAG & Groundedness Non-Fabrication Guardrail.
-- Module 5: Specialist QA Agents (Defect RCA, UI Self-Healing, Reporting).
-- Module 6: Intelligent Regression Diff Impact Selector.
+- Module 5: Rule-based QA assistants (RCA, locator suggestion, release summary); no model is called.
+- Module 6: Regression Selector (changed files to test files, fixed rules).
 - Module 7: Multi-Signal Release Quality Gate Governance (PRODUCTION_STRICT).
 """
 
@@ -290,7 +290,7 @@ async def _check_rag_pipeline() -> ModuleOutcome:
 
 
 # -----------------------------------------------------------------------
-# Module 5: Specialist QA Agents
+# Module 5: Rule-based QA assistants
 # -----------------------------------------------------------------------
 async def _run_rca_agent() -> None:
     rca_agent = DefectRCAAgent()
@@ -339,9 +339,10 @@ async def _check_specialist_agents() -> ModuleOutcome:
     heal_recommendation = _run_healing_agent()
     report_run = await _run_reporting_agent()
     return (
-        "Specialist agents executed deterministically for automated root cause analysis, locator healing, and release reporting.",
+        "The three rule-based assistants gave a probable cause, a locator suggestion and a template release summary; "
+        "no model is called.",
         {
-            "rca_diagnosis": "Defect RCA classified failure trace successfully",
+            "rca_diagnosis": "RCA rules returned a probable cause",
             "healed_selector": heal_recommendation["healed_selector"],
             "executive_report_generated": len(report_run.output) > 50,
         },
@@ -349,7 +350,7 @@ async def _check_specialist_agents() -> ModuleOutcome:
 
 
 # -----------------------------------------------------------------------
-# Module 6: Intelligent Regression Diff Impact Selector
+# Module 6: Regression Selector
 # -----------------------------------------------------------------------
 # Multi-domain diff simulation across all 5 domain packs
 DEMO_DIFF_FILES = (
@@ -367,7 +368,7 @@ def _check_regression_selector() -> ModuleOutcome:
     assert plan.pytest_command.startswith("pytest ")
     assert len(plan.selected_test_files) >= 5
     return (
-        "PR git diffs dynamically mapped to minimal test execution impact set across domains.",
+        "Fixed rules mapped a sample list of changed files, one per domain, to the test files to run.",
         {
             "changed_files_count": len(diff_files),
             "impacted_test_files": plan.selected_test_files,
@@ -420,8 +421,12 @@ DEMO_MODULES: Tuple[Tuple[str, str, ModuleCheck], ...] = (
     ("M2_DATA_FACTORIES", "Synthetic Test Data Generation Across Domains", _check_data_factories),
     ("M3_DEFECT_ENGINEERING", "Intentional Defect Engineering Catalogs", _check_defect_catalogs),
     ("M4_RAG_PIPELINE", "Dual-Plane RAG & Groundedness Non-Fabrication Guardrail", _check_rag_pipeline),
-    ("M5_SPECIALIST_AGENTS", "Specialist QA Agents (RCA, Self-Healing, Reporting)", _check_specialist_agents),
-    ("M6_REGRESSION_SELECTOR", "Intelligent Regression Diff Impact Selector", _check_regression_selector),
+    (
+        "M5_SPECIALIST_AGENTS",
+        "Rule-based QA assistants (RCA, locator suggestion, release summary)",
+        _check_specialist_agents,
+    ),
+    ("M6_REGRESSION_SELECTOR", "Regression Selector (changed files to test files)", _check_regression_selector),
     ("M7_QUALITY_GATE", "Multi-Signal Release Quality Gate Governance", _check_quality_gate),
 )
 

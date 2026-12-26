@@ -7,6 +7,8 @@
 * S4: payment transaction IDs are random UUIDs (a timestamp could repeat), a
   return names a catalog product (422 otherwise, nothing stored), and the
   database never stores negative stock.
+* refunds stay within their order: not more money than its total, not more
+  units than were bought (409).
 """
 
 from __future__ import annotations
@@ -14,17 +16,19 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
 
 from app.core.auth import User
 from app.db.database import get_db
 from app.main import app
-from app.models.ecommerce import EcomOrderModel, EcomReturnModel
+from app.models.ecommerce import EcomOrderModel, EcomProductModel, EcomReturnModel
 from app.routers import ecommerce as ecommerce_router
 from app.schemas.ecommerce import CartValidateRequest
 from domains.ecommerce.models import CartItem
@@ -316,14 +320,146 @@ def test_refund_without_sku_records_the_orders_first_product(client):
 
 
 def test_refund_of_a_catalog_product_without_a_database_row_creates_the_row(client):
-    """A seeded catalog SKU may have no database row yet (rows are created lazily)."""
-    order_id, _ = _order(client)
-    seeded = next(iter(ecommerce_router._PRODUCT_STORE))
+    """A catalog product this instance knows may have no database row (rows are created lazily)."""
+    order_id, product = _order(client)
+    gen, db = _db()
+    try:
+        db.delete(db.get(EcomProductModel, product["sku"]))
+        db.commit()
+    finally:
+        gen.close()
     return_id = f"RMA-{uuid.uuid4().hex[:12]}"
     resp = client.post(
         "/ecommerce/refunds",
         headers=OWNER,
-        json={"return_id": return_id, "order_id": order_id, "amount": 5.0, "sku": seeded},
+        json={"return_id": return_id, "order_id": order_id, "amount": 5.0, "sku": product["sku"]},
     )
     assert resp.status_code == 201, resp.text
-    assert _stored_return(return_id).sku == seeded
+    assert _stored_return(return_id).sku == product["sku"]
+    gen, db = _db()
+    try:
+        assert db.get(EcomProductModel, product["sku"]) is not None
+    finally:
+        gen.close()
+
+
+# --------------------------------------------------------------------------
+# A refund stays within its order
+# --------------------------------------------------------------------------
+
+
+def _refund(client, order_id: str, amount: float, defect: str | None = None, **extra: Any):
+    body = {"return_id": f"RMA-{uuid.uuid4().hex[:12]}", "order_id": order_id, "amount": amount, **extra}
+    headers = {**OWNER, "X-Simulate-Defect": defect} if defect else OWNER
+    return client.post("/ecommerce/refunds", headers=headers, json=body)
+
+
+def _two_piece_order(client) -> tuple[str, dict[str, Any]]:
+    """2 x 5.00 + 4.99 shipping + 0.80 tax = 15.79."""
+    product = _product(client, price=5.0)
+    resp = _checkout(client, product, quantity=2)
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["total_amount"] == 15.79
+    return resp.json()["order_id"], product
+
+
+def _paid_back(order_id: str) -> Decimal:
+    gen, db = _db()
+    try:
+        rows = db.scalars(select(EcomReturnModel).where(EcomReturnModel.order_id == order_id)).all()
+        return sum((r.refund_amount for r in rows if r.status != "REJECTED"), Decimal(0))
+    finally:
+        gen.close()
+
+
+@pytest.mark.parametrize("amount", [15.80, 5000.0, 99_999_999.99])
+def test_a_refund_above_the_order_total_is_409_and_stores_nothing(client, amount):
+    order_id, _ = _two_piece_order(client)
+    resp = _refund(client, order_id, amount)
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["detail"] == (
+        f"Refund of {amount:.2f} exceeds what is left of order {order_id}: total 15.79, already refunded 0.00."
+    )
+    assert _paid_back(order_id) == 0
+
+
+def test_the_exact_order_total_can_be_refunded_but_not_a_cent_more(client):
+    order_id, _ = _two_piece_order(client)
+    resp = _refund(client, order_id, 15.79)
+    assert resp.status_code == 201, resp.text
+    assert _refund(client, order_id, 0.01).status_code == 409
+    assert _paid_back(order_id) == Decimal("15.79")
+
+
+def test_refunds_of_one_order_add_up_to_at_most_its_total(client):
+    order_id, _ = _two_piece_order(client)
+    assert _refund(client, order_id, 10.0).status_code == 201
+    over = _refund(client, order_id, 5.80)
+    assert over.status_code == 409
+    assert over.json()["detail"].endswith("total 15.79, already refunded 10.00.")
+    assert _refund(client, order_id, 5.79).status_code == 201
+    assert _paid_back(order_id) == Decimal("15.79")
+
+
+def test_a_rejected_return_does_not_use_up_the_order_total(client):
+    order_id, product = _two_piece_order(client)
+    gen, db = _db()
+    try:
+        db.add(
+            EcomReturnModel(
+                return_id=f"RMA-{uuid.uuid4().hex[:12]}",
+                order_id=order_id,
+                sku=product["sku"],
+                quantity=2,
+                reason="Rejected at inspection",
+                refund_amount=Decimal("15.79"),
+                status="REJECTED",
+            )
+        )
+        db.commit()
+    finally:
+        gen.close()
+    assert _refund(client, order_id, 15.79, quantity=2).status_code == 201
+
+
+def test_no_more_units_come_back_than_were_bought(client):
+    order_id, product = _two_piece_order(client)
+    over = _refund(client, order_id, 5.0, quantity=3)
+    assert over.status_code == 409
+    assert over.json()["detail"] == (
+        f"Return of 3 x {product['sku']} exceeds order {order_id}: bought 2, already returned 0."
+    )
+    assert _refund(client, order_id, 5.0).status_code == 201
+    assert _refund(client, order_id, 5.0, quantity=2).status_code == 409  # 1 + 2 of 2
+    assert _refund(client, order_id, 5.0).status_code == 201
+
+
+def test_a_catalog_product_that_is_not_in_the_order_cannot_be_returned(client):
+    order_id, _ = _order(client)
+    other = _product(client)
+    resp = _refund(client, order_id, 5.0, sku=other["sku"])
+    assert resp.status_code == 422
+    (error,) = resp.json()["detail"]
+    assert (error["loc"], error["msg"]) == (["body", "sku"], f"Product {other['sku']} is not in order {order_id}.")
+    assert _paid_back(order_id) == 0
+
+
+def test_a_refund_is_paid_in_whole_cents(client):
+    """The answer reports the amount that was stored; less than half a cent is no refund."""
+    order_id, _ = _two_piece_order(client)
+    resp = _refund(client, order_id, 2.504)
+    assert resp.status_code == 201
+    assert resp.json()["disbursed_amount"] == 2.5
+    assert _paid_back(order_id) == Decimal("2.50")
+    tiny = _refund(client, order_id, 0.004)
+    assert tiny.status_code == 422
+    assert tiny.json()["detail"][0]["loc"] == ["body", "amount"]
+
+
+def test_double_credit_simulation_still_pays_a_repeated_return_but_no_oversized_new_one(client):
+    order_id, _ = _two_piece_order(client)
+    return_id = f"RMA-{uuid.uuid4().hex[:12]}"
+    assert _refund(client, order_id, 15.79, return_id=return_id).status_code == 201
+    again = _refund(client, order_id, 15.79, defect="DEF-EC-006", return_id=return_id)
+    assert (again.status_code, again.json()["duplicate_credit"]) == (201, True)
+    assert _refund(client, order_id, 15.79, defect="DEF-EC-006").status_code == 409  # a new return

@@ -56,7 +56,7 @@ This is a self-assessment by reading code and running tests, not a certification
 | 3.3.1 | L1 | Logout and expiry invalidate the session | Partial | Expiry enforced (`test_token_is_valid_exactly_at_exp_and_rejected_one_second_later`); `logout()` only deletes the browser copy, no server revocation (F5) |
 | 3.3.2 | L1 | Re-authentication within 30 days | Met | 8 h expiry by default, 24 h at most (`DEFAULT_TOKEN_EXPIRY_SECONDS`, `MAX_TOKEN_EXPIRY_SECONDS`; `test_default_expiry_is_eight_hours`, `test_expiry_bounds_are_inclusive`) |
 | 3.4.1 to 3.4.5 | L1 | Cookie attributes | N/A | No cookies; CORS `allow_credentials=False` (`main.py`) |
-| 3.5.3 | L2 | Stateless tokens signed and checked against tampering | Met | Signature (`hmac.compare_digest`), header `alg` must be `HS256`, `exp`, `iss` and `aud` checked (`decode_access_token`); `test_decode_rejects_tampered_payload`, `test_header_must_declare_hs256`, `test_wrong_or_partial_issuer_audience_is_rejected`, `test_tampered_jwt_token_rejection`. Older signed tokens without `iss`/`aud` are accepted for at most 24 h of life unless `JWT_ACCEPT_LEGACY_TOKENS=false` |
+| 3.5.3 | L2 | Stateless tokens signed and checked against tampering | Met | Signature (`hmac.compare_digest`), header `alg` must be `HS256`, `exp`, `iat`, `nbf` when present, `iss` and `aud` checked (`decode_access_token`); `test_decode_rejects_tampered_payload`, `test_header_must_declare_hs256`, `test_wrong_or_partial_issuer_audience_is_rejected`, `test_tampered_jwt_token_rejection`. |
 | 3.7.1 | L1 | Re-auth before sensitive actions | N/A | No sensitive account actions exist |
 | (note) | | Secret strength check at start-up | Met | `_jwt_secret` uses `is_production_runtime()`, so it also runs on Vercel and other hosts without `ENVIRONMENT` (`test_jwt_secret_check_runs_on_misconfigured_vercel`) |
 
@@ -91,7 +91,7 @@ This is a self-assessment by reading code and running tests, not a certification
 |---|---|---|---|---|
 | 7.1.1 | L1 | No credentials or payment details in logs | Met | `errors.py` logs only the DB error class; `ObservabilityMiddleware` logs method, path, duration, not headers or bodies |
 | 7.1.2 | L1 | No other sensitive data in logs | Partial | Request logs hold the path without the query string and the error class (`core/observability.py`); the engine hides SQL parameters (`hide_parameters`, `db/database.py`). Unhandled errors are still logged with their traceback and message (`_log_unhandled`, `core/errors.py`), which may contain values |
-| 7.2.1 | L2 | Authentication decisions logged | Not met | No auth event logging (F9) |
+| 7.2.1 | L2 | Authentication decisions logged | Partial | Each login attempt that reaches the route writes one line with its result and request ID, no account and no password (`routers/auth.py`; `test_each_login_attempt_writes_one_line`); refused tokens show only as a 401 in the request line (F9) |
 | 7.4.1 | L1 | Generic message on unexpected errors | Met | Fixed JSON 500 (`test_unhandled_exception_returns_json_500_with_cors_and_request_id`), generic 503 on bootstrap failure (`test_bootstrap_failure_response_is_generic_and_non_cacheable`), fixed 502/503 for AI provider failures (`test_provider_timeout_never_leaks_key_or_upstream_error`). Validation errors (422) repeat the caller's own input (F12) |
 
 ## V8 Data protection
@@ -165,7 +165,7 @@ This is a self-assessment by reading code and running tests, not a certification
 
 Level 1 items that are **Not met** today: 2.1.1 (demo passwords; login is off in
 protected mode), 3.2.3 (token in `localStorage`, accepted for the demo, F7) and 8.2.1
-(no anti-caching header on record reads). Level 2 items **Not met**: 2.4.1, 7.2.1 and
+(no anti-caching header on record reads). Level 2 items **Not met**: 2.4.1 and
 8.3.5. Partial Level 1 items: 2.2.1, 3.3.1, 4.1.3, 5.1.3, 5.1.4, 7.1.2, 8.2.2, 10.3.3,
 11.1.2 / 11.1.4, 14.2.2 and 14.4.3.
 

@@ -2,7 +2,8 @@
 
 The **QA Platform > QA Value** tab shows what the QA tooling in this repository
 is worth, in numbers taken only from evidence CI already produces. A metric with
-no data shows **N/A** and the reason. Nothing is estimated or filled in.
+no data shows **N/A** and the reason; an artifact that exists but could not be
+downloaded is named as such. Nothing is estimated or filled in.
 
 ## Pipeline
 
@@ -32,9 +33,9 @@ The window is 30 days (`WINDOW_DAYS` in the workflow).
 | API fuzz cases, new and known findings | Schemathesis summary | `api-fuzz` artifact (newest main run) |
 | Mutation score | `mutation_score` if the result has one, else killed / (killed + survived) | `mutation-testing-evidence` artifact; N/A until a mutation run exists |
 | Production builds per week | Production-target deployments / (window / 7). Every merge to main makes one; it goes live only when it is promoted ([DEPLOYMENT.md section 7](DEPLOYMENT.md#7-promoting-to-production-8-pm)), so this is **not** a deploy count | Deployments API |
-| Deploys per week (at least) | distinct revisions that production started to serve / (observed days / 7). Observed = from the first smoke report that names the served revision to the fetch. The revision served in that first report was already live, so it is not counted. N/A with less than 7 observed days | `served_revision` in `post-deploy-smoke-evidence` artifacts |
+| Deploys per week (at least) | distinct revisions that production started to serve / (observed days / 7). Observed = from the first smoke report that names the served revision to the fetch. The revision served in that first report was already live, so it is not counted. The short and the full form of one SHA count once. N/A with less than 7 observed days | `served_revision` in `post-deploy-smoke-evidence` artifacts |
 | PR open to merge (median) | median time from opening to merging, for PRs merged to main | Pulls API |
-| Change failure rate (smoke checks) | revisions that failed a smoke check while live / revisions seen live. A failed `deployed-revision` check alone is not a failure: production still served the earlier promoted build. N/A when a failed run does not say which revision was live | failed checks in the same artifacts |
+| Change failure rate (smoke checks) | revisions that failed a smoke check while live / revisions seen live. A failed `deployed-revision` check alone is not a failure: production still served the earlier promoted build. A failed report without a readable check list counts as a failure. N/A when a failed run does not say which revision was live | failed checks in the same artifacts |
 | Escaped defects | not tracked yet (no defect tracker tags production bugs): always N/A | none |
 
 ## Limits
@@ -46,6 +47,8 @@ The window is 30 days (`WINDOW_DAYS` in the workflow).
   observed period is shorter than the window; the page shows it.
 - The deploy count is a minimum. A revision that was replaced before the next
   smoke run is missed, and a rollback to a revision already seen is not counted again.
+- A passing smoke run without a readable report cannot be used. The metric text says how
+  many there were.
 - PR open to merge is not the DORA lead time: it ends at the merge, not when the
   change goes live, and starts at PR open, not at the first commit.
 - Change failure rate counts only failures the post-deploy smoke test detects.

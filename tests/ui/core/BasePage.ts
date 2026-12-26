@@ -4,7 +4,7 @@ import { SelfHealingEngine, HealingResult, HealingOptions } from "./SelfHealingE
 /**
  * Reusable BasePage for Playwright Page Object Model.
  *
- * Adheres strictly to the Master Architecture Directive:
+ * Follows docs/ENGINEERING_PRINCIPLES.md:
  * - Domain-independent UI automation foundation.
  * - Standardizes element waits, resilient clicks, fills, screenshots, and ARIA lookups.
  * - Integrates specialist SelfHealingEngine (AGENTS.md Section 6 & 16) for autonomous

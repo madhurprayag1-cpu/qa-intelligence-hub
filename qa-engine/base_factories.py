@@ -1,10 +1,10 @@
 """Reusable Synthetic Test Data Primitives & Factory Core.
 
-Adheres strictly to the Master Architecture Directive:
+Follows docs/ENGINEERING_PRINCIPLES.md:
 - Domain-independent synthetic data generators.
 - Clean separation between generic person/payment/boundary primitives
   and domain-specific models (Passenger, Patient, Customer, Subscriber).
-- 100% synthetic, deterministic, and safe for public portfolio execution.
+- Synthetic values only (partly random), safe for public portfolio execution.
 - No real customer/employer data or confidential records.
 """
 
@@ -92,7 +92,7 @@ class IdentifierGenerator:
 
 class PaymentInstrumentGenerator:
     """
-    Simulates PCI DSS compliant payment tokens and synthetic card fixtures.
+    Builds synthetic payment tokens and masked card fixtures.
     Never uses real credit card numbers or banking secrets.
     """
 

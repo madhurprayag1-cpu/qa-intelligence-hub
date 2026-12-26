@@ -26,8 +26,10 @@ Adheres strictly to AGENTS.md Sections 8, 9, 13, 21 and Phase 1B Blueprint:
 import logging
 import secrets
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from pydantic import AfterValidator, ValidationError
+from pydantic_core import PydanticCustomError
 from sqlalchemy import select
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -66,9 +68,17 @@ from app.schemas.healthcare import (
 from domains.healthcare.defects import HEALTHCARE_DEFECT_REGISTRY, HealthcareDefectType
 from domains.healthcare.factories import ClinicalDosageCalculator
 from domains.healthcare.models import (
+    FHIRAddress,
     FHIRAppointment,
+    FHIRAppointmentParticipant,
+    FHIRCodeableConcept,
+    FHIRCoding,
+    FHIRHumanName,
+    FHIRIdentifier,
     FHIRObservation,
     FHIRPatient,
+    FHIRQuantity,
+    FHIRTelecom,
     HIPAAMasker,
     PediatricDosageRequest,
     PediatricDosageResponse,
@@ -107,6 +117,8 @@ EXCLUSION_VIOLATION = "23P01"
 
 LIST_LIMIT_DEFAULT = 50
 LIST_LIMIT_MAX = 200
+# Largest OFFSET the database can hold (a signed 64-bit integer).
+LIST_OFFSET_MAX = 2**63 - 1
 DB_UNAVAILABLE_DETAIL = "Healthcare records are temporarily unavailable. Retry later."
 
 # Server-made IDs: prefix + 12 random hex digits (roadmap P1-3).
@@ -118,6 +130,26 @@ _NEW_ID_ATTEMPTS = 5
 # Dosage request texts are only echoed, never stored; capped in the handler (P2-9)
 # so the shared PediatricDosageRequest schema stays as it is.
 DOSAGE_TEXT_CAPS = {"patient_id": ID_MAX_LENGTH, "drug_name": 200}
+
+
+# Every field name of the FHIR models. Any other name in an error location is a key the caller chose.
+_FHIR_FIELD_NAMES = frozenset(
+    name
+    for model in (
+        FHIRAddress,
+        FHIRAppointment,
+        FHIRAppointmentParticipant,
+        FHIRCodeableConcept,
+        FHIRCoding,
+        FHIRHumanName,
+        FHIRIdentifier,
+        FHIRObservation,
+        FHIRPatient,
+        FHIRQuantity,
+        FHIRTelecom,
+    )
+    for name in model.model_fields
+)
 
 
 def resolve_defect(header_value: Optional[str]) -> Optional[HealthcareDefectType]:
@@ -179,8 +211,20 @@ def _limit_param() -> Any:
     )
 
 
-def _offset_param() -> Any:
-    return Query(default=0, ge=0, description="Number of items to skip before the first returned item.")
+def _offset_fits_database(value: int) -> int:
+    if value > LIST_OFFSET_MAX:
+        raise PydanticCustomError(
+            "less_than_equal", "Input should be less than or equal to {le}", {"le": LIST_OFFSET_MAX}
+        )
+    return value
+
+
+# 422 for an offset the database would refuse. A validator, not ``le``, so the published schema stays as it is.
+ListOffset = Annotated[
+    int,
+    Query(ge=0, description="Number of items to skip before the first returned item."),
+    AfterValidator(_offset_fits_database),
+]
 
 
 def _db_unavailable(request: Request, action: str, db: Session) -> HTTPException:
@@ -196,6 +240,25 @@ def _db_unavailable(request: Request, action: str, db: Session) -> HTTPException
         extra={"request_id": getattr(request.state, "request_id", None), "path": request.url.path},
     )
     return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=DB_UNAVAILABLE_DETAIL)
+
+
+def _invalid_fhir(resource: str, exc: ValidationError) -> HTTPException:
+    """The 422 for a resource that breaks its FHIR model: each field and the rule it broke.
+
+    The sent values are left out because they can be patient data. That covers
+    keys the caller chose: a location stops before the first one.
+    """
+    errors: Dict[Any, Dict[str, Any]] = {}
+    for error in exc.errors(include_url=False, include_context=False, include_input=False):
+        field: List[Any] = []
+        for part in error["loc"]:
+            if isinstance(part, str) and part not in _FHIR_FIELD_NAMES:
+                break
+            field.append(part)
+        name = ".".join(str(part) for part in field)
+        message = f"FHIR R4 {resource} Contract Validation Failure: {name}: {error['msg']}"
+        errors.setdefault((message, error["type"]), {"loc": ["body", *field], "msg": message, "type": error["type"]})
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=list(errors.values()))
 
 
 def _commit(db: Session, request: Request, action: str) -> None:
@@ -357,8 +420,8 @@ def create_patient(
     if not is_schema_defect:
         try:
             FHIRPatient.model_validate(stored)
-        except Exception as exc:
-            raise unprocessable(f"FHIR R4 Patient Contract Validation Failure: {exc}") from exc
+        except ValidationError as exc:
+            raise _invalid_fhir("Patient", exc) from None
 
     # HIPAA Safe Harbor Masking. The database only ever holds the masked SSN.
     masked_ssn = HIPAAMasker.mask_ssn(raw_ssn or patient_data.get("ssn_masked"))
@@ -436,7 +499,7 @@ def create_patient(
 def list_patients(
     request: Request,
     limit: int = _limit_param(),
-    offset: int = _offset_param(),
+    offset: ListOffset = 0,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[Dict[str, Any]]:
@@ -579,8 +642,8 @@ def record_observation(
 
     try:
         FHIRObservation.model_validate(stored)
-    except Exception as exc:
-        raise unprocessable(f"FHIR R4 Observation Contract Validation Failure: {exc}") from exc
+    except ValidationError as exc:
+        raise _invalid_fhir("Observation", exc) from None
 
     subj = observation_data.get("subject") or {}
     patient_ref = _patient_ref(subj.get("reference")) or _patient_ref(observation_data.get("patient_id"))
@@ -647,7 +710,7 @@ def list_observations(
         ),
     ),
     limit: int = _limit_param(),
-    offset: int = _offset_param(),
+    offset: ListOffset = 0,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[Dict[str, Any]]:
@@ -756,8 +819,8 @@ def schedule_appointment(
 
     try:
         FHIRAppointment.model_validate(stored)
-    except Exception as exc:
-        raise unprocessable(f"FHIR R4 Appointment Contract Validation Failure: {exc}") from exc
+    except ValidationError as exc:
+        raise _invalid_fhir("Appointment", exc) from None
 
     new_start = appointment_data.get("start")
     new_end = appointment_data.get("end")
@@ -860,7 +923,7 @@ def schedule_appointment(
 def list_appointments(
     request: Request,
     limit: int = _limit_param(),
-    offset: int = _offset_param(),
+    offset: ListOffset = 0,
     current_user: User = Depends(get_current_domain_user),
     db: Session = Depends(get_db),
 ) -> List[Dict[str, Any]]:
