@@ -20,7 +20,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def is_historical(record: Any) -> bool:
-    """True for a tracked record that carries the historical "notice" label."""
+    """True for an old record that carries the historical "notice" label."""
     return isinstance(record, dict) and "notice" in record
 
 
