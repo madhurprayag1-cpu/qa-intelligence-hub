@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 from tests.helpers.sessions import _qa_staff_session  # noqa: F401  (autouse fixture: QA staff session)
 
@@ -80,3 +81,41 @@ def test_evaluate_quality_gate_custom_policy(client: TestClient):
     data = res.json()
     assert data["passed"] is True
     assert data["policy_name"] == "CUSTOM_PERMISSIVE"
+
+
+POSTGRES_INTEGER_MAX = 2_147_483_647
+COUNT_FIELDS = [
+    "total_tests",
+    "passed_tests",
+    "failed_tests",
+    "skipped_tests",
+    "critical_defects",
+    "contract_failures",
+    "security_vulnerabilities",
+    "critical_security_vulnerabilities",
+    "pci_dss_violations",
+    "flaky_tests",
+]
+
+
+@pytest.mark.parametrize("value", [POSTGRES_INTEGER_MAX + 1, 2**63, 10**400], ids=["int32+1", "2^63", "400-digits"])
+@pytest.mark.parametrize("field", COUNT_FIELDS)
+def test_count_too_large_to_store_is_a_client_error(client: TestClient, field, value):
+    response = client.post("/quality-gate/evaluate", json={"total_tests": 1, "passed_tests": 1, field: value})
+    assert response.status_code == 422, response.text[:200]
+    assert response.json() == {
+        "detail": [
+            {
+                "loc": ["body", field],
+                "msg": "Input should be less than or equal to 2147483647",
+                "type": "less_than_equal",
+            }
+        ]
+    }
+
+
+def test_largest_storable_count_is_accepted(client: TestClient):
+    payload = {"total_tests": POSTGRES_INTEGER_MAX, "passed_tests": POSTGRES_INTEGER_MAX}
+    response = client.post("/quality-gate/evaluate", json=payload)
+    assert response.status_code == 200, response.text
+    assert response.json()["total"] == POSTGRES_INTEGER_MAX

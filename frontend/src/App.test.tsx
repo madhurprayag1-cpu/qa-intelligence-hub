@@ -119,7 +119,7 @@ describe("App", () => {
     render(<App />);
 
     await waitFor(() =>
-      expect(screen.getByTestId("readonly-pending-banner")).toHaveTextContent("Could not reach the backend"),
+      expect(screen.getByTestId("readonly-pending-banner")).toHaveTextContent("The backend health check failed"),
     );
     const save = await screen.findByTestId("submit-patient-btn");
     expect(save).toBeDisabled();
@@ -143,6 +143,99 @@ describe("App", () => {
 
     expect(await screen.findByText("Backend: HEALTHY")).toBeInTheDocument();
     expect(screen.queryByTestId("readonly-pending-banner")).not.toBeInTheDocument();
+  });
+
+  it("switches saving on again when the Retry of a view gets a good health answer", async () => {
+    window.history.replaceState(null, "", "/?domain=healthcare");
+    let healthy = false;
+    stubBackend([
+      {
+        match: (url) => url.endsWith("/health"),
+        respond: () => (healthy ? jsonResponse({ ...HEALTHY, public_demo_read_only: false }) : jsonResponse({}, 503)),
+      },
+    ]);
+    const user = userEvent.setup();
+
+    render(<App />);
+    const save = await screen.findByTestId("submit-patient-btn");
+    const viewRetry = await screen.findByTestId("healthcare-load-error-retry");
+    expect(screen.getByTestId("readonly-pending-banner")).toHaveTextContent("The backend health check failed");
+    expect(save).toBeDisabled();
+
+    healthy = true;
+    await user.click(viewRetry);
+
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(screen.queryByTestId("readonly-pending-banner")).not.toBeInTheDocument();
+    expect(screen.getByTestId("health-status-pill")).toHaveTextContent("Backend: HEALTHY");
+  });
+
+  it("shows the public demo banner when the Retry of a view finds the read-only demo", async () => {
+    window.history.replaceState(null, "", "/?domain=healthcare");
+    let healthy = false;
+    stubBackend([
+      {
+        match: (url) => url.endsWith("/health"),
+        respond: () => (healthy ? jsonResponse({ ...HEALTHY, public_demo_read_only: true }) : jsonResponse({}, 503)),
+      },
+    ]);
+    const user = userEvent.setup();
+
+    render(<App />);
+    const viewRetry = await screen.findByTestId("healthcare-load-error-retry");
+    healthy = true;
+    await user.click(viewRetry);
+
+    expect(await screen.findByTestId("readonly-demo-banner")).toBeInTheDocument();
+    expect(screen.queryByTestId("readonly-pending-banner")).not.toBeInTheDocument();
+    expect(screen.getByTestId("submit-patient-btn")).toBeDisabled();
+  });
+
+  // The shell and the open view both ask /health at the start; either one can be the one that fails late.
+  it.each([0, 1])("keeps a good health answer when the other check fails after it (good answer: call %i)", async (good) => {
+    window.history.replaceState(null, "", "/?domain=healthcare");
+    const answers: ((response: Response) => void)[] = [];
+    stubBackend([
+      {
+        match: (url) => url.endsWith("/health"),
+        respond: () => new Promise<Response>((resolve) => answers.push(resolve)),
+      },
+    ]);
+
+    render(<App />);
+    const save = await screen.findByTestId("submit-patient-btn");
+    await waitFor(() => expect(answers).toHaveLength(2));
+    act(() => answers[good]?.(jsonResponse({ ...HEALTHY, public_demo_read_only: false })));
+    await waitFor(() => expect(save).toBeEnabled());
+    const failed = jsonResponse({}, 503);
+    act(() => answers[1 - good]?.(failed));
+    // Let the failed check settle before looking again.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+    expect(screen.getByTestId("health-status-pill")).toHaveTextContent("Backend: HEALTHY");
+    expect(save).toBeEnabled();
+  });
+
+  it("the header Retry also asks for the AI status again", async () => {
+    let up = false;
+    stubBackend([
+      { match: (url) => url.endsWith("/health"), respond: () => (up ? jsonResponse(HEALTHY) : jsonResponse({}, 503)) },
+      {
+        match: (url) => url.endsWith("/ai/providers/status"),
+        respond: () =>
+          up ? jsonResponse({ active_provider: "mock", current_mode: "HERMETIC_MOCK" }) : jsonResponse({}, 503),
+      },
+    ]);
+    const user = userEvent.setup();
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("ai-provider-pill")).toHaveTextContent("AI: UNAVAILABLE"));
+    // The backend answered 503, so the page must not say that it could not be reached.
+    expect(await screen.findByTestId("readonly-pending-banner")).toHaveTextContent("The backend health check failed");
+    up = true;
+    await user.click(await screen.findByTestId("health-retry-btn"));
+
+    await waitFor(() => expect(screen.getByTestId("ai-provider-pill")).toHaveTextContent("AI: MOCK (HERMETIC)"));
   });
 
   it("always renders the AI status, before and after its request settles", async () => {
@@ -511,7 +604,8 @@ describe("App loads QA data only when its tab opens", () => {
 
 describe("App sections keep their own messages", () => {
   it("does not show the tracker's error on the booking tab, and keeps it for the tracker", async () => {
-    stubBackend();
+    // The first flight search works, so any error on the booking tab would be the tracker's.
+    stubBackend([{ match: (url) => url.includes("/search/flights"), respond: () => jsonResponse([]) }]);
     const user = userEvent.setup();
 
     render(<App />);

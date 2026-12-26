@@ -140,6 +140,12 @@ def _find(run_dir: Path, file_name: str) -> Optional[Path]:
     return hits[0] if hits else None
 
 
+def _no_data(history: Json, name: str, reason: str) -> str:
+    """Why an artifact gives no number: a failed download is not the same as no artifact."""
+    failed = (history.get("failed_downloads") or {}).get(name)
+    return f"Not measured: could not download the {name} artifact of {len(failed)} run(s)." if failed else reason
+
+
 def _run_label(run_dir: Path, name: str) -> str:
     return f"{name} artifact, workflow run {run_dir.name}"
 
@@ -152,7 +158,7 @@ def reliability_section(root: Path, history: Json, quarantine: Optional[Json]) -
     report = _read_json(_find(runs[0], "flaky-report.json")) if runs and _find(runs[0], "flaky-report.json") else None
     hist = _read_json(_find(runs[0], "history.json")) if runs and _find(runs[0], "history.json") else None
     src = _run_label(runs[0], "flaky-test-report") if runs else "flaky-test-report artifact"
-    none = "No flaky-test report artifact found in the window."
+    none = _no_data(history, "flaky-test-report", "No flaky-test report artifact found in the window.")
     flaky = len(report["flaky_tests"]) if report else None
     observed = len({t for r in (hist or {}).get("runs", []) for t in r.get("results", {})}) if hist else 0
     rate = round(100 * flaky / observed, 2) if report and observed else None
@@ -213,7 +219,7 @@ def reliability_section(root: Path, history: Json, quarantine: Optional[Json]) -
     )
 
 
-def triage_section(root: Path) -> Json:
+def triage_section(root: Path, history: Json) -> Json:
     reports = [
         (d, _read_json(p))
         for d in _artifact_runs(root, "failure-triage")[:MAX_TRIAGE_RUNS]
@@ -224,7 +230,7 @@ def triage_section(root: Path) -> Json:
     clusters = sum(len(r.get("clusters", [])) for _, r in reports)
     src = f"failure-triage artifacts from {len(reports)} CI run(s)"
     if not reports:
-        na = "No failure-triage artifact found in the window."
+        na = _no_data(history, "failure-triage", "No failure-triage artifact found in the window.")
         return section(
             "triage",
             "Failure triage",
@@ -328,20 +334,22 @@ def speed_section(root: Path, history: Json) -> Json:
                 else (
                     "The full suite had no failures in these runs, so misses cannot be measured."
                     if misses
-                    else "No fast-lane plan with matching JUnit results found."
+                    else _no_data(
+                        history, "regression-fast-lane", "No fast-lane plan with matching JUnit results found."
+                    )
                 ),
             ),
         ],
     )
 
 
-def coverage_section(root: Path) -> Json:
+def coverage_section(root: Path, history: Json) -> Json:
     runs = _artifact_runs(root, "requirement-traceability")
     path = _find(runs[0], "traceability.json") if runs else None
     report = _read_json(path) if path else None
     src = _run_label(runs[0], "requirement-traceability") if runs else "requirement-traceability artifact"
     if not report:
-        na = "No requirement-traceability artifact found in the window."
+        na = _no_data(history, "requirement-traceability", "No requirement-traceability artifact found in the window.")
         return section(
             "coverage",
             "Requirement coverage",
@@ -442,7 +450,7 @@ def robustness_section(root: Path, history: Json) -> Json:
     fuzz_path = _find(fuzz_runs[0], "summary.json") if fuzz_runs else None
     fuzz = _read_json(fuzz_path) if fuzz_path else None
     fsrc = _run_label(fuzz_runs[0], "api-fuzz") if fuzz_runs else "api-fuzz artifact"
-    fna = "No API fuzz summary found in the window."
+    fna = _no_data(history, "api-fuzz", "No API fuzz summary found in the window.")
     cases = (fuzz or {}).get("test_cases", {})
     case_total = cases.get("generated") if isinstance(cases, dict) else None
     ops = (fuzz or {}).get("operations", {})
@@ -493,14 +501,35 @@ def robustness_section(root: Path, history: Json) -> Json:
                 msrc,
                 "Detected mutants / scored mutants (legacy reports may use killed / (killed + survived))."
                 if score is not None
-                else "No complete measured main-branch mutation result found in the window.",
+                else _no_data(
+                    history,
+                    MUTATION_ARTIFACT,
+                    "No complete measured main-branch mutation result found in the window.",
+                ),
             ),
         ],
     )
 
 
+def _failed_checks(report: Json) -> set:
+    """Names of the failed blocking checks; empty when the report holds no usable list."""
+    checks = report.get("checks")
+    entries = [c for c in checks if isinstance(c, dict)] if isinstance(checks, list) else []
+    return {str(c.get("name")) for c in entries if not c.get("passed") and c.get("blocking", True)}
+
+
+def _merge_short_revisions(seen: List[Json]) -> None:
+    """Replace a short SHA by the one full SHA it belongs to, so that one revision counts once."""
+    full = {o["served"] for o in seen if o["served"] and len(o["served"]) == 40}
+    for o in seen:
+        if o["served"] and len(o["served"]) < 40:
+            matches = [sha for sha in full if sha.startswith(o["served"])]
+            if len(matches) == 1:
+                o["served"] = matches[0]
+
+
 def _smoke_observations(root: Path, history: Json) -> tuple[List[Json], List[Json]]:
-    """What each production smoke run saw, oldest first, and the failed runs without a report."""
+    """What each production smoke run saw, oldest first, and the runs without a readable report."""
     seen, unreadable = [], []
     for run in history.get("smoke_runs", []):
         if run.get("event") not in SMOKE_EVENTS or run.get("conclusion") not in ("success", "failure"):
@@ -511,28 +540,32 @@ def _smoke_observations(root: Path, history: Json) -> tuple[List[Json], List[Jso
         if at is None:
             continue
         if report is None:
-            if run["conclusion"] == "failure":
-                unreadable.append({"at": at})
+            unreadable.append({"at": at, "failed": run["conclusion"] == "failure"})
             continue
-        failed = {c.get("name") for c in report.get("checks", []) if not c.get("passed") and c.get("blocking", True)}
         served = str(report.get("served_revision") or "")
         seen.append(
             {
                 "at": at,
                 "served": served if re.fullmatch(r"[0-9a-f]{7,40}", served) else None,
-                "failed": report.get("verdict") != "PASS" and failed != {REVISION_CHECK},
+                "failed": report.get("verdict") != "PASS" and _failed_checks(report) != {REVISION_CHECK},
             }
         )
+    _merge_short_revisions(seen)
     return sorted(seen, key=lambda o: o["at"]), unreadable
 
 
-def _live_deploys_metric(seen: List[Json], end: Optional[datetime]) -> Json:
+def _unread_note(unreadable: List[Json], start: datetime) -> str:
+    """Names the passing runs that are left out, so that a gap in the evidence is visible."""
+    count = sum(not o["failed"] and o["at"] >= start for o in unreadable)
+    return f" {count} passing smoke run(s) had no readable report and are left out." if count else ""
+
+
+def _live_deploys_metric(seen: List[Json], unreadable: List[Json], end: Optional[datetime], no_report: str) -> Json:
     """Deploys = revisions that production started to serve while the smoke runs were watching."""
     label, source = "Deploys per week (at least)", f"served revision in {SMOKE_ARTIFACT} artifacts"
     known = [o for o in seen if o["served"]]
     if not known:
-        reason = "Not measured: no smoke report in the window says which revision production served."
-        return metric("live_deploys", label, None, "per_week", source, reason)
+        return metric("live_deploys", label, None, "per_week", source, no_report)
     start = known[0]["at"]
     days = ((end or known[-1]["at"]) - start).total_seconds() / 86400
     if days < MIN_OBSERVED_DAYS:
@@ -547,24 +580,23 @@ def _live_deploys_metric(seen: List[Json], end: Optional[datetime]) -> Json:
         "per_week",
         source,
         f"{deploys} new revision(s) seen live in {len(known)} smoke runs over {days:.1f} days (since {start:%Y-%m-%d}). "
-        "A revision replaced before the next smoke run is missed.",
+        "A revision replaced before the next smoke run is missed." + _unread_note(unreadable, start),
     )
 
 
-def _change_failure_metric(seen: List[Json], unreadable: List[Json]) -> Json:
+def _change_failure_metric(seen: List[Json], unreadable: List[Json], no_report: str) -> Json:
     """Share of the revisions seen live that failed a smoke check while live."""
     mid, label = "live_change_failure_rate", "Change failure rate (smoke checks)"
     source = f"failed checks in {SMOKE_ARTIFACT} artifacts"
     live = {o["served"] for o in seen if o["served"]}
     if not live:
-        reason = "Not measured: no smoke report in the window says which revision production served."
-        return metric(mid, label, None, "percent", source, reason)
+        return metric(mid, label, None, "percent", source, no_report)
     start = min(o["at"] for o in seen if o["served"])
     failed = {o["served"] for o in seen if o["served"] and o["failed"]}
     counts = f"{len(failed)} of {len(live)} revision(s) seen live failed a smoke check while live"
     # Evidence from before the first known revision cannot be tied to any counted one.
     unknown = sum(o["failed"] and not o["served"] and o["at"] >= start for o in seen)
-    unknown += sum(o["at"] >= start for o in unreadable)
+    unknown += sum(o["failed"] and o["at"] >= start for o in unreadable)
     if unknown:
         reason = f"Not measured: {unknown} failed smoke run(s) do not say which revision was live. Known: {counts}."
         return metric(mid, label, None, "percent", source, reason)
@@ -574,7 +606,8 @@ def _change_failure_metric(seen: List[Json], unreadable: List[Json]) -> Json:
         round(100 * len(failed) / len(live), 1),
         "percent",
         source,
-        f"{counts}. A run that failed only because a newer build was not promoted yet does not count.",
+        f"{counts}. A run that failed only because a newer build was not promoted yet does not count."
+        + _unread_note(unreadable, start),
     )
 
 
@@ -586,6 +619,11 @@ def delivery_section(root: Path, history: Json, window_days: int) -> Json:
         if p.get("merged_at") and p.get("created_at")
     ]
     seen, unreadable = _smoke_observations(root, history)
+    no_report = _no_data(
+        history,
+        SMOKE_ARTIFACT,
+        "Not measured: no smoke report in the window says which revision production served.",
+    )
     return section(
         "delivery",
         "Delivery",
@@ -602,7 +640,7 @@ def delivery_section(root: Path, history: Json, window_days: int) -> Json:
                 if builds
                 else "No production builds recorded in the window.",
             ),
-            _live_deploys_metric(seen, parse_ts(history.get("fetched_at"))),
+            _live_deploys_metric(seen, unreadable, parse_ts(history.get("fetched_at")), no_report),
             metric(
                 "pr_open_to_merge",
                 "PR open to merge (median)",
@@ -613,7 +651,7 @@ def delivery_section(root: Path, history: Json, window_days: int) -> Json:
                 if open_hours
                 else "No merged PRs in the window.",
             ),
-            _change_failure_metric(seen, unreadable),
+            _change_failure_metric(seen, unreadable, no_report),
             metric(
                 "escaped_defects",
                 "Escaped defects",
@@ -637,9 +675,9 @@ def build(root: Path, quarantine: Optional[Json], now: Optional[datetime] = None
         "source": history.get("source", {"ci_run_id": None, "ci_run_url": None, "revision": None}),
         "sections": [
             reliability_section(root, history, quarantine),
-            triage_section(root),
+            triage_section(root, history),
             speed_section(root, history),
-            coverage_section(root),
+            coverage_section(root, history),
             robustness_section(root, history),
             delivery_section(root, history, window),
         ],
@@ -757,7 +795,13 @@ def select_artifacts(artifacts: List[Json], since: datetime, main_runs: Iterable
     return chosen
 
 
-def _download_artifact(run: Runner, repo: str, out: Path, name: str, run_id: int) -> bool:
+Failures = Dict[str, List[int]]
+
+
+def _download_artifact(
+    run: Runner, repo: str, out: Path, name: str, run_id: int, failures: Optional[Failures] = None
+) -> bool:
+    """Download one artifact; a failed download is recorded in ``failures`` by artifact name."""
     try:
         run(
             [
@@ -774,11 +818,15 @@ def _download_artifact(run: Runner, repo: str, out: Path, name: str, run_id: int
         )
     except subprocess.CalledProcessError as exc:  # expired or deleted
         print(f"warning: could not download {name} from run {run_id}: {exc.stderr or exc}", file=sys.stderr)
+        if failures is not None:
+            failures.setdefault(name, []).append(run_id)
         return False
     return True
 
 
-def _fetch_smoke(run: Runner, repo: str, out: Path, smoke_runs: List[Json], since: datetime) -> List[int]:
+def _fetch_smoke(
+    run: Runner, repo: str, out: Path, smoke_runs: List[Json], since: datetime, failures: Optional[Failures] = None
+) -> List[int]:
     """Download the report of every production smoke run that still has one."""
     path = f"repos/{repo}/actions/artifacts?name={SMOKE_ARTIFACT}"
     wanted = {r["id"] for r in smoke_runs if r.get("event") in SMOKE_EVENTS}
@@ -788,10 +836,12 @@ def _fetch_smoke(run: Runner, repo: str, out: Path, smoke_runs: List[Json], sinc
         if a.get("name") == SMOKE_ARTIFACT and not a.get("expired")
     }
     run_ids = sorted(wanted & available, reverse=True)
-    return [i for i in run_ids if _download_artifact(run, repo, out, SMOKE_ARTIFACT, i)]
+    return [i for i in run_ids if _download_artifact(run, repo, out, SMOKE_ARTIFACT, i, failures)]
 
 
-def _fetch_mutation(run: Runner, repo: str, out: Path, artifacts: List[Json], since: datetime) -> List[Json]:
+def _fetch_mutation(
+    run: Runner, repo: str, out: Path, artifacts: List[Json], since: datetime, failures: Optional[Failures] = None
+) -> List[Json]:
     runs = gh_pages(
         run,
         f"repos/{repo}/actions/workflows/mutation-testing.yml/runs?branch=main&status=completed",
@@ -813,7 +863,7 @@ def _fetch_mutation(run: Runner, repo: str, out: Path, artifacts: List[Json], si
         if run_id not in eligible or run_id in seen:
             continue
         seen.add(run_id)
-        if _download_artifact(run, repo, out, MUTATION_ARTIFACT, run_id):
+        if _download_artifact(run, repo, out, MUTATION_ARTIFACT, run_id, failures):
             path = out / ARTIFACTS_DIR / MUTATION_ARTIFACT / str(run_id)
             if _mutation_report_score(path) is not None:
                 return [{"id": run_id, "head_sha": eligible[run_id].get("head_sha")}]
@@ -834,14 +884,15 @@ def fetch(run: Runner, repo: str, window_days: int, out: Path, now: Optional[dat
     )
     main_ids = [r["id"] for r in history["ci_runs"] if r.get("head_branch") == "main" and r.get("event") == "push"]
     main_ids += [r["id"] for r in api_fuzz_main if r.get("event") in ("push", "schedule", "workflow_dispatch")]
-    chosen = select_artifacts(artifacts, since, main_ids)
-    for name, run_ids in chosen.items():
-        for run_id in run_ids:
-            _download_artifact(run, repo, out, name, run_id)
-    history["mutation_runs"] = _fetch_mutation(run, repo, out, artifacts, since)
+    failures: Failures = {}
+    chosen = {}
+    for name, run_ids in select_artifacts(artifacts, since, main_ids).items():
+        if done := [i for i in run_ids if _download_artifact(run, repo, out, name, i, failures)]:
+            chosen[name] = done
+    history["mutation_runs"] = _fetch_mutation(run, repo, out, artifacts, since, failures)
     if history["mutation_runs"]:
         chosen[MUTATION_ARTIFACT] = [history["mutation_runs"][0]["id"]]
-    if smoke_ids := _fetch_smoke(run, repo, out, history["smoke_runs"], since):
+    if smoke_ids := _fetch_smoke(run, repo, out, history["smoke_runs"], since, failures):
         chosen[SMOKE_ARTIFACT] = smoke_ids
     newest_main = next(
         (
@@ -857,6 +908,7 @@ def fetch(run: Runner, repo: str, window_days: int, out: Path, now: Optional[dat
         "revision": newest_main.get("head_sha") if newest_main else None,
     }
     history["downloaded_artifacts"] = chosen
+    history["failed_downloads"] = failures
     out.mkdir(parents=True, exist_ok=True)
     (out / HISTORY_FILE).write_text(json.dumps(history, indent=2) + "\n", encoding="utf-8")
     return history

@@ -165,6 +165,12 @@ export class TelecomPage extends BasePage {
     return this.byTestId(`plan-card-${planId}`);
   }
 
+  /** Choose the tariff plan for the next line. */
+  async selectPlan(planId: string) {
+    await this.planCard(planId).click();
+    await expect(this.planCard(planId)).toHaveAttribute("aria-pressed", "true");
+  }
+
   /**
    * Provision a new subscriber line.
    * Waits for the active-subscriber-card to appear as confirmation.
@@ -200,15 +206,7 @@ export class TelecomPage extends BasePage {
     await this.inputSwapMsisdn.fill(opts.msisdn);
     await this.inputSwapIccid.fill(opts.newIccid);
     if (opts.newImsi) await this.inputSwapImsi.fill(opts.newImsi);
-    if (opts.defect) {
-      await this.selectSwapDefect.selectOption(opts.defect).catch(async () => {
-        const option = this.selectSwapDefect.locator(`option[value*="${opts.defect}"]`);
-        if (await option.count()) {
-          const val = await option.getAttribute("value");
-          if (val) await this.selectSwapDefect.selectOption(val);
-        }
-      });
-    }
+    if (opts.defect) await this.selectSwapDefect.selectOption(opts.defect);
     await this.submitSwapBtn.click();
     await expect(this.swapResultBox).toBeVisible({ timeout: 15000 });
   }
@@ -227,15 +225,7 @@ export class TelecomPage extends BasePage {
     if (opts.destination) await this.inputCdrDestination.fill(opts.destination);
     if (opts.callType === "DATA" && opts.bytes) await this.inputCdrBytes.fill(opts.bytes);
     if (opts.callType !== "DATA" && opts.durationSec) await this.inputCdrDuration.fill(opts.durationSec);
-    if (opts.defect) {
-      await this.selectCdrDefect.selectOption(opts.defect).catch(async () => {
-        const option = this.selectCdrDefect.locator(`option[value*="${opts.defect}"]`);
-        if (await option.count()) {
-          const val = await option.getAttribute("value");
-          if (val) await this.selectCdrDefect.selectOption(val);
-        }
-      });
-    }
+    if (opts.defect) await this.selectCdrDefect.selectOption(opts.defect);
     // Wait for this submission's response before reading the result: the result
     // box from a previous rating is already visible, so visibility alone can
     // return a stale amount (a race that only shows under parallel load).

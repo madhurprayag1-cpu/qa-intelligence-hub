@@ -19,7 +19,11 @@ Verifies:
    - FinTech double-entry balance and ledger
    - E-Commerce order FSM and inventory deduction
    - Telecom subscriber FSM and rating engine deduction
+
+Every ID is new in each run, so the file can run again on the same database.
 """
+
+import secrets
 
 from sqlalchemy.orm import Session
 
@@ -35,6 +39,10 @@ from domains.fintech.factories import AccountFactory
 from domains.telecom.factories import SubscriberFactory
 from tests.conftest import authenticated
 
+TAG = secrets.token_hex(6).upper()
+PATIENT_ID = f"MRN-HC-{TAG}"
+# Free in every run: an appointment stays in the database and blocks its practitioner's slot.
+PRACTITIONER_REF = f"Practitioner/DR-{TAG}"
 
 # ==============================================================================
 # 1. HEALTHCARE DOMAIN PERSISTENCE & TENANT ISOLATION TESTS
@@ -45,7 +53,7 @@ def test_healthcare_patient_creation_persistence_and_owner_isolation(client, db_
     """Verify patient is persisted to DB with owner_user_id and protected against IDOR."""
     patient_payload = {
         "resourceType": "Patient",
-        "id": "MRN-HC-888001",
+        "id": PATIENT_ID,
         "active": True,
         "name": [{"family": "Skywalker", "given": ["Luke"]}],
         "gender": "male",
@@ -64,7 +72,7 @@ def test_healthcare_patient_creation_persistence_and_owner_isolation(client, db_
     assert create_resp.json()["ssn_masked"] == "***-**-4321"
 
     # 2. Verify database persistence
-    db_patient = db_session.get(HealthcarePatientModel, "MRN-HC-888001")
+    db_patient = db_session.get(HealthcarePatientModel, PATIENT_ID)
     assert db_patient is not None
     assert db_patient.owner_user_id == 101
     assert db_patient.family_name == "Skywalker"
@@ -72,24 +80,24 @@ def test_healthcare_patient_creation_persistence_and_owner_isolation(client, db_
 
     # 3. Alice can retrieve her patient record
     with authenticated(client, "passenger@qahub.io"):
-        get_resp = client.get("/healthcare/patients/MRN-HC-888001")
+        get_resp = client.get(f"/healthcare/patients/{PATIENT_ID}")
     assert get_resp.status_code == 200
-    assert get_resp.json()["id"] == "MRN-HC-888001"
+    assert get_resp.json()["id"] == PATIENT_ID
 
     # 4. Bob (id=201, qa_engineer role) attempting cross-tenant access is blocked by IDOR
     # protection; the record is hidden (404, as for an unknown MRN) so IDs cannot be probed.
     with authenticated(client, "qa@qahub.io"):
-        idor_resp = client.get("/healthcare/patients/MRN-HC-888001")
+        idor_resp = client.get(f"/healthcare/patients/{PATIENT_ID}")
     assert idor_resp.status_code == 404
-    assert idor_resp.json()["detail"] == "Patient with MRN 'MRN-HC-888001' not found."
+    assert idor_resp.json()["detail"] == f"Patient with MRN '{PATIENT_ID}' not found."
 
     # 5. Admin (id=401) can access for oversight
     with authenticated(client, "admin@qahub.io"):
-        admin_resp = client.get("/healthcare/patients/MRN-HC-888001")
+        admin_resp = client.get(f"/healthcare/patients/{PATIENT_ID}")
     assert admin_resp.status_code == 200
 
     # 6. A caller without a token is rejected; a role header alone is no identity (P1-6)
-    unauth_resp = client.get("/healthcare/patients/MRN-HC-888001", headers={"X-User-Role": "unauthorized"})
+    unauth_resp = client.get(f"/healthcare/patients/{PATIENT_ID}", headers={"X-User-Role": "unauthorized"})
     assert unauth_resp.status_code == 401
 
 
@@ -110,12 +118,12 @@ def test_healthcare_lookup_endpoints_and_observation_persistence(client, db_sess
     # Ingest observation and check DB
     obs_payload = {
         "resourceType": "Observation",
-        "id": "OBS-HC-999001",
+        "id": f"OBS-HC-{TAG}",
         "status": "final",
         "code": {
             "coding": [{"system": "http://loinc.org", "code": "8867-4", "display": "Heart rate"}],
         },
-        "subject": {"reference": "Patient/MRN-HC-888001"},
+        "subject": {"reference": f"Patient/{PATIENT_ID}"},
         "effectiveDateTime": "2026-10-01T10:00:00Z",
         "valueQuantity": {"value": 72.0, "unit": "beats/min", "code": "/min", "system": "http://unitsofmeasure.org"},
     }
@@ -123,41 +131,41 @@ def test_healthcare_lookup_endpoints_and_observation_persistence(client, db_sess
         obs_resp = client.post("/healthcare/observations", json=obs_payload)
     assert obs_resp.status_code == 201
 
-    db_obs = db_session.get(HealthcareObservationModel, "OBS-HC-999001")
+    db_obs = db_session.get(HealthcareObservationModel, f"OBS-HC-{TAG}")
     assert db_obs is not None
-    assert db_obs.patient_id == "MRN-HC-888001"
+    assert db_obs.patient_id == PATIENT_ID
     assert float(db_obs.value_quantity) == 72.0
 
     # Appointment scheduling with calendar conflict check
     appt_1 = {
         "resourceType": "Appointment",
-        "id": "APPT-HC-999001",
+        "id": f"APPT-HC-{TAG}-1",
         "status": "booked",
         "start": "2026-10-15T09:00:00Z",
         "end": "2026-10-15T09:30:00Z",
         "participant": [
-            {"actor": {"reference": "Patient/MRN-HC-888001"}, "status": "accepted"},
-            {"actor": {"reference": "Practitioner/DR-CHEN-01"}, "status": "accepted"},
+            {"actor": {"reference": f"Patient/{PATIENT_ID}"}, "status": "accepted"},
+            {"actor": {"reference": PRACTITIONER_REF}, "status": "accepted"},
         ],
     }
     with authenticated(client, "passenger@qahub.io"):
         res1 = client.post("/healthcare/appointments", json=appt_1)
     assert res1.status_code == 201
 
-    db_appt = db_session.get(HealthcareAppointmentModel, "APPT-HC-999001")
+    db_appt = db_session.get(HealthcareAppointmentModel, f"APPT-HC-{TAG}-1")
     assert db_appt is not None
-    assert db_appt.practitioner_ref == "Practitioner/DR-CHEN-01"
+    assert db_appt.practitioner_ref == PRACTITIONER_REF
 
     # Conflicting appointment for same practitioner
     appt_conflict = {
         "resourceType": "Appointment",
-        "id": "APPT-HC-999002",
+        "id": f"APPT-HC-{TAG}-2",
         "status": "booked",
         "start": "2026-10-15T09:15:00Z",
         "end": "2026-10-15T09:45:00Z",
         "participant": [
-            {"actor": {"reference": "Patient/MRN-HC-888001"}, "status": "accepted"},
-            {"actor": {"reference": "Practitioner/DR-CHEN-01"}, "status": "accepted"},
+            {"actor": {"reference": f"Patient/{PATIENT_ID}"}, "status": "accepted"},
+            {"actor": {"reference": PRACTITIONER_REF}, "status": "accepted"},
         ],
     }
     with authenticated(client, "passenger@qahub.io"):
@@ -173,7 +181,7 @@ def test_healthcare_lookup_endpoints_and_observation_persistence(client, db_sess
 
 def test_fintech_account_persistence_and_owner_isolation(client, db_session: Session):
     """Verify FinTech account is persisted to DB with owner_user_id and protected against IDOR."""
-    acc = AccountFactory.build(index=1, balance=5000.0)
+    acc = AccountFactory.build(balance=5000.0)
     acc_payload = acc.model_dump(mode="json")
     acc_id = acc.account_id
 
@@ -210,8 +218,8 @@ def test_fintech_account_persistence_and_owner_isolation(client, db_session: Ses
 
 def test_fintech_transfer_persistence_and_transaction_history(client, db_session: Session):
     """Verify double-entry transfer updates DB balances and creates transaction records."""
-    src = AccountFactory.build(index=2, balance=2000.0)
-    dst = AccountFactory.build(index=3, balance=500.0)
+    src = AccountFactory.build(balance=2000.0)
+    dst = AccountFactory.build(balance=500.0)
     src_id = src.account_id
     dst_id = dst.account_id
 
@@ -378,7 +386,10 @@ def test_ecommerce_refund_for_unknown_order_returns_404_without_side_effects(cli
 
 def test_telecom_subscriber_persistence_sim_swap_and_cdr_history(client, db_session: Session):
     """Verify Telecom subscriber persistence, SIM swap, CDR rating, and IDOR defense."""
-    sub = SubscriberFactory.build(index=5)
+    # The same plan as index 5 (the plans repeat every 3); the next index is the new SIM card.
+    index = 3 * (secrets.randbelow(32_000_000) + 1_000_000) + 5
+    sub = SubscriberFactory.build(index=index)
+    new_sim = SubscriberFactory.build(index=index + 1).sim
     sub_payload = sub.model_dump(mode="json")
     msisdn = sub.msisdn
 
@@ -410,18 +421,18 @@ def test_telecom_subscriber_persistence_sim_swap_and_cdr_history(client, db_sess
     with authenticated(client, "passenger@qahub.io"):
         swap_resp = client.post(
             f"/telecom/subscribers/{msisdn}/sim-swap",
-            json={"new_iccid": "89014103299998887702", "new_imsi": "310410987654321"},
+            json={"new_iccid": new_sim.iccid, "new_imsi": new_sim.imsi},
         )
     assert swap_resp.status_code == 200
     assert swap_resp.json()["status"] == "SWAP_COMPLETED"
 
     db_session.refresh(db_sub)
-    assert db_sub.imsi == "310410987654321"
+    assert db_sub.imsi == new_sim.imsi
 
     # 5. Rate CDR and verify DB CDR persistence
     cdr_payload = {
         "cdr": {
-            "cdr_id": "CDR-TEL-999001",
+            "cdr_id": f"CDR-TEL-{TAG}",
             "msisdn": msisdn,
             "call_type": "voice",
             "destination": "+15551234567",
@@ -437,7 +448,7 @@ def test_telecom_subscriber_persistence_sim_swap_and_cdr_history(client, db_sess
         rate_resp = client.post("/telecom/cdr/rate", json=cdr_payload)
     assert rate_resp.status_code == 200
 
-    db_cdr = db_session.get(TelecomCDRModel, "CDR-TEL-999001")
+    db_cdr = db_session.get(TelecomCDRModel, f"CDR-TEL-{TAG}")
     assert db_cdr is not None
     assert db_cdr.msisdn == msisdn
     assert db_cdr.duration_seconds == 180
@@ -463,7 +474,7 @@ def test_invalid_and_tampered_token_rejection(client):
     """Verify invalid or tampered tokens return 401 Unauthorized across all domain endpoints."""
     bad_headers = {"Authorization": "Bearer completely-invalid-jwt-token"}
 
-    resp1 = client.get("/healthcare/patients/MRN-HC-888001", headers=bad_headers)
+    resp1 = client.get(f"/healthcare/patients/{PATIENT_ID}", headers=bad_headers)
     assert resp1.status_code == 401
     assert "WWW-Authenticate" in resp1.headers
 

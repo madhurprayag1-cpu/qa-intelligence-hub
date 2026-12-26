@@ -82,12 +82,16 @@ def test_naive_utc_field_serialises_like_a_naive_datetime(value):
     row = _Row(at=value)
     assert row.model_dump_json() == '{"at":"2026-03-04T05:06:07.123456"}'
     # A plain datetime field would have sent "...Z" for the aware value.
-    assert _Row.model_json_schema()["properties"]["at"] == {"format": "date-time", "title": "At", "type": "string"}
-    assert _Row.model_json_schema(mode="serialization")["properties"]["at"] == {
-        "format": "date-time",
-        "title": "At",
-        "type": "string",
-    }
+
+
+def test_naive_utc_field_does_not_claim_the_date_time_format():
+    # OpenAPI's ``date-time`` format is RFC 3339, which requires an offset; this text has none.
+    for mode in ("validation", "serialization"):
+        assert _Row.model_json_schema(mode=mode)["properties"]["at"] == {
+            "description": "UTC, ISO 8601, sent without an offset.",
+            "title": "At",
+            "type": "string",
+        }
 
 
 def test_app_transactions_pin_the_session_time_zone_to_utc():

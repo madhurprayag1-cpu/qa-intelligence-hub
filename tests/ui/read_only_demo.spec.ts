@@ -139,13 +139,30 @@ test.describe("Read-only public demo", () => {
     });
   }
 
+  test("RO-07: every product category of the filter is one the server accepts", async ({ page }) => {
+    await openAsPublicDemo(page);
+    await page.goto("/?domain=ecommerce&tab=flights");
+    await expect(page.locator('[data-testid^="product-card-"]').first()).toBeVisible({ timeout: 10000 });
+
+    const filter = page.getByTestId("select-product-category");
+    const options = await filter.locator("option").evaluateAll((all) => all.map((option) => (option as HTMLOptionElement).value));
+    const categories = options.filter(Boolean);
+    expect(categories.length).toBeGreaterThan(0);
+    for (const category of categories) {
+      const answer = page.waitForResponse((response) => response.url().includes(`category=${category}`));
+      await filter.selectOption(category);
+      expect((await answer).status(), category).toBe(200);
+      await expect(page.getByRole("alert"), category).toHaveCount(0);
+    }
+  });
+
   for (const view of FIRST_VIEWS.filter((item) => "notice" in item)) {
     test(`RO-06 ${view.name}: Retry recovers after a failed health check`, async ({ page }) => {
       const outage = { active: true };
       const hiddenRequests = await openAsPublicDemo(page, outage);
       await page.goto(view.url);
 
-      const error = page.getByRole("alert").filter({ hasText: "did not answer the health check" });
+      const error = page.getByRole("alert").filter({ hasText: "health check failed" });
       await expect(error).toBeVisible({ timeout: 10000 });
       outage.active = false;
       await error.getByRole("button", { name: "Retry" }).click();

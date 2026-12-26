@@ -207,3 +207,59 @@ it("a late failure of an older quick route does not hide the newer one's result"
   expect(shownFlights()).toEqual(["flight-card-AUH-LHR"]);
   expect(screen.queryByTestId("error-banner")).not.toBeInTheDocument();
 });
+
+it("a failed first search says so and offers a Retry that loads the flights", async () => {
+  let up = false;
+  const fetchMock = stubFetch((url) => {
+    if (url.endsWith("/airports")) return jsonResponse(AIRPORTS);
+    return up ? jsonResponse(flightsFor(url)) : jsonResponse({ detail: "search is down" }, 503);
+  });
+  const user = userEvent.setup();
+
+  render(<BookingFlow />);
+
+  const banner = await screen.findByTestId("error-banner");
+  expect(banner).toHaveTextContent("Flights unavailable");
+  expect(banner).toHaveTextContent("search is down");
+
+  up = true;
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+
+  expect(await screen.findByTestId("flight-card-ATH-SKG")).toBeInTheDocument();
+  expect(screen.queryByTestId("error-banner")).not.toBeInTheDocument();
+  expect(searchesSent(fetchMock)).toHaveLength(2);
+});
+
+it("a failed search removes the flights of the route shown before", async () => {
+  stubFetch((url) => {
+    if (url.endsWith("/airports")) return jsonResponse(AIRPORTS);
+    return url.includes("origin=FRA") ? jsonResponse({ detail: "search is down" }, 503) : jsonResponse(flightsFor(url));
+  });
+  const user = userEvent.setup();
+
+  render(<BookingFlow />);
+  await screen.findByTestId("flight-card-ATH-SKG");
+  await user.click(screen.getByRole("button", { name: "FRA → LHR" }));
+
+  expect(await screen.findByTestId("error-banner")).toHaveTextContent("search is down");
+  expect(shownFlights()).toEqual([]);
+
+  await user.click(screen.getByRole("button", { name: "AUH → LHR" }));
+  expect(await screen.findByTestId("flight-card-AUH-LHR")).toBeInTheDocument();
+  expect(screen.queryByTestId("error-banner")).not.toBeInTheDocument();
+});
+
+it("a search of the user replaces the message of the failed first search", async () => {
+  stubFetch((url) => {
+    if (url.endsWith("/airports")) return jsonResponse(AIRPORTS);
+    return url.includes("origin=ATH") ? jsonResponse({ detail: "first is down" }, 503) : jsonResponse(flightsFor(url));
+  });
+  const user = userEvent.setup();
+
+  render(<BookingFlow />);
+  await screen.findByRole("button", { name: "Retry" });
+  await user.click(screen.getByRole("button", { name: "FRA → LHR" }));
+
+  expect(await screen.findByTestId("flight-card-FRA-LHR")).toBeInTheDocument();
+  expect(screen.queryByTestId("error-banner")).not.toBeInTheDocument();
+});

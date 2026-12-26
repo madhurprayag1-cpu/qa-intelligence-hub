@@ -249,3 +249,18 @@ def test_release_promotion_gate_and_lifecycle(monkeypatch):
         assert all(step["state"] != "PRODUCTION_READY" for step in report_auto.state_transitions)
         assert (Path(tmpdir) / "reports" / "RELEASE_PR_PROMOTION.md").is_file()
         assert (Path(tmpdir) / ".qa" / "autonomous" / "pr_release_manifest.json").is_file()
+
+
+def test_release_check_does_not_claim_an_assistant_benchmark():
+    """The planning step behind this check runs no benchmark, so the text must not say so."""
+    from autonomous.release_gate import ReleasePromotionManager
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        engine = GoalEngine(goals_dir=Path(tmpdir))
+        goal = engine.create_goal_auto_001()
+        report = ReleasePromotionManager(output_root=Path(tmpdir)).evaluate_pre_promotion_gate(
+            goal, engine.build_task_graph_for_goal(goal)
+        )
+    check = next(check for check in report.checks if check.id == 13)
+    assert "no benchmark is run" in check.description
+    assert "verified" not in check.description

@@ -539,3 +539,84 @@ def test_cli_build_writes_json_and_markdown(inputs: Path, tmp_path: Path) -> Non
     data = json.loads(out.read_text())
     assert _metrics(data)["quarantined_tests"]["status"] == "na"
     assert "QA value metrics" in md.read_text()
+
+
+@pytest.mark.parametrize("checks", (None, "text", {"name": "api-health"}, [None, "api-health"], "missing"))
+def test_report_without_a_usable_check_list_does_not_stop_the_build(tmp_path: Path, checks: Any) -> None:
+    _delivery(tmp_path, [{"day": 1, "served": OLD}, {"day": 3, "served": NEW, "failed": ["api-health"]}])
+    path = tmp_path / qvm.ARTIFACTS_DIR / qvm.SMOKE_ARTIFACT / "2" / "deploy-smoke.json"
+    report = json.loads(path.read_text(encoding="utf-8")) | {"checks": checks}
+    if checks == "missing":
+        del report["checks"]
+    path.write_text(json.dumps(report), encoding="utf-8")
+
+    m = _metrics(qvm.build(tmp_path, None, now=NOW))
+
+    # The report says FAIL and names no reason, so it counts as a failure.
+    assert m["live_change_failure_rate"]["value"] == 50.0
+
+
+def test_short_and_full_form_of_one_revision_count_once(tmp_path: Path) -> None:
+    m = _delivery(
+        tmp_path,
+        [
+            {"day": 1, "served": OLD[:7]},
+            {"day": 2, "served": OLD},
+            {"day": 4, "served": NEW, "failed": ["api-health"]},
+            {"day": 5, "served": NEW[:12]},
+        ],
+    )
+    assert m["live_deploys"]["detail"].startswith("1 new revision(s)")
+    assert m["live_change_failure_rate"]["detail"].startswith("1 of 2 revision(s)")
+
+
+def test_short_form_that_fits_two_revisions_is_not_merged(tmp_path: Path) -> None:
+    first, second = "a" * 39 + "1", "a" * 39 + "2"
+    m = _delivery(tmp_path, [{"day": 1, "served": first}, {"day": 2, "served": second}, {"day": 3, "served": "a" * 7}])
+    assert m["live_change_failure_rate"]["detail"].startswith("0 of 3 revision(s)")
+
+
+def test_passing_run_without_a_readable_report_is_named(tmp_path: Path) -> None:
+    m = _delivery(tmp_path, [{"day": 1, "served": OLD}, {"day": 3}, {"day": 4, "served": NEW}])
+    for name in ("live_deploys", "live_change_failure_rate"):
+        assert m[name]["status"] == "ok"
+        assert "1 passing smoke run(s) had no readable report" in m[name]["detail"], name
+    m = _delivery(tmp_path / "all", [{"day": 1, "served": OLD}, {"day": 4, "served": NEW}])
+    assert "no readable report" not in m["live_deploys"]["detail"]
+
+
+def test_failed_download_is_not_reported_as_a_missing_artifact(tmp_path: Path) -> None:
+    def art(name: str, run: int) -> Dict[str, Any]:
+        return {"name": name, "workflow_run": {"id": run}, "created_at": "2026-12-13T00:00:00Z", "expired": False}
+
+    names = ("requirement-traceability", "failure-triage", "api-fuzz", "flaky-test-report")
+    listed = [art(name, 7) for name in names] + [art(qvm.SMOKE_ARTIFACT, 8)]
+    ci_run = {"id": 7, "event": "push", "head_branch": "main", "created_at": "2026-12-13T00:00:00Z"}
+    smoke_run = {"id": 8, "event": "schedule", "conclusion": "success", "created_at": "2026-12-13T00:00:00Z"}
+
+    def fake(args: Sequence[str]) -> str:
+        if args[0] == "run":
+            raise subprocess.CalledProcessError(1, "gh", stderr="server error")
+        if "/actions/artifacts" in args[1]:
+            wanted = [a for a in listed if "?name=" not in args[1] or a["name"] in args[1]]
+            return json.dumps({"artifacts": wanted})
+        if "/workflows/" in args[1]:
+            runs = [smoke_run] if "post-deploy-smoke" in args[1] else [ci_run] if "ci.yml" in args[1] else []
+            return json.dumps({"workflow_runs": runs})
+        return "[]"
+
+    history = qvm.fetch(fake, "example/repo", 30, tmp_path, now=NOW)
+    assert history["downloaded_artifacts"] == {}
+    assert history["failed_downloads"] == {name: [7] for name in names} | {qvm.SMOKE_ARTIFACT: [8]}
+
+    m = _metrics(qvm.build(tmp_path, None, now=NOW))
+    for metric_id, name in {
+        "requirements_total": names[0],
+        "failed_tests_triaged": names[1],
+        "fuzz_cases": names[2],
+        "flaky_tests": names[3],
+        "live_deploys": qvm.SMOKE_ARTIFACT,
+    }.items():
+        assert m[metric_id]["status"] == "na"
+        assert f"could not download the {name} artifact of 1 run(s)" in m[metric_id]["detail"], metric_id
+        assert "found" not in m[metric_id]["detail"], metric_id

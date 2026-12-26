@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { jsonResponse, requestHeader, requestJsonBody, requestUrl, stubFetch } from "../test/fetchMock";
+import { readSource } from "../test/styleHygiene";
 import type { EcommerceProduct } from "../types";
 import { EcommerceView } from "./EcommerceView";
 import { READ_ONLY_DEMO_TITLE } from "./ReadOnlyDemoContext";
@@ -77,6 +78,26 @@ describe("EcommerceView catalog and orders", () => {
     await waitFor(() =>
       expect(callsTo(fetchMock, "GET", "/ecommerce/products?in_stock_only=true&category=APPAREL")).toHaveLength(1),
     );
+  });
+
+  it("offers exactly the categories the API accepts, and asks for the chosen one", async () => {
+    const contract = /ProductCategory: ((?:"[A-Z_]+"(?: \| )?)+);/.exec(readSource(import.meta.url, "../generated/api-types.ts"));
+    const apiCategories = [...(contract?.[1] ?? "").matchAll(/"([A-Z_]+)"/g)].map((match) => match[1] ?? "");
+    expect(apiCategories.length).toBeGreaterThan(1);
+    const fetchMock = stubShop();
+    const user = userEvent.setup();
+
+    render(<EcommerceView />);
+    await screen.findByTestId("product-card-SKU-A");
+    const select = screen.getByTestId("select-product-category");
+    const [all, ...options] = within(select).getAllByRole<HTMLOptionElement>("option");
+
+    expect(all).toHaveValue("");
+    expect(options.map((option) => option.value).sort()).toEqual([...apiCategories].sort());
+    for (const category of apiCategories) {
+      await user.selectOptions(select, category);
+      await waitFor(() => expect(callsTo(fetchMock, "GET", `&category=${category}`)).toHaveLength(1));
+    }
   });
 
   it("shows errors with a retry, not invented data, when products and orders fail to load", async () => {

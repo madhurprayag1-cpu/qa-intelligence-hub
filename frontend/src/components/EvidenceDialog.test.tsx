@@ -16,6 +16,7 @@ const evidence = {
   defect_association: null,
   domain: "AIRLINE",
   duration_ms: 1250,
+  duration_recorded: true,
   duration_sec: 1.25,
   endpoint: null,
   environment: "github_actions_ci",
@@ -129,6 +130,53 @@ describe("EvidenceDialog", () => {
 
     fireEvent.click(screen.getByTestId("evidence-load-error-retry"));
     expect(await screen.findByTestId("evidence-result")).toBeInTheDocument();
+  });
+
+  it("says that a test has no stored result only for a 404", async () => {
+    stubFetch(() => jsonResponse({ detail: "Evidence for test 'CAP-AIR-SEARCH' not found" }, 404));
+    render(<EvidenceDialog testId="CAP-AIR-SEARCH" runId="RUN-CI-42-ABCDEF12" onClose={() => {}} />);
+
+    const error = await screen.findByTestId("evidence-load-error");
+    expect(error).toHaveTextContent("No stored result for CAP-AIR-SEARCH in this run (RUN-CI-42-ABCDEF12).");
+    expect(error).not.toHaveTextContent("Could not load");
+  });
+
+  it.each([
+    ["a server error with a reason", () => jsonResponse({ detail: "Evidence snapshot could not be loaded" }, 500), "Evidence snapshot could not be loaded"],
+    ["a gateway page", () => new Response("<html>504</html>", { status: 504 }), "HTTP 504"],
+    ["no connection", () => Promise.reject(new TypeError("Failed to fetch")), "Could not reach the server"],
+  ])("%s reads as not loaded, never as no result", async (_name, answer, reason) => {
+    for (const runId of ["RUN-CI-42-ABCDEF12", undefined]) {
+      stubFetch(answer);
+      const { unmount } = render(<EvidenceDialog testId="CAP-AIR-SEARCH" runId={runId} onClose={() => {}} />);
+
+      const error = await screen.findByTestId("evidence-load-error");
+      expect(error).toHaveTextContent("Could not load the stored result.");
+      expect(error).toHaveTextContent(reason);
+      expect(error).not.toHaveTextContent(/no stored result|not found|<html/i);
+      unmount();
+    }
+  });
+
+  it("keeps the focus in the dialog when Retry goes away: it moves to the heading", async () => {
+    let up = false;
+    stubFetch(() => (up ? jsonResponse(evidence) : jsonResponse({ detail: "down" }, 503)));
+    render(<EvidenceDialog testId="CAP-AIR-SEARCH" onClose={() => {}} />);
+    const retry = await screen.findByTestId("evidence-load-error-retry");
+    retry.focus();
+    up = true;
+    fireEvent.click(retry);
+
+    await screen.findByTestId("evidence-result");
+    expect(screen.getByRole("heading", { name: "Search flights" })).toHaveFocus();
+  });
+
+  it.each([
+    [{ duration_ms: 0, duration_sec: 0, duration_recorded: false }, "Not recorded"],
+    [{ duration_ms: 0, duration_sec: 0, duration_recorded: true }, "0 ms"],
+  ])("duration %o reads as %s", async (duration, text) => {
+    const { dialog } = await openDialog({ ...evidence, ...duration });
+    expect(within(dialog).getByText("Duration").nextElementSibling).toHaveTextContent(new RegExp(`^${text}$`));
   });
 
   it("closes from the Close button and from a click outside, not from a click inside", async () => {

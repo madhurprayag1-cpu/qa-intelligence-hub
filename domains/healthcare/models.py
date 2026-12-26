@@ -1,10 +1,11 @@
-"""HL7 FHIR Release 4 (4.0.1) Pydantic Models & HIPAA Safe Harbor Masking.
+"""Pydantic models shaped like HL7 FHIR Release 4 (4.0.1) resources, and SSN and phone masking.
 
 Adheres strictly to AGENTS.md Sections 3, 8, 12, 13 and docs/ROADMAP.md Task 7.1:
-- Production-grade HL7 FHIR R4 resource definitions (Patient, Observation, Appointment).
-- HIPAA Safe Harbor (45 CFR § 164.514(b)(2)) automated de-identification & masking.
-- 100% synthetic, public-safe healthcare primitives with zero real patient PHI.
-- Strict contract validation preventing silent data corruption or invalid resource schemas.
+- Patient, Observation and Appointment with the subset of FHIR R4 fields this demo uses. Not a full
+  FHIR implementation and not checked against the official FHIR profiles.
+- Masking modelled on HIPAA Safe Harbor (45 CFR § 164.514(b)(2)). It keeps the last four digits, so it
+  is not Safe Harbor de-identification, and no HIPAA compliance is claimed.
+- For synthetic data only, never real patient data.
 """
 
 import re
@@ -66,7 +67,7 @@ class FHIRPatient(BaseModel):
     address: List[FHIRAddress] = Field(default_factory=list)
     ssn_masked: Optional[str] = Field(
         default=None,
-        description="HIPAA Safe Harbor masked Social Security Number (***-**-NNNN)",
+        description="Masked Social Security Number (***-**-NNNN)",
     )
 
     @field_validator("name")
@@ -173,11 +174,10 @@ class PediatricDosageResponse(BaseModel):
 
 class HIPAAMasker:
     """
-    HIPAA Safe Harbor De-Identification & PHI Masking Utility.
-    Enforces 45 CFR § 164.514(b)(2) requirements:
+    SSN and phone masking modelled on HIPAA Safe Harbor (not a full de-identification).
     - Masks 9-digit Social Security Numbers (***-**-NNNN).
-    - Masks direct phone and email identifiers where appropriate.
-    - Scans dictionaries and JSON payloads for potential unencrypted PHI leaks.
+    - Masks phone numbers (***-***-NNNN). Emails are not masked here.
+    - Scans dictionaries and JSON payloads for text that looks like an unmasked SSN.
     """
 
     _RAW_SSN_PATTERN = re.compile(r"\b(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b")

@@ -309,6 +309,18 @@
             "title": "Answer",
             "type": "string"
           },
+          "answer_truncated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when the AI provider stopped the answer at its output limit, false when it reported a normal end. Null when not known, for example for the rule-based provider.",
+            "title": "Answer Truncated"
+          },
           "citation_accuracy_score": {
             "anyOf": [
               {
@@ -2140,6 +2152,40 @@
         "title": "ErrorDetail",
         "type": "object"
       },
+      "ErrorEnvelope": {
+        "description": "Body of a server fault (500), a database outage (503) or a database conflict (409).\n\nSee ``app.core.errors.error_body``. Quote ``request_id`` when reporting it.",
+        "properties": {
+          "detail": {
+            "description": "Human-readable reason for the error.",
+            "title": "Detail",
+            "type": "string"
+          },
+          "error_code": {
+            "description": "Stable machine-readable code, e.g. INTERNAL_SERVER_ERROR or CONFLICT.",
+            "title": "Error Code",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The request's X-Request-ID, or null when none was assigned.",
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "detail",
+          "error_code",
+          "request_id"
+        ],
+        "title": "ErrorEnvelope",
+        "type": "object"
+      },
       "EvaluateQualityGateRequest": {
         "properties": {
           "contract_failures": {
@@ -2661,7 +2707,7 @@
             "$ref": "#/components/schemas/FlightAirlineRef"
           },
           "arrival_time": {
-            "format": "date-time",
+            "description": "UTC, ISO 8601, sent without an offset.",
             "title": "Arrival Time",
             "type": "string"
           },
@@ -2674,7 +2720,7 @@
             "type": "number"
           },
           "departure_time": {
-            "format": "date-time",
+            "description": "UTC, ISO 8601, sent without an offset.",
             "title": "Departure Time",
             "type": "string"
           },
@@ -2726,7 +2772,7 @@
             "type": "string"
           },
           "arrival_time": {
-            "format": "date-time",
+            "description": "UTC, ISO 8601, sent without an offset.",
             "title": "Arrival Time",
             "type": "string"
           },
@@ -2739,7 +2785,7 @@
             "type": "number"
           },
           "departure_time": {
-            "format": "date-time",
+            "description": "UTC, ISO 8601, sent without an offset.",
             "title": "Departure Time",
             "type": "string"
           },
@@ -6855,7 +6901,7 @@
             "type": "integer"
           },
           "total_tests": {
-            "description": "Sum of test_count; with include_all it counts cataloged capabilities.",
+            "description": "Sum of test_count, see there. Not the test count of a CI run.",
             "title": "Total Tests",
             "type": "integer"
           }
@@ -8155,8 +8201,14 @@
             "type": "string"
           },
           "duration_ms": {
+            "description": "0 also when no duration was recorded: check duration_recorded.",
             "title": "Duration Ms",
             "type": "number"
+          },
+          "duration_recorded": {
+            "description": "Whether the stored record holds a duration. Tells 0 from missing.",
+            "title": "Duration Recorded",
+            "type": "boolean"
           },
           "duration_sec": {
             "anyOf": [
@@ -8167,6 +8219,7 @@
                 "type": "number"
               }
             ],
+            "description": "0 also when no duration was recorded: check duration_recorded.",
             "title": "Duration Sec"
           },
           "endpoint": {
@@ -8370,6 +8423,7 @@
           "execution_id",
           "duration_sec",
           "duration_ms",
+          "duration_recorded",
           "timestamp",
           "environment",
           "commit_sha",
@@ -8412,6 +8466,7 @@
             "type": "string"
           },
           "test_count": {
+            "description": "With include_all: catalog entries of this layer, 0 when no catalog is deployed. Without it: example results the simulated runner generates, not a count of real tests.",
             "title": "Test Count",
             "type": "integer"
           }
@@ -9235,7 +9290,7 @@
                 "type": "null"
               }
             ],
-            "description": "Catalog SKU of the returned product (422 if unknown). Defaults to the order's first line item.",
+            "description": "SKU of the returned product (422 if it is unknown or not in the order). Defaults to the order's first line item.",
             "title": "Sku"
           }
         },
@@ -10703,6 +10758,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The database cannot be reached. Retry later."
           }
         },
         "summary": "List Airlines",
@@ -10728,6 +10793,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The database cannot be reached. Retry later."
           }
         },
         "summary": "List Airports",
@@ -11186,7 +11261,7 @@
     },
     "/ecommerce/cart/validate": {
       "post": {
-        "description": "Validates cart items and calculates subtotal, discounts, shipping, tax, and total.\nProducts are looked up in the database (any instance's catalog changes count). 400 for an\nempty cart or a discontinued product, 404 for an unknown SKU, 422 for a malformed item.\nSupports defect DEF-EC-005 (STALE_CART_INVENTORY): permits stale/inactive items.",
+        "description": "Validates cart items and calculates subtotal, discounts, shipping, tax, and total.\nProducts are looked up in the database (any instance's catalog changes count). 400 for an\nempty cart, a discontinued product or a unit price that is not the catalog's, 404 for an unknown\nSKU, 422 for a malformed item.\nSupports defect DEF-EC-005 (STALE_CART_INVENTORY): permits stale/inactive items, at the price sent.",
         "operationId": "validate_cart_ecommerce_cart_validate_post",
         "parameters": [
           {
@@ -11276,7 +11351,7 @@
     },
     "/ecommerce/checkout": {
       "post": {
-        "description": "Executes checkout: inventory deduction, price reconciliation, and order creation.\nPersists order to PostgreSQL with tenant isolation; stock is decremented with a guarded\nUPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 503 if the database fails.\nSupports defects:\n- DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check; the catalog shows negative stock\n  (the database stores 0, which its CHECK constraint requires).\n- DEF-EC-002 (PROMO_STACKING_EXPLOIT): Allows double promo application resulting in negative/free total.\n- DEF-EC-003 (PRICE_TAMPERING_INJECTION): Accepts client-asserted total blindly without verification.",
+        "description": "Executes checkout: inventory deduction, price reconciliation, and order creation.\nPersists order to PostgreSQL with tenant isolation; stock is decremented with a guarded\nUPDATE (stock >= quantity), so concurrent checkouts cannot oversell. 404 for an unknown SKU, 400 for\na discontinued product or a unit price that is not the catalog's, 409 for too little stock, 503 if\nthe database fails.\nSupports defects:\n- DEF-EC-001 (OVERSELLING_RACE): Bypasses stock check; the catalog shows negative stock\n  (the database stores 0, which its CHECK constraint requires).\n- DEF-EC-002 (PROMO_STACKING_EXPLOIT): Allows double promo application resulting in negative/free total.\n- DEF-EC-003 (PRICE_TAMPERING_INJECTION): Accepts client-asserted total blindly without verification.",
         "operationId": "process_checkout_ecommerce_checkout_post",
         "parameters": [
           {
@@ -11316,6 +11391,26 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "409": {
             "content": {
@@ -11531,7 +11626,7 @@
     },
     "/ecommerce/orders/{order_id}/status": {
       "put": {
-        "description": "Transitions order state per strict state machine. Only the order's owner or admin/staff (404 otherwise).\nSupports defect DEF-EC-004 (ORDER_STATE_DESYNC): allows illegal status jumps.",
+        "description": "Transitions order state per strict state machine. Only the order's owner or admin/staff (404 otherwise).\nThe order row is locked while the transition is checked, so of two conflicting changes only one passes.\nSupports defect DEF-EC-004 (ORDER_STATE_DESYNC): allows illegal status jumps.",
         "operationId": "update_order_status_ecommerce_orders__order_id__status_put",
         "parameters": [
           {
@@ -11757,7 +11852,7 @@
     },
     "/ecommerce/refunds": {
       "post": {
-        "description": "Processes product returns and disburses refunds for an order the caller owns (admin/staff excepted; 404 otherwise).\nPersists return record to PostgreSQL with tenant isolation.\nSupports defect DEF-EC-006 (REFUND_DOUBLE_CREDIT): allows duplicate payouts on identical return_id.",
+        "description": "Processes product returns and disburses refunds for an order the caller owns (admin/staff excepted; 404 otherwise).\nPersists return record to PostgreSQL with tenant isolation. The amount is paid in whole cents (rounded half up).\n409 when the return_id was already paid, when all refunds of the order together would exceed its total,\nor when more units would come back than were bought.\nSupports defect DEF-EC-006 (REFUND_DOUBLE_CREDIT): allows duplicate payouts on identical return_id.",
         "operationId": "process_refund_ecommerce_refunds_post",
         "parameters": [
           {
@@ -12434,6 +12529,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The database cannot be reached. Retry later."
           }
         },
         "summary": "List Flights",
@@ -12510,6 +12615,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The database cannot be reached. Retry later."
           }
         },
         "summary": "Search Flights Alias",
@@ -13059,7 +13174,7 @@
     },
     "/healthcare/patients/{patient_id}": {
       "get": {
-        "description": "Retrieves a synthetic patient record with HIPAA-compliant masking, for the\npatient's owner, an admin or a clinician (404 for anyone else). The SSN is\nreturned masked to its last four digits only.\nSupports defect simulation:\n- IDOR_PATIENT_RECORD_ACCESS: Permits access to unauthorized roles.",
+        "description": "Retrieves a synthetic patient record with SSN and phone masked, for the\npatient's owner, an admin or a clinician (404 for anyone else). The SSN is\nreturned masked to its last four digits only.\nSupports defect simulation:\n- IDOR_PATIENT_RECORD_ACCESS: Permits access to unauthorized roles.",
         "operationId": "get_patient_healthcare_patients__patient_id__get",
         "parameters": [
           {
@@ -13854,7 +13969,7 @@
     },
     "/qa/layers": {
       "get": {
-        "description": "Returns the comprehensive test pyramid topology.",
+        "description": "Returns the test layers.\n\nWith include_all=true: every layer, with the number of entries the test\ncatalog lists for it (0 when no catalog is deployed). Without it: the layers\nof the simulated runner, with the number of example results it generates.",
         "operationId": "get_test_layers_qa_layers_get",
         "parameters": [
           {
@@ -13920,7 +14035,7 @@
     },
     "/qa/orchestrator/run": {
       "post": {
-        "description": "Triggers the Master Agent Orchestrator closed-loop cycle.\n\nAnswers 503 without starting a run when QA_ORCHESTRATOR_RUN_ENABLED is false.",
+        "description": "Runs the scripted test pipeline: a fixed list of steps, no language model, nothing deployed or merged.\n\nAnswers 503 without starting a run when QA_ORCHESTRATOR_RUN_ENABLED is false.",
         "operationId": "trigger_orchestrator_loop_qa_orchestrator_run_post",
         "requestBody": {
           "content": {
@@ -13977,7 +14092,7 @@
     },
     "/qa/performance/stress-test": {
       "post": {
-        "description": "Executes an async high-concurrency load test and returns statistical latency distribution and RPS.",
+        "description": "Runs an async load test (at most 30 concurrent requests); returns latency percentiles and requests per second.",
         "operationId": "run_stress_test_qa_performance_stress_test_post",
         "requestBody": {
           "content": {
@@ -14829,6 +14944,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "No stored run has this run_id."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -15087,6 +15212,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "No stored run has this run_id."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -15106,7 +15241,7 @@
     },
     "/qa/tests/{test_id}": {
       "get": {
-        "description": "Returns granular test evidence including Expected vs Actual assertions.",
+        "description": "Returns the stored evidence of one test in the chosen run (the latest run when none is named).",
         "operationId": "get_test_details_qa_tests__test_id__get",
         "parameters": [
           {
@@ -15522,6 +15657,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The database cannot be reached. Retry later."
           }
         },
         "summary": "Search Flights",

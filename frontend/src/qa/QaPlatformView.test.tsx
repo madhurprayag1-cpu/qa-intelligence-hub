@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { readFileSync, readdirSync } from "node:fs";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -951,9 +951,49 @@ describe("QaPlatformView after a good answer", () => {
     expect(screen.getByTestId("runner-gate-status")).not.toHaveClass(VERDICT_GREEN);
   });
 
+  it("scripted pipeline: a check that was not evaluated has a neutral chip, neither green nor red", async () => {
+    const { user } = openWith("catalog", "/qa/orchestrator/run", {
+      ...PIPELINE_READY,
+      overall_status: "BLOCKED_BY_QUALITY_GATE",
+      security_status: "NOT_EVALUATED",
+      quality_gate_status: "FAILED",
+      phases: [
+        { phase_name: "SECURITY_AUDIT", status: "NOT_EVALUATED", duration_ms: 1 },
+        { phase_name: "RUN", status: "PASSED", duration_ms: 1 },
+        { phase_name: "QUALITY_GATE", status: "FAILED", duration_ms: 1 },
+        { phase_name: "UNKNOWN", status: "SOMETHING_NEW", duration_ms: 1 },
+      ],
+    });
+    await user.click(await screen.findByTestId("trigger-orchestrator-btn"));
+
+    const notEvaluated = await screen.findByText(/^SECURITY_AUDIT: not evaluated/);
+    expect(notEvaluated).toHaveClass("badge-secondary");
+    expect(notEvaluated).not.toHaveClass("qpv-chip-phase--passed");
+    expect(notEvaluated).not.toHaveClass("qpv-chip-phase--failed");
+    expect(screen.getByText(/^RUN: PASSED/)).toHaveClass("qpv-chip-phase--passed");
+    expect(screen.getByText(/^QUALITY_GATE: FAILED/)).toHaveClass("qpv-chip-phase--failed");
+    expect(screen.getByText(/^UNKNOWN: SOMETHING_NEW/)).toHaveClass("qpv-chip-phase--failed");
+    expect(screen.getByText("BLOCKED_BY_QUALITY_GATE")).not.toHaveClass(VERDICT_GREEN);
+  });
+
   it("scripted pipeline: a report with no passed test is not green", async () => {
     const { user } = openWith("catalog", "/qa/orchestrator/run", { ...PIPELINE_READY, executed_tests: 0, passed_tests: 0 });
     await user.click(await screen.findByTestId("trigger-orchestrator-btn"));
     expect(await screen.findByText("PRODUCTION_READY")).not.toHaveClass(VERDICT_GREEN);
+  });
+});
+
+describe("QaPlatformView stat cards from the keyboard", () => {
+  it.each([
+    ["stat-card-automated-tests", "tests"],
+    ["stat-card-quality-gate", "runs"],
+  ])("%s opens its explorer with Space, without scrolling the page", async (card, subTab) => {
+    window.history.replaceState(null, "", "/?tab=qa-platform&subtab=overview");
+    stubQaBackend([]);
+    render(<Harness />);
+
+    // false: the browser's own action for Space (scrolling) was stopped.
+    expect(fireEvent.keyDown(await screen.findByTestId(card), { key: " " })).toBe(false);
+    await waitFor(() => expect(screen.getByTestId(`qa-subtab-${subTab}`)).toHaveAttribute("aria-current", "true"));
   });
 });

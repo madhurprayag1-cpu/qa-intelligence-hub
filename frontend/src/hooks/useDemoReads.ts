@@ -14,7 +14,7 @@ import { fetchHealth, onHealthAnswer } from "../api";
 export type DemoReads = "checking" | "unknown" | "hidden" | "allowed";
 
 /** Error text of a view whose records were not requested because the health check failed. */
-export const HEALTH_CHECK_FAILED = "The backend did not answer the health check, so these records were not requested.";
+export const HEALTH_CHECK_FAILED = "The backend health check failed, so these records were not requested.";
 
 /**
  * The shell's read-only flag fails safe: it is also `true` before /health

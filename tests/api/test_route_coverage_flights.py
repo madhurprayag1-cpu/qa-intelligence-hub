@@ -1,16 +1,19 @@
-"""HTTP tests for GET /flights/search (gap review S7: route had no HTTP test).
+"""HTTP tests for GET /flights and GET /flights/search (gap review S7: the alias had no HTTP test).
 
 /flights/search is a public alias of the canonical /search/flights. These
 tests pin the alias to the canonical contract: same results, same validation,
 same calendar-day scoping, and engineered defects stay off in production.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.production_safety import ProductionSafetyMiddleware
+from app.models.flight import Flight
+from app.routers import flights
 
 SEARCH_KEYS = {
     "flight_id",
@@ -121,3 +124,43 @@ def test_alias_applies_stale_inventory_defect_only_outside_production(client, pr
     assert hermetic.status_code == 200
     assert hermetic.json()
     assert all(flight["available_seats"] == 999 for flight in hermetic.json())
+
+
+# --- GET /flights: upcoming departures first ---------------------------------
+
+
+def _departures(client) -> list[datetime]:
+    response = client.get("/flights")
+    assert response.status_code == 200
+    return [datetime.fromisoformat(flight["departure_time"]).replace(tzinfo=timezone.utc) for flight in response.json()]
+
+
+def test_flight_list_starts_with_the_next_departures(client):
+    before = datetime.now(timezone.utc)
+    departures = _departures(client)
+
+    assert len(departures) == 100
+    assert departures[0] > before, "the first listed flight has already departed"
+    upcoming = [departure for departure in departures if departure > before]
+    assert departures[: len(upcoming)] == sorted(upcoming), "upcoming flights come first, the next one on top"
+
+
+def test_departed_flights_only_fill_the_rest_of_the_flight_list(client, db_session, monkeypatch):
+    newest = db_session.scalars(
+        select(Flight.departure_time)
+        .where(Flight.active.is_(True))
+        .order_by(Flight.departure_time.desc())
+        .distinct()
+        .limit(3)
+    ).all()
+    # A clock at the third last departure time: that flight is departed, only the last two times are upcoming.
+    now = newest[-1] if newest[-1].tzinfo else newest[-1].replace(tzinfo=timezone.utc)
+    monkeypatch.setattr(flights, "utc_now", lambda: now)
+
+    departures = _departures(client)
+    upcoming = [departure for departure in departures if departure > now]
+
+    assert len(departures) == 100, "a schedule that runs out must not empty the list"
+    assert sorted(set(upcoming)) == sorted(t if t.tzinfo else t.replace(tzinfo=timezone.utc) for t in newest[:2])
+    assert departures[: len(upcoming)] == sorted(upcoming)
+    assert all(departure <= now for departure in departures[len(upcoming) :])
