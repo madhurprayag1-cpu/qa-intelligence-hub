@@ -1,6 +1,6 @@
-# Autonomous AI Development Workflow & Operating Protocol
+# Workflow for AI Coding Assistants
 
-> **Purpose**: Eliminates repetitive prompt-engineering and manual instructions. Enables the AI coding agent to autonomously discover repository context, preserve architecture, execute tasks, validate outcomes, and maintain project hygiene when prompted with short directives like:  
+> **Purpose**: Rules for an AI coding assistant that works on this repository, so that a short directive is enough. The assistant finds the context, keeps the architecture, makes the change and runs the checks. Example directive:
 > `"Continue the next roadmap task."`
 
 ---
@@ -14,7 +14,7 @@
    - Preserve existing architecture, contracts, tests, and configuration.
    - Explain non-obvious engineering decisions and trade-offs clearly.
 3. **Core Mandate**:
-   - The platform is a connected, production-grade Quality Engineering ecosystem ([ENGINEERING_PRINCIPLES.md](ENGINEERING_PRINCIPLES.md) section 2).
+   - The parts of the platform work together ([ENGINEERING_PRINCIPLES.md](ENGINEERING_PRINCIPLES.md) section 2).
    - Every feature must solve a recognizable QA/engineering problem.
    - Code is complete only when verified by automated tests and governance policies.
 
@@ -47,10 +47,10 @@ All changes must strictly preserve the following architectural pillars:
 * **Offline Hermetic Rule**: All core features and automated tests must pass offline using `MockAIProvider` and `MockEmbeddingProvider` without requiring internet connectivity or external API keys.
 
 ### B. Domain-Pack Decoupling (ENGINEERING_PRINCIPLES.md section 8)
-* The platform core (`qa-engine`, `ai-engine`, `backend/app/routers`, UI framework) is strictly domain-agnostic.
+* Keep shared logic in `qa-engine` and `ai-engine` free of domain rules.
 * Industry-specific rules, schemas, knowledge documents, defect catalogs, and factories belong in `domains/<domain_name>/`.
-* Zero hardcoded domain switches (`if domain == 'airline'`) in reusable core logic.
-* Core engines discover domain capabilities and knowledge dynamically through `DomainRegistry` and `DomainPack` contracts.
+* Do not add domain branches (`if domain == 'airline'`) to shared logic. A few core files do keep a fixed list of domains; they are named in [domain-extension-guide.md](domain-extension-guide.md#3-what-a-new-domain-must-change).
+* Shared code reads a pack's knowledge, defects and regression map through `DomainRegistry` and the `DomainPack` contract.
 
 ### C. Synthetic & Public-Safe Data Discipline (ENGINEERING_PRINCIPLES.md sections 8 & 12)
 * **Zero Proprietary Data**: Never commit or use employer confidential data, customer records, production credentials, internal URLs, or real payment details.
@@ -171,7 +171,7 @@ FILES CHANGED:
 - <file2>
 VALIDATION:
 - Pytest: X/X passed (100%)
-- Playwright E2E: 17/17 passed (or N/A if unaffected)
+- Playwright E2E: X/X passed (or N/A if unaffected)
 - Lint/Build: Clean
 COMMIT: <commit hash> <commit message>
 ROADMAP CURRENT PHASE: <Phase Number and Title>
