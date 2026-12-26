@@ -139,6 +139,52 @@ for (const width of [360, 412, 768, 1280]) {
   });
 }
 
+/** Size and line count of each element, and into how many parts its hyphens split the text. */
+async function measureText(elements: Locator) {
+  return elements.evaluateAll((found) =>
+    found.map((element) => {
+      const text = element.textContent ?? "";
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const lines = new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size;
+      const { width, height } = element.getBoundingClientRect();
+      return { text, width, height, lines, parts: text.split("-").length };
+    }),
+  );
+}
+
+test.describe("Test Explorer table at 360px", () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test("TABLE-360: the test table keeps readable columns and run links of at least 24px", async ({ page }) => {
+    await page.goto("/?tab=qa-platform&subtab=tests");
+    const table = page.getByTestId("test-evidence-table");
+    const runLinks = table.getByRole("button", { name: /^RUN-/ });
+    await expect(runLinks.first()).toBeVisible();
+
+    const links = await measureText(runLinks);
+    // WCAG 2.2, 2.5.8: a 24px target needs no free space around it.
+    expect(links.filter(({ width, height }) => width < 24 || height < 24), "run links under 24px").toEqual([]);
+    // An ID may break after a hyphen, never inside a part.
+    const ids = [...links, ...(await measureText(table.locator("tbody code")))];
+    expect(ids.length, "every row has a run ID and a capability ID").toBe(2 * links.length);
+    expect(ids.filter(({ lines, parts }) => lines > parts), "IDs broken inside a part").toEqual([]);
+    // The table is wider than the screen and scrolls in its own box; the page does not.
+    const { scrollWidth, clientWidth } = await table.evaluate((element) => ({
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+    }));
+    expect(scrollWidth, "the table scrolls instead of squeezing its columns").toBeGreaterThan(clientWidth);
+    await expectNoHorizontalPageScroll(page);
+
+    // The telecom tests have short names, so only the column's own minimum keeps their file paths readable.
+    await page.getByTestId("filter-domain-select").selectOption("telecom");
+    await expect(table.locator("tbody tr").first()).toContainText("TELECOM");
+    const nameColumn = await table.locator("th", { hasText: "Test Name" }).boundingBox();
+    expect(nameColumn?.width, "width of the test name column").toBeGreaterThan(179);
+  });
+});
+
 test("FIXED-01: a fixed box inside an opened panel is placed on the screen, not on the panel", async ({ page }) => {
   await page.goto("/?tab=manage");
   const card = page.locator(".card.fade-in").first();
