@@ -20,7 +20,7 @@ function order(id: string, status = "PAID", total = 99.5) {
 
 const TOTALS = { subtotal: 79.99, discount_amount: 8, shipping_cost: 4.99, tax_amount: 5.76, total_amount: 82.74 };
 
-type Handler = (url: string, init?: RequestInit) => Response | undefined;
+type Handler = (url: string, init?: RequestInit) => Response | Promise<Response> | undefined;
 
 /** Not the public demo, so the records load; the forms must stay off through the read-only flag alone. */
 const writableHealth: Handler = (url) =>
@@ -137,6 +137,48 @@ describe("EcommerceView catalog and orders", () => {
 
     await waitFor(() => expect(callsTo(fetchMock, "GET", "/ecommerce/products")).toHaveLength(2));
     expect(callsTo(fetchMock, "GET", "/ecommerce/orders")).toHaveLength(2);
+  });
+});
+
+describe("EcommerceView return form order ID", () => {
+  it.each([
+    { name: "keeps an ID typed before the order list arrives", typed: "ORD-TYPED", expected: "ORD-TYPED" },
+    { name: "prefills the latest order when the field is still empty", typed: "", expected: "ORD-1" },
+  ])("$name", async ({ typed, expected }) => {
+    let answerOrders: (response: Response) => void = () => {};
+    const heldOrders = new Promise<Response>((resolve) => (answerOrders = resolve));
+    const fetchMock = stubShop({}, (url, init) =>
+      (init?.method ?? "GET") === "GET" && url.endsWith("/ecommerce/orders") ? heldOrders : undefined,
+    );
+    const user = userEvent.setup();
+
+    render(<EcommerceView />);
+    await waitFor(() => expect(callsTo(fetchMock, "GET", "/ecommerce/orders")).toHaveLength(1));
+    const orderId = screen.getByTestId("input-rma-order-id");
+    expect(orderId).toHaveValue("");
+    if (typed) await user.type(orderId, typed);
+    answerOrders(jsonResponse([order("ORD-1")]));
+
+    // The order list is on screen, so the answer has been handled.
+    await waitFor(() => expect(screen.getByTestId("select-order-id")).toHaveValue("ORD-1"));
+    expect(orderId).toHaveValue(expected);
+  });
+
+  it("keeps a typed ID when the orders are refreshed", async () => {
+    const orders = [order("ORD-1")];
+    stubShop({ orders });
+    const user = userEvent.setup();
+
+    render(<EcommerceView />);
+    const orderId = screen.getByTestId("input-rma-order-id");
+    await waitFor(() => expect(orderId).toHaveValue("ORD-1"));
+    await user.clear(orderId);
+    await user.type(orderId, "ORD-TYPED");
+    orders.unshift(order("ORD-2"));
+    await user.click(screen.getByTestId("ecommerce-refresh-btn"));
+
+    expect(await within(screen.getByTestId("select-order-id")).findByRole("option", { name: /ORD-2/ })).toBeInTheDocument();
+    expect(orderId).toHaveValue("ORD-TYPED");
   });
 });
 
