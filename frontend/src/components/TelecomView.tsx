@@ -12,6 +12,7 @@ import {
   type CdrHistoryItem,
   type CdrToRate,
 } from "../api";
+import type { ApiSchema } from "../apiContract";
 import { useDemoReads } from "../hooks/useDemoReads";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { LoadError, LoadingSkeleton } from "./DataState";
@@ -26,6 +27,8 @@ import type {
   TelecomSimSwapResult,
   TelecomSubscriber,
 } from "../types";
+
+type SubscriptionStatus = ApiSchema<"SubscriptionStatus">;
 
 // Rating-form choices. The option values are the form's own (upper case); the
 // third entry is the backend enum value sent in the CDR, so every choice is one
@@ -44,6 +47,13 @@ const CDR_ZONE_OPTIONS = [
   ["ROAMING_ZONE_1", "Roaming Zone 1 (EU / North America)", "roaming_zone_1"],
   ["ROAMING_ZONE_2", "Roaming Zone 2 (Rest of world)", "roaming_zone_2"],
 ] as const satisfies ReadonlyArray<readonly [string, string, NonNullable<CdrToRate["zone"]>]>;
+
+// Not every status can follow every other one; the backend's state machine decides that.
+const SUBSCRIPTION_STATUS_OPTIONS = [
+  ["ACTIVE", "ACTIVE", "active"],
+  ["SUSPENDED", "SUSPENDED", "suspended"],
+  ["TERMINATED", "TERMINATED", "terminated"],
+] as const satisfies ReadonlyArray<readonly [string, string, SubscriptionStatus]>;
 
 /** The backend enum value for a form option value (falls back to the first option). */
 function contractValue<T extends string>(options: ReadonlyArray<readonly [string, string, T]>, formValue: string): T {
@@ -341,7 +351,7 @@ function TelecomViewInner({
     try {
       const res = await updateTelecomSubscriberStatus(
         activeSubscriber.msisdn,
-        targetSubStatus,
+        contractValue(SUBSCRIPTION_STATUS_OPTIONS, targetSubStatus),
         lifecycleDefect ? lifecycleDefect : undefined
       );
       setActiveSubscriber(res);
@@ -642,9 +652,11 @@ function TelecomViewInner({
                   onChange={(e) => setTargetSubStatus(e.target.value)}
                   data-testid="select-sub-status"
                 >
-                  <option value="ACTIVE">ACTIVE</option>
-                  <option value="SUSPENDED">SUSPENDED</option>
-                  <option value="TERMINATED">TERMINATED</option>
+                  {SUBSCRIPTION_STATUS_OPTIONS.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div className="form-group flex-1">

@@ -10,12 +10,6 @@ import { holdRequests, injectFault, SERVER_ERROR_DETAIL, settleUi } from "./fixt
  * failure or a held/slow response); each test then heals the fault and
  * proves the user recovers by retrying. Unhappy paths with real data: a
  * route with no flights, and passenger data the backend rejects.
- *
- * KNOWN GAPS (today's behaviour, asserted so a fix must flip the test):
- *   AF-KG-01 A failed search keeps the previous route's results on screen
- *            under the error banner (stale data for a route not asked for).
- *   AF-KG-02 When the initial search on page load fails, the page shows no
- *            results and no error: a blank grid.
  */
 
 const apiBase = process.env.API_BASE_URL || process.env.BACKEND_URL || "http://127.0.0.1:8000";
@@ -169,37 +163,33 @@ test.describe("Airline search under API faults", () => {
     await expect(page.getByTestId("error-banner")).toHaveCount(0);
   });
 
-  test("AF-KG-01 (known gap): a failed search leaves the previous route's results on screen", async ({ page }) => {
+  test("AF-KG-01: a failed search removes the previous route's results", async ({ page }) => {
     const booking = await openBooking(page);
-    const initialCards = flightCards(page);
-    await expect(initialCards.first()).toContainText("SKG"); // initial ATH-SKG results
+    await expect(flightCards(page).first()).toContainText("SKG"); // initial ATH-SKG results
 
     const fault = await injectFault(page, SEARCH_API, { kind: "json-error", status: 500 });
     await searchRoute(booking, "LHR", "JFK");
     await expect(page.getByTestId("error-banner")).toBeVisible();
 
-    // Today: the ATH-SKG cards stay under the error for an LHR-JFK search.
-    await expect(initialCards.first()).toBeVisible();
-    await expect(initialCards.first()).toContainText("SKG");
-    await expect(initialCards.first()).not.toContainText("JFK");
+    // No ATH-SKG card may stay under the error for an LHR-JFK search.
+    await expect(flightCards(page)).toHaveCount(0);
     await fault.heal();
   });
 
-  test("AF-KG-02 (known gap): a failed initial search leaves a blank grid with no error", async ({ page }) => {
+  test("AF-KG-02: a failed initial search shows the error, and Retry loads the flights", async ({ page }) => {
     const fault = await injectFault(page, SEARCH_API, { kind: "json-error", status: 503, detail: "Search unavailable" });
     const booking = new FlightBookingPage(page);
     await booking.goto();
 
-    await expect.poll(() => fault.hits()).toBeGreaterThan(0);
-    await settleUi(page);
-    // Today: nothing tells the user the search failed.
-    await expect(page.getByTestId("error-banner")).toHaveCount(0);
+    const banner = page.getByTestId("error-banner");
+    await expect(banner).toContainText("Flights unavailable");
+    await expect(banner).toContainText("Search unavailable");
     await expect(flightCards(page)).toHaveCount(0);
 
-    // A manual search after the outage recovers.
     await fault.heal();
-    await booking.searchButton.click();
-    await expect(flightCards(page).first()).toBeVisible({ timeout: 10000 });
+    await banner.getByRole("button", { name: "Retry" }).click();
+    await expect(flightCards(page).first()).toContainText("SKG");
+    await expect(banner).toHaveCount(0);
   });
 });
 

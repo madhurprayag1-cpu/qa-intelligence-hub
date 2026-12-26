@@ -1,5 +1,15 @@
+import type { ApiSchema } from "../apiContract";
 import type { EcommerceProduct } from "../types";
 import { EmptyState, LoadError, LoadingSkeleton } from "./DataState";
+
+/** One label per category of the API contract; a missing or unknown one fails the type check. */
+const CATEGORY_LABELS: Record<ApiSchema<"ProductCategory">, string> = {
+  ELECTRONICS: "Electronics",
+  APPAREL: "Apparel",
+  HOME_GOODS: "Home Goods",
+  BOOKS: "Books",
+  BEAUTY: "Beauty",
+};
 
 interface EcommerceCatalogViewProps {
   products: EcommerceProduct[];
@@ -42,10 +52,11 @@ export function EcommerceCatalogView({
           data-testid="select-product-category"
         >
           <option value="">All Categories</option>
-          <option value="ELECTRONICS">Electronics</option>
-          <option value="APPAREL">Apparel</option>
-          <option value="HOME_GOODS">Home Goods</option>
-          <option value="ACCESSORIES">Accessories</option>
+          {Object.entries(CATEGORY_LABELS).map(([category, label]) => (
+            <option key={category} value={category}>
+              {label}
+            </option>
+          ))}
         </select>
         <label className="checkbox-label text-sm">
           <input

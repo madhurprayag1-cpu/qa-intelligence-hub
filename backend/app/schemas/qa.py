@@ -81,7 +81,10 @@ class QaTestLayer(BaseModel):
     id: str
     name: str
     path: str
-    test_count: int
+    test_count: int = Field(
+        description="With include_all: catalog entries of this layer, 0 when no catalog is deployed. "
+        "Without it: example results the simulated runner generates, not a count of real tests."
+    )
     description: str
     layer_type: str
 
@@ -90,7 +93,7 @@ class QaLayersResponse(BaseModel):
     """GET /qa/layers. ``total_capabilities`` is present only with ``include_all=true`` and a deployed catalog."""
 
     total_layers: int
-    total_tests: int = Field(description="Sum of test_count; with include_all it counts cataloged capabilities.")
+    total_tests: int = Field(description="Sum of test_count, see there. Not the test count of a CI run.")
     total_capabilities: Optional[int] = Field(default=None, description="Only in the catalog view (include_all=true).")
     layers: List[QaTestLayer]
 
@@ -601,8 +604,9 @@ class QaTestEvidence(BaseModel):
         deprecated=True,
         description="Deprecated: evidence snapshots hold no execution id per test. Empty means not recorded; use run_id.",
     )
-    duration_sec: Number
-    duration_ms: float
+    duration_sec: Number = Field(description="0 also when no duration was recorded: check duration_recorded.")
+    duration_ms: float = Field(description="0 also when no duration was recorded: check duration_recorded.")
+    duration_recorded: bool = Field(description="Whether the stored record holds a duration. Tells 0 from missing.")
     timestamp: Optional[str]
     environment: Optional[str]
     commit_sha: Optional[str]
