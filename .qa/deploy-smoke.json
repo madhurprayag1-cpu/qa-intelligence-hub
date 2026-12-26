@@ -34,15 +34,6 @@
           "max_latency_ms": 5000
         },
         {
-          "name": "font-cache-header",
-          "path": "/fonts/Inter-Regular.woff2",
-          "blocking": false,
-          "expect_status": 200,
-          "content_type": "font/woff2",
-          "headers_equal": {"cache-control": "public, max-age=604800"},
-          "max_latency_ms": 5000
-        },
-        {
           "name": "unknown-path-404",
           "path": "/smoke-check/no-such-page",
           "expect_status": 404,

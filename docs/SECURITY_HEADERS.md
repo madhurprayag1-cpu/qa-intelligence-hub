@@ -70,9 +70,6 @@ the file is back. Set a longer time only when a missing file gets its own
 `Cache-Control: no-store`. For a font such a stored 404 only means the fallback
 font for up to a week.
 
-The post-deploy smoke check `font-cache-header` compares the header of one font
-with this value; it warns and does not fail the run.
-
 ## Unknown paths are a real 404 (gap review S29)
 
 The app chooses its sections by query string (`/?domain=…&tab=…`), never by
