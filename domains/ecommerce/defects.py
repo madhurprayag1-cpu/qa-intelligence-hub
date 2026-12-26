@@ -1,6 +1,6 @@
 """E-Commerce Domain Defect Catalog & Simulation Definitions.
 
-Adheres strictly to AGENTS.md Section 9 and Master Architecture Directive:
+Follows docs/ENGINEERING_PRINCIPLES.md, section 9:
 - Documents 6 reproducible, realistic defects in enterprise e-commerce platforms.
 - Demonstrates QA detection across inventory race conditions, financial pricing tampering,
   discount stacking, state machine desync, stale cache drift, and duplicate refund credits.

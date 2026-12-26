@@ -1,6 +1,6 @@
 """Synthetic Data Factories for E-Commerce Domain.
 
-Adheres strictly to AGENTS.md Section 12 & Master Architecture Directive:
+Follows docs/ENGINEERING_PRINCIPLES.md, section 12:
 - 100% synthetic, deterministic data generation inheriting from base_factories.
 - Zero proprietary employer or customer data.
 - Covers Products, Customers, Carts, Orders, Returns, and Promo Codes.

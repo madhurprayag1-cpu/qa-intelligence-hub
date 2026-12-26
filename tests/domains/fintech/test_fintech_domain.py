@@ -78,7 +78,10 @@ def test_fintech_domain_pack_registered():
     # Assert metadata & regulatory standards
     meta = pack.metadata
     assert "ISO 20022" in meta["iso_standard"]
-    assert "PCI DSS 4.0" in meta["regulatory_frameworks"]
+    assert meta["regulatory_frameworks"] == [
+        "PCI DSS 4.0 (sample text only)",
+        "Bank Secrecy Act / AML (simulated rules)",
+    ]
     assert "USD" in meta["supported_currencies"]
     assert meta["aml_reporting_threshold"] == 10000.0
 
