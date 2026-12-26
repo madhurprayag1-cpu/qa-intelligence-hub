@@ -8,12 +8,17 @@ heading (``file.md#anchor``), the heading must exist. External links
 lists every Markdown file under docs/, that AGENTS.md stays a short guide, and
 that the engineering-principle section numbers cited across the code base
 ("AGENTS.md Section N") still exist in docs/ENGINEERING_PRINCIPLES.md.
+
+Line anchors (``file#L10-L20``) must point at lines that exist, and every test
+that a security document names as evidence must still exist.
 """
 
 from __future__ import annotations
 
+import ast
 import re
 import unicodedata
+from functools import lru_cache
 from pathlib import Path
 
 import pytest
@@ -27,11 +32,27 @@ ALL_DOCS = sorted(
 DOCS_INDEX = ROOT / "docs" / "README.md"
 PRINCIPLES = ROOT / "docs" / "ENGINEERING_PRINCIPLES.md"
 AGENTS_MAX_LINES = 300
+# Documents that name tests as evidence for a control.
+SECURITY_DOCS = [
+    "docs/ASVS_MAPPING.md",
+    "docs/SECURITY_ENDPOINT_INVENTORY.md",
+    "docs/THREAT_MODEL.md",
+    "docs/security/OWASP_LLM_TOP10.md",
+]
+# Has one out-of-range anchor into AGENTS.md. Remove the entry when it is fixed.
+LINE_ANCHORS_NOT_CHECKED = {"docs/DEPLOYMENT.md"}
 
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _INLINE_CODE = re.compile(r"`[^`]*`")
 _LINK = re.compile(r"!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 _EXTERNAL = ("http://", "https://", "mailto:")
+_LINE_ANCHOR = re.compile(r"L(\d+)(?:-L(\d+))?")
+# A test file, a test function, or both: `test_file.py`, `tests/x/test_file.py`,
+# `tests/x/test_file.py::test_name`, `test_name`, `test_prefix_*`. The lookbehind
+# leaves out route parameters such as `{test_id}`.
+_CITED_TEST = re.compile(
+    r"(?P<file>(?<![\w{])[\w./-]*\btest_\w+\.py)(?:::(?P<member>test_\w+))?|(?<![\w{/.])(?P<name>test_\w+\*?)"
+)
 
 
 def _prose_lines(text: str) -> list[str]:
@@ -94,6 +115,57 @@ def broken_links(doc: Path) -> list[str]:
     return problems
 
 
+def broken_line_anchors(doc: Path) -> list[str]:
+    """Links to ``file#L10`` or ``file#L10-L20`` whose lines do not exist."""
+    problems = []
+    for target in relative_links(doc.read_text(encoding="utf-8")):
+        path_part, _, fragment = target.partition("#")
+        match = _LINE_ANCHOR.fullmatch(fragment)
+        dest = doc if not path_part else (doc.parent / path_part).resolve()
+        if not match or not dest.is_file():
+            continue
+        first, last = int(match[1]), int(match[2] or match[1])
+        count = len(dest.read_text(encoding="utf-8").splitlines())
+        if not 1 <= first <= last <= count:
+            problems.append(f"{target}: the file has {count} lines")
+    return problems
+
+
+def _test_functions(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    return {
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_")
+    }
+
+
+@lru_cache(maxsize=1)
+def python_tests() -> dict[str, set[str]]:
+    """Test file (repository path) -> the names of its test functions."""
+    files = [p for folder in ("tests", "backend/tests") for p in (ROOT / folder).rglob("test_*.py")]
+    return {p.relative_to(ROOT).as_posix(): _test_functions(p) for p in files}
+
+
+def missing_cited_tests(text: str, tests: dict[str, set[str]]) -> list[str]:
+    """Tests named in inline code in ``text`` that are not in ``tests``."""
+    every_name = set().union(*tests.values())
+    missing = []
+    for span in _INLINE_CODE.findall(text):
+        for cited in _CITED_TEST.finditer(span):
+            file, member, name = cited["file"], cited["member"], cited["name"]
+            if file:
+                names = [tests[path] for path in tests if path == file or path.endswith(f"/{file}")]
+                found = any(member is None or member in group for group in names)
+            elif name.endswith("*"):
+                found = any(test.startswith(name[:-1]) for test in every_name)
+            else:
+                found = name in every_name
+            if not found:
+                missing.append(cited[0])
+    return missing
+
+
 def test_entry_docs_exist():
     assert set(ENTRY_DOCS) <= set(ALL_DOCS)
 
@@ -103,6 +175,16 @@ def test_relative_links_resolve(name):
     doc = ROOT / name
     assert doc.is_file(), name
     assert broken_links(doc) == []
+
+
+@pytest.mark.parametrize("name", sorted(set(ALL_DOCS) - LINE_ANCHORS_NOT_CHECKED))
+def test_line_anchors_resolve(name):
+    assert broken_line_anchors(ROOT / name) == []
+
+
+@pytest.mark.parametrize("name", SECURITY_DOCS)
+def test_tests_cited_in_security_docs_exist(name):
+    assert missing_cited_tests((ROOT / name).read_text(encoding="utf-8"), python_tests()) == []
 
 
 def test_docs_index_lists_every_doc():
@@ -152,3 +234,32 @@ def test_heading_slug_matches_github():
     assert heading_slug("Start here") == "start-here"
     assert heading_slug("7. Promoting to production (8 PM)") == "7-promoting-to-production-8-pm"
     assert heading_slug("🚀 Quickstart") == "-quickstart"
+
+
+def test_checker_reports_line_anchor_past_the_end(tmp_path):
+    (tmp_path / "code.py").write_text("one\ntwo\nthree\n", encoding="utf-8")
+    doc = tmp_path / "doc.md"
+    doc.write_text(
+        "[ok](code.py#L1) [ok](code.py#L2-L3) [end](code.py#L3-L4) [zero](code.py#L0) [order](code.py#L3-L2)\n",
+        encoding="utf-8",
+    )
+    assert broken_line_anchors(doc) == [
+        "code.py#L3-L4: the file has 3 lines",
+        "code.py#L0: the file has 3 lines",
+        "code.py#L3-L2: the file has 3 lines",
+    ]
+
+
+def test_checker_reports_cited_tests_that_do_not_exist():
+    tests = {"tests/api/test_a.py": {"test_one", "test_two_ways"}, "tests/unit/test_b.py": {"test_three"}}
+    text = (
+        "`test_one`, `test_two_*`, `tests/api/test_a.py`, `test_b.py`, `tests/api/test_a.py::test_one`, "
+        "`/qa/tests/{test_id}`, test_not_code\n"
+        "`test_gone`, `test_gone_*`, `tests/api/test_gone.py`, `tests/api/test_a.py::test_three`\n"
+    )
+    assert missing_cited_tests(text, tests) == [
+        "test_gone",
+        "test_gone_*",
+        "tests/api/test_gone.py",
+        "tests/api/test_a.py::test_three",
+    ]

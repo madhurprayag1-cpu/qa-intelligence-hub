@@ -82,6 +82,61 @@ Thresholds not met: domain 'healthcare' case pass rate 0.5 < 1.0 (1/2 passed; fa
 `hallucination_rate`, `fact_recall`, `term_groundedness`, retrieval recall/MRR,
 `reference_similarity` and `embedding_groundedness` are reported, not gated.
 
+## Live run results (13 to 25 December 2026)
+
+Every run of `nightly-llm-eval.yml` up to 2026-12-25 16:30 UTC. Date, trigger and
+conclusion come from the GitHub Actions API; status and cases passed come from the summary
+in each job log. Both were read on 2026-12-25. This table is typed by hand and is not
+updated automatically.
+
+| Started (UTC) | Run | Trigger | GitHub conclusion | Report status | Cases passed | Note |
+|---|---|---|---|---|---|---|
+| 2026-12-13 12:38 | [49110543883](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/49110543883) | manual | success | SKIPPED | not run | No provider key was set, so no model was called. Green, but not a pass. |
+| 2026-12-13 17:43 | [49142241382](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/49142241382) | manual | failure | PROVIDER_ERROR | 0 of 15 ran | Claude `claude-haiku-4-5`: HTTP 400 on the first case. |
+| 2026-12-14 02:59 | [49202199501](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/49202199501) | manual | failure | PROVIDER_ERROR | 0 of 15 ran | Claude `claude-haiku-4-5`: HTTP 400 on the first case. |
+| 2026-12-14 15:02 | [49316488635](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/49316488635) | manual | failure | FAILED | 9/15 | First run on Gemini. Below the 0.8 case pass rate. |
+| 2026-12-14 15:20 | [49320429989](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/49320429989) | manual | failure | FAILED | 9/15 | Same six cases failed. |
+| 2026-12-14 16:11 | [49331421646](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/49331421646) | manual | success | PASSED | 14/15 | First run after the scorer and dataset change in #137. |
+| 2026-12-14 20:01 | [49379733975](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/49379733975) | schedule | success | PASSED | 12/15 | Exactly at the 0.8 minimum. |
+| 2026-12-16 14:53 | [49825345551](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/49825345551) | schedule | failure | FAILED | 11/15 | Gates scored real-embedding retrieval; see "Retrieval floor". |
+| 2026-12-16 16:33 | [49847577609](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/49847577609) | manual, branch | failure | FAILED | 11/15 | Diagnostic run on a branch; same four cases failed. |
+| 2026-12-16 16:46 | [49850460572](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/49850460572) | manual, branch | success | PASSED | 15/15 | Branch run with the change merged in #256. |
+| 2026-12-17 10:35 | [50033027305](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/50033027305) | schedule | success | PASSED | 15/15 | |
+| 2026-12-18 10:04 | [50272357570](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/50272357570) | schedule | success | PASSED | 15/15 | |
+| 2026-12-19 09:39 | [50471844194](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/50471844194) | schedule | success | PASSED | 15/15 | |
+| 2026-12-20 10:03 | [50611020235](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/50611020235) | schedule | success | PASSED | 15/15 | Sunday run: the LLM judge graded all 24 calibration items. |
+| 2026-12-21 11:13 | [50788143863](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/50788143863) | schedule | success | PASSED | 15/15 | |
+| 2026-12-22 10:48 | [51038226426](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/51038226426) | schedule | success | PASSED | 15/15 | |
+| 2026-12-23 10:56 | [51314955294](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/51314955294) | schedule | failure | PROVIDER_ERROR | 1/15 (14 not run) | Gemini timed out twice on the second case, so the run stopped. |
+| 2026-12-24 10:56 | [51570262045](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/51570262045) | schedule | success | PASSED | 14/15 | RAG-PARA-01 failed. |
+| 2026-12-25 11:07 | [51775322417](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/51775322417) | schedule | success | PASSED | 15/15 | |
+
+How to read it:
+
+- 19 runs: 12 green and 7 red on GitHub. One green run was a skip, so 11 runs passed.
+- Three red runs were provider errors, not wrong answers. Four red runs scored all 15
+  cases and missed the thresholds.
+- So 15 runs scored the full set, and 11 of those met the thresholds.
+- The runs are not like-for-like. They ran on different commits, and the scorer, the
+  retrieval setup and some dataset keywords changed in between (#137 on 2026-12-14, #250
+  and #256 on 2026-12-16). Those changes are part of why later runs pass. #256 did not
+  change a threshold.
+- The set is 15 short questions on synthetic documents, asked once per run. It is a
+  regression check, not a measure of how good the model is on real questions.
+
+Not known from this record:
+
+- The exact model version before 2026-12-16: those reports did not record it.
+- How the model does on questions written after the documents were fixed: there is no
+  held-out question set.
+- The answers themselves: reports do not store them. Evidence artifacts are kept for 30
+  days, so the detail behind older rows will expire.
+
+**Dataset and documents were aligned.** Commit `4fc56aa` (2026-10-17), which added the
+benchmark to the strict gate, also edited three airline documents, one telecom document
+and two benchmark questions so that they match. A high score therefore partly reflects
+that alignment.
+
 ## Reference answers
 
 Each of the 15 cases in `ai-engine/rag_dataset.py` has a `reference_answer` written from

@@ -1,14 +1,15 @@
-"""Reporting Specialist Agent Tests.
+"""Template release summary tests (ReportingAgent).
 
-Adheres to AGENTS.md Section 6 & Section 20:
-- Tests ReportingAgent executive report synthesis
+See AGENTS.md Section 6 & Section 20:
+- Tests that the supplied numbers are filled into the template
 - Tests GO decision logic when all gates pass with zero regressions
 - Tests NO-GO decision logic when critical defects or policy violations occur
 - Tests MCP tool call integration for generate_release_report
+- Tests that none of the five rule-based assistants calls a model
 """
 
 import pytest
-from agents import ReportingAgent
+from agents import DefectRCAAgent, ReportingAgent, RequirementAgent, SecurityTestingAgent, UIHealingAgent
 from mcp_server import call_tool
 
 
@@ -39,8 +40,11 @@ async def test_reporting_agent_go_decision():
 
     assert run.status == "COMPLETED"
     assert run.run_id.startswith("RUN-")
-    assert "GO — APPROVED FOR RELEASE" in run.output
-    assert "Deployment to production authorized" in run.output
+    assert "**GO: the supplied signals pass the rules**" in run.output
+    assert "It is not a release approval" in run.output
+    assert "Release still needs the CI checkpoint and human approval" in run.output
+    for claim in ("authorized", "APPROVED FOR RELEASE", "defenses intact", "correlation IDs verified"):
+        assert claim not in run.output
     assert any(e.event_type == "REPORT_GENERATED" for e in run.events)
 
 
@@ -67,7 +71,7 @@ async def test_reporting_agent_no_go_on_violations():
     run = await agent.execute("Generate release sign-off", context)
 
     assert run.status == "COMPLETED"
-    assert "NO-GO — RELEASE BLOCKED" in run.output
+    assert "NO-GO: the supplied signals fail the rules" in run.output
     assert "Critical defects 1 > allowed 0" in run.output
     assert "DefectRCAAgent" in run.output
     assert "SecurityTestingAgent" in run.output
@@ -120,7 +124,27 @@ async def test_reporting_agent_blocks_go_when_revision_bound_evidence_is_missing
         "quality_gate_status": "PASSED",
     }
     run = await agent.execute("Generate release sign-off", context)
-    assert "NO-GO — RELEASE BLOCKED" in run.output
+    assert "NO-GO: the supplied signals fail the rules" in run.output
     assert "tested revision must match release revision" in run.output
     assert "review_approved must be true" in run.output
     assert "evidence reference is required" in run.output
+    assert "| **AI Groundedness Score** | Not supplied |" in run.output
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "assistant", [DefectRCAAgent, RequirementAgent, SecurityTestingAgent, ReportingAgent, UIHealingAgent]
+)
+async def test_assistants_never_call_a_model(assistant):
+    """The five assistants are fixed rules: a provider that fails on any use changes nothing."""
+
+    class NoModel:
+        def __getattribute__(self, name):
+            raise AssertionError(f"model provider used: {name}")
+
+    run = await assistant(ai_provider=NoModel()).execute(
+        "Check a booking", {"broken_selector": "#a", "dom_snippet": ""}
+    )
+
+    assert run.status in {"COMPLETED", "FAILED"}
+    assert run.output
