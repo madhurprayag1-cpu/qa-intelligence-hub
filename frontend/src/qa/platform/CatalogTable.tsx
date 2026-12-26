@@ -15,7 +15,9 @@ export function CatalogTable({ qa }: { qa: QaPlatformState }) {
     );
   }
   return (
-    <div className="qpv-catalog-table-wrap">
+    // On a phone the table scrolls sideways and holds nothing focusable, so the box itself takes the focus.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+    <div className="qpv-catalog-table-wrap" role="region" aria-label="Test catalog entries" tabIndex={0}>
       <table className="qpv-table">
         <thead>
           <tr className="qpv-table-head-row">

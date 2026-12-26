@@ -10,7 +10,7 @@ import { QaValueDashboardPage } from "../pages/QaValueDashboardPage";
 test.use({ colorScheme: "dark", reducedMotion: "reduce" });
 
 /**
- * Accessibility (axe-core, WCAG 2.1 A/AA) on the five key user journeys.
+ * Accessibility (axe-core, WCAG 2.2 A/AA) on the key user journeys.
  * Each journey is scanned at the state a real user reaches, not only on load.
  * Known open defects are listed in fixtures/a11y-known-violations.json.
  */

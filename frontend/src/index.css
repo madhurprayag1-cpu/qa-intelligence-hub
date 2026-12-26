@@ -3,7 +3,9 @@
  * docs/font-files) and JetBrains Mono (github.com/JetBrains/JetBrainsMono,
  * fonts/webfonts), both under the SIL Open Font License 1.1, see
  * public/fonts/*-OFL.txt. Only the weights the UI uses are shipped, and the
- * browser downloads a face only when the page uses it.
+ * browser downloads a face only when the page uses it. The files are cut down
+ * to Latin letters, punctuation and the symbols the UI shows; any other
+ * character is drawn with the next font of the stack.
  */
 
 @font-face {
@@ -581,7 +583,7 @@ body {
 /* The domain forms use plain fields: :where() keeps this easy to override. */
 .form-control,
 .form-input,
-:where(.form-group, .defect-hook-box) :where(select, textarea, input:not([type="checkbox"], [type="radio"])) {
+:where(.form-group, .defect-hook-box, .catalog-filters) :where(select, textarea, input:not([type="checkbox"], [type="radio"])) {
   width: 100%;
   padding: 11px 14px;
   background: var(--bg-input);
@@ -595,7 +597,7 @@ body {
 
 .form-control:focus,
 .form-input:focus,
-:where(.form-group, .defect-hook-box) :where(input, select, textarea):focus {
+:where(.form-group, .defect-hook-box, .catalog-filters) :where(input, select, textarea):focus {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px var(--primary-glow);
 }
@@ -619,6 +621,10 @@ body {
 /* Every blocked button looks blocked, whatever its colour. */
 .btn:disabled {
   opacity: 0.6;
+  cursor: not-allowed;
+}
+
+:where(select, input, textarea):disabled {
   cursor: not-allowed;
 }
 
@@ -867,6 +873,20 @@ body {
   height: 28px;
   border-radius: 50%;
   background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Number of a form section, beside its heading. */
+.step-num {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
   border: 1px solid var(--border-strong);
   display: flex;
   align-items: center;
@@ -1594,6 +1614,18 @@ body {
   color: var(--text-secondary);
 }
 
+.catalog-filters select {
+  width: auto;
+}
+
+/* 24px: the smallest target WCAG 2.2 allows without space around it (2.5.8). */
+.checkbox-label input[type="checkbox"] {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  accent-color: var(--primary);
+}
+
 .product-cards-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
@@ -2124,6 +2156,36 @@ body {
   overflow-x: auto;
 }
 
+/* The suggested test commands wrap, so all of a command can be read without a
+   mouse (a box that only scrolls sideways cannot be reached with the keyboard). */
+.app-container pre:is(.qpv-command-pytest, .qpv-command-playwright) {
+  overflow-x: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.data-table :is(th, td) {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.data-table th {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.divider {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
 /* Phone layout: everything fits a 375px-wide screen without sideways scrolling. */
 @media (max-width: 640px) {
   .header-inner,
@@ -2490,4 +2552,43 @@ body {
 .lookup-cancel-actions {
   margin-top: 16px;
   text-align: right;
+}
+
+/* ==========================================================================
+   Small text and spacing helpers
+   ========================================================================== */
+.text-secondary {
+  color: var(--text-secondary);
+}
+
+.text-sm {
+  font-size: 13px;
+}
+
+.text-xs {
+  font-size: 12px;
+}
+
+.mt-1 {
+  margin-top: 4px;
+}
+
+.mt-2 {
+  margin-top: 8px;
+}
+
+.mt-3 {
+  margin-top: 12px;
+}
+
+.mt-4 {
+  margin-top: 16px;
+}
+
+.mb-2 {
+  margin-bottom: 8px;
+}
+
+.mb-3 {
+  margin-bottom: 12px;
 }
