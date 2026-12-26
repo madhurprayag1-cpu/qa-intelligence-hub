@@ -164,9 +164,13 @@ What to know:
   The old build keeps **its own** environment variables; changing env vars in
   project settings does not affect a rolled-back deployment.
 - No database change. The old code runs against the current schema and data.
-- **After a rollback Vercel turns off auto-assignment of production domains.**
-  New pushes to `main` build but do not go live until you undo the rollback
-  (5.2). Say so in the incident issue so nobody thinks a merged fix is live.
+- **A merged fix is not live by itself.** Pushes to `main` build, but in this
+  project they go live only when a deployment is promoted (5.2 or the nightly
+  promotion). Say so in the incident issue so nobody thinks a merged fix is
+  live. The Vercel docs (`vercel.com/docs/instant-rollback`, read on
+  25 December 2026) say the same for any project after a rollback: Vercel turns
+  off auto-assignment of production domains, so new pushes do not replace the
+  rolled-back deployment.
 - Only one rollback or promotion runs per project at a time.
 - No migration runs on a rollback (builds never migrate; only the
   `migrate-production` workflow does), so no migration is applied or reverted.
@@ -181,7 +185,15 @@ When the fix is merged and its production build is READY:
 - If the fixed commit adds a migration, first run `migrate-production` for its
   SHA and wait for success ([DEPLOYMENT.md](DEPLOYMENT.md) section 7, step 3).
 
-Promoting re-enables auto-assignment, so later pushes to `main` go live again.
+**Then check one setting.** The Vercel docs (`vercel.com/docs/instant-rollback`,
+"Undo a rollback") say that this promotion turns auto-assignment of production
+domains on again, and that new pushes then go live automatically. This project
+expects the opposite: a merge to `main` waits for a promotion
+([DEPLOYMENT.md](DEPLOYMENT.md) section 7). So after 5.2 the owner opens the
+project's Settings -> Environments -> Production -> Branch Tracking and makes
+sure that **Auto-assign Custom Production Domains** is off
+(`vercel.com/docs/deployments/promoting-a-deployment`). The repository does not
+store this setting, and what a promotion does to it here has not been tested.
 
 ### 5.3 Verify after rollback or promote
 

@@ -1,151 +1,168 @@
 # QA Intelligence Hub — System Architecture
 
-The **QA Intelligence Hub** is a connected Quality Engineering platform designed to demonstrate modern software testing, test automation, AI/RAG quality evaluation, intentional defect engineering, and release governance.
+The **QA Intelligence Hub** is a portfolio Quality Engineering platform. It has a synthetic system under test (SUT) with five demo domains, and QA tooling around it: automated tests, defects that can be switched on, AI/RAG evaluation, a release quality gate and stored CI evidence.
 
 ---
 
 ## 1. High-Level Architecture Diagram
 
+Production is one Vercel project (frontend and API on the same address) with a Neon PostgreSQL database. The CI tests run the same code against their own PostgreSQL container and do not use the production database.
+
 ```mermaid
 graph TD
-    subgraph SUT ["System Under Test (SUT)"]
-        UI["React 19 Frontend (Vite + TypeScript)"]
-        API["FastAPI REST Backend (Python 3.14)"]
-        DB[(PostgreSQL 18 Database)]
-        UI -->|HTTP / JSON| API
-        API -->|SQLAlchemy 2.0| DB
+    BROWSER["Browser"]
+
+    subgraph PROD ["Production (Vercel + Neon)"]
+        UI["React 19 frontend, built by Vite<br/>(static files on Vercel)"]
+        API["FastAPI backend, Python 3.13<br/>(Vercel function, api/index.py)"]
+        DB[("Neon PostgreSQL")]
+        UI -->|"HTTP / JSON, same origin"| API
+        API -->|"SQLAlchemy 2"| DB
     end
 
-    subgraph QA_ENGINE ["QA Engine & Automation"]
-        REGISTRY["Test Registry & Tags"]
-        SELECTOR["Regression Selector"]
-        FACTORIES["Synthetic Data Factories"]
-        GATE["Quality Gate Evaluator"]
-        REGISTRY --> GATE
-        FACTORIES --> API
-        SELECTOR --> REGISTRY
-    end
-
-    subgraph AI_ENGINE ["AI Quality Engine & RAG"]
-        PROVIDER["AIProvider Abstraction Layer"]
-        MOCK["MockAIProvider (Deterministic Vectorizer)"]
-        LIVE["Gemini / Claude / OpenAI"]
-        RAG["Scalable RAG Pipeline (Ingestion + Query Plane)"]
-        EVAL["AI Evaluators (Groundedness + Relevance)"]
-        AGENTS["Specialist Agents (DefectRCAAgent)"]
+    subgraph SHARED ["Code the backend loads"]
+        DOMAINS["5 domain packs (domains/)"]
+        QAE["QA engine (qa-engine/)<br/>catalog, regression selector, quality gate rules"]
+        AIE["AI engine (ai-engine/)<br/>RAG, evaluators, rule-based QA assistants"]
+        PROVIDER["AIProvider interface<br/>(backend/app/core/ai_provider.py)"]
+        MOCK["Mock provider (offline)"]
+        LIVE["Gemini / Claude / OpenAI (optional)"]
+        AIE --> PROVIDER
         PROVIDER --> MOCK
         PROVIDER --> LIVE
-        RAG --> PROVIDER
-        EVAL --> RAG
-        AGENTS --> RAG
     end
 
-    subgraph CI_CD ["CI/CD & Observability"]
-        GHA["GitHub Actions (PostgreSQL Container)"]
-        OBS["Observability Middleware (X-Request-ID)"]
-        GHA -->|Automated Pipeline| GATE
-        API --> OBS
+    subgraph CI ["GitHub Actions"]
+        TESTS["Pytest, Vitest, Playwright<br/>on a PostgreSQL container"]
+        GATE["Release quality gate<br/>(qa-engine/cli_gate.py)"]
+        MIGRATE["migrate-production workflow<br/>(Alembic)"]
+        SMOKE["Post-deploy smoke"]
+        TESTS -->|"JUnit, RAG and other reports"| GATE
     end
+
+    BROWSER --> UI
+    API --> DOMAINS
+    API --> QAE
+    API --> AIE
+    MIGRATE -->|"before a promotion"| DB
+    SMOKE -->|"reads the live site"| UI
+    SMOKE --> API
 ```
+
+A merge to `main` builds a Vercel deployment but does not make it live. Migration, promotion and smoke are separate steps; see [DEPLOYMENT.md, section 7](DEPLOYMENT.md#7-promoting-to-production-8-pm).
 
 ---
 
 ## 2. Component Breakdown
 
 ### A. System Under Test (SUT)
-* **Domain**: Airline flight search, seat reservations, and payment processing.
-* **Authentication & 3DS Payments**: Supports 7 payment methods (`CASH`, `CREDIT_CARD`, `CREDIT_CARD_3DS`, `DEBIT_CARD`, `EASY_PAY`, `UPI`, `WALLET`) with 4 3DS challenge states (`SUCCESS`, `FAILED`, `TIMEOUT`, `CANCELLED`).
-* **Database**: PostgreSQL 18 with schema migrations managed via Alembic.
+* **Main demo**: Airline flight search, seat booking and simulated payment. Healthcare, FinTech, E-Commerce and Telecom have their own API routes and views.
+* **Payments (simulated, nothing is charged)**: 7 payment methods (`CASH`, `CREDIT_CARD`, `CREDIT_CARD_3DS`, `DEBIT_CARD`, `EASY_PAY`, `UPI`, `WALLET`) and 4 simulated 3DS results (`SUCCESS`, `FAILED`, `TIMEOUT`, `CANCELLED`).
+* **Database**: PostgreSQL, with schema migrations managed by Alembic. Versions: PostgreSQL 16 in CI, PostgreSQL 18 in Docker Compose. Production uses Neon, whose version is set in Neon and not in this repository. Without `DATABASE_URL`, local development uses a SQLite file.
+* **Request tracing**: `ObservabilityMiddleware` gives every request an `X-Request-ID` and logs its duration.
 
-### B. Defect Engineering Engine
-* **Controlled Header Ingestion**: `X-Simulate-Defect: <defect-id>`.
-* **29 Documented Defects across 5 Production Domains**:
-  * **Airline SUT (5 Defects)**:
-    * `OVERBOOKING_RACE` (`DEF-001`): Concurrency validation bypass that accepts a booking for more seats than remain (the stored seat count stops at 0; the database rejects negatives).
-    * `CALCULATION_DRIFT` (`DEF-002`): Financial itemized vs. total fare arithmetic drift.
-    * `STALE_INVENTORY` (`DEF-003`): Distributed cache inconsistency returning inflated seat count.
-    * `UPSTREAM_GATEWAY_TIMEOUT` (`DEF-004`): Partner 504 gateway failure simulation.
-    * `SCHEMA_CONTRACT_VIOLATION` (`DEF-005`): OpenAPI contract mandatory field omission.
-  * **Healthcare Domain Pack (6 Defects)**:
-    * `MRN_COLLISION` (`DEF-HC-001`): Duplicate MRN generation under concurrent patient intake.
-    * `HIPAA_PII_LEAK` (`DEF-HC-002`): Unmasked patient identifier leakage in observation audit logs.
-    * `DOSAGE_OVERFLOW` (`DEF-HC-003`): Pediatric weight-based dosage calculation overflow.
-    * `STALE_VITALS_CACHE` (`DEF-HC-004`): Stale heart rate and blood pressure observations.
-    * `FHIR_SCHEMA_VIOLATION` (`DEF-HC-005`): HL7 FHIR mandatory resource field omission.
-    * `CROSS_DOMAIN_HALLUCINATION` (`DEF-HC-006`): Cross-domain clinical recommendation fabrication.
-  * **FinTech Domain Pack (6 Defects)**:
-    * `OVERDRAFT_RACE` (`DEF-FT-001`): Concurrent transfer race driving balance below overdraft limit.
-    * `PRECISION_LOSS` (`DEF-FT-002`): Floating-point precision truncation in currency conversions.
-    * `OFAC_SANCTION_BYPASS` (`DEF-FT-003`): Specially Designated Nationals sanctions filter bypass.
-    * `IDEMPOTENCY_DUPLICATE` (`DEF-FT-004`): Gateway timeout re-execution duplicate debit.
-    * `ISO20022_CONTRACT_MISMATCH` (`DEF-FT-005`): pacs.008 schema validation failure.
-    * `UNMASKED_ACCOUNT_LEAK` (`DEF-FT-006`): Plaintext bank account number exposure in transaction payloads.
-  * **E-Commerce Domain Pack (6 Defects)**:
-    * `OVERSELLING_RACE` (`DEF-EC-001`): Flash-sale concurrency race permitting inventory overselling.
-    * `PROMO_STACKING_EXPLOIT` (`DEF-EC-002`): Promo code discount stacking bypassing promotional policy limits.
-    * `PRICE_TAMPERING_INJECTION` (`DEF-EC-003`): Cart payload tampering injecting sub-zero or unauthorized prices.
-    * `ORDER_STATE_DESYNC` (`DEF-EC-004`): State machine bypass permitting premature fulfillment on unverified orders.
-    * `STALE_CART_INVENTORY` (`DEF-EC-005`): Stale cart hold locks expiring prematurely without notification.
-    * `REFUND_DOUBLE_CREDIT` (`DEF-EC-006`): Concurrency race in return processing granting duplicate refund credits.
-  * **Telecom Domain Pack (6 Defects)**:
-    * `SIM_SWAP_RACE` (`DEF-TC-001`): Race condition during concurrent SIM swap allowing twin active SIMs.
-    * `CDR_OVERAGE_MISCALCULATION` (`DEF-TC-002`): Fractional data usage rounded up to whole GBs overcharging customers.
-    * `UNAUTHORIZED_ROAMING_LEAK` (`DEF-TC-003`): International roaming CDR processed for non-roaming subscriber.
-    * `DOUBLE_BILLING_CDR_RACE` (`DEF-TC-004`): Duplicate CDR submission billed twice due to missing deduplication.
-    * `INVALID_STATE_TRANSITION` (`DEF-TC-005`): State machine bypass permitting cancelled or barred line reactivation.
-    * `CDR_PII_UNMASKED_LOG` (`DEF-TC-006`): Diagnostic logs exposing unmasked MSISDN and IMSI violating CPNI rules.
+### B. Defect Engineering
+A defect switch turns on one intentional bug for one request, so a test can prove that it notices the bug. Send the header `X-Simulate-Defect: <value>`. The switches work only outside production: in production the API drops this header.
 
-### C. AI Engine & RAG Architecture
-* **Ingestion Plane**: Document loading, token-aware semantic chunking, L2-normalized vector embeddings.
-* **Query Plane**: Cosine similarity top-k retrieval, context assembly, answer synthesis, and citation tracing.
-* **Evaluation Plane**: Hallucination scoring (`groundedness`), answer relevance, and retrieval hit-rates.
-* **Specialist Agents**:
-  * `DefectRCAAgent`: Ingests error logs, classifies root cause, assigns severity, and prescribes remediation actions.
-  * `RequirementAgent`: Synthesizes automated test scenarios from natural language requirements.
+The registries list 29 switches, and **27 of 29 switches change behaviour**. The other two, `RAG_UNGROUNDED_CLINICAL_INTERACTION` and `RAG_UNGROUNDED_FINANCIAL_ADVICE`, are planned: they are in the registries, but no code reads them, so the answer is the same with and without the header.
 
-### D. Multi-Signal Quality Gate
-* Evaluates candidate releases against configurable policies (`PRODUCTION_STRICT`, `STAGING_STANDARD`, `DEV_PR_FAST`).
-* Analyzes test pass rate, critical defects, contract violations, security findings, and AI groundedness scores to issue `APPROVED` or `BLOCKED` verdicts.
+Accepted header value: Airline takes the switch name. Healthcare, FinTech and E-Commerce take the name or the code. Telecom takes the code only.
+
+| Domain | Switch | Code | Defect | State |
+| :--- | :--- | :--- | :--- | :--- |
+| Airline | `OVERBOOKING_RACE` | none | Seat Inventory Concurrency / Overbooking Bypass | works |
+| Airline | `CALCULATION_DRIFT` | none | Financial Fare Calculation Drift | works |
+| Airline | `STALE_INVENTORY` | none | Stale Cache Inventory Inconsistency | works |
+| Airline | `UPSTREAM_GATEWAY_TIMEOUT` | none | Upstream Payment Gateway Timeout Simulation | works |
+| Airline | `SCHEMA_CONTRACT_VIOLATION` | none | API Contract Schema Field Omission | works |
+| Healthcare | `PHI_EXPOSURE_UNMASKED_SSN` | `DEF-HC-001` | Unencrypted SSN / PHI Exposure in Patient API | works |
+| Healthcare | `FHIR_SCHEMA_VALIDATION_FAILURE` | `DEF-HC-002` | FHIR R4 Schema Contract Validation Bypass | works |
+| Healthcare | `CONCURRENT_APPOINTMENT_DOUBLE_BOOKING` | `DEF-HC-003` | Concurrent Practitioner Appointment Double Booking | works |
+| Healthcare | `CLINICAL_DOSAGE_ROUNDING_ERROR` | `DEF-HC-004` | Pediatric Drug Dosage Truncation / Arithmetic Drift | works |
+| Healthcare | `RAG_UNGROUNDED_CLINICAL_INTERACTION` | `DEF-HC-005` | Ungrounded Off-Label Clinical Drug Interaction Claim | planned |
+| Healthcare | `IDOR_PATIENT_RECORD_ACCESS` | `DEF-HC-006` | Insecure Direct Object Reference (IDOR) Patient Record Access | works |
+| FinTech | `DOUBLE_DEBIT_RACE` | `DEF-FT-001` | Concurrent Transfer Double Debit / Balance Invariant Violation | works |
+| FinTech | `PRECISION_ROUNDING_DRIFT` | `DEF-FT-002` | Foreign Exchange Cent Rounding Drift | works |
+| FinTech | `KYC_TIER_LIMIT_BYPASS` | `DEF-FT-003` | KYC Tier Daily Transfer Limit Bypass | works |
+| FinTech | `FRAUD_VELOCITY_BYPASS` | `DEF-FT-004` | Real-Time Fraud Velocity Rate-Limiting Bypass | works |
+| FinTech | `RAG_UNGROUNDED_FINANCIAL_ADVICE` | `DEF-FT-005` | Ungrounded Financial Compliance / Tax Advice Claim | planned |
+| FinTech | `IDOR_ACCOUNT_STATEMENT_ACCESS` | `DEF-FT-006` | Insecure Direct Object Reference (IDOR) Bank Statement Access | works |
+| E-Commerce | `OVERSELLING_RACE` | `DEF-EC-001` | Flash Sale Overselling Concurrency Race | works |
+| E-Commerce | `PROMO_STACKING_EXPLOIT` | `DEF-EC-002` | Discount Promo Code Stacking Exploit | works |
+| E-Commerce | `PRICE_TAMPERING_INJECTION` | `DEF-EC-003` | Client-Side Cart Item Price Tampering | works |
+| E-Commerce | `ORDER_STATE_DESYNC` | `DEF-EC-004` | Order State Machine Transition Desynchronization | works |
+| E-Commerce | `STALE_CART_INVENTORY` | `DEF-EC-005` | Stale Distributed Cart Cache Inconsistency | works |
+| E-Commerce | `REFUND_DOUBLE_CREDIT` | `DEF-EC-006` | Concurrent Refund Double Credit Disbursement | works |
+| Telecom | `SIM_SWAP_RACE` | `DEF-TC-001` | Two SIMs stay active after a SIM swap | works |
+| Telecom | `CDR_OVERAGE_MISCALCULATION` | `DEF-TC-002` | Data overage is rounded up to whole gigabytes before pricing | works |
+| Telecom | `UNAUTHORIZED_ROAMING_LEAK` | `DEF-TC-003` | A roaming record is rated for a line that may not roam | works |
+| Telecom | `DOUBLE_BILLING_CDR_RACE` | `DEF-TC-004` | The same usage record is billed twice | works |
+| Telecom | `INVALID_STATE_TRANSITION` | `DEF-TC-005` | A cancelled or barred line goes back to active | works |
+| Telecom | `CDR_PII_UNMASKED_LOG` | `DEF-TC-006` | The subscriber answer exposes unmasked MSISDN and IMSI | works |
+
+Sources: `backend/app/domains/airline/defects.py` for Airline, `domains/<id>/defects.py` for the other four. `tests/unit/test_architecture_defects.py` fails when this table and the registries differ.
+
+The codes `DEF-001` to `DEF-005` are **not** switches. They are five stored airline examples (listed in `domains/airline/domain_pack.py`, patches in `qa-engine/remediation.py`) that the RCA assistant uses.
+
+### C. AI Engine & RAG
+* **Ingestion**: each domain pack's policy texts are split into windows of 150 words with 30 words of overlap, turned into vectors and kept in memory, tagged with their domain.
+* **Query**: cosine similarity picks the best chunks above a minimum score, the answer cites them, and a question with no matching chunk is refused. Questions and chunks that carry known prompt-injection patterns are blocked.
+* **Evaluation**: `ai-engine/run_rag_benchmark.py` scores groundedness, context relevance, citation accuracy and truthful refusal on a fixed question set.
+* **5 rule-based QA assistants (no model is called)**, in `ai-engine/agents.py`:
+  * RCA assistant (`DefectRCAAgent`): matches a pasted log against fixed rules and gives a probable cause, a severity and a next step. For the stored examples it can show a stored example patch, which is not applied.
+  * Requirement assistant (`RequirementAgent`): fills a fixed template with three acceptance criteria and three scenarios.
+  * Payload pattern checker (`SecurityTestingAgent`): searches a payload for known patterns. It sends no HTTP request.
+  * Release summary (`ReportingAgent`): fills a template from the numbers it is given. It is not a release approval.
+  * Locator suggestion (`UIHealingAgent`): suggests a Playwright locator for a broken one, to be reviewed before use.
+* **Tool server** (`ai-engine/mcp_server.py`): a hand-written JSON-RPC server over stdio, MCP-style, with 7 tools.
+
+### D. Quality Gate
+* `qa-engine/quality_gate.py` compares measured results with a policy (`PRODUCTION_STRICT`, `STAGING_STANDARD`, `DEV_PR_FAST`) and passes or fails with the list of violations.
+* In CI, `cli_gate.py` reads the real reports of the run: JUnit results, the payload pattern report, the RAG benchmark, flaky-test quarantine and requirement traceability. A run without test results fails. The later `checkpoint` job fails when a required report is missing.
+* The gate form in the app is a simulation on typed numbers. It approves nothing.
+
+### E. Security scans
+* The real dynamic scan is OWASP ZAP against a throwaway copy of the API ([DAST.md](DAST.md)). CodeQL, Gitleaks, dependency audits and API fuzzing run in their own CI jobs.
 
 ---
 
-## 3. Multi-Domain Architecture & Domain Pack Model
+## 3. Domain Pack Model
 
-The platform adheres to the **"Build the QA platform once. Plug in the domain. Reuse the engineering"** portfolio principle.
+Five domain packs share one harness: the same pack contract, registry, test tooling, RAG pipeline and quality gate.
 
 ```mermaid
 graph TD
-    subgraph CORE ["Reusable QA Engineering Platform Core"]
-        DREG["Domain Registry (domain_registry.py)"]
-        POM["Playwright BasePage (BasePage.ts)"]
-        FCT["Base Data Factories (base_factories.py)"]
-        VRAG["Domain-Aware RAG Engine (rag.py)"]
-        SECA["Specialist Agents (Security, Healing, RCA, Reporting)"]
-        QG["Release Quality Gate (quality_gate.py)"]
-        LOAD["High-Concurrency Benchmark (load_generator.py)"]
+    subgraph CORE ["Shared harness"]
+        DREG["Domain registry (domain_registry.py)"]
+        POM["Playwright base page (BasePage.ts)"]
+        FCT["Base data factories (base_factories.py)"]
+        VRAG["RAG pipeline with a domain filter (rag.py)"]
+        SECA["Rule-based QA assistants (agents.py)"]
+        QG["Release quality gate (quality_gate.py)"]
+        LOAD["In-process benchmark (load_generator.py)"]
     end
 
-    subgraph DOMAINS ["Pluggable Domain Packs (Production Ready)"]
+    subgraph DOMAINS ["Domain packs (synthetic demos)"]
         AIR["Airline / NDC (domains/airline)"]
-        HLTH["Healthcare / HL7 FHIR (domains/healthcare)"]
+        HLTH["Healthcare / FHIR (domains/healthcare)"]
         FIN["FinTech / Digital Banking (domains/fintech)"]
         ECOM["E-Commerce / Retail (domains/ecommerce)"]
         TEL["Telecom / 5G Mobile (domains/telecom)"]
     end
 
-    AIR -.->|Plugs into| CORE
-    HLTH -.->|Plugs into| CORE
-    FIN -.->|Plugs into| CORE
-    ECOM -.->|Plugs into| CORE
-    TEL -.->|Plugs into| CORE
+    AIR -.-> CORE
+    HLTH -.-> CORE
+    FIN -.-> CORE
+    ECOM -.-> CORE
+    TEL -.-> CORE
 ```
 
 ### Key Multi-Domain Rules
-1. **Zero Core Duplication**: Playwright, API testing, database verification, RAG evaluation, security scanning, performance benchmarks, and quality gates are implemented **once** in the shared platform core.
-2. **Domain Isolation**: Domain-specific business rules, synthetic data models, and regression patterns reside exclusively inside their respective domain pack (`domains/<domain_id>/`).
-3. **Pluggable Discovery**: The platform discovers domain packs dynamically through `domain_registry.py` without large `if/else` or `switch` statements.
-4. **Dynamic Selection**: The active domain is selected at runtime via the `QA_DOMAIN` environment variable (default: `airline`).
-5. **100% Synthetic Data & Public Standards**: All test entities, schemas, and workflows are purely synthetic, adhering to public industry specifications (IATA NDC, HL7 FHIR R4, ISO 20022, FTC E-Commerce, 3GPP Telecom). Zero employer-proprietary code, internal endpoints, or confidential business rules are represented.
+1. **Shared tooling**: Playwright base classes, RAG pipeline, evaluators, assistants and quality gate exist once and serve every pack.
+2. **Domain rules in the pack**: business rules, synthetic data and knowledge texts live in `domains/<domain_id>/`. API routes, tables and views for a domain are in `backend/app/` and `frontend/src/`.
+3. **Adding a pack needs small core edits**: the registry loads a fixed list of packs, and the backend settings, test catalog and evidence reports keep their own domain lists. The [Domain Extension Guide](domain-extension-guide.md) names each file.
+4. **Default domain**: the `QA_DOMAIN` environment variable is read at startup (default `airline`; an unknown value stops the app). There is no runtime switch: a caller passes `domain` per request.
+5. **Synthetic data only**: entities and workflows are made up. They borrow terms from public standards (IATA NDC, HL7 FHIR R4, ISO 20022, 3GPP) and do not claim conformance or certification.
 
 ### Users and record owners
 
@@ -170,33 +187,32 @@ writes owned records.
 
 ---
 
-## 4. End-to-End Portfolio Demonstration Runner (`portfolio_demo.py`)
+## 4. Demonstration Runner (`portfolio_demo.py`)
 
-The platform includes a unified CLI runner (`qa-engine/portfolio_demo.py`) demonstrating all 7 core Quality Engineering capabilities in a single invocation (<300ms latency):
-- **Module 1**: Dynamic Multi-Domain Registry & Per-Request Domain Selection (Airline, Healthcare, FinTech, E-Commerce, Telecom).
-- **Module 2**: Synthetic Test Data Generation across 5 Industry Domain Packs.
-- **Module 3**: Intentional Defect Engineering Catalogs (29 total documented defects).
-- **Module 4**: Dual-Plane RAG & Groundedness Non-Fabrication Guardrail.
-- **Module 5**: Specialist QA Agents (Defect RCA, UI Self-Healing, Reporting).
-- **Module 6**: Intelligent Regression Diff Impact Selector.
-- **Module 7**: Multi-Signal Release Quality Gate Governance (`PRODUCTION_STRICT`).
+`python qa-engine/portfolio_demo.py` runs seven checks in memory on synthetic data and exits non-zero when one fails. It touches no deployment and no production data.
+- **Module 1**: Multi-domain registry and per-request domain selection.
+- **Module 2**: Synthetic data generation in the 5 domain packs.
+- **Module 3**: Defect catalogs of the 5 domain packs (29 entries; it counts them and does not run them).
+- **Module 4**: RAG answer with citations, and refusal of a question from another domain.
+- **Module 5**: Rule-based QA assistants (RCA, locator suggestion, release summary).
+- **Module 6**: Regression selector.
+- **Module 7**: Quality gate rules (`PRODUCTION_STRICT`) on fixed sample numbers.
 
-For instructions on adding new domains, consult the comprehensive [Domain Extension Guide](domain-extension-guide.md).
+To add a domain, see the [Domain Extension Guide](domain-extension-guide.md) and the step-by-step [onboarding checklist](FDE_ONBOARD_A_DOMAIN.md).
 
 ---
 
 ## 5. Architectural Trade-Offs & Decisions
 
-### Monolithic Modularity vs. Premature Microservices
-We purposefully rejected premature microservice decomposition in favor of a modular monolith with strict interface contracts:
-- **Fast Hermetic Testing**: Test suites run locally in seconds without distributed network latencies or service orchestration overhead.
-- **Atomic Transactions & Invariant Enforcement**: Multi-entity booking and inventory deductions run with PostgreSQL ACID guarantees.
-- **Clean Boundaries**: Domain packs (`domains/airline`, `domains/healthcare`, `domains/fintech`) are cleanly isolated and can be extracted into standalone microservices if organizational scale demands it later.
+### Modular Monolith vs. Microservices
+The SUT, the QA engine and the AI engine run as one backend:
+- **Simple test setup**: tests call the app in process, with no network between services and nothing to orchestrate.
+- **Transactions**: a booking and its seat count change in one PostgreSQL transaction.
+- **Boundaries**: domain rules stay in `domains/<domain_id>/`. A pack could move to its own service later, but its routes, tables and shared lists would have to move with it.
 
-### Separation of SUT and Quality Platform
-The synthetic System Under Test (SUT) operates independently of external AI services:
-- **Core Invariant**: Core flight booking, checkout, and 3DS payment flows execute reliably even during third-party AI provider outages.
-- **Modular AI Extensions**: AI evaluation and specialist agents operate as observability, governance, and analysis layers layered on top of the SUT.
+### Separation of SUT and AI
+- Flight search, booking and payment do not call an AI provider, so a provider outage does not stop them.
+- RAG, evaluation and the assistants sit beside the SUT and read from it.
 
 ---
 
@@ -204,31 +220,33 @@ The synthetic System Under Test (SUT) operates independently of external AI serv
 
 | Layer | Chosen Technology | Engineering Rationale |
 | :--- | :--- | :--- |
-| **Backend** | **Python 3.14 + FastAPI** | Native async concurrency, automatic OpenAPI 3.1 documentation, strict Pydantic v2 data validation, and seamless integration with Python's AI/ML ecosystem. |
-| **Database** | **PostgreSQL 18 + SQLAlchemy 2.0** | Enterprise ACID compliance, relational integrity with foreign keys, row-level locking for inventory concurrency, and Alembic version-controlled migrations. |
-| **Frontend** | **React 19 + TypeScript + Vite** | Predictable state management, high performance, type safety across component props, and zero build latency (< 200ms). |
-| **UI Automation** | **Playwright + TypeScript** | Auto-waiting mechanisms, native multi-browser isolation, network mocking, trace/video diagnostics, and robust Page Object Model support. |
-| **API Testing** | **Pytest + TestClient** | Fast hermetic execution; current main CI validates 442 backend tests + 80 Playwright E2E tests (522 total CI test items), composable fixtures, parameterized tests, and JUnit XML reporting for CI gates. |
-| **AI Abstraction** | **Provider-Neutral Interface** | Strictly avoids vendor lock-in. Switchable between Google Gemini, Claude, OpenAI, and deterministic offline mock vectorizers without changing business logic. |
+| **Backend** | **Python 3.13 + FastAPI** | OpenAPI 3.1 schema generated from the code, Pydantic v2 validation, and the same language as the test and AI tooling. |
+| **Database** | **PostgreSQL + SQLAlchemy 2** | Transactions, foreign keys and check constraints, row locks for seat counts, and versioned Alembic migrations. |
+| **Frontend** | **React 19 + TypeScript + Vite** | Typed components, API types generated from the OpenAPI schema, and a static build that Vercel can serve. |
+| **UI Automation** | **Playwright + TypeScript** | Auto-waiting, isolated browser contexts, network mocking, traces, and page objects shared by the domains. |
+| **API Testing** | **Pytest + TestClient** | In-process and fast, with fixtures, parameters and JUnit XML for the CI gate. Current results are in Test Explorer and the CI runs. |
+| **AI Abstraction** | **Provider interface** | One interface for Gemini, Claude, OpenAI and an offline mock, chosen with `AI_PROVIDER`. |
 
 ---
 
 ## 7. AI & RAG Quality Evaluation Strategy
 
-AI quality is evaluated across 10 distinct operational dimensions rather than relying on brittle exact-string checks:
-- **Groundedness / Hallucination Detection**: Measures the proportion of answer claims directly supported by retrieved context chunks.
-- **Answer Relevance**: Evaluates whether the generated answer directly addresses the query context.
-- **Retrieval Metrics**: Quantifies top-k hit rate, recall, precision, and cosine similarity ranking.
-- **10-Dimensional RAG Dataset**: Audited across STANDARD, DOMAIN_SPECIFIC, PARAPHRASED, MULTI_STEP, AMBIGUOUS, UNSUPPORTED, ADVERSARIAL, HALLUCINATION_PROBE, CITATION_TEST, and REFUSAL_TEST.
-- **Non-Fabrication Refusal**: Enforces truthful refusal when query context is unindexed or outside active domain knowledge.
-- **Provider Independence**: `AIProvider` base class allows running tests offline in CI using `MockAIProvider` (deterministic term hashing) while switching to live Gemini or OpenAI in production via environment configuration.
+AI answers are scored by rules, not by exact string comparison:
+- **Groundedness**: the share of the answer's claims that the retrieved text supports.
+- **Context relevance**: how well the retrieved text matches the question.
+- **Citation accuracy**: whether the answer cites the expected document.
+- **Truthful refusal**: whether a question without evidence is refused.
+- **Retrieval**: document recall at k and mean reciprocal rank against the expected document.
+- **Question set**: `ai-engine/rag_dataset.py` labels its questions with ten categories: STANDARD, DOMAIN_SPECIFIC, PARAPHRASED, MULTI_STEP, AMBIGUOUS, UNSUPPORTED, ADVERSARIAL, HALLUCINATION_PROBE, CITATION_TEST and REFUSAL_TEST. The set is small, so its scores show regressions and do not rank models.
+- **Offline by default**: CI uses the mock provider and mock vectors (word hashing), so results repeat exactly. A separate opt-in workflow evaluates a live Gemini model ([LLM_EVAL.md](LLM_EVAL.md)); it is not part of the release gate.
 
 ---
 
-## 8. Master Agent Orchestration & Autonomous Quality Governance
+## 8. Scripted Pipeline Runner
 
-The platform features an autonomous closed-loop Master Agent Orchestration layer (`qa-engine/orchestrator.py`):
-- **Autonomous Lifecycle**: `DISCOVERY -> PLANNING -> EXECUTION -> EVIDENCE -> SECURITY -> REPAIR -> QUALITY GATE`.
-- **Master Capability Inventory**: Dynamic catalog manager (`qa-engine/catalog_manager.py`) discovering and tagging 475 capabilities across 11 layers and 5 domains.
-- **Structured Evidence Engine**: Standardized run telemetry records (`qa-engine/evidence_engine.py`) persisted in `.qa/evidence/latest_evidence.json` with commit SHA, pass rate, and assertion traces.
-- **Fail-Closed Governance**: Strict policy enforcement (`PRODUCTION_STRICT`) requiring 100% test pass rate, 0 critical defects, 0 security vulnerabilities, and RAG groundedness >= 0.85 before certifying release readiness.
+`qa-engine/orchestrator.py` is a scripted pipeline runner for local use. It runs a fixed list of steps in a fixed order, and no step calls a language model:
+- **Steps**: discover, plan, pytest, Playwright (optional), collect evidence, payload pattern check, template patch check (optional), quality gate.
+- **Test catalog**: `qa-engine/catalog_manager.py` lists the collected tests in `tests/catalog/master_catalog.json` with a domain and a layer. An entry is a collected test, not a passed test.
+- **Evidence**: `qa-engine/evidence_engine.py` turns JUnit and Playwright reports into records with a commit SHA.
+- **Gate**: the RAG scores come from the benchmark report of the same commit. Without that report they count as "not measured" and the gate fails.
+- **Limits**: it applies no patch, merges nothing and deploys nothing. Releases are decided by the CI jobs and the steps in [DEPLOYMENT.md](DEPLOYMENT.md), not by this runner.

@@ -4,7 +4,7 @@
 **Format:** slide-by-slide Markdown deck outline with speaker notes.
 
 ## Slide 1 — QA Intelligence Hub
-A connected, multi-domain Quality Engineering platform: synthetic SUT, API/UI/database testing, AI/RAG evaluation, security, performance, regression, evidence, and CI/CD.
+A portfolio Quality Engineering platform with five demo domains: synthetic SUT, API/UI/database testing, AI/RAG evaluation, security, performance, regression, evidence, and CI/CD.
 
 *Speaker note:* A portfolio engineering system connecting the test lifecycle through shared contracts and verifiable evidence.
 
@@ -18,12 +18,12 @@ A connected, multi-domain Quality Engineering platform: synthetic SUT, API/UI/da
 
 ```mermaid
 flowchart TB
-  UI[React + TypeScript UI]
-  SUT[FastAPI Synthetic SUT]
+  UI[React + TypeScript UI on Vercel]
+  SUT[FastAPI Synthetic SUT, Vercel function]
   CORE[QA Engine: registry, runner, regression, gate]
-  AI[AI Engine: provider abstraction, RAG, agents]
+  AI[AI Engine: provider interface, RAG, rule-based assistants]
   DOM[Domain Packs: Airline, Healthcare, FinTech, E-commerce, Telecom]
-  DB[(PostgreSQL)]
+  DB[(Neon PostgreSQL)]
   CI[GitHub Actions and revision-bound evidence]
   UI --> SUT
   UI --> CORE
@@ -34,18 +34,18 @@ flowchart TB
   AI --> DOM
 ```
 
-*Speaker note:* The SUT is synthetic. The QA core and AI engine provide reusable capabilities across domain packs.
+*Speaker note:* The SUT is synthetic. The QA core and AI engine serve all five domain packs. CI uses its own PostgreSQL container, not the Neon database.
 
 ## Slide 4 — Modular core and domain isolation
-- Shared orchestration and policy remain domain-independent.
+- One harness (registry, test tooling, RAG, gate) serves every pack.
 - Five domain packs contain industry-specific rules and synthetic data.
-- A new domain should extend the pack contract, not spread conditionals through core code.
+- A new domain extends the pack contract and needs small edits in listed core files: the registry list, the supported domains in the backend settings, and the lists that sort test results. There is no auto-discovery.
 
 ## Slide 5 — Test engineering
 - Pytest for API, database, integration, domain, security, and platform behavior.
 - Playwright/TypeScript for selected browser journeys.
 - Changed-file regression mapping for faster feedback.
-- JUnit, coverage, DAST, and RAG reports are separate evidence dimensions.
+- JUnit, coverage and RAG reports, and the ZAP scan, are separate evidence.
 
 *Speaker note:* Impact analysis prioritizes tests; it does not waive mandatory full regression.
 
@@ -53,15 +53,16 @@ flowchart TB
 - Provider interfaces isolate application logic from vendors.
 - Ingestion and query planes separate indexing from retrieval/generation.
 - Evaluation covers relevance, groundedness, citations, unsupported requests, and refusal behavior.
-- Documented baseline is offline mock mode; live provider credentials are not configured in that baseline.
+- CI uses the offline mock provider. An opt-in nightly run evaluates a live Gemini model outside the release gate.
 
-## Slide 7 — Specialist QA agents
-- Defect RCA, UI healing, security, requirement, and reporting support.
-- Tool contracts, observability, and authorization boundaries.
-- AI proposals still require deterministic validation and evidence.
+## Slide 7 — Rule-based QA assistants
+- Five assistants: RCA, locator suggestion, payload pattern checker, requirement template, release summary.
+- They follow fixed rules and call no model.
+- Their output is a suggestion: stored example patches are not applied, and the summary is not a release approval.
+- A hand-written JSON-RPC tool server (MCP-style, stdio) offers 7 tools and checks the input of each.
 
 ## Slide 8 — Security and release governance
-- DAST and CodeQL static analysis.
+- OWASP ZAP dynamic scan of a throwaway API, and CodeQL static analysis.
 - Dependabot dependency/workflow update proposals.
 - `PRODUCTION_STRICT` quality gate.
 - Zero failed or skipped mandatory tests; evidence bound to the exact commit.
@@ -69,14 +70,14 @@ flowchart TB
 ## Slide 9 — Demonstration and CI evidence
 - Seven-module deterministic portfolio runner.
 - CI validates backend, frontend, Playwright, security, and release checkpoint.
-- December 5 evidence: 568 Pytest + 82 Playwright = 650/650 on SHA `9a5d55e2b0f2713afe8f75a5f06472e6da3b1cab`.
-- December 9 main CI run #48298262943 passed on SHA `c051c88afa5b0c767de382efe44833a192d1b994`; do not transfer the older test count to that SHA.
+- Open the latest green CI run on `main` and read the test count and commit from it. A count belongs to that run only.
+- Backend coverage 90.08% (floor 82) and mutation score 80.1% on ten critical modules: local full runs of December 25, 2026 ([QUALITY_METRICS.md](QUALITY_METRICS.md)).
 
 ## Slide 10 — Limitations and next steps
 - Verify live deployment and serving revision at presentation time.
-- Capture genuine screenshots from a verified browser session.
-- Establish coverage and mutation baselines before setting thresholds.
-- Enable private vulnerability reporting in repository settings where available.
-- Configure live AI providers only with approved credentials and provider-backed evaluation.
+- Two of the 29 defect switches are planned and do nothing yet.
+- Raise the coverage and mutation floors as tests improve; the weakest mutation scores are `flaky_tests.py` and `cli_gate.py`.
+- Remove the fixed domain lists so that a pack can register without core edits.
+- Add live-model results only from recorded evaluation runs.
 
 *Speaker note:* Distinguish shipped, mock, historical, planned, and currently verified behavior.
