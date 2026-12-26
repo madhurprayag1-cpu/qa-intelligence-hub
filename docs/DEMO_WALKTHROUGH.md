@@ -13,10 +13,10 @@ The hosted URL is documented as the production deployment in this repository. Be
 The app opens on the Airline flight search. On a first visit a **Start here** panel explains the site: QA Intelligence Hub is a QA portfolio built by Madhur Prayag, with five demo domains (Airline, Healthcare, FinTech, E-Commerce and Telecom) used as systems under test, plus a QA platform. All data is synthetic. The panel links to this GitHub repository. Dismiss it to hide it; the browser remembers the choice. The **Start here** button in the header opens it again.
 
 The panel has a five-step tour. Each step has a button that opens that area:
-1. **Search flights**: the Airline demo (for example ATH → SKG), booking and 3DS payment.
-2. **Track a booking**: look up a booking by its reference.
+1. **Search flights**: the Airline demo (for example ATH → SKG): compare flights, seats and prices.
+2. **Booking tracker**: how a booking is tracked by its reference. Saved bookings are hidden in the public demo.
 3. **Try another domain**: opens the Healthcare demo; the **Domain SUT** bar switches between all five.
-4. **QA platform**: **QA Architecture & Quality Gates**, the architecture overview.
+4. **QA platform**: **QA Architecture & Quality Gates**: how the test layers, rule-based QA assistants (no LLM) and release gate fit together.
 5. **Stored CI results**: **Test Explorer**, the stored results of the CI test runs.
 
 The end-to-end spec `tests/ui/start_page.spec.ts` checks the panel's content, the tour, dismiss and reopen, the GitHub link, keyboard use and axe (light and dark themes).
@@ -38,7 +38,7 @@ cd qa-intelligence-hub
 export POSTGRES_USER=qahub_local
 export POSTGRES_PASSWORD=local_demo_only_change_me
 
-docker compose -f docker/compose.portfolio.yaml up --build -d
+docker compose -f docker/compose.portfolio.yaml up --build --wait
 docker compose -f docker/compose.portfolio.yaml ps
 ```
 
@@ -47,7 +47,7 @@ docker compose -f docker/compose.portfolio.yaml ps
 ```powershell
 $env:POSTGRES_USER = "qahub_local"
 $env:POSTGRES_PASSWORD = "local_demo_only_change_me"
-docker compose -f docker/compose.portfolio.yaml up --build -d
+docker compose -f docker/compose.portfolio.yaml up --build --wait
 ```
 
 These are disposable local-demo credentials only; never reuse them in production. The deployment runbook documents the local frontend at `http://localhost:3000`, API docs at `http://localhost:8000/docs`, and health at `http://localhost:8000/health`.
@@ -68,18 +68,18 @@ python qa-engine/portfolio_demo.py --json
 ```
 
 The runner demonstrates:
-1. Five-domain registry discovery and per-request domain selection.
+1. The registry of five domains and per-request domain selection.
 2. Synthetic test-data generation.
-3. Intentional defect catalogs.
-4. Dual-plane RAG and groundedness guardrails.
-5. Specialist QA agents, including defect RCA and UI healing.
-6. Change-impact regression selection.
-7. The `PRODUCTION_STRICT` multi-signal quality gate.
+3. The defect lists of the five domains (it counts them, it does not run them).
+4. A RAG answer with citations, and the refusal of a question from another domain.
+5. Rule-based QA assistants: RCA, locator suggestion and release summary. No model is called.
+6. Regression selection from changed files.
+7. The `PRODUCTION_STRICT` gate rules on fixed sample numbers.
 
 This is an in-process portfolio demo, not a substitute for full GitHub CI, an external-provider AI evaluation, a production security assessment, or serving-revision verification.
 
 ## Suggested dashboard exploration
-Use the running dashboard navigation to inspect the SUT/booking flows, test execution and evidence, domain packs, AI/RAG evaluation, defect analysis, DAST/security, performance, and quality-gate areas that exist in the deployed revision. Use synthetic records only.
+Open the domain demos first, then the sub-tabs of **QA Architecture & Quality Gates**: stored test results, defects, AI and rule-based assistants, gate simulation, locator suggestion and test catalog. The gate, test runner and benchmark there are simulations or local checks; the real release gate and the ZAP scan run in CI. Use synthetic records only. For a guided order, see [DEPLOYMENT.md, section 6](DEPLOYMENT.md#6-platform-demonstration--walkthrough-guide-5-minute-tour).
 
 ## Screenshots
 

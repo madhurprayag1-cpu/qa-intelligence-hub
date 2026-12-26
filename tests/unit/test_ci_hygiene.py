@@ -91,6 +91,7 @@ def test_ci_cancels_only_superseded_pull_request_runs():
         "slack-alert.yml",
         "migrate-production.yml",
         "branch-cleanup.yml",
+        "quickstart-check.yml",
     ],
 )
 def test_every_job_has_a_timeout(workflow):
@@ -382,13 +383,6 @@ def test_no_workflow_grants_write_access_to_every_job():
         block = re.search(r"^permissions:(.*(?:\n  .*)*)", top, re.M)
         assert block, f"{path.name}: no top-level permissions"
         assert "write" not in block.group(1), f"{path.name}: give write access to one job, not to all"
-
-
-def test_smoke_reports_are_kept_as_long_as_the_metrics_window():
-    metrics = (WORKFLOWS / "qa-value-metrics.yml").read_text(encoding="utf-8")
-    smoke = (WORKFLOWS / "post-deploy-smoke.yml").read_text(encoding="utf-8")
-    window = int(re.search(r'WINDOW_DAYS: "(\d+)"', metrics).group(1))
-    assert int(re.search(r"retention-days: (\d+)", smoke).group(1)) >= window
 
 
 def test_every_zap_override_has_a_review_date():

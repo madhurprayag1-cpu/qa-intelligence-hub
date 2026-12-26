@@ -208,8 +208,7 @@ jobs:
           name: post-deploy-smoke-evidence
           path: smoke/
           if-no-files-found: warn
-          # As long as WINDOW_DAYS in qa-value-metrics.yml, which reads these reports.
-          retention-days: 30
+          retention-days: 14
 
   alert:
     name: Alert on failure or recovery

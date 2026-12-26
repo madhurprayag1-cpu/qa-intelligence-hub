@@ -9,6 +9,7 @@ Adheres to AGENTS.md Sections 2, 5, 6, 11, 24:
 
 import secrets
 
+from agents import UIHealingAgent
 from fastapi.testclient import TestClient
 from tests.helpers.sessions import _qa_staff_session  # noqa: F401  (autouse fixture: QA staff session)
 
@@ -158,7 +159,7 @@ def test_self_heal_selector_endpoint(client: TestClient):
     payload = {
         "broken_selector": "//div[3]/form/button[@type='submit']",
         "dom_snippet": '<button data-testid="checkout-submit-btn">Complete Purchase</button>',
-        "failure_message": "Timeout 5000ms waiting for locator",
+        "failure_message": "Timeout 5000ms waiting for getByRole('button', { name: 'Complete Purchase' })",
         "target_action": "click",
     }
     resp = client.post("/qa/self-heal/selector", json=payload)
@@ -170,6 +171,23 @@ def test_self_heal_selector_endpoint(client: TestClient):
     assert rec["healed_selector"] == "page.getByTestId('checkout-submit-btn')"
     assert rec["resilience_rating"] == "HIGH"
     assert "await page.getByTestId('checkout-submit-btn').click();" in rec["code_replacement"]
+
+
+def test_self_heal_selector_endpoint_works_out_the_result_once(client: TestClient, monkeypatch):
+    results = []
+    original = UIHealingAgent.heal_selector
+
+    def counted(self, *args, **kwargs):
+        results.append(original(self, *args, **kwargs))
+        return results[-1]
+
+    monkeypatch.setattr(UIHealingAgent, "heal_selector", counted)
+    payload = {"broken_selector": "#search-btn", "dom_snippet": "<button>Search</button>"}
+    response = client.post("/qa/self-heal/selector", json=payload)
+    assert response.status_code == 200
+    assert response.json()["status"] == "COMPLETED"
+    assert len(results) == 1
+    assert response.json()["recommendation"] == results[0]
 
 
 def test_performance_stress_test_endpoint(client: TestClient):

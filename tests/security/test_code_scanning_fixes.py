@@ -100,6 +100,8 @@ def test_role_button_text_and_entities_are_matched():
     )
     assert agent.count_matches("page.getByRole('button', { name: 'Add Bag' })", snippet) == 1
     assert agent.count_matches("page.getByRole('button', { name: 'Pay Now' })", snippet) == 1
-    assert agent.count_matches("page.getByText('Fares &amp; Fees')", snippet) == 1
+    # The page shows "Fares & Fees"; a locator with "&amp;" finds nothing there.
+    assert agent.count_matches("page.getByText('Fares & Fees')", snippet) == 1
+    assert agent.count_matches("page.getByText('Fares &amp; Fees')", snippet) == 0
     result = agent.heal_selector(broken_selector=".title-old", dom_snippet=snippet)
-    assert "page.getByText('Fares &amp; Fees')" in result["candidates"]
+    assert "page.getByText('Fares & Fees', { exact: true })" in result["candidates"]
