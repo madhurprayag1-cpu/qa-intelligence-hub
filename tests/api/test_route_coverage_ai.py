@@ -4,7 +4,8 @@ Business rules pinned here:
 - an unsupported domain answers 400 and names the supported domains;
 - a rejected knowledge ingest leaves the shared RAG index unchanged;
 - input caps (question length, k, min_score, log size, ID size) answer 422
-  before any agent or retrieval work runs.
+  before any agent or retrieval work runs;
+- the API text of the payload checker routes says that they send no HTTP request.
 """
 
 import pytest
@@ -109,3 +110,12 @@ def test_security_scan_suite_rejects_non_list_suite_with_422(client):
 
     assert response.status_code == 422
     assert ["body", "suite"] in _locs(response)
+
+
+@pytest.mark.parametrize("path", ["/ai/security/audit", "/ai/security/scan-suite"])
+def test_payload_checker_routes_are_not_described_as_dast_scans(client, path):
+    description = client.get("/openapi.json").json()["paths"][path]["post"]["description"]
+
+    assert "No HTTP request is sent, so this is not DAST" in " ".join(description.split())
+    assert "DAST batch scan" not in description
+    assert "automated DAST" not in description

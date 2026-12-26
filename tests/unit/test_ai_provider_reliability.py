@@ -4,6 +4,7 @@ Every test injects an httpx.MockTransport, so nothing touches the network.
 """
 
 import asyncio
+import json
 import logging
 
 import httpx
@@ -220,6 +221,15 @@ async def test_gemini_key_travels_in_header_not_url():
     assert FAKE_KEY not in str(request.url)
     assert "key=" not in str(request.url)
     assert request.headers["x-goog-api-key"] == FAKE_KEY
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("name, parameter", [("claude", "max_tokens"), ("openai", "max_completion_tokens")])
+async def test_output_token_cap_is_sent(name, parameter):
+    rec = Recorder([ok(name)])
+    provider, _ = build(name, rec)
+    await provider.generate(PROMPT)
+    assert json.loads(rec.requests[0].content)[parameter] == ai_provider.MAX_OUTPUT_TOKENS == 1024
 
 
 class _ListHandler(logging.Handler):

@@ -1,6 +1,6 @@
-"""Dependency Task Graph Engine for Autonomous Execution.
+"""Dependency task graph of the scripted pipeline runner.
 
-Adheres strictly to MASTER PROMPT Section 5:
+Follows docs/ENGINEERING_PRINCIPLES.md:
 - Converts goals into structured dependency graphs
 - Enforces prerequisite topological ordering
 - Identifies independent tasks suitable for concurrent or prioritized dispatch

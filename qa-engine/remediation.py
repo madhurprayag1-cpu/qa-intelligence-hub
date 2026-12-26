@@ -1,12 +1,10 @@
-"""Synthetic Defect Auto-Remediation Engine.
+"""Template patch check for the intentional defects DEF-001 through DEF-005.
 
-Adheres strictly to AGENTS.md Sections 5, 6, 7, 9, 11, 24, and 35:
-- Synthesizes targeted, verified code patches for intentional defects DEF-001 through DEF-005
-- Integrates with regression_selector to identify exact impacted test files
-- Executes automated regression tests to verify that the fix resolves the defect
-- Evaluates Quality Gate policy (PRODUCTION_STRICT, STAGING_STANDARD, DEV_PR_FAST)
-- Invariant: A fix is ONLY successful if defect is resolved AND regression suite remains green
-- Zero modifications to production database or deployment environment
+- Looks up a stored patch and checks its text for the expected change
+- Picks the impacted test files with regression_selector and runs them
+- Evaluates the Quality Gate policy with measured results only
+- The patch is never applied: the tests run on the code as it is
+- Nothing run means NOT_VERIFIED with zero counts; an unknown defect ID is refused
 """
 
 import os
@@ -24,12 +22,9 @@ if str(_REPO_ROOT / "qa-engine") not in sys.path:
 if str(_REPO_ROOT / "ai-engine") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "ai-engine"))
 
-from quality_gate import (
-    PRESET_POLICIES,
-    QualityGateInput,
-    QualityGateResult,
-    evaluate_policy_gate,
-)
+from autonomous.rag_report import evaluate_gate_with_rag, read_rag_measurement
+from evidence_engine import get_current_git_sha
+from quality_gate import PRESET_POLICIES, QualityGateInput, QualityGateResult
 from regression_selector import RegressionPlan, select_regression_tests
 from governance_controls import validate_execution_policy
 
@@ -59,7 +54,9 @@ class RemediationExecutionResult:
     regression_passed: bool
     regression_plan: RegressionPlan
     quality_gate_passed: bool
-    status: str  # "VERIFIED_SUCCESS" | "REJECTED_REGRESSION_FAILURE" | "REMEDIATION_FAILED" | "PLAN_ONLY"
+    # "VERIFIED_SUCCESS" | "REJECTED_REGRESSION_FAILURE" | "REMEDIATION_FAILED" | "PLAN_ONLY"
+    # | "NOT_VERIFIED" (nothing ran, or the gate lacks a measurement) | "UNKNOWN_DEFECT"
+    status: str
     execution_time_ms: int
     resolution_details: str
     tests_executed: int = 0
@@ -70,6 +67,12 @@ class RemediationExecutionResult:
 
 
 PLAN_ONLY_STATUS = "PLAN_ONLY"
+NOT_VERIFIED_STATUS = "NOT_VERIFIED"
+UNKNOWN_DEFECT_STATUS = "UNKNOWN_DEFECT"
+
+
+class UnknownDefectError(ValueError):
+    """The defect ID has no stored patch."""
 
 
 def is_serverless_runtime() -> bool:
@@ -201,41 +204,22 @@ def normalize_defect_id(identifier: str) -> str:
     clean = identifier.strip().upper()
     if clean in SYNTHETIC_DEFECT_PATCHES:
         return clean
-    if clean in DEFECT_ALIAS_MAP:
-        return DEFECT_ALIAS_MAP[clean]
-    for key, alias_id in DEFECT_ALIAS_MAP.items():
-        if key in clean or clean in key:
-            return alias_id
-    return clean
+    return DEFECT_ALIAS_MAP.get(clean, clean)
 
 
-def synthesize_code_patch(defect_id: str, context: Optional[Dict[str, Any]] = None) -> SyntheticCodePatch:
-    """Synthesizes a targeted code patch for a given defect ID or error signature."""
+def synthesize_code_patch(defect_id: str) -> SyntheticCodePatch:
+    """Returns the stored patch of a known defect ID or alias; any other ID is an error."""
     norm_id = normalize_defect_id(defect_id)
-    if norm_id in SYNTHETIC_DEFECT_PATCHES:
-        return SYNTHETIC_DEFECT_PATCHES[norm_id]
-
-    # Dynamic fallback synthesis for custom defect signatures
-    ctx = context or {}
-    endpoint = ctx.get("endpoint", "backend/app/routers/bookings.py")
-    return SyntheticCodePatch(
-        defect_id=defect_id,
-        defect_name="GENERIC_APPLICATION_ANOMALY",
-        target_file=endpoint,
-        category="General Integrity",
-        description=f"Automated diagnostic patch for anomaly in {endpoint}",
-        original_snippet="# Potential unhandled exception in execution flow",
-        patched_snippet="# Sanitized input validation and boundary checks applied",
-        explanation="Synthesized boundary validation check based on failure context.",
-        affected_endpoints=[endpoint],
-        diff=f"--- a/{endpoint}\n+++ b/{endpoint}\n@@ -1,1 +1,3 @@\n+# Sanitized validation\n",
-    )
+    if norm_id not in SYNTHETIC_DEFECT_PATCHES:
+        known = ", ".join(SYNTHETIC_DEFECT_PATCHES)
+        raise UnknownDefectError(f"Unknown defect ID: no stored patch. Known IDs: {known}")
+    return SYNTHETIC_DEFECT_PATCHES[norm_id]
 
 
 def validate_defect_resolution(defect_id: str, patch: SyntheticCodePatch) -> Tuple[bool, str]:
     """
-    Executes a deterministic functional verification asserting that the synthesized
-    patch strictly resolves the defect mechanism without side effects.
+    Template patch check: looks for the expected change in the text of the stored patch.
+    It does not apply the patch or run any code.
     """
     norm_id = normalize_defect_id(defect_id)
 
@@ -246,7 +230,7 @@ def validate_defect_resolution(defect_id: str, patch: SyntheticCodePatch) -> Tup
             "base_fare + ancillary_total" in patch.patched_snippet or "base + ancillary" in patch.patched_snippet
         )
         if not has_markup and has_canonical:
-            return True, "Fare calculation verified: arithmetic drift eliminated, exact itemized total restored."
+            return True, "Fare patch text: arithmetic drift eliminated, itemized total kept."
         return False, "Failed to resolve calculation drift: arithmetic markup persists or canonical formula missing."
 
     elif norm_id == "DEF-002":
@@ -254,13 +238,13 @@ def validate_defect_resolution(defect_id: str, patch: SyntheticCodePatch) -> Tup
         has_check = "available_seats <" in patch.patched_snippet
         has_rejection = "409" in patch.patched_snippet
         if has_check and has_rejection:
-            return True, "Inventory invariant verified: 409 Conflict strictly enforced when capacity is exhausted."
+            return True, "Inventory patch text: 409 Conflict returned when capacity is exhausted."
         return False, "Failed to resolve overbooking: capacity validation or 409 Conflict rejection missing."
 
     elif norm_id == "DEF-003":
         # Verify that gateway timeout is caught and transitioned to PENDING_RETRY without unhandled 504
         if "PENDING_RETRY" in patch.patched_snippet and "504" not in patch.patched_snippet:
-            return True, "Gateway resilience verified: unhandled 504 replaced with idempotent PENDING_RETRY."
+            return True, "Gateway patch text: unhandled 504 replaced with PENDING_RETRY."
         return False, "Failed to resolve gateway timeout: unhandled 504 persists or PENDING_RETRY missing."
 
     elif norm_id == "DEF-004":
@@ -268,7 +252,7 @@ def validate_defect_resolution(defect_id: str, patch: SyntheticCodePatch) -> Tup
         if "NO_EVIDENCE" in patch.patched_snippet and "refusal=True" in patch.patched_snippet:
             return (
                 True,
-                "RAG groundedness verified: similarity threshold enforced, truthful refusal triggered on zero evidence.",
+                "RAG patch text: similarity threshold checked, truthful refusal on zero evidence.",
             )
         return False, "Failed to resolve RAG hallucination: truthful refusal cut-off missing."
 
@@ -276,10 +260,10 @@ def validate_defect_resolution(defect_id: str, patch: SyntheticCodePatch) -> Tup
         # Verify schema contract completeness (passenger_email restored or return booking without omit)
         has_omission = "omits passenger_email" in patch.patched_snippet or "content={'id':" in patch.patched_snippet
         if not has_omission:
-            return True, "Schema contract verified: mandatory passenger_email included in serialization."
+            return True, "Schema patch text: mandatory passenger_email included in serialization."
         return False, "Failed to resolve schema violation: required fields omitted."
 
-    return True, f"Functional resolution verified for synthetic defect '{defect_id}'."
+    return False, "No template patch check exists for this defect ID."
 
 
 def _remediation_timeout_seconds() -> int:
@@ -388,7 +372,7 @@ def _plan_only_result(
     message = (
         "Plan only: regression tests are not run inside a request on serverless (Vercel). "
         f"Run `{plan.pytest_command}` locally or in CI to verify this patch. "
-        f"Patch check: {resolution_details}"
+        f"Template patch check: {resolution_details}"
     )
     return RemediationExecutionResult(
         defect_id=patch.defect_id,
@@ -406,6 +390,37 @@ def _plan_only_result(
     )
 
 
+def _unknown_defect_result(defect_id: str, reason: str, start_time: float) -> RemediationExecutionResult:
+    """Refusal for an ID with no stored patch: no patch, no plan, nothing executed."""
+    return RemediationExecutionResult(
+        defect_id=defect_id,
+        defect_name=UNKNOWN_DEFECT_STATUS,
+        diagnosis="UNRESOLVED_DEFECT",
+        severity="UNKNOWN",
+        patch=SyntheticCodePatch(
+            defect_id=defect_id,
+            defect_name=UNKNOWN_DEFECT_STATUS,
+            target_file="",
+            category="",
+            description=reason,
+            original_snippet="",
+            patched_snippet="",
+            explanation="",
+            diff="",
+        ),
+        defect_resolved=False,
+        regression_passed=False,
+        regression_plan=RegressionPlan(
+            changed_files=[], selected_test_files=[], selected_tags=[], pytest_command="", reasoning=[reason]
+        ),
+        quality_gate_passed=False,
+        status=UNKNOWN_DEFECT_STATUS,
+        execution_time_ms=int((time.perf_counter() - start_time) * 1000),
+        resolution_details=reason,
+        violations=[reason],
+    )
+
+
 def execute_remediation_workflow(
     defect_id: str,
     context: Optional[Dict[str, Any]] = None,
@@ -413,16 +428,18 @@ def execute_remediation_workflow(
     policy_name: str = "PRODUCTION_STRICT",
 ) -> RemediationExecutionResult:
     """
-    Complete Autonomous Remediation Pipeline:
-    1. Synthesize targeted code patch for defect
-    2. Validate defect resolution
-    3. Run impact analysis via regression selector
-    4. Execute impacted regression tests
-    5. Evaluate Quality Gate policy
-    6. Return unified remediation report
+    Template patch check:
+    1. Look up the stored patch (an unknown defect ID is refused)
+    2. Check the patch text
+    3. Pick the impacted tests via the regression selector
+    4. Run them on the code as it is; the patch is not applied
+    5. Evaluate the Quality Gate policy with the measured results
     """
     start_time = time.perf_counter()
-    patch = synthesize_code_patch(defect_id, context)
+    try:
+        patch = synthesize_code_patch(defect_id)
+    except UnknownDefectError as exc:
+        return _unknown_defect_result(defect_id, str(exc), start_time)
 
     # 1. Defect resolution check
     defect_resolved, resolution_details = validate_defect_resolution(defect_id, patch)
@@ -433,24 +450,29 @@ def execute_remediation_workflow(
     if is_serverless_runtime():
         return _plan_only_result(patch, plan, defect_resolved, resolution_details, start_time)
 
-    # 3. Execute regression tests if enabled
-    regression_passed = True
+    # 3. Execute regression tests if enabled. Until something ran, nothing is verified.
+    regression_passed = False
+    quality_gate_passed = False
+    regression_errors: List[str] = []
+    rag_problems: List[str] = []
     tests_passed = 0
     tests_failed = 0
-    violations = []
+    violations: List[str] = []
     qg_res = None
 
     if run_regression and plan.selected_test_files:
-        is_green, p_count, f_count, skip_count, errors = execute_in_process_regression(plan.selected_test_files)
-        regression_passed = is_green
-        tests_passed = p_count
-        tests_failed = f_count
+        is_green, tests_passed, tests_failed, _skipped, regression_errors = execute_in_process_regression(
+            plan.selected_test_files
+        )
+        regression_passed = is_green and tests_passed > 0
 
         if not is_green:
-            violations.append(f"Regression suite failed with {f_count} failed test(s)")
-            for err in errors[:3]:
+            violations.append(f"Regression suite failed with {tests_failed} failed test(s)")
+            for err in regression_errors[:3]:
                 violations.append(f"Regression error: {err}")
 
+    tests_executed = tests_passed + tests_failed
+    if tests_executed:
         # 4. Evaluate through Quality Gate
         policy = PRESET_POLICIES.get(policy_name, PRESET_POLICIES["PRODUCTION_STRICT"])
         gate_input = QualityGateInput(
@@ -460,27 +482,33 @@ def execute_remediation_workflow(
             critical_defects=0 if defect_resolved else 1,
             contract_failures=0,
             security_vulnerabilities=0,
-            rag_groundedness_score=0.95,
             metadata={"remediation_target": patch.target_file, "defect_id": patch.defect_id},
         )
-        qg_res = evaluate_policy_gate(gate_input, policy=policy)
+        rag = read_rag_measurement(_REPO_ROOT, get_current_git_sha())
+        rag_problems = rag.problems
+        qg_res = evaluate_gate_with_rag(gate_input, policy, rag)
         quality_gate_passed = qg_res.passed
         if not quality_gate_passed:
             violations.extend(qg_res.violations)
-    else:
-        quality_gate_passed = defect_resolved
-        tests_passed = 10
-        tests_failed = 0
+    elif not regression_errors:
+        violations.append("No regression tests ran, so nothing is verified")
 
     elapsed_ms = int((time.perf_counter() - start_time) * 1000)
 
-    # Final verdict: Invariant: fix is successful ONLY IF defect resolved AND regression green
-    if defect_resolved and regression_passed and quality_gate_passed:
-        status = "VERIFIED_SUCCESS"
-    elif not defect_resolved:
+    # Final verdict: success needs a passing patch check, a green regression run and a passing gate.
+    if not defect_resolved:
         status = "REMEDIATION_FAILED"
+    elif tests_failed or regression_errors:
+        status = "REJECTED_REGRESSION_FAILURE"
+    elif not tests_executed or rag_problems:
+        status = NOT_VERIFIED_STATUS
+    elif quality_gate_passed:
+        status = "VERIFIED_SUCCESS"
     else:
         status = "REJECTED_REGRESSION_FAILURE"
+
+    ran = f"{tests_executed} regression tests ran on the code as it is." if tests_executed else "No tests ran."
+    resolution_details = f"Template patch check: {resolution_details} The patch was not applied. {ran}"
 
     diagnosis = f"DEFECT_RESOLVED_{patch.defect_id}" if defect_resolved else "UNRESOLVED_DEFECT"
     severity = "HIGH" if "DEF-001" in patch.defect_id or "DEF-002" in patch.defect_id else "MEDIUM"
@@ -498,7 +526,7 @@ def execute_remediation_workflow(
         status=status,
         execution_time_ms=elapsed_ms,
         resolution_details=resolution_details,
-        tests_executed=tests_passed + tests_failed,
+        tests_executed=tests_executed,
         tests_passed=tests_passed,
         tests_failed=tests_failed,
         violations=violations,
