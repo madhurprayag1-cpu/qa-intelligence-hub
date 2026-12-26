@@ -1,10 +1,21 @@
 # Public API Security Inventory
 
-**Scope:** all HTTP operations exposed by the production OpenAPI document at the time of this audit (2026-10-16). This is a route-level policy inventory, not a penetration-test attestation.
+**Scope:** all HTTP operations in the app's OpenAPI document: 102 operations. This is a route-level policy inventory, not a penetration-test attestation. `test_openapi_routes_are_fully_classified_in_security_inventory` and `test_policy_table_matches_security_inventory` fail when a route and this table differ.
 
-**Policy:** the recruiter-facing web app, public reference catalogs, synthetic QA catalog/evidence, and non-persistent analysis actions remain publicly reachable. In production, the middleware denies all `POST`, `PUT`, `PATCH`, and `DELETE` operations unless the exact `POST` path is in `PUBLIC_READ_ONLY_POST_PATHS`. The listed public POSTs are rate-limited per process. Telecom CDR rating is intentionally excluded because the handler persists billing state. Sensitive record reads return `404`. Authentication-required endpoints still enforce their dependencies. Test-only defect injection and caller-supplied role headers are ignored in production.
+**Verified against:** commit `b0035dd` (2026-12-25).
 
-**Important limit:** the in-process limiter is defense-in-depth only. Vercel serverless instances do not share memory; configure and verify Vercel Firewall edge rate limits before treating rate limiting as globally enforced.
+**Policy:** the recruiter-facing web app, public reference catalogs, synthetic QA catalog/evidence, and non-persistent analysis actions remain publicly reachable. "Production" below means `is_production_runtime()` is true (`backend/app/core/production_safety.py`). There, the middleware answers `403` to all `POST`, `PUT`, `PATCH`, and `DELETE` operations unless the exact `POST` path is in `PUBLIC_READ_ONLY_POST_PATHS` (12 paths). Telecom CDR rating is intentionally excluded because the handler persists billing state. Sensitive record reads return `404`, with or without a token; they are matched by path prefix, so every form of an ID is covered (`test_read_policy_covers_every_id_form`, `test_read_policy_covers_every_sensitive_read_in_the_inventory`). Authentication-required endpoints still enforce their dependencies. Test-only defect injection and caller-supplied role headers are ignored in production.
+
+**Rate limits in production** (the three limits in the app answer `429` with `Retry-After`; the edge rule answers `429`):
+
+| Scope | Limit per client IP | Counted in |
+|---|---|---|
+| `/ai/*`, every method, one shared budget | 20 per minute | PostgreSQL, across instances (`backend/app/core/rate_limit.py`) |
+| `POST /qa/*`, one shared budget | 30 per minute | PostgreSQL, across instances |
+| Each public `POST` path | 30 per minute per path | Memory of each process (`ProductionSafetyMiddleware`) |
+| All API paths, at the edge | 100 per minute | Vercel Firewall rule, recorded in [VERCEL_FIREWALL.md](VERCEL_FIREWALL.md); a platform setting this repository cannot test |
+
+**Known limits, accepted:** six public `POST` paths have only the per-process limit (`/auth/demo-session`, `/healthcare/dosage/calculate`, `/fintech/kyc/verify`, `/fintech/fraud/evaluate`, `/fintech/exchange/calculate`, `/ecommerce/cart/validate`); they store nothing and call no paid service. If the database is unavailable, the shared budgets also fall back to each process. Reasons: [THREAT_MODEL.md](THREAT_MODEL.md), F6.
 
 ## Endpoint-by-endpoint inventory
 
@@ -12,8 +23,8 @@
 |---|---|---|---|
 | GET | `/health` | Public read-only | Health status only; no credentials or database contents |
 | GET | `/health/ready` | Public read-only | Readiness probe; runs `SELECT 1` only; returns up/down and latency, never driver errors or connection details |
-| POST | `/auth/login` | Privileged / disabled | Demo-password authentication disabled in production; not in public POST allowlist |
-| GET | `/auth/demo-users` | Public read-only / disabled | Returns 404 in production |
+| POST | `/auth/login` | Privileged / disabled | Demo-password authentication disabled in production (403); not in public POST allowlist |
+| GET | `/auth/demo-users` | Public read-only / disabled | Role, name and email of the synthetic personas, never passwords; returns 404 when `ENVIRONMENT` is `production` or `prod` |
 | POST | `/auth/demo-session` | Public action | Issues a synthetic passenger token only; rate-limited; production write operations remain blocked |
 | GET | `/auth/me` | Authenticated read | Requires a valid signed bearer token |
 | GET | `/airlines` | Public read-only | Public reference catalog |
@@ -34,9 +45,9 @@
 | POST | `/ai/rag/knowledge` | Privileged / disabled | Mutates the shared RAG index; denied |
 | POST | `/ai/rag/query` | Public action | Query-only against synthetic indexed knowledge; rate-limited |
 | POST | `/ai/rca` | Public action | Stateless analysis; rate-limited |
-| POST | `/ai/rca/remediate` | Privileged / disabled | Remediation operation not approved for anonymous production use; denied |
-| POST | `/ai/security/audit` | Privileged / disabled | Security audit execution not in public allowlist; denied |
-| POST | `/ai/security/scan-suite` | Privileged / disabled | Potentially expensive scan execution; denied |
+| POST | `/ai/rca/remediate` | Privileged / disabled | Stored patch check that can start regression tests; not approved for anonymous production use; denied |
+| POST | `/ai/security/audit` | Privileged / disabled | Payload pattern check, sends no HTTP request; not in the public allowlist; denied |
+| POST | `/ai/security/scan-suite` | Privileged / disabled | Payload pattern check over a list of payloads, sends no HTTP request; not in the public allowlist; denied |
 | GET | `/defects` | Public read-only | Documents synthetic test defects; defect activation is disabled in production |
 | GET | `/defects/{defect_id}` | Public read-only | Documents synthetic test defects; no activation |
 | GET | `/quality-gate/policies` | Public read-only | Static quality policy catalog |
@@ -55,8 +66,8 @@
 | GET | `/qa/production/incidents` | Sensitive read / disabled | Operational incident data; returns 404 in production |
 | GET | `/qa/production/incidents/{incident_id}` | Sensitive read / disabled | Operational incident data; returns 404 in production |
 | POST | `/qa/production/incidents/{incident_id}/resolve` | Privileged / disabled | Changes incident state; denied |
-| POST | `/qa/reporting/release-report` | Public action | Stateless report synthesis; rate-limited |
-| POST | `/qa/self-heal/selector` | Public action | Stateless locator recommendation; rate-limited |
+| POST | `/qa/reporting/release-report` | Public action | Stateless release summary from a template; rate-limited |
+| POST | `/qa/self-heal/selector` | Public action | Stateless locator suggestion from fixed rules; rate-limited |
 | POST | `/qa/performance/stress-test` | Privileged / disabled | Generates load; denied to anonymous production traffic |
 | GET | `/qa/runtime/metrics` | Sensitive read / disabled | Internal process telemetry; returns 404 in production |
 | GET | `/qa/ai/providers/status` | Public read-only | Provider mode/status; no secrets returned |
@@ -113,19 +124,21 @@
 | POST | `/telecom/subscribers/{msisdn}/sim-swap` | Privileged / disabled | Changes subscriber/SIM state; denied |
 | POST | `/telecom/cdr/rate` | Privileged / disabled | Persists subscriber, CDR, and billing-balance state; blocked at the public production boundary |
 
-## Controls implemented on the hardening branch
+## Controls in the code
 
 - Production and Vercel Preview writes fail closed except for the exact non-persistent public POST allowlist above.
-- Runtime additive DDL is skipped in Vercel Preview and Production; schema changes must run through controlled migrations, important because Preview may share the configured database URL.
-- The security PR preview has branch-scoped `ENVIRONMENT=production` and its own sensitive `JWT_SECRET`; the production JWT secret is not copied to Preview.
-- Sensitive booking, payment, healthcare, fintech, ecommerce, telecom, requirement, incident, and runtime-metric reads are denied anonymously.
-- Production identity resolution requires a valid bearer token; caller-supplied role and user-ID headers are not trusted.
+- The app runs no schema DDL at start-up in any environment; schema changes run only through Alembic migrations (`migrate-production.yml` for production).
+- Sensitive booking, payment, healthcare, fintech, ecommerce, telecom, requirement, incident, and runtime-metric reads return 404 in production for every caller. Outside production they need a bearer token, and records with an owner are limited to that owner or a named staff role.
+- Identity resolution requires a valid bearer token in every environment; caller-supplied role and user-ID headers never create or change an identity.
 - Intentional defect injection is disabled in production.
 - CORS no longer trusts arbitrary `*.vercel.app` origins and no longer enables credentialed cross-origin requests.
 - Bootstrap failures return a generic 503 with a stable error code; tracebacks and import paths are logged server-side only.
 - CI adds Bandit, pip-audit, npm audit and Gitleaks, and the checkpoint fails if the security job fails.
-- Regression tests cover denied writes, sensitive reads, forged roles, disabled defect injection, CORS, safe public actions and rate-limit responses.
+- Regression tests cover denied writes, sensitive reads, forged roles, disabled defect injection, CORS, safe public actions, shared and per-process rate limits.
 
-## Remaining deployment gate
+## What this document does not prove
 
-The app-level limiter is not a distributed rate limiter. The read-only Vercel Firewall configuration lookup returned `404: Seawall Config not found`, so active edge-level rate-limit rules could not be verified. Before production release, configure and verify Vercel Firewall edge-level rate limits and managed protections in a separately reviewed infrastructure change. This branch does not modify production infrastructure or database contents.
+It describes the code at the commit above. The Vercel Firewall rule and the environment
+variables of a deployment are platform settings: check them in the Vercel dashboard
+([VERCEL_FIREWALL.md](VERCEL_FIREWALL.md)). The post-deploy smoke test checks a
+deployment from outside ([POST_DEPLOY_SMOKE.md](POST_DEPLOY_SMOKE.md)).

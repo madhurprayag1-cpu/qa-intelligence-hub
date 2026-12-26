@@ -12,7 +12,7 @@ The backend CI test step produces:
 
 The existing backend CI evidence artifact uploads these files. Coverage includes `backend/app`, `qa-engine`, and `ai-engine`.
 
-Run locally after installing `backend/requirements.txt`:
+Run locally after installing `backend/requirements-dev.txt` (it has `pytest-cov`), against a migrated and seeded PostgreSQL database as in [CONTRIBUTING.md](../CONTRIBUTING.md):
 
 ```bash
 PYTHONPATH=backend:qa-engine:ai-engine python -m pytest \
@@ -22,7 +22,14 @@ PYTHONPATH=backend:qa-engine:ai-engine python -m pytest \
   --cov-report=html:test-results/coverage-html
 ```
 
-No arbitrary coverage threshold is enforced yet. The first complete run should establish a measured baseline before an incremental threshold is selected. Coverage does not replace the full regression or strict quality/security gates.
+**Floors.** CI fails when coverage drops below them. Raise a floor as tests are added; never lower it.
+
+| Part | Floor | Set in | Measured on December 25, 2026 |
+| :--- | :--- | :--- | :--- |
+| Backend (`backend/app`, `qa-engine`, `ai-engine`), lines and branches together | 82% | `.coveragerc`, `fail_under` | 90.08% (lines 91.84%, branches 83.56%) |
+| Frontend | statements 74%, branches 66%, functions 62%, lines 75% | `frontend/vite.config.ts` | 75.94%, 68.48%, 65.76%, 77.12% |
+
+The measured values are local runs of the full suites on commit `136fc4b` (backend against PostgreSQL 16). They are a snapshot, not a live figure: the current value is in the `ci-evidence-backend` artifact of each CI run. Coverage does not replace the full regression or the quality and security gates.
 
 ## Mutation testing gate
 
@@ -46,6 +53,8 @@ Mutation testing changes the code (for example `>=` to `>`, `and` to `or`, `True
 3. `cli_gate.py --mutation-json <report>` adds the report to the release quality gate: module regressions block every policy, and the overall score must reach the preset `min_mutation_score` (`PRODUCTION_STRICT` 0.70, `STAGING_STANDARD` 0.65, `DEV_PR_FAST` 0.60).
 
 **Baseline (2026-12-14, full scope, 5.5 min on 4 CPUs):** 53.7% overall before this change, 77.3% after adding targeted tests. Per module: `quality_gate.py` 67% to 99.5%, `auth.py` 51% to 98%, `ancillaries.py` 53% to 98%, `cli_gate.py` 46% to 63% (remaining survivors are report wording/layout and argparse help text), `production_safety.py` 87%, `errors.py` 79%, `mutation_gate.py` 79%, `traceability.py` 75%, `regression_selector.py` 69%, `flaky_tests.py` 66%. Module floors were set from these scores minus 2 points.
+
+**Measured again on December 25, 2026** (local full-scope run, commit `136fc4b`): 80.1% overall, 3,213 of 4,013 mutants detected, every module above its floor. Weakest: `flaky_tests.py` 66.6% and `cli_gate.py` 68.2%. The score covers the ten listed modules only, not the whole code base.
 
 **Ratchet:** floors only go up. After tests improve, run `python qa-engine/mutation_gate.py ratchet --report mutation-report.json`; it sets each floor to the measured score minus `ratchet_tolerance` (2 points, for run-to-run timeout noise), rounded down, and never lowers one. The report lists modules whose floor can be raised. Lowering a floor needs a documented reason in the PR and owner approval (it weakens a gate).
 

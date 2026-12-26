@@ -39,17 +39,24 @@ For local evaluation, reproducible demos, and offline testing without cloud cred
 git clone https://github.com/madhurprayag1-cpu/qa-intelligence-hub.git
 cd qa-intelligence-hub
 
-# 2. Launch PostgreSQL, Backend API, and Nginx-served Frontend
-docker compose -f docker/compose.portfolio.yaml up --build -d
+# 2. Set the local database credentials (Compose refuses to start without them).
+#    The password goes into a database URL: use letters, digits, - and _ only.
+export POSTGRES_USER=qahub_local
+export POSTGRES_PASSWORD=local_demo_only_change_me
 
-# 3. Verify running containers
+# 3. Launch PostgreSQL, Backend API, and Nginx-served Frontend, and wait until they are up
+docker compose -f docker/compose.portfolio.yaml up --build --wait
+
+# 4. Verify running containers
 docker compose -f docker/compose.portfolio.yaml ps
 ```
+
+These are throwaway local credentials: never reuse them. For PowerShell, see [DEMO_WALKTHROUGH.md](DEMO_WALKTHROUGH.md#local-reproducible-setup).
 
 ### Exposed Endpoints:
 - **Frontend Dashboard**: `http://localhost:3000`
 - **Backend OpenAPI Docs**: `http://localhost:8000/docs`
-- **PostgreSQL Database**: `localhost:5432` (configure disposable local `POSTGRES_USER` and `POSTGRES_PASSWORD` environment variables before starting Compose)
+- **PostgreSQL Database**: `localhost:5432`, with the `POSTGRES_USER` and `POSTGRES_PASSWORD` set above
 - **Health Check (liveness)**: `http://localhost:8000/health`
 - **Readiness (verifies database)**: `http://localhost:8000/health/ready` (see [SLO.md](SLO.md))
 
@@ -81,7 +88,8 @@ Deploy both the Vite React SPA frontend and the FastAPI Python serverless backen
 2. Keep **Root Directory** as repository root `./`.
 3. Add Environment Variables in Vercel project settings:
    - `DATABASE_URL` = `<your-neon-pooled-connection-string>`
-   - `AI_PROVIDER` = `gemini` (or `mock`)
+   - `JWT_SECRET` = `<at least 32 random characters>` (the API does not start in production without it)
+   - `AI_PROVIDER` = `gemini` (or `mock`, the default)
    - `GEMINI_API_KEY` = `<your-gemini-key>` *(optional)*
    - `VITE_API_BASE_URL` = optional; in production the frontend resolves to the same-origin Vercel host when this variable is absent
 4. Click **Deploy**. Vercel compiles both the frontend into `frontend/dist` and the Python serverless function at `api/index.py`.
@@ -94,8 +102,9 @@ Deploy both the Vite React SPA frontend and the FastAPI Python serverless backen
 
 | Variable | Required | Default / Example | Purpose |
 |---|---|---|---|
-| `DATABASE_URL` | Optional (falls back to in-memory SQLite) | `postgresql+psycopg://user:pass@host:5432/db` | Database connection string |
-| `AI_PROVIDER` | No | `gemini` (or `claude`, `openai`, `mock`) | Active AI engine provider |
+| `DATABASE_URL` | Locally optional (default: the SQLite file `backend/qa_intelligence.db` when started from `backend/`); a deployed app must have a PostgreSQL URL | `postgresql+psycopg://user:pass@host:5432/db` | Database connection string |
+| `JWT_SECRET` | In production | At least 32 random characters; locally a temporary one is made at startup | Signs the login tokens |
+| `AI_PROVIDER` | No | `mock` (default), `gemini`, `claude` or `openai` | Active AI engine provider |
 | `GEMINI_API_KEY` | If provider is `gemini` | `AIzaSy...` | Google Gemini API key |
 | `ANTHROPIC_API_KEY` | If provider is `claude` | `sk-ant-...` | Anthropic Claude API key |
 | `OPENAI_API_KEY` | If provider is `openai` | `sk-...` | OpenAI API key |
@@ -105,7 +114,7 @@ Deploy both the Vite React SPA frontend and the FastAPI Python serverless backen
 | `PORT` | Auto (Render/Cloud) | `8000` | HTTP listening port for Uvicorn |
 
 > [!CAUTION]
-> **Security Reminder ([AGENTS.md Section 21](../AGENTS.md#L457-L491))**:
+> **Security Reminder ([ENGINEERING_PRINCIPLES.md section 21](ENGINEERING_PRINCIPLES.md#21-security))**:
 > Never commit `.env` files or API secrets into git. All secrets must be injected through Vercel/Render project settings or CI/CD GitHub Action Secrets.
 
 ---
@@ -171,60 +180,52 @@ BASE_URL="http://127.0.0.1:8000" npx playwright test tests/ui/qa_platform_e2e.sp
 
 ## 6. Platform Demonstration & Walkthrough Guide (5-Minute Tour)
 
-When demonstrating or validating the platform end-to-end, follow this structured walkthrough narrative:
+The public site is a read-only demo: searching and browsing work, and steps that save data are switched off there. Use the local stack from section 2 for the steps marked **local**. Labels below are the ones in the app.
 
-### Step 1: System Under Test (SUT) — Realistic Domain & Data Architecture
-- Open the **Flight Search & Booking** view.
-- Select route preset `ATH → SKG` (Athens to Thessaloniki).
-- Highlight real-time seat inventory calculation (€89.00 / 142 seats available).
-- Enter passenger details (`John Doe`, `john.doe@example.com`).
-- Select **3D Secure Credit Card** and click **Reserve Flight**.
-- Complete the simulated **Access Control Server (ACS) challenge** to demonstrate SCA (Strong Customer Authentication) compliance.
-- Copy the generated booking reference (e.g. `QAH-ATHSKG-...`).
+### Step 1: System Under Test, flight search and booking
+- Open **Flight Booking & 3DS** (the start page) and search a route, for example `ATH → SKG`.
+- Show the fares and seats that the API returns.
+- **Local:** book a seat with made-up passenger details and `CREDIT_CARD_3DS`, answer the simulated 3DS challenge, and copy the booking reference. No real payment is made.
 
-### Step 2: Booking Management & Payment Audit Lookup
-- Navigate to **Manage & Track Bookings**.
-- Paste the booking reference.
-- Demonstrate full booking retrieval: passenger name, flight number, confirmed status, and payment transaction metadata.
+### Step 2: Booking tracker
+- Open **Track Booking**.
+- **Local:** look up the reference: passenger, flight, status and payment details. In the public demo saved bookings are hidden.
 
-### Step 3: Intentional Defect Engineering (29 Defect Switches across 5 Domains)
-- Switch to the **QA Intelligence Hub** platform view -> **Defect Engineering** sub-tab.
-- Explain how the platform documents 29 engineered defects across Airline (5), Healthcare (6), FinTech (6), E-Commerce (6), and Telecom (6):
-  - Airline: Overbooking race, fare calculation drift, stale inventory, gateway timeout, schema violation.
-  - Healthcare: MRN collision, HIPAA unmasked PII, dosage calculation overflow, stale vitals, FHIR schema violation, clinical hallucination.
-  - FinTech: Overdraft balance race, currency precision loss, OFAC sanctions filter bypass, idempotency duplicate debit, ISO 20022 contract mismatch, unmasked account number leakage.
-  - E-Commerce: Overselling race, promo stacking exploit, price tampering, order state desync, stale cart hold, refund double credit.
-  - Telecom: SIM swap race, CDR overage miscalculation, unauthorized roaming leak, double billing CDR race, invalid state transition, unmasked MSISDN/IMSI CPNI leak.
-- Toggle a defect on and demonstrate automated detection in tests.
-
-### Step 4: AI Quality, RAG & Root Cause Analysis (RCA)
-- Navigate to the **AI & RCA Assistant** sub-tab.
-- Ask domain policy questions: `"What payment methods are supported?"` or `"What happens if 3DS fails?"`.
-- Demonstrate:
-  - Grounded context retrieval with chunk citations (`[AIRLINE-POLICY-01 / #chunk_0]`).
-  - Real-time hallucination evaluation and groundedness scoring.
-  - **DefectRCAAgent**: Run log analysis on a 3DS timeout signature to showcase automated error classification and recommended code remediation.
-
-### Step 5: Multi-Signal Release Quality Gate Governance
-- Navigate to the **Release Quality Gate** sub-tab.
-- Explain multi-signal policy evaluation: combines test pass rate, critical defects, security findings, and AI groundedness metrics into an authoritative pass/block decision (`PRODUCTION_STRICT`, `STAGING_STANDARD`, `DEV_PR_FAST`).
-- Inspect the persistent audit history table populated from PostgreSQL.
-
-### Step 6: 11-Layer Test Pyramid Execution
-- Showcase the local/CI automated test runner:
-  ```powershell
-  pytest -q
-  # 367 passed in ~10s across unit, api, database, contract, regression, ai, rag, security, performance, agents, and multi-domain packs (427 total tests with Playwright E2E)
-  ```
-- Highlight engineering quality: explain why tests are fast, deterministic, and isolated.
-
-### Step 7: Complete Portfolio Demonstration CLI (<300ms)
-- Run the all-in-one portfolio demonstration:
-  ```powershell
-  python qa-engine/portfolio_demo.py
-  # Orchestrates all 7 QE capabilities (Domains, Factories, Defects, RAG, Agents, Selector, Quality Gate)
+### Step 3: Intentional defects (5 domains)
+- Open **QA Architecture & Quality Gates** -> **Defect Engineering**. It shows the airline defects with their trigger header. `GET /healthcare/defects`, `GET /fintech/defects` and `GET /ecommerce/defects` list theirs.
+- 27 of 29 switches change behaviour. The two `RAG_UNGROUNDED_...` switches are planned and do nothing yet. The full table with codes is in [ARCHITECTURE.md](ARCHITECTURE.md#b-defect-engineering).
+  - Airline: `OVERBOOKING_RACE`, `CALCULATION_DRIFT`, `STALE_INVENTORY`, `UPSTREAM_GATEWAY_TIMEOUT`, `SCHEMA_CONTRACT_VIOLATION`
+  - Healthcare: `PHI_EXPOSURE_UNMASKED_SSN`, `FHIR_SCHEMA_VALIDATION_FAILURE`, `CONCURRENT_APPOINTMENT_DOUBLE_BOOKING`, `CLINICAL_DOSAGE_ROUNDING_ERROR`, `RAG_UNGROUNDED_CLINICAL_INTERACTION` (planned), `IDOR_PATIENT_RECORD_ACCESS`
+  - FinTech: `DOUBLE_DEBIT_RACE`, `PRECISION_ROUNDING_DRIFT`, `KYC_TIER_LIMIT_BYPASS`, `FRAUD_VELOCITY_BYPASS`, `RAG_UNGROUNDED_FINANCIAL_ADVICE` (planned), `IDOR_ACCOUNT_STATEMENT_ACCESS`
+  - E-Commerce: `OVERSELLING_RACE`, `PROMO_STACKING_EXPLOIT`, `PRICE_TAMPERING_INJECTION`, `ORDER_STATE_DESYNC`, `STALE_CART_INVENTORY`, `REFUND_DOUBLE_CREDIT`
+  - Telecom: `SIM_SWAP_RACE`, `CDR_OVERAGE_MISCALCULATION`, `UNAUTHORIZED_ROAMING_LEAK`, `DOUBLE_BILLING_CDR_RACE`, `INVALID_STATE_TRANSITION`, `CDR_PII_UNMASKED_LOG`
+- **Local:** call the same request with and without the header and compare the answers. The production API drops the header.
+  ```bash
+  curl -s "http://localhost:8000/search/flights?origin=ATH&destination=SKG"
+  # Same search with the switch on: available_seats becomes 999
+  curl -s -H "X-Simulate-Defect: STALE_INVENTORY" "http://localhost:8000/search/flights?origin=ATH&destination=SKG"
   ```
 
+### Step 4: AI and rule-based assistants
+- Open the **AI & Rule-based Assistants** sub-tab.
+- **RAG Policy Assistant:** ask `"What is the standard checked baggage allowance?"` and show the citation and the groundedness score. Then ask `"How do I bake sourdough bread?"` and show the refusal.
+- **RCA assistant:** paste a 3DS timeout log. It matches the log against fixed rules (no model is called) and gives a probable cause, a severity and a next step.
+- **Payload pattern checker** (**local**): it looks for known patterns in a payload and sends no HTTP request. The real dynamic scan is OWASP ZAP in CI ([DAST.md](DAST.md)).
+
+### Step 5: Release quality gate
+- Open the **Quality Gate Simulation** sub-tab. It shows what a policy (`PRODUCTION_STRICT`, `STAGING_STANDARD`, `DEV_PR_FAST`) would decide for typed numbers. It is a simulation, not a release approval.
+- The real gate runs in CI on the reports of the run: show the **CI** workflow summary on GitHub.
+
+### Step 6: Test results
+- Open **Test Explorer** for the stored results of a CI run, with its run ID and commit.
+- Run a fast part of the suite locally (setup: [CONTRIBUTING.md](../CONTRIBUTING.md)):
+  ```bash
+  PYTHONPATH=backend:qa-engine:ai-engine python -m pytest tests/domains -q
+  ```
+- Take the test count from the run you show, not from a document.
+
+### Step 7: Demonstration CLI
+- Run `python qa-engine/portfolio_demo.py`: seven in-memory checks on synthetic data (domains, factories, defect lists, RAG, assistants, regression selector, gate rules).
 
 ## 7. Promoting to production (8 PM)
 
