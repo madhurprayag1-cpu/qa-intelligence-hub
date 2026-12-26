@@ -1789,7 +1789,7 @@ class DefectRCAAgent(BaseAgent):
                 f"- **Defect ID**: `{remediation_res.defect_id}` ({remediation_res.defect_name})\n"
                 f"- **Diagnosis**: `{remediation_res.diagnosis}` (Severity: {remediation_res.severity})\n"
                 f"- **Target File**: `{patch.target_file or 'none'}`\n"
-                f"- **Patch Text Check**: `{'passed' if remediation_res.defect_resolved else 'failed'}`\n"
+                f"- **Patch Text Check**: `{'passed' if remediation_res.patch_text_passed else 'failed'}`\n"
                 f"- **Defect Resolved**: `Not verified, the patch is not applied`\n"
                 f"- **Regression Passed**: `{regression_text}`\n"
                 f"- **Quality Gate**: `{gate_text}`\n\n"
