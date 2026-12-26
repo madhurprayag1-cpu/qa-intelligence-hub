@@ -34,7 +34,7 @@ the numbers did not change when the sections moved there. Section 41
 | `api/index.py` | Vercel Python entry point |
 | `domains/<domain>/` | Domain packs: airline, healthcare, fintech, ecommerce, telecom (models, factories, defects, knowledge, regression map) |
 | `qa-engine/` | Quality gate, catalog, OpenAPI diff, traceability, evidence, policy lint, action pins, demo CLI |
-| `ai-engine/` | RAG pipeline, LLM judge, agents, MCP server |
+| `ai-engine/` | RAG pipeline, LLM judge, rule-based QA assistants, JSON-RPC tool server (MCP-style) |
 | `frontend/` | React 19 + TypeScript + Vite; `src/generated/` is generated from the OpenAPI baseline |
 | `tests/` | Pytest layers (`unit`, `api`, `contract`, `database`, `ai`, `agents`, `security`, `performance`, `domains`, `regression`, `resilience`) and Playwright specs in `tests/ui/`; `tests/catalog/master_catalog.json` is generated (one file for all domains; filter by `domain` for a per-domain view) |
 | `backend/tests/` | A few backend smoke tests (also collected by `pytest.ini`) |
@@ -55,14 +55,38 @@ npm ci                                             # root: Playwright runner
 npm ci --prefix frontend                           # frontend
 ```
 
-Run the API and UI locally (without `DATABASE_URL` the backend uses SQLite):
+Run the API and UI locally. Without `DATABASE_URL` the backend uses a local
+SQLite file. Terminal 1, from the repository root (Linux or macOS):
 
 ```bash
-cd backend && PYTHONPATH=.:../qa-engine:../ai-engine uvicorn app.main:app --reload --port 8000
-npm run dev --prefix frontend                      # http://localhost:5173
+cd backend
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+export PYTHONPATH=.:..:../qa-engine:../ai-engine
+alembic upgrade head
+python -m app.db.init_db
+uvicorn app.main:app --reload --port 8000
 ```
 
-Full stack with Postgres: `docker compose -f docker/compose.portfolio.yaml up --build -d`.
+Terminal 2, from the repository root (http://localhost:5173):
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Full stack with PostgreSQL (letters, digits, `-` and `_` only in the password):
+
+```bash
+export POSTGRES_USER=qahub_local
+export POSTGRES_PASSWORD=local_demo_only_change_me
+docker compose -f docker/compose.portfolio.yaml up --build --wait
+```
+
+`.github/workflows/quickstart-check.yml` runs these lines. Keep them equal here,
+in README.md and in that workflow; `tests/unit/test_readme_facts.py` checks it.
 More in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Test
@@ -71,8 +95,11 @@ The full Pytest suite must run on PostgreSQL, the way CI runs it. Use your own
 local database: `tests/conftest.py` refuses a non-local `DATABASE_URL`, and
 `REQUIRE_POSTGRES=1` turns any skipped test into a failure.
 
+**Use a fresh database for each full run.** Some tests insert rows with fixed
+IDs, so a second full run on the same database fails. Drop it and create it again.
+
 ```bash
-createdb qa_<you>
+dropdb --if-exists qa_<you> && createdb qa_<you>
 export DATABASE_URL=postgresql+psycopg://<user>@localhost:<port>/qa_<you>
 (cd backend && alembic upgrade head && alembic check \
   && python -m app.db.seed && python -m app.db.seed_airports && python -m app.db.seed_flights)
@@ -90,8 +117,20 @@ Frontend and UI:
 npm run lint --prefix frontend
 npm test --prefix frontend                         # Vitest
 npm run build --prefix frontend                    # includes tsc -b
-npx playwright install --with-deps chromium && npm run test:e2e
 ```
+
+Browser tests start the API and the UI themselves (ports 8000 and 5173). They
+need a migrated and seeded database. CI uses PostgreSQL; SQLite works locally:
+
+```bash
+npx playwright install --with-deps chromium
+export DATABASE_URL=sqlite:///./test_local.db      # the file backend/test_local.db
+(cd backend && alembic upgrade head && python -m app.db.init_db && python -m app.db.seed_fintech_e2e --e2e)
+npm run test:e2e
+```
+
+The picture comparisons in `tests/ui/visual/` have baselines for Linux with
+Chromium only.
 
 ### Generated files: regenerate, never hand-edit
 
@@ -99,6 +138,7 @@ npx playwright install --with-deps chromium && npm run test:e2e
 |---|---|---|
 | API contract (routes, response models, OpenAPI docstrings) | `python qa-engine/openapi_diff.py export`, then `npm run gen:api --prefix frontend` | `.qa/openapi-baseline.json`, `frontend/src/generated/api-types.ts` |
 | Add, remove or rename a test | `npm ci`, then `python qa-engine/catalog_manager.py` (`--check` to verify) | `tests/catalog/master_catalog.json` |
+| The test numbers in README.md (the weekly evidence pull request does not need this) | Copy that run's `.qa/evidence/latest_evidence.json` into the record on the archive page, then edit "Test results"; `python -m pytest tests/unit/test_readme_facts.py` names each number | `docs/archive/README_EVIDENCE_HISTORY.md`, `README.md` |
 | Requirement links (`@pytest.mark.requirement`) | `python qa-engine/traceability.py --matrix COVERAGE_MATRIX.md --write` | `COVERAGE_MATRIX.md` |
 | A workflow file | `python qa-engine/action_pins.py .github/workflows` | (check only) |
 | Governance docs | `python qa-engine/policy_lint.py` | (check only) |

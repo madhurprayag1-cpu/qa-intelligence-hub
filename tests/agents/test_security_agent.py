@@ -1,7 +1,8 @@
-"""Specialist Security Testing Agent & DAST Payload Audit Tests.
+"""Payload pattern checker tests (SecurityTestingAgent).
 
-Adheres to AGENTS.md Section 6 & 21:
-- Evaluates SecurityTestingAgent across OWASP Top 10 vectors:
+The checker compares a payload with fixed patterns and sends no request; it is not DAST.
+See AGENTS.md Section 6 & 21:
+- Checks one payload for each kind of pattern:
   - SQL injection (SQLi)
   - Cross-Site Scripting (XSS)
   - PCI DSS Primary Account Number & CVV leakage
@@ -143,3 +144,14 @@ def test_rest_api_security_audit_endpoint():
     assert data["report"]["status"] == "VULNERABLE"
     assert any(f["category"] == "CROSS_SITE_SCRIPTING" for f in data["report"]["findings"])
     assert len(data["events"]) >= 2
+
+
+@pytest.mark.anyio
+async def test_events_say_it_is_a_pattern_check():
+    run = await SecurityTestingAgent().execute("Check payload", {"payload": {"q": "1 union select 2"}})
+
+    started = next(e for e in run.events if e.event_type == "SECURITY_AUDIT_STARTED")
+    completed = next(e for e in run.events if e.event_type == "SECURITY_AUDIT_COMPLETED")
+    assert "Payload pattern check" in started.description
+    assert "no request is sent" in started.description
+    assert "not a test of the endpoint" in completed.description
