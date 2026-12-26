@@ -84,6 +84,60 @@ test.describe("Start here panel", () => {
     await expect(page.getByTestId("search-flights-btn")).toBeVisible();
   });
 
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 360, height: 740 },
+  ]) {
+    test(`START-06: each tour step brings its panel into view and focuses the heading (${viewport.width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      // The public demo runs read-only: the tour must work there too.
+      await page.route("**/health", async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), public_demo_read_only: true } });
+      });
+      await openHome(page);
+      await expect(page.getByTestId("readonly-demo-banner")).toBeVisible();
+      const panel = startPanel(page);
+      await expect(panel).not.toContainText("book and pay");
+
+      for (const action of [
+        "Open flight search",
+        "Open booking tracker",
+        "Open Healthcare demo",
+        "Open QA overview",
+        "Open Test Explorer",
+      ]) {
+        await panel.getByRole("button", { name: action }).click();
+        const heading = page.locator("#main-tabpanel").locator("h2:focus, h3:focus");
+        await expect(heading, action).toHaveCount(1);
+        await expect(heading, action).toBeInViewport({ ratio: 1 });
+        // Nothing (such as the sticky header) covers it.
+        const covered = await heading.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const top = document.elementFromPoint(box.x + 5, box.y + box.height / 2);
+          return top !== element && !element.contains(top);
+        });
+        expect(covered, `${action}: heading covered`).toBe(false);
+      }
+    });
+  }
+
+  test("START-07: the skip link moves past the header", async ({ page }) => {
+    await openHome(page);
+    const skip = page.getByRole("link", { name: "Skip to main content" });
+    await expect(skip).not.toBeInViewport();
+
+    await skip.focus();
+    await expect(skip).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Enter");
+
+    await expect(page.getByRole("main")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByTestId("intro-panel-dismiss")).toBeFocused();
+  });
+
   test("START-04: dismiss is remembered and the header button reopens the panel", async ({ page }) => {
     await openHome(page);
     const reopen = page.getByTestId("start-here-open");

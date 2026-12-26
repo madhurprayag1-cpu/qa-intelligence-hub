@@ -1,23 +1,26 @@
 import { AsyncBoundary, EmptyState } from "../../components/DataState";
 import { formatDateTime } from "../../format";
 import type { QaPlatformState } from "../useQaPlatform";
-import { signalText } from "./qaPlatformFormat";
+import { gatePassRate, signalText } from "./qaPlatformFormat";
 
-/** Historical quality gate evaluations, newest first. */
+/** Stored quality gate simulations, newest first. */
 export function GateRunHistory({ qa }: { qa: QaPlatformState }) {
   const { refreshHistoricalRuns, historicalRunsState, historicalRuns } = qa;
   return (
     <div className="qpv-mt24">
       <div className="qpv-row-between-mb12">
-        <h3 className="qpv-history-title">
-          📜 Persistent Telemetry & Audit History (AGENTS.md Section 25)
-        </h3>
+        <div>
+          <h3 className="qpv-history-title">📜 Gate Simulation History</h3>
+          <p className="qpv-text-sm-secondary">
+            Each row is a simulation with typed inputs, not a CI result or a release decision.
+          </p>
+        </div>
         <button
           type="button"
           className="btn btn-secondary qpv-btn-sm"
           onClick={() => void refreshHistoricalRuns()}
         >
-          🔄 Refresh Runs
+          🔄 Refresh
         </button>
       </div>
 
@@ -25,18 +28,18 @@ export function GateRunHistory({ qa }: { qa: QaPlatformState }) {
         loading={historicalRunsState === "loading" && historicalRuns.length === 0}
         error={
           historicalRunsState === "error" && historicalRuns.length === 0
-            ? "The quality gate history could not be loaded."
+            ? "The gate simulation history could not be loaded."
             : null
         }
         empty={historicalRuns.length === 0}
-        loadingLabel="Loading the quality gate history…"
+        loadingLabel="Loading the gate simulation history…"
         loadingTestId="gate-history-loading"
-        errorTitle="Audit history unavailable"
+        errorTitle="Simulation history unavailable"
         errorTestId="gate-history-error"
         onRetry={() => void refreshHistoricalRuns()}
         emptyFallback={
           <EmptyState className="qpv-empty-panel" testId="gate-history-empty">
-            No previous evaluations recorded. Run an evaluation above to persist audit telemetry.
+            No simulations recorded yet. Evaluate the inputs above to add one.
           </EmptyState>
         }
       >
@@ -59,7 +62,7 @@ export function GateRunHistory({ qa }: { qa: QaPlatformState }) {
               {historicalRuns.map((r, idx) => (
                 <tr key={r.run_id ?? idx} className="qpv-table-row">
                   <td className="qpv-cell-lg-id">
-                    {r.run_id ?? `RUN-${idx + 1}`}
+                    {r.run_id ?? "-"}
                   </td>
                   <td className="qpv-cell-lg">
                     <span className="qpv-chip-tag">
@@ -68,11 +71,11 @@ export function GateRunHistory({ qa }: { qa: QaPlatformState }) {
                   </td>
                   <td className="qpv-cell-lg">
                     <span className={`qpv-chip-verdict ${r.passed ? "qpv-chip-verdict--ok" : "qpv-chip-verdict--bad"}`}>
-                      {r.passed ? "APPROVED" : "BLOCKED"}
+                      {r.passed ? "APPROVED (simulation)" : "BLOCKED (simulation)"}
                     </span>
                   </td>
                   <td className="qpv-cell-lg-strong">
-                    {(r.pass_rate * 100).toFixed(1)}%
+                    {gatePassRate(r)}
                   </td>
                   <td className="qpv-cell-lg">
                     {r.passed_tests}/{r.total}

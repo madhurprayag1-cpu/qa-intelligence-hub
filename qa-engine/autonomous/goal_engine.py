@@ -1,6 +1,6 @@
-"""Persistent Goal Engine for Autonomous Closed-Loop Engineering.
+"""Goal records and task lists of the scripted pipeline runner.
 
-Adheres strictly to MASTER PROMPT Sections 4, 5, 22:
+Follows docs/ENGINEERING_PRINCIPLES.md:
 - Persistent goal representation (.qa/goals/ and .qa/autonomous/goals/)
 - Canonical GOAL-AUTO-001 definition with 20 acceptance criteria
 - Decomposes goals into structured dependency TaskGraphs
@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
+from autonomous.state_store import is_historical
 from autonomous.task_graph import TaskGraph, TaskNode
 
 
@@ -85,18 +86,16 @@ class GoalEngine:
             file_mirror.write_text(serialized, encoding="utf-8")
 
     def load_goal(self, goal_id: str) -> Optional[GoalDefinition]:
-        file_primary = self.goals_dir / f"{goal_id}.json"
-        if file_primary.exists():
-            data = json.loads(file_primary.read_text(encoding="utf-8"))
-            return GoalDefinition.from_dict(data)
-        file_mirror = self.mirror_dir / f"{goal_id}.json" if self.mirror_dir is not None else None
-        if file_mirror is not None and file_mirror.exists():
-            data = json.loads(file_mirror.read_text(encoding="utf-8"))
-            return GoalDefinition.from_dict(data)
+        for directory in (self.goals_dir, self.mirror_dir):
+            path = directory / f"{goal_id}.json" if directory is not None else None
+            if path is not None and path.exists():
+                data = json.loads(path.read_text(encoding="utf-8"))
+                # A labelled historical record never counts for a new run.
+                return None if is_historical(data) else GoalDefinition.from_dict(data)
         return None
 
     def create_goal_auto_001(self) -> GoalDefinition:
-        """Instantiates canonical GOAL-AUTO-001 (MASTER PROMPT Section 22)."""
+        """Instantiates canonical GOAL-AUTO-001."""
         criteria_descriptions = [
             "All advertised features audited.",
             "All five domains audited.",
@@ -128,9 +127,8 @@ class GoalEngine:
             goal_id="GOAL-AUTO-001",
             objective="Complete the remaining production-readiness work for QA Intelligence Hub.",
             description=(
-                "Comprehensive autonomous Quality Engineering audit, capability verification, "
-                "multi-domain testing, AI/RAG quality assurance, security compliance, regression, "
-                "and PRODUCTION_STRICT Quality Gate certification."
+                "Scripted quality run: capability inventory, multi-domain tests, RAG benchmark, "
+                "payload pattern check, regression, and the PRODUCTION_STRICT Quality Gate."
             ),
             priority="CRITICAL",
             scope=[
@@ -181,7 +179,7 @@ class GoalEngine:
         graph.add_task(
             TaskNode(
                 task_id="TASK-02-PLAN",
-                name="Autonomous Execution Planning",
+                name="Execution Planning",
                 description="Decompose execution scope, impact analysis, and verification batches.",
                 agent_id="PlanningAgent",
                 prerequisites=["TASK-01-DISCOVER"],
@@ -239,8 +237,8 @@ class GoalEngine:
         graph.add_task(
             TaskNode(
                 task_id="TASK-11-SECURITY-AUDIT",
-                name="DAST Security & PCI DSS Masking Audit",
-                description="Execute automated DAST scanner for SQLi, XSS, PAN masking, and prompt injection.",
+                name="Payload Pattern & Card Masking Check",
+                description="Check payload text for SQLi, XSS, unmasked PAN, and prompt injection patterns.",
                 agent_id="SecurityAgent",
                 prerequisites=["TASK-02-PLAN"],
             )
@@ -257,7 +255,7 @@ class GoalEngine:
         graph.add_task(
             TaskNode(
                 task_id="TASK-13-RAG-AUDIT",
-                name="10-Dimensional AI/RAG Quality Audit",
+                name="RAG Tests & Benchmark",
                 description="Evaluate standard, adversarial, hallucination, and refusal RAG test cases.",
                 agent_id="RAGAgent",
                 prerequisites=["TASK-02-PLAN"],
@@ -292,7 +290,7 @@ class GoalEngine:
         graph.add_task(
             TaskNode(
                 task_id="TASK-15-DEFECT-RCA",
-                name="Defect RCA & Autonomous Remediation Analysis",
+                name="Defect RCA & Template Patch Check",
                 description="Analyze test results, classify defects, synthesize candidate fixes if needed.",
                 agent_id="RCAAgent",
                 prerequisites=all_audits,
@@ -336,7 +334,7 @@ class GoalEngine:
         graph.add_task(
             TaskNode(
                 task_id="TASK-19-RELEASE-GATE",
-                name="PRODUCTION_STRICT Quality Gate Certification",
+                name="PRODUCTION_STRICT Quality Gate",
                 description="Evaluate release readiness under PRODUCTION_STRICT policy and synthesize verdict.",
                 agent_id="ReleaseAgent",
                 prerequisites=["TASK-18-DOCS-SYNC"],

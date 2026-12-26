@@ -1,5 +1,6 @@
 import { displayCount } from "../../displayCount";
 import type { QaPlatformState } from "../useQaPlatform";
+import { latestRunResult, layerCount, runStamp, storedRun } from "./qaPlatformFormat";
 
 /** Top stat cards of the QA section; the test and run cards open their explorers. */
 export function QaStatBanner({ qa }: { qa: QaPlatformState }) {
@@ -12,7 +13,12 @@ export function QaStatBanner({ qa }: { qa: QaPlatformState }) {
     defectsList,
     aiInfo,
     aiInfoState,
+    latestEvidence,
+    latestEvidenceState,
   } = qa;
+  const layers = layerCount(catalogSummary);
+  const run = storedRun(latestEvidence);
+  const result = latestRunResult(latestEvidence, latestEvidenceState);
   return (
     <div className="qa-grid">
       <div
@@ -26,7 +32,7 @@ export function QaStatBanner({ qa }: { qa: QaPlatformState }) {
       >
         <span className="stat-label">Automated Test Cases ➔</span>
         <span className="stat-value" data-testid="stat-total-capabilities">{displayCount(catalogSummary?.total_capabilities, catalogSummaryState)}</span>
-        <span className="stat-detail">Catalog capabilities across 11 layers</span>
+        <span className="stat-detail">{layers ? `Catalog entries in ${layers} layers` : "Catalog entries"}</span>
       </div>
       <div
         className={`stat-card clickable-stat-card ${qaSubTab === "runs" ? "active-stat-card" : ""} qpv-clickable`}
@@ -35,26 +41,27 @@ export function QaStatBanner({ qa }: { qa: QaPlatformState }) {
         onClick={() => setQaSubTab("runs")}
         onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setQaSubTab("runs"); }}
         data-testid="stat-card-quality-gate"
-        title="Click to open Execution Run & Quality Gate Explorer"
+        title="Click to open the Run Explorer"
       >
-        <span className="stat-label">Automated Quality Gate ➔</span>
-        <span className="stat-value qpv-text-success">PASSED</span>
-        <span className="stat-detail">Strict Zero-Defect Governance (View Runs)</span>
+        <span className="stat-label">Latest Stored CI Run ➔</span>
+        <span className={`stat-value ${result.tone} ${result.label.includes(" ") ? "qpv-stat-sentence" : ""}`} data-testid="stat-latest-run-result">{result.label}</span>
+        <span className="stat-detail">{result.detail}</span>
+        {run && <span className="stat-detail qpv-run-stamp" data-testid="stat-latest-run-stamp">{runStamp(run)}</span>}
       </div>
       <div className="stat-card">
         <span className="stat-label">Engineered SUT Defects</span>
         <span className="stat-value" data-testid="stat-engineered-defects">
           {displayCount(defectsState === "ok" ? defectsList.length : null, defectsState)}
         </span>
-        <span className="stat-detail">Intentional, Documented & Tested</span>
+        <span className="stat-detail">Airline demo only, switched on per request</span>
       </div>
       <div className="stat-card">
-        <span className="stat-label">AI Engine Architecture</span>
+        <span className="stat-label">AI Provider</span>
         <span className="stat-value qpv-text-info" data-testid="stat-ai-provider">
           {aiInfo ? aiInfo.provider : aiInfoState === "loading" ? "…" : "unavailable"}
         </span>
         <span className="stat-detail">
-          {aiInfo ? (aiInfo.mock_active ? "Offline Vectorizer + Mock" : "Production Provider") : "Provider info not loaded"}
+          {aiInfo ? (aiInfo.mock_active ? "Offline mock, no live model" : "Live provider") : "Provider info not loaded"}
         </span>
       </div>
     </div>

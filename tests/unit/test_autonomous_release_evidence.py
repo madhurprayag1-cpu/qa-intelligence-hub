@@ -8,7 +8,9 @@ import evidence_engine
 from autonomous.agent_framework import ReleaseAgent
 from autonomous.release_gate import ReleasePromotionManager
 from autonomous.task_graph import TaskNode
+from autonomous import tools
 from autonomous.tools import ToolRegistry
+from tests.helpers.rag_report import write_rag_report
 
 
 REVISION = "a" * 40
@@ -20,6 +22,8 @@ def candidate(monkeypatch, tmp_path):
     monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", REVISION)
     directory = tmp_path / "evidence"
     monkeypatch.setattr(evidence_engine, "_EVIDENCE_DIR", directory)
+    monkeypatch.setattr(tools, "_REPO_ROOT", tmp_path)
+    write_rag_report(tmp_path, REVISION)
     agent = ReleaseAgent(ToolRegistry())
     task = TaskNode("release", "Release", "", "ReleaseAgent")
     return directory, agent, task
@@ -87,3 +91,14 @@ def test_release_requires_both_current_evidence_and_smoke(candidate, monkeypatch
     result = agent.execute(task)
     assert result.status == ("PASS" if smoke_passed else "FAIL")
     assert result.next_action == ("PROMOTION_GATE" if smoke_passed else "BLOCK")
+
+
+def test_release_blocks_without_a_rag_report_of_this_revision(candidate, monkeypatch):
+    directory, agent, task = candidate
+    write_evidence(directory)
+    write_rag_report(tools._REPO_ROOT, "b" * 40)
+    monkeypatch.setattr(ReleasePromotionManager, "execute_smoke_tests", lambda _: {"all_passed": True})
+    result = agent.execute(task)
+    assert result.status == "FAIL"
+    assert result.next_action == "BLOCK"
+    assert "RAG evaluation not measured" in result.findings[0]["quality_gate"]["violations"][0]

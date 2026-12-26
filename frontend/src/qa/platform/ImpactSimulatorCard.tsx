@@ -16,11 +16,11 @@ export function ImpactSimulatorCard({ qa }: { qa: QaPlatformState }) {
       <div className="card-header">
         <div>
           <div className="qpv-title-row">
-            <h2 className="card-title qpv-m0">Intelligent Regression Impact Selector</h2>
-            <span className="badge badge-info qpv-badge-11">AGENTS.md §5 & §12</span>
+            <h2 className="card-title qpv-m0">Regression Impact Selector</h2>
+            <span className="badge badge-info qpv-badge-11">Rule-based</span>
           </div>
           <p className="card-subtitle">
-            Simulate Pull Request code diffs to automatically calculate minimal impacted test suites and Playwright E2E specs without running redundant tests.
+            Maps the file names of a simulated pull request to test suites and Playwright specs with fixed patterns. It runs no tests.
           </p>
         </div>
       </div>

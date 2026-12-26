@@ -1,6 +1,6 @@
 """Comprehensive 10-Dimensional RAG Evaluation Dataset.
 
-Adheres strictly to MASTER PROMPT Section 10, AGENTS.md Sections 10, 18, 19:
+Follows docs/ENGINEERING_PRINCIPLES.md sections 10, 18 and 19:
 - Multi-dimensional evaluation dataset covering:
     1. standard questions
     2. domain-specific questions (Airline, Healthcare, FinTech, E-Commerce, Telecom)

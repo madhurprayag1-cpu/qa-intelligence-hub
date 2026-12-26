@@ -1,12 +1,11 @@
-"""Unit Tests for Autonomous Closed-Loop Engineering and QA Factory.
+"""Unit tests for the scripted pipeline runner (qa-engine/autonomous).
 
-Adheres strictly to MASTER PROMPT Sections 2, 3, 4, 5, 6, 7, 10, 11:
 - Validates Standard Agent Contract and machine-readable AgentResult
 - Validates ToolRegistry permission authorization and telemetry
 - Validates TaskGraph topological prerequisite scheduling
 - Validates GoalEngine GOAL-AUTO-001 decomposition and progress tracking
 - Validates StateStore atomic persistence and resume capabilities
-- Validates full closed-loop execution
+- Validates the local release-candidate steps
 """
 
 import tempfile

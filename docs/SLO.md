@@ -64,13 +64,35 @@ Window: rolling 30 days. Error budget = 100% − target.
 
 | SLI | Definition | Target | Error budget (30 d) | Measured by today |
 |---|---|---|---|---|
-| Readiness availability | Share of `/health/ready` probes that return 200 | 99.5% | ~3.6 h not ready | Uptime probe every 10 min (`uptime-probe.yml`); error budget computed weekly by `slo-report.yml` (see below). |
+| Readiness availability | Share of `/health/ready` probes that return 200 | 99.5% | ~3.6 h not ready | Uptime probe (`uptime-probe.yml`), scheduled every 10 min but run about 4 times a day (see "Measured values"); error budget computed weekly by `slo-report.yml` (see below). |
 | API availability | Share of API requests that do not return 5xx | 99.5% | 0.5% of requests | Not measured continuously. Vercel runtime logs can be queried manually. |
 | API latency | p95 latency per endpoint | Limits in `.qa/perf-thresholds.json` (e.g. aggregate p95 ≤ 750 ms, `/search/flights` ≤ 500 ms) | 5% of requests may exceed | Nightly performance gate against a CI instance (`docs/NIGHTLY_CHECKS.md`), not production. |
-| Readiness check latency | `checks.database.latency_ms` | < 100 ms | — | Reported per call in the readiness body. |
+| Readiness check latency | `checks.database.latency_ms` | < 100 ms | — | Reported per call in the readiness body. Not met in the last sample (see "Measured values"). |
 
 These are portfolio-demo targets for a free-tier deployment (serverless cold
 starts, shared Postgres), not contractual commitments.
+
+## Measured values
+
+Small samples, read once by hand. They show what was seen on those dates, not a
+long-term average.
+
+| What | Value | Dates (UTC) | Method |
+|---|---|---|---|
+| Uptime probe runs | 43 runs in 10 days, about 4 a day and 3% of the 10-minute plan; gaps of 2.9 h to 17.3 h, median 5.3 h | 2026-12-15 13:30 to 2026-12-25 15:39 | Run list of `uptime-probe.yml` from the GitHub API |
+| Readiness result | 43 of 43 runs passed; in 2 of them (20 and 25 December) the first try got no answer within 10 s and the second try passed | Same | Job log of each run |
+| Readiness response time, whole request | Median 4.3 s, range 0.3 s to 6.6 s, over the 43 tries that answered 200 | Same | `curl` total time in the job logs, from GitHub-hosted runners |
+| Readiness check latency (`checks.database.latency_ms`) | Median 160 ms, range 151 ms to 689 ms, 7 samples; the first call was the slowest. **All 7 miss the 100 ms target** | 2026-12-25 14:41 to 14:52 | `GET /health/ready` by hand, value read from the body |
+| Weekly SLO report | 100.000% from 27 good and 0 bad runs; coverage 3% of 1,008 planned runs (7 days) | 2026-12-21 | [Run 50835130340](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/50835130340) |
+| Database size | 19.0 MB | 2026-12-25 | [DB Health run 51784950873](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/51784950873) |
+
+What this does and does not show:
+
+- 100% from this few samples does not prove 99.5% availability. An outage of several
+  hours could fall between two probes.
+- The long whole-request times fit a cold start of the function and the database after an
+  idle period. That cause is an inference; it was not measured separately.
+- The 100 ms target stays as a goal. It is not a claim about production.
 
 ## How the numbers are computed
 
@@ -94,7 +116,8 @@ the GitHub REST API, one day at a time.
   when overspent, status "exhausted").
 - **Burn rate** = (bad / counted) / (100% − target). 1.0x spends exactly the
   budget over the window; above 1.0x the budget runs out early.
-- **Estimated time not ready** = bad runs × 10-minute probe interval.
+- **Estimated time not ready** = bad runs × 10-minute probe interval. With the real
+  gaps of several hours between runs, this can be far too low.
 - **Coverage** = counted runs / runs the schedule should produce. GitHub may
   delay or drop scheduled runs (`UPTIME_MONITORING.md`), so low coverage
   means the numbers rest on fewer samples.
@@ -111,6 +134,24 @@ API rate limit.
   rolling window recovers.
 - Any readiness failure after a deploy blocks calling that deploy verified
   (see `DEPLOYMENT.md`, section 5).
+
+## Free-plan limits
+
+The setup docs ([DEPLOYMENT.md](DEPLOYMENT.md), [OBSERVABILITY_SETUP.md](OBSERVABILITY_SETUP.md),
+[LLM_EVAL.md](LLM_EVAL.md)) use the free plans below. Confirm the plan in each vendor's
+console: this table only repeats what the vendor pages say. All pages were read on
+2026-12-25 through a stored copy; "copy" is the date of that copy.
+
+| Service and plan | Limits that matter here | When a limit is reached | Source |
+|---|---|---|---|
+| Vercel Hobby | Per month: 1,000,000 function invocations, 4 CPU-hours of active CPU, 360 GB-hours of memory, 100 GB of fast data transfer. Also 100 deployments a day and 1 hour of runtime logs | "In most cases" the feature cannot be used again until 30 days have passed | [Hobby plan](https://vercel.com/docs/plans/hobby), updated 2026-11-12, copy 2026-12-24 |
+| Neon Free | Per project: 100 CU-hours a month, 1 GB of storage, 5 GB of public transfer a month, 1 manual snapshot, restore history of up to 6 hours (at most 1 GB of changes). Compute sleeps after 5 minutes idle | CU-hours or transfer used up: compute is suspended. Storage full: writes that need space fail | [Plans](https://neon.com/docs/introduction/plans), updated 2026-12-23, copy 2026-12-25 |
+| Sentry Developer | 5,000 errors, 5 million spans, 50 replays, 1 user, 30-day lookback | The page does not say | [Pricing](https://sentry.io/pricing/), no page date, copy 2026-12-24 |
+| Gemini API free tier | Limits apply per project, not per key. The page gives no numbers; they are shown in Google AI Studio | A rate limit error; the nightly evaluation has logged HTTP 429 | [Rate limits](https://ai.google.dev/gemini-api/docs/rate-limits), updated 2026-10-28, copy 2026-11-02 |
+
+If the Neon compute is suspended, `/health/ready` answers 503 and database-backed pages
+fail until it is back. The database size check compares with 512 MB by default
+([DB_MONITORING.md](DB_MONITORING.md)), which is stricter than the 1 GB on Neon's page.
 
 ## Gaps (not implemented)
 

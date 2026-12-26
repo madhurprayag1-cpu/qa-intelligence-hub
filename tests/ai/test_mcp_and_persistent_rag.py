@@ -1,12 +1,40 @@
-import pytest
+import asyncio
+import json
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(_REPO_ROOT / "ai-engine") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "ai-engine"))
 
 from mcp_server import call_tool, handle_jsonrpc, list_tools
+
+VALID_ARGUMENTS = {
+    "audit_security_vulnerabilities": {"payload": {"name": "Asha"}, "endpoint": "/bookings", "role": "passenger"},
+    "diagnose_defect_rca": {"log_text": "Synthetic timeout", "component": "payments"},
+    "generate_qa_test_cases": {"requirement_text": "A user can cancel a booking", "focus_area": "API"},
+    "evaluate_quality_gate": {"total_tests": 10, "passed_tests": 10, "failed_tests": 0},
+    "query_rag_knowledge": {"query": "What is the standard checked baggage allowance?"},
+    "generate_release_report": {"total_tests": 10, "passed_tests": 10, "rag_groundedness_score": 0.9},
+    "heal_playwright_selector": {
+        "broken_selector": "#old-submit",
+        "dom_snippet": '<button data-testid="submit-pax">Continue</button>',
+    },
+}
+
+
+def _rpc(method, params=None, req_id=1):
+    request = {"jsonrpc": "2.0", "id": req_id, "method": method}
+    if params is not None:
+        request["params"] = params
+    return handle_jsonrpc(request)
+
+
+def _rpc_call(name, arguments):
+    return _rpc("tools/call", {"name": name, "arguments": arguments})
 
 
 def test_mcp_list_tools():
@@ -92,9 +120,177 @@ def test_mcp_unknown_runtime_environment_fails_closed(monkeypatch):
     [
         ({"total_tests": True}, "nonnegative integer"),
         ({"rag_groundedness_score": float("nan")}, "number between 0 and 1"),
-        ({"policy_name": "Unverified policy"}, "Unknown quality gate policy"),
+        ({"policy_name": "Unverified policy"}, "policy_name must be one of: PRODUCTION_STRICT"),
     ],
 )
 def test_mcp_release_report_rejects_invalid_telemetry(telemetry, error):
     with pytest.raises(ValueError, match=error):
         call_tool("generate_release_report", telemetry)
+
+
+def test_valid_arguments_cover_every_listed_tool():
+    assert set(VALID_ARGUMENTS) == {tool["name"] for tool in list_tools()}
+
+
+@pytest.mark.parametrize("name", sorted(VALID_ARGUMENTS))
+def test_every_listed_tool_succeeds_with_valid_input(name):
+    response = _rpc_call(name, VALID_ARGUMENTS[name])
+
+    assert "error" not in response, response
+    body = json.loads(response["result"]["content"][0]["text"])
+    assert body["tool"] == name
+    assert body["status"] == "success"
+    assert body["result"]
+
+
+def test_rag_tool_answers_from_the_handbook_with_a_citation():
+    result = call_tool("query_rag_knowledge", VALID_ARGUMENTS["query_rag_knowledge"])["result"]
+
+    assert "23kg" in result["answer"]
+    assert result["retrieved_count"] == 1
+    assert result["citations"][0].startswith("airline_handbook#")
+
+
+@pytest.mark.parametrize("name", sorted(VALID_ARGUMENTS))
+def test_every_listed_tool_works_inside_a_running_event_loop(name):
+    async def call_from_async_code():
+        return call_tool(name, VALID_ARGUMENTS[name])
+
+    assert asyncio.run(call_from_async_code())["status"] == "success"
+
+
+@pytest.mark.parametrize(
+    "name,field", [(tool["name"], field) for tool in list_tools() for field in tool["inputSchema"]["required"]]
+)
+def test_missing_required_field_is_an_invalid_params_error(name, field):
+    arguments = {key: value for key, value in VALID_ARGUMENTS[name].items() if key != field}
+
+    response = _rpc_call(name, arguments)
+
+    assert "result" not in response
+    assert response["error"]["code"] == -32602
+    assert f"{field} is required" in response["error"]["message"]
+
+
+@pytest.mark.parametrize(
+    "name,field", [(tool["name"], field) for tool in list_tools() for field in tool["inputSchema"]["properties"]]
+)
+def test_wrong_type_in_any_field_is_an_invalid_params_error(name, field):
+    response = _rpc_call(name, {**VALID_ARGUMENTS[name], field: ["wrong type"]})
+
+    assert "result" not in response
+    assert response["error"]["code"] == -32602
+    assert f"{field} must be" in response["error"]["message"]
+
+
+@pytest.mark.parametrize(
+    "name,change,message",
+    [
+        ("evaluate_quality_gate", {"total_tests": -5}, "total_tests must be a nonnegative integer"),
+        ("evaluate_quality_gate", {"passed_tests": True}, "passed_tests must be a nonnegative integer"),
+        ("evaluate_quality_gate", {"policy_name": "NOPE"}, "policy_name must be one of"),
+        ("evaluate_quality_gate", {"rag_groundedness_score": 1.5}, "must be a number between 0 and 1"),
+        ("evaluate_quality_gate", {"rag_groundedness_score": 10**400}, "must be a number between 0 and 1"),
+        ("query_rag_knowledge", {"query": "  "}, "query must not be empty"),
+        ("diagnose_defect_rca", {"log_text": ""}, "log_text must not be empty"),
+        ("generate_qa_test_cases", {"requirement_text": ""}, "requirement_text must not be empty"),
+        ("heal_playwright_selector", {"dom_snippet": "x" * 100_001}, "dom_snippet must be at most 100000 characters"),
+    ],
+)
+def test_out_of_range_values_are_invalid_params_errors(name, change, message):
+    response = _rpc_call(name, {**VALID_ARGUMENTS[name], **change})
+
+    assert response["error"]["code"] == -32602
+    assert message in response["error"]["message"]
+
+
+@pytest.mark.parametrize("policy", ["PRODUCTION_STRICT", "STAGING_STANDARD", "DEV_PR_FAST"])
+@pytest.mark.parametrize("name", ["evaluate_quality_gate", "generate_release_report"])
+def test_every_listed_gate_policy_is_accepted(name, policy):
+    tool = next(tool for tool in list_tools() if tool["name"] == name)
+    assert policy in tool["inputSchema"]["properties"]["policy_name"]["enum"]
+    assert call_tool(name, {**VALID_ARGUMENTS[name], "policy_name": policy})["status"] == "success"
+
+
+def test_test_case_count_is_the_number_of_scenarios():
+    result = call_tool("generate_qa_test_cases", VALID_ARGUMENTS["generate_qa_test_cases"])["result"]
+
+    assert result["test_count"] == 3
+    assert [case["type"] for case in result["test_cases"]] == ["POSITIVE", "NEGATIVE", "BOUNDARY"]
+
+
+def test_tool_text_does_not_claim_a_dynamic_or_static_scan():
+    text = json.dumps(list_tools())
+
+    assert "DAST" not in text
+    assert "SAST" not in text
+    assert "sends no request" in text
+
+
+@pytest.mark.parametrize("requested", ["2025-06-18", "2025-11-25", "1900-01-01"])
+def test_initialize_answers_with_the_supported_revision(requested):
+    from app.core.config import settings
+
+    params = {"protocolVersion": requested, "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}
+    result = _rpc("initialize", params)["result"]
+
+    assert result["protocolVersion"] == "2025-06-18"
+    assert result["capabilities"] == {"tools": {}}
+    assert result["serverInfo"] == {"name": "qa-intelligence-hub", "version": settings.app_version}
+
+
+@pytest.mark.parametrize(
+    "request_body,code",
+    [
+        ([], -32600),
+        ({"jsonrpc": "2.0", "id": 1}, -32600),
+        ({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, -32602),
+        ({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": []}, -32602),
+        ({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "nope"}}, -32602),
+        (
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "query_rag_knowledge", "arguments": "text"},
+            },
+            -32602,
+        ),
+        ({"jsonrpc": "2.0", "id": 1, "method": "resources/list"}, -32601),
+    ],
+)
+def test_malformed_requests_get_a_json_rpc_error(request_body, code):
+    assert handle_jsonrpc(request_body)["error"]["code"] == code
+
+
+def test_stdio_session_replies_to_requests_and_not_to_notifications():
+    messages = [
+        json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}),
+        json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        json.dumps({"jsonrpc": "2.0", "id": 2, "method": "ping"}),
+        "not json",
+        json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/list"}),
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "tools/call",
+                "params": {"name": "query_rag_knowledge", "arguments": VALID_ARGUMENTS["query_rag_knowledge"]},
+            }
+        ),
+    ]
+    completed = subprocess.run(
+        [sys.executable, str(_REPO_ROOT / "ai-engine" / "mcp_server.py")],
+        input="\n".join(messages) + "\n",
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    replies = [json.loads(line) for line in completed.stdout.splitlines()]
+
+    assert [reply["id"] for reply in replies] == [1, 2, None, 3, 4]
+    assert replies[1]["result"] == {}
+    assert replies[2]["error"]["code"] == -32700
+    assert len(replies[3]["result"]["tools"]) == len(VALID_ARGUMENTS)
+    assert "23kg" in replies[4]["result"]["content"][0]["text"]

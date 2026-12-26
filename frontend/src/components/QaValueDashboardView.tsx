@@ -7,7 +7,8 @@ import { ErrorBoundary } from "./ErrorBoundary";
 /**
  * QA Value dashboard: renders the CI-generated qa-value-metrics.json
  * (schema_version 1) generically. Sections and metrics come only from the
- * file, so new metrics need no frontend change.
+ * file, so new metrics need no frontend change. One exception: files written
+ * before production builds and deploys were told apart (see LEGACY_METRICS).
  */
 
 type LoadState =
@@ -27,6 +28,42 @@ function formatGeneratedAt(iso: string): string {
 // Only https links are rendered, so a bad file cannot inject a javascript: URL.
 function safeHttpsUrl(url: string | null): string | null {
   return url && url.startsWith("https://") ? url : null;
+}
+
+// Older files used these ids for numbers that counted production builds, not
+// deploys. The newer files use other ids, so only old entries are corrected.
+const LEGACY_METRICS = new Map<string, (metric: QaValueMetric) => QaValueMetric>([
+  [
+    "deploy_frequency",
+    (metric) => ({
+      ...metric,
+      label: "Production builds per week",
+      detail:
+        metric.status === "na"
+          ? "No production builds recorded in the window."
+          : "Counts builds. A build goes live only when it is promoted, so this is not a deploy count.",
+    }),
+  ],
+  ["lead_time", (metric) => ({ ...metric, label: "PR open to merge (median)" })],
+  [
+    "change_failure_rate",
+    (metric) => ({
+      ...metric,
+      status: "na",
+      value: null,
+      detail: "Not measured in this file: it also counted builds that were not live yet as failed.",
+    }),
+  ],
+]);
+
+function correctLegacySection(section: QaValueSection): QaValueSection {
+  if (!section.metrics.some((metric) => LEGACY_METRICS.has(metric.id))) return section;
+  return {
+    ...section,
+    title: "Delivery",
+    description: "How fast changes merge and how often main is built for production.",
+    metrics: section.metrics.map((metric) => LEGACY_METRICS.get(metric.id)?.(metric) ?? metric),
+  };
 }
 
 function MetricCard({ metric }: { metric: QaValueMetric }) {
@@ -130,7 +167,9 @@ function QaValueDashboardViewInner() {
       >
         {() =>
           state.kind === "ready" &&
-          state.data.sections.map((section) => <SectionBlock key={section.id} section={section} />)
+          state.data.sections.map((section) => (
+            <SectionBlock key={section.id} section={correctLegacySection(section)} />
+          ))
         }
       </AsyncBoundary>
     </div>
