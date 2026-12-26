@@ -36,6 +36,10 @@ Every other document is in the [docs index](docs/README.md).
 
 **Adding a domain:** the domains share one test harness, but a new one needs small edits in listed core files. See the [domain guide](docs/domain-extension-guide.md).
 
+## How AI was used
+
+I built this project with AI coding agents, mainly Claude. Claude is named as author or co-author in 219 of the 480 commits on main (26 Dec 2026), and it wrote much of the code, the tests and the documents. I chose the goal, the five domains and the rules the agents must follow, and I decided which findings to fix. The rules are in the repo: every change goes through a pull request, required checks must pass, and only I approve a merge or a production deploy. I reviewed the results and the evidence, not every line of code.
+
 ## Test results
 
 **5,362 passed, 0 failed, 0 skipped** on commit `cee1808`, 20 Dec 2026: 5,197 Pytest and 165 Playwright results. Source: [CI run 50598718787](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/50598718787), with its [stored record](docs/archive/README_EVIDENCE_HISTORY.md#record-behind-the-readme-numbers).
