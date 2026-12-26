@@ -2140,6 +2140,40 @@
         "title": "ErrorDetail",
         "type": "object"
       },
+      "ErrorEnvelope": {
+        "description": "Body of a server fault (500) or a database conflict (409).\n\nSee ``app.core.errors.error_body``. Quote ``request_id`` when reporting it.",
+        "properties": {
+          "detail": {
+            "description": "Human-readable reason for the error.",
+            "title": "Detail",
+            "type": "string"
+          },
+          "error_code": {
+            "description": "Stable machine-readable code, e.g. INTERNAL_SERVER_ERROR or CONFLICT.",
+            "title": "Error Code",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The request's X-Request-ID, or null when none was assigned.",
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "detail",
+          "error_code",
+          "request_id"
+        ],
+        "title": "ErrorEnvelope",
+        "type": "object"
+      },
       "EvaluateQualityGateRequest": {
         "properties": {
           "contract_failures": {
@@ -2661,7 +2695,7 @@
             "$ref": "#/components/schemas/FlightAirlineRef"
           },
           "arrival_time": {
-            "format": "date-time",
+            "description": "UTC, ISO 8601, sent without an offset.",
             "title": "Arrival Time",
             "type": "string"
           },
@@ -2674,7 +2708,7 @@
             "type": "number"
           },
           "departure_time": {
-            "format": "date-time",
+            "description": "UTC, ISO 8601, sent without an offset.",
             "title": "Departure Time",
             "type": "string"
           },
@@ -2726,7 +2760,7 @@
             "type": "string"
           },
           "arrival_time": {
-            "format": "date-time",
+            "description": "UTC, ISO 8601, sent without an offset.",
             "title": "Arrival Time",
             "type": "string"
           },
@@ -2739,7 +2773,7 @@
             "type": "number"
           },
           "departure_time": {
-            "format": "date-time",
+            "description": "UTC, ISO 8601, sent without an offset.",
             "title": "Departure Time",
             "type": "string"
           },
@@ -12434,6 +12468,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The database cannot be reached. Retry later."
           }
         },
         "summary": "List Flights",
@@ -12510,6 +12554,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The database cannot be reached. Retry later."
           }
         },
         "summary": "Search Flights Alias",
@@ -15522,6 +15576,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The database cannot be reached. Retry later."
           }
         },
         "summary": "Search Flights",

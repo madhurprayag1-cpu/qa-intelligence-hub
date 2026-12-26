@@ -2975,6 +2975,29 @@ export interface components {
              */
             detail: string;
         };
+        /**
+         * ErrorEnvelope
+         * @description Body of a server fault (500) or a database conflict (409).
+         *
+         *     See ``app.core.errors.error_body``. Quote ``request_id`` when reporting it.
+         */
+        ErrorEnvelope: {
+            /**
+             * Detail
+             * @description Human-readable reason for the error.
+             */
+            detail: string;
+            /**
+             * Error Code
+             * @description Stable machine-readable code, e.g. INTERNAL_SERVER_ERROR or CONFLICT.
+             */
+            error_code: string;
+            /**
+             * Request Id
+             * @description The request's X-Request-ID, or null when none was assigned.
+             */
+            request_id: string | null;
+        };
         /** EvaluateQualityGateRequest */
         EvaluateQualityGateRequest: {
             /**
@@ -3224,7 +3247,7 @@ export interface components {
             airline: components["schemas"]["FlightAirlineRef"];
             /**
              * Arrival Time
-             * Format: date-time
+             * @description UTC, ISO 8601, sent without an offset.
              */
             arrival_time: string;
             /** Available Seats */
@@ -3233,7 +3256,7 @@ export interface components {
             base_price: number;
             /**
              * Departure Time
-             * Format: date-time
+             * @description UTC, ISO 8601, sent without an offset.
              */
             departure_time: string;
             destination: components["schemas"]["FlightAirportRef"];
@@ -3256,7 +3279,7 @@ export interface components {
             airline: string;
             /**
              * Arrival Time
-             * Format: date-time
+             * @description UTC, ISO 8601, sent without an offset.
              */
             arrival_time: string;
             /** Available Seats */
@@ -3265,7 +3288,7 @@ export interface components {
             base_price: number;
             /**
              * Departure Time
-             * Format: date-time
+             * @description UTC, ISO 8601, sent without an offset.
              */
             departure_time: string;
             /** Destination */
@@ -7697,6 +7720,15 @@ export interface operations {
                     "application/json": components["schemas"]["FlightListItem"][];
                 };
             };
+            /** @description The database cannot be reached. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     search_flights_alias_flights_search_get: {
@@ -7728,6 +7760,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database cannot be reached. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };
@@ -9482,6 +9523,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database cannot be reached. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };
