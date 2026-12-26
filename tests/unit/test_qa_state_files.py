@@ -40,6 +40,8 @@ def new_run(monkeypatch, tmp_path) -> dict[str, str]:
     monkeypatch.setattr(state_store, "_REPO_ROOT", root)
     monkeypatch.setattr(release_gate, "ReleasePromotionManager", lambda: ReleasePromotionManager(output_root=root))
     monkeypatch.setattr(ReleasePromotionManager, "execute_smoke_tests", lambda _: {"all_passed": True})
+    # A stopped clock: the measured run time is always 0.0, so no written number depends on how fast the run was.
+    monkeypatch.setattr(factory, "time", SimpleNamespace(perf_counter=lambda: 0.0))
     step = SimpleNamespace(execute=lambda task, context=None: AgentResult(task.agent_id, task.task_id, "PASS"))
     report = factory.AutonomousExecutionEngine(agents=SimpleNamespace(get_agent=lambda _: step)).run_goal()
     assert report.verdict == "RELEASE_READY_FOR_APPROVAL"
