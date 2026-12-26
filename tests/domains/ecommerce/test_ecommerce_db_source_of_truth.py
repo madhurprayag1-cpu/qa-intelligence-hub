@@ -134,6 +134,18 @@ def test_cart_validate_rejects_a_product_discontinued_on_another_instance(client
     assert resp.json()["detail"] == f"Product {sku} is discontinued."
 
 
+def test_cart_validate_refuses_a_price_that_is_not_the_catalogs(client, db_session):
+    sku = _db_only_product(db_session)
+    body = {"items": [{"sku": sku, "unit_price": 0.01, "quantity": 2}]}
+    resp = client.post("/ecommerce/cart/validate", json=body)
+    assert resp.status_code == 400, resp.text
+    assert resp.json()["detail"] == f"Price mismatch for {sku}: client asserted 0.01, authoritative is 12.5"
+
+    # The simulated stale cart still takes the line as sent.
+    stale = client.post("/ecommerce/cart/validate", json=body, headers={"X-Simulate-Defect": "DEF-EC-005"})
+    assert (stale.status_code, stale.json()["totals"]["subtotal"]) == (200, 0.02)
+
+
 def test_cart_validate_applies_seed_promos_even_when_the_store_was_emptied(client):
     sku = next(iter(ecommerce_router._PRODUCT_STORE))
     price = ecommerce_router._PRODUCT_STORE[sku].price
@@ -228,6 +240,63 @@ def test_checkout_checks_the_price_stored_by_another_instance(client, db_session
     resp = _checkout(client, sku, price=12.5)
     assert resp.status_code == 400
     assert resp.json()["detail"] == f"Price mismatch for {sku}: client asserted 12.5, authoritative is 30.0"
+
+
+@pytest.mark.parametrize("sent", [0.01, 29.99, 30.01, 31.0])
+def test_checkout_refuses_any_price_but_the_catalogs(client, db_session, sent):
+    """Also one cent off: the prices are compared in whole cents."""
+    sku = _db_only_product(db_session, price="30.00")
+    resp = _checkout(client, sku, price=sent)
+    assert resp.status_code == 400, resp.text
+    assert resp.json()["detail"] == f"Price mismatch for {sku}: client asserted {sent}, authoritative is 30.0"
+    assert _stock(db_session, sku) == 7
+
+
+def test_checkout_charges_and_stores_the_catalog_price(client, db_session):
+    """A price that only differs below a cent is accepted, but it is not what the order uses."""
+    sku = _db_only_product(db_session, price="30.00", stock=99)
+    resp = _checkout(client, sku, price=30.004, quantity=99)
+    assert resp.status_code == 201, resp.text
+    order = db_session.get(EcomOrderModel, resp.json()["order_id"])
+    assert order.subtotal == Decimal("2970.00")
+    assert [line["unit_price"] for line in order.items] == [30.0]
+    assert [line.unit_price for line in order.lines] == [Decimal("30.0")]
+
+
+def test_checkout_refuses_a_product_discontinued_on_another_instance(client, db_session):
+    sku = _db_only_product(db_session, active=False)
+    resp = _checkout(client, sku, price=12.5)
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == f"Product {sku} is discontinued."
+    assert _stock(db_session, sku) == 7
+
+
+def test_checkout_refuses_a_sku_no_instance_knows(client):
+    resp = _checkout(client, "SKU-NOBODY-HAS-IT", price=0.01)
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Product SKU-NOBODY-HAS-IT not found."
+
+
+def test_the_price_defect_skips_the_price_check_only(client, db_session):
+    """DEF-EC-003 trusts the client's price; it does not make an unknown or discontinued product sellable."""
+
+    def tampered(sku: str):
+        return client.post(
+            "/ecommerce/checkout",
+            headers={**OWNER, "X-Simulate-Defect": "DEF-EC-003"},
+            json={
+                "customer_id": "CUST-DB-TRUTH",
+                "customer_email": "passenger@qahub.io",
+                "items": [{"sku": sku, "unit_price": 0.5, "quantity": 1}],
+                "client_asserted_total": 0.5,
+            },
+        )
+
+    sold = tampered(_db_only_product(db_session))
+    assert (sold.status_code, sold.json()["total_amount"]) == (201, 0.5)
+    assert db_session.get(EcomOrderModel, sold.json()["order_id"]).items[0]["unit_price"] == 0.5
+    assert tampered(_db_only_product(db_session, active=False)).status_code == 400
+    assert tampered("SKU-NOBODY-HAS-IT").status_code == 404
 
 
 # ---------------------------------------------------------------------------

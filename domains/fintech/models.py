@@ -29,9 +29,10 @@ class AccountType(str, Enum):
 
 
 class KYCTier(str, Enum):
-    TIER_1_BASIC = "TIER_1_BASIC"  # Limit $1,000 / day
-    TIER_2_VERIFIED = "TIER_2_VERIFIED"  # Limit $25,000 / day
-    TIER_3_ENHANCED = "TIER_3_ENHANCED"  # Unlimited with enhanced due diligence
+    # Limits per UTC day, in units of the account's own currency (enforced in routers/fintech.py).
+    TIER_1_BASIC = "TIER_1_BASIC"  # Limit 1,000 / day
+    TIER_2_VERIFIED = "TIER_2_VERIFIED"  # Limit 25,000 / day
+    TIER_3_ENHANCED = "TIER_3_ENHANCED"  # No daily limit
 
 
 class BankAccount(BaseModel):
@@ -126,7 +127,7 @@ class KYCVerificationResponse(BaseModel):
 
 
 class FraudEvaluationRequest(BaseModel):
-    """Real-time transaction fraud evaluation request."""
+    """Transaction fraud evaluation request."""
 
     account_id: str
     amount: float = Field(gt=0.0)

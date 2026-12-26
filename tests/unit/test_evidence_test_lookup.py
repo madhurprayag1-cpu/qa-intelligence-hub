@@ -121,6 +121,7 @@ def test_missing_values_are_not_recorded_and_never_a_default(monkeypatch):
         "execution_id": "",
         "duration_sec": 0,
         "duration_ms": 0.0,
+        "duration_recorded": False,
         "timestamp": None,
         "environment": None,
         "commit_sha": None,
