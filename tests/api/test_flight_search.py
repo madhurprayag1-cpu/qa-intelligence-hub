@@ -104,3 +104,29 @@ def test_flight_search_outside_seeded_future_window_is_empty(client):
     response = client.get(f"/search/flights?origin=ATH&destination=SKG&travel_date={travel_date.isoformat()}")
     assert response.status_code == 200
     assert response.json() == []
+
+
+@pytest.mark.requirement("REQ-SEARCH-001")
+@pytest.mark.parametrize("path", ["/search/flights", "/flights/search"])
+def test_last_calendar_date_is_a_client_error(client, path):
+    # The search covers one whole day and 9999-12-31 has no next day.
+    response = client.get(f"{path}?origin=ATH&destination=SKG&travel_date=9999-12-31")
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": [
+            {
+                "loc": ["query", "travel_date"],
+                "msg": "travel_date must be before 9999-12-31",
+                "type": "value_error.out_of_range",
+            }
+        ]
+    }
+
+
+@pytest.mark.requirement("REQ-SEARCH-001")
+@pytest.mark.parametrize("path", ["/search/flights", "/flights/search"])
+@pytest.mark.parametrize("travel_date", ["0001-01-01", "9999-12-30"])
+def test_first_and_last_searchable_dates_are_empty_not_an_error(client, path, travel_date):
+    response = client.get(f"{path}?origin=ATH&destination=SKG&travel_date={travel_date}")
+    assert response.status_code == 200, response.text
+    assert response.json() == []

@@ -1,6 +1,6 @@
 """Telecom Domain Pack Definition & Registration.
 
-Adheres strictly to Master Architecture Directive & AGENTS.md Sections 1-4:
+Follows docs/ENGINEERING_PRINCIPLES.md, sections 1-4:
 - Implements DomainPack protocol for Telecommunications / 5G Mobile & BSS/OSS.
 - Auto-registers with the central domain_registry.
 - Encapsulates domain capabilities, RAG sources, defect catalog, regression patterns, and metadata.
@@ -17,7 +17,7 @@ telecom_domain_pack = DomainPack(
     domain_id="telecom",
     name="Telecom / 5G Mobile & BSS/OSS",
     version="1.0.0",
-    description="Subscriber provisioning, SIM/eSIM lifecycle, tariff plan rating, real-time CDR billing, FUP data throttling, and international roaming governance.",
+    description="Subscriber provisioning, SIM/eSIM lifecycle, tariff plan rating, CDR rating on request, FUP data throttling, and international roaming governance.",
     capabilities=[
         DomainCapability.API_TESTING,
         DomainCapability.DATABASE_TESTING,
@@ -35,7 +35,7 @@ telecom_domain_pack = DomainPack(
     defect_catalog=TELECOM_DEFECT_REGISTRY,
     regression_patterns=TELECOM_REGRESSION_MAP,
     metadata={
-        "regulatory_standards": ["3GPP TS 32.240", "FCC CPNI", "GSMA PRD IR.21"],
+        "regulatory_standards": ["None applied (3GPP TS 32.240, FCC CPNI and GSMA PRD IR.21 are sample topics only)"],
         "primary_protocol": "5G-NR / Diameter / 3GPP Gy",
         "network_generations": ["4G-LTE", "5G-NR", "VoLTE"],
     },

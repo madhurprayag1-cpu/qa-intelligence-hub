@@ -1,6 +1,6 @@
 """FinTech Domain Pack Definition & Registration.
 
-Adheres strictly to the Master Architecture Directive & AGENTS.md Sections 1-4:
+Follows docs/ENGINEERING_PRINCIPLES.md, sections 1-4:
 - Implements DomainPack protocol for FinTech / Digital Banking & Ledger Systems.
 - Auto-registers with the central domain_registry.
 - Encapsulates domain capabilities, RAG sources, defect catalog, regression patterns, and metadata.
@@ -52,8 +52,8 @@ fintech_domain_pack = DomainPack(
     defect_catalog={d.code: f"{d.name}: {d.description}" for d in FINTECH_DEFECT_REGISTRY.values()},
     regression_patterns=FINTECH_REGRESSION_PATTERNS,
     metadata={
-        "iso_standard": "ISO 20022:2022 (pain.001 / pacs.008 / camt.053)",
-        "regulatory_frameworks": ["PCI DSS 4.0", "Bank Secrecy Act / AML", "Basel III"],
+        "iso_standard": "ISO 20022-inspired JSON (field names from pain.001; no XML or XSD validation)",
+        "regulatory_frameworks": ["PCI DSS 4.0 (sample text only)", "Bank Secrecy Act / AML (simulated rules)"],
         "supported_currencies": ["USD", "EUR", "GBP", "CHF", "JPY"],
         "aml_reporting_threshold": 10000.0,
         "max_velocity_threshold_per_minute": 3,

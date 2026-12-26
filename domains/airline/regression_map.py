@@ -1,6 +1,6 @@
 """Airline Domain Regression Mapping & PR Diff Presets.
 
-Adheres strictly to the Master Architecture Directive:
+Follows docs/ENGINEERING_PRINCIPLES.md:
 - Encapsulates Airline-specific file pattern matches and test mappings.
 - Decouples regression pattern knowledge from the core regression selector.
 """
