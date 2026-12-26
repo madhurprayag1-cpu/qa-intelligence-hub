@@ -246,12 +246,14 @@ def test_fx_calculator_precision():
 
 
 # --- 3. FinTech REST API Lifecycle ---
+# Accounts stay in the database. Built without an index, each one has a new IBAN,
+# so these tests can run again on the same database.
 
 
 @pytest.mark.requirement("REQ-FT-ACCT-001")
 def test_fintech_api_account_lifecycle(client: TestClient):
     """Verify POST and GET /fintech/accounts endpoints."""
-    account = AccountFactory.build(index=10)
+    account = AccountFactory.build()
     payload = account.model_dump()
 
     # 1. Create Account
@@ -274,8 +276,8 @@ def test_fintech_api_account_lifecycle(client: TestClient):
 @pytest.mark.requirement("REQ-FT-LEDGER-001")
 def test_fintech_api_transfers_double_entry_success(client: TestClient):
     """Verify atomic double-entry fund transfer between two accounts."""
-    src = AccountFactory.build(account_holder="Source User", balance=5000.0, index=20)
-    dst = AccountFactory.build(account_holder="Dest User", balance=1000.0, index=21)
+    src = AccountFactory.build(account_holder="Source User", balance=5000.0)
+    dst = AccountFactory.build(account_holder="Dest User", balance=1000.0)
 
     client.post("/fintech/accounts", json=src.model_dump())
     client.post("/fintech/accounts", json=dst.model_dump())
@@ -297,8 +299,8 @@ def test_fintech_api_transfers_double_entry_success(client: TestClient):
 @pytest.mark.requirement("REQ-FT-TRANSFER-001")
 def test_fintech_api_transfers_insufficient_funds_rejected(client: TestClient):
     """Verify transfer exceeding available balance is rejected with 409 Conflict."""
-    src = AccountFactory.build(balance=200.0, index=30)
-    dst = AccountFactory.build(balance=1000.0, index=31)
+    src = AccountFactory.build(balance=200.0)
+    dst = AccountFactory.build(balance=1000.0)
 
     client.post("/fintech/accounts", json=src.model_dump())
     client.post("/fintech/accounts", json=dst.model_dump())
@@ -376,8 +378,8 @@ def test_defect_def_ft_001_double_debit_detected(client: TestClient):
     DEF-FT-001 Verification:
     Simulates DOUBLE_DEBIT_RACE defect and confirms balance integrity detection.
     """
-    src = AccountFactory.build(balance=1000.0, index=50)
-    dst = AccountFactory.build(balance=500.0, index=51)
+    src = AccountFactory.build(balance=1000.0)
+    dst = AccountFactory.build(balance=500.0)
 
     client.post("/fintech/accounts", json=src.model_dump())
     client.post("/fintech/accounts", json=dst.model_dump())
@@ -443,8 +445,8 @@ def test_defect_def_ft_003_kyc_tier_limit_bypass_detected(client: TestClient):
     DEF-FT-003 Verification:
     Simulates KYC_TIER_LIMIT_BYPASS defect and confirms compliance violation detection.
     """
-    src = AccountFactory.build(balance=20000.0, kyc_tier=KYCTier.TIER_1_BASIC, index=60)  # $1,000 limit
-    dst = AccountFactory.build(balance=100.0, index=61)
+    src = AccountFactory.build(balance=20000.0, kyc_tier=KYCTier.TIER_1_BASIC)  # $1,000 limit
+    dst = AccountFactory.build(balance=100.0)
 
     client.post("/fintech/accounts", json=src.model_dump())
     client.post("/fintech/accounts", json=dst.model_dump())
@@ -495,7 +497,7 @@ def test_defect_def_ft_006_idor_statement_access_detected(client: TestClient):
     DEF-FT-006 Verification:
     Simulates IDOR_ACCOUNT_STATEMENT_ACCESS and confirms security flaw detection.
     """
-    account = AccountFactory.build(index=70)
+    account = AccountFactory.build()
     client.post("/fintech/accounts", json=account.model_dump())
 
     # Normal behavior: Unauthorized role receives 403 Forbidden
