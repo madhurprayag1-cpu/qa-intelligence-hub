@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, resolve, sep } from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
@@ -45,6 +45,18 @@ function headersFor(path: string): Record<string, string> {
   return Object.fromEntries(rules.flatMap((rule) => rule.headers).map(({ key, value }) => [key.toLowerCase(), value]));
 }
 
+/** The content of a built file, or undefined when the path is outside the bundle, missing or a folder. */
+function readBuiltFile(file: string): Buffer | undefined {
+  if (!file.startsWith(dist + sep)) return undefined;
+  try {
+    return readFileSync(file);
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === "ENOENT" || code === "EISDIR") return undefined;
+    throw error;
+  }
+}
+
 async function answerLikeVercel(route: Route, visit: Visit): Promise<void> {
   const request = route.request();
   const url = new URL(request.url());
@@ -59,9 +71,8 @@ async function answerLikeVercel(route: Route, visit: Visit): Promise<void> {
   if (path === "/_vercel/insights/view") return send(200, "text/plain", "OK");
 
   const file = resolve(join(dist, path));
-  if (file.startsWith(dist + sep) && existsSync(file) && statSync(file).isFile()) {
-    return send(200, CONTENT_TYPES[extname(file)] ?? "application/octet-stream", readFileSync(file));
-  }
+  const content = readBuiltFile(file);
+  if (content) return send(200, CONTENT_TYPES[extname(file)] ?? "application/octet-stream", content);
   const rewrite = config.rewrites.find((rule) => matches(rule.source, path));
   if (rewrite?.destination === "/index.html") {
     return send(200, "text/html; charset=utf-8", readFileSync(join(dist, "index.html")));
