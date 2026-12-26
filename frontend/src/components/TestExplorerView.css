@@ -137,6 +137,13 @@
   color: var(--info);
 }
 
+/* 24px: the smallest target WCAG 2.2 allows without space around it (2.5.8), whatever the font. */
+.test-explorer-container .tx-mono-info[role="button"] {
+  display: inline-block;
+  min-width: 24px;
+  min-height: 24px;
+}
+
 .test-explorer-container .tx-pad-16 {
   padding: 16px;
 }
@@ -232,4 +239,17 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* On a phone the page breaks long words anywhere, which would squeeze each column
+   to one or two letters. The table keeps whole words and scrolls in its own box. */
+@media (max-width: 640px) {
+  .test-explorer-container .tx-table,
+  .test-explorer-container .tx-capability-id {
+    overflow-wrap: break-word;
+  }
+
+  .test-explorer-container .tx-source-path {
+    min-width: 180px;
+  }
 }
