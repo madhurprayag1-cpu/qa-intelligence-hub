@@ -156,7 +156,7 @@ def test_every_picked_test_file_runs_from_the_repository_root(monkeypatch, defec
         return subprocess.CompletedProcess(command, 0, stdout="2 passed in 0.01s\n", stderr="")
 
     monkeypatch.setattr(subprocess, "run", fake_pytest)
-    result = execute_remediation_workflow(defect_id)
+    result = execute_remediation_workflow(defect_id, run_regression=True)
     assert started == [(name, REPO_ROOT) for name in result.regression_plan.selected_test_files]
     assert result.tests_executed == 2 * len(started) > 0
 
@@ -199,7 +199,7 @@ def _green_run(monkeypatch, passed=3):
 
 def test_gate_uses_the_reported_rag_scores(monkeypatch):
     _green_run(monkeypatch)
-    result = execute_remediation_workflow("DEF-001")
+    result = execute_remediation_workflow("DEF-001", run_regression=True)
     assert result.status == "VERIFIED_SUCCESS"
     assert result.quality_gate_result.signals["rag_groundedness_score"] == GOOD_METRICS["groundedness"]
     assert "The patch was not applied. 3 regression tests ran on the code as it is." in result.resolution_details
@@ -208,7 +208,7 @@ def test_gate_uses_the_reported_rag_scores(monkeypatch):
 def test_missing_rag_report_is_not_verified(monkeypatch, rag_report_root):
     _green_run(monkeypatch)
     (rag_report_root / "test-results" / "rag-eval-report.json").unlink()
-    result = execute_remediation_workflow("DEF-001")
+    result = execute_remediation_workflow("DEF-001", run_regression=True)
     assert result.status == "NOT_VERIFIED"
     assert result.quality_gate_passed is False
     assert result.quality_gate_result.signals["rag_groundedness_score"] is None
@@ -217,14 +217,14 @@ def test_missing_rag_report_is_not_verified(monkeypatch, rag_report_root):
 def test_low_rag_score_blocks_the_gate(monkeypatch, rag_report_root):
     _green_run(monkeypatch)
     write_rag_report(rag_report_root, get_current_git_sha(), GOOD_METRICS | {"groundedness": 0.5})
-    result = execute_remediation_workflow("DEF-001")
+    result = execute_remediation_workflow("DEF-001", run_regression=True)
     assert result.status == "REJECTED_REGRESSION_FAILURE"
     assert result.quality_gate_passed is False
 
 
 def test_empty_regression_run_is_not_verified(monkeypatch):
     _green_run(monkeypatch, passed=0)
-    result = execute_remediation_workflow("DEF-001")
+    result = execute_remediation_workflow("DEF-001", run_regression=True)
     assert result.status == "NOT_VERIFIED"
     assert result.regression_passed is False
     assert result.tests_executed == result.tests_passed == 0
@@ -245,7 +245,7 @@ def test_unverified_patch_does_not_claim_a_resolved_defect(monkeypatch, rag_repo
     report = write_rag_report(rag_report_root, get_current_git_sha(), rag_scores)
     if rag_scores is None:
         report.unlink()
-    result = execute_remediation_workflow("DEF-001")
+    result = execute_remediation_workflow("DEF-001", run_regression=True)
     assert result.status == status
     assert result.defect_resolved is False
     assert result.diagnosis == "DEFECT_NOT_VERIFIED_DEF-001"
@@ -255,7 +255,7 @@ def test_unverified_patch_does_not_claim_a_resolved_defect(monkeypatch, rag_repo
 def test_failed_patch_text_is_an_unresolved_defect(monkeypatch):
     _green_run(monkeypatch)
     monkeypatch.setattr(remediation, "validate_defect_resolution", lambda *_args: (False, "expected change missing"))
-    result = execute_remediation_workflow("DEF-001")
+    result = execute_remediation_workflow("DEF-001", run_regression=True)
     assert result.status == "REMEDIATION_FAILED"
     assert result.patch_text_passed is result.defect_resolved is False
     assert result.diagnosis == "UNRESOLVED_DEFECT"
@@ -265,7 +265,7 @@ def test_failed_patch_text_is_an_unresolved_defect(monkeypatch):
 def test_unknown_defect_has_no_patch(defect_id):
     with pytest.raises(remediation.UnknownDefectError):
         synthesize_code_patch(defect_id)
-    result = execute_remediation_workflow(defect_id)
+    result = execute_remediation_workflow(defect_id, run_regression=True)
     assert result.status == "UNKNOWN_DEFECT"
     assert result.defect_resolved is False
     assert result.tests_executed == 0
@@ -295,7 +295,7 @@ async def test_defect_rca_agent_execute_remediation():
     agent = DefectRCAAgent()
     run = await agent.execute(
         task="Remediate defect DEF-001 fare calculation overcharge",
-        context={"remediate": True, "defect_id": "DEF-001"},
+        context={"remediate": True, "defect_id": "DEF-001", "run_regression": True},
     )
     assert run.status == "COMPLETED"
     assert "RCA assistant, stored patch check: VERIFIED_SUCCESS" in run.output
@@ -355,7 +355,9 @@ async def test_rca_report_claims_no_resolved_defect(defect_id):
 )
 async def test_rca_report_says_failed_when_the_regression_run_failed(monkeypatch, outcome, regression_event):
     monkeypatch.setattr(remediation, "execute_in_process_regression", lambda files: outcome)
-    run = await DefectRCAAgent().execute(task="Check defect DEF-001", context={"defect_id": "DEF-001"})
+    run = await DefectRCAAgent().execute(
+        task="Check defect DEF-001", context={"defect_id": "DEF-001", "run_regression": True}
+    )
     assert "stored patch check: REJECTED_REGRESSION_FAILURE" in run.output
     assert "**Regression Passed**: `❌ Failed`" in run.output
     assert _event_text(run, "REGRESSION_EXECUTED") == regression_event
@@ -404,7 +406,8 @@ def test_api_rca_remediate_endpoint_success():
 @pytest.mark.anyio
 async def test_unknown_defect_report_names_no_file_and_no_patch():
     run = await DefectRCAAgent().execute(
-        task="Remediate defect DEF-999", context={"remediate": True, "defect_id": "DEF-999"}
+        task="Remediate defect DEF-999",
+        context={"remediate": True, "defect_id": "DEF-999", "run_regression": True},
     )
     lookup = next(event for event in run.events if event.event_type == "PATCH_SYNTHESIZED")
 

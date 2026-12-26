@@ -1,7 +1,8 @@
 """Template patch check for the intentional defects DEF-001 through DEF-005.
 
 - Looks up a stored patch and checks its text for the expected change
-- Picks the impacted test files with regression_selector and runs them
+- Picks the impacted test files with regression_selector; runs them only when the caller
+  asks for it (run_regression=True), one run at a time per process
 - Evaluates the Quality Gate policy with measured results only
 - The patch is never applied: the tests run on the code as it is
 - Nothing run means NOT_VERIFIED with zero counts; an unknown defect ID is refused
@@ -10,6 +11,7 @@
 
 import os
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -71,6 +73,10 @@ class RemediationExecutionResult:
 PLAN_ONLY_STATUS = "PLAN_ONLY"
 NOT_VERIFIED_STATUS = "NOT_VERIFIED"
 UNKNOWN_DEFECT_STATUS = "UNKNOWN_DEFECT"
+
+REGRESSION_BUSY_MESSAGE = "Another regression run is in progress, so this request started none. Try again later."
+# Held while the regression tests run: one run at a time per process.
+_REGRESSION_RUN = threading.Lock()
 
 
 class UnknownDefectError(ValueError):
@@ -301,6 +307,19 @@ def _runnable_test_files(test_files: List[str]) -> List[str]:
     return [name for name in test_files if name in allowlist and (_REPO_ROOT / name).is_file()]
 
 
+def _regression_environment() -> Dict[str, str]:
+    """Environment of the regression tests: their own throwaway database, not the caller's.
+
+    Without DATABASE_URL, tests/conftest.py gives each run a seeded SQLite file in a private
+    temporary folder. So the tests never write to the database of the API that started them.
+    REQUIRE_POSTGRES=1 (CI) says that DATABASE_URL is a test database; then it is kept.
+    """
+    env = dict(os.environ)
+    if env.get("REQUIRE_POSTGRES", "").strip() != "1":
+        env.pop("DATABASE_URL", None)
+    return env
+
+
 def execute_in_process_regression(
     test_files: List[str],
 ) -> Tuple[bool, int, int, int, List[str]]:
@@ -344,6 +363,7 @@ def execute_in_process_regression(
                 proc = subprocess.run(
                     [sys.executable, "-m", "pytest", "-q", "--tb=short", f"--junitxml={junit_path}", test_file],
                     cwd=str(_REPO_ROOT),
+                    env=_regression_environment(),
                     capture_output=True,
                     text=True,
                     check=False,
@@ -443,7 +463,7 @@ def _unknown_defect_result(defect_id: str, reason: str, start_time: float) -> Re
 def execute_remediation_workflow(
     defect_id: str,
     context: Optional[Dict[str, Any]] = None,
-    run_regression: bool = True,
+    run_regression: bool = False,
     policy_name: str = "PRODUCTION_STRICT",
 ) -> RemediationExecutionResult:
     """
@@ -451,8 +471,11 @@ def execute_remediation_workflow(
     1. Look up the stored patch (an unknown defect ID is refused)
     2. Check the patch text
     3. Pick the impacted tests via the regression selector
-    4. Run them on the code as it is; the patch is not applied
+    4. Only with run_regression=True: run them on the code as it is; the patch is not applied
     5. Evaluate the Quality Gate policy with the measured results
+
+    The tests block for seconds to minutes, so they are off by default. Never turn them on
+    because of request text; a route that turns them on must not run on the event loop.
     """
     start_time = time.perf_counter()
     try:
@@ -469,10 +492,11 @@ def execute_remediation_workflow(
     if is_serverless_runtime():
         return _plan_only_result(patch, plan, patch_text_passed, resolution_details, start_time)
 
-    # 3. Execute regression tests if enabled. Until something ran, nothing is verified.
+    # 3. Execute regression tests if the caller asked for them. Until something ran, nothing is verified.
     regression_passed = False
     quality_gate_passed = False
     regression_errors: List[str] = []
+    regression_busy = False
     rag_problems: List[str] = []
     tests_passed = 0
     tests_failed = 0
@@ -480,15 +504,22 @@ def execute_remediation_workflow(
     qg_res = None
 
     if run_regression and plan.selected_test_files:
-        is_green, tests_passed, tests_failed, _skipped, regression_errors = execute_in_process_regression(
-            plan.selected_test_files
-        )
-        regression_passed = is_green and tests_passed > 0
+        if _REGRESSION_RUN.acquire(blocking=False):
+            try:
+                is_green, tests_passed, tests_failed, _skipped, regression_errors = execute_in_process_regression(
+                    plan.selected_test_files
+                )
+            finally:
+                _REGRESSION_RUN.release()
+            regression_passed = is_green and tests_passed > 0
 
-        if not is_green:
-            violations.append(f"Regression suite failed with {tests_failed} failed test(s)")
-            for err in regression_errors[:3]:
-                violations.append(f"Regression error: {err}")
+            if not is_green:
+                violations.append(f"Regression suite failed with {tests_failed} failed test(s)")
+                for err in regression_errors[:3]:
+                    violations.append(f"Regression error: {err}")
+        else:
+            regression_busy = True
+            violations.append(REGRESSION_BUSY_MESSAGE)
 
     tests_executed = tests_passed + tests_failed
     if tests_executed:
@@ -527,6 +558,8 @@ def execute_remediation_workflow(
         status = "REJECTED_REGRESSION_FAILURE"
 
     ran = f"{tests_executed} regression tests ran on the code as it is." if tests_executed else "No tests ran."
+    if regression_busy:
+        ran = f"{ran} {REGRESSION_BUSY_MESSAGE}"
     resolution_details = f"Template patch check: {resolution_details} The patch was not applied. {ran}"
 
     defect_resolved = status == "VERIFIED_SUCCESS"

@@ -419,6 +419,8 @@ class RemediateDefectRequest(BaseModel):
 # On serverless (Vercel) it never starts pytest: execute_remediation_workflow
 # answers the same typed body with status PLAN_ONLY and nothing executed
 # (roadmap P2-12; see qa-engine/remediation.py is_serverless_runtime).
+# POST /ai/rca above never starts tests; this staff route asks for them, one run
+# at a time, and they use their own temporary database, not the API's.
 @router.post("/rca/remediate", response_model=AiRemediationResponse, dependencies=[QA_STAFF])
 def remediate_defect_endpoint(payload: RemediateDefectRequest):
     rca_agent = DefectRCAAgent()

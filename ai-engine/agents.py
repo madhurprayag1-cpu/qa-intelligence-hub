@@ -1605,8 +1605,9 @@ class DefectRCAAgent(BaseAgent):
     """
     Rule-based root cause analysis (RCA) assistant. No model is called.
     Maps a status code and error text to a fixed probable cause and next step. For the
-    intentional defects DEF-001 to DEF-005 it looks up a stored patch and can run the
-    selected regression tests. The patch is shown, never applied.
+    intentional defects DEF-001 to DEF-005 it looks up a stored patch. The patch is shown,
+    never applied. No tests run unless the caller asks for them with ``run_regression``;
+    the task text and the error fields never start tests.
     """
 
     def __init__(
@@ -1620,13 +1621,13 @@ class DefectRCAAgent(BaseAgent):
         self,
         defect_id: str,
         context: dict[str, Any] | None = None,
-        run_regression: bool = True,
+        run_regression: bool = False,
         policy_name: str = "PRODUCTION_STRICT",
     ) -> Any:
         """
         Runs the scripted remediation workflow (qa-engine/remediation.py): look up the stored
-        patch, check its text, run the selected regression tests unless ``run_regression`` is
-        False, and evaluate the quality gate. The patch is not applied to the code.
+        patch, check its text and, only when ``run_regression`` is True, run the selected
+        regression tests and evaluate the quality gate. The patch is not applied to the code.
         """
         from remediation import execute_remediation_workflow
 
@@ -1697,8 +1698,8 @@ class DefectRCAAgent(BaseAgent):
                 )
             )
 
-            # Execute remediation workflow
-            run_reg = ctx.get("run_regression", True)
+            # Execute remediation workflow. The tests block, so only an explicit True runs them.
+            run_reg = ctx.get("run_regression") is True
             policy_name = ctx.get("policy_name", "PRODUCTION_STRICT")
             remediation_res = self.remediate(
                 defect_id=target_defect,

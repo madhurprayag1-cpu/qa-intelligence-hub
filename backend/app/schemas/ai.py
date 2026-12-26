@@ -160,7 +160,8 @@ class AiRemediationResponse(BaseModel):
         description=(
             "VERIFIED_SUCCESS: the patch text passed its check, the selected regression tests passed on the code "
             "as it is, and the quality gate passed. The patch was not applied, so this does not prove that it works. "
-            "NOT_VERIFIED: no tests ran, or the gate lacks a measurement. PLAN_ONLY: serverless, nothing runs. "
+            "NOT_VERIFIED: no tests ran (not asked for, or another run is in progress), or the gate lacks a "
+            "measurement. PLAN_ONLY: serverless, nothing runs. "
             "REJECTED_REGRESSION_FAILURE: a test or the gate failed. REMEDIATION_FAILED: the patch text failed its "
             "check. UNKNOWN_DEFECT: no stored patch for this ID."
         )
