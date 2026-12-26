@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.routers.qa import catalog as _catalog
-from app.routers.qa._layers import full_test_layers
+from app.routers.qa._layers import full_test_layers, simulated_layers
 from app.routers.qa._common import MAX_LIST_ITEMS, QA_STAFF, LongText, PathText, ShortText
 from app.schemas.common import ErrorDetail
 from app.schemas.qa import (
@@ -29,80 +29,9 @@ from regression_selector import select_regression_tests
 
 router = APIRouter()
 
-TEST_LAYERS: List[Dict[str, Any]] = [
-    {
-        "id": "database",
-        "name": "Database Invariants",
-        "path": "tests/database/",
-        "test_count": 10,
-        "description": "Foreign keys, transaction rollbacks, uniqueness, atomic inventory, and RAG chunk persistence",
-        "layer_type": "Data Integrity",
-    },
-    {
-        "id": "regression",
-        "name": "Regression Selector",
-        "path": "tests/regression/",
-        "test_count": 12,
-        "description": "Git diff impact analysis, multi-file PR union resolution, and tag filtering",
-        "layer_type": "Impact Analysis",
-    },
-    {
-        "id": "contract",
-        "name": "OpenAPI Contract",
-        "path": "tests/contract/",
-        "test_count": 5,
-        "description": "OpenAPI schema adherence, catalog schemas, and parameter boundary contracts",
-        "layer_type": "Contract Governance",
-    },
-    {
-        "id": "unit",
-        "name": "Unit & Quality Gate",
-        "path": "tests/unit/",
-        "test_count": 22,
-        "description": "Policy engine math, parsers (JUnit/Playwright), test data factories, and AI unit logic",
-        "layer_type": "Component Unit",
-    },
-    {
-        "id": "api",
-        "name": "REST API Suite",
-        "path": "tests/api/",
-        "test_count": 41,
-        "description": "Full SUT flight search, bookings, 3DS payments, ancillaries, cancellations, and defect injection",
-        "layer_type": "Integration API",
-    },
-    {
-        "id": "security",
-        "name": "Security & RBAC",
-        "path": "tests/security/",
-        "test_count": 15,
-        "description": "SQL injection, XSS sanitization, PCI DSS PAN masking, JWT validation, and IDOR protection",
-        "layer_type": "AppSec Verification",
-    },
-    {
-        "id": "ai",
-        "name": "AI & RAG Platform",
-        "path": "tests/ai/",
-        "test_count": 22,
-        "description": "Provider abstraction, groundedness evaluator, hallucination detection, and MCP tool protocols",
-        "layer_type": "AI Reliability",
-    },
-    {
-        "id": "agents",
-        "name": "Specialist Agents",
-        "path": "tests/agents/",
-        "test_count": 10,
-        "description": "Defect RCA agent benchmark accuracy and Security Testing Agent attack vector probes",
-        "layer_type": "Agentic Evaluation",
-    },
-    {
-        "id": "performance",
-        "name": "Performance Benchmarks",
-        "path": "tests/performance/",
-        "test_count": 3,
-        "description": "Latency percentiles (p95 < 250ms), concurrent load throughput, and observability overhead",
-        "layer_type": "Performance SLA",
-    },
-]
+# The simulated runner's layers. test_count is the number of example results it
+# generates per layer, not a count of real tests.
+TEST_LAYERS: List[Dict[str, Any]] = simulated_layers()
 
 PRESET_PR_DIFFS: Dict[str, List[str]] = {
     "PAYMENTS_3DS": [
@@ -162,27 +91,27 @@ class GenerateReleaseReportRequest(BaseModel):
 
 @router.get("/layers", response_model=QaLayersResponse, response_model_exclude_unset=True)
 def get_test_layers(include_all: bool = False):
-    """Returns the comprehensive test pyramid topology."""
-    if include_all:
-        data = _catalog._load_master_catalog()
-        if data is not None:
-            by_layer = data.get("summary", {}).get("by_layer", {})
-            full_layers = full_test_layers(by_layer)
-            total_capabilities = sum(layer["test_count"] for layer in full_layers)
-            return {
-                "total_layers": len(full_layers),
-                # Keep total_tests as a compatibility alias; these values are
-                # cataloged capabilities, not a single CI execution's test count.
-                "total_tests": total_capabilities,
-                "total_capabilities": total_capabilities,
-                "layers": full_layers,
-            }
-    total_tests = sum(layer["test_count"] for layer in TEST_LAYERS)
-    return {
-        "total_layers": len(TEST_LAYERS),
-        "total_tests": total_tests,
-        "layers": TEST_LAYERS,
-    }
+    """Returns the test layers.
+
+    With include_all=true: every layer, with the number of entries the test
+    catalog lists for it (0 when no catalog is deployed). Without it: the layers
+    of the simulated runner, with the number of example results it generates.
+    """
+    if not include_all:
+        return {
+            "total_layers": len(TEST_LAYERS),
+            "total_tests": sum(layer["test_count"] for layer in TEST_LAYERS),
+            "layers": TEST_LAYERS,
+        }
+    catalog = _catalog._load_master_catalog()
+    by_layer = ((catalog or {}).get("summary") or {}).get("by_layer") or {}
+    layers = full_test_layers(by_layer)
+    total = sum(layer["test_count"] for layer in layers)
+    # total_tests is a compatibility alias: these are catalog entries, not the
+    # test count of one CI run. total_capabilities is left out without a catalog,
+    # so a client can tell "no catalog" from an empty one.
+    counted = {} if catalog is None else {"total_capabilities": total}
+    return {"total_layers": len(layers), "total_tests": total, **counted, "layers": layers}
 
 
 @router.post("/regression/impact", response_model=QaRegressionImpactResponse)
@@ -339,7 +268,7 @@ class PerformanceStressTestRequest(BaseModel):
 
 @router.post("/performance/stress-test", response_model=QaLoadTestResult, dependencies=[QA_STAFF])
 async def run_stress_test(req: PerformanceStressTestRequest):
-    """Executes an async high-concurrency load test and returns statistical latency distribution and RPS."""
+    """Runs an async load test (at most 30 concurrent requests); returns latency percentiles and requests per second."""
     from fastapi.testclient import TestClient
     from app.main import app as main_app
 
@@ -376,7 +305,7 @@ ORCHESTRATOR_RUN_DISABLED_DETAIL = (
     dependencies=[QA_STAFF],
 )
 def trigger_orchestrator_loop(req: OrchestratorRunRequest):
-    """Triggers the Master Agent Orchestrator closed-loop cycle.
+    """Runs the scripted test pipeline: a fixed list of steps, no language model, nothing deployed or merged.
 
     Answers 503 without starting a run when QA_ORCHESTRATOR_RUN_ENABLED is false.
     """
