@@ -1,8 +1,19 @@
+import { LoadError } from "../../components/DataState";
 import type { QaPlatformState } from "../useQaPlatform";
 
 /** Capability catalog table for the current page. */
 export function CatalogTable({ qa }: { qa: QaPlatformState }) {
-  const { catalogItems, catalogLoading } = qa;
+  const { catalogItems, catalogLoading, catalogFailed, catalogPage, loadCatalogData } = qa;
+  if (catalogFailed) {
+    return (
+      <LoadError
+        title="Test catalog unavailable"
+        message="The catalog could not be loaded. This is an outage, not an empty result."
+        testId="catalog-error"
+        onRetry={() => void loadCatalogData(catalogPage)}
+      />
+    );
+  }
   return (
     <div className="qpv-catalog-table-wrap">
       <table className="qpv-table">
@@ -44,8 +55,8 @@ export function CatalogTable({ qa }: { qa: QaPlatformState }) {
                   <code className="qpv-source-test">{item.source_test}</code>
                 </td>
                 <td className="qpv-cell-catalog">
-                  <span className="badge badge-success qpv-badge-10">
-                    ✓ {item.current_status || "VERIFIED"}
+                  <span className={`badge ${item.current_status === "VERIFIED" ? "badge-success" : "badge-warning"} qpv-badge-10`}>
+                    {item.current_status || "unavailable"}
                   </span>
                 </td>
               </tr>

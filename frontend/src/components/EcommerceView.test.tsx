@@ -21,6 +21,10 @@ const TOTALS = { subtotal: 79.99, discount_amount: 8, shipping_cost: 4.99, tax_a
 
 type Handler = (url: string, init?: RequestInit) => Response | undefined;
 
+/** Not the public demo, so the records load; the forms must stay off through the read-only flag alone. */
+const writableHealth: Handler = (url) =>
+  url.endsWith("/health") ? jsonResponse({ status: "healthy", public_demo_read_only: false }) : undefined;
+
 /** Products answer with PRODUCTS, orders with the given list, anything unrouted 404s. */
 function stubShop({ orders = [order("ORD-1")] } = {}, extra: Handler = () => undefined) {
   return stubFetch((url, init) => {
@@ -185,7 +189,7 @@ describe("EcommerceView cart", () => {
 
 describe("EcommerceView read-only demo mode", () => {
   it("disables checkout, order status changes and refunds but keeps cart validation", async () => {
-    const fetchMock = stubShop();
+    const fetchMock = stubShop({}, writableHealth);
 
     render(<EcommerceView readOnlyDemo />);
     await screen.findByTestId("cart-row-SKU-A");

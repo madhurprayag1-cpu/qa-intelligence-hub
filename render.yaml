@@ -1,3 +1,5 @@
+# Alternative deployment, not the active one: production runs on Vercel with Neon
+# PostgreSQL (vercel.json, docs/DEPLOYMENT.md). No CI job deploys this blueprint.
 services:
   - type: web
     name: qa-intelligence-hub-backend

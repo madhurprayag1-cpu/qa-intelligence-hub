@@ -11,7 +11,9 @@ stored runs use them. What each one does:
   scan is the OWASP ZAP workflow (docs/DAST.md).
 - ReportingAgent, the template release summary: puts the numbers it is given in a template.
 - UIHealingAgent, the locator suggestion: compares the elements of an HTML snippet with a
-  broken selector. It changes no test and clicks nothing.
+  broken selector. VERIFIED means that exactly one element in the markup of this snippet
+  matches; style sheets, sizes and page state are not checked. It changes no test and
+  clicks nothing.
 """
 
 import html
@@ -59,7 +61,7 @@ _MAX_KEPT_TEXT = 400
 # White space as JavaScript's \s sees it, so names are compared the way Playwright does.
 _JS_SPACES = re.compile("[ \t\n\r\v\f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+")
 # Marks where a child element starts or ends inside a name. Styles decide whether a browser
-# reads a space there, and the snippet has no styles.
+# reads a space there, and style sheets are not read.
 _EDGE = "\x00"
 _NAMED_BY_CONTENT = frozenset({"button", "a", "summary", "label"})
 # Children that add nothing but their text to the name of a button or link.
@@ -136,6 +138,8 @@ class _DomElement:
     # True when a child was still open at the end tag.
     uneven: bool = False
     hidden: bool = False
+    # True when it is hidden with everything inside. Under "visibility: hidden" a child can still show itself.
+    all_hidden: bool = False
     in_page: bool = True
     # True when the snippet does not show for certain what the content adds to the name.
     name_unsure: bool = False
@@ -154,21 +158,92 @@ class _DomElement:
         return self.tag in _NAMED_BY_CONTENT or "role" in self.attrs
 
 
-def _looks_hidden(tag: str, attrs: dict[str, str], parent: _DomElement | None) -> bool:
+# The only form of a declaration that is read: "property: value" in plain ASCII. A value holds words, numbers,
+# short strings and matching brackets. Nothing in it can hide a ";" or start another kind of rule.
+_STYLE_WORD = r"[a-z0-9 \t\r\n\f#%.,+*/_-]"
+_STYLE_INSIDE = r"[a-z0-9 \t\r\n\f#%.,+*/_:?=&-]"  # Also the signs of an address.
+_STYLE_STRING = r""""[a-z0-9 #%.,+*/_:?=&-]*"|'[a-z0-9 #%.,+*/_:?=&-]*'"""
+_STYLE_BRACKETS = rf"\({_STYLE_INSIDE}*\)"
+for _ in range(3):  # Up to four levels, as in repeat(2, minmax(0, calc(1px + (2px)))).
+    _STYLE_BRACKETS = rf"\((?:{_STYLE_INSIDE}|{_STYLE_STRING}|{_STYLE_BRACKETS})*\)"
+_PLAIN_DECLARATION = re.compile(
+    rf"(-{{0,2}}[a-z][a-z0-9_-]*)[ \t\r\n\f]*:((?:{_STYLE_WORD}|{_STYLE_STRING}|{_STYLE_BRACKETS})+)"
+    r"(![ \t\r\n\f]*important)?"
+)
+_CSS_SPACES = " \t\n\r\f"
+_CSS_WIDE = frozenset({"inherit", "initial", "unset", "revert", "revert-layer"})
+# For each property that can hide an element: the values that do, and all values that are read.
+# "opacity" is not here: Playwright finds, names and clicks an element with "opacity: 0".
+_HIDING_PROPERTIES = {
+    "display": (
+        "none table-column table-column-group",
+        _CSS_WIDE
+        | frozenset(
+            "none contents block inline inline-block flow-root flex inline-flex grid inline-grid table inline-table "
+            "list-item table-row table-cell table-caption table-column table-column-group table-row-group "
+            "table-header-group table-footer-group".split()
+        ),
+    ),
+    "visibility": ("hidden collapse", _CSS_WIDE | {"visible", "hidden", "collapse"}),
+    "content-visibility": ("hidden", _CSS_WIDE | {"visible", "auto", "hidden"}),
+}
+
+
+def _read_style(style: str) -> dict[str, str] | None:
+    """The values of the hiding properties in an inline style, or None when the style is not plain.
+
+    Only a list of plain "property: value" pairs is read. Comments, "@" rules, braces, escapes, other
+    alphabets and values not listed above give None, because a browser may read them in another way.
+    So does "content", which can replace what is inside the element or its name.
+    As in a browser, the last value counts, and "!important" beats a later value without it.
+    """
+    if not style.isascii() or "/*" in style:
+        return None
+    found: dict[str, tuple[bool, str]] = {}
+    for part in style.lower().split(";"):
+        declaration = part.strip(_CSS_SPACES)
+        if not declaration:
+            continue
+        plain = _PLAIN_DECLARATION.fullmatch(declaration)
+        value = plain.group(2).strip(_CSS_SPACES) if plain else ""
+        if plain is None or not value:
+            return None
+        name, important = plain.group(1), plain.group(3) is not None
+        if name == "content":
+            return None
+        if name != "all" and name not in _HIDING_PROPERTIES:
+            continue
+        if value not in (_CSS_WIDE if name == "all" else _HIDING_PROPERTIES[name][1]):
+            return None
+        for key in _HIDING_PROPERTIES if name == "all" else [name]:
+            if important or not found.get(key, (False, ""))[0]:
+                found[key] = (important, value)
+    return {name: value for name, (_, value) in found.items()}
+
+
+def _hidden_state(tag: str, attrs: dict[str, str], parent: _DomElement | None) -> tuple[bool, bool]:
+    """Whether the element looks hidden, and whether everything inside it is hidden too."""
+    hidden = parent is not None and parent.hidden
     if parent is not None:
-        if parent.hidden or (parent.tag == "details" and "open" not in parent.attrs and tag != "summary"):
-            return True
+        if parent.all_hidden or (parent.tag == "details" and "open" not in parent.attrs and tag != "summary"):
+            return True, True
     if not attrs:
-        return tag == "dialog"
-    style = attrs.get("style", "").lower()
-    return (
-        any(key in attrs for key in ("hidden", "inert", "popover"))
+        return hidden or tag == "dialog", tag == "dialog"
+    style = _read_style(attrs["style"]) if "style" in attrs else {}
+    if (
+        style is None
+        or any(key in attrs for key in ("hidden", "inert", "popover"))
         or attrs.get("aria-hidden", "").strip().lower() == "true"
         or (tag == "dialog" and "open" not in attrs)
         or (tag == "input" and attrs.get("type", "").lower() == "hidden")
-        or any(word in style for word in ("none", "hidden", "collapse"))
+        or any(style.get(name) in _HIDING_PROPERTIES[name][0].split() for name in ("display", "content-visibility"))
         or not _HIDDEN_CLASSES.isdisjoint(attrs.get("class", "").lower().split())
-    )
+    ):
+        return True, True
+    visibility = style.get("visibility", "inherit")
+    if visibility in {"hidden", "collapse"}:
+        return True, False
+    return hidden and visibility not in {"visible", "initial"}, False
 
 
 class _Position(NamedTuple):
@@ -243,7 +318,10 @@ class _DomCollector(HTMLParser):
         for key, value in attrs:
             kept.setdefault(key.lower(), value or "")  # A browser keeps the first of two equal attributes.
         parent = self._open[-1] if self._open else None
-        el = _DomElement(tag=tag, attrs=kept, parent=parent, hidden=_looks_hidden(tag, kept, parent))
+        hidden, all_hidden = _hidden_state(tag, kept, parent)
+        el = _DomElement(tag=tag, attrs=kept, parent=parent, hidden=hidden, all_hidden=all_hidden)
+        if parent is not None and parent.hidden and not hidden:
+            self._last_hidden_text = self._marked_size  # An outer name leaves out all of the hidden parent.
         if parent is not None:
             parent.has_child = True
             el.in_page = parent.in_page and parent.tag not in _NOT_IN_PAGE
@@ -253,7 +331,8 @@ class _DomCollector(HTMLParser):
             self._names += names
             self._name_group_ends += [len(self._names)] * len(names)
             self._name_marks += [self._marked_size] * len(names)
-        if names or tag not in _PLAIN_CHILDREN:
+        # The text of a child with "display: contents" is in the name only when it has a size.
+        if names or tag not in _PLAIN_CHILDREN or "contents" in kept.get("style", "").lower():
             self._last_not_plain = self._marked_size
         self._add_mark(" " if tag == "br" else _EDGE)
         self.elements.append(el)
@@ -692,7 +771,8 @@ def _expected_targets(broken_selector: str, failure_message: str, target_action:
         waiting = re.search(r"(?:waiting for|Locator:)\s", line)
         if waiting:
             targets.append(_parse_target(line[waiting.end() :]))
-    if (target_action or "").lower().startswith(("fill", "type", "press")):
+    # Not press: Playwright also presses keys on buttons and links.
+    if (target_action or "").strip().lower().startswith(("fill", "type", "presssequentially")):
         for target in targets:
             target.kind = target.kind or "field"
     return [target for target in targets if target.words()]
@@ -845,6 +925,8 @@ def _role_name(el: _DomElement, role: str) -> str | None:
         return None
     if "aria-labelledby" in el.attrs or "aria-owns" in el.attrs:
         return None
+    if "contents" in el.attrs.get("style", "").lower():
+        return None  # With "display: contents" a role is found only when something inside is visible.
     if _normalize(el.attrs.get("aria-label", "")):
         return _normalize(el.attrs["aria-label"])
     if el.tag == "input":
@@ -951,7 +1033,7 @@ def _doubt(snippet: _Snippet, targets: list[_Target], named: list[_DomElement], 
     if not snippet.readable:
         return "a browser may read the markup of the snippet in another way."
     if el.hidden or not el.in_page:
-        return "the element looks hidden in the snippet."
+        return "the element looks hidden in the snippet, or its inline style cannot be read for certain."
     if not action:
         return f"{call}."
     if not _action_suits(action, el):
@@ -1832,8 +1914,10 @@ class UIHealingAgent(BaseAgent):
     Locator suggestion (rule-based). No model is called.
     Lists test id, role, placeholder, id and text locators from an HTML snippet and suggests
     one only for the single element that carries the name found in the broken selector and in
-    the failure text. In every other case it suggests nothing and asks for a review. It edits
-    no test and performs no action on a page; a person decides whether to use the suggestion.
+    the failure text. In every other case it suggests nothing and asks for a review. VERIFIED
+    means that exactly one element in the markup of this snippet matches; style sheets, sizes
+    and page state are not checked. It edits no test and performs no action on a page; a person
+    decides whether to use the suggestion.
     """
 
     def __init__(self, ai_provider: AIProvider | None = None):
@@ -1900,7 +1984,8 @@ class UIHealingAgent(BaseAgent):
         getByRole('button' or 'link' with a name), getByPlaceholder, getByText, locator('#id').
         Without ``exact: true`` a name or text matches in part and ignores case, as in Playwright.
         An element whose name the snippet does not settle counts when it may match, so the
-        result can be too high. Styles and wrongly nested tags are not taken into account.
+        result can be too high. Style sheets, sizes, page state and wrongly nested tags are not
+        taken into account.
         """
         if not dom_snippet or not selector or len(dom_snippet) > MAX_DOM_SNIPPET_CHARS:
             return 0
@@ -1939,8 +2024,9 @@ class UIHealingAgent(BaseAgent):
         """
         Lists the locators in the DOM snippet and compares their elements with the name in the
         broken selector and in the "waiting for ..." lines of the failure text:
-        - VERIFIED: one element carries that name, the suggested locator matches it alone by
-          Playwright's rules, and the action is a known Playwright call that suits the element.
+        - VERIFIED: one element carries that name, exactly one element in the markup of this
+          snippet matches the suggested locator, and the action is a known Playwright call that
+          suits the element. Style sheets, sizes and page state are not checked.
         - NEEDS_REVIEW: no element, or more than one, carries that name, the selector gives
           no name (position, tag or style only), or the snippet does not settle one of the
           points above. Nothing is suggested, confidence is 0.0.
@@ -2012,8 +2098,9 @@ class UIHealingAgent(BaseAgent):
             resilience_rating = top["resilience"]
             match_count = 1
             justification = (
-                f"{top['justification']} [Verified: exactly 1 matching element found in DOM, "
-                "and it carries the name in the broken selector or failure text]. Review before use."
+                f"{top['justification']} [Verified: exactly one element in the markup of this snippet matches, "
+                "and it carries the name in the broken selector or failure text. Style sheets, sizes "
+                "and page state are not checked]. Review before use."
             )
             action_code = f"await {top['selector']}.{action_call};"
             alternatives = [c["selector"] for c in named_unique[1:4]]
@@ -2027,8 +2114,8 @@ class UIHealingAgent(BaseAgent):
             resilience_rating = "UNSAFE"
             match_count = top["match_count"]
             justification = (
-                f"Ambiguous match rejected: candidate '{top['selector']}' matched {top['match_count']} elements in DOM. "
-                "No locator suggested."
+                f"Ambiguous match rejected: candidate '{top['selector']}' matched {top['match_count']} elements "
+                "in the markup of this snippet. No locator suggested."
             )
             alternatives = [c["selector"] for c in named_candidates]
         elif candidates or named_elements:

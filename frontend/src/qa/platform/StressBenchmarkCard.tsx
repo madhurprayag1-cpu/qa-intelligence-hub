@@ -1,7 +1,7 @@
 import { writeActionProps } from "../../components/ReadOnlyDemoContext";
 import type { QaPlatformState } from "../useQaPlatform";
 
-/** Load and stress benchmark launcher with its telemetry (staff only). */
+/** Small in-process benchmark with its timings (staff only). */
 export function StressBenchmarkCard({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDemo: boolean }) {
   const {
     setStressEndpoint,
@@ -18,9 +18,9 @@ export function StressBenchmarkCard({ qa, readOnlyDemo }: { qa: QaPlatformState;
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">🚀 High-Concurrency Load & Stress Benchmark</h2>
+          <h2 className="card-title">🚀 In-process Benchmark</h2>
           <p className="card-subtitle">
-            Simulates concurrent virtual users (VUs) against live API endpoints, collecting throughput (RPS), p50/p90/p95/p99 latency, and error distributions.
+            Small load: calls a route inside the same server process, with no network, and reports throughput, latency percentiles and success rate. Not a production load test.
           </p>
         </div>
         <div className="qpv-row-8">
@@ -65,7 +65,7 @@ export function StressBenchmarkCard({ qa, readOnlyDemo }: { qa: QaPlatformState;
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="stress-concurrency">
-              Virtual Users (Concurrency)
+              Parallel Calls
             </label>
             <select
               id="stress-concurrency"
@@ -74,10 +74,10 @@ export function StressBenchmarkCard({ qa, readOnlyDemo }: { qa: QaPlatformState;
               onChange={(e) => setStressConcurrency(Number(e.target.value))}
               data-testid="stress-concurrency-select"
             >
-              <option value={4}>4 Concurrent VUs</option>
-              <option value={8}>8 Concurrent VUs</option>
-              <option value={16}>16 Concurrent VUs</option>
-              <option value={24}>24 Concurrent VUs</option>
+              <option value={4}>4 parallel calls</option>
+              <option value={8}>8 parallel calls</option>
+              <option value={16}>16 parallel calls</option>
+              <option value={24}>24 parallel calls</option>
             </select>
           </div>
           <div className="form-group">
@@ -104,11 +104,11 @@ export function StressBenchmarkCard({ qa, readOnlyDemo }: { qa: QaPlatformState;
           {...writeActionProps(readOnlyDemo, stressLoading)}
           data-testid="run-stress-btn"
         >
-          {stressLoading ? <span className="spinner" /> : "⚡ Launch High-Concurrency Stress Test"}
+          {stressLoading ? <span className="spinner" /> : "⚡ Run In-process Benchmark"}
         </button>
       </form>
 
-      {/* Stress Benchmark Telemetry Grid */}
+      {/* Benchmark results */}
       {stressResult && (
         <div
           className="rag-result-box fade-in qpv-stress-result"
@@ -117,19 +117,19 @@ export function StressBenchmarkCard({ qa, readOnlyDemo }: { qa: QaPlatformState;
           <div className="qpv-stress-metrics">
             <div className="qpv-stress-metric">
               <div className="qpv-caption-muted">THROUGHPUT</div>
-              <div className="qpv-metric-value-success">
+              <div className="qpv-metric-value-info">
                 {stressResult.requests_per_second} <span className="qpv-metric-unit">req/s</span>
               </div>
             </div>
             <div className="qpv-stress-metric">
               <div className="qpv-caption-muted">p95 LATENCY</div>
-              <div className={`qpv-metric-value ${stressResult.p95_latency_ms < 250 ? "qpv-text-success" : "qpv-text-danger"}`}>
+              <div className="qpv-metric-value-info">
                 {stressResult.p95_latency_ms} <span className="qpv-metric-unit">ms</span>
               </div>
             </div>
             <div className="qpv-stress-metric">
               <div className="qpv-caption-muted">SUCCESS RATE</div>
-              <div className="qpv-metric-value-success">
+              <div className={`qpv-metric-value ${stressResult.failed_requests === 0 ? "qpv-text-success" : "qpv-text-danger"}`}>
                 {((stressResult.successful_requests / stressResult.total_requests) * 100).toFixed(0)}%
               </div>
             </div>
@@ -148,7 +148,7 @@ export function StressBenchmarkCard({ qa, readOnlyDemo }: { qa: QaPlatformState;
                   <th className="qpv-cell-sm">Min</th>
                   <th className="qpv-cell-sm">p50 (Median)</th>
                   <th className="qpv-cell-sm">p90</th>
-                  <th className="qpv-cell-sm">p95 (SLA)</th>
+                  <th className="qpv-cell-sm">p95</th>
                   <th className="qpv-cell-sm">p99</th>
                   <th className="qpv-cell-sm">Max</th>
                   <th className="qpv-cell-sm">Average</th>

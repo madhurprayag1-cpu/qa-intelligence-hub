@@ -1,0 +1,108 @@
+name: Quickstart check
+
+# Runs the documented ways to start the project on a clean checkout:
+# - local: the backend and frontend start lines of "Local Developer Mode"
+# - compose: the Docker Compose files with throwaway credentials
+# Keep the start lines here equal to the ones in README.md and AGENTS.md.
+# Pull requests and manual runs only; not a required check.
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "domains/**"
+      - "qa-engine/**"
+      - "ai-engine/**"
+      - "docker/**"
+      - "frontend/package.json"
+      - "frontend/package-lock.json"
+      - "frontend/vite.config.ts"
+      - "README.md"
+      - "AGENTS.md"
+      - ".github/workflows/quickstart-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quickstart-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local:
+    name: Local developer mode
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No pip or npm cache: a first-time user has none either.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Start the backend (documented lines)
+        run: |
+          cd backend
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install -r requirements.txt
+          export PYTHONPATH=.:..:../qa-engine:../ai-engine
+          alembic upgrade head
+          python -m app.db.init_db
+          uvicorn app.main:app --reload --port 8000 > "$RUNNER_TEMP/backend.log" 2>&1 &
+      - name: Start the frontend (documented lines)
+        run: |
+          cd frontend
+          npm ci
+          npm run dev > "$RUNNER_TEMP/frontend.log" 2>&1 &
+      - name: The API returns airports and the UI answers
+        run: |
+          # curl retries until the server answers 200, for at most 60 seconds.
+          get() { curl --fail --silent --show-error --retry 60 --retry-delay 1 --retry-max-time 60 --retry-connrefused "$1"; }
+          get http://localhost:8000/health/ready
+          get http://localhost:8000/airports | jq --exit-status 'length > 0'
+          get http://localhost:5173/ | grep 'id="root"'
+      - name: Server logs
+        if: ${{ failure() }}
+        run: tail -n 100 "$RUNNER_TEMP/backend.log" "$RUNNER_TEMP/frontend.log"
+
+  compose:
+    name: Docker Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Throwaway per-run credentials for ephemeral containers, no repository secret.
+      POSTGRES_USER: quickstart
+      POSTGRES_PASSWORD: ${{ format('quickstart-{0}-{1}', github.run_id, github.run_attempt) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Database only, data survives a new container
+        run: |
+          db() { docker compose -f docker/compose.yaml "$@"; }
+          sql() { db exec -T postgres psql -U "$POSTGRES_USER" -d qa_intelligence -v ON_ERROR_STOP=1 -c "$1"; }
+          db up --wait --wait-timeout 120
+          sql "CREATE TABLE quickstart_check (id integer)"
+          db down
+          db up --wait --wait-timeout 120
+          sql "SELECT count(*) FROM quickstart_check"
+          db down --volumes
+      - name: Start the full stack (documented line)
+        run: docker compose -f docker/compose.portfolio.yaml up --build --wait
+      - name: The API is ready, also through the UI's proxy
+        run: |
+          get() { curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-max-time 30 --retry-all-errors "$1"; }
+          get http://localhost:8000/health/ready | jq --exit-status '.status == "ready"'
+          get http://localhost:8000/airports | jq --exit-status 'length > 0'
+          get http://localhost:3000/ | grep 'id="root"'
+          get http://localhost:3000/ecommerce/products | jq --exit-status 'length > 0'
+      - name: Container status and logs
+        if: ${{ failure() }}
+        run: |
+          docker compose -f docker/compose.portfolio.yaml ps --all
+          docker compose -f docker/compose.portfolio.yaml logs --tail 100

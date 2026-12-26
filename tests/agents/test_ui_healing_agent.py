@@ -173,8 +173,27 @@ def test_heal_selector_verified_unique_status():
     assert result["match_count"] == 1
     assert result["healed_selector"] == "page.getByTestId('complete-checkout')"
     assert result["confidence_score"] >= 0.95
-    assert "Verified: exactly 1 matching element found" in result["justification"]
+    assert "Verified: exactly one element in the markup of this snippet matches" in result["justification"]
+    assert "Style sheets, sizes and page state are not checked" in result["justification"]
     assert "Review before use" in result["justification"]
+
+
+def test_verified_text_says_style_sheets_are_not_checked_when_the_snippet_has_one():
+    """
+    A style block inside the snippet is not read either, so the result still says so.
+    """
+    result = UIHealingAgent().heal_selector(
+        broken_selector="#btn-checkout-v1",
+        dom_snippet=(
+            "<style>.btn { color: red; }</style>"
+            '<button data-testid="complete-checkout" class="btn">Complete Checkout</button>'
+        ),
+        failure_message="TimeoutError: element not found",
+        target_action="click",
+    )
+
+    assert result["status"] == "VERIFIED"
+    assert "Style sheets, sizes and page state are not checked" in result["justification"]
 
 
 def test_heal_selector_rejects_ambiguous_matches():
@@ -604,6 +623,19 @@ _PLAIN = "<button>Search</button>"
         ),
         pytest.param("<button>Search<b>flights</b></button>", "does not show", id="space-depends-on-styles"),
         pytest.param("<button>Search <span hidden>old</span></button>", "does not show", id="hidden-part"),
+        pytest.param(
+            '<button aria-label="Search" style="display: contents"></button>', "does not show", id="display-contents"
+        ),
+        pytest.param(
+            '<button style="font-size:0"><span style="display:contents">Search</span></button>',
+            "does not show",
+            id="display-contents-child-without-size",
+        ),
+        pytest.param(
+            '<div style="transform:scale(0)"><button><b><i style="display: contents">Search</i></b></button></div>',
+            "does not show",
+            id="display-contents-deeper-child-without-size",
+        ),
         pytest.param('<div hidden><button data-testid="search">Search</button></div>', "hidden", id="hidden"),
         pytest.param('<template><button data-testid="search">Search</button></template>', "hidden", id="template"),
         pytest.param("<button>Search", "does not show", id="not-closed"),
@@ -620,6 +652,164 @@ def test_doubtful_count_is_never_verified(dom, reason):
     assert (result["verified"], result["healed_selector"], result["code_replacement"]) == (False, None, "")
     assert result["confidence_score"] == 0.0
     assert reason in result["justification"]
+
+
+@pytest.mark.parametrize(
+    "style",
+    [
+        "border: none",
+        "outline:none;background:none;list-style:none",
+        "overflow: hidden",
+        "border-collapse: collapse",
+        "opacity: 0",
+        "display: block",
+        "visibility: visible",
+        "display: none; display: block",
+        "display: none; display: block !important; display: none",
+        "visibility: hidden; visibility: visible",
+        "--display: none",
+        "content-visibility: auto",
+        "all: unset; cursor: pointer",
+        "color: #FFF; background-color: rgba(0, 0, 0, .5); margin: 0 -4px !important",
+        "font: bold 12px/1.5 'Open Sans', &quot;Segoe UI&quot;, sans-serif",
+        "display: flex; flex: 1 1 0%; gap: 8px; align-items: center",
+        "DISPLAY: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n",
+        "width: calc(100% - (2 * var(--gap))); --gap: 4px",
+        "background: url(https://example.com/a.png?v=1) no-repeat; -webkit-box-shadow: none",
+        "",
+    ],
+)
+def test_a_style_that_hides_nothing_does_not_stop_the_suggestion(style):
+    """The words "none", "hidden" and "collapse" hide an element only as the value of the right property."""
+    agent = UIHealingAgent()
+    button = f'<button style="{style}">Search</button>'
+    for dom in (button, f'<div style="{style}"><p><button>Search</button></p></div>'):
+        result = agent.heal_selector("#search-btn", dom)
+        assert result["status"] == "VERIFIED"
+        assert result["healed_selector"] == "page.getByRole('button', { name: 'Search' })"
+
+
+@pytest.mark.parametrize(
+    "style",
+    [
+        "display:none",
+        "color: red; DISPLAY : None ;",
+        "display: none ! important; display: block",
+        "display: block; display: none",
+        "display: none; display: blok",
+        "display:/* off */none",
+        "visibility: hidden",
+        "visibility: collapse",
+        "visibility: visible; visibility: hidden",
+        "content-visibility: hidden",
+        "background: url(it's.png); display: none",
+        "display: var(--shown)",
+        "display: table-column",
+        "display: table-column-group",
+        "@media x{} display:none",
+        "@x{a:b}display:none",
+        "display:none;display:bloc\u212a",
+        "content:url(a.png)",
+        "content: 'x' / 'y'",
+    ],
+)
+def test_a_style_that_hides_the_element_needs_review(style):
+    agent = UIHealingAgent()
+    button = f'<button style="{style}">Search</button>'
+    for dom in (button, f'<div style="{style}"><p><button>Search</button></p></div>'):
+        result = agent.heal_selector("#search-btn", dom)
+        assert (result["status"], result["healed_selector"]) == ("NEEDS_REVIEW", None)
+        assert "hidden" in result["justification"]
+
+
+@pytest.mark.parametrize(
+    "style",
+    [
+        "/* display: none */",
+        "color: red /* old",
+        "background: url(data:image/png;display:none)",
+        "font-family: 'a;display:none'",
+        "font-family: 'a",
+        "font-family: 'a\nb'",
+        "font-family: caf\u00e9",
+        "display: 'none'",
+        "display: blok",
+        "display: block flow",
+        "visibility: shown",
+        "all: none",
+        "@x",
+        "{}",
+        "color: {a}",
+        "c\\olor: red",
+        "color: red\\",
+        "width: calc((1px)",
+        "width: 1px)",
+        "width: [1px]",
+        "color",
+        "color:",
+        ": red",
+        "*color: red",
+        "color: red: blue",
+        "color: red !ie",
+        "color: red !important !important",
+        "<!-- color: red -->",
+        "color:\u00a0red",
+        "color: red\u000b",
+    ],
+)
+def test_a_style_outside_the_plain_form_needs_review(style):
+    """The reader does not guess: what is not a list of plain pairs, or has an unknown value, stays unsettled."""
+    agent = UIHealingAgent()
+    button = f'<button style="{style}">Search</button>'
+    for dom in (button, f'<div style="{style}"><p><button>Search</button></p></div>'):
+        result = agent.heal_selector("#search-btn", dom)
+        assert (result["status"], result["healed_selector"]) == ("NEEDS_REVIEW", None)
+
+
+@pytest.mark.parametrize(
+    "outer, inner, status",
+    [
+        ("visibility: hidden", "visibility: visible", "VERIFIED"),
+        ("visibility: hidden", "visibility: inherit", "NEEDS_REVIEW"),
+        ("visibility: hidden", "visibility: visible; all: unset", "NEEDS_REVIEW"),
+        ("display: none", "display: block; visibility: visible", "NEEDS_REVIEW"),
+        ("content-visibility: hidden", "visibility: visible", "NEEDS_REVIEW"),
+    ],
+)
+def test_only_visibility_can_be_turned_on_again_inside(outer, inner, status):
+    dom = f'<div style="{outer}"><p><button style="{inner}">Search</button></p></div>'
+    assert UIHealingAgent().heal_selector("#search-btn", dom)["status"] == status
+
+
+def test_content_with_a_text_on_a_child_needs_review():
+    """With "content" the page can give the child another name than its text."""
+    dom = "<button><span style=\"content: 'x' / 'y'\">Search</span></button>"
+    assert UIHealingAgent().heal_selector("#search-btn", dom)["status"] == "NEEDS_REVIEW"
+
+
+def test_a_visible_part_of_a_hidden_part_is_not_in_the_name():
+    dom = '<button>Search <i style="visibility: hidden"><b style="visibility: visible">old</b></i></button>'
+    assert UIHealingAgent().heal_selector("#search-btn", dom)["status"] == "NEEDS_REVIEW"
+
+
+@pytest.mark.parametrize(
+    "dom, locator",
+    [
+        ("<button>Search</button>", "page.getByRole('button', { name: 'Search' })"),
+        ('<a href="/search" data-testid="search">Search</a>', "page.getByTestId('search')"),
+        ('<input placeholder="Search">', "page.getByPlaceholder('Search')"),
+    ],
+)
+def test_press_can_target_a_button_a_link_or_a_field(dom, locator):
+    result = UIHealingAgent().heal_selector(".search", dom, target_action="press('Enter')")
+    assert result["code_replacement"] == f"await {locator}.press('Enter');"
+
+
+@pytest.mark.parametrize("action", ["fill('ATH')", "type('ATH')", "pressSequentially('ATH')"])
+def test_typing_a_text_still_targets_a_field(action):
+    dom = '<button>Search</button><input placeholder="Search">'
+    result = UIHealingAgent().heal_selector(".search", dom, target_action=action)
+    assert result["healed_selector"] == "page.getByPlaceholder('Search')"
 
 
 @pytest.mark.parametrize("other", ["search history", "Advanced search", "RESEARCH"])
@@ -686,6 +876,7 @@ _GROWING_SNIPPETS = {
     "unsettled buttons only": lambda n: "<button><hr>search flights</button>" * n,
     "inputs in one label": lambda n: "<label>Search flights" + "<div>" * 50 + "<input>" * n,
     "test ids": lambda n: "".join(f"<b data-testid='search-flights-{i}'></b>" for i in range(n)),
+    "declarations in one style": lambda n: f"<b id='search-flights' style='{'display:none;/**/' * n}'></b>",
 }
 
 
