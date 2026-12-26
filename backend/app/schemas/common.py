@@ -1,14 +1,14 @@
 """Shared response models: a generic page and the documented error shapes.
 
-The API answers errors in three shapes today. Each one is modelled here so a
+The API answers errors in three shapes. Each one is modelled here so a
 route can document it with ``responses={...: {"model": ...}}``; none of them
 changes what a client receives.
 
 * ``ErrorDetail``: ``{"detail": "..."}``. Every ``HTTPException`` a route
   raises with a text detail (401, 403, 404, 409, 503 and so on).
 * ``ErrorEnvelope``: ``{"detail", "error_code", "request_id"}``. Unexpected
-  server faults (500) and database unique/foreign-key conflicts (409), built
-  by ``app.core.errors.error_body``.
+  server faults (500), an unreachable database (503) and database
+  unique/foreign-key conflicts (409), built by ``app.core.errors.error_body``.
 * Validation errors (422) keep FastAPI's built-in ``HTTPValidationError``
   (``{"detail": [{"loc", "msg", "type"}]}``); ``app.core.errors.unprocessable``
   raises the same shape from handlers.
@@ -44,7 +44,7 @@ class ErrorDetail(BaseModel):
 
 
 class ErrorEnvelope(BaseModel):
-    """Body of a server fault (500) or a database conflict (409).
+    """Body of a server fault (500), a database outage (503) or a database conflict (409).
 
     See ``app.core.errors.error_body``. Quote ``request_id`` when reporting it.
     """
