@@ -1,8 +1,11 @@
 # Nightly checks
 
-Two scheduled GitHub Actions workflows run outside the pull-request CI so that
-PR feedback stays fast. Neither is a required PR check, and neither targets a
-deployed environment.
+This page covers two of the scheduled GitHub Actions workflows. They run outside
+the pull-request CI so that PR feedback stays fast. Neither is a required PR
+check, and neither targets a deployed environment. [ALERTING.md](ALERTING.md)
+lists the other scheduled workflows. `load-stress-soak.yml` has no schedule: it
+starts by hand only and had no run on GitHub on 25 Dec 2026. The numbers in
+[PERFORMANCE.md](PERFORMANCE.md) come from a local run.
 
 | Workflow | Schedule (UTC) | Default state | Evidence artifact |
 |---|---|---|---|

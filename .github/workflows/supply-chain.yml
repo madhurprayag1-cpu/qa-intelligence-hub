@@ -120,6 +120,11 @@ jobs:
           IMAGE: ${{ matrix.image }}
         run: |
           report="grype-${IMAGE}.json"
+          # An empty report would count as "nothing found" below.
+          if ! jq --exit-status '.matches | type == "array"' "$report" > /dev/null; then
+            echo "::error title=${IMAGE} image gate::The scan report cannot be read, so nothing was checked."
+            exit 1
+          fi
           ignored=$(jq '.ignoredMatches // [] | length' "$report")
           critical=$(jq '[.matches[] | select(.vulnerability.severity == "Critical" and .vulnerability.fix.state == "fixed")] | length' "$report")
           high=$(jq '[.matches[] | select(.vulnerability.severity == "High" and .vulnerability.fix.state == "fixed")] | length' "$report")
