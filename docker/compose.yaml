@@ -14,7 +14,8 @@ services:
       # declare the volume one level up (https://hub.docker.com/_/postgres, PGDATA).
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?Set POSTGRES_USER} -d qa_intelligence"]
+      # Over TCP: the temporary server of the first start listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:?Set POSTGRES_USER} -d qa_intelligence"]
       interval: 10s
       timeout: 5s
       retries: 5

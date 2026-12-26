@@ -5,6 +5,12 @@ name: Publish Test Explorer evidence
 # catalog statuses follow the new evidence (evidence-check.yml would fail
 # otherwise). It never merges anything: the PR goes through the normal
 # required checks and review like any other change.
+#
+# Two jobs keep the write token away from package code:
+#   build   - installs pip and npm packages, with a read-only token that the
+#             checkout does not keep. Uploads the new files as an artifact.
+#   publish - can write. Installs no package: it takes only the expected file
+#             names from the artifact, pushes the branch and opens the PR.
 on:
   schedule:
     - cron: "17 5 * * 1" # Mondays 05:17 UTC
@@ -14,10 +20,7 @@ concurrency:
   group: publish-test-evidence
   cancel-in-progress: false
 
-permissions:
-  contents: write       # push the automation branch
-  pull-requests: write  # open/update the evidence PR
-  actions: write        # read the CI artifact and dispatch CI on the PR branch
+permissions: {}
 
 env:
   BRANCH: automation/test-explorer-evidence
@@ -25,12 +28,22 @@ env:
   CATALOG_DIR: tests/catalog
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read  # find the CI run and download its artifact
+    outputs:
+      base: ${{ steps.run.outputs.base }}
+      run_id: ${{ steps.run.outputs.run_id }}
+      sha: ${{ steps.run.outputs.sha }}
+      skip: ${{ steps.run.outputs.skip }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          persist-credentials: false
 
       - name: Find latest green CI run on main
         id: run
@@ -38,6 +51,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           read -r RUN_ID SHA < <(gh api \
             "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
             --jq '.workflow_runs[0] | "\(.id) \(.head_sha)"')
@@ -57,7 +71,9 @@ jobs:
 
       - name: Nothing to publish
         if: steps.run.outputs.skip != ''
-        run: echo "::notice::${{ steps.run.outputs.skip }}"
+        env:
+          REASON: ${{ steps.run.outputs.skip }}
+        run: echo "::notice::$REASON"
 
       - name: Download snapshot artifact
         if: steps.run.outputs.skip == ''
@@ -79,14 +95,8 @@ jobs:
           test "$(jq -r '.failed_tests' "$NEW")" = "0"
           SIDECAR=$(basename "$(jq -r '.records_file' "$NEW")")
           test -s "$RUNNER_TEMP/snapshot/$SIDECAR"
-          # Replace the previous snapshot only if CI generated it; curated
-          # historical snapshots stay. Git history keeps every published one.
-          OLD=$(jq -r '.records_file // empty' "$EVIDENCE_DIR/latest_evidence.json")
-          # Only ever delete a snapshot sidecar inside the evidence directory.
-          if [[ "$OLD" =~ ^\.qa/evidence/RUN-[A-Za-z0-9-]+\.json\.gz\.b64$ ]] && [ -f "$OLD" ] && \
-             jq -e '.source.evidence_method | startswith("Generated in CI")' "$EVIDENCE_DIR/latest_evidence.json" >/dev/null; then
-            git rm --quiet "$OLD"
-          fi
+          mkdir -p "$RUNNER_TEMP/publish"
+          cp "$NEW" "$RUNNER_TEMP/snapshot/$SIDECAR" "$RUNNER_TEMP/publish/"
           cp "$NEW" "$RUNNER_TEMP/snapshot/$SIDECAR" "$EVIDENCE_DIR/"
           jq -r '"Snapshot \(.run_id): \(.passed_tests)/\(.total_tests) passed for \(.commit_sha)"' "$NEW" >> "$GITHUB_STEP_SUMMARY"
 
@@ -113,13 +123,70 @@ jobs:
           npm ci
           python qa-engine/catalog_manager.py
           python qa-engine/catalog_manager.py --check
+          cp "$CATALOG_DIR/master_catalog.json" "$RUNNER_TEMP/publish/"
+
+      - name: Upload the files for the PR
+        if: steps.run.outputs.skip == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-explorer-evidence-pr
+          path: ${{ runner.temp }}/publish/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    if: needs.build.outputs.skip == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write       # push the automation branch
+      pull-requests: write  # open/update the evidence PR
+      actions: write        # dispatch CI on the PR branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The commit the files were built on, even when main moved since.
+          ref: ${{ needs.build.outputs.base }}
+          persist-credentials: true # pushes the evidence branch; installs no packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-explorer-evidence-pr
+          path: ${{ runner.temp }}/publish
+
+      - name: Take only the expected files
+        env:
+          SHA: ${{ needs.build.outputs.sha }}
+        run: |
+          set -euo pipefail
+          NEW="$RUNNER_TEMP/publish"
+          test "$(jq -r '.commit_sha' "$NEW/latest_evidence.json")" = "$SHA"
+          test "$(jq -r '.failed_tests' "$NEW/latest_evidence.json")" = "0"
+          jq -e 'type == "object"' "$NEW/master_catalog.json" >/dev/null
+          SIDECAR=$(basename "$(jq -r '.records_file' "$NEW/latest_evidence.json")")
+          if [[ ! "$SIDECAR" =~ ^RUN-[A-Za-z0-9-]+\.json\.gz\.b64$ ]]; then
+            echo "::error::Unexpected snapshot file name"; exit 1
+          fi
+          EXPECTED=$(printf '%s\n' "$SIDECAR" latest_evidence.json master_catalog.json | sort)
+          if [ "$(cd "$NEW" && find . -mindepth 1 -printf '%P\n' | sort)" != "$EXPECTED" ]; then
+            echo "::error::The artifact does not hold exactly the three expected files"; exit 1
+          fi
+          # Replace the previous snapshot only if CI generated it; curated
+          # historical snapshots stay. Git history keeps every published one.
+          OLD=$(jq -r '.records_file // empty' "$EVIDENCE_DIR/latest_evidence.json")
+          # Only ever delete a snapshot sidecar inside the evidence directory.
+          if [[ "$OLD" =~ ^\.qa/evidence/RUN-[A-Za-z0-9-]+\.json\.gz\.b64$ ]] && [ -f "$OLD" ] && \
+             jq -e '.source.evidence_method | startswith("Generated in CI")' "$EVIDENCE_DIR/latest_evidence.json" >/dev/null; then
+            git rm --quiet "$OLD"
+          fi
+          cp "$NEW/latest_evidence.json" "$NEW/$SIDECAR" "$EVIDENCE_DIR/"
+          cp "$NEW/master_catalog.json" "$CATALOG_DIR/"
 
       - name: Open or update the evidence PR
-        if: steps.run.outputs.skip == ''
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ steps.run.outputs.sha }}
-          RUN_ID: ${{ steps.run.outputs.run_id }}
+          SHA: ${{ needs.build.outputs.sha }}
+          RUN_ID: ${{ needs.build.outputs.run_id }}
         run: |
           set -euo pipefail
           RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/$RUN_ID"
@@ -158,10 +225,10 @@ jobs:
 
   alert:
     name: Alert on failure or recovery
-    needs: publish
-    # Scheduled runs only.
+    needs: [build, publish]
+    # Scheduled runs only. A skipped publish job means nothing new to publish.
     if: >-
-      always() && needs.publish.result != 'skipped' &&
+      always() && needs.build.result != 'skipped' &&
       github.event_name == 'schedule'
     permissions:
       contents: read
@@ -170,6 +237,6 @@ jobs:
     with:
       source: publish-test-evidence
       title: Weekly Test Explorer evidence publish failing
-      result: ${{ needs.publish.result }}
+      result: ${{ contains(needs.*.result, 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'cancelled' || 'success' }}
     secrets:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

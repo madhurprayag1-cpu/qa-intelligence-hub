@@ -61,7 +61,8 @@ jobs:
         if: steps.config.outputs.configured == 'true'
         env:
           DB_HEALTH_DATABASE_URL: ${{ secrets.DB_HEALTH_DATABASE_URL }}
-          # Repository variables; defaults assume Neon's Free plan (0.5 GB). Confirm the plan.
+          # Repository variables. The 512 MB default is stricter than the 1 GB per project
+          # on Neon's Free plan page (docs/SLO.md, 25 Dec 2026). Confirm the plan in use.
           PLAN_LIMIT_MB: ${{ vars.DB_HEALTH_PLAN_LIMIT_MB || '512' }}
           WARN_PERCENT: ${{ vars.DB_HEALTH_WARN_PERCENT || '70' }}
           FAIL_PERCENT: ${{ vars.DB_HEALTH_FAIL_PERCENT || '85' }}

@@ -50,6 +50,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The parent too: the API breaking-change gate reads the base revision.
+          fetch-depth: 2
+          persist-credentials: false
       - name: Check ownership with checker and map from PR base
         if: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'agent/') }}
         env:
@@ -113,18 +117,46 @@ jobs:
       # revision and fails on changes that break existing consumers, unless
       # approved with a reason in .qa/openapi-breaking-allowlist.json. A stale
       # committed baseline fails tests/contract/test_openapi_baseline.py.
+      # A base that cannot be read is an error, not a skip. The diff is skipped
+      # only for a run without a base (manual run, first push of a branch) and,
+      # with FIRST_BASELINE, for the change that adds the first baseline.
       - name: API breaking-change gate
         if: ${{ !cancelled() }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # "true" only in the change that adds the first baseline. It has no
+          # effect once the base revision has one.
+          FIRST_BASELINE: "false"
+          GIT_TERMINAL_PROMPT: "0"
         run: |
+          BASELINE=.qa/openapi-baseline.json
+          skip() { echo "Breaking-change diff skipped: $1" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
+          fail() { echo "::error title=API breaking-change gate::$1"; exit 1; }
           mkdir -p test-results
           python qa-engine/openapi_diff.py export --output test-results/openapi-head.json
-          if [ -z "${BASE_SHA:-}" ] || ! git fetch --quiet --depth=1 origin "$BASE_SHA" \
-            || ! git show "$BASE_SHA:.qa/openapi-baseline.json" > test-results/openapi-base.json 2>/dev/null; then
-            echo "No OpenAPI baseline on the base revision; breaking-change diff skipped." | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            skip "a manual run has no base revision."
+          elif [ "$GITHUB_EVENT_NAME" = "push" ] && [[ "$BASE_SHA" =~ ^0+$ ]]; then
+            skip "the first push of a branch has no base revision."
+          elif [ -z "$BASE_SHA" ]; then
+            fail "This $GITHUB_EVENT_NAME run names no base revision."
           fi
+          # The checkout brings the parent of the tested commit, which is the
+          # base of a pull request. Any other base is fetched without a token.
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            for pause in 5 15 0; do
+              git fetch --quiet --no-tags --depth=1 origin "$BASE_SHA" && break
+              sleep "$pause"
+            done
+            git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null \
+              || fail "Could not fetch the base revision $BASE_SHA, so nothing was compared. Run the job again."
+          fi
+          on_base=$(git ls-tree --name-only "$BASE_SHA" -- "$BASELINE")
+          if [ -z "$on_base" ]; then
+            [ "$FIRST_BASELINE" = "true" ] && skip "the base revision has no $BASELINE yet."
+            fail "The base revision $BASE_SHA has no $BASELINE, so nothing was compared."
+          fi
+          git show "$BASE_SHA:$BASELINE" > test-results/openapi-base.json
           python qa-engine/openapi_diff.py diff \
             --base test-results/openapi-base.json --head test-results/openapi-head.json \
             --output-json test-results/openapi-diff.json \
@@ -217,6 +249,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
@@ -272,6 +305,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -347,6 +382,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
@@ -431,6 +468,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
@@ -527,6 +565,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
