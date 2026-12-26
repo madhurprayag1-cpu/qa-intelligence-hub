@@ -4,7 +4,8 @@ The gates in orchestrator.py, remediation.py and autonomous/tools.py read the
 report that ``ai-engine/run_rag_benchmark.py`` writes. A score is never assumed:
 when the report is missing, unreadable, incomplete or from another revision, the
 scores stay "not measured" (None) and the gate fails with the reason. The same
-applies when a revision is not a full commit SHA, for example because git gave none.
+applies when a revision is not a full commit SHA, for example because git gave none
+or the all-zero placeholder, and when no question passed.
 """
 
 import json
@@ -18,7 +19,7 @@ from quality_gate import QualityGateInput, QualityGatePolicy, QualityGateResult,
 RAG_REPORT_PATH = Path("test-results") / "rag-eval-report.json"
 RAG_REPORT_COMMAND = "GITHUB_SHA=$(git rev-parse HEAD) python ai-engine/run_rag_benchmark.py"
 
-_COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
+_COMMIT_SHA = re.compile(r"(?!0{40})[0-9a-f]{40}")
 
 # Benchmark metric -> QualityGateInput field.
 _GATED_METRICS = {
@@ -79,9 +80,11 @@ def read_rag_measurement(repo_root: Path, revision: str) -> RagMeasurement:
     if metadata.get("revision") != revision:
         return _not_measured("the report belongs to another or an unknown revision")
 
-    total, failed = report.get("total_queries"), report.get("failed_queries")
+    total, passed, failed = (report.get(f"{name}_queries") for name in ("total", "passed", "failed"))
     if type(total) is not int or type(failed) is not int or total < 1:
         return _not_measured("the report has no evaluated questions")
+    if type(passed) is not int or passed < 1:
+        return _not_measured("no question passed")
     measured = {name: _score(metrics.get(name)) for name in _GATED_METRICS}
     missing = sorted(name for name, value in measured.items() if value is None)
     if missing:

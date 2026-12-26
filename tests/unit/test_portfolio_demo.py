@@ -63,3 +63,15 @@ def test_portfolio_demo_cli_execution():
     assert res.returncode == 0
     assert '"overall_status": "PASSED"' in res.stdout
     assert '"passed_modules": 7' in res.stdout
+
+
+@pytest.mark.anyio
+async def test_demo_names_the_assistants_and_the_selector_for_what_they_are():
+    report = await run_portfolio_demonstration(verbose=False)
+    titles = {module.module_id: module.title for module in report.modules}
+    text = " ".join(f"{module.title} {module.summary}" for module in report.modules)
+
+    assert titles["M5_SPECIALIST_AGENTS"] == ("Rule-based QA assistants (RCA, locator suggestion, release summary)")
+    assert "no model is called" in text
+    for word in ("Specialist", "Self-Healing", "healing", "automated root cause", "Intelligent", "dynamically"):
+        assert word not in text, word

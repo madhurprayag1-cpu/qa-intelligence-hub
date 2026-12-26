@@ -134,7 +134,9 @@ class ReleasePromotionManager:
             ),
             ReleaseGateCheck(11, "Performance Tests", "p95 latency is within 250ms SLA"),
             ReleaseGateCheck(12, "AI / RAG Evaluation", "RAG tests and the measured RAG benchmark pass"),
-            ReleaseGateCheck(13, "Agent Evaluation", "Specialist agents benchmark verified"),
+            ReleaseGateCheck(
+                13, "Agent Evaluation", "Fixed planning step for the rule-based assistants done; no benchmark is run"
+            ),
             ReleaseGateCheck(14, "Full Regression", "Pytest and Playwright regression suites pass"),
             ReleaseGateCheck(15, "Frontend Build", "Frontend TypeScript and Vite production build succeeds"),
             ReleaseGateCheck(16, "Lint & Code Hygiene", "ESLint and type checks pass with 0 errors"),
