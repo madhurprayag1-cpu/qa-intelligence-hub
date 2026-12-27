@@ -105,7 +105,7 @@ The four below are the Playwright visual-regression baselines from `tests/ui/vis
 
 ### Start here panel
 
-Captured on December 25, 2026 from a local production build with `scripts/capture_start_here.mjs` (Chromium, light theme, a fresh browser each time, so every capture is a first visit). The database held only the synthetic seed data; the only name shown is the public "Built by" credit.
+Captured on December 26, 2026 from a local production build with `scripts/capture_start_here.mjs` (Chromium, light theme, a fresh browser each time, so every capture is a first visit). The database held only the synthetic seed data; the only name shown is the public "Built by" credit.
 
 **Desktop, first visit** (1280x800): the Start here panel opens with a 5-step tour.
 

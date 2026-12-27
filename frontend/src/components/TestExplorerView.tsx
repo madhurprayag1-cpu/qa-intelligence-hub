@@ -243,8 +243,8 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
               data-testid="filter-domain-select"
             >
               <option value="">All Domains</option>
-              <option value="airline">Airline (NDC)</option>
-              <option value="healthcare">Healthcare (FHIR)</option>
+              <option value="airline">Airline (NDC-inspired)</option>
+              <option value="healthcare">Healthcare (FHIR-inspired)</option>
               <option value="fintech">FinTech (Ledger)</option>
               <option value="ecommerce">E-Commerce</option>
               <option value="telecom">Telecom (5G)</option>
