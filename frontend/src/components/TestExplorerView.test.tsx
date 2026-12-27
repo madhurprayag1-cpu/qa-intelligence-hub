@@ -106,6 +106,24 @@ describe("TestExplorerView", () => {
     }
   });
 
+  it("names the airline and healthcare filter options as inspired by NDC and FHIR", async () => {
+    stubFetch(() => jsonResponse(list("CAP-1")));
+
+    render(<TestExplorerView />);
+    await screen.findByTestId("test-row-CAP-1");
+
+    const options = screen.getByTestId<HTMLSelectElement>("filter-domain-select").options;
+    expect(Array.from(options, (option) => option.text)).toEqual([
+      "All Domains",
+      "Airline (NDC-inspired)",
+      "Healthcare (FHIR-inspired)",
+      "FinTech (Ledger)",
+      "E-Commerce",
+      "Telecom (5G)",
+      "Platform Core",
+    ]);
+  });
+
   it("names the assistant layer as what it is", async () => {
     stubFetch(() => jsonResponse(list("CAP-1")));
     render(<TestExplorerView />);
