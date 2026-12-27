@@ -282,7 +282,7 @@ Lead: <name>
 Status: <Investigating | Mitigating | Monitoring>
 What we know: <cause or best hypothesis, marked as such>
 What we did: <e.g. "Rolled back production to <sha> (deployment <id>) at <UTC>">
-Note: auto-deploy of main is paused until the fix is promoted.
+Note: a merged fix is not live until its deployment is promoted.
 Next update: <UTC time>
 ```
 
