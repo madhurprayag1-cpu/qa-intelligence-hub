@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { holdRequests } from "./fixtures/networkFaults";
 import { LlmEvalPage } from "./pages/LlmEvalPage";
 
 /**
@@ -106,5 +107,41 @@ test.describe("Live LLM evaluation panel @llm-eval", () => {
 
     await expect(llmEval.errorAlert).toContainText("Live LLM evaluation unavailable");
     await expect(llmEval.errorAlert.getByRole("button", { name: "Retry" })).toBeVisible();
+  });
+
+  test("LLM-5: the assistants above the panel stay in place when its code and its answer arrive", async ({ page }) => {
+    const llmEval = new LlmEvalPage(page);
+    // No slide-in: the measured positions are final.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const answer = await holdRequests(page, "**/qa/llm-eval/latest");
+    const code = await holdRequests(page, /\/LlmEvalView[^/]*$/);
+    await page.goto("/?tab=qa-platform&subtab=ai");
+    await code.arrived;
+    // The rest of the page has all its data before the first measurement.
+    await expect(page.getByTestId("health-status-pill")).toContainText("Backend: HEALTHY");
+    await expect(page.getByTestId("stat-total-capabilities")).toHaveText(/^\d+$/);
+    await expect(page.getByTestId("stat-latest-run-stamp")).toHaveText(/^RUN-/);
+    await expect(page.getByTestId("stat-ai-provider")).not.toHaveText("…");
+    await page.evaluate(() => document.fonts.ready);
+    // Distance from the top of the page content: scrolling does not change it.
+    const buttonTops = () =>
+      page.locator("main").evaluate((content) =>
+        ["rag-query-btn", "run-rca-btn", "run-security-audit-btn"].map((id) => {
+          const button = content.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+          return Math.round(button.getBoundingClientRect().top - content.getBoundingClientRect().top);
+        }),
+      );
+    await expect(llmEval.panel).toHaveCount(0);
+    const before = await buttonTops();
+
+    // A button that moves between press and release loses the click.
+    code.release();
+    await answer.arrived;
+    await expect(llmEval.panel).toBeVisible();
+    expect(await buttonTops(), "when the panel's code arrives").toEqual(before);
+
+    answer.release();
+    await expect(llmEval.emptyState.or(llmEval.verdict)).toBeVisible();
+    expect(await buttonTops(), "when the answer arrives").toEqual(before);
   });
 });
