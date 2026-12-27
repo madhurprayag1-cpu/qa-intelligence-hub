@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { waitForAnimationsToEnd } from "./fixtures/layout";
 import { holdRequests } from "./fixtures/networkFaults";
 import { FlightBookingPage } from "./pages/FlightBookingPage";
 
@@ -136,16 +137,6 @@ for (const width of [360, 412, 768, 1280]) {
 
       expect((await header.boundingBox())?.height).toBe(before?.height);
     });
-  });
-}
-
-/** Wait for the running animations inside an element to end. Endless ones (spinners) are left out. */
-async function waitForAnimationsToEnd(element: Locator) {
-  await element.evaluate(async (root) => {
-    const ending = root
-      .getAnimations({ subtree: true })
-      .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity);
-    await Promise.allSettled(ending.map((animation) => animation.finished));
   });
 }
 

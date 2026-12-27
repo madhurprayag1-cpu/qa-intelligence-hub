@@ -171,6 +171,8 @@ test.describe("Start here panel", () => {
     await expect(page.getByTestId("intro-tour-go-manage")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("tab-manage")).toHaveAttribute("aria-selected", "true");
+    // The tour moves the focus to the opened view's heading as soon as the view's code has loaded.
+    await expect(page.locator("#main-tabpanel").locator("h2:focus, h3:focus")).toHaveCount(1);
 
     await dismiss.focus();
     await page.keyboard.press("Enter");
