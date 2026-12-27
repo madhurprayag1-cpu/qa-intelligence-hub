@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-26T09:06:40+00:00",
+  "generated_at": "2026-12-27T09:28:31+00:00",
   "repository": "madhurprayag1-cpu/qa-intelligence-hub",
   "window_days": 30,
   "source": {
-    "ci_run_id": "51923041568",
-    "ci_run_url": "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/51923041568",
-    "revision": "aed0e2bef5098782f309c7bfe5eb9978d93dae9a"
+    "ci_run_id": "52054469914",
+    "ci_run_url": "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/52054469914",
+    "revision": "9df387b2717e107fe4bc94eb8110b5885fcd46b2"
   },
   "sections": [
     {
@@ -21,7 +21,7 @@
           "unit": "count",
           "display": "0",
           "status": "ok",
-          "source": "flaky-test-report artifact, workflow run 51922126891",
+          "source": "flaky-test-report artifact, workflow run 52054469914",
           "detail": "Tests that both passed and failed on the same revision over the last 50 CI run(s)."
         },
         {
@@ -31,8 +31,8 @@
           "unit": "percent",
           "display": "0%",
           "status": "ok",
-          "source": "flaky-test-report artifact, workflow run 51922126891",
-          "detail": "0 of 6901 tests seen in the flaky-test history."
+          "source": "flaky-test-report artifact, workflow run 52054469914",
+          "detail": "0 of 7109 tests seen in the flaky-test history."
         },
         {
           "id": "quarantined_tests",
@@ -47,12 +47,12 @@
         {
           "id": "main_pass_rate",
           "label": "Main branch CI pass rate",
-          "value": 94.1,
+          "value": 94.4,
           "unit": "percent",
-          "display": "94.1%",
+          "display": "94.4%",
           "status": "ok",
           "source": "GitHub Actions API (CI runs on main)",
-          "detail": "239 of 254 completed CI runs on main passed."
+          "detail": "253 of 268 completed CI runs on main passed."
         }
       ]
     },
@@ -64,9 +64,9 @@
         {
           "id": "failed_tests_triaged",
           "label": "Failed tests triaged",
-          "value": 0,
+          "value": 1,
           "unit": "count",
-          "display": "0",
+          "display": "1",
           "status": "ok",
           "source": "failure-triage artifacts from 50 CI run(s)",
           "detail": "Failed tests across the newest CI runs that uploaded a triage report."
@@ -74,9 +74,9 @@
         {
           "id": "failure_clusters",
           "label": "Failure clusters",
-          "value": 0,
+          "value": 1,
           "unit": "count",
-          "display": "0",
+          "display": "1",
           "status": "ok",
           "source": "failure-triage artifacts from 50 CI run(s)",
           "detail": "Distinct failure signatures an engineer has to look at."
@@ -84,12 +84,12 @@
         {
           "id": "triage_reduction",
           "label": "Triage items saved",
-          "value": null,
+          "value": 0.0,
           "unit": "percent",
-          "display": "N/A",
-          "status": "na",
+          "display": "0%",
+          "status": "ok",
           "source": "failure-triage artifacts from 50 CI run(s)",
-          "detail": "No failed tests in these runs, so there was nothing to cluster."
+          "detail": "1 failures collapsed into 1 clusters (1 - clusters / failures)."
         }
       ]
     },
@@ -101,9 +101,9 @@
         {
           "id": "fast_lane_minutes_saved",
           "label": "Fast lane: minutes saved per PR run",
-          "value": 5.9,
+          "value": 7.4,
           "unit": "minutes",
-          "display": "5.9 min",
+          "display": "7.4 min",
           "status": "ok",
           "source": "GitHub Actions API (job timings of pull-request CI runs)",
           "detail": "Median of (full backend suite - fast lane) job time over 20 PR run(s)."
@@ -115,7 +115,7 @@
           "unit": "percent",
           "display": "N/A",
           "status": "na",
-          "source": "regression-fast-lane + ci-evidence-backend artifacts from 28 CI run(s)",
+          "source": "regression-fast-lane + ci-evidence-backend artifacts from 30 CI run(s)",
           "detail": "The full suite had no failures in these runs, so misses cannot be measured."
         }
       ]
@@ -132,7 +132,7 @@
           "unit": "count",
           "display": "61",
           "status": "ok",
-          "source": "requirement-traceability artifact, workflow run 51922126891",
+          "source": "requirement-traceability artifact, workflow run 52054469914",
           "detail": "Requirements in requirements/registry.json."
         },
         {
@@ -142,7 +142,7 @@
           "unit": "percent",
           "display": "100%",
           "status": "ok",
-          "source": "requirement-traceability artifact, workflow run 51922126891",
+          "source": "requirement-traceability artifact, workflow run 52054469914",
           "detail": "61 of 61 requirements have executed, passing tests."
         },
         {
@@ -152,7 +152,7 @@
           "unit": "count",
           "display": "0",
           "status": "ok",
-          "source": "requirement-traceability artifact, workflow run 51922126891",
+          "source": "requirement-traceability artifact, workflow run 52054469914",
           "detail": "Blocking risk levels: HIGH, CRITICAL."
         }
       ]
@@ -169,7 +169,7 @@
           "unit": "count",
           "display": "7188",
           "status": "ok",
-          "source": "api-fuzz artifact, workflow run 51924647876",
+          "source": "api-fuzz artifact, workflow run 52043573099",
           "detail": "Schemathesis requests generated from the OpenAPI schema."
         },
         {
@@ -179,7 +179,7 @@
           "unit": "count",
           "display": "99",
           "status": "ok",
-          "source": "api-fuzz artifact, workflow run 51924647876",
+          "source": "api-fuzz artifact, workflow run 52043573099",
           "detail": "Of 102 operations in the OpenAPI schema."
         },
         {
@@ -189,7 +189,7 @@
           "unit": "count",
           "display": "0",
           "status": "ok",
-          "source": "api-fuzz artifact, workflow run 51924647876",
+          "source": "api-fuzz artifact, workflow run 52043573099",
           "detail": "Crashes or schema violations not yet triaged."
         },
         {
@@ -199,17 +199,17 @@
           "unit": "count",
           "display": "0",
           "status": "ok",
-          "source": "api-fuzz artifact, workflow run 51924647876",
+          "source": "api-fuzz artifact, workflow run 52043573099",
           "detail": "Findings with a documented root cause in .qa/api-fuzz-known-issues.json."
         },
         {
           "id": "mutation_score",
           "label": "Mutation score",
-          "value": 81.1,
+          "value": 81.2,
           "unit": "percent",
-          "display": "81.1%",
+          "display": "81.2%",
           "status": "ok",
-          "source": "mutation-testing-evidence artifact, workflow run 51924520697 (main @ aed0e2b)",
+          "source": "mutation-testing-evidence artifact, workflow run 52086151806 (main @ 9df387b)",
           "detail": "Detected mutants / scored mutants (legacy reports may use killed / (killed + survived))."
         }
       ]
@@ -222,22 +222,22 @@
         {
           "id": "production_builds",
           "label": "Production builds per week",
-          "value": 41.3,
+          "value": 44.3,
           "unit": "per_week",
-          "display": "41.3/week",
+          "display": "44.3/week",
           "status": "ok",
           "source": "GitHub Deployments API (environment Production)",
-          "detail": "177 production builds in 30 days. A build goes live only when it is promoted, so this is not a deploy count."
+          "detail": "190 production builds in 30 days. A build goes live only when it is promoted, so this is not a deploy count."
         },
         {
           "id": "live_deploys",
           "label": "Deploys per week (at least)",
-          "value": 6.5,
+          "value": 7.7,
           "unit": "per_week",
-          "display": "6.5/week",
+          "display": "7.7/week",
           "status": "ok",
           "source": "served revision in post-deploy-smoke-evidence artifacts",
-          "detail": "11 new revision(s) seen live in 132 smoke runs over 11.8 days (since 2026-12-14). A revision replaced before the next smoke run is missed."
+          "detail": "14 new revision(s) seen live in 151 smoke runs over 12.8 days (since 2026-12-14). A revision replaced before the next smoke run is missed."
         },
         {
           "id": "pr_open_to_merge",
@@ -247,7 +247,7 @@
           "display": "0.6 h",
           "status": "ok",
           "source": "GitHub Pulls API",
-          "detail": "Median over 256 merged PR(s). It ends at the merge, not when the change goes live."
+          "detail": "Median over 269 merged PR(s). It ends at the merge, not when the change goes live."
         },
         {
           "id": "live_change_failure_rate",
@@ -257,7 +257,7 @@
           "display": "0%",
           "status": "ok",
           "source": "failed checks in post-deploy-smoke-evidence artifacts",
-          "detail": "0 of 12 revision(s) seen live failed a smoke check while live. A run that failed only because a newer build was not promoted yet does not count."
+          "detail": "0 of 15 revision(s) seen live failed a smoke check while live. A run that failed only because a newer build was not promoted yet does not count."
         },
         {
           "id": "escaped_defects",
