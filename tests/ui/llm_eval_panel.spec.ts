@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waitForAnimationsToEnd } from "./fixtures/layout";
 import { holdRequests } from "./fixtures/networkFaults";
 import { LlmEvalPage } from "./pages/LlmEvalPage";
 
@@ -111,11 +112,11 @@ test.describe("Live LLM evaluation panel @llm-eval", () => {
 
   test("LLM-5: the assistants above the panel stay in place when its code and its answer arrive", async ({ page }) => {
     const llmEval = new LlmEvalPage(page);
-    // No slide-in: the measured positions are final.
     await page.emulateMedia({ reducedMotion: "reduce" });
     const answer = await holdRequests(page, "**/qa/llm-eval/latest");
     const code = await holdRequests(page, /\/LlmEvalView[^/]*$/);
-    await page.goto("/?tab=qa-platform&subtab=ai");
+    // Not "load": a browser may hold that event back until the held file has arrived.
+    await page.goto("/?tab=qa-platform&subtab=ai", { waitUntil: "domcontentloaded" });
     await code.arrived;
     // The rest of the page has all its data before the first measurement.
     await expect(page.getByTestId("health-status-pill")).toContainText("Backend: HEALTHY");
@@ -123,6 +124,9 @@ test.describe("Live LLM evaluation panel @llm-eval", () => {
     await expect(page.getByTestId("stat-latest-run-stamp")).toHaveText(/^RUN-/);
     await expect(page.getByTestId("stat-ai-provider")).not.toHaveText("…");
     await page.evaluate(() => document.fonts.ready);
+    // The page and the sub-tab each open 6px too low and slide up, even with reduced motion
+    // (for one frame, and a busy machine draws that frame late): measure them at rest.
+    await waitForAnimationsToEnd(page.getByRole("main"));
     // Distance from the top of the page content: scrolling does not change it.
     const buttonTops = () =>
       page.locator("main").evaluate((content) =>
