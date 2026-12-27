@@ -790,8 +790,24 @@ describe("App accessibility", () => {
 
     render(<App />);
 
-    expect(screen.getByRole("tab", { name: "Airline (NDC)" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Airline (NDC-inspired)" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Flight Booking & 3DS" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  // The demos borrow terms from NDC and FHIR and do not implement the standards.
+  it("names the domain tabs, and says inspired where a demo only borrows from a standard", () => {
+    stubBackend();
+
+    render(<App />);
+
+    const domainTabs = within(screen.getByRole("tablist", { name: "Domain Selection" })).getAllByRole("tab");
+    expect(domainTabs.map((tab) => tab.textContent?.replace(/^\S+ /, ""))).toEqual([
+      "Airline (NDC-inspired)",
+      "Healthcare (FHIR-inspired)",
+      "FinTech (Ledger)",
+      "E-Commerce (Retail)",
+      "Telecom (5G/BSS)",
+    ]);
   });
 
   it("links each main tab to the tab panel and uses a roving tabindex", async () => {
@@ -921,6 +937,16 @@ describe("App plain-language help and formatting", () => {
     const glossary = screen.getByTestId("footer-glossary");
     expect(glossary).toHaveTextContent("HERMETIC");
     expect(glossary).toHaveTextContent("pain.001.001.09");
+  });
+
+  it("explains FSM, which the shop and telecom demos show, in the glossary", () => {
+    stubBackend();
+
+    render(<App />);
+
+    const term = within(screen.getByTestId("footer-glossary")).getByText("FSM");
+    expect(term.tagName).toBe("DT");
+    expect(term.nextElementSibling).toHaveTextContent(/^Finite state machine: /);
   });
 
   it("formats fares by currency and times on one clock, and warns against real personal data", async () => {

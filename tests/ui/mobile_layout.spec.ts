@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { waitForAnimationsToEnd } from "./fixtures/layout";
 import { holdRequests } from "./fixtures/networkFaults";
 import { FlightBookingPage } from "./pages/FlightBookingPage";
 
@@ -135,6 +136,36 @@ for (const width of [360, 412, 768, 1280]) {
       await expect(page.getByTestId("ai-provider-pill")).toContainText(/HERMETIC|LIVE/);
 
       expect((await header.boundingBox())?.height).toBe(before?.height);
+    });
+  });
+}
+
+for (const width of [360, 768, 1280]) {
+  test.describe(`QA sub-tabs at ${width}px`, () => {
+    test.use({ viewport: { width, height: 800 } });
+
+    test(`SUBTABS-${width}: the QA sub-tabs stay in place when the latest stored run arrives`, async ({ page }) => {
+      const latestRun = await holdRequests(page, "**/qa/evidence/latest*");
+      await page.goto("/?tab=qa-platform");
+      await expect(page.getByTestId("health-status-pill")).toContainText("Backend: HEALTHY");
+      await expect(page.getByTestId("stat-total-capabilities")).toHaveText(/^\d+$/);
+      await expect(page.getByTestId("stat-ai-provider")).not.toHaveText("…");
+      await page.evaluate(() => document.fonts.ready);
+      // The QA page slides up while it opens: measure it at rest.
+      await waitForAnimationsToEnd(page.getByRole("main"));
+      // Distance from the top of the page content: scrolling does not change it.
+      const subTabsTop = () =>
+        page.getByTestId("qa-subtab-overview").evaluate((tab) => {
+          const content = tab.closest("main") as HTMLElement;
+          return Math.round(tab.getBoundingClientRect().top - content.getBoundingClientRect().top);
+        });
+      const before = await subTabsTop();
+
+      latestRun.release();
+      await expect(page.getByTestId("stat-latest-run-stamp")).toHaveText(/^RUN-/);
+
+      // A sub-tab that moves between press and release does not open.
+      expect(await subTabsTop()).toBe(before);
     });
   });
 }
