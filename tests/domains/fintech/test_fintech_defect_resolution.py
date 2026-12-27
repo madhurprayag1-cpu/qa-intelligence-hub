@@ -7,6 +7,7 @@ code, turns on no defect. Each code fires the defect the registry and
 GET /fintech/defects document for it, and no other.
 """
 
+import re
 import secrets
 
 import pytest
@@ -101,6 +102,19 @@ def test_unregistered_velocity_alias_does_not_bypass_fraud_rules(client):
     assert resp.json()["action"] == normal
     bypass = client.post("/fintech/fraud/evaluate", json=spike, headers={"X-Simulate-Defect": "DEF-FT-004"})
     assert bypass.json()["action"] == "ALLOW"
+
+
+def test_velocity_switch_describes_the_limit_that_the_rule_uses(client):
+    definition = FINTECH_DEFECT_REGISTRY[FinTechDefectType.FRAUD_VELOCITY_BYPASS]
+    limit = int(re.search(r"(?:more than|>) (\d+) transactions", definition.description).group(1))
+
+    def action(count: int, **headers) -> str:
+        body = {"account_id": "ACC-LIMIT-01", "amount": 100.0, "transactions_in_last_minute": count}
+        return client.post("/fintech/fraud/evaluate", json=body, headers=headers).json()["action"]
+
+    assert action(limit) == "ALLOW"
+    assert action(limit + 1) == "CHALLENGE_2FA"
+    assert action(limit + 1, **definition.headers) == "ALLOW"
 
 
 def test_unregistered_idor_alias_does_not_open_the_account(client):
