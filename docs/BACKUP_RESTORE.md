@@ -2,9 +2,9 @@
 
 Status: **runbook drafted. No dated record of a restore drill is stored in this
 repository.** The
-[v0.1.0 release note](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/releases/tag/v0.1.0)
-mentions a timed restore drill, without a date, duration or output. Do not quote a
-drill result until the record in section 11 is filled in.
+[v0.1.0 release note](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/releases/tag/v0.1.0),
+as first published, mentioned a timed restore drill, without a date, duration or
+output. Do not quote a drill result until the record in section 11 is filled in.
 
 The section 6 SQL was checked on a disposable local PostgreSQL 16 after
 `alembic upgrade head`. The RPO/RTO numbers below are **proposals**. Neon plan
