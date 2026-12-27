@@ -130,6 +130,20 @@ def test_local_run_regression_false_reports_nothing_verified(local_env, no_subpr
     assert data["resolution_details"].startswith("Template patch check:")
 
 
+@pytest.mark.parametrize("defect_id", ["DEF-001", "DEF-002", "DEF-003", "DEF-004", "DEF-005"])
+@pytest.mark.parametrize("serverless,status", [(False, "NOT_VERIFIED"), (True, "PLAN_ONLY")])
+def test_answer_claims_no_resolved_defect_when_nothing_ran(
+    monkeypatch, local_env, no_subprocess, defect_id, serverless, status
+):
+    if serverless:
+        monkeypatch.setenv("VERCEL", "1")
+        monkeypatch.setenv("VERCEL_ENV", "development")
+    data = client.post("/ai/rca/remediate", json={"defect_id": defect_id, "run_regression": False}).json()
+    assert data["status"] == status
+    assert data["defect_resolved"] is False
+    assert data["diagnosis"] == f"DEFECT_NOT_VERIFIED_{defect_id}"
+
+
 @pytest.mark.parametrize("defect_id", ["DEF-999", "NOT-A-DEFECT", "", "A", "TIMEOUT"])
 @pytest.mark.parametrize("serverless", [False, True])
 def test_unknown_defect_id_is_refused_and_runs_nothing(monkeypatch, local_env, no_subprocess, defect_id, serverless):
