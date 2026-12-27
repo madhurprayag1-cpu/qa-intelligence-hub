@@ -5,7 +5,7 @@ Adheres strictly to AGENTS.md Sections 2, 5, 6, 11, 12, 24, and 35:
 - Exposes /qa/layers for test pyramid topology
 - Exposes /qa/regression/impact for PR git diff impact calculation
 - Exposes /qa/test-runner/execute: a simulated demo run (never saved, never evidence)
-- Exposes /qa/reporting/release-report for AI-generated executive release sign-offs
+- Exposes /qa/reporting/release-report for a template release summary (advisory, approves nothing)
 
 The routes live in cohesive modules of this package (gap review S22); this
 module assembles them into one ``router`` under ``/qa`` and re-exports the
