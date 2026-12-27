@@ -250,3 +250,5 @@ AI answers are scored by rules, not by exact string comparison:
 - **Evidence**: `qa-engine/evidence_engine.py` turns JUnit and Playwright reports into records with a commit SHA.
 - **Gate**: the RAG scores come from the benchmark report of the same commit. Without that report they count as "not measured" and the gate fails. A payload pattern check that gives no usable report counts as "not evaluated", and the gate fails too.
 - **Limits**: it applies no patch, merges nothing and deploys nothing. Releases are decided by the CI jobs and the steps in [DEPLOYMENT.md](DEPLOYMENT.md), not by this runner.
+
+`qa-engine/trace_verifier.py` is a separate offline check: it reads one synthetic, normalized airline order-change trace (JSON) and reports whether the request, the response and the final state match the intended change. Only its unit tests use it; no route, pipeline step or CI gate calls it.
