@@ -49,7 +49,7 @@ graph TD
     SMOKE --> API
 ```
 
-A merge to `main` builds a Vercel deployment but does not make it live. Migration, promotion and smoke are separate steps; see [DEPLOYMENT.md, section 7](DEPLOYMENT.md#7-promoting-to-production-8-pm).
+A merge to `main` builds a Vercel deployment but does not make it live by itself. Migration, promotion and smoke run in `release-production.yml` when the automatic release is on, or by hand; see [DEPLOYMENT.md, section 7](DEPLOYMENT.md#7-promoting-to-production-8-pm).
 
 ---
 

@@ -1,8 +1,8 @@
 """Checks on .github/workflows/migrate-production.yml (wave 16).
 
-Production migrations no longer run in the Vercel build; the nightly gated
-deploy dispatches this workflow for the SHA it is about to promote. These
-tests pin the safety properties of that workflow: manual dispatch only, a
+Production migrations do not run in the Vercel build; release-production.yml
+calls this workflow for the SHA it is about to promote. These tests pin the
+safety properties of that workflow: manual dispatch or that one caller only, a
 validated full SHA, the secret only through env and never printed, the
 checkout of that exact SHA, the green-CI gate before any migration, and one
 run at a time.
@@ -71,8 +71,11 @@ def _step_index(steps: list[str], needle: str) -> int:
 MIGRATE_STEPS = _steps("migrate")
 
 
-def test_triggered_only_by_manual_dispatch():
-    assert _keys(_block(LINES, "on", 0), 2) == ["workflow_dispatch"]
+def test_triggered_only_by_manual_dispatch_or_the_release_workflow():
+    assert _keys(_block(LINES, "on", 0), 2) == ["workflow_dispatch", "workflow_call"]
+    call = "uses: ./.github/workflows/migrate-production.yml"
+    callers = [p.name for p in WORKFLOW.parent.glob("*.yml") if call in p.read_text(encoding="utf-8")]
+    assert callers == ["release-production.yml"]
 
 
 def test_sha_input_is_required_string():

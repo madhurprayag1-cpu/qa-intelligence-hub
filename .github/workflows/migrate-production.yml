@@ -1,9 +1,9 @@
 name: Migrate Production Database
 
 # Production database migrations run ONLY here, never in a Vercel build
-# (owner decision, wave 16: "Limit to nightly deploy"). The nightly 8 PM gated
-# deploy dispatches this workflow for the SHA it is about to promote, waits for
-# it to succeed, and only then promotes (docs/DEPLOYMENT.md):
+# and only for a SHA that is about to be promoted. release-production.yml calls
+# this workflow after CI is green and promotes only when it succeeds
+# (docs/DEPLOYMENT.md, section 7). By hand:
 #
 #   gh workflow run migrate-production.yml --ref main -f sha=<40-char SHA> -f mode=apply
 #
@@ -28,6 +28,20 @@ on:
         default: apply
         type: choice
         options: [check, apply]
+  # Called by release-production.yml, with the same inputs and guards.
+  workflow_call:
+    inputs:
+      sha:
+        required: true
+        type: string
+      mode:
+        required: true
+        type: string
+    secrets:
+      PRODUCTION_DATABASE_URL:
+        required: true
+      SLACK_WEBHOOK_URL:
+        required: false
 
 permissions:
   contents: read

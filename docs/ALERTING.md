@@ -21,14 +21,15 @@ requests (those are validation runs).
 | supply-chain.yml | `supply-chain` | schedule, push to main |
 | qa-value-metrics.yml | `qa-value-metrics` | schedule |
 | publish-test-evidence.yml | `publish-test-evidence` | schedule |
-| migrate-production.yml | `migrate-production` | every run (manual dispatch from the nightly deploy, `mode=check` or `mode=apply`) |
+| release-production.yml | `release-production` | every automatic release of `main` (not while it is switched off, not a superseded commit) |
+| migrate-production.yml | `migrate-production` | every run (called by the release, or by hand with `mode=check` or `mode=apply`) |
 | uptime-probe.yml | `uptime-probe` | schedule (every 10 min), manual main runs |
 | db-health.yml | `db-health` | schedule, manual main runs |
 | dast-zap.yml | `dast-zap` | weekly schedule, manual main runs (not pull requests) |
 | nightly-cross-browser.yml | `nightly-cross-browser` | schedule, manual main runs; one issue for the whole browser/phone matrix |
 | branch-cleanup.yml | `branch-cleanup` | daily sweep, manual main sweeps (not the after-merge pull request runs) |
 
-`migrate-production.yml` is dispatch-only, so its alert job runs on every
+`migrate-production.yml` never runs for pull requests, so its alert job runs on every
 run. A failed run opens (or comments on) the `migrate-production` issue. Any
 successful run closes an open one, including a `mode=check` run, which changes
 nothing in the database. So after a failed `mode=apply`, a passing
