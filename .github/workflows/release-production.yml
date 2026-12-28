@@ -1,0 +1,151 @@
+name: Release Production
+
+# Automatic release: every merge to main goes live when, for that exact commit,
+#   1. every required CI check is green (scripts/check_sha_green.py),
+#   2. the production database is migrated (migrate-production.yml), and
+#   3. its Vercel build is promoted (scripts/vercel_release.py).
+# Then the smoke checks must see that commit on the production domain. If they
+# do not pass, the previous deployment is promoted again and an alert opens.
+# The first failing step stops the release; see docs/DEPLOYMENT.md, section 7.
+#
+# Off by default. It runs only while the repository variable
+# AUTO_RELEASE_ENABLED is exactly "true"; any other value pauses releases.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One release at a time, never cancelled half-way. GitHub keeps only the newest
+# waiting run, so several quick merges become one release of the latest commit.
+concurrency:
+  group: release-production
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Wait for green CI
+    if: vars.AUTO_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      checks: read # scripts/check_sha_green.py reads the check runs of the SHA
+    outputs:
+      current: ${{ steps.tip.outputs.current }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require green CI on the exact SHA
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 80); do
+            code=0
+            report="$(python3 scripts/check_sha_green.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA")" || code=$?
+            if [ "$code" = 0 ]; then echo "$report"; exit 0; fi
+            # A check that finished without success will not turn green by waiting.
+            if printf '%s\n' "$report" | grep -Eq '^  \[BLOCK\] .*: completed/'; then break; fi
+            echo "Attempt $attempt: checks are not finished yet."
+            sleep 30
+          done
+          echo "$report"
+          echo "::error title=Not released::A required check failed or did not finish on $GITHUB_SHA."
+          exit 1
+      - name: Skip a commit that main has moved past
+        id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [ "$tip" = "$GITHUB_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Superseded::main is now at $tip; its own run releases it."
+          fi
+
+  migrate:
+    name: Migrate
+    needs: gate
+    if: needs.gate.outputs.current == 'true'
+    permissions:
+      contents: read
+      checks: read
+      issues: write # the called workflow's alert job
+    uses: ./.github/workflows/migrate-production.yml
+    with:
+      sha: ${{ github.sha }}
+      mode: apply
+    secrets:
+      PRODUCTION_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  release:
+    name: Promote and verify
+    needs: migrate
+    # Holds the VERCEL_TOKEN secret (main branch only). See docs/DEPLOYMENT.md.
+    environment: production-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # Identifiers, not credentials: they grant nothing without the token.
+      VERCEL_PROJECT_ID: prj_J9xBHnZBXK0G7SHYXQXpL0OAGDWP
+      VERCEL_TEAM_ID: team_tq3IaijQrw6erzZCO7bpgMoe
+      PRODUCTION_DOMAIN: qa-intelligence-hub-flax.vercel.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Promote the build of this commit
+        id: promote
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: python scripts/vercel_release.py promote --sha "$GITHUB_SHA"
+      - name: Smoke the live site
+        run: |
+          python qa-engine/deploy_smoke.py \
+            --base-url "https://$PRODUCTION_DOMAIN" --profile production \
+            --expected-revision "$GITHUB_SHA" --output-markdown smoke.md
+      - name: Roll back to the previous deployment
+        id: rollback
+        if: (failure() || cancelled()) && steps.promote.outputs.previous_id != ''
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PREVIOUS_ID: ${{ steps.promote.outputs.previous_id }}
+          PREVIOUS_SHA: ${{ steps.promote.outputs.previous_sha }}
+        run: |
+          python scripts/vercel_release.py rollback --to "$PREVIOUS_ID"
+          python qa-engine/deploy_smoke.py \
+            --base-url "https://$PRODUCTION_DOMAIN" --profile production \
+            --expected-revision "$PREVIOUS_SHA"
+      - name: Job summary
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+          ROLLBACK: ${{ steps.rollback.outcome }}
+        run: |
+          printf 'Release of `%s`: **%s** (rollback: %s)\n\n' "$GITHUB_SHA" "$RESULT" "$ROLLBACK" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f smoke.md ]; then cat smoke.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+  alert:
+    name: Alert on failure or recovery
+    needs: [gate, migrate, release]
+    # Nothing to report while releases are off or the commit was superseded.
+    if: always() && needs.gate.result != 'skipped' && needs.gate.outputs.current != 'false'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/slack-alert.yml
+    with:
+      source: release-production
+      title: Production release failing
+      result: ${{ needs.release.result == 'success' && 'success' || 'failure' }}
+      revision: ${{ github.sha }}
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

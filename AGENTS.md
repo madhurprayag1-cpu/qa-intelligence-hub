@@ -201,9 +201,9 @@ So:
 - Never delete or rewrite existing data in a migration without the owner's
   approval.
 - Production migrations run **only** through the `migrate-production`
-  workflow, which the nightly 8 PM gated deploy starts for the SHA it is about
-  to promote, before it promotes. A Vercel build and a merge to `main` never
-  migrate. See [docs/DEPLOYMENT.md section 7](docs/DEPLOYMENT.md#7-promoting-to-production-8-pm).
+  workflow, for the SHA about to be promoted. While `AUTO_RELEASE_ENABLED` is
+  `true`, a merge to `main` starts `release-production.yml`, which migrates and
+  promotes that commit once CI is green. A Vercel build never migrates. See [docs/DEPLOYMENT.md section 7](docs/DEPLOYMENT.md#7-promoting-to-production-8-pm).
 
 ### Production and deploys
 
@@ -266,7 +266,8 @@ The orchestrator assigns one owner per task and one active claim per exact
 path, including shared and generated files. A claim never authorizes a write.
 Keep the task board current, and route cross-role work through the orchestrator.
 An independent verifier checks the exact candidate; only the repository owner
-authorizes a merge. A merge never authorizes promotion.
+authorizes a merge. While the automatic release is on, that approval also covers
+releasing the merged commit; otherwise a merge never authorizes promotion.
 
 ## Key links
 

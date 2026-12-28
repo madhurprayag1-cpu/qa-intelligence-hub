@@ -229,15 +229,47 @@ The public site is a read-only demo: searching and browsing work, and steps that
 
 ## 7. Promoting to production (8 PM)
 
-The 8 PM promotion runs outside this repo. It must run these steps, in this
-order, for the exact commit it promotes. Never promote when step 2 does not
-exit 0 or step 3 does not succeed.
+### Automatic release after every merge
+
+`.github/workflows/release-production.yml` runs for every push to `main`, while
+the repository variable `AUTO_RELEASE_ENABLED` is `true`. For that exact commit it:
+
+1. waits for every required check to be green, and stops if one fails;
+2. runs `migrate-production` (`mode=apply`), and stops if it fails;
+3. promotes the Vercel build of the commit;
+4. runs the smoke checks and requires production to serve that commit;
+5. if step 4 fails, promotes the previous deployment again and checks it.
+
+A failure opens a `qa-alert` issue. Several quick merges become one release of
+the newest commit. Pull requests and other branches never release. Merging to
+`main` is therefore the approval to release: review the pull request as such.
+The code rolls back automatically, the database does not, so migrations must
+stay backward compatible (section 8). The same-IP rate-limit check is not part
+of this gate; the scheduled post-deploy smoke still runs it every 6 hours.
+
+**Switch it on (owner, one time):**
+
+1. Create a Vercel token for the `QA Intelligence Hub` team, with an expiry date.
+2. GitHub -> Settings -> Environments -> New environment `production-release`:
+   allow only the branch `main`, then add the environment secret `VERCEL_TOKEN`.
+3. GitHub -> Settings -> Secrets and variables -> Actions -> Variables: add
+   `AUTO_RELEASE_ENABLED` with the value `true`.
+4. Keep the nightly 8 PM routine off, so that only one process promotes.
+
+**Pause it:** set `AUTO_RELEASE_ENABLED` to `false`. Do this before you roll
+back by hand, or the next merge releases again.
+
+### Release by hand (or by the nightly 8 PM routine)
+
+Use these steps while the automatic release is off. They run outside this repo,
+in this order, for the exact commit being promoted. Never promote when step 2
+does not exit 0 or step 3 does not succeed.
 
 Merges to `main` build a Production-target deployment on Vercel, but the
 production domain is not assigned to it: it keeps serving the last promoted
-build until this 8 PM promotion. A merge to `main` never migrates the
-production database: builds do not run migrations. Migrations run only in
-step 3, just before the promotion. So the post-deploy smoke that Vercel's
+build until a promotion. A merge to `main` never migrates the
+production database by itself: builds do not run migrations. Migrations run
+only just before a promotion (step 3). So the post-deploy smoke that Vercel's
 `deployment_status` event starts checks the production domain and only
 **warns** (revision drift) when it does not serve the merged commit; it does
 not fail on that. The revision is asserted only by the post-promotion gate in
@@ -374,12 +406,12 @@ A deployment marked READY by Vercel without a matching live serving revision is 
 
 **Builds never migrate.** Vercel builds (production and preview) only build
 the app; `vercel.json` `buildCommand` does not run `backend/vercel_migrate.py`.
-A merge to `main` therefore never changes the production database.
+So a build never changes the production database.
 
 **Production migrations run only through the `migrate-production` workflow**
-(`.github/workflows/migrate-production.yml`), started by the nightly 8 PM
-deploy in section 7, step 3, before it promotes. It is `workflow_dispatch`
-only, with two inputs:
+(`.github/workflows/migrate-production.yml`), called by the automatic release,
+or started by hand in section 7, step 3, before the promotion. It has two
+inputs:
 
 - `sha`: the full 40-character commit to migrate to (the one about to be promoted). The workflow checks it out and refuses it unless `scripts/check_sha_green.py` says it is green.
 - `mode`: `apply` (default) runs `vercel_migrate.py --apply`, which upgrades to that commit's Alembic head with all its guards (PostgreSQL only, one transaction, advisory lock, lock and statement timeouts, refuses an unknown or newer revision). `check` runs `vercel_migrate.py --check`, a read-only dry report that prints `[QAH] Database revision: <current> -> <head>` (or `[QAH] Database revision: <head> (up to date)`) and changes nothing.
@@ -428,8 +460,8 @@ For each environment (Settings -> Environments -> select it, or New environment)
 2. **Environment secrets -> Add secret:** `production-db` gets
    `PRODUCTION_DATABASE_URL`; `db-health` gets `DB_HEALTH_DATABASE_URL`.
 3. Optional, `production-db` only: **Required reviewers**, add yourself, then
-   *Save protection rules*. Each nightly migration then waits for your
-   approval before it runs, so the 8 PM deploy waits too (its `gh run watch`
+   *Save protection rules*. Each production migration then waits for your
+   approval before it runs, so the release waits too (its `gh run watch`
    has no timeout, so the unattended routine stalls until you approve). Do not add a
    reviewer to `db-health` (a daily scheduled job).
 4. Once a run has passed with the environment secret, delete the
