@@ -216,7 +216,7 @@ describe("App", () => {
     expect(save).toBeEnabled();
   });
 
-  it("the header Retry also asks for the AI status again", async () => {
+  it("the banner Retry also asks for the AI status again", async () => {
     let up = false;
     stubBackend([
       { match: (url) => url.endsWith("/health"), respond: () => (up ? jsonResponse(HEALTHY) : jsonResponse({}, 503)) },
@@ -450,7 +450,21 @@ describe("App", () => {
     expect(screen.getByTestId("intro-panel")).toBeInTheDocument();
   });
 
-  it("reopens the start here panel from the header after it was dismissed", async () => {
+  it("keeps the header free of the tour button and the service status, which are in the footer", async () => {
+    stubBackend();
+
+    render(<App />);
+    const footer = screen.getByRole("contentinfo");
+    expect(await within(footer).findByText("Backend: HEALTHY")).toBeInTheDocument();
+    expect(within(footer).getByTestId("ai-provider-pill")).toHaveTextContent(/^AI: /);
+    expect(within(footer).getByRole("button", { name: "Start here" })).toBeInTheDocument();
+
+    const header = screen.getByRole("banner");
+    expect(within(header).getAllByRole("button")).toEqual([screen.getByTestId("theme-toggle-btn")]);
+    expect(header).not.toHaveTextContent(/Backend|AI:|Start here/);
+  });
+
+  it("reopens the start here panel from the footer after it was dismissed", async () => {
     stubBackend();
     const user = userEvent.setup();
 
@@ -459,7 +473,7 @@ describe("App", () => {
 
     await user.click(screen.getByTestId("intro-panel-dismiss"));
     expect(screen.queryByTestId("intro-panel")).not.toBeInTheDocument();
-    expect(reopen).toHaveFocus();
+    expect(screen.getByRole("main")).toHaveFocus();
 
     await user.click(reopen);
     expect(screen.getByTestId("intro-panel")).toBeInTheDocument();

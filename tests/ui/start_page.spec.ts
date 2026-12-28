@@ -5,7 +5,7 @@ import { FlightBookingPage } from "./pages/FlightBookingPage";
 /**
  * Start here panel (gap review M15): a first-time visitor learns what the site
  * is and who built it, gets a short tour of the main areas and a link to the
- * source code. Dismiss is remembered; the header's "Start here" button brings
+ * source code. Dismiss is remembered; the footer's "Start here" button brings
  * the panel back.
  *
  * Each test runs in a fresh browser context, so every test is a first visit.
@@ -138,14 +138,15 @@ test.describe("Start here panel", () => {
     await expect(page.getByTestId("intro-panel-dismiss")).toBeFocused();
   });
 
-  test("START-04: dismiss is remembered and the header button reopens the panel", async ({ page }) => {
+  test("START-04: dismiss is remembered and the footer button reopens the panel", async ({ page }) => {
     await openHome(page);
     const reopen = page.getByTestId("start-here-open");
 
     await startPanel(page).getByRole("button", { name: "Dismiss the start here panel" }).click();
     await expect(startPanel(page)).toBeHidden();
-    // Focus is not lost with the panel: it lands on the header button.
-    await expect(reopen).toBeFocused();
+    // Focus is not lost with the panel: it lands on the page content, still at the top.
+    await expect(page.getByRole("main")).toBeFocused();
+    await expect(page.getByRole("banner")).toBeInViewport();
 
     await page.reload();
     await expect(page.getByTestId("health-status-pill")).toBeVisible();
@@ -177,7 +178,8 @@ test.describe("Start here panel", () => {
     await dismiss.focus();
     await page.keyboard.press("Enter");
     await expect(startPanel(page)).toBeHidden();
-    await expect(page.getByTestId("start-here-open")).toBeFocused();
+    await expect(page.getByRole("main")).toBeFocused();
+    await page.getByTestId("start-here-open").focus();
     await page.keyboard.press("Enter");
     await expect(startPanel(page)).toBeVisible();
   });

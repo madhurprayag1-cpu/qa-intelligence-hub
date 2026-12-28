@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import { ensureAuthSession, fetchAIProvidersStatus, fetchHealth, onHealthAnswer } from "./api";
 import type { AIProviderStatusData, HealthStatus } from "./types";
 import { StartHerePanel } from "./components/StartHerePanel";
-import { START_HERE_BUTTON_ID, focusOpenedPanel, useStartHere } from "./components/startHere";
+import { MAIN_CONTENT_ID, focusOpenedPanel, useStartHere } from "./components/startHere";
 import type { TourStepId } from "./components/startHere";
 import { ReadOnlyDemoContext } from "./components/ReadOnlyDemoContext";
 import { StatusBanner } from "./components/SectionBanners";
@@ -142,7 +142,7 @@ function AppShell() {
   const healthUnknown = health === undefined || health === null;
   const readOnlyDemo = readOnlyConfirmed || healthUnknown;
 
-  // Live AI Provider Status (header pill)
+  // Live AI Provider Status (footer status line)
   const [aiProviderStatus, setAiProviderStatus] = useState<AIProviderStatusData | null>(null);
   const [aiStatusFailed, setAiStatusFailed] = useState(false);
 
@@ -260,7 +260,7 @@ function AppShell() {
 
   return (
     <ReadOnlyDemoContext.Provider value={readOnlyDemo}>
-      <a className="skip-link" href="#main-content">Skip to main content</a>
+      <a className="skip-link" href={`#${MAIN_CONTENT_ID}`}>Skip to main content</a>
       {/* Header */}
       <header className="app-header">
         <div className="header-inner">
@@ -298,26 +298,6 @@ function AppShell() {
                 </>
               )}
             </button>
-            <button
-              type="button"
-              id={START_HERE_BUTTON_ID}
-              className="start-here-btn"
-              data-testid="start-here-open"
-              onClick={reopenStartHere}
-              title="What this site is, who built it, and a short tour"
-            >
-              <span className="theme-toggle-icon" aria-hidden="true">🧭</span>
-              <span className="theme-toggle-text">Start here</span>
-            </button>
-            <div className="status-pill status-pill-health" data-testid="health-status-pill">
-              <span className={`status-dot ${health?.status === "healthy" ? "online" : "offline"}`} />
-              <span>{healthLabel}</span>
-            </div>
-            {/* Always rendered at a fixed size: appearing late would push the page down. */}
-            <div className="status-pill status-pill-ai" data-testid="ai-provider-pill" title={aiTitle}>
-              <span className={`status-dot ${aiProviderStatus ? "online status-dot-ai" : ""}`} />
-              <span>{aiLabel}</span>
-            </div>
           </div>
         </div>
       </header>
@@ -362,7 +342,7 @@ function AppShell() {
       </nav>
 
       {/* Main Content */}
-      <main className="app-container" id="main-content" tabIndex={-1}>
+      <main className="app-container" id={MAIN_CONTENT_ID} tabIndex={-1}>
         <div role="tabpanel" id="domain-tabpanel" aria-labelledby={`domain-tab-${activeDomain}`}>
         <StartHerePanel
           open={startHereOpen}
@@ -522,6 +502,21 @@ function AppShell() {
           <a href="/THIRD_PARTY_NOTICES.txt" data-testid="footer-notices-link">
             Third-party notices
           </a>
+          {" · "}
+          <button type="button" className="footer-link-btn" data-testid="start-here-open" onClick={reopenStartHere}>
+            Start here
+          </button>
+        </p>
+        {/* Service status: kept out of the header so that stays clean, but still on every page. */}
+        <p className="footer-status">
+          <span className="footer-status-item" data-testid="health-status-pill">
+            <span className={`status-dot ${health?.status === "healthy" ? "online" : "offline"}`} />
+            <span>{healthLabel}</span>
+          </span>
+          <span className="footer-status-item" data-testid="ai-provider-pill" title={aiTitle}>
+            <span className={`status-dot ${aiProviderStatus ? "online status-dot-ai" : ""}`} />
+            <span>{aiLabel}</span>
+          </span>
         </p>
         <details className="footer-glossary" data-testid="footer-glossary">
           <summary>Terms used on this site</summary>

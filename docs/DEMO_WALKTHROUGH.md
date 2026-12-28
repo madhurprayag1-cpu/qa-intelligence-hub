@@ -10,7 +10,7 @@ The hosted URL is documented as the production deployment in this repository. Be
 
 ## Start here
 
-The app opens on the Airline flight search. On a first visit a **Start here** panel explains the site: QA Intelligence Hub is a QA portfolio built by Madhur Prayag, with five demo domains (Airline, Healthcare, FinTech, E-Commerce and Telecom) used as systems under test, plus a QA platform. All data is synthetic. The panel links to this GitHub repository. Dismiss it to hide it; the browser remembers the choice. The **Start here** button in the header opens it again.
+The app opens on the Airline flight search. On a first visit a **Start here** panel explains the site: QA Intelligence Hub is a QA portfolio built by Madhur Prayag, with five demo domains (Airline, Healthcare, FinTech, E-Commerce and Telecom) used as systems under test, plus a QA platform. All data is synthetic. The panel links to this GitHub repository. Dismiss it to hide it; the browser remembers the choice. The **Start here** button in the footer opens it again.
 
 The panel has a five-step tour. Each step has a button that opens that area:
 1. **Search flights**: the Airline demo (for example ATH → SKG): compare flights, seats and prices.
@@ -105,13 +105,13 @@ The four below are the Playwright visual-regression baselines from `tests/ui/vis
 
 ### Start here panel
 
-Captured on December 26, 2026 from a local production build with `scripts/capture_start_here.mjs` (Chromium, light theme, a fresh browser each time, so every capture is a first visit). The database held only the synthetic seed data; the only name shown is the public "Built by" credit.
+Captured on December 28, 2026 from a local production build with `scripts/capture_start_here.mjs` (Chromium, light theme, a fresh browser each time, so every capture is a first visit). The database held only the synthetic seed data; the only name shown is the public "Built by" credit.
 
 **Desktop, first visit** (1280x800): the Start here panel opens with a 5-step tour.
 
 ![Start here panel open on desktop](screenshots/start-here-desktop.png)
 
-**After Dismiss** (1280x800): the panel closes and the header's **Start here** button reopens it.
+**After Dismiss** (1280x800): the panel closes. The **Start here** button in the footer reopens it.
 
 ![Home page after the Start here panel is dismissed](screenshots/start-here-dismissed.png)
 
