@@ -5,7 +5,7 @@ export const INTRO_DISMISSED_KEY = "qa_hub_intro_dismissed";
 export const REPO_URL = "https://github.com/madhurprayag1-cpu/qa-intelligence-hub";
 export const AUTHOR_NAME = "Madhur Prayag";
 /** id of the header button that opens the panel again; focus returns there on Dismiss. */
-export const START_HERE_BUTTON_ID = "start-here-open";
+export const MAIN_CONTENT_ID = "main-content";
 
 /** One stop of the short tour; the app shell decides where each stop navigates. */
 export type TourStepId = "flights" | "manage" | "domains" | "qa-overview" | "qa-tests";
@@ -112,7 +112,7 @@ function writeDismissed(dismissed: boolean): void {
 
 /**
  * Open/closed state of the Start here panel. It is open on a first visit,
- * stays closed after Dismiss (remembered in localStorage), and the header's
+ * stays closed after Dismiss (remembered in localStorage), and the footer's
  * "Start here" button opens it again.
  *
  * It also shows under browser automation: existing end-to-end specs
@@ -126,8 +126,8 @@ export function useStartHere() {
   const dismiss = useCallback(() => {
     setOpen(false);
     writeDismissed(true);
-    // The focused Dismiss button disappears with the panel: keep focus nearby.
-    document.getElementById(START_HERE_BUTTON_ID)?.focus();
+    // The focused Dismiss button disappears with the panel: keep focus nearby, not down in the footer.
+    document.getElementById(MAIN_CONTENT_ID)?.focus({ preventScroll: true });
   }, []);
 
   const reopen = useCallback(() => {

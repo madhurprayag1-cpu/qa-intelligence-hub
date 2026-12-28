@@ -376,8 +376,7 @@ body {
 }
 
 /* Theme Toggle Button */
-.theme-toggle-btn,
-.start-here-btn {
+.theme-toggle-btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -393,16 +392,14 @@ body {
   user-select: none;
 }
 
-.theme-toggle-btn:hover,
-.start-here-btn:hover {
+.theme-toggle-btn:hover {
   background: var(--bg-card-hover);
   border-color: var(--border-highlight);
   box-shadow: var(--shadow-sm);
   transform: translateY(-1px);
 }
 
-.theme-toggle-btn:focus-visible,
-.start-here-btn:focus-visible {
+.theme-toggle-btn:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
   box-shadow: 0 0 0 3px var(--primary-glow);
@@ -430,19 +427,6 @@ body {
   font-size: 13px;
   font-weight: 500;
   color: var(--text-secondary);
-}
-
-/* Fixed sizes: the text changes when the backend answers, the header must not. */
-.header-status .status-pill {
-  white-space: nowrap;
-}
-
-.status-pill-health {
-  min-width: 172px;
-}
-
-.status-pill-ai {
-  min-width: 182px;
 }
 
 .status-dot {
@@ -1905,11 +1889,6 @@ body {
   color: #334155;
 }
 
-/* AI provider pill: indigo accent in both themes (after the light .status-pill rule). */
-.status-pill.status-pill-ai {
-  border-color: var(--indigo-border);
-}
-
 /* Result pills in the domain views (also after the light .status-pill rule). */
 .status-pill.status-pill-online {
   border-color: var(--success-border);
@@ -2316,6 +2295,38 @@ body {
 .app-footer a {
   color: var(--primary-hover);
   font-weight: 600;
+}
+
+.footer-link-btn {
+  min-height: 24px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--primary-hover);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.footer-link-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.footer-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.footer-status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .footer-glossary {

@@ -125,14 +125,15 @@ for (const width of [360, 412, 768, 1280]) {
       const aiStatus = await holdRequests(page, "**/qa/ai/providers/status");
       await page.goto("/");
       const header = page.getByRole("banner");
-      await expect(header).toContainText("Connecting...");
+      const healthStatus = page.getByTestId("health-status-pill");
+      await expect(healthStatus).toContainText("Connecting...");
       // Text width depends on the web font: measure both states with it loaded.
       await page.evaluate(() => document.fonts.ready);
       const before = await header.boundingBox();
 
       health.release();
       aiStatus.release();
-      await expect(header).toContainText("Backend: HEALTHY");
+      await expect(healthStatus).toContainText("Backend: HEALTHY");
       await expect(page.getByTestId("ai-provider-pill")).toContainText(/HERMETIC|LIVE/);
 
       expect((await header.boundingBox())?.height).toBe(before?.height);

@@ -6,7 +6,7 @@
  *   start-here-desktop.png    1280x800, light theme, Start here panel open (first visit)
  *   start-here-phone.png      390 px wide phone (touch, mobile), panel open (first
  *                             visit), full page so the whole panel shows
- *   start-here-dismissed.png  1280x800, after Dismiss: header shows the "Start here" button
+ *   start-here-dismissed.png  1280x800, after Dismiss: the panel is gone (the footer button reopens it)
  *
  * It is not a test and does not run in CI. It needs the app already running
  * with synthetic seed data only (see docs/DEMO_WALKTHROUGH.md, "Re-capture the

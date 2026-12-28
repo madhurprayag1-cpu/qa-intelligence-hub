@@ -7,23 +7,25 @@ import { StartHerePanel } from "./StartHerePanel";
 import {
   AUTHOR_NAME,
   INTRO_DISMISSED_KEY,
+  MAIN_CONTENT_ID,
   REPO_URL,
-  START_HERE_BUTTON_ID,
   TOUR_STEPS,
   focusOpenedPanel,
   useStartHere,
 } from "./startHere";
 import type { TourStepId } from "./startHere";
 
-/** The panel wired to its hook, with a header button, as the app shell uses it. */
+/** The panel wired to its hook, with the page content and a footer button, as the app shell uses it. */
 function Harness({ onTourStep = () => {} }: { onTourStep?: (step: TourStepId) => void }) {
   const { open, dismiss, reopen, focusRequest } = useStartHere();
   return (
     <>
-      <button type="button" id={START_HERE_BUTTON_ID} onClick={reopen} data-testid="start-here-open">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1}>
+        <StartHerePanel open={open} onDismiss={dismiss} onTourStep={onTourStep} focusRequest={focusRequest} />
+      </main>
+      <button type="button" onClick={reopen} data-testid="start-here-open">
         Start here
       </button>
-      <StartHerePanel open={open} onDismiss={dismiss} onTourStep={onTourStep} focusRequest={focusRequest} />
     </>
   );
 }
@@ -97,15 +99,15 @@ describe("StartHerePanel", () => {
 
     expect(screen.queryByTestId("intro-panel")).not.toBeInTheDocument();
     expect(window.localStorage.getItem(INTRO_DISMISSED_KEY)).toBe("1");
-    // Focus does not get lost with the panel: it moves to the header button.
-    expect(screen.getByTestId("start-here-open")).toHaveFocus();
+    // Focus does not get lost with the panel: it moves to the page content.
+    expect(screen.getByRole("main")).toHaveFocus();
 
     unmount();
     render(<Harness />);
     expect(screen.queryByTestId("intro-panel")).not.toBeInTheDocument();
   });
 
-  it("reopens from the header button and moves focus to the panel", async () => {
+  it("reopens from the footer button and moves focus to the panel", async () => {
     window.localStorage.setItem(INTRO_DISMISSED_KEY, "1");
     const user = userEvent.setup();
     render(<Harness />);
