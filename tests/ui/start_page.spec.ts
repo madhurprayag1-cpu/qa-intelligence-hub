@@ -142,7 +142,14 @@ test.describe("Start here panel", () => {
     await openHome(page);
     const reopen = page.getByTestId("start-here-open");
 
-    await startPanel(page).getByRole("button", { name: "Dismiss the start here panel" }).click();
+    const dismiss = startPanel(page).getByRole("button", { name: "Dismiss the start here panel" });
+    // Start from a specified top-of-page viewport; a mobile click can otherwise
+    // scroll an off-screen action into view before the handler runs.
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await expect(page.getByRole("banner")).toBeInViewport();
+    await expect(dismiss).toBeInViewport({ ratio: 1 });
+    await dismiss.click();
     await expect(startPanel(page)).toBeHidden();
     // Focus is not lost with the panel: it lands on the page content, still at the top.
     await expect(page.getByRole("main")).toBeFocused();
