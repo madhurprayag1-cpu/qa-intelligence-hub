@@ -1,10 +1,10 @@
 /** State and content of the "Start here" panel (StartHerePanel.tsx), shared with the app shell. */
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 export const INTRO_DISMISSED_KEY = "qa_hub_intro_dismissed";
 export const REPO_URL = "https://github.com/madhurprayag1-cpu/qa-intelligence-hub";
 export const AUTHOR_NAME = "Madhur Prayag";
-/** id of the header button that opens the panel again; focus returns there on Dismiss. */
+/** The page main content receives focus when the Start here panel is dismissed. */
 export const MAIN_CONTENT_ID = "main-content";
 
 /** One stop of the short tour; the app shell decides where each stop navigates. */
@@ -123,14 +123,54 @@ export function useStartHere() {
   // Bumped on each reopen so the panel moves keyboard focus to its heading.
   const [focusRequest, setFocusRequest] = useState(0);
 
+  const dismissPosition = useRef<{ left: number; top: number } | null>(null);
+
   const dismiss = useCallback(() => {
+    if (!open) return;
+    // Capture the viewport before the focused button disappears. Focus/scroll
+    // before React commits removal can leave mobile Chrome anchored lower down.
+    dismissPosition.current = { left: window.scrollX, top: window.scrollY };
     setOpen(false);
     writeDismissed(true);
-    // The focused Dismiss button disappears with the panel: keep focus nearby, not down in the footer.
-    document.getElementById(MAIN_CONTENT_ID)?.focus({ preventScroll: true });
-  }, []);
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (open || !dismissPosition.current) return;
+    const position = dismissPosition.current;
+    dismissPosition.current = null;
+    const main = document.getElementById(MAIN_CONTENT_ID);
+    if (!main) return;
+
+    // The panel has now been removed. Move keyboard focus without scrolling,
+    // preserving the user's prior viewport (the browser clamps to the new page).
+    main.focus({ preventScroll: true });
+    const restorePosition = () => {
+      if (document.activeElement === main &&
+          (window.scrollX !== position.left || window.scrollY !== position.top)) {
+        window.scrollTo({ ...position, behavior: "instant" });
+      }
+    };
+    restorePosition();
+
+    // Some mobile browsers apply focus/scroll anchoring on the following
+    // frame. Correct it once only, and never override a new user interaction.
+    const inputEvents = ["pointerdown", "touchstart", "wheel", "keydown"] as const;
+    let frame = window.requestAnimationFrame(() => {
+      frame = 0;
+      stop();
+      restorePosition();
+    });
+    function stop() {
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = 0;
+      for (const event of inputEvents) window.removeEventListener(event, stop, true);
+    }
+    for (const event of inputEvents) window.addEventListener(event, stop, true);
+    return stop;
+  }, [open]);
 
   const reopen = useCallback(() => {
+    dismissPosition.current = null;
     setOpen(true);
     writeDismissed(false);
     setFocusRequest((n) => n + 1);

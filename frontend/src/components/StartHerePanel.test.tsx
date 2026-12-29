@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StartHerePanel } from "./StartHerePanel";
@@ -91,20 +91,85 @@ describe("StartHerePanel", () => {
     expect(screen.getByRole("button", { name: "Open flight search" })).not.toHaveAttribute("aria-current");
   });
 
-  it("hides when dismissed and stays hidden on the next visit", async () => {
-    const user = userEvent.setup();
-    const { unmount } = render(<Harness />);
+  it("hides when dismissed and stays hidden on the next visit", () => {
+    const originalFocus = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "focus")?.value as (
+      this: HTMLElement, options?: FocusOptions,
+    ) => void;
+    const focus = vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement, options) {
+      originalFocus.call(this, options);
+      if (this.id === MAIN_CONTENT_ID) {
+        // Reproduce the mobile browser's focus-induced jump, and ensure
+        // the call happens only after React has removed the clicked button.
+        expect(screen.queryByTestId("intro-panel")).not.toBeInTheDocument();
+        vi.stubGlobal("scrollY", 400);
+      }
+    });
+    const scroll = vi.spyOn(window, "scrollTo").mockImplementation((...args: unknown[]) => {
+      const options = args[0];
+      if (options && typeof options === "object" && "top" in options && typeof options.top === "number") {
+        vi.stubGlobal("scrollY", options.top);
+      }
+    });
+    let nextFrame: FrameRequestCallback | undefined;
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      nextFrame = callback;
+      return 1;
+    });
+    const cancel = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {
+      nextFrame = undefined;
+    });
 
-    await user.click(screen.getByRole("button", { name: "Dismiss the start here panel" }));
+    try {
+      // Top stays at the top; an already-scrolled visitor also keeps their
+      // position rather than being yanked to the top on dismissal.
+      for (const top of [0, 120]) {
+        window.localStorage.removeItem(INTRO_DISMISSED_KEY);
+        vi.stubGlobal("scrollY", top);
+        focus.mockClear();
+        scroll.mockClear();
+        frame.mockClear();
+        const { unmount } = render(<Harness />);
+        expect(scroll).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Dismiss the start here panel" }));
 
-    expect(screen.queryByTestId("intro-panel")).not.toBeInTheDocument();
-    expect(window.localStorage.getItem(INTRO_DISMISSED_KEY)).toBe("1");
-    // Focus does not get lost with the panel: it moves to the page content.
-    expect(screen.getByRole("main")).toHaveFocus();
+        expect(screen.queryByTestId("intro-panel")).not.toBeInTheDocument();
+        expect(window.localStorage.getItem(INTRO_DISMISSED_KEY)).toBe("1");
+        expect(screen.getByRole("main")).toHaveFocus();
+        expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+        expect(window.scrollY).toBe(top);
+        expect(scroll).toHaveBeenLastCalledWith({ left: window.scrollX, top, behavior: "instant" });
+        expect(frame).toHaveBeenCalledTimes(1);
 
-    unmount();
-    render(<Harness />);
-    expect(screen.queryByTestId("intro-panel")).not.toBeInTheDocument();
+        // Reproduce a deferred browser jump during the next animation frame.
+        vi.stubGlobal("scrollY", 300);
+        const callback = nextFrame;
+        expect(callback).toBeDefined();
+        act(() => callback?.(0));
+        expect(window.scrollY).toBe(top);
+        expect(scroll).toHaveBeenCalledTimes(2);
+
+        unmount();
+        const nextVisit = render(<Harness />);
+        expect(screen.queryByTestId("intro-panel")).not.toBeInTheDocument();
+        expect(scroll).toHaveBeenCalledTimes(2);
+        nextVisit.unmount();
+      }
+
+      // A new user action cancels the deferred correction rather than
+      // overriding their own scroll. The next visit is still dismissed.
+      window.localStorage.removeItem(INTRO_DISMISSED_KEY);
+      vi.stubGlobal("scrollY", 0);
+      const visit = render(<Harness />);
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss the start here panel" }));
+      scroll.mockClear();
+      fireEvent.wheel(document.body);
+      expect(cancel).toHaveBeenCalledWith(1);
+      expect(nextFrame).toBeUndefined();
+      expect(scroll).not.toHaveBeenCalled();
+      visit.unmount();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("reopens from the footer button and moves focus to the panel", async () => {
