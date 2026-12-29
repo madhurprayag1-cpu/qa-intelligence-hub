@@ -149,3 +149,35 @@ Unit tests (fake HTTP, no network):
 ```bash
 PYTHONPATH=.:backend:qa-engine:ai-engine python -m pytest tests/unit/test_qa_alert.py -q
 ```
+
+---
+
+## Planned autonomous monitoring evidence (not yet active)
+
+The future [Autonomous Delivery operations phase](AUTONOMOUS_DELIVERY.md#2-seven-implementation-phases)
+will extend the existing workflow results with measured outcomes and freshness.
+The table and CLI above describe current behavior; this proposal does not change
+it or imply a new status CLI is installed.
+
+Proposed additional alert source (only after the release workflow is adopted and
+explicitly enabled):
+
+| Workflow | Source | Alerts on |
+|---|---|---|
+| release-production.yml | `release-production` | authorized automatic main releases when enabled; failure or measured recovery, not pull requests or intentionally skipped releases |
+
+
+A monitor should distinguish a fresh, actual measured pass, an actual failure,
+and NOT_MEASURED (missing, unavailable, stale, skipped or incomplete evidence).
+A successful wrapper job that never ran a required measurement cannot close an
+incident or satisfy a release gate. Bind release-relevant measurements to the
+expected serving revision, run identity, timestamp and artifacts. Quarantine or
+recheck evidence errors without claiming that the live service is down.
+
+Retain source deduplication, capture meaningful failure/recovery evidence and
+require fresh, same-source measurements before auto-closing real failures. A
+watchdog should identify stale or unmeasured mandatory monitors instead of
+silently treating absence as good health. The correction proposal must re-enter
+scoped development, independent CI and protected release; an alert alone never
+authorizes a deployment. Recovery rehearsals and negative controls stay in
+isolated environments, not the live database.

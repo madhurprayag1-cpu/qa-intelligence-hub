@@ -11,6 +11,8 @@ The phases below were built, and each phase's results describe its own run at th
 
 **How to read the phases.** They are a record of what was built and use the current names of the parts. Test counts, statuses and run IDs in them belong to those past runs. They are not current evidence and not a certification. What the parts do today is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
+**Next initiative (December 29, 2026):** the seven-phase [Autonomous Software Delivery roadmap](AUTONOMOUS_DELIVERY.md) extends this platform from trusted requirements to independently verified releases and monitored recovery. It is separate from the historical built phases and the earlier future-stage outline below. It records the exact December 29 baseline, implementation dependencies, three business pilots and measurable production-readiness gates. The roadmap is planned work, not evidence of completed autonomous delivery. Do not mark the planned phases complete until actual candidate-bound evidence passes.
+
 ---
 
 ## Phase 1 — System Under Test (SUT) Core [Built]
