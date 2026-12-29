@@ -299,3 +299,54 @@ class TestRequirementDeliveryWorkflow(unittest.TestCase):
                 ).returncode,
                 0,
             )
+
+    def test_candidate_has_unconditional_independent_acceptance_barrier(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        gate = step_script("Require authenticated independent acceptance verifier")
+        self.assertIn(
+            "if: inputs.mode == 'candidate'",
+            text.split("      - name: Require authenticated independent acceptance verifier", 1)[1].split(
+                "        run:", 1
+            )[0],
+        )
+        self.assertLess(
+            text.index("Require authenticated independent acceptance verifier"),
+            text.index("Check opt-in candidate configuration"),
+        )
+        self.assertLess(
+            text.index("Require authenticated independent acceptance verifier"), text.index("\n  proposal:")
+        )
+        all_opt_ins = dispatch_env(
+            MODE="candidate",
+            EXECUTION_ENABLED="true",
+            PROVIDER_ENABLED="true",
+            PUBLISH_ENABLED="true",
+            INDEPENDENT_REVIEW_PASSED="true",
+            FOCUSED_REVIEW_PASSED="true",
+        )
+        result = subprocess.run(["bash", "-c", gate], env=all_opt_ins, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Candidate mode is blocked before spend", result.stdout)
+
+    def test_focused_green_alone_cannot_mint_publisher_token(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        publisher = text.split("\n  publish:", 1)[1]
+        self.assertLess(
+            publisher.index("Verify exact tree before app token is minted"),
+            publisher.index("Require independently authenticated publication evidence"),
+        )
+        self.assertLess(
+            publisher.index("Require independently authenticated publication evidence"),
+            publisher.index("Mint restricted GitHub App installation token"),
+        )
+        gate = step_script("Require independently authenticated publication evidence")
+        result = subprocess.run(
+            ["bash", "-c", gate],
+            env=dispatch_env(
+                FOCUSED_REVIEW_PASSED="true", FOCUSED_REPORT_DIGEST="d" * 64, INDEPENDENT_REVIEW_PASSED="true"
+            ),
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("focused results alone cannot authorize a draft", result.stdout)
