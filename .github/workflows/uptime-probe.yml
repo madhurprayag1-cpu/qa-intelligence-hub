@@ -25,6 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
+      measurement_status: ${{ steps.probe.outputs.status }}
+      measurement_revision: ${{ steps.probe.outputs.revision }}
+      measured_at: ${{ steps.probe.outputs.measured_at }}
       summary: ${{ steps.probe.outputs.summary }}
     env:
       # Same production domain as post-deploy-smoke.yml: a fixed value or repo
@@ -40,6 +43,11 @@ jobs:
             *) echo "::error::PRODUCTION_URL must be an https URL"; exit 2 ;;
           esac
           url="${PRODUCTION_URL%/}/health/ready"
+          # Measure the serving revision immediately before and after readiness.
+          get_revision() {
+            curl --fail --silent --max-time 10 --connect-timeout 5 "${PRODUCTION_URL%/}/health" | python3 -c 'import json, re, sys; value=json.load(sys.stdin).get("revision", ""); print(value if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) else "unknown")' 2>/dev/null || true
+          }
+          before="$(get_revision)"
           attempts=3
           lines=()
           code=000
@@ -55,6 +63,21 @@ jobs:
             [ "$i" -lt "$attempts" ] && sleep 10
           done
           if [ "$code" = "200" ]; then verdict="ready (HTTP 200)"; else verdict="NOT ready (last HTTP $code; 000 = no response)"; fi
+          after="$(get_revision)"
+          status=NOT_MEASURED
+          revision=unknown
+          if [ "$code" != 200 ]; then
+            status=FAIL
+          elif [ "$before" = "$after" ] && printf '%s' "$before" | grep -Eqx '[0-9a-f]{40}'; then
+            status=PASS
+            revision="$before"
+          fi
+          {
+            echo "status=$status"
+            echo "revision=$revision"
+            echo "measured_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_OUTPUT"
+          echo "Measurement: $status (revision: $revision)" >> "$GITHUB_STEP_SUMMARY"
           summary="Uptime probe: GET $url -> $verdict"$'\n\n'"$(printf '%s\n' "${lines[@]}")"
           {
             echo "summary<<UPTIME_PROBE_EOF"
@@ -67,6 +90,10 @@ jobs:
             echo "::error::$url not ready after $attempts tries (last HTTP $code)"
             exit 1
           fi
+
+      - name: Verify monitoring measurement
+        if: always() && (steps.probe.outputs.status == 'PASS' || steps.probe.outputs.status == 'FAIL')
+        run: echo "A monitoring observation was measured; see its recorded verdict."
 
   alert:
     name: Alert on failure or recovery
@@ -85,6 +112,10 @@ jobs:
       source: uptime-probe
       title: Production /health/ready not ready
       result: ${{ needs.probe.result }}
+      revision: ${{ needs.probe.outputs.measurement_revision || github.sha }}
+      measurement-status: ${{ needs.probe.outputs.measurement_status || 'NOT_MEASURED' }}
+      expected-revision: ${{ github.sha }}
+      measured-at: ${{ needs.probe.outputs.measured_at }}
       summary: ${{ needs.probe.outputs.summary }}
     secrets:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

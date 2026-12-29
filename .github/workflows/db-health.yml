@@ -8,7 +8,7 @@ name: DB Health
 # qa-alert issue) when the size reaches DB_HEALTH_FAIL_PERCENT of the limit or
 # the database cannot be read.
 # Runs only when the DB_HEALTH_DATABASE_URL secret is set; without it the job
-# prints a notice and succeeds, so forks and new clones stay green.
+# records NOT_MEASURED; this must never close a prior incident.
 on:
   schedule:
     - cron: "23 5 * * *" # daily 05:23 UTC, off the hour to avoid peak queueing
@@ -23,6 +23,10 @@ concurrency:
 
 jobs:
   report:
+    outputs:
+      measurement_status: ${{ steps.measurement.outputs.status }}
+      measurement_revision: ${{ steps.measurement.outputs.revision }}
+      measured_at: ${{ steps.measurement.outputs.measured_at }}
     name: Database size and slow queries
     # This job's secret belongs in the protected "db-health" environment
     # (main branch only). See docs/DEPLOYMENT.md, "Protected environments for
@@ -58,6 +62,7 @@ jobs:
         if: steps.config.outputs.configured == 'true'
         run: python -m pip install psycopg==3.3.10 psycopg-binary==3.3.10
       - name: Run the read-only health report
+        id: health
         if: steps.config.outputs.configured == 'true'
         env:
           DB_HEALTH_DATABASE_URL: ${{ secrets.DB_HEALTH_DATABASE_URL }}
@@ -72,6 +77,32 @@ jobs:
             --warn-percent "$WARN_PERCENT" \
             --fail-percent "$FAIL_PERCENT" \
             --markdown-out "$GITHUB_STEP_SUMMARY"
+
+      - name: Record DB measurement status
+        id: measurement
+        if: always()
+        env:
+          OUTCOME: ${{ steps.health.outcome }}
+          CONFIGURED: ${{ steps.config.outputs.configured }}
+        run: |
+          revision="$GITHUB_SHA"
+          status=NOT_MEASURED
+          if [ "$CONFIGURED" = true ]; then
+            case "$OUTCOME" in
+              success) status=PASS ;;
+              failure) status=FAIL ;;
+            esac
+          fi
+          {
+            echo "status=$status"
+            echo "revision=$revision"
+            echo "measured_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_OUTPUT"
+          echo "Measurement: $status (revision: $revision)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify monitoring measurement
+        if: always() && (steps.measurement.outputs.status == 'PASS' || steps.measurement.outputs.status == 'FAIL')
+        run: echo "A monitoring observation was measured; see its recorded verdict."
 
   alert:
     name: Alert on failure or recovery
@@ -88,5 +119,9 @@ jobs:
       source: db-health
       title: Database size or health check failing
       result: ${{ needs.report.result }}
+      revision: ${{ needs.report.outputs.measurement_revision || github.sha }}
+      measurement-status: ${{ needs.report.outputs.measurement_status || 'NOT_MEASURED' }}
+      expected-revision: ${{ github.sha }}
+      measured-at: ${{ needs.report.outputs.measured_at }}
     secrets:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

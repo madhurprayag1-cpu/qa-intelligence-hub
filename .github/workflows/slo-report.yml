@@ -29,6 +29,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             scripts/slo_report.py
+            scripts/check_monitor_freshness.py
             docs/SLO.md
           sparse-checkout-cone-mode: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -42,3 +43,14 @@ jobs:
           python scripts/slo_report.py --windows 7,30 > slo-report.md
           cat slo-report.md >> "$GITHUB_STEP_SUMMARY"
           cat slo-report.md
+
+      - name: Check freshness of measured monitor observations
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          python scripts/check_monitor_freshness.py > monitor-freshness.md || status=$?
+          cat monitor-freshness.md >> "$GITHUB_STEP_SUMMARY"
+          cat monitor-freshness.md
+          exit "${status:-0}"
