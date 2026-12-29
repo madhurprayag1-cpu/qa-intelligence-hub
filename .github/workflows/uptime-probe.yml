@@ -22,11 +22,13 @@ concurrency:
 jobs:
   probe:
     name: Probe /health/ready
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
       measurement_status: ${{ steps.probe.outputs.status }}
       measurement_revision: ${{ steps.probe.outputs.revision }}
+      observation_expected_revision: ${{ steps.probe.outputs.expected_revision }}
       measured_at: ${{ steps.probe.outputs.measured_at }}
       summary: ${{ steps.probe.outputs.summary }}
     env:
@@ -66,15 +68,21 @@ jobs:
           after="$(get_revision)"
           status=NOT_MEASURED
           revision=unknown
-          if [ "$code" != 200 ]; then
-            status=FAIL
-          elif [ "$before" = "$after" ] && printf '%s' "$before" | grep -Eqx '[0-9a-f]{40}'; then
-            status=PASS
-            revision="$before"
+          expected=unknown
+          if [ "$before" = "$after" ] && printf '%s' "$before" | grep -Eqx '[0-9a-f]{40}'; then
+            expected="$before"
+            revision="$after"
+            [ "$code" != 200 ] || status=PASS
+          fi
+          if [ "$code" != 200 ]; then status=FAIL; fi
+          if [ "$revision" != unknown ] && [ "$revision" != "$GITHUB_SHA" ]; then
+            echo "::notice::Serving revision may lag main or be a rollback; serving revision is $revision, main is $GITHUB_SHA."
+            echo "Revision drift: serving $revision, main $GITHUB_SHA (informational)." >> "$GITHUB_STEP_SUMMARY"
           fi
           {
             echo "status=$status"
             echo "revision=$revision"
+            echo "expected_revision=$expected"
             echo "measured_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } >> "$GITHUB_OUTPUT"
           echo "Measurement: $status (revision: $revision)" >> "$GITHUB_STEP_SUMMARY"
@@ -92,8 +100,34 @@ jobs:
           fi
 
       - name: Verify monitoring measurement
-        if: always() && (steps.probe.outputs.status == 'PASS' || steps.probe.outputs.status == 'FAIL')
-        run: echo "A monitoring observation was measured; see its recorded verdict."
+        if: always() && steps.probe.outputs.status == 'PASS'
+        run: echo "A passing monitoring observation was measured."
+
+      - name: Record measured failure
+        if: always() && steps.probe.outputs.status == 'FAIL'
+        run: echo "A failing monitoring observation was measured."
+
+      - name: Enforce monitoring observation
+        if: always()
+        env:
+          OBSERVATION: ${{ steps.probe.outputs.status }}
+        run: |
+          case "$OBSERVATION" in
+            PASS) exit 0 ;;
+            FAIL) echo "::error::Measured observation failed"; exit 1 ;;
+            *) echo "::error::NOT_MEASURED: mandatory observation has no passing evidence"; exit 2 ;;
+          esac
+
+  branch-dispatch-refused:
+    name: Uptime monitor refused outside main
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Refuse untrusted branch
+        run: |
+          echo "::error::This live monitor is main-only. No checkout or service credential was used."
+          exit 1
 
   alert:
     name: Alert on failure or recovery
@@ -101,7 +135,8 @@ jobs:
     # Scheduled runs and manual runs on main only.
     if: >-
       always() && needs.probe.result != 'skipped' &&
-      (github.event_name == 'schedule' || github.ref == 'refs/heads/main')
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     # Least privilege: only this job, which runs no product code, can write issues.
     permissions:
       contents: read
@@ -114,7 +149,7 @@ jobs:
       result: ${{ needs.probe.result }}
       revision: ${{ needs.probe.outputs.measurement_revision || github.sha }}
       measurement-status: ${{ needs.probe.outputs.measurement_status || 'NOT_MEASURED' }}
-      expected-revision: ${{ github.sha }}
+      expected-revision: ${{ needs.probe.outputs.observation_expected_revision }}
       measured-at: ${{ needs.probe.outputs.measured_at }}
       summary: ${{ needs.probe.outputs.summary }}
     secrets:

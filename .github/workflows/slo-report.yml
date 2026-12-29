@@ -21,11 +21,13 @@ concurrency:
 jobs:
   report:
     name: Readiness error budget
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: |
             scripts/slo_report.py
@@ -40,6 +42,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          echo "Historical availability is based on recorded workflow outcomes; legacy green runs may not contain measured evidence." >> "$GITHUB_STEP_SUMMARY"
           python scripts/slo_report.py --windows 7,30 > slo-report.md
           cat slo-report.md >> "$GITHUB_STEP_SUMMARY"
           cat slo-report.md
@@ -54,3 +57,14 @@ jobs:
           cat monitor-freshness.md >> "$GITHUB_STEP_SUMMARY"
           cat monitor-freshness.md
           exit "${status:-0}"
+
+  branch-dispatch-refused:
+    name: SLO monitor refused outside main
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Refuse untrusted branch
+        run: |
+          echo "::error::This live monitor is main-only. No checkout or service credential was used."
+          exit 1
