@@ -63,6 +63,16 @@ CHECK_WORKFLOWS: Dict[str, str] = {
     },
 }
 REQUIRED_CHECKS: Tuple[str, ...] = tuple(CHECK_WORKFLOWS)
+STAGING_CHECK = "Staging release rehearsal"
+STAGING_REQUIRED_STEPS = (
+    "Validate distinct staging target",
+    "Verify previous healthy staging revision",
+    "Rehearse synthetic PostgreSQL migrations",
+    "Deploy exact candidate to staging",
+    "Force staging smoke failure",
+    "Restore recorded staging revision",
+    "Verify restored staging revision and health",
+)
 BROWSER_PROJECTS = ("firefox", "webkit", "mobile-chrome", "mobile-safari")
 MAX_AGE = timedelta(hours=24)
 GITHUB_ACTIONS_APP = "github-actions"
@@ -248,6 +258,79 @@ def candidate_manifest(
     }
 
 
+def staging_gate(
+    runs: Iterable[Dict[str, Any]],
+    sha: str,
+    repo: str,
+    workflow_run: Callable[[int], Dict[str, Any]],
+    workflow_job: Callable[[int], Dict[str, Any]],
+    now: Optional[datetime] = None,
+) -> CheckState:
+    """Independent staging evidence. A mock or unconfigured/skipped job never passes."""
+    now = now or datetime.now(timezone.utc)
+    candidates = [r for r in runs if _is_actions_run(r) and r.get("name") == STAGING_CHECK]
+    if not candidates:
+        return CheckState(STAGING_CHECK, False, "missing authentic staging rehearsal")
+    newest = max(candidates, key=_sort_key)
+    try:
+        job_id = newest["id"]
+        if (
+            type(job_id) is not int
+            or job_id <= 0
+            or newest.get("head_sha") != sha
+            or (newest.get("app") or {}).get("id") != 15368
+            or newest.get("status") != "completed"
+            or newest.get("conclusion") != "success"
+        ):
+            raise ValueError("check identity, revision or completion is not successful")
+        completed = datetime.fromisoformat(newest["completed_at"].replace("Z", "+00:00"))
+        if completed.tzinfo is None or not timedelta(0) <= now - completed <= MAX_AGE:
+            raise ValueError("staging evidence is stale, future or malformed")
+        match = re.fullmatch(
+            rf"https://github\.com/{re.escape(repo)}/actions/runs/(\d+)/job/{job_id}",
+            newest.get("details_url", ""),
+        )
+        if not match:
+            raise ValueError("untrusted staging check provenance")
+        run_id = int(match.group(1))
+        metadata = workflow_run(run_id)
+        if (
+            metadata.get("id") != run_id
+            or metadata.get("name") != "Release Rehearsal"
+            or metadata.get("path") != ".github/workflows/rehearse-release.yml"
+            or metadata.get("head_sha") != sha
+            or metadata.get("head_branch") != "main"
+            or (metadata.get("repository") or {}).get("full_name") != repo
+            or metadata.get("event") != "workflow_dispatch"
+            or metadata.get("status") != "completed"
+            or metadata.get("conclusion") != "success"
+        ):
+            raise ValueError("wrong trusted staging workflow, revision or completion")
+        job = workflow_job(job_id)
+        if (
+            job.get("id") != job_id
+            or job.get("run_id") != run_id
+            or job.get("head_sha") != sha
+            or job.get("name") != STAGING_CHECK
+            or job.get("status") != "completed"
+            or job.get("conclusion") != "success"
+        ):
+            raise ValueError("staging job provenance or completion is invalid")
+        steps = job.get("steps")
+        if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
+            raise ValueError("actual staging step evidence is missing")
+        # Each named operation must actually run and succeed, in order. A skipped
+        # step or a duplicate name cannot stand in for successful staging proof.
+        required_steps = [step for step in steps if step.get("name") in STAGING_REQUIRED_STEPS]
+        if tuple(step["name"] for step in required_steps) != STAGING_REQUIRED_STEPS or any(
+            step.get("status") != "completed" or step.get("conclusion") != "success" for step in required_steps
+        ):
+            raise ValueError("actual staging rehearsal steps did not all execute successfully in order")
+        return CheckState(STAGING_CHECK, True, f"exact SHA staging workflow {run_id}, job {job_id}")
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        return CheckState(STAGING_CHECK, False, str(exc))
+
+
 def render(sha: str, states: Sequence[CheckState]) -> str:
     green = bool(states) and all(state.ok for state in states)
     lines = [f"{'GREEN' if green else 'NOT GREEN'}: required checks on {sha}"]
@@ -272,6 +355,9 @@ def main(argv: Optional[List[str]] = None, get: HttpGet = http_get, environ: Opt
     )
     parser.add_argument("--api-url", default=environ.get("GITHUB_API_URL") or DEFAULT_API_URL)
     parser.add_argument("--manifest", type=Path, help="write exact-candidate release evidence JSON")
+    parser.add_argument(
+        "--require-staging", action="store_true", help="also require authentic exact-SHA staging rehearsal"
+    )
     args = parser.parse_args(argv)
 
     token = environ.get("GITHUB_TOKEN") or environ.get("GH_TOKEN") or ""
@@ -279,6 +365,8 @@ def main(argv: Optional[List[str]] = None, get: HttpGet = http_get, environ: Opt
         repo, sha, api_url = validate_inputs(args.repo, args.sha, args.api_url)
         if not token:
             raise GateInputError("set GITHUB_TOKEN (or GH_TOKEN) to a token that can read checks")
+        if args.require_staging and args.require:
+            raise GateInputError("--require-staging requires the complete default release gate")
         required = tuple(dict.fromkeys(args.require or REQUIRED_CHECKS))
         runs = list_check_runs(api_url, repo, sha, token, get)
         states = evaluate(runs, required)
@@ -299,6 +387,22 @@ def main(argv: Optional[List[str]] = None, get: HttpGet = http_get, environ: Opt
                 return cache[run_id]
 
             manifest = candidate_manifest(runs, sha, repo, workflow_run)
+            if args.require_staging:
+
+                def workflow_job(job_id: int) -> Dict[str, Any]:
+                    url = f"{api_url}/repos/{repo}/actions/jobs/{job_id}"
+                    status, body = get(
+                        url, {"Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}"}
+                    )
+                    if status != 200 or not isinstance(body, dict):
+                        raise GateInputError("unable to verify staging job")
+                    return body
+
+                staging = staging_gate(runs, sha, repo, workflow_run, workflow_job)
+                states.append(staging)
+                if not staging.ok:
+                    manifest["verdict"] = "NO_GO"
+                    manifest["blockers"].append(f"{staging.name}: {staging.detail}")
             if args.manifest:
                 args.manifest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         elif args.manifest:
