@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectNoNewA11yViolations } from "./fixtures/accessibility";
 import { FlightBookingPage } from "./pages/FlightBookingPage";
 
@@ -138,7 +138,7 @@ test.describe("Start here panel", () => {
     await expect(page.getByTestId("intro-panel-dismiss")).toBeFocused();
   });
 
-  test("START-04: dismiss is remembered and the footer button reopens the panel", async ({ page }) => {
+  test("START-04: dismiss is remembered and the footer button reopens the panel", async ({ page }, testInfo) => {
     await openHome(page);
     const reopen = page.getByTestId("start-here-open");
 
@@ -149,7 +149,7 @@ test.describe("Start here panel", () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await expect(page.getByRole("banner")).toBeInViewport();
     await expect(dismiss).toBeInViewport({ ratio: 1 });
-    await dismiss.click();
+    await (testInfo.project.name === "mobile-chrome" ? clickVisibleDismissCenter(page, dismiss) : dismiss.click());
     await expect(startPanel(page)).toBeHidden();
     // Focus is not lost with the panel: it lands on the page content, still at the top.
     await expect(page.getByRole("main")).toBeFocused();
@@ -204,4 +204,47 @@ for (const colorScheme of ["light", "dark"] as const) {
       });
     });
   });
+}
+
+async function clickVisibleDismissCenter(page: Page, dismiss: Locator) {
+  // Native diagnostic run 52598800660: locator.click() moved the fully
+  // visible button to y=-0.5 (scrollY=356) before the first pointerdown.
+  // Click the verified visible center using real pointer input instead,
+  // without Playwright's automatic scroll-to-action preparation.
+  await expect(dismiss).toBeVisible();
+  await expect(dismiss).toBeEnabled();
+  const target: { point: { x: number; y: number } | null } = { point: null };
+  await expect.poll(async () => {
+    target.point = await dismiss.evaluate(async (button) => {
+      const sample = () => {
+        const { left, top, right, bottom, width, height } = button.getBoundingClientRect();
+        const viewport = window.visualViewport;
+        const viewLeft = viewport?.offsetLeft ?? 0;
+        const viewTop = viewport?.offsetTop ?? 0;
+        const viewRight = viewLeft + (viewport?.width ?? window.innerWidth);
+        const viewBottom = viewTop + (viewport?.height ?? window.innerHeight);
+        const x = left + width / 2;
+        const y = top + height / 2;
+        const hit = document.elementFromPoint(x, y);
+        if (!button.isConnected || width <= 0 || height <= 0 || window.scrollY !== 0 ||
+            left < viewLeft || top < viewTop || right > viewRight || bottom > viewBottom ||
+            !hit || !button.contains(hit)) return null;
+        return { x, y, width, height };
+      };
+      const first = sample();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const second = sample();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const third = sample();
+      if (!first || !second || !third) return null;
+      type Geometry = { x: number; y: number; width: number; height: number };
+      const same = (a: Geometry, b: Geometry) =>
+        a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+      if (!same(first, second) || !same(second, third)) return null;
+      return { x: third.x, y: third.y };
+    });
+    return target.point !== null;
+  }, { message: "Dismiss button stays fully visible and hit-testable at scrollY=0 for three frames" }).toBe(true);
+  if (!target.point) throw new Error("No stable visible dismiss-button center");
+  await page.mouse.click(target.point.x, target.point.y);
 }
