@@ -123,7 +123,11 @@ test.describe("Live LLM evaluation panel @llm-eval", () => {
     await expect(page.getByTestId("stat-total-capabilities")).toHaveText(/^\d+$/);
     await expect(page.getByTestId("stat-latest-run-stamp")).toHaveText(/^RUN-/);
     await expect(page.getByTestId("stat-ai-provider")).not.toHaveText("…");
-    await page.evaluate(() => document.fonts.ready);
+    // Load the declared faces directly. Firefox's document-wide fonts.ready can
+    // wait for layout/load work that the intentionally held lazy module prevents.
+    await page.evaluate(async () => {
+      await Promise.all(Array.from(document.fonts, (font) => font.load()));
+    });
     // The page and the sub-tab each open 6px too low and slide up, even with reduced motion
     // (for one frame, and a busy machine draws that frame late): measure them at rest.
     await waitForAnimationsToEnd(page.getByRole("main"));

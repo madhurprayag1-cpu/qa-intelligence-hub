@@ -6,8 +6,8 @@ on:
   pull_request:
   # Lets the publish-test-evidence workflow run CI on its PR branch: PRs opened
   # with the Actions token don't trigger pull_request runs. A dispatch can run
-  # code from any branch, so dispatched runs never receive repository secrets
-  # (they use the throwaway per-run Postgres credentials below).
+  # code from any branch. All runs use the same throwaway per-run Postgres
+  # credentials below, including same-repository pull requests.
   workflow_dispatch:
 
 # Least privilege: every job only reads the repository. No job comments on
@@ -23,9 +23,9 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# CI Postgres credentials come from repository secrets. Dependabot runs do not
-# receive Actions secrets, so they fall back to a throwaway user and a per-run
-# password for the ephemeral service container (never a committed literal).
+# Each Postgres service is ephemeral and isolated to its job. Every event uses
+# a synthetic user and run/attempt-derived password; never forward reusable
+# repository credentials into code or tests from an untrusted candidate.
 # Job timeouts: main-branch jobs take 0.3-3 minutes (Dec 2026); 20 minutes
 # (30 for e2e, which may install Playwright's browser cold) stops a hung job
 # long before GitHub's 6-hour default.
@@ -38,8 +38,8 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_DB: qa_intelligence
-          POSTGRES_USER: ${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}
-          POSTGRES_PASSWORD: ${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
+          POSTGRES_USER: qa_ci
+          POSTGRES_PASSWORD: ${{ format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
         ports:
           - 5432:5432
         options: >-
@@ -87,7 +87,7 @@ jobs:
         run: python -m pytest tests/test_governance_controls.py -q
       - name: Run Alembic migrations and seed data
         env:
-          DATABASE_URL: postgresql+psycopg://${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://qa_ci:${{ format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
         run: |
           cd backend
           alembic upgrade head
@@ -98,7 +98,7 @@ jobs:
           python -m app.db.seed_flights
       - name: Run Pytest test suite with JUnit XML
         env:
-          DATABASE_URL: postgresql+psycopg://${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://qa_ci:${{ format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
           PYTHONPATH: backend:qa-engine:ai-engine
           # The suite must run on PostgreSQL, and any skipped test (for example
           # a PostgreSQL-only test whose guard did not match) fails the run
@@ -236,8 +236,8 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_DB: qa_intelligence
-          POSTGRES_USER: ${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}
-          POSTGRES_PASSWORD: ${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
+          POSTGRES_USER: qa_ci
+          POSTGRES_PASSWORD: ${{ format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
         ports:
           - 5432:5432
         options: >-
@@ -272,7 +272,7 @@ jobs:
           cat test-results/fast-lane/plan.json
       - name: Run Alembic migrations and seed data
         env:
-          DATABASE_URL: postgresql+psycopg://${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://qa_ci:${{ format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
         run: |
           cd backend
           alembic upgrade head
@@ -281,7 +281,7 @@ jobs:
           python -m app.db.seed_flights
       - name: Run affected tests
         env:
-          DATABASE_URL: postgresql+psycopg://${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://qa_ci:${{ format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
           PYTHONPATH: backend:qa-engine:ai-engine
           REQUIRE_POSTGRES: "1"
         run: |
@@ -370,8 +370,8 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_DB: qa_intelligence
-          POSTGRES_USER: ${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}
-          POSTGRES_PASSWORD: ${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
+          POSTGRES_USER: qa_ci
+          POSTGRES_PASSWORD: ${{ format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
         ports:
           - 5432:5432
         options: >-
@@ -399,7 +399,7 @@ jobs:
             frontend/package-lock.json
       - name: Install backend dependencies & run migrations
         env:
-          DATABASE_URL: postgresql+psycopg://${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://qa_ci:${{ format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
         run: |
           pip install -r backend/requirements.txt
           cd backend
@@ -431,7 +431,7 @@ jobs:
       # 0) and checkpoint's "Block flaky tests" check count it as flaky too.
       - name: Run Playwright E2E Suite
         env:
-          DATABASE_URL: postgresql+psycopg://${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_USER || 'qa_ci' }}:${{ github.event_name != 'workflow_dispatch' && secrets.CI_POSTGRES_PASSWORD || format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
+          DATABASE_URL: postgresql+psycopg://qa_ci:${{ format('ci-{0}-{1}', github.run_id, github.run_attempt) }}@localhost:5432/qa_intelligence
           PW_FRONTEND: preview
         run: npm run test:e2e -- --fail-on-flaky-tests
 

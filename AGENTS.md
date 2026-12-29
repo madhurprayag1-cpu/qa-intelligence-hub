@@ -268,6 +268,19 @@ Keep the task board current, and route cross-role work through the orchestrator.
 An independent verifier checks the exact candidate; only the repository owner
 authorizes a merge. A merge never authorizes promotion.
 
+
+### Owner-scoped unattended delivery (disabled by default)
+
+See [the proposed opt-in policy](docs/MULTI_AGENT_RULES.md#5-proposed-low-risk-automation-authorization-not-in-force).
+Until the owner approves its initial policy and explicitly activates the verified
+workflow, sections 41–42 and all production restrictions apply unchanged.
+Once activated, recorded owner authorization may cover routine exact-scope merges
+only after reverified exact-base/head CI, browser and independent-review gates.
+A separate authorized release workflow may promote only a verified candidate after
+staging, compatible migration rehearsal and safe smoke/rollback gates. Native
+protections, no direct main writes, and explicit high-risk approval remain mandatory.
+Stop on scope drift, missing evidence, revocation or failed gates.
+
 ## Key links
 
 - [README.md](README.md): overview, quick start, live app

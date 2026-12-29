@@ -80,8 +80,29 @@ def test_no_alert_exemptions_are_not_stale():
 def test_scheduled_workflow_has_the_shared_alert_job(name):
     text = (WORKFLOWS / name).read_text(encoding="utf-8")
     alerts = _alert_jobs(text)
-    assert len(alerts) == 1, f"{name}: expected one job that {SHARED_ALERT}"
-    block = next(iter(alerts.values()))
+    if name == "post-deploy-smoke.yml":
+        assert set(alerts) == {"alert", "release-alert"}
+        routine, explicit = alerts["alert"], alerts["release-alert"]
+        routine_condition, explicit_condition = _condition(routine), _condition(explicit)
+        assert "source: post-deploy-smoke\n" in routine
+        assert "source: post-deploy-smoke-release\n" in explicit
+        assert "github.event_name == 'schedule'" in routine_condition
+        assert "github.event_name == 'schedule'" not in explicit_condition
+        assert "github.event_name == 'repository_dispatch'" in explicit_condition
+        assert "github.event_name == 'repository_dispatch'" not in routine_condition
+        assert "expected_revision == ''" in routine_condition
+        assert "expected_revision != ''" in explicit_condition
+        for extra in (routine, explicit):
+            guard = _condition(extra)
+            assert "github.ref == 'refs/heads/main'" in guard
+            assert "always()" in guard and ".result != 'skipped'" in guard
+            assert re.search(r"^    permissions:\n      contents: read\n      issues: write\n", extra, re.M)
+            assert "SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}" in extra
+            assert extra.count("needs: smoke") == 1
+        block = routine
+    else:
+        assert len(alerts) == 1, f"{name}: expected one job that {SHARED_ALERT}"
+        block = next(iter(alerts.values()))
 
     needs = re.search(r"^    needs: *(.+)$", block, re.M)
     assert needs, f"{name}: alert job must `needs:` the checked job"

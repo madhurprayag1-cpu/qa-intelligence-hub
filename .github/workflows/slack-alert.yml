@@ -57,6 +57,21 @@ on:
         required: false
         type: string
         default: ""
+      measurement-status:
+        description: "PASS, FAIL or NOT_MEASURED for instrumented monitors."
+        required: false
+        type: string
+        default: ""
+      expected-revision:
+        description: "Full SHA the observation must match."
+        required: false
+        type: string
+        default: ""
+      measured-at:
+        description: "Observation timestamp in UTC ISO 8601."
+        required: false
+        type: string
+        default: ""
     secrets:
       SLACK_WEBHOOK_URL:
         required: false
@@ -67,6 +82,20 @@ permissions:
 jobs:
   alert:
     name: Alert on failure or recovery
+    # A reusable workflow inherits its caller's event context. Never give
+    # untrusted branches/PRs an issues-write token or the Slack webhook.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'push' ||
+       github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch' ||
+       (github.event_name == 'deployment_status' &&
+        github.event.deployment_status.state == 'success' &&
+        github.event.deployment.environment == 'Production' &&
+        github.event.deployment.sha == github.sha &&
+        (github.event.deployment.ref == 'main' || github.event.deployment.ref == 'refs/heads/main')))
+    concurrency:
+      group: qa-alert-${{ inputs.source }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # Least privilege: this job runs no product code and only writes issues.
@@ -76,6 +105,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           sparse-checkout: qa-engine/qa_alert.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -96,15 +126,29 @@ jobs:
           SUMMARY_TEXT: ${{ inputs.summary }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           REVISION: ${{ inputs.revision || github.sha }}
+          MEASUREMENT_STATUS: ${{ inputs.measurement-status }}
+          EXPECTED_REVISION: ${{ inputs.expected-revision }}
+          MEASURED_AT: ${{ inputs.measured-at }}
         run: |
           summary=()
-          if [ -n "$SUMMARY_FILE" ] && [ -f "alert-evidence/$SUMMARY_FILE" ]; then
+          if [[ "$SUMMARY_FILE" =~ ^[A-Za-z0-9_-][A-Za-z0-9_.-]*\.md$ ]] && [ -f "alert-evidence/$SUMMARY_FILE" ] && [ ! -L "alert-evidence/$SUMMARY_FILE" ]; then
             summary=(--summary-file "alert-evidence/$SUMMARY_FILE")
           elif [ -n "$SUMMARY_TEXT" ]; then
             # Passed through env, never interpolated into the script.
             printf '%s\n' "$SUMMARY_TEXT" > "$RUNNER_TEMP/alert-summary.md"
             summary=(--summary-file "$RUNNER_TEMP/alert-summary.md")
           fi
+          measurement=()
+          if [ -n "$MEASUREMENT_STATUS" ]; then
+            # Required monitors fail the job on NOT_MEASURED; that failure is
+            # not evidence that the monitored service failed, and cannot recover.
+            case "$MEASUREMENT_STATUS" in
+              PASS) [ "$RESULT" = success ] || RESULT=not_measured ;;
+              FAIL) RESULT=failure ;;
+              *) RESULT=not_measured ;;
+            esac
+            measurement=(--measurement-status "$MEASUREMENT_STATUS" --expected-revision "$EXPECTED_REVISION" --measured-at "$MEASURED_AT")
+          fi
           python3 qa-engine/qa_alert.py --source "$SOURCE" --status "$RESULT" \
             --title "$TITLE" \
-            --run-url "$RUN_URL" --revision "$REVISION" "${summary[@]}"
+            --run-url "$RUN_URL" --revision "$REVISION" "${summary[@]}" "${measurement[@]}"

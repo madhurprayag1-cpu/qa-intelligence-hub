@@ -1,9 +1,9 @@
 name: Migrate Production Database
 
 # Production database migrations run ONLY here, never in a Vercel build
-# (owner decision, wave 16: "Limit to nightly deploy"). The nightly 8 PM gated
-# deploy dispatches this workflow for the SHA it is about to promote, waits for
-# it to succeed, and only then promotes (docs/DEPLOYMENT.md):
+# and only for a SHA that is about to be promoted. release-production.yml calls
+# this workflow after CI is green and promotes only when it succeeds
+# (docs/DEPLOYMENT.md, section 7). By hand:
 #
 #   gh workflow run migrate-production.yml --ref main -f sha=<40-char SHA> -f mode=apply
 #
@@ -28,6 +28,20 @@ on:
         default: apply
         type: choice
         options: [check, apply]
+  # Called by release-production.yml, with the same inputs and guards.
+  workflow_call:
+    inputs:
+      sha:
+        required: true
+        type: string
+      mode:
+        required: true
+        type: string
+    secrets:
+      PRODUCTION_DATABASE_URL:
+        required: true
+      SLACK_WEBHOOK_URL:
+        required: false
 
 permissions:
   contents: read
@@ -50,6 +64,7 @@ jobs:
     permissions:
       contents: read
       checks: read # scripts/check_sha_green.py reads the check runs of the SHA
+      actions: read # verify required workflow provenance
     outputs:
       # Validated SHA (or empty); the alert job uses this, never the raw input.
       sha: ${{ steps.inputs.outputs.sha }}
@@ -105,9 +120,64 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SHA: ${{ steps.inputs.outputs.sha }}
-        run: python3 scripts/check_sha_green.py --repo "$GITHUB_REPOSITORY" --sha "$SHA"
+        run: |
+          manifest="$RUNNER_TEMP/release-evidence.json"
+          rm -f "$manifest"
+          python3 scripts/check_sha_green.py --repo "$GITHUB_REPOSITORY" --sha "$SHA" --require-staging --manifest "$manifest"
+          python3 -I -S - "$SHA" "$manifest" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          # Import both reviewed policies from this checked-out revision, not an
+          # artifact produced by an untrusted CI job. -I -S excludes external Python setup.
+          root = Path.cwd()
+          sys.path[:0] = [str(root), str(root / "qa-engine")]
+          from scripts.check_sha_green import REQUIRED_CHECKS
+          from autonomous.release_gate import validate_candidate_manifest
+
+          with Path(sys.argv[2]).open(encoding="utf-8") as source:
+              evidence = json.load(source)
+          blockers = validate_candidate_manifest(evidence, sys.argv[1], required_checks=REQUIRED_CHECKS)
+          if blockers:
+              raise SystemExit("Release CI evidence rejected: " + "; ".join(blockers))
+          print("Independent release CI evidence validation passed")
+          PY
       - name: Install backend dependencies
         run: pip install -r backend/requirements.txt
+      - name: Recheck exact candidate immediately before migration
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.inputs.outputs.sha }}
+          MODE: ${{ steps.inputs.outputs.mode }}
+        run: |
+          manifest="$RUNNER_TEMP/release-evidence.json"
+          rm -f "$manifest"
+          python3 scripts/check_sha_green.py --repo "$GITHUB_REPOSITORY" --sha "$SHA" --require-staging --manifest "$manifest"
+          python3 -I -S - "$SHA" "$manifest" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          # Import both reviewed policies from this checked-out revision, not an
+          # artifact produced by an untrusted CI job. -I -S excludes external Python setup.
+          root = Path.cwd()
+          sys.path[:0] = [str(root), str(root / "qa-engine")]
+          from scripts.check_sha_green import REQUIRED_CHECKS
+          from autonomous.release_gate import validate_candidate_manifest
+
+          with Path(sys.argv[2]).open(encoding="utf-8") as source:
+              evidence = json.load(source)
+          blockers = validate_candidate_manifest(evidence, sys.argv[1], required_checks=REQUIRED_CHECKS)
+          if blockers:
+              raise SystemExit("Release CI evidence rejected: " + "; ".join(blockers))
+          print("Independent release CI evidence validation passed")
+          PY
+          if [ "$MODE" = apply ]; then
+            tip="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+            test "$tip" = "$SHA"
+          fi
       - name: Run vercel_migrate.py
         env:
           PRODUCTION_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
@@ -127,9 +197,12 @@ jobs:
             "$RESULT" >> "$GITHUB_STEP_SUMMARY"
 
   alert:
-    name: Alert on failure or recovery
+    name: Alert on migration apply failure or recovery
     needs: migrate
-    if: always() && needs.migrate.result != 'skipped'
+    if: >-
+      always() && needs.migrate.result != 'skipped' &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      inputs.mode == 'apply'
     permissions:
       contents: read
       issues: write
@@ -137,7 +210,26 @@ jobs:
     with:
       source: migrate-production
       title: Production database migration failing
-      result: ${{ needs.migrate.result }}
+      result: ${{ needs.migrate.result == 'success' && needs.migrate.outputs.sha == inputs.sha && 'success' || 'failure' }}
+      revision: ${{ needs.migrate.outputs.sha }}
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  alert-check:
+    name: Alert on read-only migration check failure or recovery
+    needs: migrate
+    if: >-
+      always() && needs.migrate.result != 'skipped' &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      inputs.mode == 'check'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/slack-alert.yml
+    with:
+      source: migrate-production-check
+      title: Production database migration check failing
+      result: ${{ needs.migrate.result == 'success' && needs.migrate.outputs.sha == inputs.sha && 'success' || 'failure' }}
       revision: ${{ needs.migrate.outputs.sha }}
     secrets:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
