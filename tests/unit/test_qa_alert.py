@@ -1,6 +1,7 @@
 """Unit tests for qa-engine/qa_alert.py (one GitHub issue per alert source)."""
 
 import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 import qa_alert
@@ -12,6 +13,7 @@ API = "https://api.github.com/repos/acme/hub"
 RUN_URL = "https://github.com/acme/hub/actions/runs/42"
 ENV = {"GITHUB_TOKEN": TOKEN, "GITHUB_REPOSITORY": "acme/hub"}
 MARKER = "<!-- qa-alert-source: post-deploy-smoke -->"
+SHA = "a" * 40
 
 
 def _resp(status, payload=None):
@@ -19,7 +21,12 @@ def _resp(status, payload=None):
 
 
 def _issue(number, body, pull_request=False):
-    item = {"number": number, "body": body, "html_url": f"https://github.com/acme/hub/issues/{number}"}
+    item = {
+        "number": number,
+        "body": body,
+        "html_url": f"https://github.com/acme/hub/issues/{number}",
+        "updated_at": (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat(),
+    }
     if pull_request:
         item["pull_request"] = {"url": "x"}
     return item
@@ -61,7 +68,19 @@ class FakeHttp:
         return [c for c in self.calls if c["url"] == WEBHOOK]
 
 
-def _run(http, status="failure", env=None, extra=None):
+def _run(http, status="failure", env=None, extra=None, measured=True):
+    measurement = []
+    if status == "success" and measured:
+        measurement = [
+            "--revision",
+            SHA,
+            "--expected-revision",
+            SHA,
+            "--measurement-status",
+            "pass",
+            "--measured-at",
+            datetime.now(timezone.utc).isoformat(),
+        ]
     argv = [
         "--source",
         "post-deploy-smoke",
@@ -73,6 +92,7 @@ def _run(http, status="failure", env=None, extra=None):
         RUN_URL,
         "--revision",
         "abc123",
+        *measurement,
         *(extra or []),
     ]
     return qa_alert.main(argv, request=http, env=dict(ENV if env is None else env))
@@ -284,3 +304,69 @@ def test_dry_run_plan_says_slack_only_for_new_issue(capsys):
     actions = json.loads(capsys.readouterr().out)["actions"]
     assert "if open: add comment (no Slack message)" in actions
     assert "notify Slack only if a new issue was created and Slack is configured" in actions
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "not-measured",
+        "failed-measurement",
+        "wrong-revision",
+        "short-expected-sha",
+        "wrong-expected-sha",
+        "malformed-time",
+        "stale-time",
+        "future-time",
+    ],
+)
+def test_measured_source_unknown_or_stale_success_never_closes(scenario):
+    now = datetime.now(timezone.utc)
+    extra = {
+        "not-measured": ["--measurement-status", "not_measured"],
+        "failed-measurement": ["--measurement-status", "fail"],
+        "wrong-revision": ["--revision", "b" * 40],
+        "short-expected-sha": ["--expected-revision", "abc123"],
+        "wrong-expected-sha": ["--expected-revision", "b" * 40],
+        "malformed-time": ["--measured-at", "garbage"],
+        "stale-time": ["--measured-at", (now - timedelta(hours=2)).isoformat()],
+        "future-time": ["--measured-at", (now + timedelta(minutes=2)).isoformat()],
+    }[scenario]
+    http = FakeHttp(open_pages=[[_issue(7, MARKER)]])
+    assert _run(http, status="success", env={**ENV, "SLACK_WEBHOOK_URL": WEBHOOK}, extra=extra) == 0
+    assert http.writes() == []
+    assert http.slack_calls() == []
+
+
+def test_monitored_source_legacy_success_without_evidence_is_not_recovery():
+    http = FakeHttp(open_pages=[[_issue(7, MARKER)]])
+    assert _run(http, status="success", measured=False) == 0
+    assert http.calls == []
+
+
+def test_not_measured_status_does_not_close_incident():
+    http = FakeHttp(open_pages=[[_issue(7, MARKER)]])
+    assert _run(http, status="not_measured") == 0
+    assert http.calls == []
+
+
+def test_out_of_order_success_cannot_close_newer_incident():
+    issue = _issue(7, MARKER)
+    issue["updated_at"] = datetime.now(timezone.utc).isoformat()
+    http = FakeHttp(open_pages=[[issue]])
+    extra = ["--measured-at", (datetime.now(timezone.utc) - timedelta(seconds=5)).isoformat()]
+    assert _run(http, status="success", extra=extra) == 0
+    assert not http.writes()
+
+
+def test_unknown_incident_age_blocks_closure():
+    issue = _issue(7, MARKER)
+    issue.pop("updated_at")
+    http = FakeHttp(open_pages=[[issue]])
+    assert _run(http, status="success") == 0
+    assert not http.writes()
+
+
+def test_uninstrumented_source_retains_legacy_recovery():
+    http = FakeHttp(open_pages=[[_issue(7, "<!-- qa-alert-source: nightly-cross-browser -->")]])
+    assert _run(http, status="success", measured=False, extra=["--source", "nightly-cross-browser"]) == 0
+    assert [c["method"] for c in http.writes()] == ["POST", "PATCH"]
