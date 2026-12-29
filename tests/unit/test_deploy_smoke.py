@@ -898,7 +898,15 @@ def test_dispatch_payload_reaches_the_shell_only_through_env():
 def test_workflow_permissions_stay_read_only():
     text = WORKFLOW.read_text(encoding="utf-8")
     assert "permissions:\n  contents: read\n" in text
-    assert text.count("issues: write") == 1  # alert job only
+    from tests.helpers.workflows import workflow_jobs
+
+    writers = {name: block for name, block in workflow_jobs(text).items() if "issues: write" in block}
+    assert set(writers) == {"alert", "release-alert"}
+    assert text.count("issues: write") == 2  # only the two mutually exclusive alert jobs
+    for job in writers.values():
+        assert "uses: ./.github/workflows/slack-alert.yml" in job
+        assert "github.ref == 'refs/heads/main'" in job
+        assert "permissions:\n      contents: read\n      issues: write" in job
 
 
 PROMOTED_SHA = "5612472" + "a" * 33

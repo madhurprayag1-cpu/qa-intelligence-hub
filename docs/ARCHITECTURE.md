@@ -252,3 +252,22 @@ AI answers are scored by rules, not by exact string comparison:
 - **Limits**: it applies no patch, merges nothing and deploys nothing. Releases are decided by the CI jobs and the steps in [DEPLOYMENT.md](DEPLOYMENT.md), not by this runner.
 
 `qa-engine/trace_verifier.py` is a separate offline check: it reads one synthetic, normalized airline order-change trace (JSON) and reports whether the request, the response and the final state match the intended change. Only its unit tests use it; no route, pipeline step or CI gate calls it.
+
+---
+
+## 9. Autonomous delivery design (planned)
+
+The next architecture extends the existing engines with trusted requirement
+intake, durable delivery state, scoped agent work, independent evidence
+verification and protected candidate release. It does not replace the
+scripted runner in section 8 or the current Vercel/Neon topology. The proposed
+pipeline and its trust boundaries are documented in
+[AUTONOMOUS_DELIVERY.md](AUTONOMOUS_DELIVERY.md#3-proposed-delivery-architecture-and-trust-boundaries).
+
+Isolated workers and test runners must never receive production credentials.
+Only the approved protected release workflow may perform a real promotion,
+and only after fresh exact-SHA evidence and the existing authorization gates.
+Production monitoring feeds deduplicated incidents and bounded correction
+proposals back into that same workflow. These are target capabilities, not
+claims that the corresponding modules, credentials or automated release are
+already implemented or enabled.

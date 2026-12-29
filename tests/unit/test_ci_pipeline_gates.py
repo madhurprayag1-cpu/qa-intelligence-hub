@@ -159,3 +159,47 @@ def test_checkpoint_still_waits_for_every_gated_job():
     needs = re.search(r"^    needs: \[(.*)\]$", JOBS["checkpoint"], re.M)
     assert needs and {n.strip() for n in needs.group(1).split(",")} == EXPECTED_JOBS - {"checkpoint"}
     assert "if: ${{ always() }}" in JOBS["checkpoint"]
+
+
+def test_browser_gate_runs_for_release_candidate_and_premerge():
+    browser = (REPO_ROOT / ".github/workflows/nightly-cross-browser.yml").read_text(encoding="utf-8")
+    trigger = browser.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+    assert "push:\n    branches: [main]" in trigger
+    assert "pull_request:\n    branches: [main]" in trigger
+    assert "--fail-on-flaky-tests" in browser
+    assert "--policy PRODUCTION_STRICT" in browser
+    assert "PW_FRONTEND: preview" in browser
+    for project in ("firefox", "webkit", "mobile-chrome", "mobile-safari"):
+        assert f"project: {project}" in browser
+
+
+def test_candidate_ci_has_no_repository_secret_references():
+    """Same-repo draft PRs execute candidate code; ephemeral CI has no need for secrets."""
+    active = "\n".join(line for line in CI.splitlines() if not line.lstrip().startswith("#"))
+    assert not re.search(r"\bsecrets\s*(?:\.|\[)", active), "CI must not expose repository secrets to candidate code"
+
+
+@pytest.mark.parametrize("job", ["backend", "regression-fast-lane", "e2e"])
+def test_ephemeral_postgres_service_and_clients_share_throwaway_credentials(job):
+    block = JOBS[job]
+    password = "${{ format('ci-{0}-{1}', github.run_id, github.run_attempt) }}"
+    assert re.findall(r"^\s+POSTGRES_USER: (.+)$", block, re.M) == ["qa_ci"]
+    assert re.findall(r"^\s+POSTGRES_DB: (.+)$", block, re.M) == ["qa_intelligence"]
+    assert re.findall(r"^\s+POSTGRES_PASSWORD: (.+)$", block, re.M) == [password]
+    urls = re.findall(r"^\s+DATABASE_URL: (.+)$", block, re.M)
+    expected = f"postgresql+psycopg://qa_ci:{password}@localhost:5432/qa_intelligence"
+    assert urls == [expected, expected]
+
+
+def test_all_ci_postgres_services_and_client_urls_are_covered():
+    """A future added service or client must explicitly join the isolation checks."""
+    assert {name for name, block in JOBS.items() if re.search(r"^\s+postgres:", block, re.M)} == {
+        "backend",
+        "regression-fast-lane",
+        "e2e",
+    }
+    assert {name for name, block in JOBS.items() if re.search(r"^\s+DATABASE_URL:", block, re.M)} == {
+        "backend",
+        "regression-fast-lane",
+        "e2e",
+    }
