@@ -159,6 +159,14 @@ will extend the existing workflow results with measured outcomes and freshness.
 The table and CLI above describe current behavior; this proposal does not change
 it or imply a new status CLI is installed.
 
+Proposed additional alert source (only after the release workflow is adopted and
+explicitly enabled):
+
+| Workflow | Source | Alerts on |
+|---|---|---|
+| release-production.yml | `release-production` | authorized automatic main releases when enabled; failure or measured recovery, not pull requests or intentionally skipped releases |
+
+
 A monitor should distinguish a fresh, actual measured pass, an actual failure,
 and NOT_MEASURED (missing, unavailable, stale, skipped or incomplete evidence).
 A successful wrapper job that never ran a required measurement cannot close an
