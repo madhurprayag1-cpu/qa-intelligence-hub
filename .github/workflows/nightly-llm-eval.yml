@@ -65,6 +65,10 @@ jobs:
     if: >-
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       (github.event_name == 'workflow_dispatch' || vars.LIVE_LLM_EVAL_ENABLED == 'true')
+    outputs:
+      measurement_status: ${{ steps.measurement.outputs.status }}
+      measurement_revision: ${{ steps.measurement.outputs.revision }}
+      measured_at: ${{ steps.measurement.outputs.measured_at }}
     runs-on: ubuntu-latest
     # Paced free-tier calls plus 429/503 retries can take well over 15 minutes.
     timeout-minutes: 40
@@ -94,6 +98,7 @@ jobs:
           key: live-llm-eval-history-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: live-llm-eval-history-
       - name: Run budgeted live LLM evaluation
+        id: evaluate
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -126,6 +131,34 @@ jobs:
         with:
           path: llm-eval-history/live-llm-eval-history.json
           key: live-llm-eval-history-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Record LLM measurement status
+        id: measurement
+        if: always()
+        env:
+          EVALUATION_OUTCOME: ${{ steps.evaluate.outcome }}
+        run: |
+          nonempty="$(python scripts/check_monitor_freshness.py --report-kind llm --report-file llm-eval-results/live-llm-eval-report.json --expected-revision "$GITHUB_SHA")" || nonempty="NOT_MEASURED unknown"
+          read -r status revision <<< "$nonempty"
+          # An incomplete provider run must not close an existing incident.
+          # A real execution error remains an operational failure to alert on.
+          if [ "$EVALUATION_OUTCOME" = failure ]; then
+            status=FAIL
+            revision="$GITHUB_SHA"
+          elif [ "$status" = PASS ] && [ "$EVALUATION_OUTCOME" != success ]; then
+            status=NOT_MEASURED
+          fi
+          {
+            echo "status=$status"
+            echo "revision=$revision"
+            echo "measured_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_OUTPUT"
+          echo "Measurement: $status (revision: $revision)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify monitoring measurement
+        if: always() && (steps.measurement.outputs.status == 'PASS' || steps.measurement.outputs.status == 'FAIL')
+        run: echo "A monitoring observation was measured; see its recorded verdict."
+
       - name: Publish job summary
         if: ${{ !cancelled() }}
         run: |
@@ -176,6 +209,10 @@ jobs:
       source: nightly-llm-eval
       title: Nightly live LLM evaluation failing
       result: ${{ needs.live-llm-eval.result }}
+      revision: ${{ needs.live-llm-eval.outputs.measurement_revision || github.sha }}
+      measurement-status: ${{ needs.live-llm-eval.outputs.measurement_status || 'NOT_MEASURED' }}
+      expected-revision: ${{ github.sha }}
+      measured-at: ${{ needs.live-llm-eval.outputs.measured_at }}
       evidence-artifact: live-llm-eval-evidence
       summary-file: live-llm-eval-summary.md
     secrets:
