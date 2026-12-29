@@ -14,7 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, Iterable
 
 from delivery.intake import normalize_paths, valid_repo, valid_sha
 
@@ -30,9 +30,7 @@ class DraftPR:
 
 
 def draft_pr_request(pr: DraftPR, *, observed_base_sha: str, observed_head_sha: str) -> dict:
-    if not valid_repo(pr.repository) or not re.fullmatch(
-        r"agent/qa-engine-agent/[A-Za-z0-9][A-Za-z0-9-]{0,100}", pr.head
-    ):
+    if not valid_repo(pr.repository) or not isinstance(pr.head, str) or not BRANCH_PATTERN.fullmatch(pr.head):
         raise ValueError("Draft PR target outside authorized scope")
     if (
         not valid_sha(pr.expected_base_sha)
@@ -58,7 +56,7 @@ def draft_pr_request(pr: DraftPR, *, observed_base_sha: str, observed_head_sha: 
 
 REPOSITORY = "madhurprayag1-cpu/qa-intelligence-hub"
 API_ROOT = "https://api.github.com/repos/" + REPOSITORY
-BRANCH_PATTERN = re.compile(r"agent/qa-engine-agent/[A-Za-z0-9][A-Za-z0-9-]{0,100}")
+BRANCH_PATTERN = re.compile(r"agent/(?P<role>frontend-agent|e2e-agent|qa-engine-agent)/[A-Za-z0-9][A-Za-z0-9-]{0,100}")
 MAX_RESPONSE = 8 * 1024 * 1024
 MAX_CHANGE_BYTES = 128_000
 TIMEOUT = 20
@@ -120,10 +118,32 @@ def _blob_sha(content: str) -> str:
     return hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw, usedforsecurity=False).hexdigest()
 
 
+def resolve_branch_role(approved_paths: Iterable[str]) -> str:
+    """Resolve one owner for the exact validated pilot scope.
+
+    Unit tests are shared by the repository ownership map: they accompany a
+    frontend or E2E owner when that is in scope, otherwise the QA engine owner.
+    A requirement spanning frontend and E2E must be split by orchestration
+    before the model/test sandbox or publisher is invoked.
+    """
+    owners = set()
+    for path in normalize_paths(approved_paths):
+        if path.startswith("frontend/src/"):
+            owners.add("frontend-agent")
+        elif path.startswith("tests/ui/"):
+            owners.add("e2e-agent")
+        elif not path.startswith("tests/unit/"):
+            raise ValueError("Path has no approved publisher owner")
+    if len(owners) > 1:
+        raise ValueError("Mixed frontend and E2E scopes require separate delivery tasks")
+    return next(iter(owners), "qa-engine-agent")
+
+
 def _validate(candidate: CandidatePublication) -> None:
     if not isinstance(candidate, CandidatePublication) or candidate.repository != REPOSITORY:
         raise ValueError("Repository outside authorized publisher scope")
-    if not isinstance(candidate.branch, str) or not BRANCH_PATTERN.fullmatch(candidate.branch):
+    branch = BRANCH_PATTERN.fullmatch(candidate.branch) if isinstance(candidate.branch, str) else None
+    if branch is None:
         raise ValueError("Branch outside authorized publisher scope")
     if not valid_sha(candidate.base_sha) or not valid_sha(candidate.candidate_tree_sha):
         raise ValueError("Invalid candidate identity")
@@ -136,7 +156,10 @@ def _validate(candidate: CandidatePublication) -> None:
         or len(candidate.body) > 16_000
     ):
         raise ValueError("Invalid draft metadata")
-    allowed = set(normalize_paths(candidate.approved_paths))
+    approved = normalize_paths(candidate.approved_paths)
+    if branch.group("role") != resolve_branch_role(approved):
+        raise ValueError("Branch role does not match approved path ownership")
+    allowed = set(approved)
     if not isinstance(candidate.changes, tuple) or not candidate.changes:
         raise ValueError("Expected validated text changes")
     if not all(isinstance(change, BlobChange) for change in candidate.changes):

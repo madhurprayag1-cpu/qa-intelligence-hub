@@ -3,6 +3,7 @@ import json
 import unittest
 from dataclasses import replace
 
+import delivery.github_app as github_app
 from delivery.github_app import (
     BlobChange,
     CandidatePublication,
@@ -44,7 +45,7 @@ class GitHubAppTests(unittest.TestCase):
 
 
 REPO = "madhurprayag1-cpu/qa-intelligence-hub"
-BRANCH = "agent/qa-engine-agent/delivery-17-abc12345"
+BRANCH = "agent/frontend-agent/delivery-17-abc12345"
 BASE, BASE_TREE, TREE, REMOTE = "a" * 40, "b" * 40, "c" * 40, "d" * 40
 TOKEN = "fake-installation-token"
 PATH = "frontend/src/App.tsx"
@@ -68,7 +69,11 @@ def candidate(**kwargs):
 class FakeAPI:
     """Faithful in-memory API boundaries; no live requests or keys."""
 
-    def __init__(self):
+    def __init__(self, request=None):
+        request = request or candidate()
+        self.branch = request.branch
+        self.path = request.changes[0].path
+        self.content = request.changes[0].content
         self.calls = []
         self.posts = []
         self.ref = None
@@ -104,9 +109,9 @@ class FakeAPI:
             self.main_reads += 1
             sha = "f" * 40 if self.stale_after and self.main_reads >= self.stale_after else self.main_sha
             return reply(200, {"ref": "refs/heads/main", "object": {"type": "commit", "sha": sha}})
-        if path == "/git/ref/heads/" + BRANCH:
+        if path == "/git/ref/heads/" + self.branch:
             return (
-                reply(200, {"ref": "refs/heads/" + BRANCH, "object": {"type": "commit", "sha": self.ref}})
+                reply(200, {"ref": "refs/heads/" + self.branch, "object": {"type": "commit", "sha": self.ref}})
                 if self.ref
                 else reply(404, {})
             )
@@ -122,13 +127,13 @@ class FakeAPI:
                 {
                     "sha": BASE_TREE,
                     "truncated": False,
-                    "tree": [{"path": PATH, "type": "blob", "mode": "100644", "sha": "e" * 40}],
+                    "tree": [{"path": self.path, "type": "blob", "mode": "100644", "sha": "e" * 40}],
                 },
             )
         if path == "/git/trees/" + TREE + "?recursive=1":
-            raw = CONTENT.encode()
+            raw = self.content.encode()
             blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
-            entries = [{"path": PATH, "type": "blob", "mode": "100644", "sha": blob}]
+            entries = [{"path": self.path, "type": "blob", "mode": "100644", "sha": blob}]
             if self.extra_change:
                 entries.append(
                     {"path": ".github/workflows/release.yml", "type": "blob", "mode": "100644", "sha": "f" * 40}
@@ -141,13 +146,13 @@ class FakeAPI:
             return reply(201, {"sha": "0" * 40 if self.bad_blob else sha})
         if path == "/git/trees":
             assert data["base_tree"] == BASE_TREE
-            assert [x["path"] for x in data["tree"]] == [PATH]
+            assert [x["path"] for x in data["tree"]] == [self.path]
             return reply(201, {"sha": "f" * 40 if self.bad_tree else TREE})
         if path == "/git/commits":
             assert data["tree"] == TREE and data["parents"] == [BASE]
             return reply(201, {"sha": REMOTE})
         if path == "/git/refs":
-            assert data == {"ref": "refs/heads/" + BRANCH, "sha": REMOTE}
+            assert data == {"ref": "refs/heads/" + self.branch, "sha": REMOTE}
             if self.ref_collision:
                 self.ref = REMOTE
                 return reply(422, {})
@@ -157,7 +162,7 @@ class FakeAPI:
             return reply(200, [] if self.pr is None else [self.pr])
         if path == "/pulls":
             assert data["draft"] is True and data["base"] == "main"
-            assert data["head"] == BRANCH and data["maintainer_can_modify"] is False
+            assert data["head"] == self.branch and data["maintainer_can_modify"] is False
             if self.pr_failure:
                 return reply(503, {"message": TOKEN})
             self.pr = {
@@ -167,7 +172,7 @@ class FakeAPI:
                 "title": data["title"],
                 "body": data["body"],
                 "base": {"ref": "main", "sha": BASE, "repo": {"full_name": REPO}},
-                "head": {"ref": BRANCH, "sha": REMOTE, "repo": {"full_name": REPO}},
+                "head": {"ref": self.branch, "sha": REMOTE, "repo": {"full_name": REPO}},
             }
             return reply(201, self.pr)
         raise AssertionError(f"Unexpected API path: {method} {path}")
@@ -282,3 +287,90 @@ class ActualPublisherTests(unittest.TestCase):
         with self.assertRaises(PublicationError):
             self.publish(fake)
         self.assertEqual(fake.posts, [])
+
+
+class BranchOwnershipTests(unittest.TestCase):
+    UNIT = "tests/unit/test_widget.py"
+    E2E = "tests/ui/widget.spec.ts"
+
+    def test_resolver_uses_only_the_fixed_ownership_classes(self):
+        for paths, role in (
+            ((PATH,), "frontend-agent"),
+            ((PATH, self.UNIT), "frontend-agent"),
+            ((self.E2E,), "e2e-agent"),
+            ((self.UNIT, self.E2E), "e2e-agent"),
+            ((self.UNIT,), "qa-engine-agent"),
+        ):
+            with self.subTest(paths=paths):
+                self.assertEqual(github_app.resolve_branch_role(paths), role)
+
+    def test_resolver_rejects_mixed_owners_or_invalid_paths(self):
+        for paths in (
+            (PATH, self.E2E),
+            (PATH, self.UNIT, self.E2E),
+            (".github/workflows/release.yml",),
+            ("frontend/src/../App.tsx",),
+            ("frontend/src/auth.tsx",),
+            (PATH, PATH),
+            (),
+        ):
+            with self.subTest(paths=paths), self.assertRaises(ValueError):
+                github_app.resolve_branch_role(paths)
+
+    def test_draft_intent_accepts_exact_fixed_roles_but_not_arbitrary_prefixes(self):
+        p = DraftPR(REPO, BRANCH, REMOTE, BASE, "Draft", "Evidence")
+        for role in ("frontend-agent", "e2e-agent", "qa-engine-agent"):
+            with self.subTest(role=role):
+                head = f"agent/{role}/delivery-17"
+                request = draft_pr_request(replace(p, head=head), observed_base_sha=BASE, observed_head_sha=REMOTE)
+                self.assertEqual(request["head"], head)
+                self.assertTrue(request["draft"])
+                self.assertEqual(request["base"], "main")
+        for role in ("devops-agent", "backend-agent", "integrator", "frontend-agent/extra"):
+            with self.subTest(role=role), self.assertRaises(ValueError):
+                draft_pr_request(
+                    replace(p, head=f"agent/{role}/delivery-17"), observed_base_sha=BASE, observed_head_sha=REMOTE
+                )
+
+    def test_scoped_frontend_e2e_and_unit_candidates_publish_only_drafts(self):
+        for role, paths, changed in (
+            ("frontend-agent", (PATH,), PATH),
+            ("frontend-agent", (PATH, self.UNIT), self.UNIT),
+            ("e2e-agent", (self.E2E,), self.E2E),
+            ("e2e-agent", (self.E2E, self.UNIT), self.UNIT),
+            ("qa-engine-agent", (self.UNIT,), self.UNIT),
+        ):
+            with self.subTest(role=role, paths=paths, changed=changed):
+                request = candidate(
+                    branch=f"agent/{role}/delivery-17-abc12345",
+                    approved_paths=paths,
+                    changes=(BlobChange(changed, CONTENT),),
+                )
+                fake = FakeAPI(request)
+                result = publish_draft(request, token=TOKEN, transport=fake)
+                self.assertEqual(result.remote_head_sha, REMOTE)
+                self.assertEqual(fake.posts, ["/git/blobs", "/git/trees", "/git/commits", "/git/refs", "/pulls"])
+                self.assertTrue(fake.pr["draft"])
+                self.assertEqual(fake.pr["head"]["ref"], request.branch)
+
+    def test_branch_role_mismatch_or_mixed_approved_scope_blocks_before_any_api_call(self):
+        for role, approved, changed in (
+            ("qa-engine-agent", (PATH,), PATH),
+            ("e2e-agent", (PATH,), PATH),
+            ("frontend-agent", (self.E2E,), self.E2E),
+            ("qa-engine-agent", (self.E2E, self.UNIT), self.UNIT),
+            ("frontend-agent", (self.UNIT,), self.UNIT),
+            ("frontend-agent", (PATH, self.E2E), PATH),
+            ("e2e-agent", (PATH, self.E2E, self.UNIT), self.E2E),
+            ("devops-agent", (PATH,), PATH),
+        ):
+            with self.subTest(role=role, approved=approved, changed=changed):
+                request = candidate(
+                    branch=f"agent/{role}/delivery-17-abc12345",
+                    approved_paths=approved,
+                    changes=(BlobChange(changed, CONTENT),),
+                )
+                fake = FakeAPI(request)
+                with self.assertRaises(ValueError):
+                    publish_draft(request, token=TOKEN, transport=fake)
+                self.assertEqual(fake.calls, [])
