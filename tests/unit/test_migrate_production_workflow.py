@@ -198,7 +198,8 @@ def test_migrate_job_has_a_timeout_and_summary():
 def test_failure_alert_uses_the_shared_workflow():
     alert = "\n".join(_block(_block(LINES, "jobs", 0), "alert", 2))
     assert "uses: ./.github/workflows/slack-alert.yml" in alert
-    assert "source: migrate-production" in alert
+    assert "source: ${{ inputs.mode == 'apply' && 'migrate-production' || 'migrate-production-check' }}" in alert
+    assert "needs.migrate.result == 'success' && needs.migrate.outputs.sha == inputs.sha" in alert
     assert "revision: ${{ needs.migrate.outputs.sha }}" in alert
 
 
@@ -212,3 +213,17 @@ def test_recheck_immediately_precedes_migration():
     assert before + 1 == migration
     assert "check_sha_green.py" in MIGRATE_STEPS[before]
     assert 'test "$tip" = "$SHA"' in MIGRATE_STEPS[before]
+
+
+def test_each_migration_gate_uses_fresh_runner_local_evidence_and_the_independent_consumer():
+    for name in ("Require green CI on the exact SHA", "Recheck exact candidate immediately before migration"):
+        script = _run_script(MIGRATE_STEPS[_step_index(MIGRATE_STEPS, name)])
+        assert 'manifest="$RUNNER_TEMP/release-evidence.json"' in script
+        assert 'rm -f "$manifest"' in script
+        assert '--manifest "$manifest"' in script
+        assert "--require-staging" in script
+        assert 'python3 -I -S - "$SHA" "$manifest"' in script
+        assert script.index('rm -f "$manifest"') < script.index('--manifest "$manifest"')
+        assert script.index('--manifest "$manifest"') < script.index("validate_candidate_manifest")
+        assert "required_checks=REQUIRED_CHECKS" in script
+        assert "continue-on-error" not in script and "|| true" not in script

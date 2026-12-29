@@ -120,7 +120,29 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SHA: ${{ steps.inputs.outputs.sha }}
-        run: python3 scripts/check_sha_green.py --repo "$GITHUB_REPOSITORY" --sha "$SHA"
+        run: |
+          manifest="$RUNNER_TEMP/release-evidence.json"
+          rm -f "$manifest"
+          python3 scripts/check_sha_green.py --repo "$GITHUB_REPOSITORY" --sha "$SHA" --require-staging --manifest "$manifest"
+          python3 -I -S - "$SHA" "$manifest" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          # Import both reviewed policies from this checked-out revision, not an
+          # artifact produced by an untrusted CI job. -I -S excludes external Python setup.
+          root = Path.cwd()
+          sys.path[:0] = [str(root), str(root / "qa-engine")]
+          from scripts.check_sha_green import REQUIRED_CHECKS
+          from autonomous.release_gate import validate_candidate_manifest
+
+          with Path(sys.argv[2]).open(encoding="utf-8") as source:
+              evidence = json.load(source)
+          blockers = validate_candidate_manifest(evidence, sys.argv[1], required_checks=REQUIRED_CHECKS)
+          if blockers:
+              raise SystemExit("Release CI evidence rejected: " + "; ".join(blockers))
+          print("Independent release CI evidence validation passed")
+          PY
       - name: Install backend dependencies
         run: pip install -r backend/requirements.txt
       - name: Recheck exact candidate immediately before migration
@@ -130,7 +152,28 @@ jobs:
           SHA: ${{ steps.inputs.outputs.sha }}
           MODE: ${{ steps.inputs.outputs.mode }}
         run: |
-          python3 scripts/check_sha_green.py --repo "$GITHUB_REPOSITORY" --sha "$SHA"
+          manifest="$RUNNER_TEMP/release-evidence.json"
+          rm -f "$manifest"
+          python3 scripts/check_sha_green.py --repo "$GITHUB_REPOSITORY" --sha "$SHA" --require-staging --manifest "$manifest"
+          python3 -I -S - "$SHA" "$manifest" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          # Import both reviewed policies from this checked-out revision, not an
+          # artifact produced by an untrusted CI job. -I -S excludes external Python setup.
+          root = Path.cwd()
+          sys.path[:0] = [str(root), str(root / "qa-engine")]
+          from scripts.check_sha_green import REQUIRED_CHECKS
+          from autonomous.release_gate import validate_candidate_manifest
+
+          with Path(sys.argv[2]).open(encoding="utf-8") as source:
+              evidence = json.load(source)
+          blockers = validate_candidate_manifest(evidence, sys.argv[1], required_checks=REQUIRED_CHECKS)
+          if blockers:
+              raise SystemExit("Release CI evidence rejected: " + "; ".join(blockers))
+          print("Independent release CI evidence validation passed")
+          PY
           if [ "$MODE" = apply ]; then
             tip="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
             test "$tip" = "$SHA"
@@ -162,9 +205,9 @@ jobs:
       issues: write
     uses: ./.github/workflows/slack-alert.yml
     with:
-      source: migrate-production
-      title: Production database migration failing
-      result: ${{ needs.migrate.result }}
+      source: ${{ inputs.mode == 'apply' && 'migrate-production' || 'migrate-production-check' }}
+      title: ${{ inputs.mode == 'apply' && 'Production database migration failing' || 'Production database migration check failing' }}
+      result: ${{ needs.migrate.result == 'success' && needs.migrate.outputs.sha == inputs.sha && 'success' || 'failure' }}
       revision: ${{ needs.migrate.outputs.sha }}
     secrets:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
