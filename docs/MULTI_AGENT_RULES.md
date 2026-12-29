@@ -58,3 +58,41 @@ Record evidence, the actual merge SHA, and the independently verified live SHA
 (or “not promoted”) in [progress](../.agents/PROGRESS.md). Record tradeoffs
 and scope decisions in [decisions](../.agents/DECISIONS.md). Deployment is a separate
 decision. Report what passed, failed, was skipped, or could not be verified.
+
+---
+
+## 5. Proposed low-risk automation authorization (not in force)
+
+This section is a draft proposal for the [autonomous delivery roadmap](AUTONOMOUS_DELIVERY.md).
+It does **not** change sections 1–4 or AGENTS.md section 41; exact owner scope,
+merge and production decisions remain required until an explicit, owner-approved
+policy change takes effect. No connector, GitHub or environment permission is
+granted by this text. A future policy must be consistent with native repository
+and environment protections; if a required human review is configured, obtain it.
+
+The recommended policy is a narrow opt-in for owner-authorized, low-risk synthetic
+requirements. Its recorded authorization would identify the repository, accepted
+requirement/task ID, allowed paths and operations, risk ceiling, retry/time/cost
+limits and expiry or revocation conditions. An issue, model, task claim, code path
+owner or test result cannot grant or expand that authorization. A requirement
+whose identity/scope cannot be verified is blocked before any write.
+
+For the eligible task, the orchestrator assigns disjoint paths; workers may only
+write isolated feature branches. The independent verifier, who did not author
+the change, validates actual tests, exact candidate and scope, and the protected
+branch policy. An eligible protected-branch merge could proceed only under that
+explicit policy, with exact-current-revision evidence, zero failed/skipped/flaky
+required checks, no unresolved reviews and no bypass of native protection. Any
+source/head/base/permission drift requires revalidation. A separate protected
+release authorization would condition promotion on the actual candidate, staging
+rehearsal, compatibility, safe smoke and verified recovery; a merge alone is not
+an unbounded release authorization.
+
+Out-of-scope or high-risk changes (security/auth, secrets and credentials,
+permissions/rules, billing, real data or destructive database operations),
+unresolved test failures and ambiguous requirements stop for explicit owner
+authorization. Keep complete records of task state, scope, approvals, reviewed
+candidate, outcomes and actual effects. The emergency stop disables automation;
+revocation ends future effects and pending effects are reconciled. Nothing here
+allows direct main writes, force-merges, fabricated evidence or suppression of
+required checks.

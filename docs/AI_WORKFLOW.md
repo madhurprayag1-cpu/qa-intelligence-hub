@@ -34,6 +34,15 @@ When receiving a brief instruction (e.g., `"Continue the next roadmap task"` or 
    - Never assume a feature or API is missing without searching the codebase first.
    - Do not invent new names for concepts that already exist under established names.
 
+For autonomous-delivery tasks, use the [seven-phase plan](AUTONOMOUS_DELIVERY.md)
+within the existing [multi-agent rules](MULTI_AGENT_RULES.md). Validate the
+owner-authorized requirement, exact scope and ownership before starting; a public
+issue, model suggestion or green CI badge is not authorization. Separate coding,
+actual test execution and independent verification. Record the exact base and
+head SHA, real test results and unmeasured outcomes, and stop on a required gate
+failure. No workflow described in the plan removes the approval, spend,
+production-data, or credential restrictions in this guide and AGENTS.md.
+
 ---
 
 ## 3. Architectural Preservation Invariants
