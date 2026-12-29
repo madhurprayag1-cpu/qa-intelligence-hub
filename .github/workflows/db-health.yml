@@ -32,6 +32,7 @@ jobs:
     # (main branch only). See docs/DEPLOYMENT.md, "Protected environments for
     # database secrets". Until it is set up there, the repository secret of
     # the same name is used and nothing waits.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     environment: db-health
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -51,6 +52,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.config.outputs.configured == 'true'
         with:
+          ref: ${{ github.sha }}
           sparse-checkout: scripts/db_health.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -101,8 +103,34 @@ jobs:
           echo "Measurement: $status (revision: $revision)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify monitoring measurement
-        if: always() && (steps.measurement.outputs.status == 'PASS' || steps.measurement.outputs.status == 'FAIL')
-        run: echo "A monitoring observation was measured; see its recorded verdict."
+        if: always() && steps.measurement.outputs.status == 'PASS'
+        run: echo "A passing monitoring observation was measured."
+
+      - name: Record measured failure
+        if: always() && steps.measurement.outputs.status == 'FAIL'
+        run: echo "A failing monitoring observation was measured."
+
+      - name: Enforce monitoring observation
+        if: always()
+        env:
+          OBSERVATION: ${{ steps.measurement.outputs.status }}
+        run: |
+          case "$OBSERVATION" in
+            PASS) exit 0 ;;
+            FAIL) echo "::error::Measured observation failed"; exit 1 ;;
+            *) echo "::error::NOT_MEASURED: mandatory observation has no passing evidence"; exit 2 ;;
+          esac
+
+  branch-dispatch-refused:
+    name: DB monitor refused outside main
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Refuse untrusted branch
+        run: |
+          echo "::error::This live monitor is main-only. No checkout or service credential was used."
+          exit 1
 
   alert:
     name: Alert on failure or recovery
@@ -110,7 +138,8 @@ jobs:
     # Scheduled and manual main runs only.
     if: >-
       always() && needs.report.result != 'skipped' &&
-      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
       issues: write

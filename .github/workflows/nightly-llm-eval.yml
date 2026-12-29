@@ -63,7 +63,7 @@ jobs:
     # environment whose deployment branches are limited to the default branch (owner
     # setting, see docs/LLM_EVAL.md).
     if: >-
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main' &&
       (github.event_name == 'workflow_dispatch' || vars.LIVE_LLM_EVAL_ENABLED == 'true')
     outputs:
       measurement_status: ${{ steps.measurement.outputs.status }}
@@ -83,6 +83,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -138,16 +139,11 @@ jobs:
         env:
           EVALUATION_OUTCOME: ${{ steps.evaluate.outcome }}
         run: |
-          nonempty="$(python scripts/check_monitor_freshness.py --report-kind llm --report-file llm-eval-results/live-llm-eval-report.json --expected-revision "$GITHUB_SHA")" || nonempty="NOT_MEASURED unknown"
-          read -r status revision <<< "$nonempty"
-          # An incomplete provider run must not close an existing incident.
-          # A real execution error remains an operational failure to alert on.
-          if [ "$EVALUATION_OUTCOME" = failure ]; then
-            status=FAIL
-            revision="$GITHUB_SHA"
-          elif [ "$status" = PASS ] && [ "$EVALUATION_OUTCOME" != success ]; then
-            status=NOT_MEASURED
-          fi
+          result="$(python scripts/check_monitor_freshness.py --report-kind llm \
+            --report-file llm-eval-results/live-llm-eval-report.json \
+            --expected-revision "$GITHUB_SHA" --expected-run-id "$GITHUB_RUN_ID" \
+            --step-outcome "${EVALUATION_OUTCOME:-unknown}")" || result="NOT_MEASURED unknown unknown"
+          read -r status revision expected <<< "$result"
           {
             echo "status=$status"
             echo "revision=$revision"
@@ -156,8 +152,23 @@ jobs:
           echo "Measurement: $status (revision: $revision)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify monitoring measurement
-        if: always() && (steps.measurement.outputs.status == 'PASS' || steps.measurement.outputs.status == 'FAIL')
-        run: echo "A monitoring observation was measured; see its recorded verdict."
+        if: always() && steps.measurement.outputs.status == 'PASS'
+        run: echo "A passing monitoring observation was measured."
+
+      - name: Record measured failure
+        if: always() && steps.measurement.outputs.status == 'FAIL'
+        run: echo "A failing monitoring observation was measured."
+
+      - name: Enforce monitoring observation
+        if: always()
+        env:
+          OBSERVATION: ${{ steps.measurement.outputs.status }}
+        run: |
+          case "$OBSERVATION" in
+            PASS) exit 0 ;;
+            FAIL) echo "::error::Measured observation failed"; exit 1 ;;
+            *) echo "::error::NOT_MEASURED: mandatory observation has no passing evidence"; exit 2 ;;
+          esac
 
       - name: Publish job summary
         if: ${{ !cancelled() }}
@@ -176,13 +187,22 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  disabled:
+    name: Live evaluation disabled by owner opt-out
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && vars.LIVE_LLM_EVAL_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Record explicit disabled state
+        run: echo "DISABLED (owner has not enabled scheduled provider evaluation); no provider was called." >> "$GITHUB_STEP_SUMMARY"
+
   branch-dispatch-refused:
     name: Live evaluation refused on a non-default branch
     # No secrets, no checkout, no code from the branch: it only explains why the live
     # run did not start and fails, so a branch dispatch is never mistaken for a pass.
     if: >-
       github.event_name == 'workflow_dispatch' &&
-      github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
+      github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -200,7 +220,7 @@ jobs:
     # Scheduled runs only (the job itself runs only once opted in).
     if: >-
       always() && needs.live-llm-eval.result != 'skipped' &&
-      github.event_name == 'schedule'
+      github.event_name == 'schedule' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
       issues: write

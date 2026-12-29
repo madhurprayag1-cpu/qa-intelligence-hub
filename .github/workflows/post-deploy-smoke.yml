@@ -64,7 +64,7 @@ on:
         type: choice
         options: [production, preview]
       expected_revision:
-        description: "Commit SHA (7-40 hex) the target must serve; the run waits for it and fails otherwise. Empty = no assertion."
+        description: "Commit SHA (7-40 hex, resolved uniquely to a full commit) the target must serve; the run waits for it and fails otherwise. Empty = no assertion."
         required: false
         default: ""
 
@@ -84,11 +84,14 @@ jobs:
     # Protection, and the bypass token is project-wide, so it must never be
     # sent to a preview that runs unmerged PR code. PR CI covers previews.
     if: >-
-      github.event_name != 'pull_request' &&
-      (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main') &&
-      (github.event_name != 'deployment_status' ||
-       (github.event.deployment_status.state == 'success' &&
-        github.event.deployment.environment == 'Production'))
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+       github.event_name == 'repository_dispatch' ||
+       (github.event_name == 'deployment_status' &&
+        github.event.deployment_status.state == 'success' &&
+        github.event.deployment.environment == 'Production' &&
+        github.event.deployment.sha == github.sha &&
+        (github.event.deployment.ref == 'main' || github.event.deployment.ref == 'refs/heads/main')))
     runs-on: ubuntu-latest
     # 10 minutes before the rate-limit checks; they add up to ~4 more (two
     # checks, each up to two minute-windows, including the wait for a boundary).
@@ -98,8 +101,9 @@ jobs:
       measurement_revision: ${{ steps.measurement.outputs.revision }}
       measured_at: ${{ steps.measurement.outputs.measured_at }}
       # Validated SHA (or empty); the alert job uses this, never the raw payload.
-      expected_revision: ${{ steps.target.outputs.expected_revision }}
+      expected_revision: ${{ steps.verified_target.outputs.expected_revision }}
       warn_revision: ${{ steps.target.outputs.warn_revision }}
+      observation_expected_revision: ${{ steps.measurement.outputs.expected_revision }}
     env:
       # The stable production domain. It is not covered by Deployment
       # Protection, and it is a fixed value, never a URL from the event payload.
@@ -115,6 +119,7 @@ jobs:
         with:
           # Full history: the rate-limit gate asks git whether the served
           # revision contains the limiter commit (a shallow clone cannot tell).
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -179,6 +184,56 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Target: $url (profile $profile, environment $environment, revision $revision, expected ${expected:-none})"
 
+      - name: Verify exact target SHA and main ancestry
+        id: verified_target
+        env:
+          EXPECTED_INPUT: ${{ steps.target.outputs.expected_revision }}
+          TARGET_URL: ${{ steps.target.outputs.url }}
+          PROFILE: ${{ steps.target.outputs.profile }}
+        run: |
+          set -euo pipefail
+          expected="$EXPECTED_INPUT"
+          if [ -n "$expected" ]; then
+            # Manual SHA prefixes remain accepted as input, but the actual
+            # gate uses only a unique full commit resolved on trusted checkout.
+            resolved="$(git rev-parse --verify "${expected}^{commit}")" || exit 1
+            if ! printf '%s' "$resolved" | grep -Eqx '[0-9a-f]{40}' || [[ "$resolved" != "$expected"* ]]; then
+              echo "::error::expected_revision does not resolve to one full commit SHA"
+              exit 1
+            fi
+            expected="$resolved"
+            if [ "$EVENT_NAME" = repository_dispatch ] || { [ "$TARGET_URL" = "$PRODUCTION_URL" ] && [ "$PROFILE" = production ]; }; then
+              if ! git merge-base --is-ancestor "$expected" "$GITHUB_SHA"; then
+                echo "::error::Expected release revision is not reachable from the trusted main checkout"
+                exit 1
+              fi
+            fi
+          fi
+          echo "expected_revision=$expected" >> "$GITHUB_OUTPUT"
+
+      - name: Observe serving revision before smoke
+        id: before
+        env:
+          BASE_URL: ${{ steps.target.outputs.url }}
+          PROFILE: ${{ steps.target.outputs.profile }}
+          PYTHONPATH: qa-engine
+        run: |
+          revision="$(
+          python - <<'PYTHON'
+          import os
+          import re
+          from pathlib import Path
+
+          from deploy_smoke import fetch_served_revision, load_profile, make_fetcher, validate_base_url
+
+          profile = load_profile(Path(".qa/deploy-smoke.json"), os.environ["PROFILE"])
+          url = validate_base_url(os.environ["BASE_URL"], profile["allowed_host_patterns"])
+          value = fetch_served_revision(url, {}, make_fetcher(10), attempts=1)
+          print(value if re.fullmatch(r"[0-9a-f]{40}", value) else "unknown")
+          PYTHON
+          )" || revision=unknown
+          echo "revision=${revision:-unknown}" >> "$GITHUB_OUTPUT"
+
       - name: Run smoke checks
         id: smoke
         env:
@@ -187,6 +242,7 @@ jobs:
           SMOKE_ENVIRONMENT: ${{ steps.target.outputs.environment }}
           SMOKE_REVISION: ${{ steps.target.outputs.revision }}
           SMOKE_EXPECTED_REVISION: ${{ steps.target.outputs.expected_revision }}
+          VERIFIED_EXPECTED_REVISION: ${{ steps.verified_target.outputs.expected_revision }}
           SMOKE_WARN_REVISION: ${{ steps.target.outputs.warn_revision }}
           # Run the profile's same-IP rate-limit checks after the other checks,
           # only when the served revision contains rate_limit_min_revision
@@ -196,6 +252,7 @@ jobs:
           mkdir -p smoke
           python qa-engine/deploy_smoke.py \
             --base-url "$BASE_URL" --profile "$PROFILE" \
+            --expected-revision "$VERIFIED_EXPECTED_REVISION" \
             --output-json smoke/deploy-smoke.json \
             --output-markdown smoke/deploy-smoke.md
 
@@ -204,28 +261,61 @@ jobs:
         id: measurement
         if: always()
         env:
-          EXPECTED: ${{ steps.target.outputs.expected_revision }}
+          EXPECTED: ${{ steps.verified_target.outputs.expected_revision }}
+          BEFORE: ${{ steps.before.outputs.revision }}
           OUTCOME: ${{ steps.smoke.outcome }}
+          BASE_URL: ${{ steps.target.outputs.url }}
+          PROFILE: ${{ steps.target.outputs.profile }}
+          PYTHONPATH: qa-engine
         run: |
-          result="$(python scripts/check_monitor_freshness.py --report-kind smoke --report-file smoke/deploy-smoke.json --expected-revision "$EXPECTED")" || result="NOT_MEASURED unknown"
-          read -r status revision <<< "$result"
-          # A failed exact-SHA assertion or real probe failure remains an alert;
-          # no ambiguous or absent report is allowed to close a prior issue.
-          if [ "$OUTCOME" = failure ]; then
-            status=FAIL
-          elif [ "$status" = PASS ] && [ "$OUTCOME" != success ]; then
-            status=NOT_MEASURED
+          after=unknown
+          if [ "$OUTCOME" = success ] || [ "$OUTCOME" = failure ]; then
+            after="$(
+          python - <<'PYTHON'
+          import os
+          import re
+          from pathlib import Path
+
+          from deploy_smoke import fetch_served_revision, load_profile, make_fetcher, validate_base_url
+
+          profile = load_profile(Path(".qa/deploy-smoke.json"), os.environ["PROFILE"])
+          url = validate_base_url(os.environ["BASE_URL"], profile["allowed_host_patterns"])
+          value = fetch_served_revision(url, {}, make_fetcher(10), attempts=1)
+          print(value if re.fullmatch(r"[0-9a-f]{40}", value) else "unknown")
+          PYTHON
+            )" || after=unknown
           fi
+          result="$(python scripts/check_monitor_freshness.py --report-kind smoke \
+            --report-file smoke/deploy-smoke.json --expected-revision "$EXPECTED" \
+            --expected-run-id "$GITHUB_RUN_ID" --step-outcome "${OUTCOME:-unknown}" \
+            --before-revision "$BEFORE" --after-revision "$after")" || result="NOT_MEASURED unknown unknown"
+          read -r status revision expected <<< "$result"
           {
             echo "status=$status"
             echo "revision=$revision"
+            echo "expected_revision=$expected"
             echo "measured_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } >> "$GITHUB_OUTPUT"
-          echo "Measurement: $status (revision: $revision)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Measurement: $status (observed: $revision; expected: $expected; before: ${BEFORE:-unknown}; after: $after)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify monitoring measurement
-        if: always() && (steps.measurement.outputs.status == 'PASS' || steps.measurement.outputs.status == 'FAIL')
-        run: echo "A monitoring observation was measured; see its recorded verdict."
+        if: always() && steps.measurement.outputs.status == 'PASS'
+        run: echo "A passing monitoring observation was measured."
+
+      - name: Record measured failure
+        if: always() && steps.measurement.outputs.status == 'FAIL'
+        run: echo "A failing monitoring observation was measured."
+
+      - name: Enforce monitoring observation
+        if: always()
+        env:
+          OBSERVATION: ${{ steps.measurement.outputs.status }}
+        run: |
+          case "$OBSERVATION" in
+            PASS) exit 0 ;;
+            FAIL) echo "::error::Measured observation failed"; exit 1 ;;
+            *) echo "::error::NOT_MEASURED: mandatory observation has no passing evidence"; exit 2 ;;
+          esac
 
       - name: Publish summary
         if: always()
@@ -244,6 +334,17 @@ jobs:
           path: smoke/
           if-no-files-found: warn
           retention-days: 14
+
+  branch-dispatch-refused:
+    name: Post-deploy smoke refused outside main
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Refuse untrusted branch
+        run: |
+          echo "::error::This live monitor is main-only. No checkout or service credential was used."
+          exit 1
 
   offline-validate:
     name: Validate smoke monitoring without network
@@ -265,12 +366,17 @@ jobs:
     needs: smoke
     # Production signals only: never for pull requests (validation runs),
     # skipped preview deployments, or manual runs against a custom URL.
-    # Promotion gates (repository_dispatch) always alert.
+    # Explicit promotion gates have their own separately scoped alert below.
     if: >-
       always() && needs.smoke.result != 'skipped' &&
-      github.event_name != 'pull_request' &&
-      (github.event_name != 'workflow_dispatch' ||
-       (github.ref == 'refs/heads/main' && inputs.url == ''))
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_dispatch' && inputs.url == '' && inputs.profile == 'production' && needs.smoke.outputs.expected_revision == '') ||
+       (github.event_name == 'deployment_status' &&
+        github.event.deployment_status.state == 'success' &&
+        github.event.deployment.environment == 'Production' &&
+        github.event.deployment.sha == github.sha &&
+        (github.event.deployment.ref == 'main' || github.event.deployment.ref == 'refs/heads/main')))
     # Least privilege: only this job, which runs no product code, can write issues.
     permissions:
       contents: read
@@ -284,7 +390,35 @@ jobs:
       summary-file: deploy-smoke.md
       revision: ${{ needs.smoke.outputs.measurement_revision || needs.smoke.outputs.expected_revision || github.sha }}
       measurement-status: ${{ needs.smoke.outputs.measurement_status || 'NOT_MEASURED' }}
-      expected-revision: ${{ needs.smoke.outputs.expected_revision || needs.smoke.outputs.warn_revision || needs.smoke.outputs.measurement_revision || github.sha }}
+      expected-revision: ${{ needs.smoke.outputs.observation_expected_revision }}
+      measured-at: ${{ needs.smoke.outputs.measured_at }}
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  release-alert:
+    name: Alert on explicit release failure or recovery
+    needs: smoke
+    # Separate source: a routine check of a healthy lagging/rolled-back
+    # revision must never close an explicit promotion failure.
+    if: >-
+      always() && needs.smoke.result != 'skipped' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'repository_dispatch' ||
+       (github.event_name == 'workflow_dispatch' && inputs.url == '' && inputs.profile == 'production' && needs.smoke.outputs.expected_revision != ''))
+    # Least privilege: only this job, which runs no product code, can write issues.
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/slack-alert.yml
+    with:
+      source: post-deploy-smoke-release
+      title: Explicit release smoke checks failing
+      result: ${{ needs.smoke.result }}
+      evidence-artifact: post-deploy-smoke-evidence
+      summary-file: deploy-smoke.md
+      revision: ${{ needs.smoke.outputs.measurement_revision || needs.smoke.outputs.expected_revision || github.sha }}
+      measurement-status: ${{ needs.smoke.outputs.measurement_status || 'NOT_MEASURED' }}
+      expected-revision: ${{ needs.smoke.outputs.observation_expected_revision }}
       measured-at: ${{ needs.smoke.outputs.measured_at }}
     secrets:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
