@@ -43,24 +43,47 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
+          manifest="$RUNNER_TEMP/release-evidence.json"
           for attempt in $(seq 120); do
+            rm -f "$manifest"
             code=0
-            report="$(python3 scripts/check_sha_green.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --manifest release-evidence.json)" || code=$?
-            if [ "$code" = 0 ]; then echo "$report"; exit 0; fi
+            report="$(python3 scripts/check_sha_green.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --require-staging --manifest "$manifest")" || code=$?
+            if [ "$code" = 0 ]; then break; fi
             # A check that finished without success will not turn green by waiting.
             if printf '%s\n' "$report" | grep -Eq '^  \[BLOCK\] .*: completed/'; then break; fi
             echo "Attempt $attempt: checks are not finished yet."
             sleep 30
           done
           echo "$report"
-          echo "::error title=Not released::A required check failed or did not finish on $GITHUB_SHA."
-          exit 1
+          if [ "$code" != 0 ]; then
+            echo "::error title=Not released::A required check failed or did not finish on $GITHUB_SHA."
+            exit 1
+          fi
+          python3 -I -S - "$GITHUB_SHA" "$manifest" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          # Import both reviewed policies from this checked-out revision, not an
+          # artifact produced by an untrusted CI job. -I -S excludes external Python setup.
+          root = Path.cwd()
+          sys.path[:0] = [str(root), str(root / "qa-engine")]
+          from scripts.check_sha_green import REQUIRED_CHECKS
+          from autonomous.release_gate import validate_candidate_manifest
+
+          with Path(sys.argv[2]).open(encoding="utf-8") as source:
+              evidence = json.load(source)
+          blockers = validate_candidate_manifest(evidence, sys.argv[1], required_checks=REQUIRED_CHECKS)
+          if blockers:
+              raise SystemExit("Release CI evidence rejected: " + "; ".join(blockers))
+          print("Independent release CI evidence validation passed")
+          PY
       - name: Upload release candidate manifest
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-candidate-evidence
-          path: release-evidence.json
+          path: ${{ runner.temp }}/release-evidence.json
           if-no-files-found: error
           retention-days: 14
       - name: Skip a commit that main has moved past
@@ -85,11 +108,12 @@ jobs:
     timeout-minutes: 20
     env:
       VERCEL_PROJECT_ID: prj_J9xBHnZBXK0G7SHYXQXpL0OAGDWP
-      VERCEL_TEAM_ID: team_tq3IaijQrw6erzZCO7bMoe
+      VERCEL_TEAM_ID: team_tq3IaijQrw6erzZCO7bpgMoe
       PRODUCTION_DOMAIN: qa-intelligence-hub-flax.vercel.app
     outputs:
       target: ${{ steps.build.outputs.target_id }}
       previous: ${{ steps.build.outputs.previous_id }}
+      previous_sha: ${{ steps.build.outputs.previous_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,6 +123,83 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: python3 scripts/vercel_release.py preflight --sha "$GITHUB_SHA"
+      - name: Verify prior serving revision is healthy before migration
+        env:
+          PREVIOUS_SHA: ${{ steps.build.outputs.previous_sha }}
+          SMOKE_RATE_LIMIT_CHECKS: "false"
+        run: |
+          test -n "$PREVIOUS_SHA"
+          smoke_report="$RUNNER_TEMP/prior-smoke.json"
+          rm -f "$smoke_report"
+          python3 qa-engine/deploy_smoke.py \
+            --base-url "https://$PRODUCTION_DOMAIN" --profile production \
+            --expected-revision "$PREVIOUS_SHA" --output-json "$smoke_report"
+          python3 -I -S - "$PREVIOUS_SHA" "$smoke_report" read-only "$PRODUCTION_DOMAIN" <<'PY'
+          import json
+          import re
+          import sys
+          from pathlib import Path
+
+          expected, evidence_path, mode, domain = sys.argv[1:]
+          profile = json.loads(Path(".qa/deploy-smoke.json").read_text(encoding="utf-8"))["profiles"]["production"]
+          read_names = [check["name"] for check in profile["checks"]]
+          rate_names = [check["name"] for check in profile["rate_limit_checks"]]
+          mandatory_read = {
+              "api-health", "spa-shell", "unknown-path-404", "db-backed-airports",
+              "fintech-defect-catalog", "healthcare-practitioners", "telecom-plans",
+              "ecommerce-products", "evidence-latest", "openapi-contract",
+          }
+          mandatory_rate = {"ai-rate-limit-same-ip", "qa-post-rate-limit-same-ip"}
+          if mode not in {"read-only", "strict"} or not mandatory_read <= set(read_names) or not mandatory_rate <= set(rate_names):
+              raise SystemExit("Production smoke policy is incomplete")
+          required = read_names + (rate_names if mode == "strict" else [])
+          if len(required) != len(set(required)):
+              raise SystemExit("Production smoke check names are not unique")
+
+          report = json.loads(Path(evidence_path).read_text(encoding="utf-8"))
+          checks = report["checks"]
+          observations = report["revision_observations"]
+          if (
+              not re.fullmatch(r"[0-9a-f]{40}", expected)
+              or report.get("profile") != "production"
+              or report.get("base_url") != f"https://{domain}"
+              or report.get("verdict") != "PASS"
+              or report.get("expected_revision") != expected
+              or report.get("served_revision") != expected
+              or observations[-2:] != [expected, expected]
+              or sorted(check["name"] for check in checks) != sorted(required)
+              or any(
+                  check.get("passed") is not True
+                  or type(check.get("attempts")) is not int
+                  or check["attempts"] <= 0
+                  or check.get("failures") != []
+                  for check in checks
+              )
+              or report.get("summary") != {"total": len(required), "passed": len(required), "failed": 0, "warnings": 0}
+          ):
+              raise SystemExit("Production smoke evidence incomplete, unmeasured, or wrong revision")
+          print(f"Measured {len(required)}/{len(required)} checks in {mode} mode on {expected}")
+          PY
+          # Final independent revision reads happen after every probe, including
+          # the rate-limit checks in strict mode. Fail closed on any alias drift.
+          final_revisions="$RUNNER_TEMP/prior-smoke-final-revisions.jsonl"
+          : > "$final_revisions"
+          for observation in 1 2; do
+            observed="$(curl --fail --silent --show-error --max-time 20 "https://$PRODUCTION_DOMAIN/health" | jq -er 'select(.status == "healthy") | .revision')"
+            test "$observed" = "$PREVIOUS_SHA"
+            printf '%s\n' "$observed" | jq -R '{revision: ., verified_at: (now | todateiso8601)}' >> "$final_revisions"
+            if [ "$observation" = 1 ]; then sleep 2; fi
+          done
+      - name: Upload prior read-only smoke evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prior-read-only-smoke
+          path: |
+            ${{ runner.temp }}/prior-smoke.json
+            ${{ runner.temp }}/prior-smoke-final-revisions.jsonl
+          if-no-files-found: warn
+          retention-days: 14
 
   migrate:
     name: Migrate
@@ -146,7 +247,28 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 scripts/check_sha_green.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"
+          manifest="$RUNNER_TEMP/release-evidence.json"
+          rm -f "$manifest"
+          python3 scripts/check_sha_green.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --require-staging --manifest "$manifest"
+          python3 -I -S - "$GITHUB_SHA" "$manifest" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          # Import both reviewed policies from this checked-out revision, not an
+          # artifact produced by an untrusted CI job. -I -S excludes external Python setup.
+          root = Path.cwd()
+          sys.path[:0] = [str(root), str(root / "qa-engine")]
+          from scripts.check_sha_green import REQUIRED_CHECKS
+          from autonomous.release_gate import validate_candidate_manifest
+
+          with Path(sys.argv[2]).open(encoding="utf-8") as source:
+              evidence = json.load(source)
+          blockers = validate_candidate_manifest(evidence, sys.argv[1], required_checks=REQUIRED_CHECKS)
+          if blockers:
+              raise SystemExit("Release CI evidence rejected: " + "; ".join(blockers))
+          print("Independent release CI evidence validation passed")
+          PY
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
       - name: Promote the build of this commit
         id: promote
@@ -160,21 +282,156 @@ jobs:
           python scripts/vercel_release.py promote --sha "$GITHUB_SHA" --deployment "$TARGET" --expected-previous "$PREVIOUS"
       - name: Smoke the live site
         run: |
-          python qa-engine/deploy_smoke.py \
+          smoke_report="$RUNNER_TEMP/candidate-smoke.json"
+          rm -f "$smoke_report"
+          python3 qa-engine/deploy_smoke.py \
             --base-url "https://$PRODUCTION_DOMAIN" --profile production \
-            --expected-revision "$GITHUB_SHA" --output-markdown smoke.md
+            --expected-revision "$GITHUB_SHA" --output-json "$smoke_report"
+          python3 -I -S - "$GITHUB_SHA" "$smoke_report" strict "$PRODUCTION_DOMAIN" <<'PY'
+          import json
+          import re
+          import sys
+          from pathlib import Path
+
+          expected, evidence_path, mode, domain = sys.argv[1:]
+          profile = json.loads(Path(".qa/deploy-smoke.json").read_text(encoding="utf-8"))["profiles"]["production"]
+          read_names = [check["name"] for check in profile["checks"]]
+          rate_names = [check["name"] for check in profile["rate_limit_checks"]]
+          mandatory_read = {
+              "api-health", "spa-shell", "unknown-path-404", "db-backed-airports",
+              "fintech-defect-catalog", "healthcare-practitioners", "telecom-plans",
+              "ecommerce-products", "evidence-latest", "openapi-contract",
+          }
+          mandatory_rate = {"ai-rate-limit-same-ip", "qa-post-rate-limit-same-ip"}
+          if mode not in {"read-only", "strict"} or not mandatory_read <= set(read_names) or not mandatory_rate <= set(rate_names):
+              raise SystemExit("Production smoke policy is incomplete")
+          required = read_names + (rate_names if mode == "strict" else [])
+          if len(required) != len(set(required)):
+              raise SystemExit("Production smoke check names are not unique")
+
+          report = json.loads(Path(evidence_path).read_text(encoding="utf-8"))
+          checks = report["checks"]
+          observations = report["revision_observations"]
+          if (
+              not re.fullmatch(r"[0-9a-f]{40}", expected)
+              or report.get("profile") != "production"
+              or report.get("base_url") != f"https://{domain}"
+              or report.get("verdict") != "PASS"
+              or report.get("expected_revision") != expected
+              or report.get("served_revision") != expected
+              or observations[-2:] != [expected, expected]
+              or sorted(check["name"] for check in checks) != sorted(required)
+              or any(
+                  check.get("passed") is not True
+                  or type(check.get("attempts")) is not int
+                  or check["attempts"] <= 0
+                  or check.get("failures") != []
+                  for check in checks
+              )
+              or report.get("summary") != {"total": len(required), "passed": len(required), "failed": 0, "warnings": 0}
+          ):
+              raise SystemExit("Production smoke evidence incomplete, unmeasured, or wrong revision")
+          print(f"Measured {len(required)}/{len(required)} checks in {mode} mode on {expected}")
+          PY
+          # Final independent revision reads happen after every probe, including
+          # the rate-limit checks in strict mode. Fail closed on any alias drift.
+          final_revisions="$RUNNER_TEMP/candidate-smoke-final-revisions.jsonl"
+          : > "$final_revisions"
+          for observation in 1 2; do
+            observed="$(curl --fail --silent --show-error --max-time 20 "https://$PRODUCTION_DOMAIN/health" | jq -er 'select(.status == "healthy") | .revision')"
+            test "$observed" = "$GITHUB_SHA"
+            printf '%s\n' "$observed" | jq -R '{revision: ., verified_at: (now | todateiso8601)}' >> "$final_revisions"
+            if [ "$observation" = 1 ]; then sleep 2; fi
+          done
       - name: Roll back to the previous deployment
         id: rollback
         if: (failure() || cancelled()) && steps.promote.outputs.previous_id != ''
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          PREVIOUS_ID: ${{ steps.promote.outputs.previous_id }}
-          PREVIOUS_SHA: ${{ steps.promote.outputs.previous_sha }}
+          TARGET: ${{ needs.preflight.outputs.target }}
+          PREVIOUS_ID: ${{ needs.preflight.outputs.previous }}
+          PREVIOUS_SHA: ${{ needs.preflight.outputs.previous_sha }}
+          OBSERVED_PREVIOUS_ID: ${{ steps.promote.outputs.previous_id }}
+          OBSERVED_PREVIOUS_SHA: ${{ steps.promote.outputs.previous_sha }}
         run: |
-          python scripts/vercel_release.py rollback --to "$PREVIOUS_ID"
-          python qa-engine/deploy_smoke.py \
+          test "$OBSERVED_PREVIOUS_ID" = "$PREVIOUS_ID"
+          test "$OBSERVED_PREVIOUS_SHA" = "$PREVIOUS_SHA"
+          python3 scripts/vercel_release.py rollback --to "$PREVIOUS_ID" \
+            --expected-candidate "$TARGET" --expected-candidate-sha "$GITHUB_SHA" \
+            --expected-previous-sha "$PREVIOUS_SHA"
+          smoke_report="$RUNNER_TEMP/rollback-smoke.json"
+          rm -f "$smoke_report"
+          python3 qa-engine/deploy_smoke.py \
             --base-url "https://$PRODUCTION_DOMAIN" --profile production \
-            --expected-revision "$PREVIOUS_SHA"
+            --expected-revision "$PREVIOUS_SHA" --output-json "$smoke_report"
+          python3 -I -S - "$PREVIOUS_SHA" "$smoke_report" strict "$PRODUCTION_DOMAIN" <<'PY'
+          import json
+          import re
+          import sys
+          from pathlib import Path
+
+          expected, evidence_path, mode, domain = sys.argv[1:]
+          profile = json.loads(Path(".qa/deploy-smoke.json").read_text(encoding="utf-8"))["profiles"]["production"]
+          read_names = [check["name"] for check in profile["checks"]]
+          rate_names = [check["name"] for check in profile["rate_limit_checks"]]
+          mandatory_read = {
+              "api-health", "spa-shell", "unknown-path-404", "db-backed-airports",
+              "fintech-defect-catalog", "healthcare-practitioners", "telecom-plans",
+              "ecommerce-products", "evidence-latest", "openapi-contract",
+          }
+          mandatory_rate = {"ai-rate-limit-same-ip", "qa-post-rate-limit-same-ip"}
+          if mode not in {"read-only", "strict"} or not mandatory_read <= set(read_names) or not mandatory_rate <= set(rate_names):
+              raise SystemExit("Production smoke policy is incomplete")
+          required = read_names + (rate_names if mode == "strict" else [])
+          if len(required) != len(set(required)):
+              raise SystemExit("Production smoke check names are not unique")
+
+          report = json.loads(Path(evidence_path).read_text(encoding="utf-8"))
+          checks = report["checks"]
+          observations = report["revision_observations"]
+          if (
+              not re.fullmatch(r"[0-9a-f]{40}", expected)
+              or report.get("profile") != "production"
+              or report.get("base_url") != f"https://{domain}"
+              or report.get("verdict") != "PASS"
+              or report.get("expected_revision") != expected
+              or report.get("served_revision") != expected
+              or observations[-2:] != [expected, expected]
+              or sorted(check["name"] for check in checks) != sorted(required)
+              or any(
+                  check.get("passed") is not True
+                  or type(check.get("attempts")) is not int
+                  or check["attempts"] <= 0
+                  or check.get("failures") != []
+                  for check in checks
+              )
+              or report.get("summary") != {"total": len(required), "passed": len(required), "failed": 0, "warnings": 0}
+          ):
+              raise SystemExit("Production smoke evidence incomplete, unmeasured, or wrong revision")
+          print(f"Measured {len(required)}/{len(required)} checks in {mode} mode on {expected}")
+          PY
+          # Final independent revision reads happen after every probe, including
+          # the rate-limit checks in strict mode. Fail closed on any alias drift.
+          final_revisions="$RUNNER_TEMP/rollback-smoke-final-revisions.jsonl"
+          : > "$final_revisions"
+          for observation in 1 2; do
+            observed="$(curl --fail --silent --show-error --max-time 20 "https://$PRODUCTION_DOMAIN/health" | jq -er 'select(.status == "healthy") | .revision')"
+            test "$observed" = "$PREVIOUS_SHA"
+            printf '%s\n' "$observed" | jq -R '{revision: ., verified_at: (now | todateiso8601)}' >> "$final_revisions"
+            if [ "$observation" = 1 ]; then sleep 2; fi
+          done
+      - name: Upload release and recovery smoke evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-and-rollback-smoke
+          path: |
+            ${{ runner.temp }}/candidate-smoke.json
+            ${{ runner.temp }}/candidate-smoke-final-revisions.jsonl
+            ${{ runner.temp }}/rollback-smoke.json
+            ${{ runner.temp }}/rollback-smoke-final-revisions.jsonl
+          if-no-files-found: warn
+          retention-days: 14
       - name: Job summary
         if: always()
         env:
@@ -182,7 +439,7 @@ jobs:
           ROLLBACK: ${{ steps.rollback.outcome }}
         run: |
           printf 'Release of `%s`: **%s** (rollback: %s)\n\n' "$GITHUB_SHA" "$RESULT" "$ROLLBACK" >> "$GITHUB_STEP_SUMMARY"
-          if [ -f smoke.md ]; then cat smoke.md >> "$GITHUB_STEP_SUMMARY"; fi
+          printf 'See the release-and-rollback-smoke artifact for measured JSON evidence.\n' >> "$GITHUB_STEP_SUMMARY"
 
   alert:
     name: Alert on failure or recovery
