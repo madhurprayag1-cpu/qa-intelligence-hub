@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Dry-run by default; candidate execution requires all owner opt-ins"
+        description: "Dry-run available; candidate blocked until independent verifier integration"
         required: true
         type: choice
         options: [dry-run, candidate]
@@ -64,6 +64,16 @@ jobs:
             echo "::error::Owner-dispatched main and exact approved base SHA are required."
             exit 1
           fi
+
+      # Candidate execution cannot start until a separately trusted verifier
+      # exists. An owner label, self-generated focused test report or arbitrary
+      # artifact cannot establish independent acceptance-test provenance.
+      - name: Require authenticated independent acceptance verifier
+        if: inputs.mode == 'candidate'
+        run: |
+          set -euo pipefail
+          echo "::error::Independent acceptance verifier and immutable owner-approved testcase snapshot are not configured. Candidate mode is blocked before spend."
+          exit 1
 
       - name: Check opt-in candidate configuration
         env:
@@ -810,8 +820,20 @@ jobs:
                       "issue_number": number, "approved_paths": paths, "candidate_tree_sha": tree,
                       "changes": proposal["files"], "focused_report_digest": evidence["report_digest"]}
           (TEMP / "verified-candidate.json").write_text(json.dumps(verified), encoding="utf-8")
-          print("Candidate exact tree verified without running candidate code.")
+          print("Candidate exact tree verified; focused evidence is advisory only, publication not authorized.")
           PY
+      # This is a second independent fail-closed barrier. Focused green evidence
+      # from the sandbox is advisory, not authorization to mint a write token.
+      # A future implementation must authenticate the independent verifier run,
+      # immutable non-model-editable test source, owner-approved criteria to
+      # testcase IDs, exact requirement/base/candidate and report digest, and
+      # verify the resume provenance before calling review_publish_evidence.
+      - name: Require independently authenticated publication evidence
+        run: |
+          set -euo pipefail
+          echo "::error::Independent acceptance execution and authenticated publication evidence are unavailable; focused results alone cannot authorize a draft."
+          exit 1
+
       - name: Mint restricted GitHub App installation token
         id: publisher-token
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
