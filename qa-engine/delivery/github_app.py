@@ -57,6 +57,8 @@ def draft_pr_request(pr: DraftPR, *, observed_base_sha: str, observed_head_sha: 
 REPOSITORY = "madhurprayag1-cpu/qa-intelligence-hub"
 API_ROOT = "https://api.github.com/repos/" + REPOSITORY
 BRANCH_PATTERN = re.compile(r"agent/(?P<role>frontend-agent|e2e-agent|qa-engine-agent)/[A-Za-z0-9][A-Za-z0-9-]{0,100}")
+CLAIM_PREFIX = "refs/tags/autosdlc-claims/"
+ENVELOPE_DIGEST = re.compile(r"[0-9a-f]{64}")
 MAX_RESPONSE = 8 * 1024 * 1024
 MAX_CHANGE_BYTES = 128_000
 TIMEOUT = 20
@@ -66,6 +68,16 @@ Transport = Callable[[str, str, dict[str, str], bytes | None, int], tuple[int, b
 
 class PublicationError(RuntimeError):
     """Fail closed without returning headers, response bodies or credentials."""
+
+
+@dataclass(frozen=True)
+class ExecutionReservation:
+    """Evidence of one fresh claim, not independent authorization to spend."""
+
+    repository: str
+    base_sha: str
+    envelope_digest: str
+    ref: str
 
 
 @dataclass(frozen=True)
@@ -228,6 +240,27 @@ class _GitHub:
             or data.get("ref") != "refs/heads/" + branch
         ):
             raise PublicationError("Invalid remote ref identity")
+        return obj["sha"]
+
+    def claim_ref(self, envelope_digest: str, *, optional: bool = False) -> str | None:
+        # Claim tags are deliberately outside branch cleanup. Only fixed-prefix,
+        # fully validated lightweight tags pointing directly to commits qualify.
+        if not isinstance(envelope_digest, str) or not ENVELOPE_DIGEST.fullmatch(envelope_digest):
+            raise ValueError("Invalid execution envelope digest")
+        ref = CLAIM_PREFIX + envelope_digest
+        status, data = self.request(
+            "GET", "/git/ref/" + ref.removeprefix("refs/"), ok=(200, 404) if optional else (200,)
+        )
+        if status == 404:
+            return None
+        obj = data.get("object") if isinstance(data, dict) else None
+        if (
+            not isinstance(obj, dict)
+            or obj.get("type") != "commit"
+            or not valid_sha(obj.get("sha"))
+            or data.get("ref") != ref
+        ):
+            raise PublicationError("Invalid execution claim ref identity")
         return obj["sha"]
 
     def assert_main(self, base_sha: str) -> None:
@@ -449,3 +482,43 @@ def publish_draft(candidate: CandidatePublication, *, token: str, transport: Tra
     if api.ref(candidate.branch) != sha:
         raise PublicationError("Remote branch moved during draft creation")
     return result
+
+
+def reserve_execution(
+    *,
+    repository: str,
+    base_sha: str,
+    envelope_digest: str,
+    token: str,
+    transport: Transport | None = None,
+) -> ExecutionReservation:
+    """Atomically claim one trusted, stable execution envelope before spend.
+
+    Only a fresh acknowledged creation and exact readback against still-current
+    main qualify. Unlike draft publication, an existing claim is never reused:
+    a prior run could already have spent money, including after a timeout.
+    The caller independently validates authorization, policy and the complete
+    stable envelope, then binds this evidence to the current run/attempt.
+    Claim tags must be protected from deletion/update in the repository before
+    live use. No release object or tag metadata is created here.
+    """
+    if repository != REPOSITORY or not valid_sha(base_sha):
+        raise ValueError("Execution claim outside authorized repository or base")
+    if not isinstance(envelope_digest, str) or not ENVELOPE_DIGEST.fullmatch(envelope_digest):
+        raise ValueError("Invalid execution envelope digest")
+    api = _GitHub(token, _http if transport is None else transport)
+    api.assert_main(base_sha)
+    if api.claim_ref(envelope_digest, optional=True) is not None:
+        raise PublicationError("Execution already reserved; no spend authorized")
+    api.assert_main(base_sha)
+    ref = CLAIM_PREFIX + envelope_digest
+    status, raw = api.request("POST", "/git/refs", payload={"ref": ref, "sha": base_sha}, ok=(201, 422))
+    if status != 201:
+        raise PublicationError("Execution claim collision; no spend authorized")
+    obj = raw.get("object") if isinstance(raw, dict) else None
+    if not isinstance(obj, dict) or obj.get("type") != "commit" or obj.get("sha") != base_sha or raw.get("ref") != ref:
+        raise PublicationError("Unconfirmed execution reservation; no spend authorized")
+    if api.claim_ref(envelope_digest) != base_sha:
+        raise PublicationError("Execution claim ref changed; no spend authorized")
+    api.assert_main(base_sha)
+    return ExecutionReservation(repository, base_sha, envelope_digest, ref)
