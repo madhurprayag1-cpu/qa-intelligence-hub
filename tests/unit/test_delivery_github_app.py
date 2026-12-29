@@ -374,3 +374,128 @@ class BranchOwnershipTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     publish_draft(request, token=TOKEN, transport=fake)
                 self.assertEqual(fake.calls, [])
+
+
+DIGEST = "9" * 64
+CLAIM = "refs/tags/autosdlc-claims/" + DIGEST
+
+
+class FakeReservationAPI:
+    def __init__(self):
+        self.calls = []
+        self.claim = None
+        self.main_reads = 0
+        self.main_moves_at = None
+        self.conflict = False
+        self.timeout = False
+        self.bad_response = False
+        self.bad_readback = False
+        self.unknown_read = False
+
+    def __call__(self, method, url, headers, body, timeout):
+        assert url.startswith("https://api.github.com/repos/" + REPO + "/")
+        assert headers["Authorization"] == "Bearer " + TOKEN and timeout == 20
+        path = url.split("/repos/" + REPO, 1)[1]
+        data = json.loads(body) if body else None
+        self.calls.append((method, path, data))
+
+        def reply(status, result):
+            return status, json.dumps(result).encode()
+
+        def ref(name, sha):
+            return {"ref": name, "object": {"type": "commit", "sha": sha}}
+
+        if method == "GET" and path == "/git/ref/heads/main":
+            self.main_reads += 1
+            main = "f" * 40 if self.main_moves_at and self.main_reads >= self.main_moves_at else BASE
+            return reply(200, ref("refs/heads/main", main))
+        if method == "GET" and path == "/git/ref/" + CLAIM.removeprefix("refs/"):
+            if self.unknown_read:
+                return reply(503, {"message": TOKEN})
+            if self.claim is None:
+                return reply(404, {})
+            return reply(200, ref(CLAIM, "f" * 40 if self.bad_readback else self.claim))
+        if method == "POST" and path == "/git/refs":
+            assert data == {"ref": CLAIM, "sha": BASE}
+            self.claim = BASE
+            if self.conflict:
+                return reply(422, {})
+            if self.timeout:
+                raise TimeoutError(TOKEN)
+            return reply(201, ref(CLAIM, "f" * 40 if self.bad_response else BASE))
+        raise AssertionError(f"Unexpected reservation API call: {method} {path}")
+
+    @property
+    def writes(self):
+        return [(method, path, data) for method, path, data in self.calls if method != "GET"]
+
+
+class ReservationTests(unittest.TestCase):
+    def reserve(self, fake, **overrides):
+        args = {"repository": REPO, "base_sha": BASE, "envelope_digest": DIGEST, "token": TOKEN, "transport": fake}
+        return github_app.reserve_execution(**{**args, **overrides})
+
+    def test_fresh_claim_is_exact_readback_evidence_not_reusable_authorization(self):
+        fake = FakeReservationAPI()
+        result = self.reserve(fake)
+        self.assertEqual(
+            (result.repository, result.base_sha, result.envelope_digest, result.ref), (REPO, BASE, DIGEST, CLAIM)
+        )
+        self.assertEqual(fake.writes, [("POST", "/git/refs", {"ref": CLAIM, "sha": BASE})])
+        with self.assertRaises(PublicationError):
+            self.reserve(fake)
+        self.assertEqual(len(fake.writes), 1)
+
+    def test_invalid_input_fails_without_api(self):
+        for values in (
+            {"repository": "other/repo"},
+            {"base_sha": "main"},
+            {"envelope_digest": "../other"},
+            {"envelope_digest": "A" * 64},
+            {"envelope_digest": "1" * 63},
+            {"envelope_digest": None},
+            {"base_sha": None},
+        ):
+            with self.subTest(values=values):
+                fake = FakeReservationAPI()
+                with self.assertRaises(ValueError):
+                    self.reserve(fake, **values)
+                self.assertEqual(fake.calls, [])
+
+    def test_any_existing_claim_never_reused_even_at_another_base(self):
+        for sha in (BASE, "f" * 40):
+            with self.subTest(sha=sha):
+                fake = FakeReservationAPI()
+                fake.claim = sha
+                with self.assertRaises(PublicationError):
+                    self.reserve(fake)
+                self.assertEqual(fake.writes, [])
+
+    def test_concurrent_duplicate_and_ambiguous_timeout_never_authorize_or_retry(self):
+        for fault in ("conflict", "timeout", "bad_response", "bad_readback"):
+            with self.subTest(fault=fault):
+                fake = FakeReservationAPI()
+                setattr(fake, fault, True)
+                with self.assertRaises(PublicationError) as caught:
+                    self.reserve(fake)
+                self.assertNotIn(TOKEN, str(caught.exception))
+                self.assertEqual(len(fake.writes), 1)
+                with self.assertRaises(PublicationError):
+                    self.reserve(fake)
+                self.assertEqual(len(fake.writes), 1)
+
+    def test_main_moves_before_or_after_reservation_fails_closed(self):
+        for when, writes in ((1, 0), (2, 0), (3, 1)):
+            with self.subTest(when=when):
+                fake = FakeReservationAPI()
+                fake.main_moves_at = when
+                with self.assertRaises(PublicationError):
+                    self.reserve(fake)
+                self.assertEqual(len(fake.writes), writes)
+
+    def test_unknown_claim_lookup_never_authorizes_or_mutates(self):
+        fake = FakeReservationAPI()
+        fake.unknown_read = True
+        with self.assertRaises(PublicationError):
+            self.reserve(fake)
+        self.assertEqual(fake.writes, [])
