@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Exact Candidate Release Evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "candidate_sha",
+    "generated_at",
+    "checks",
+    "browser_projects",
+    "verdict",
+    "blockers"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "candidate_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "conclusion",
+          "check_run_id",
+          "head_sha",
+          "completed_at",
+          "app_id",
+          "workflow_path",
+          "workflow_run_id"
+        ],
+        "properties": {
+          "status": {
+            "const": "completed"
+          },
+          "conclusion": {
+            "const": "success"
+          },
+          "check_run_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "head_sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "app_id": {
+            "const": 15368
+          },
+          "workflow_path": {
+            "type": "string",
+            "pattern": "^\\.github/workflows/[a-z0-9-]+\\.yml$"
+          },
+          "workflow_run_id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "browser_projects": {
+      "const": [
+        "firefox",
+        "webkit",
+        "mobile-chrome",
+        "mobile-safari"
+      ]
+    },
+    "verdict": {
+      "enum": [
+        "GO",
+        "NO_GO"
+      ]
+    },
+    "blockers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "GO"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "checks": {
+            "minProperties": 18,
+            "maxProperties": 18,
+            "required": [
+              "backend",
+              "frontend",
+              "e2e",
+              "checkpoint",
+              "security",
+              "regression-fast-lane",
+              "workflow-lint",
+              "sbom-and-scan (backend)",
+              "sbom-and-scan (frontend)",
+              "catalog",
+              "ruff",
+              "mypy",
+              "Analyze (python)",
+              "Analyze (javascript-typescript)",
+              "E2E (firefox)",
+              "E2E (webkit)",
+              "E2E (mobile-chrome)",
+              "E2E (mobile-safari)"
+            ]
+          },
+          "blockers": {
+            "maxItems": 0
+          }
+        }
+      }
+    }
+  ]
+}

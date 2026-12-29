@@ -1,0 +1,56 @@
+name: Release Rehearsal
+# Mock rehearsal is diagnostic only and never qualifies as authentic staging proof.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/check_sha_green.py'
+      - 'scripts/vercel_release.py'
+      - '.github/workflows/*release*.yml'
+      - '.github/workflows/nightly-cross-browser.yml'
+      - '.github/workflows/migrate-production.yml'
+      - 'tests/unit/test_release*.py'
+      - 'tests/unit/test_check_sha_green.py'
+  workflow_dispatch:
+    inputs:
+      staging:
+        description: Request actual staging proof (blocked until isolated staging is configured)
+        type: boolean
+        default: false
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  mock-rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install test dependencies
+        run: pip install -r backend/requirements-dev.txt
+      - name: Rehearse exact evidence and mocked rollback
+        run: |
+          python -m pytest tests/unit/test_check_sha_green.py tests/unit/test_release_candidate_manifest.py tests/unit/test_release_production.py tests/unit/test_release_rehearsal.py
+
+
+  staging-rehearsal:
+    name: Staging release rehearsal
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Intentionally NO staging secrets, production tokens, deployment or DB access.
+    # A distinct protected staging environment, separate staging project/domain,
+    # non-production token, synthetic PostgreSQL branch, and real rehearsal are
+    # not yet configured/proven. Never replace this failure with a mock PASS.
+    steps:
+      - name: Staging infrastructure not configured
+        run: |
+          echo "::error::Authentic staging rehearsal is not configured; production release must remain blocked."
+          exit 1

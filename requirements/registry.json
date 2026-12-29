@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "note": "Requirements derived from the implemented SUT behaviour and its existing tests/docs (not new business rules). Owner reviewed every entry on 2026-12-17 and kept all 61. Risk drives the traceability gate: see qa-engine/traceability.py --block-risk.",
+  "note": "Requirements derived from the implemented SUT behaviour and its existing tests/docs (not new business rules). Owner reviewed the original 61 entries on 2026-12-17. The autonomous-delivery controls appended on 2026-12-30 derive from the owner-approved roadmap; these are synthetic test controls, not evidence of live activation. Risk drives the traceability gate: see qa-engine/traceability.py --block-risk.",
   "requirements": [
     {"id": "REQ-AUTH-001", "title": "Login issues a signed JWT; wrong passwords and tampered tokens are rejected", "risk": "HIGH", "area": "security", "source": "docs/SECURITY_ENDPOINT_INVENTORY.md; tests/security/test_auth_rbac_idor.py"},
     {"id": "REQ-AUTHZ-001", "title": "A passenger cannot read, cancel or pay for another passenger's booking (IDOR)", "risk": "HIGH", "area": "security", "source": "tests/security/test_auth_rbac_idor.py; tests/security/test_booking_owner_isolation.py"},
@@ -62,6 +62,9 @@
     {"id": "REQ-EC-AUTHZ-001", "title": "Only the order's owner or an admin can read, update or refund an order; order lists return only the caller's own orders", "risk": "HIGH", "area": "ecommerce", "source": "tests/domains/ecommerce/test_ecommerce_ownership_integrity.py"},
     {"id": "REQ-EC-DURABLE-001", "title": "A database failure during checkout, refund or order listing returns 503 and leaves no partial order; order IDs do not repeat after a cold start", "risk": "HIGH", "area": "ecommerce", "source": "tests/domains/ecommerce/test_ecommerce_ownership_integrity.py"},
     {"id": "REQ-EC-DEFECT-001", "title": "Synthetic E-commerce defects are listed in the defect catalog and change behaviour only when the X-Simulate-Defect header names one exactly", "risk": "MEDIUM", "area": "ecommerce", "source": "tests/domains/ecommerce/test_ecommerce_domain.py; tests/domains/ecommerce/test_ecommerce_ownership_integrity.py"},
-    {"id": "REQ-EC-RAG-001", "title": "The E-commerce knowledge base provides at least five ecommerce-scoped policy documents", "risk": "LOW", "area": "ecommerce", "source": "tests/domains/ecommerce/test_ecommerce_domain.py"}
+    {"id": "REQ-EC-RAG-001", "title": "The E-commerce knowledge base provides at least five ecommerce-scoped policy documents", "risk": "LOW", "area": "ecommerce", "source": "tests/domains/ecommerce/test_ecommerce_domain.py"},
+    {"id": "REQ-AUTO-INTAKE-001", "title": "A trusted owner requirement binds an exact canonical digest and dry-run planning cannot mutate or release", "risk": "HIGH", "area": "autonomous-delivery", "source": "docs/AUTONOMOUS_DELIVERY.md; tests/unit/test_autonomous_delivery_pilots.py"},
+    {"id": "REQ-AUTO-REVIEW-001", "title": "A green focused test alone cannot authorize publication; exact independent acceptance testcase coverage is required", "risk": "HIGH", "area": "autonomous-delivery", "source": "docs/AUTONOMOUS_DELIVERY.md; tests/unit/test_autonomous_delivery_pilots.py"},
+    {"id": "REQ-AUTO-RELEASE-001", "title": "An independently validated exact-revision release manifest rejects missing or failing required checks even when a GO label is present", "risk": "HIGH", "area": "autonomous-delivery", "source": "docs/AUTONOMOUS_DELIVERY.md; tests/unit/test_autonomous_delivery_pilots.py"}
   ]
 }

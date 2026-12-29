@@ -22,9 +22,14 @@ concurrency:
 jobs:
   probe:
     name: Probe /health/ready
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
+      measurement_status: ${{ steps.probe.outputs.status }}
+      measurement_revision: ${{ steps.probe.outputs.revision }}
+      observation_expected_revision: ${{ steps.probe.outputs.expected_revision }}
+      measured_at: ${{ steps.probe.outputs.measured_at }}
       summary: ${{ steps.probe.outputs.summary }}
     env:
       # Same production domain as post-deploy-smoke.yml: a fixed value or repo
@@ -40,6 +45,11 @@ jobs:
             *) echo "::error::PRODUCTION_URL must be an https URL"; exit 2 ;;
           esac
           url="${PRODUCTION_URL%/}/health/ready"
+          # Measure the serving revision immediately before and after readiness.
+          get_revision() {
+            curl --fail --silent --max-time 10 --connect-timeout 5 "${PRODUCTION_URL%/}/health" | python3 -c 'import json, re, sys; value=json.load(sys.stdin).get("revision", ""); print(value if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) else "unknown")' 2>/dev/null || true
+          }
+          before="$(get_revision)"
           attempts=3
           lines=()
           code=000
@@ -55,6 +65,27 @@ jobs:
             [ "$i" -lt "$attempts" ] && sleep 10
           done
           if [ "$code" = "200" ]; then verdict="ready (HTTP 200)"; else verdict="NOT ready (last HTTP $code; 000 = no response)"; fi
+          after="$(get_revision)"
+          status=NOT_MEASURED
+          revision=unknown
+          expected=unknown
+          if [ "$before" = "$after" ] && printf '%s' "$before" | grep -Eqx '[0-9a-f]{40}'; then
+            expected="$before"
+            revision="$after"
+            [ "$code" != 200 ] || status=PASS
+          fi
+          if [ "$code" != 200 ]; then status=FAIL; fi
+          if [ "$revision" != unknown ] && [ "$revision" != "$GITHUB_SHA" ]; then
+            echo "::notice::Serving revision may lag main or be a rollback; serving revision is $revision, main is $GITHUB_SHA."
+            echo "Revision drift: serving $revision, main $GITHUB_SHA (informational)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          {
+            echo "status=$status"
+            echo "revision=$revision"
+            echo "expected_revision=$expected"
+            echo "measured_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_OUTPUT"
+          echo "Measurement: $status (revision: $revision)" >> "$GITHUB_STEP_SUMMARY"
           summary="Uptime probe: GET $url -> $verdict"$'\n\n'"$(printf '%s\n' "${lines[@]}")"
           {
             echo "summary<<UPTIME_PROBE_EOF"
@@ -68,13 +99,44 @@ jobs:
             exit 1
           fi
 
+      - name: Verify monitoring measurement
+        if: always() && steps.probe.outputs.status == 'PASS'
+        run: echo "A passing monitoring observation was measured."
+
+      - name: Record measured failure
+        if: always() && steps.probe.outputs.status == 'FAIL'
+        run: echo "A failing monitoring observation was measured."
+
+      - name: Enforce monitoring observation
+        if: always()
+        env:
+          OBSERVATION: ${{ steps.probe.outputs.status }}
+        run: |
+          case "$OBSERVATION" in
+            PASS) exit 0 ;;
+            FAIL) echo "::error::Measured observation failed"; exit 1 ;;
+            *) echo "::error::NOT_MEASURED: mandatory observation has no passing evidence"; exit 2 ;;
+          esac
+
+  branch-dispatch-refused:
+    name: Uptime monitor refused outside main
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Refuse untrusted branch
+        run: |
+          echo "::error::This live monitor is main-only. No checkout or service credential was used."
+          exit 1
+
   alert:
     name: Alert on failure or recovery
     needs: probe
     # Scheduled runs and manual runs on main only.
     if: >-
       always() && needs.probe.result != 'skipped' &&
-      (github.event_name == 'schedule' || github.ref == 'refs/heads/main')
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     # Least privilege: only this job, which runs no product code, can write issues.
     permissions:
       contents: read
@@ -85,6 +147,10 @@ jobs:
       source: uptime-probe
       title: Production /health/ready not ready
       result: ${{ needs.probe.result }}
+      revision: ${{ needs.probe.outputs.measurement_revision || github.sha }}
+      measurement-status: ${{ needs.probe.outputs.measurement_status || 'NOT_MEASURED' }}
+      expected-revision: ${{ needs.probe.outputs.observation_expected_revision }}
+      measured-at: ${{ needs.probe.outputs.measured_at }}
       summary: ${{ needs.probe.outputs.summary }}
     secrets:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

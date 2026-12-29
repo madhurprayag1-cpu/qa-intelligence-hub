@@ -450,3 +450,45 @@ The same job also blocks on:
 - **Migration round trip** (`tests/database/test_migration_roundtrip.py`, PostgreSQL only, on a throwaway database): every revision must upgrade, downgrade one step and upgrade again; `head -> base -> head` must restore an identical schema and leave no tables at `base`; and `alembic check` must report no drift.
 
 A migration whose `downgrade()` fails or loses schema objects therefore cannot merge, which keeps rollback possible.
+
+---
+
+## 9. Planned autonomous release mode (not active)
+
+The [Autonomous Software Delivery roadmap](AUTONOMOUS_DELIVERY.md) proposes a
+protected release workflow. Until it is independently verified, authorized and
+explicitly enabled, the procedure in sections 7 and 8 remains authoritative.
+A draft workflow or a successful simulated rollback is not an operator approval.
+
+The future gate must require all actual mandatory CI/security checks and
+candidate-bound four-browser zero-flake evidence, not only the six named checks
+listed in the current implementation. Missing, skipped, stale, pending,
+failed or wrong-revision evidence blocks the release. Recheck the authorized
+main SHA and matching immutable READY Vercel build immediately before migration
+and again before promotion. Serialize promotions; abort on candidate drift.
+
+Rehearse additive, backward-compatible migrations on isolated synthetic data.
+Use a disposable test database and designated staging target; the current preview
+build policy does not establish a production-equivalent staging deployment. A
+new staging project, database branch, paid resource or credential requires its
+own authorized setup. PR validation and deliberately failing smoke/rollback
+rehearsals must not use production resources. Real production smoke remains safe
+and revision-bound as described in section 5, including the canonical
+non-mutating rate-limit rejection checks.
+
+Before any authorized promotion, identify the previous healthy deployment and
+verify it is an available rollback target. If same-SHA post-promotion verification
+fails, a protected, authorized rollback restores that deployment and verifies
+its serving SHA and smoke again. A rollback is a code operation: never perform
+an automatic destructive database downgrade. Record a failed rollback as an
+incident and stop for escalation.
+
+**One-time operator decisions:** the proposed `production-release` environment,
+least-privilege scoped Vercel credential and `AUTO_RELEASE_ENABLED` control need
+owner authorization after successful isolated rehearsal. Keep the flag off until
+both the gates and authorization are verified. Automatic production release
+also requires authentic, fresh same-SHA staging rehearsal via
+`--require-staging`; the mock rehearsal is not sufficient and an unconfigured
+real staging job fails closed. Do not weaken branch protections,
+required reviewers or protected environments. Disable the flag as the emergency
+stop; retain evidence and reconcile any release already in progress.
