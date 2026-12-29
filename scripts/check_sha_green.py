@@ -59,8 +59,7 @@ CHECK_WORKFLOWS: Dict[str, str] = {
     "Analyze (python)": "codeql.yml",
     "Analyze (javascript-typescript)": "codeql.yml",
     **{
-        f"E2E ({name})": "nightly-cross-browser.yml"
-        for name in ("firefox", "webkit", "mobile-chrome", "mobile-safari")
+        f"E2E ({name})": "nightly-cross-browser.yml" for name in ("firefox", "webkit", "mobile-chrome", "mobile-safari")
     },
 }
 REQUIRED_CHECKS: Tuple[str, ...] = tuple(CHECK_WORKFLOWS)
@@ -211,9 +210,7 @@ def candidate_manifest(
             if completed.tzinfo is None or not timedelta(0) <= now - completed <= MAX_AGE:
                 raise ValueError("stale, future or malformed timestamp")
             url = newest.get("details_url", "")
-            match = re.fullmatch(
-                rf"https://github\.com/{re.escape(repo)}/actions/runs/(\d+)/job/{run_id}", url
-            )
+            match = re.fullmatch(rf"https://github\.com/{re.escape(repo)}/actions/runs/(\d+)/job/{run_id}", url)
             if not match:
                 raise ValueError("untrusted workflow provenance URL")
             metadata = workflow_run(int(match.group(1)))
