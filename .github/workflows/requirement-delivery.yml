@@ -1,0 +1,223 @@
+name: Requirement delivery (dry run)
+
+# Owner-triggered, read-only planning only. An issue body, label, comment or
+# public contribution must never initiate an agent or grant write authority.
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: "Open owner-authored requirement issue number"
+        required: true
+        type: string
+      approved_base_sha:
+        description: "Full current main commit SHA for this approved scope"
+        required: true
+        type: string
+      approved_paths:
+        description: "JSON array of exact owner-approved pilot paths"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: requirement-delivery-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Dry-run owner requirement plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify owner and immutable base
+        env:
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          APPROVED_BASE_SHA: ${{ inputs.approved_base_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ||
+                "$GITHUB_REPOSITORY" != madhurprayag1-cpu/qa-intelligence-hub ||
+                "$GITHUB_ACTOR" != madhurprayag1-cpu ||
+                "$TRIGGERING_ACTOR" != madhurprayag1-cpu ||
+                "$GITHUB_REF" != refs/heads/main ||
+                ! "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ||
+                "$APPROVED_BASE_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::Owner-dispatched main and exact approved base SHA are required."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify checked-out tree
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Read trusted issue and run offline planner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          APPROVED_PATHS_JSON: ${{ inputs.approved_paths }}
+          APPROVED_BASE_SHA: ${{ inputs.approved_base_sha }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          import tempfile
+          import urllib.request
+          from pathlib import Path
+
+          OWNER = "madhurprayag1-cpu"
+          REPO = "madhurprayag1-cpu/qa-intelligence-hub"
+          BASE = os.environ.get("GITHUB_SHA", "")
+
+          def stop(reason):
+              # Never print issue data, arbitrary CLI output, input values or credentials.
+              raise SystemExit(reason)
+
+          if (os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+                  or os.environ.get("GITHUB_REPOSITORY") != REPO
+                  or os.environ.get("GITHUB_REF") != "refs/heads/main"
+                  or os.environ.get("GITHUB_ACTOR") != OWNER
+                  or os.environ.get("TRIGGERING_ACTOR") != OWNER
+                  or os.environ.get("APPROVED_BASE_SHA") != BASE
+                  or not re.fullmatch(r"[0-9a-f]{40}", BASE)):
+              stop("Untrusted delivery provenance or unapproved base.")
+
+          number = os.environ.get("ISSUE_NUMBER", "")
+          if not re.fullmatch(r"[1-9][0-9]{0,9}", number):
+              stop("Invalid issue number.")
+          number = int(number)
+
+          try:
+              paths = json.loads(os.environ.get("APPROVED_PATHS_JSON", ""))
+          except (ValueError, TypeError):
+              stop("Approved paths must be a JSON array.")
+          if (not isinstance(paths, list) or not 1 <= len(paths) <= 20
+                  or any(not isinstance(path, str) or len(path) > 256
+                         or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+", path)
+                         or any(part in {".", ".."} for part in path.split("/"))
+                         or not path.startswith(("frontend/src/", "tests/ui/", "tests/unit/"))
+                         or Path(path).suffix not in {".py", ".ts", ".tsx", ".css", ".js", ".jsx"}
+                         or any(word in path.lower() for word in (
+                             "auth", "payment", "security", "secret", "release", "gate", "migration",
+                             "deploy", "governance", "policy", "delivery", "config",
+                         ))
+                         for path in paths)
+                  or len(set(paths)) != len(paths)):
+              stop("Invalid or duplicate approved paths.")
+
+          def read_api(endpoint):
+              request = urllib.request.Request(
+                  "https://api.github.com/repos/" + REPO + endpoint,
+                  headers={
+                      "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=20) as response:
+                      return json.load(response)
+              except (OSError, ValueError, KeyError):
+                  stop("GitHub source verification failed.")
+
+          # Check freshness of the owner-approved event SHA, not a moving checkout.
+          current = read_api("/git/ref/heads/main")
+          if (not isinstance(current, dict) or not isinstance(current.get("object"), dict)
+                  or current["object"].get("sha") != BASE):
+              stop("Main changed after approval; obtain a new scoped dispatch.")
+
+          issue = read_api(f"/issues/{number}")
+          if (not isinstance(issue, dict) or issue.get("number") != number
+                  or issue.get("state") != "open"
+                  or not isinstance(issue.get("user"), dict)
+                  or issue["user"].get("login") != OWNER
+                  or "pull_request" in issue or not isinstance(issue.get("body"), str)):
+              stop("An open requirement issue authored by the trusted owner is required.")
+
+          event = {
+              "repository": {"full_name": REPO},
+              "sender": {"login": OWNER},
+              "issue": {
+                  "number": number, "state": "open",
+                  "user": {"login": OWNER}, "body": issue["body"],
+              },
+          }
+          # The issue snapshot is data, never executed. It lives only in a
+          # temporary directory and is not uploaded or printed. The planner
+          # subprocess receives a minimal environment without any token/keys.
+          with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as temp:
+              source = Path(temp) / "event.json"
+              source.write_text(json.dumps(event), encoding="utf-8")
+              argv = [
+                  sys.executable, "-m", "delivery.orchestrator",
+                  "--issue-json", str(source), "--repository", REPO,
+                  "--trusted-owner", OWNER, "--base-sha", BASE,
+              ]
+              for path in paths:
+                  argv.extend(["--approved-path", path])
+              try:
+                  result = subprocess.run(
+                      argv, env={"PATH": os.environ["PATH"], "PYTHONPATH": "qa-engine",
+                                 "PYTHONDONTWRITEBYTECODE": "1"},
+                      stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
+                  )
+              except (OSError, subprocess.TimeoutExpired):
+                  stop("Offline planner unavailable.")
+              if result.returncode != 0:
+                  stop("Offline planner blocked this requirement or scope.")
+              try:
+                  plan = json.loads(result.stdout)
+              except (ValueError, TypeError):
+                  stop("Planner returned invalid evidence.")
+
+          if (not isinstance(plan, dict) or plan.get("mode") != "dry-run"
+                  or not isinstance(plan.get("state"), dict)
+                  or plan["state"].get("stage") != "PLANNED"
+                  or plan.get("mutation_performed") is not False
+                  or plan.get("release_authorized") is not False
+                  or plan.get("base_sha") != BASE
+                  or not isinstance(plan.get("approved_paths"), list)
+                  or any(not isinstance(path, str) for path in plan["approved_paths"])
+                  or len(plan["approved_paths"]) != len(paths)
+                  or set(plan["approved_paths"]) != set(paths)
+                  or type(plan.get("acceptance_count")) is not int
+                  or plan["acceptance_count"] <= 0
+                  or not isinstance(plan.get("requirement_digest"), str)
+                  or not re.fullmatch(r"[0-9a-f]{64}", plan["requirement_digest"])):
+              stop("Planner did not return exact, mutation-free PLANNED evidence.")
+
+          # Allowlist fixed metadata only. No issue text, provider output, raw
+          # plan fields, token or user-provided raw path strings are uploaded.
+          summary = {
+              "mode": "dry-run", "state": "PLANNED", "issue_number": number,
+              "base_sha": BASE, "requirement_digest": plan["requirement_digest"],
+              "approved_path_count": len(paths), "acceptance_count": plan["acceptance_count"],
+              "mutation_performed": False, "release_authorized": False,
+          }
+          report_path = Path(os.environ["RUNNER_TEMP"]) / "requirement-delivery-plan.json"
+          report_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+          print("Dry-run PLANNED; no code, issue, branch, release or deployment mutation.")
+          PY
+
+      - name: Upload safe dry-run plan evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: requirement-delivery-plan
+          path: ${{ runner.temp }}/requirement-delivery-plan.json
+          if-no-files-found: error
+          retention-days: 14
