@@ -49,6 +49,7 @@ class TestEvidence:
     skipped: int
     errors: int
     exit_code: int
+    case_ids: tuple[tuple[str, str], ...] = ()
 
     @property
     def passed(self) -> bool:
@@ -94,7 +95,7 @@ def evaluate_junit(raw: bytes, *, revision: str, run_id: str, exit_code: int) ->
             if field in node.attrib and node.attrib[field] != str(observed):
                 raise ValueError("JUnit summary contradicts case records")
     return TestEvidence(
-        revision, run_id, hashlib.sha256(raw).hexdigest(), len(cases), failed, skipped, errors, exit_code
+        revision, run_id, hashlib.sha256(raw).hexdigest(), len(cases), failed, skipped, errors, exit_code, tuple(keys)
     )
 
 
