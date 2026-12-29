@@ -30,6 +30,7 @@ def dry_run(requirement: Requirement) -> dict:
         "steps": ["INTAKE", "PLANNED", "PATCHED", "TESTED", "REVIEWED", "DRAFTED"],
         "mutation_performed": False,
         "release_authorized": False,
+        "publication_authorized": False,
         "next_gate": "Explicit scoped patch authorization and isolated execution are required.",
     }
     digest = hashlib.sha256(json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -71,6 +72,8 @@ def execute_candidate(
         "release_authorized": False,
         "draft_created": False,
         "focused_review_passed": False,
+        "independent_review_verified": False,
+        "publication_authorized": False,
     }
     started = time.monotonic()
 
@@ -127,14 +130,20 @@ def execute_candidate(
             title=f"Draft delivery for requirement #{requirement.issue_number}",
             body=f"Requirement digest: {requirement.digest}. Focused evidence: {evidence.report_digest}. Full CI and owner authorization still required.",
         )
-        # Intent only. No observed remote refs, draft creation or release is claimed.
+        # Intent only; focused candidate tests cannot grant publication authority.
+        # An independently authenticated verifier must separately check trusted evidence.
         return {
             **result,
             "state": state.to_dict(),
             "focused_review_passed": True,
             "candidate_revision": candidate.revision,
             "evidence": asdict(evidence),
-            "draft_request": {**asdict(draft), "draft": True, "requires_ref_recheck": True},
+            "draft_request": {
+                **asdict(draft),
+                "draft": True,
+                "requires_ref_recheck": True,
+                "requires_independent_verification": True,
+            },
         }
     except (ValueError, OSError, TypeError, AttributeError):
         return block("Candidate adapter or validation failed")

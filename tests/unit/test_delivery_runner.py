@@ -103,3 +103,8 @@ class RunnerTests(unittest.TestCase):
         ):
             with self.subTest(report=report), self.assertRaises(ValueError):
                 evaluate_junit(report, revision=SHA, run_id="r1", exit_code=0)
+
+    def test_evidence_preserves_exact_case_identity(self):
+        report = b'<testsuite><testcase classname="unit.trusted" name="first"/><testcase classname="unit.trusted" name="second"/></testsuite>'
+        evidence = evaluate_junit(report, revision=SHA, run_id="trusted-run", exit_code=0)
+        self.assertEqual(evidence.case_ids, (("unit.trusted", "first"), ("unit.trusted", "second")))
