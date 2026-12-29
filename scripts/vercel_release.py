@@ -4,12 +4,16 @@ Used by .github/workflows/release-production.yml after CI is green on the commit
 and the production database is migrated (docs/DEPLOYMENT.md, section 7).
 
     python scripts/vercel_release.py promote --sha <40-char commit SHA>
-    python scripts/vercel_release.py rollback --to dpl_<id>
+    python scripts/vercel_release.py rollback --to dpl_<prior> --expected-candidate dpl_<target>
+        --expected-previous-sha <prior SHA> --expected-candidate-sha <target SHA>
 
 ``promote`` waits for the production build of that SHA, records what production
 serves now (``previous_id`` and ``previous_sha`` in ``$GITHUB_OUTPUT``), then
 promotes. The outputs are written before the promotion, so a rollback target
-always exists. ``rollback`` promotes a recorded deployment again.
+always exists. ``rollback`` reconciles the live alias with both recorded deployment identities;
+only the exact candidate may be replaced by the exact READY previous build.
+The caller must establish previous-build health by revision-bound smoke before
+promotion and verify it again after rollback; READY alone is not health evidence.
 
 Nothing is built or uploaded here. The smoke checks, not this script, decide
 whether production really serves the commit.
@@ -109,6 +113,42 @@ class Vercel:
             raise ReleaseError(f"cannot tell what {domain} serves now, so there is no rollback target")
         return deployment, sha
 
+    def require_ready(self, deployment: str, sha: str) -> None:
+        """Verify the immutable deployment is a READY production build of this project."""
+        body = self._request("GET", f"/v13/deployments/{deployment}", (200,))
+        if (
+            not isinstance(body, dict)
+            or body.get("id") != deployment
+            or body.get("projectId") != self._project
+            or body.get("target") != "production"
+            or body.get("readyState") != "READY"
+            or (body.get("meta") or {}).get("githubCommitSha") != sha
+        ):
+            raise ReleaseError("recorded deployment is not an exact READY production build of this project")
+
+    def reconcile_rollback(self, domain: str, previous: Tuple[str, str], candidate: Tuple[str, str]) -> bool:
+        """Return True if a rollback was requested; False if already serving previous.
+
+        No mutating retry after an ambiguous response. A separate revision-bound
+        smoke must establish restoration (or alert if the alias changes again).
+        """
+        current = self.serving(domain)
+        if current not in (previous, candidate):
+            raise ReleaseError("production alias is neither recorded deployment; rollback blocked")
+        self.require_ready(*previous)
+        if current == previous:
+            if self.serving(domain) != previous:
+                raise ReleaseError("production alias changed during rollback reconciliation")
+            return False
+        if self.serving(domain) != candidate:
+            raise ReleaseError("production alias changed during rollback reconciliation")
+        try:
+            self.promote(previous[0])
+        except ReleaseError:
+            if self.serving(domain) != previous:
+                raise ReleaseError("rollback request outcome uncertain; no mutation retried") from None
+        return True
+
     def promote(self, deployment: str) -> None:
         self._request("POST", f"/v10/projects/{self._project}/promote/{deployment}", (201, 202))
 
@@ -159,13 +199,34 @@ def main(
     preflight.add_argument("--interval", type=float, default=15.0)
     rollback = commands.add_parser("rollback")
     rollback.add_argument("--to", required=True)
+    rollback.add_argument("--domain", default=environ.get("PRODUCTION_DOMAIN", ""))
+    rollback.add_argument("--expected-candidate")
+    rollback.add_argument("--expected-previous-sha")
+    rollback.add_argument("--expected-candidate-sha")
     args = parser.parse_args(argv)
     try:
         if args.command == "rollback":
             if not _DEPLOYMENT.fullmatch(args.to):
                 raise ReleaseError("--to must be a Vercel deployment id (dpl_...)")
-            Vercel(environ, call).promote(args.to)
-            print(f"Rolled back: {args.to} was promoted again.")
+            if not _DOMAIN.fullmatch(args.domain):
+                raise ReleaseError("--domain (or PRODUCTION_DOMAIN) must be a host name")
+            if not _DEPLOYMENT.fullmatch(args.expected_candidate or ""):
+                raise ReleaseError("--expected-candidate must be a Vercel deployment id")
+            if not _SHA.fullmatch(args.expected_previous_sha or "") or not _SHA.fullmatch(
+                args.expected_candidate_sha or ""
+            ):
+                raise ReleaseError("rollback requires both exact recorded commit SHAs")
+            if args.to == args.expected_candidate and args.expected_previous_sha != args.expected_candidate_sha:
+                raise ReleaseError("rollback deployment identities are contradictory")
+            requested = Vercel(environ, call).reconcile_rollback(
+                args.domain,
+                (args.to, args.expected_previous_sha),
+                (args.expected_candidate, args.expected_candidate_sha),
+            )
+            if requested:
+                print(f"Rollback requested for {args.to}; revision smoke must verify restoration.")
+            else:
+                print(f"Alias already serves {args.to}; no mutation; revision smoke must verify health.")
             return 0
         if not _SHA.fullmatch(args.sha):
             raise ReleaseError("--sha must be a full 40-character lowercase commit SHA")
@@ -175,6 +236,9 @@ def main(
         target = wait_for_build(vercel, args.sha, args.polls, args.interval, sleep)
         previous_id, previous_sha = vercel.serving(args.domain)
         if args.command == "preflight":
+            vercel.require_ready(previous_id, previous_sha)
+            if vercel.serving(args.domain) != (previous_id, previous_sha):
+                raise ReleaseError("production alias changed during preflight")
             write_outputs(
                 environ.get("GITHUB_OUTPUT", ""),
                 {"target_id": target, "previous_id": previous_id, "previous_sha": previous_sha},
