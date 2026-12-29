@@ -11,8 +11,16 @@ def test_mock_promotion_then_failed_smoke_restores_previous_alias(tmp_path):
 
         def __call__(self, method, url, token):
             if "/v13/deployments/" in url:
-                revision = OLD_SHA if self.serving_id == OLD else SHA
-                return 200, {"id": self.serving_id, "meta": {"githubCommitSha": revision}}
+                requested = url.split("?")[0].rsplit("/", 1)[-1]
+                selected = self.serving_id if requested == DOMAIN else requested
+                revision = OLD_SHA if selected == OLD else SHA
+                return 200, {
+                    "id": selected,
+                    "meta": {"githubCommitSha": revision},
+                    "projectId": "prj_x",
+                    "target": "production",
+                    "readyState": "READY",
+                }
             result = super().__call__(method, url, token)
             if method == "POST" and result[0] == 201:
                 self.serving_id = url.split("?")[0].rsplit("/", 1)[-1]
@@ -37,6 +45,32 @@ def test_mock_promotion_then_failed_smoke_restores_previous_alias(tmp_path):
     assert fake.serving_id == NEW
     simulated_smoke_result = False
     if not simulated_smoke_result:
-        assert invoke("rollback", "--to", OLD) == 0
+        assert (
+            invoke(
+                "rollback",
+                "--to",
+                OLD,
+                "--expected-candidate",
+                NEW,
+                "--expected-previous-sha",
+                OLD_SHA,
+                "--expected-candidate-sha",
+                SHA,
+            )
+            == 0
+        )
     assert fake.serving_id == OLD
     assert fake.promoted == [NEW, OLD]
+
+
+def test_mock_workflow_never_qualifies_as_real_staging():
+    from pathlib import Path
+
+    workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/rehearse-release.yml").read_text()
+    assert "backend/requirements-dev.txt" in workflow
+    mock, staging = workflow.split("  staging-rehearsal:", 1)
+    assert "name: Staging release rehearsal" not in mock
+    assert "name: Staging release rehearsal" in staging
+    assert "inputs.staging" in staging
+    assert "exit 1" in staging
+    assert "secrets." not in staging

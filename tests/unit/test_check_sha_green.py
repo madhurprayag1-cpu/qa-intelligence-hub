@@ -277,3 +277,102 @@ def test_required_list_is_exactly_the_documented_set():
         "E2E (mobile-chrome)",
         "E2E (mobile-safari)",
     }
+
+
+class FakeStagingGitHub(FakeGitHub):
+    """Trusted metadata/job endpoint fixtures; no real staging activity."""
+
+    def __init__(self, runs, *, workflow=None, job=None):
+        super().__init__(runs)
+        self.workflow = workflow or {}
+        self.job = job or {}
+
+    def __call__(self, url, headers):
+        if "/actions/jobs/" in url:
+            self.calls.append((url, headers))
+            return 200, {
+                "id": 2000,
+                "run_id": 2000,
+                "head_sha": SHA,
+                "name": "Staging release rehearsal",
+                "status": "completed",
+                "conclusion": "success",
+                "steps": [
+                    {"name": name, "status": "completed", "conclusion": "success"}
+                    for name in gate.STAGING_REQUIRED_STEPS
+                ],
+                **self.job,
+            }
+        if url.endswith("/actions/runs/2000"):
+            self.calls.append((url, headers))
+            return 200, {
+                "id": 2000,
+                "name": "Release Rehearsal",
+                "path": ".github/workflows/rehearse-release.yml",
+                "head_sha": SHA,
+                "head_branch": "main",
+                "repository": {"full_name": REPO},
+                "event": "workflow_dispatch",
+                "status": "completed",
+                "conclusion": "success",
+                **self.workflow,
+            }
+        return super().__call__(url, headers)
+
+
+def test_required_staging_blocks_missing_and_mock_only(tmp_path):
+    manifest = tmp_path / "manifest.json"
+    runs = _all_green() + [_run("mock-rehearsal", run_id=2000)]
+    assert _main(FakeStagingGitHub(runs), "--require-staging", "--manifest", str(manifest)) == 1
+    import json
+
+    data = json.loads(manifest.read_text())
+    assert data["verdict"] == "NO_GO"
+    assert set(data["checks"]) == set(gate.REQUIRED_CHECKS)
+
+
+def test_required_staging_accepts_only_complete_provenance_fixture(tmp_path):
+    runs = _all_green() + [_run("Staging release rehearsal", run_id=2000)]
+    assert _main(FakeStagingGitHub(runs), "--require-staging", "--manifest", str(tmp_path / "manifest")) == 0
+
+
+@pytest.mark.parametrize(
+    "workflow, job",
+    [
+        ({"path": ".github/workflows/ci.yml"}, {}),
+        ({"head_branch": "feature"}, {}),
+        ({"head_sha": "f" * 40}, {}),
+        ({"event": "pull_request"}, {}),
+        ({"conclusion": "failure"}, {}),
+        ({}, {"run_id": 3000}),
+        ({}, {"head_sha": "f" * 40}),
+        ({}, {"conclusion": "skipped"}),
+        ({}, {"steps": []}),
+        ({}, {"steps": [{"name": "mock-rehearsal", "status": "completed", "conclusion": "success"}]}),
+    ],
+)
+def test_required_staging_blocks_bad_provenance_or_missing_actual_steps(workflow, job):
+    runs = _all_green() + [_run("Staging release rehearsal", run_id=2000)]
+    assert _main(FakeStagingGitHub(runs, workflow=workflow, job=job), "--require-staging") == 1
+
+
+def test_required_staging_latest_pending_blocks():
+    runs = _all_green() + [_run("Staging release rehearsal", run_id=2000)]
+    runs.append(_run("Staging release rehearsal", run_id=3000, status="queued", conclusion=None))
+    assert _main(FakeStagingGitHub(runs), "--require-staging") == 1
+
+
+def test_staging_override_cannot_replace_complete_gate():
+    assert _main(FakeGitHub(_all_green()), "--require", "backend", "--require-staging") == 2
+
+
+def test_required_staging_stale_or_skipped_blocks():
+    from datetime import timedelta
+
+    staged = _run("Staging release rehearsal", run_id=2000)
+    staged["completed_at"] = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat()
+    assert _main(FakeStagingGitHub(_all_green() + [staged]), "--require-staging") == 1
+    staged["completed_at"] = datetime.now(timezone.utc).isoformat()
+    steps = [{"name": name, "status": "completed", "conclusion": "success"} for name in gate.STAGING_REQUIRED_STEPS]
+    steps[3]["conclusion"] = "skipped"
+    assert _main(FakeStagingGitHub(_all_green() + [staged], job={"steps": steps}), "--require-staging") == 1
