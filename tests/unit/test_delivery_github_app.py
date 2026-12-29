@@ -1,5 +1,16 @@
+import hashlib
+import json
 import unittest
-from delivery.github_app import DraftPR, draft_pr_request
+from dataclasses import replace
+
+from delivery.github_app import (
+    BlobChange,
+    CandidatePublication,
+    DraftPR,
+    PublicationError,
+    draft_pr_request,
+    publish_draft,
+)
 
 
 class GitHubAppTests(unittest.TestCase):
@@ -30,3 +41,244 @@ class GitHubAppTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             draft_pr_request(p, observed_base_sha="b" * 40, observed_head_sha="a" * 40)
+
+
+REPO = "madhurprayag1-cpu/qa-intelligence-hub"
+BRANCH = "agent/qa-engine-agent/delivery-17-abc12345"
+BASE, BASE_TREE, TREE, REMOTE = "a" * 40, "b" * 40, "c" * 40, "d" * 40
+TOKEN = "fake-installation-token"
+PATH = "frontend/src/App.tsx"
+CONTENT = "export const X = 1;\n"
+
+
+def candidate(**kwargs):
+    value = CandidatePublication(
+        repository=REPO,
+        branch=BRANCH,
+        base_sha=BASE,
+        candidate_tree_sha=TREE,
+        approved_paths=(PATH,),
+        changes=(BlobChange(PATH, CONTENT),),
+        title="Draft for issue 17",
+        body="Focused local evidence; remote full CI required.",
+    )
+    return replace(value, **kwargs)
+
+
+class FakeAPI:
+    """Faithful in-memory API boundaries; no live requests or keys."""
+
+    def __init__(self):
+        self.calls = []
+        self.posts = []
+        self.ref = None
+        self.remote_tree = TREE
+        self.remote_parent = BASE
+        self.pr = None
+        self.main_sha = BASE
+        self.main_reads = 0
+        self.stale_after = None
+        self.bad_blob = False
+        self.bad_tree = False
+        self.extra_change = False
+        self.pr_failure = False
+        self.ref_collision = False
+        self.redirect = False
+
+    def __call__(self, method, url, headers, body, timeout):
+        assert url.startswith("https://api.github.com/repos/" + REPO + "/")
+        assert headers["Authorization"] == "Bearer " + TOKEN
+        assert timeout == 20
+        path = url.split("/repos/" + REPO, 1)[1]
+        data = json.loads(body) if body else None
+        self.calls.append((method, path, data))
+        if method == "POST":
+            self.posts.append(path)
+        if self.redirect:
+            return 302, b"redirect-with-" + TOKEN.encode()
+
+        def reply(status, result):
+            return status, json.dumps(result).encode()
+
+        if path == "/git/ref/heads/main":
+            self.main_reads += 1
+            sha = "f" * 40 if self.stale_after and self.main_reads >= self.stale_after else self.main_sha
+            return reply(200, {"ref": "refs/heads/main", "object": {"type": "commit", "sha": sha}})
+        if path == "/git/ref/heads/" + BRANCH:
+            return (
+                reply(200, {"ref": "refs/heads/" + BRANCH, "object": {"type": "commit", "sha": self.ref}})
+                if self.ref
+                else reply(404, {})
+            )
+        if path == "/git/commits/" + BASE:
+            return reply(200, {"sha": BASE, "tree": {"sha": BASE_TREE}, "parents": []})
+        if path == "/git/commits/" + REMOTE:
+            return reply(
+                200, {"sha": REMOTE, "tree": {"sha": self.remote_tree}, "parents": [{"sha": self.remote_parent}]}
+            )
+        if path == "/git/trees/" + BASE_TREE + "?recursive=1":
+            return reply(
+                200,
+                {
+                    "sha": BASE_TREE,
+                    "truncated": False,
+                    "tree": [{"path": PATH, "type": "blob", "mode": "100644", "sha": "e" * 40}],
+                },
+            )
+        if path == "/git/trees/" + TREE + "?recursive=1":
+            raw = CONTENT.encode()
+            blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+            entries = [{"path": PATH, "type": "blob", "mode": "100644", "sha": blob}]
+            if self.extra_change:
+                entries.append(
+                    {"path": ".github/workflows/release.yml", "type": "blob", "mode": "100644", "sha": "f" * 40}
+                )
+            return reply(200, {"sha": TREE, "truncated": False, "tree": entries})
+        if path == "/git/blobs":
+            assert data["encoding"] == "utf-8"
+            raw = data["content"].encode()
+            sha = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+            return reply(201, {"sha": "0" * 40 if self.bad_blob else sha})
+        if path == "/git/trees":
+            assert data["base_tree"] == BASE_TREE
+            assert [x["path"] for x in data["tree"]] == [PATH]
+            return reply(201, {"sha": "f" * 40 if self.bad_tree else TREE})
+        if path == "/git/commits":
+            assert data["tree"] == TREE and data["parents"] == [BASE]
+            return reply(201, {"sha": REMOTE})
+        if path == "/git/refs":
+            assert data == {"ref": "refs/heads/" + BRANCH, "sha": REMOTE}
+            if self.ref_collision:
+                self.ref = REMOTE
+                return reply(422, {})
+            self.ref = REMOTE
+            return reply(201, {"ref": data["ref"], "object": {"sha": REMOTE}})
+        if path.startswith("/pulls?"):
+            return reply(200, [] if self.pr is None else [self.pr])
+        if path == "/pulls":
+            assert data["draft"] is True and data["base"] == "main"
+            assert data["head"] == BRANCH and data["maintainer_can_modify"] is False
+            if self.pr_failure:
+                return reply(503, {"message": TOKEN})
+            self.pr = {
+                "number": 17,
+                "draft": True,
+                "state": "open",
+                "title": data["title"],
+                "body": data["body"],
+                "base": {"ref": "main", "sha": BASE, "repo": {"full_name": REPO}},
+                "head": {"ref": BRANCH, "sha": REMOTE, "repo": {"full_name": REPO}},
+            }
+            return reply(201, self.pr)
+        raise AssertionError(f"Unexpected API path: {method} {path}")
+
+
+class ActualPublisherTests(unittest.TestCase):
+    def publish(self, api, request=None):
+        return publish_draft(request or candidate(), token=TOKEN, transport=api)
+
+    def test_publish_binds_tree_and_remote_revision_then_drafts_only(self):
+        fake = FakeAPI()
+        result = self.publish(fake)
+        self.assertEqual(result.remote_tree_sha, TREE)
+        self.assertEqual(result.remote_head_sha, REMOTE)
+        self.assertEqual(result.number, 17)
+        self.assertEqual(result.url, "https://github.com/" + REPO + "/pull/17")
+        self.assertFalse(result.reused)
+        self.assertEqual(fake.posts, ["/git/blobs", "/git/trees", "/git/commits", "/git/refs", "/pulls"])
+
+    def test_exact_retry_reuses_branch_and_draft_without_posts(self):
+        fake = FakeAPI()
+        first = self.publish(fake)
+        fake.posts.clear()
+        second = self.publish(fake)
+        self.assertEqual(first.remote_head_sha, second.remote_head_sha)
+        self.assertTrue(second.reused)
+        self.assertEqual(fake.posts, [])
+
+    def test_partial_failure_recovers_existing_branch_without_duplicate_blobs(self):
+        fake = FakeAPI()
+        fake.pr_failure = True
+        with self.assertRaises(PublicationError) as caught:
+            self.publish(fake)
+        self.assertNotIn(TOKEN, str(caught.exception))
+        self.assertEqual(fake.ref, REMOTE)
+        fake.pr_failure = False
+        fake.posts.clear()
+        self.assertEqual(self.publish(fake).number, 17)
+        self.assertEqual(fake.posts, ["/pulls"])
+
+    def test_stale_main_blocks_before_writes(self):
+        fake = FakeAPI()
+        fake.main_sha = "f" * 40
+        with self.assertRaises(PublicationError):
+            self.publish(fake)
+        self.assertEqual(fake.posts, [])
+
+    def test_superseded_main_after_object_creation_blocks_branch_and_pr(self):
+        fake = FakeAPI()
+        fake.stale_after = 2
+        with self.assertRaises(PublicationError):
+            self.publish(fake)
+        self.assertNotIn("/git/refs", fake.posts)
+        self.assertNotIn("/pulls", fake.posts)
+
+    def test_existing_branch_collision_never_replaces_ref(self):
+        fake = FakeAPI()
+        fake.ref = REMOTE
+        fake.remote_tree = "f" * 40
+        with self.assertRaises(PublicationError):
+            self.publish(fake)
+        self.assertEqual(fake.posts, [])
+
+    def test_concurrent_ref_creation_is_verified(self):
+        fake = FakeAPI()
+        fake.ref_collision = True
+        self.assertEqual(self.publish(fake).remote_head_sha, REMOTE)
+
+    def test_blob_or_tree_mismatch_blocks_before_ref(self):
+        for attribute in ("bad_blob", "bad_tree"):
+            with self.subTest(attribute=attribute):
+                fake = FakeAPI()
+                setattr(fake, attribute, True)
+                with self.assertRaises(PublicationError):
+                    self.publish(fake)
+                self.assertNotIn("/git/refs", fake.posts)
+
+    def test_protected_and_wrong_repo_paths_rejected_without_network(self):
+        for value in (
+            candidate(repository="other/repo"),
+            candidate(branch="main"),
+            candidate(approved_paths=("frontend/src/auth.tsx",), changes=(BlobChange("frontend/src/auth.tsx", "bad"),)),
+            candidate(changes=(BlobChange("frontend/src/Other.tsx", "bad"),)),
+        ):
+            with self.subTest(value=value):
+                fake = FakeAPI()
+                with self.assertRaises((ValueError, PublicationError)):
+                    self.publish(fake, value)
+                self.assertEqual(fake.calls, [])
+
+    def test_redirect_redacts_and_never_follows_location(self):
+        fake = FakeAPI()
+        fake.redirect = True
+        with self.assertRaises(PublicationError) as caught:
+            self.publish(fake)
+        self.assertNotIn(TOKEN, str(caught.exception))
+        self.assertEqual(len(fake.calls), 1)
+
+    def test_existing_non_draft_pr_is_collision(self):
+        fake = FakeAPI()
+        self.publish(fake)
+        fake.pr["draft"] = False
+        fake.posts.clear()
+        with self.assertRaises(PublicationError):
+            self.publish(fake)
+        self.assertEqual(fake.posts, [])
+
+    def test_existing_candidate_tree_with_unapproved_extra_file_blocks(self):
+        fake = FakeAPI()
+        fake.ref = REMOTE
+        fake.extra_change = True
+        with self.assertRaises(PublicationError):
+            self.publish(fake)
+        self.assertEqual(fake.posts, [])
