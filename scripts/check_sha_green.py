@@ -39,6 +39,8 @@ import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 from urllib.parse import urlsplit
 
@@ -46,16 +48,24 @@ from urllib.parse import urlsplit
 # workflow job ids (the jobs set no ``name:``); a matrix job adds its matrix
 # value in parentheses. tests/unit/test_check_sha_green.py fails if a job is
 # renamed or its matrix changes, so this list cannot drift silently.
-#   .github/workflows/ci.yml            jobs backend, frontend, e2e, checkpoint
-#   .github/workflows/supply-chain.yml  job sbom-and-scan, matrix image [backend, frontend]
-REQUIRED_CHECKS: Tuple[str, ...] = (
-    "backend",
-    "frontend",
-    "e2e",
-    "checkpoint",
-    "sbom-and-scan (backend)",
-    "sbom-and-scan (frontend)",
-)
+# All 14 protected-main checks plus four strict browser jobs, bound to their
+# source workflows. Do not substitute scheduled evidence from another SHA.
+CHECK_WORKFLOWS: Dict[str, str] = {
+    **{name: "ci.yml" for name in ("backend", "frontend", "e2e", "checkpoint", "security", "regression-fast-lane")},
+    **{name: "supply-chain.yml" for name in ("workflow-lint", "sbom-and-scan (backend)", "sbom-and-scan (frontend)")},
+    "catalog": "evidence-check.yml",
+    "ruff": "lint-python.yml",
+    "mypy": "lint-python.yml",
+    "Analyze (python)": "codeql.yml",
+    "Analyze (javascript-typescript)": "codeql.yml",
+    **{
+        f"E2E ({name})": "nightly-cross-browser.yml"
+        for name in ("firefox", "webkit", "mobile-chrome", "mobile-safari")
+    },
+}
+REQUIRED_CHECKS: Tuple[str, ...] = tuple(CHECK_WORKFLOWS)
+BROWSER_PROJECTS = ("firefox", "webkit", "mobile-chrome", "mobile-safari")
+MAX_AGE = timedelta(hours=24)
 GITHUB_ACTIONS_APP = "github-actions"
 DEFAULT_API_URL = "https://api.github.com"
 PER_PAGE = 100
@@ -167,6 +177,80 @@ def evaluate(runs: Iterable[Dict[str, Any]], required: Sequence[str] = REQUIRED_
     return states
 
 
+def candidate_manifest(
+    runs: Iterable[Dict[str, Any]],
+    sha: str,
+    repo: str,
+    workflow_run: Callable[[int], Dict[str, Any]],
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Fail closed unless the newest checks have fresh, exact-revision workflow provenance."""
+    now = now or datetime.now(timezone.utc)
+    runs = tuple(runs)
+    evidence: Dict[str, Any] = {}
+    errors = []
+    browser_run_ids = set()
+    for name, workflow in CHECK_WORKFLOWS.items():
+        considered = [r for r in runs if _is_actions_run(r) and r.get("name") == name]
+        if not considered:
+            errors.append(f"{name}: missing")
+            continue
+        newest = max(considered, key=_sort_key)
+        try:
+            run_id = newest["id"]
+            if (
+                type(run_id) is not int
+                or run_id <= 0
+                or newest.get("head_sha") != sha
+                or (newest.get("app") or {}).get("id") != 15368
+            ):
+                raise ValueError("missing identity or wrong revision")
+            if newest.get("status") != "completed" or newest.get("conclusion") != "success":
+                raise ValueError(f"{newest.get('status')}/{newest.get('conclusion')}")
+            completed = datetime.fromisoformat(newest["completed_at"].replace("Z", "+00:00"))
+            if completed.tzinfo is None or not timedelta(0) <= now - completed <= MAX_AGE:
+                raise ValueError("stale, future or malformed timestamp")
+            url = newest.get("details_url", "")
+            match = re.fullmatch(
+                rf"https://github\.com/{re.escape(repo)}/actions/runs/(\d+)/job/{run_id}", url
+            )
+            if not match:
+                raise ValueError("untrusted workflow provenance URL")
+            metadata = workflow_run(int(match.group(1)))
+            if (
+                metadata.get("path") != f".github/workflows/{workflow}"
+                or metadata.get("head_sha") != sha
+                or metadata.get("head_branch") != "main"
+                or (metadata.get("repository") or {}).get("full_name") != repo
+            ):
+                raise ValueError("wrong source workflow or revision")
+            if workflow == "nightly-cross-browser.yml":
+                browser_run_ids.add(int(match.group(1)))
+            evidence[name] = {
+                "status": newest["status"],
+                "conclusion": newest["conclusion"],
+                "check_run_id": run_id,
+                "app_id": 15368,
+                "workflow_path": metadata["path"],
+                "workflow_run_id": int(match.group(1)),
+                "head_sha": sha,
+                "completed_at": completed.isoformat(),
+            }
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            errors.append(f"{name}: {exc}")
+    if len(browser_run_ids) != 1:
+        errors.append("browser checks must be from one matrix run")
+    return {
+        "schema_version": 1,
+        "candidate_sha": sha,
+        "generated_at": now.isoformat(),
+        "checks": evidence,
+        "browser_projects": list(BROWSER_PROJECTS),
+        "verdict": "NO_GO" if errors else "GO",
+        "blockers": errors,
+    }
+
+
 def render(sha: str, states: Sequence[CheckState]) -> str:
     green = bool(states) and all(state.ok for state in states)
     lines = [f"{'GREEN' if green else 'NOT GREEN'}: required checks on {sha}"]
@@ -190,6 +274,7 @@ def main(argv: Optional[List[str]] = None, get: HttpGet = http_get, environ: Opt
         help="required check-run name; repeat to replace the default list",
     )
     parser.add_argument("--api-url", default=environ.get("GITHUB_API_URL") or DEFAULT_API_URL)
+    parser.add_argument("--manifest", type=Path, help="write exact-candidate release evidence JSON")
     args = parser.parse_args(argv)
 
     token = environ.get("GITHUB_TOKEN") or environ.get("GH_TOKEN") or ""
@@ -198,10 +283,37 @@ def main(argv: Optional[List[str]] = None, get: HttpGet = http_get, environ: Opt
         if not token:
             raise GateInputError("set GITHUB_TOKEN (or GH_TOKEN) to a token that can read checks")
         required = tuple(dict.fromkeys(args.require or REQUIRED_CHECKS))
-        states = evaluate(list_check_runs(api_url, repo, sha, token, get), required)
+        runs = list_check_runs(api_url, repo, sha, token, get)
+        states = evaluate(runs, required)
+        manifest = None
+        if not args.require:
+            cache: Dict[int, Dict[str, Any]] = {}
+
+            def workflow_run(run_id: int) -> Dict[str, Any]:
+                if run_id not in cache:
+                    url = f"{api_url}/repos/{repo}/actions/runs/{run_id}"
+                    status, body = get(
+                        url,
+                        {"Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}"},
+                    )
+                    if status != 200 or not isinstance(body, dict):
+                        raise GateInputError("unable to verify source workflow")
+                    cache[run_id] = body
+                return cache[run_id]
+
+            manifest = candidate_manifest(runs, sha, repo, workflow_run)
+            if args.manifest:
+                args.manifest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        elif args.manifest:
+            raise GateInputError("--manifest requires the complete default release gate")
     except GateInputError as exc:
         print(f"check-sha-green: {exc}", file=sys.stderr)
         return 2
+    if manifest and manifest["verdict"] != "GO":
+        print("NOT GREEN: exact-candidate evidence incomplete")
+        for blocker in manifest["blockers"]:
+            print(f"  [BLOCK] {blocker}")
+        return 1
     print(render(sha, states))
     return 0 if all(state.ok for state in states) else 1
 

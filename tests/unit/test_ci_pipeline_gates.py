@@ -159,3 +159,15 @@ def test_checkpoint_still_waits_for_every_gated_job():
     needs = re.search(r"^    needs: \[(.*)\]$", JOBS["checkpoint"], re.M)
     assert needs and {n.strip() for n in needs.group(1).split(",")} == EXPECTED_JOBS - {"checkpoint"}
     assert "if: ${{ always() }}" in JOBS["checkpoint"]
+
+
+def test_browser_gate_runs_for_release_candidate_and_premerge():
+    browser = (REPO_ROOT / ".github/workflows/nightly-cross-browser.yml").read_text(encoding="utf-8")
+    trigger = browser.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+    assert "push:\n    branches: [main]" in trigger
+    assert "pull_request:\n    branches: [main]" in trigger
+    assert "--fail-on-flaky-tests" in browser
+    assert "--policy PRODUCTION_STRICT" in browser
+    assert "PW_FRONTEND: preview" in browser
+    for project in ("firefox", "webkit", "mobile-chrome", "mobile-safari"):
+        assert f"project: {project}" in browser

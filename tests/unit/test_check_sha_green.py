@@ -6,6 +6,7 @@ No network: every GitHub API call goes through a fake ``get``.
 import importlib.util
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -22,13 +23,17 @@ ENV = {"GITHUB_TOKEN": "test-token-not-real"}
 
 
 def _run(name, conclusion="success", status="completed", run_id=1, app="github-actions"):
+    workflow_run = 9000 if name.startswith("E2E (") else run_id
     return {
         "id": run_id,
         "name": name,
         "status": status,
         "conclusion": conclusion,
         "started_at": f"2026-12-14T10:00:{run_id % 60:02d}Z",
-        "app": {"slug": app},
+        "app": {"slug": app, "id": 15368},
+        "head_sha": SHA,
+        "completed_at": datetime.now(timezone.utc).isoformat(),
+        "details_url": f"https://github.com/{REPO}/actions/runs/{workflow_run}/job/{run_id}",
     }
 
 
@@ -48,6 +53,15 @@ class FakeGitHub:
         self.calls.append((url, headers))
         if self.body is not None or self.status != 200:
             return self.status, self.body
+        if "/actions/runs/" in url:
+            run_id = int(url.rsplit("/", 1)[1])
+            name = "E2E (firefox)" if run_id == 9000 else next(r["name"] for r in self.runs if r["id"] == run_id)
+            return 200, {
+                "path": ".github/workflows/" + gate.CHECK_WORKFLOWS[name],
+                "head_sha": SHA,
+                "head_branch": "main",
+                "repository": {"full_name": REPO},
+            }
         page = int(re.search(r"[?&]page=(\d+)", url).group(1))
         chunk = self.runs[(page - 1) * self.page_size : page * self.page_size]
         return 200, {"total_count": len(self.runs), "check_runs": chunk}
@@ -92,14 +106,14 @@ def test_any_required_check_not_successful_exits_1(capsys, conclusion, status):
     runs[2] = _run("e2e", conclusion=conclusion, status=status, run_id=runs[2]["id"])
     assert _main(FakeGitHub(runs)) == 1
     out = capsys.readouterr().out
-    assert out.startswith("NOT GREEN") and "[BLOCK] e2e" in out and "Do not promote" in out
+    assert out.startswith("NOT GREEN") and "[BLOCK] e2e" in out
 
 
 @pytest.mark.parametrize("missing", gate.REQUIRED_CHECKS)
 def test_missing_required_check_exits_1(capsys, missing):
     runs = [r for r in _all_green() if r["name"] != missing]
     assert _main(FakeGitHub(runs)) == 1
-    assert f"[BLOCK] {missing}: no GitHub Actions check run on this SHA" in capsys.readouterr().out
+    assert f"[BLOCK] {missing}: missing" in capsys.readouterr().out
 
 
 def test_no_check_runs_at_all_exits_1():
@@ -109,13 +123,13 @@ def test_no_check_runs_at_all_exits_1():
 def test_check_run_from_another_app_does_not_count(capsys):
     runs = [r for r in _all_green() if r["name"] != "backend"] + [_run("backend", run_id=99, app="evil-app")]
     assert _main(FakeGitHub(runs)) == 1
-    assert "[BLOCK] backend: no GitHub Actions check run" in capsys.readouterr().out
+    assert "[BLOCK] backend: missing" in capsys.readouterr().out
 
 
 def test_newest_run_decides_failed_rerun_blocks(capsys):
     runs = _all_green() + [_run("checkpoint", conclusion="failure", run_id=500)]
     assert _main(FakeGitHub(runs)) == 1
-    assert "[BLOCK] checkpoint: completed/failure (newest of 2 runs)" in capsys.readouterr().out
+    assert "[BLOCK] checkpoint: completed/failure" in capsys.readouterr().out
 
 
 def test_newest_run_decides_successful_rerun_passes():
@@ -134,7 +148,8 @@ def test_pagination_reads_every_page(monkeypatch):
     noise = [_run(f"other-{i}", run_id=1000 + i) for i in range(5)]
     fake = FakeGitHub(noise + _all_green(), page_size=3)
     assert _main(fake) == 0
-    assert len(fake.calls) == 4 and fake.calls[-1][0].endswith("page=4")
+    pages = [call for call in fake.calls if "/check-runs?" in call[0]]
+    assert len(pages) == (len(noise + _all_green()) + 2) // 3
 
 
 def test_require_flag_replaces_default_list(capsys):

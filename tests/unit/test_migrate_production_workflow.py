@@ -1,8 +1,8 @@
 """Checks on .github/workflows/migrate-production.yml (wave 16).
 
-Production migrations no longer run in the Vercel build; the nightly gated
-deploy dispatches this workflow for the SHA it is about to promote. These
-tests pin the safety properties of that workflow: manual dispatch only, a
+Production migrations do not run in the Vercel build; release-production.yml
+calls this workflow for the SHA it is about to promote. These tests pin the
+safety properties of that workflow: manual dispatch or that one caller only, a
 validated full SHA, the secret only through env and never printed, the
 checkout of that exact SHA, the green-CI gate before any migration, and one
 run at a time.
@@ -71,8 +71,11 @@ def _step_index(steps: list[str], needle: str) -> int:
 MIGRATE_STEPS = _steps("migrate")
 
 
-def test_triggered_only_by_manual_dispatch():
-    assert _keys(_block(LINES, "on", 0), 2) == ["workflow_dispatch"]
+def test_triggered_only_by_manual_dispatch_or_the_release_workflow():
+    assert _keys(_block(LINES, "on", 0), 2) == ["workflow_dispatch", "workflow_call"]
+    call = "uses: ./.github/workflows/migrate-production.yml"
+    callers = [p.name for p in WORKFLOW.parent.glob("*.yml") if call in p.read_text(encoding="utf-8")]
+    assert callers == ["release-production.yml"]
 
 
 def test_sha_input_is_required_string():
@@ -140,7 +143,7 @@ def test_sha_must_be_on_the_default_branch():
 
 
 def test_green_ci_gate_runs_before_migration():
-    gate = _step_index(MIGRATE_STEPS, "scripts/check_sha_green.py")
+    gate = _step_index(MIGRATE_STEPS, "Require green CI on the exact SHA")
     migrate = _step_index(MIGRATE_STEPS, "vercel_migrate.py --")
     assert gate < migrate
     gate_step = MIGRATE_STEPS[gate]
@@ -172,7 +175,11 @@ def test_permissions_are_minimal():
     job_permissions = [
         line.split("#")[0].rstrip() for line in _block(_block(_block(LINES, "jobs", 0), "migrate", 2), "permissions", 4)
     ]
-    assert [line for line in job_permissions if line] == ["      contents: read", "      checks: read"]
+    assert [line for line in job_permissions if line] == [
+        "      contents: read",
+        "      checks: read",
+        "      actions: read",
+    ]
     writes = [line.strip() for line in LINES if re.search(r":\s*write\b", line)]
     assert writes == ["issues: write"], "only the reusable alert job may write (issues)"
 
@@ -197,3 +204,11 @@ def test_failure_alert_uses_the_shared_workflow():
 
 def test_actions_are_pinned_to_shas():
     assert check_files([WORKFLOW]) == []
+
+
+def test_recheck_immediately_precedes_migration():
+    before = _step_index(MIGRATE_STEPS, "Recheck exact candidate immediately before migration")
+    migration = _step_index(MIGRATE_STEPS, "vercel_migrate.py --")
+    assert before + 1 == migration
+    assert "check_sha_green.py" in MIGRATE_STEPS[before]
+    assert 'test "$tip" = "$SHA"' in MIGRATE_STEPS[before]

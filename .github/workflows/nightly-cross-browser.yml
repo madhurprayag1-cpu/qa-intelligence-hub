@@ -14,12 +14,16 @@ on:
   schedule:
     - cron: "43 3 * * *" # 03:43 UTC daily
   workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: nightly-cross-browser
+  group: nightly-cross-browser-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -42,6 +46,7 @@ jobs:
             browser: webkit
     env:
       PW_ALL_BROWSERS: "1"
+      PW_FRONTEND: preview
       DATABASE_URL: postgresql+psycopg://qa_ci:ci-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/qa_intelligence
     services:
       postgres:
@@ -99,7 +104,7 @@ jobs:
       - name: Run Playwright E2E Suite
         run: |
           (vmstat -n 15 > "$RUNNER_TEMP/vmstat.log" 2>&1 &)
-          npx playwright test --project="${{ matrix.project }}"
+          npx playwright test --project="${{ matrix.project }}" --fail-on-flaky-tests
 
       - name: Runner CPU load during the suite
         if: ${{ !cancelled() }}
