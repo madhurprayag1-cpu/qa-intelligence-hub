@@ -138,7 +138,7 @@ test.describe("Start here panel", () => {
     await expect(page.getByTestId("intro-panel-dismiss")).toBeFocused();
   });
 
-  test("START-04: dismiss is remembered and the footer button reopens the panel", async ({ page }) => {
+  test("START-04: dismiss is remembered and the footer button reopens the panel", async ({ page }, testInfo) => {
     await openHome(page);
     const reopen = page.getByTestId("start-here-open");
 
@@ -149,11 +149,145 @@ test.describe("Start here panel", () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await expect(page.getByRole("banner")).toBeInViewport();
     await expect(dismiss).toBeInViewport({ ratio: 1 });
-    await dismiss.click();
-    await expect(startPanel(page)).toBeHidden();
-    // Focus is not lost with the panel: it lands on the page content, still at the top.
-    await expect(page.getByRole("main")).toBeFocused();
-    await expect(page.getByRole("banner")).toBeInViewport();
+    // Diagnostics only on the failing browser. Do not change the action,
+    // expectations, retry count or timeout. Record bounded numeric geometry
+    // and known DOM IDs, never page content, storage or network payloads.
+    const diagnostic = testInfo.project.name === "mobile-chrome"
+      ? await page.evaluateHandle(() => {
+          const timeline: Record<string, unknown>[] = [];
+          const started = performance.now();
+          const viewport = window.visualViewport;
+          const originalScrollTo = window.scrollTo.bind(window);
+          let frame = 0;
+          let frameCount = 0;
+          const round = (n: number) => Math.round(n * 100) / 100;
+          const identify = (target: EventTarget | null) => {
+            if (!(target instanceof Element)) return null;
+            return {
+              tag: target.tagName,
+              id: target.id && /^[A-Za-z0-9_-]{1,80}$/.test(target.id) ? target.id : null,
+              dismiss: target.matches('[data-testid="intro-panel-dismiss"]'),
+            };
+          };
+          const rect = (selector: string) => {
+            const element = document.querySelector(selector);
+            if (!element) return null;
+            const box = element.getBoundingClientRect();
+            return [box.x, box.y, box.width, box.height].map(round);
+          };
+          function mark(event: string, detail?: unknown) {
+            if (timeline.length >= 96) return;
+            timeline.push({
+              ms: round(performance.now() - started),
+              event,
+              detail,
+              scroll: [window.scrollX, window.scrollY].map(round),
+              scrollingTop: document.scrollingElement?.scrollTop ?? null,
+              scrollHeight: document.scrollingElement?.scrollHeight ?? null,
+              inner: [window.innerWidth, window.innerHeight],
+              visual: viewport
+                ? [viewport.offsetLeft, viewport.offsetTop, viewport.pageLeft, viewport.pageTop,
+                   viewport.width, viewport.height, viewport.scale].map(round)
+                : null,
+              banner: rect(".app-header"),
+              main: rect("main"),
+              dismiss: rect('[data-testid="intro-panel-dismiss"]'),
+              active: identify(document.activeElement),
+              flights: document.querySelectorAll('[data-testid^="flight-card-"]').length,
+            });
+          }
+          function capture(event: Event) {
+            mark(event.type + ":capture", identify(event.target));
+            if (event.type === "click" && event.target instanceof Element &&
+                event.target.closest('[data-testid="intro-panel-dismiss"]')) {
+              const tick = () => {
+                mark("raf-" + (++frameCount));
+                if (frameCount < 5) frame = window.requestAnimationFrame(tick);
+              };
+              frame = window.requestAnimationFrame(tick);
+            }
+          }
+          const events = ["pointerdown", "pointerup", "touchstart", "touchend", "mousedown", "mouseup",
+            "click", "focusin", "focusout", "scroll", "resize"] as const;
+          for (const event of events) window.addEventListener(event, capture, { capture: true, passive: true });
+          const afterClick = (event: MouseEvent) => mark("click:bubble", identify(event.target));
+          document.addEventListener("click", afterClick, { passive: true });
+          const visualEvent = (event: Event) => mark("visual:" + event.type);
+          viewport?.addEventListener("scroll", visualEvent, { passive: true });
+          viewport?.addEventListener("resize", visualEvent, { passive: true });
+          const observer = new MutationObserver(() => {
+            if (!document.querySelector("#intro-panel")) {
+              mark("panel-removed");
+              observer.disconnect();
+            }
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
+          // Log JS-requested scroll coordinates, preserving the native call and
+          // return value. Browser-internal scrolling is captured by events.
+          window.scrollTo = ((...args: unknown[]) => {
+            const first = args[0];
+            const requested = typeof first === "number"
+              ? [first, typeof args[1] === "number" ? args[1] : null]
+              : first && typeof first === "object"
+                ? ["left" in first && typeof first.left === "number" ? first.left : null,
+                   "top" in first && typeof first.top === "number" ? first.top : null]
+                : null;
+            mark("scrollTo:before", requested);
+            Reflect.apply(originalScrollTo, window, args);
+            mark("scrollTo:after");
+          }) as typeof window.scrollTo;
+          mark("before-click");
+          return {
+            mark,
+            finish() {
+              if (frame) window.cancelAnimationFrame(frame);
+              observer.disconnect();
+              for (const event of events) window.removeEventListener(event, capture, true);
+              document.removeEventListener("click", afterClick);
+              viewport?.removeEventListener("scroll", visualEvent);
+              viewport?.removeEventListener("resize", visualEvent);
+              window.scrollTo = originalScrollTo;
+              return timeline;
+            },
+          };
+        })
+      : null;
+    let originalFailure = false;
+    try {
+      await dismiss.click();
+      if (diagnostic) await diagnostic.evaluate((trace) => trace.mark("click-returned"));
+      await expect(startPanel(page)).toBeHidden();
+      // Focus is not lost with the panel: it lands on the page content, still at the top.
+      await expect(page.getByRole("main")).toBeFocused();
+      if (diagnostic) await diagnostic.evaluate((trace) => trace.mark("main-focused"));
+      await expect(page.getByRole("banner")).toBeInViewport();
+    } catch (error) {
+      originalFailure = true;
+      throw error;
+    } finally {
+      if (diagnostic) {
+        try {
+          const timeline = await diagnostic.evaluate((trace, failed) => {
+            trace.mark(failed ? "failure" : "success");
+            return trace.finish();
+          }, originalFailure);
+          // Log a compact numeric trace for native CI diagnosis, including
+          // successful retry samples for comparison. Bounded at 96 snapshots.
+          const data = JSON.stringify(timeline);
+          console.log("START-04 viewport diagnostics:", data);
+          if (originalFailure) {
+            await testInfo.attach("start04-viewport-diagnostics", {
+              body: data, contentType: "application/json",
+            });
+          }
+        } catch {
+          // Preserve the actual assertion failure if the page closed or the
+          // test deadline elapsed before diagnostics could be collected.
+          console.log("START-04 viewport diagnostics unavailable");
+        }
+        await diagnostic.dispose().catch(() => undefined);
+      }
+    }
 
     await page.reload();
     await expect(page.getByTestId("health-status-pill")).toBeVisible();
