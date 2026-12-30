@@ -1,9 +1,11 @@
 """Offline tests of the owner-dispatched read-only delivery workflow."""
 
+import hashlib
 import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,6 +17,8 @@ REPO = "madhurprayag1-cpu/qa-intelligence-hub"
 OWNER = "madhurprayag1-cpu"
 SHA = "a" * 40
 PATHS = ["frontend/src/example.tsx", "tests/unit/test_example.py"]
+PILOT_PATHS = ["frontend/src/components/StartHerePanel.tsx", "tests/unit/test_autosdlc_demo_safety_notice.py"]
+PILOT_TEST_CONTENT = '"""Independently authored source-level acceptance for the no-spend demo pilot.\n\nThis checks literal, unconditional JSX placement in the Start Here panel.\nIt is not a substitute for browser rendering or accessibility verification.\n"""\n\nfrom pathlib import Path\nimport re\n\n\nSOURCE = Path(__file__).resolve().parents[2] / "frontend/src/components/StartHerePanel.tsx"\nNOTICE = "Use synthetic test data only. Never enter real personal or payment data."\n\n\ndef _assert_safety_notice(source: str) -> None:\n    panel = re.search(\n        r\'return\\s*\\(\\s*<section\\b[^>]*\\bid="intro-panel"[^>]*>(.*?)</section>\\s*\\);\',\n        source,\n        flags=re.DOTALL,\n    )\n    assert panel, "Start Here must return the intro panel section"\n    # Require ordinary, visible, literal paragraph content between the two\n    # existing direct paragraphs. A comment, string, hidden element, or\n    # conditional interpolation cannot fulfill this source-level contract.\n    visible_notice = re.search(\n        r\'<p className="intro-panel-text" data-testid="intro-panel-about">[^{}]*?</p>\\s*\'\n        r\'<p className="intro-panel-text" data-testid="intro-panel-safety-notice">\\s*([^{<>}]+?)\\s*</p>\\s*\'\n        r\'<p className="intro-panel-text" data-testid="intro-panel-author">\',\n        panel.group(1),\n        flags=re.DOTALL,\n    )\n    assert visible_notice, "Start Here must display the unconditional safety notice paragraph"\n    assert " ".join(visible_notice.group(1).split()) == NOTICE\n\n\ndef test_start_here_displays_synthetic_data_safety_notice() -> None:\n    _assert_safety_notice(SOURCE.read_text(encoding="utf-8"))\n'
 
 
 def step_script(name):
@@ -354,8 +358,8 @@ class TestRequirementDeliveryWorkflow(unittest.TestCase):
 
     def test_synthetic_probe_is_separate_and_has_no_live_authority(self):
         text = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("options: [dry-run, candidate, synthetic-probe]", text)
-        self.assertIn("  plan:\n    if: inputs.mode != 'synthetic-probe'", text)
+        self.assertIn("options: [dry-run, candidate, synthetic-probe, external-pilot]", text)
+        self.assertIn("  plan:\n    if: inputs.mode == 'dry-run' || inputs.mode == 'candidate'", text)
         synthetic = text.split("\n  synthetic-candidate:\n", 1)[1]
         self.assertEqual(synthetic.count("if: inputs.mode == 'synthetic-probe'"), 2)
         self.assertIn("needs: synthetic-candidate", synthetic)
@@ -543,3 +547,289 @@ class TestRequirementDeliveryWorkflow(unittest.TestCase):
                 self.assertIn("NOT_MEASURED", result.stdout)
                 self.assertNotIn("run", [call[0] for call in calls])
                 self.assertEqual(summary, "")
+
+    def test_external_pilot_mode_owner_exact_scope_and_live_modes_independent(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        external = text.split("\n  external-pilot-verifier:\n", 1)[1].split("\n  synthetic-candidate:\n", 1)[0]
+        self.assertIn("if: inputs.mode == 'external-pilot'", external)
+        self.assertIn("persist-credentials: false", external)
+        self.assertNotIn("secrets.", external)
+        self.assertNotIn(": write", external)
+        self.assertNotIn("environment:", external)
+        self.assertNotIn("GH_TOKEN", external)
+        self.assertIn("external-pilot-acceptance-${{ github.run_id }}-${{ github.run_attempt }}", external)
+        self.assertIn("dst=/pilot,readonly", external)
+        self.assertIn("dst=/pilot/tests,readonly", external)
+        self.assertIn("PYTEST_DISABLE_PLUGIN_AUTOLOAD=1", external)
+        self.assertIn("--noconftest", external)
+        self.assertIn('release_authorized": False', external)
+        script = step_script("Verify owner-approved external pilot identity and scope")
+        valid = dispatch_env(
+            CANDIDATE="b" * 40,
+            TEST_SNAPSHOT="c" * 40,
+            ISSUE_NUMBER="394",
+            REQUIREMENT_DIGEST="d" * 64,
+            APPROVED_PATHS_JSON=json.dumps(PILOT_PATHS),
+        )
+        self.assertEqual(subprocess.run(["bash", "-c", script], env=valid, capture_output=True).returncode, 0)
+        for override in (
+            {"GITHUB_ACTOR": "outsider"},
+            {"GITHUB_REF": "refs/heads/feature"},
+            {"CANDIDATE": SHA},
+            {"TEST_SNAPSHOT": "b" * 40},
+            {"TEST_SNAPSHOT": "main"},
+            {"REQUIREMENT_DIGEST": ""},
+            {"ISSUE_NUMBER": "12"},
+            {"ISSUE_NUMBER": "0"},
+            {"APPROVED_PATHS_JSON": json.dumps(PATHS)},
+            {"APPROVED_PATHS_JSON": json.dumps(PILOT_PATHS + ["other"])},
+        ):
+            with self.subTest(override=override):
+                self.assertNotEqual(
+                    subprocess.run(["bash", "-c", script], env=dict(valid, **override), capture_output=True).returncode,
+                    0,
+                )
+
+    def test_external_pilot_exact_commits_and_frozen_acceptance_snapshot(self):
+        self.assertEqual(
+            hashlib.sha256(PILOT_TEST_CONTENT.encode()).hexdigest(),
+            "834f1703ac64ca3a1b141a83c9e74c1d9132706e312b50f40ff7a966156044dd",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            repo.mkdir()
+            source, test_path = [repo / path for path in PILOT_PATHS]
+            source.parent.mkdir(parents=True)
+            test_path.parent.mkdir(parents=True)
+            source.write_text("base synthetic fixture\n")
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-C", str(repo), *args], stderr=subprocess.DEVNULL, text=True
+                ).strip()
+
+            def commit(message):
+                git("add", ".")
+                git("-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-qm", message)
+                return git("rev-parse", "HEAD")
+
+            git("init", "-q")
+            base = commit("base")
+            source.write_text("new synthetic fixture\n")
+            candidate = commit("candidate")
+            source.write_text("second-parent fixture\n")
+            late_candidate = commit("wrong parent")
+            git("checkout", "-q", "--detach", base)
+            test_path.write_text(PILOT_TEST_CONTENT)
+            snapshot = commit("frozen independent test")
+            git("checkout", "-q", "--detach", base)
+            test_path.parent.mkdir(parents=True, exist_ok=True)
+            test_path.write_text(PILOT_TEST_CONTENT + "\n# changed but unapproved\n")
+            forged = commit("unapproved modified test")
+            git("checkout", "-q", "--detach", base)
+            verify = step_script("Verify and extract exact one-parent pilot and separate acceptance snapshot")
+            for index, (approved_candidate, approved_snapshot, expected) in enumerate(
+                [
+                    (candidate, snapshot, 0),
+                    (late_candidate, snapshot, 1),
+                    (snapshot, candidate, 1),
+                    (candidate, forged, 1),
+                    (candidate, candidate, 1),
+                ]
+            ):
+                run = root / f"run-{index}"
+                run.mkdir()
+                env = dispatch_env(
+                    GITHUB_SHA=base, CANDIDATE=approved_candidate, TEST_SNAPSHOT=approved_snapshot, RUNNER_TEMP=str(run)
+                )
+                result = subprocess.run(["bash", "-c", verify], env=env, cwd=repo, capture_output=True, text=True)
+                if expected:
+                    self.assertNotEqual(result.returncode, 0)
+                    continue
+                self.assertEqual(result.returncode, 0, result.stderr)
+                extracted = run / "external-pilot"
+                self.assertEqual((extracted / "positive" / PILOT_PATHS[0]).read_text(), "new synthetic fixture\n")
+                self.assertEqual((extracted / "negative" / PILOT_PATHS[0]).read_text(), "base synthetic fixture\n")
+                self.assertEqual((extracted / "acceptance" / PILOT_PATHS[1]).read_text(), PILOT_TEST_CONTENT)
+                self.assertEqual(
+                    (extracted / "source-blob").read_text().strip(), git("rev-parse", f"{candidate}:{PILOT_PATHS[0]}")
+                )
+                self.assertEqual(git("rev-parse", "HEAD"), base)
+                self.assertFalse((extracted / "positive" / PILOT_PATHS[1]).exists())
+                self.assertFalse((extracted / "negative" / PILOT_PATHS[1]).exists())
+
+    def run_external_acceptance(
+        self, *, negative_exit=1, positive_exit=0, baseline_message=None, positive_case=None, image_ok=True
+    ):
+        """Recording Docker double; tests shell and receipt, not actual isolation."""
+        digest = "ghcr.io/madhurprayag1-cpu/qa-intelligence-hub-autosdlc-sandbox@sha256:" + "a" * 64
+        case = "test_start_here_displays_synthetic_data_safety_notice"
+        classname = "tests.unit.test_autosdlc_demo_safety_notice"
+        baseline_message = (
+            baseline_message or "AssertionError: Start Here must display the unconditional safety notice paragraph"
+        )
+        image = {
+            "RepoDigests": [digest if image_ok else "wrong"],
+            "Os": "linux",
+            "Architecture": "amd64",
+            "Config": {
+                "Volumes": None,
+                "User": "65534:65534",
+                "Entrypoint": ["python"],
+                "Env": ["PATH=/usr/bin"],
+                "Labels": {
+                    "org.opencontainers.image.source": "https://github.com/madhurprayag1-cpu/qa-intelligence-hub",
+                    "org.opencontainers.image.revision": SHA,
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pilot = root / "external-pilot"
+            for variant in ("positive", "negative", "acceptance"):
+                (pilot / variant / "tests").mkdir(parents=True)
+            for name in ("candidate-tree", "test-tree", "source-blob", "test-blob"):
+                (pilot / name).write_text(SHA + "\n")
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            log = root / "docker-log"
+            executable = bin_dir / "docker"
+            executable.write_text(
+                "#!/usr/bin/python3\n"
+                "import json, os, sys, xml.etree.ElementTree as ET\n"
+                "from pathlib import Path\n"
+                "args = sys.argv[3:]\n"
+                "assert 'GH_TOKEN' not in os.environ and 'DOCKER_AUTH_CONFIG' not in os.environ\n"
+                "assert json.loads((Path(sys.argv[2])/'config.json').read_text()) == {'auths': {'ghcr.io': {}}}\n"
+                f"with open({str(log)!r}, 'a') as f: f.write(json.dumps(args) + '\\n')\n"
+                "if args[0] == 'pull': sys.exit(0)\n"
+                f"if args[:2] == ['image', 'inspect']: print({json.dumps([image])!r}); sys.exit(0)\n"
+                "if args[0] == 'run':\n"
+                "    assert '--read-only' in args and '--noconftest' in args and 'PYTEST_DISABLE_PLUGIN_AUTOLOAD=1' in args\n"
+                "    mounts = [args[i+1] for i,a in enumerate(args) if a == '--mount']\n"
+                "    assert any(m.endswith('dst=/pilot,readonly') for m in mounts)\n"
+                "    assert any(m.endswith('dst=/pilot/tests,readonly') for m in mounts)\n"
+                "    dest = Path(next(m for m in mounts if m.endswith('dst=/evidence')).split(',')[1].removeprefix('src='))\n"
+                "    negative = dest.name == 'negative-report'\n"
+                f"    exit_code = {negative_exit} if negative else {positive_exit}\n"
+                "    suites = ET.Element('testsuites')\n"
+                "    suite = ET.SubElement(suites, 'testsuite', tests='1', failures=str(int(exit_code == 1)), errors='0', skipped='0')\n"
+                f"    case = ET.SubElement(suite, 'testcase', classname={classname!r}, name={case!r} if negative else {(positive_case or case)!r})\n"
+                f"    if negative and exit_code == 1: ET.SubElement(case, 'failure', message={baseline_message!r})\n"
+                "    ET.ElementTree(suites).write(dest/'junit.xml', encoding='utf-8')\n"
+                "    sys.exit(exit_code)\n"
+                "if args[0] == 'rm': sys.exit(0)\n"
+                "sys.exit(2)\n"
+            )
+            executable.chmod(0o755)
+            env = dispatch_env(
+                PATH=str(bin_dir) + ":" + os.environ.get("PATH", "/usr/bin:/bin"),
+                SANDBOX_IMAGE=digest,
+                RUNNER_TEMP=tmp,
+                GITHUB_RUN_ID="123",
+                GITHUB_RUN_ATTEMPT="1",
+                CANDIDATE="b" * 40,
+                TEST_SNAPSHOT="c" * 40,
+                REQUIREMENT_DIGEST="d" * 64,
+                ISSUE_NUMBER="394",
+                GH_TOKEN="SYNTHETIC_NO_TOKEN",
+                DOCKER_AUTH_CONFIG="SYNTHETIC_NO_AUTH",
+            )
+            result = subprocess.run(
+                ["bash", "-c", step_script("Execute independent external pilot and real baseline negative control")],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            evidence = pilot / "verified-evidence"
+            files = {p.name: p.read_bytes() for p in evidence.iterdir()} if evidence.is_dir() else {}
+            calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+            return result, calls, files
+
+    def test_external_pilot_requires_real_baseline_and_candidate_reports_before_receipt(self):
+        result, calls, files = self.run_external_acceptance()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([call[0] for call in calls], ["pull", "image", "run", "run", "rm"])
+        self.assertEqual(set(files), {"receipt.json", "junit.xml", "baseline-junit.xml"})
+        receipt = json.loads(files["receipt.json"])
+        self.assertEqual(receipt["scope"], "external-no-spend-source-level-pilot")
+        self.assertEqual(receipt["revision"], "b" * 40)
+        self.assertEqual(receipt["test_source_sha"], "c" * 40)
+        self.assertEqual(receipt["report_sha256"], hashlib.sha256(files["junit.xml"]).hexdigest())
+        self.assertEqual(receipt["baseline_report_sha256"], hashlib.sha256(files["baseline-junit.xml"]).hexdigest())
+        self.assertEqual((receipt["baseline_exit_code"], receipt["exit_code"]), (1, 0))
+        self.assertFalse(receipt["publication_authorized"])
+        self.assertFalse(receipt["release_authorized"])
+        self.assertFalse(receipt["browser_rendering_measured"])
+
+    def test_external_pilot_refuses_wrong_exit_wrong_case_forged_baseline_or_bad_digest(self):
+        for kwargs in (
+            {"negative_exit": 0},
+            {"negative_exit": 124},
+            {"positive_exit": 1},
+            {"baseline_message": "Wrong assertion"},
+            {"positive_case": "unapproved"},
+            {"image_ok": False},
+        ):
+            with self.subTest(kwargs=kwargs):
+                result, calls, files = self.run_external_acceptance(**kwargs)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(files, {})
+                if not kwargs.get("image_ok", True):
+                    self.assertNotIn("run", [call[0] for call in calls])
+                    self.assertIn("NOT_MEASURED", result.stdout)
+
+    def test_external_pilot_authenticates_public_owner_requirement_and_digest(self):
+        step = step_script("Verify exact owner requirement snapshot without credentials")
+        code = step.split("python3 -I -S - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+        body = "### Problem statement\n\nVisitors to the synthetic QA Intelligence Hub demo should not mistake its forms for a place to enter real personal or payment information.\n\n### Proposed behavior\n\nAdd an explicit, visible safety notice to the Start Here panel, immediately following the existing portfolio/about paragraph. The notice must say: Use synthetic test data only. Never enter real personal or payment data.\n\n### Testable acceptance criteria\n\n- When Start Here is open, the panel renders the exact safety notice as a visible text paragraph within the panel; the independent acceptance test fails on the baseline without the notice and passes on the corrected candidate.\n\n### Risks and dependencies\n\nNone"
+        parts = body.split("### ")[1:]
+        fields = dict((part.split("\n", 1)[0].strip(), part.split("\n", 1)[1].strip()) for part in parts)
+        canonical = json.dumps(
+            {"repository": REPO, "issue_number": 394, "base_sha": SHA, "approved_paths": PILOT_PATHS, "fields": fields},
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        )
+        digest = hashlib.sha256(canonical.encode()).hexdigest()
+        valid_issue = issue(number=394, body=body)
+        expected_url = f"https://api.github.com/repos/{REPO}/issues/394"
+
+        class PublicResponse(io.BytesIO):
+            def __init__(self, data, url):
+                super().__init__(json.dumps(data).encode())
+                self.url = url
+
+            def geturl(self):
+                return self.url
+
+        for payload, response_url, requirement_digest, should_pass in (
+            (valid_issue, expected_url, digest, True),
+            (issue(number=394, body=body, state="closed"), expected_url, digest, False),
+            (issue(number=394, body=body, user={"login": "other"}), expected_url, digest, False),
+            (issue(number=394, body=body + "\nDifferent"), expected_url, digest, False),
+            (issue(number=394, body=body, pull_request={}), expected_url, digest, False),
+            (valid_issue, expected_url, "a" * 64, False),
+            (valid_issue, "https://example.invalid", digest, False),
+        ):
+            with self.subTest(payload=payload, requirement_digest=requirement_digest, should_pass=should_pass):
+                env = dispatch_env(
+                    APPROVED_PATHS_JSON=json.dumps(PILOT_PATHS),
+                    ISSUE_NUMBER="394",
+                    REQUIREMENT_DIGEST=requirement_digest,
+                )
+                with (
+                    patch.dict(os.environ, env, clear=True),
+                    patch.object(sys, "path", sys.path.copy()),
+                    patch("urllib.request.urlopen", return_value=PublicResponse(payload, response_url)) as read,
+                ):
+                    if should_pass:
+                        exec(compile(code, "external-pilot-intake", "exec"), {"__name__": "__main__"})
+                    else:
+                        with self.assertRaises(SystemExit):
+                            exec(compile(code, "external-pilot-intake", "exec"), {"__name__": "__main__"})
+                    request = read.call_args.args[0]
+                    self.assertEqual(request.full_url, expected_url)
+                    self.assertFalse(request.has_header("Authorization"))

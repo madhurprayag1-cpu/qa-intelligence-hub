@@ -276,11 +276,12 @@ const cssRule = (selector: string): string => {
 
 /*
  * The panel sits above every element the visual baselines snapshot
- * (tests/ui/visual/key_journeys_visual.spec.ts). Main's panel was 6 lines of
- * 14px x 1.6 = 22.4px plus whole pixels, so content below it sits at a
- * fractional y. A different fraction moves it by a sub-pixel amount and the
- * snapshots differ (boxes 1px shorter, anti-aliasing changes). These checks
- * keep the panel at exactly 6 such lines with everything else whole pixels.
+ * (tests/ui/visual/key_journeys_visual.spec.ts). The safety notice adds a
+ * sixth direct text block to the panel. At 14px x 1.6 = 22.4px per line,
+ * the number of wrapped lines affects the fractional y offset below it.
+ * A changed offset can cause one-pixel box and anti-aliasing differences.
+ * These checks guard the intended text structure and whole-pixel tour rows;
+ * snapshots must be reviewed when the panel's content intentionally changes.
  */
 describe("StartHerePanel height keeps the visual baselines' sub-pixel offset", () => {
   it("gives the tour rows whole-pixel line-heights", () => {
@@ -289,12 +290,13 @@ describe("StartHerePanel height keeps the visual baselines' sub-pixel offset", (
     expect(cssRule(".intro-tour-btn")).toMatch(/line-height:\s*16px;/);
   });
 
-  it("keeps exactly five text blocks on the panel's 22.4px line-height (about wraps to 2 lines: 6 lines)", () => {
+  it("keeps exactly six text blocks on the panel's 22.4px line-height (including the safety notice)", () => {
     render(<Harness />);
     const panel = screen.getByTestId("intro-panel");
     const inheriting = Array.from(panel.children).filter((el) => el.tagName === "P" || el.tagName === "H3");
     expect(inheriting.map((el) => el.getAttribute("data-testid") ?? el.tagName)).toEqual([
       "intro-panel-about",
+      "intro-panel-safety-notice",
       "intro-panel-author",
       "H3",
       "intro-tour-hint",
