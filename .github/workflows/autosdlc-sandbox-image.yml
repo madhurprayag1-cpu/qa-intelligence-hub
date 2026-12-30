@@ -206,6 +206,8 @@ jobs:
         run: |
           set -euo pipefail
           jq -e '.matches | type == "array"' grype-autosdlc-sandbox.json >/dev/null
+          # Keep diagnostics in bounded JSON (not raw scanner output or workflow annotations).
+          jq -c '[.matches[] | select((.vulnerability.severity == "Critical" or .vulnerability.severity == "High") and .vulnerability.fix.state == "fixed") | {id: .vulnerability.id, package: .artifact.name, installed: .artifact.version, fix_versions: .vulnerability.fix.versions}] | {count: length, first_50: .[:50]}' grype-autosdlc-sandbox.json
           jq -e '[.matches[] | select((.vulnerability.severity == "Critical" or .vulnerability.severity == "High") and .vulnerability.fix.state == "fixed")] | length == 0' grype-autosdlc-sandbox.json >/dev/null
       - name: Archive exact tested and scanned image
         id: archive
