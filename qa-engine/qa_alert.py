@@ -265,15 +265,23 @@ class GitHubClient:
             raise GitHubApiError(self._describe("POST", "/labels", response))
 
     def find_open_issue(self, marker: str) -> dict[str, Any] | None:
+        match: dict[str, Any] | None = None
         for page in range(1, MAX_PAGES + 1):
             query = urlencode({"state": "open", "labels": LABEL, "per_page": 100, "page": page})
             items = self.call("GET", f"/issues?{query}", ok=(200,)).json() or []
             if not items:
-                return None
+                return match
             for item in items:
-                if "pull_request" not in item and marker in (item.get("body") or ""):
-                    return item
-        return None
+                # Only the canonical first-line marker identifies ownership.
+                # Free-form summaries may quote a different source's marker.
+                lines = (item.get("body") or "").splitlines()
+                if "pull_request" in item or not lines or lines[0] != marker:
+                    continue
+                if match is not None and match["number"] != item["number"]:
+                    raise GitHubApiError("multiple open issues carry the same QA alert source marker")
+                match = item
+        # Exhaustion is not proof of absence or uniqueness; fail before writing.
+        raise GitHubApiError("QA alert issue lookup reached its pagination safety limit")
 
     def create_issue(self, title: str, body: str) -> dict[str, Any]:
         return self.call("POST", "/issues", {"title": title, "body": body, "labels": [LABEL]}).json()
