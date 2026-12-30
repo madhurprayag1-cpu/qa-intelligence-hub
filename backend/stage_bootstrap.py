@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import urllib.request
+from contextlib import redirect_stderr, redirect_stdout
 from collections.abc import Mapping
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import create_engine, inspect, text
@@ -17,6 +20,9 @@ from sqlalchemy.pool import NullPool
 PROJECT = "gentle-sunset-24423698"
 BRANCH = "br-still-fog-bnqpeu77"
 ENDPOINT = "ep-spring-cell-bnwelhdp"
+HOST = "ep-spring-cell-bnwelhdp.c-10.us-east-2.aws.neon.tech"
+DATABASE = "neondb"
+MIGRATOR_ROLE = "neondb_owner"
 REPOSITORY = "madhurprayag1-cpu/qa-intelligence-hub"
 OWNER = "madhurprayag1-cpu"
 ACK = "BOOTSTRAP_EMPTY_SYNTHETIC_STAGE"
@@ -58,11 +64,7 @@ def validate_target(env: Mapping[str, str]) -> URL:
     host = env.get("STAGING_NEON_HOST", "")
     role = env.get("STAGING_NEON_MIGRATOR_ROLE", "")
     database = env.get("STAGING_NEON_DATABASE", "")
-    if (
-        not re.fullmatch(re.escape(ENDPOINT) + r"\.[a-z0-9.-]+\.neon\.tech", host)
-        or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", role)
-        or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", database)
-    ):
+    if host != HOST or role != MIGRATOR_ROLE or database != DATABASE:
         raise BootstrapRefused("Missing or invalid staging endpoint host, database or migrator role")
     try:
         url = make_url(env.get("STAGING_DATABASE_MIGRATOR_URL", ""))
@@ -209,6 +211,11 @@ def bootstrap(env: Mapping[str, str]) -> dict[str, Any]:
     validate_dispatch(env)
     url = validate_target(env)
     verify_neon(env)
+    return _migrate_empty_database(url)
+
+
+def _migrate_empty_database(url: URL) -> dict[str, Any]:
+    """Only after target guards; also exercised with an independent loopback test fixture."""
     engine = create_engine(url, poolclass=NullPool, hide_parameters=True, connect_args={"connect_timeout": 10})
     try:
         verify_empty(engine, url)
@@ -234,8 +241,13 @@ def bootstrap(env: Mapping[str, str]) -> dict[str, Any]:
 
 
 def main() -> int:
+    # Driver and migration diagnostics may include unmasked connection data.
+    # Suppress them entirely; only our fixed refusal/proof is emitted outside.
+    previous_logging = logging.root.manager.disable
     try:
-        report = bootstrap(os.environ)
+        with Path(os.devnull).open("w") as sink, redirect_stdout(sink), redirect_stderr(sink):
+            logging.disable(logging.CRITICAL)
+            report = bootstrap(os.environ)
     except BootstrapRefused as exc:
         print(f"[staging-bootstrap] REFUSED: {exc}")
         return 1
@@ -244,6 +256,8 @@ def main() -> int:
         # Never print exceptions from network, migration or seed operations.
         print("[staging-bootstrap] FAILED: bootstrap operation failed; inspect isolated stage state before retry")
         return 1
+    finally:
+        logging.disable(previous_logging)
     print(json.dumps(report, sort_keys=True))
     return 0
 

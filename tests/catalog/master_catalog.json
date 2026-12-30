@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 7331,
+    "total_capabilities": 7333,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 85,
-      "platform": 6711
+      "platform": 6713
     },
     "by_layer": {
       "API": 822,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1513,
-      "UNIT": 2430,
+      "UNIT": 2432,
       "UI_E2E": 392
     },
     "by_priority": {
-      "HIGH": 6897,
+      "HIGH": 6899,
       "CRITICAL": 434
     },
     "by_status": {
       "VERIFIED": 5274,
-      "UNVERIFIED": 2057
+      "UNVERIFIED": 2059
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-50598718787-CEE18089",
@@ -6697,6 +6697,8 @@
     {"id":"CAP-PLT-TEST_STAGE_BOOTSTRAP_REJECTS","domain":"platform","feature":"Stage Bootstrap Rejects Unsafe Connection Url Without Logging Secret","layer":"UNIT","priority":"HIGH","test_type":"NEGATIVE","description":"Auto-generated from the test name: Stage Bootstrap Rejects Unsafe Connection Url Without Logging Secret (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Stage Bootstrap Rejects Unsafe Connection Url Without Logging Secret passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_stage_bootstrap.py::test_stage_bootstrap_rejects_unsafe_connection_url_without_logging_secret","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_STAGE_BOOTSTRAP_CHECKS_","domain":"platform","feature":"Stage Bootstrap Checks Live Neon Metadata Before Database","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Stage Bootstrap Checks Live Neon Metadata Before Database (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Stage Bootstrap Checks Live Neon Metadata Before Database passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_stage_bootstrap.py::test_stage_bootstrap_checks_live_neon_metadata_before_database","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_STAGE_BOOTSTRAP_NONEMPT","domain":"platform","feature":"Stage Bootstrap Nonempty Database Stops Before Migration","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Stage Bootstrap Nonempty Database Stops Before Migration (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Stage Bootstrap Nonempty Database Stops Before Migration passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_stage_bootstrap.py::test_stage_bootstrap_nonempty_database_stops_before_migration","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_STAGE_BOOTSTRAP_FAILURE","domain":"platform","feature":"Stage Bootstrap Failure Output Is Sanitized","layer":"UNIT","priority":"HIGH","test_type":"NEGATIVE","description":"Auto-generated from the test name: Stage Bootstrap Failure Output Is Sanitized (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Stage Bootstrap Failure Output Is Sanitized passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_stage_bootstrap.py::test_stage_bootstrap_failure_output_is_sanitized","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_STAGE_BOOTSTRAP_WORKFLO","domain":"platform","feature":"Stage Bootstrap Workflow Separates Disposable And Protected Jobs","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Stage Bootstrap Workflow Separates Disposable And Protected Jobs (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Stage Bootstrap Workflow Separates Disposable And Protected Jobs passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_stage_bootstrap.py::test_stage_bootstrap_workflow_separates_disposable_and_protected_jobs","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_SERIALIZED_HANDLER_ISSU","domain":"platform","feature":"Serialized Handler Issues Unique Ids Under Concurrency","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Serialized Handler Issues Unique Ids Under Concurrency (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Serialized Handler Issues Unique Ids Under Concurrency passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_store_serialization.py::test_serialized_handler_issues_unique_ids_under_concurrency","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_SERIALIZED_PRESERVES_SI","domain":"platform","feature":"Serialized Preserves Signature For Fastapi Injection","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Serialized Preserves Signature For Fastapi Injection (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Serialized Preserves Signature For Fastapi Injection passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_store_serialization.py::test_serialized_preserves_signature_for_fastapi_injection","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_LOAD_CHECKPOINT_CONFIG","domain":"platform","feature":"Load Checkpoint Config","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Load Checkpoint Config (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Load Checkpoint Config passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_task_checkpoint.py::test_load_checkpoint_config","current_status":"VERIFIED"},
