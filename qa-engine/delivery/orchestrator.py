@@ -5,16 +5,32 @@ from __future__ import annotations
 import argparse
 import time
 from dataclasses import asdict, dataclass
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
 
 from delivery.intake import Requirement, parse_issue
-from delivery.state import DeliveryState, advance, initial_state
+from delivery.state import (
+    DeliveryState,
+    ExecutionEnvelope,
+    advance,
+    initial_state,
+    new_reservation,
+    transition_reservation,
+    verify_execution_envelope,
+)
 from delivery.intake import valid_sha
 from delivery.runner import CandidateResult, evaluate_junit, validate_proposal, validate_changes
 from delivery.reviewer import review
-from delivery.github_app import DraftPR, resolve_branch_role
+from delivery.github_app import (
+    CLAIM_PREFIX,
+    DraftPR,
+    ExecutionReservation,
+    PublicationError,
+    reserve_execution,
+    resolve_branch_role,
+)
 
 
 def dry_run(requirement: Requirement) -> dict:
@@ -151,6 +167,142 @@ def execute_candidate(
         }
     except (ValueError, OSError, TypeError, AttributeError):
         return block("Candidate adapter or validation failed")
+
+
+@dataclass(frozen=True)
+class TrustedSpendRun:
+    """Native run metadata supplied by an independently authenticated caller.
+
+    This structure is not itself evidence of authenticated GitHub provenance.
+    """
+
+    repository: str
+    actor: str
+    run_id: int
+    run_attempt: int
+    event: str
+    ref: str
+    workflow_path: str
+    head_sha: str
+    started_at: datetime
+
+
+def simulate_reserved_provider_attempt(
+    *,
+    issue_payload: dict,
+    envelope: ExecutionEnvelope,
+    approved_envelope_digest: str,
+    expected_test_source_sha: str,
+    trusted_policy_digest: str,
+    trusted_authorization_id: str,
+    run: TrustedSpendRun,
+    expected_run_id: int,
+    clock,
+    transport,
+    simulate_provider,
+) -> dict:
+    """Exercise the composed durable-claim contract with synthetic adapters only.
+
+    There is deliberately no real token, default transport, or live-provider
+    configuration here. The caller supplies independently observed native run
+    metadata, owner authorization and issue/test provenance. The synthetic
+    transport exercises the existing adapter's atomic create/readback logic;
+    no caller-provided or persisted receipt can resume a spend attempt.
+    """
+    if not all(callable(item) for item in (clock, transport, simulate_provider)):
+        raise ValueError("Explicit synthetic adapters and trusted clock required")
+    now = clock()
+    if not isinstance(now, datetime) or now.utcoffset() is None:
+        raise ValueError("Trusted verification time required")
+    initial = new_reservation(envelope)
+    data = envelope.to_dict()
+    if (
+        not isinstance(run, TrustedSpendRun)
+        or run.repository != data["repository"]
+        or run.actor != data["owner_login"]
+        or type(expected_run_id) is not int
+        or type(run.run_id) is not int
+        or run.run_id != expected_run_id
+        or not 1 <= run.run_id < 2**63
+        or type(run.run_attempt) is not int
+        or run.run_attempt != 1
+        or run.event != "workflow_dispatch"
+        or run.ref != "refs/heads/main"
+        or run.workflow_path != ".github/workflows/requirement-delivery.yml"
+        or run.head_sha != data["base_sha"]
+        or not isinstance(run.started_at, datetime)
+        or run.started_at.utcoffset() is None
+        or not datetime.fromisoformat(data["issued_at"]) <= run.started_at <= now
+    ):
+        raise ValueError("Missing, stale or unexpected first-run native provenance")
+    requirement = parse_issue(
+        issue_payload,
+        repository=run.repository,
+        trusted_owner=run.actor,
+        base_sha=run.head_sha,
+        approved_paths=data["approved_paths"],
+    )
+    if requirement.issue_number != data["issue_number"] or requirement.risks.strip().rstrip(".").casefold() != "none":
+        raise ValueError("Issue or risk declaration differs from approved execution")
+    resolve_branch_role(requirement.approved_paths)
+    verification = dict(
+        approved_envelope_digest=approved_envelope_digest,
+        expected_requirement_digest=requirement.digest,
+        expected_base_sha=run.head_sha,
+        expected_test_source_sha=expected_test_source_sha,
+        expected_acceptance_count=len(requirement.acceptance_criteria),
+        trusted_policy_digest=trusted_policy_digest,
+        trusted_authorization_id=trusted_authorization_id,
+    )
+    verify_execution_envelope(envelope, now=now, **verification)
+    result = {"mode": "synthetic-reserved-spend", "run_id": run.run_id, "live_authorized": False}
+    try:
+        receipt = reserve_execution(
+            repository=run.repository,
+            base_sha=run.head_sha,
+            envelope_digest=envelope.digest,
+            token="synthetic-reservation-demo",
+            transport=transport,
+        )
+        if receipt != ExecutionReservation(
+            run.repository, run.head_sha, envelope.digest, CLAIM_PREFIX + envelope.digest
+        ):
+            raise PublicationError("Unexpected fresh claim receipt")
+    except (PublicationError, ValueError, OSError, TypeError, AttributeError):
+        # Unknown or colliding claims must never authorize a callback, even if
+        # the durable ref may have been created by the failed request.
+        return {**result, "status": "CLAIM_UNCONFIRMED", "provider_invoked": False, "replay_authorized": False}
+    claim_id = _digest({"run_id": run.run_id, "attempt": run.run_attempt, "ref": receipt.ref})
+    reserved = transition_reservation(initial, envelope, phase="RESERVED", claim_id=claim_id, now=now)
+
+    def finish(phase: str, *, invoked: bool, usage: dict | None = None) -> dict:
+        # Terminal reconciliation remains valid after expiry. If the clock is
+        # unavailable, don't declare success even with a purported usage result.
+        try:
+            measured = clock()
+            if measured < now:
+                raise ValueError("Trusted clock moved backward")
+            terminal = transition_reservation(
+                reserved, envelope, phase=phase, claim_id=claim_id, now=measured, usage=usage
+            )
+        except Exception:  # noqa: BLE001 - unknown clock/usage must never declare spend complete
+            terminal = transition_reservation(
+                reserved, envelope, phase="UNKNOWN_SPEND" if invoked else "ABANDONED", claim_id=claim_id, now=now
+            )
+        return {**result, "status": terminal.phase, "provider_invoked": invoked, "reservation": terminal.to_dict()}
+
+    try:
+        fresh = clock()
+        if fresh < now:
+            raise ValueError("Trusted clock moved backward")
+        verify_execution_envelope(envelope, now=fresh, **verification)
+    except Exception:  # noqa: BLE001 - any failed pre-invocation verification abandons the claim
+        return finish("ABANDONED", invoked=False)
+    try:
+        usage = simulate_provider(requirement, budget=envelope.to_dict()["provider_budget"])
+    except Exception:  # noqa: BLE001 - any provider exception leaves spend uncertain
+        return finish("UNKNOWN_SPEND", invoked=True)
+    return finish("COMPLETED", invoked=True, usage=usage)
 
 
 def main(argv: list[str] | None = None) -> int:
