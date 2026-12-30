@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 7324,
+    "total_capabilities": 7325,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 85,
-      "platform": 6704
+      "platform": 6705
     },
     "by_layer": {
       "API": 822,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1513,
-      "UNIT": 2423,
+      "UNIT": 2424,
       "UI_E2E": 392
     },
     "by_priority": {
-      "HIGH": 6890,
+      "HIGH": 6891,
       "CRITICAL": 434
     },
     "by_status": {
       "VERIFIED": 5274,
-      "UNVERIFIED": 2050
+      "UNVERIFIED": 2051
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-50598718787-CEE18089",
@@ -4868,6 +4868,7 @@
     {"id":"CAP-PLT-TEST_INDEPENDENT_CANDIDATE_M_26","domain":"platform","feature":"Independent Candidate Manifest Blocks Missing And Reused Checks","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Independent Candidate Manifest Blocks Missing And Reused Checks (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Independent Candidate Manifest Blocks Missing And Reused Checks passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_autonomous_release_evidence.py::test_independent_candidate_manifest_blocks_missing_and_reused_checks","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_INDEPENDENT_CANDIDATE_M_27","domain":"platform","feature":"Independent Candidate Manifest Blocks Cross Browser Runs Combined From Different Matrices","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Independent Candidate Manifest Blocks Cross Browser Runs Combined From Different Matrices (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Independent Candidate Manifest Blocks Cross Browser Runs Combined From Different Matrices passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_autonomous_release_evidence.py::test_independent_candidate_manifest_blocks_cross_browser_runs_combined_from_different_matrices","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_INDEPENDENT_CANDIDATE_M_28","domain":"platform","feature":"Independent Candidate Manifest Cannot Choose Policy Or Accept Short Sha","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Independent Candidate Manifest Cannot Choose Policy Or Accept Short Sha (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Independent Candidate Manifest Cannot Choose Policy Or Accept Short Sha passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_autonomous_release_evidence.py::test_independent_candidate_manifest_cannot_choose_policy_or_accept_short_sha","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_START_HERE_DISPLAYS_SYN","domain":"platform","feature":"Start Here Displays Synthetic Data Safety Notice","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Start Here Displays Synthetic Data Safety Notice (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Start Here Displays Synthetic Data Safety Notice passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_autosdlc_demo_safety_notice.py::test_start_here_displays_synthetic_data_safety_notice","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_FINAL_STAGE_SWITCHES_TO","domain":"platform","feature":"Final Stage Switches To A Numeric Non Root User","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Final Stage Switches To A Numeric Non Root User (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Final Stage Switches To A Numeric Non Root User passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_backend_image_non_root.py::test_final_stage_switches_to_a_numeric_non_root_user","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_USER_IS_SET_BEFORE_THE_","domain":"platform","feature":"User Is Set Before The Entrypoint Runs","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: User Is Set Before The Entrypoint Runs (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for User Is Set Before The Entrypoint Runs passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_backend_image_non_root.py::test_user_is_set_before_the_entrypoint_runs","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_THE_NUMERIC_USER_EXISTS","domain":"platform","feature":"The Numeric User Exists In The Image","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: The Numeric User Exists In The Image (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for The Numeric User Exists In The Image passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_backend_image_non_root.py::test_the_numeric_user_exists_in_the_image","current_status":"VERIFIED"},
