@@ -1,0 +1,313 @@
+name: Autonomous sandbox image
+
+# Owner-only, exact trusted-main dispatch. Never trigger on pull requests.
+# Default is build + independent fixed synthetic smoke + scan, no publication.
+# Publishing is a distinct explicitly approved action; production flags stay off.
+on:
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: Exact owner-reviewed main commit SHA
+        required: true
+        type: string
+      publish:
+        description: Publish the already-tested synthetic dependency-only image
+        required: true
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: autosdlc-sandbox-image
+  cancel-in-progress: false
+
+jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    steps:
+      - name: Refuse anything except the owner's exact current public main
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "madhurprayag1-cpu/qa-intelligence-hub"
+          test "$GITHUB_REF" = "refs/heads/main"
+          test "$GITHUB_ACTOR" = "madhurprayag1-cpu"
+          test "$TRIGGERING_ACTOR" = "madhurprayag1-cpu"
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          [[ "$APPROVED_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$GITHUB_SHA" = "$APPROVED_SHA"
+          repo="$(curl --fail --silent --show-error https://api.github.com/repos/madhurprayag1-cpu/qa-intelligence-hub)"
+          jq -e '.visibility == "public" and .private == false' <<<"$repo" >/dev/null
+          current="$(curl --fail --silent --show-error https://api.github.com/repos/madhurprayag1-cpu/qa-intelligence-hub/git/ref/heads/main | jq -er '.object.sha')"
+          test "$current" = "$APPROVED_SHA"
+
+  build:
+    needs: authorize
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      image_id: ${{ steps.archive.outputs.image_id }}
+      archive_sha: ${{ steps.archive.outputs.archive_sha }}
+      artifact_name: ${{ steps.archive.outputs.artifact_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify checkout and hash lock covers exact current dependency pins
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -f qa-engine/delivery/sandbox.py
+          test -f tests/unit/test_delivery_sandbox.py
+          python3 -I -S - <<'PY'
+          import re
+          from pathlib import Path
+          def canonical(name):
+              return re.sub(r"[-_.]+", "-", name).lower()
+          pins = {}
+          for line in Path("backend/requirements.txt").read_text().splitlines():
+              if line.strip() and not line.startswith("#"):
+                  name, version = line.split("==")
+                  name = canonical(name)
+                  if name in pins:
+                      raise SystemExit("Duplicate runtime dependency")
+                  pins[name] = version
+          lock = {}
+          for line in Path("docker/autosdlc-sandbox.requirements.lock").read_text().splitlines():
+              if not line.strip() or line.startswith("#"):
+                  continue
+              m = re.fullmatch(r"([A-Za-z0-9_.-]+) @ https://files.pythonhosted.org/packages/[a-f0-9/]+/([A-Za-z0-9_.-]+\.whl) --hash=sha256:[a-f0-9]{64}", line)
+              if not m:
+                  raise SystemExit("Expected one immutable wheel URL and hash per dependency")
+              name = canonical(m[1])
+              wheel_name, version, *_ = m[2].split("-")
+              if canonical(wheel_name) != name or name in lock:
+                  raise SystemExit("Unexpected/duplicate wheel name")
+              lock[name] = version
+          if not pins or pins != lock:
+              raise SystemExit("Runtime pins and sandbox hash lock differ")
+          PY
+      - name: Build with dependency-only context and no credentials
+        run: |
+          set -euo pipefail
+          context="$(mktemp -d "$RUNNER_TEMP/sandbox-context.XXXXXX")"
+          cp docker/autosdlc-sandbox.Dockerfile "$context/Dockerfile"
+          cp docker/autosdlc-sandbox.requirements.lock "$context/"
+          docker build --platform linux/amd64 --pull --build-arg "SOURCE_SHA=$GITHUB_SHA" \
+            --tag qa-hub-autosdlc-sandbox:ci "$context"
+          rm -rf "$context"
+
+      # The runtime adapter accepts only registry digests, not an unpushed local
+      # tag. Test the exact local image ID here with fixed synthetic input;
+      # the real adapter probe runs in a clean job on the published digest.
+      - name: Prove fixed local synthetic execution before publishing anything
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d "$RUNNER_TEMP/sandbox-smoke.XXXXXX")"
+          name="sandbox-image-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          cleanup() {
+            if docker container inspect "$name" >/dev/null 2>&1; then
+              docker rm -f "$name" >/dev/null || return 1
+            fi
+            rm -rf "$dir"
+          }
+          trap cleanup EXIT
+          chmod 755 "$dir"
+          cat > "$dir/test_smoke.py" <<'PY'
+          import os
+          import resource
+          import socket
+          from pathlib import Path
+          import alembic
+          import fastapi
+          import httpx
+          import pydantic
+          import pytest
+          import sqlalchemy
+
+          def test_synthetic_runtime():
+              assert all((alembic, fastapi, httpx, pydantic, pytest, sqlalchemy))
+              assert os.getuid() == os.getgid() == 65534
+              assert {name for _, name in socket.if_nameindex()} == {"lo"}
+              assert not Path("/var/run/docker.sock").exists()
+              assert "AUTOSDLC_SYNTHETIC_HOST_MARKER" not in os.environ
+              assert "GH_TOKEN" not in os.environ and "OPENAI_API_KEY" not in os.environ
+              status = dict(line.split(":", 1) for line in Path("/proc/self/status").read_text().splitlines() if ":" in line)
+              assert int(status["CapEff"].strip(), 16) == 0
+              assert status["NoNewPrivs"].strip() == "1"
+              assert resource.getrlimit(resource.RLIMIT_FSIZE) == (20000000, 20000000)
+              assert int(Path("/sys/fs/cgroup/memory.max").read_text()) <= 1073741824
+              assert int(Path("/sys/fs/cgroup/pids.max").read_text()) <= 128
+              quota, period = map(int, Path("/sys/fs/cgroup/cpu.max").read_text().split())
+              assert quota <= period
+              for target in (Path("/proof/no-write"), Path("/no-write")):
+                  with pytest.raises(OSError):
+                      target.write_text("unexpected write")
+          PY
+          export AUTOSDLC_SYNTHETIC_HOST_MARKER=synthetic-only
+          chmod 644 "$dir/test_smoke.py"
+          touch "$dir/report.xml"
+          chmod 666 "$dir/report.xml"
+          image_id="$(docker image inspect --format '{{.Id}}' qa-hub-autosdlc-sandbox:ci)"
+          [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]]
+          docker create --name "$name" --pull=never --network=none --read-only \
+            --user=65534:65534 --cap-drop=ALL --security-opt=no-new-privileges --ipc=none \
+            --pids-limit=128 --memory=1g --memory-swap=1g --cpus=1 --log-driver=none \
+            --ulimit fsize=20000000:20000000 --no-healthcheck \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777 \
+            --mount "type=bind,src=$dir/test_smoke.py,dst=/proof/test_smoke.py,readonly" \
+            --mount "type=bind,src=$dir/report.xml,dst=/report.xml" --workdir /proof \
+            --env HOME=/tmp --env PYTHONDONTWRITEBYTECODE=1 --env PYTHONNOUSERSITE=1 \
+            --env PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 --entrypoint python "$image_id" \
+            -m pytest -q -p no:cacheprovider --junitxml=/report.xml /proof/test_smoke.py
+          timeout --kill-after=5s 45s docker start --attach "$name"
+          docker inspect "$name" | jq -e '.[0].State | .Status == "exited" and .Running == false and .OOMKilled == false and .ExitCode == 0'
+          docker rm -f "$name"
+          python3 -I -S - "$dir/report.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          report = Path(sys.argv[1]).read_bytes()
+          if len(report) > 20000000 or b"<!DOCTYPE" in report.upper():
+              raise SystemExit("Invalid synthetic report")
+          cases = list(ET.fromstring(report).iter("testcase"))
+          if len(cases) != 1 or cases[0].get("name") != "test_synthetic_runtime" or any(
+              cases[0].find(name) is not None for name in ("failure", "error", "skipped")
+          ):
+              raise SystemExit("Fixed synthetic runtime test did not pass")
+          PY
+          echo "Fixed local synthetic smoke passed; exact published digest probe still required."
+
+      - name: Generate dependency image SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: qa-hub-autosdlc-sandbox:ci
+          format: spdx-json
+          output-file: sbom-autosdlc-sandbox.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Scan dependency image with existing policy
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: sbom-autosdlc-sandbox.spdx.json
+          fail-build: false
+          severity-cutoff: high
+          output-format: json
+          output-file: grype-autosdlc-sandbox.json
+      - name: Require actual scan evidence and no fixable critical/high CVEs
+        run: |
+          set -euo pipefail
+          jq -e '.matches | type == "array"' grype-autosdlc-sandbox.json >/dev/null
+          jq -e '[.matches[] | select((.vulnerability.severity == "Critical" or .vulnerability.severity == "High") and .vulnerability.fix.state == "fixed")] | length == 0' grype-autosdlc-sandbox.json >/dev/null
+      - name: Archive exact tested and scanned image
+        id: archive
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/sandbox-image"
+          mkdir "$directory"
+          image_id="$(docker image inspect --format '{{.Id}}' qa-hub-autosdlc-sandbox:ci)"
+          [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]]
+          docker save --output "$directory/image.tar" qa-hub-autosdlc-sandbox:ci
+          archive_sha="$(sha256sum "$directory/image.tar" | cut -d' ' -f1)"
+          printf 'image_id=%s\narchive_sha=%s\nartifact_name=sandbox-image-%s-%s\n' \
+            "$image_id" "$archive_sha" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          cp sbom-autosdlc-sandbox.spdx.json grype-autosdlc-sandbox.json "$directory/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.archive.outputs.artifact_name }}
+          path: ${{ runner.temp }}/sandbox-image/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [authorize, build]
+    if: inputs.publish == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # This fresh runner does not check out or execute candidate/image code.
+    permissions:
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: ${{ runner.temp }}/sandbox-image
+      - name: Verify exact tested artifact and current trusted main
+        env:
+          EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}
+          EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_ARCHIVE" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$EXPECTED_IMAGE" =~ ^sha256:[a-f0-9]{64}$ ]]
+          test "$(sha256sum "$RUNNER_TEMP/sandbox-image/image.tar" | cut -d' ' -f1)" = "$EXPECTED_ARCHIVE"
+          current="$(curl --fail --silent --show-error https://api.github.com/repos/madhurprayag1-cpu/qa-intelligence-hub/git/ref/heads/main | jq -er '.object.sha')"
+          test "$current" = "$GITHUB_SHA"
+          docker load --input "$RUNNER_TEMP/sandbox-image/image.tar"
+          test "$(docker image inspect --format '{{.Id}}' qa-hub-autosdlc-sandbox:ci)" = "$EXPECTED_IMAGE"
+      - name: Publish only the verified image with narrow ephemeral package token
+        id: push
+        env:
+          GH_PACKAGES_TOKEN: ${{ github.token }}
+          EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          current="$(curl --fail --silent --show-error https://api.github.com/repos/madhurprayag1-cpu/qa-intelligence-hub/git/ref/heads/main | jq -er '.object.sha')"
+          test "$current" = "$GITHUB_SHA"
+          # Recheck public status before any registry write (public package/runner only).
+          curl --fail --silent --show-error https://api.github.com/repos/madhurprayag1-cpu/qa-intelligence-hub | jq -e '.visibility == "public" and .private == false' >/dev/null
+          test "$(docker image inspect --format '{{.Id}}' qa-hub-autosdlc-sandbox:ci)" = "$EXPECTED_IMAGE"
+          export DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/registry-config.XXXXXX")"
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_PACKAGES_TOKEN" | docker login ghcr.io -u madhurprayag1-cpu --password-stdin
+          unset GH_PACKAGES_TOKEN
+          registry=ghcr.io/madhurprayag1-cpu/qa-intelligence-hub-autosdlc-sandbox
+          tag="$registry:sha-$GITHUB_SHA-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker tag "$EXPECTED_IMAGE" "$tag"
+          docker push "$tag" | tee "$RUNNER_TEMP/sandbox-push.txt"
+          digest="$(sed -nE 's/.*digest: (sha256:[a-f0-9]{64}).*/\1/p' "$RUNNER_TEMP/sandbox-push.txt" | tail -1)"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          docker image inspect "$tag" | jq -e --arg exact "$registry@$digest" '.[0].RepoDigests | index($exact) != null' >/dev/null
+          echo "digest=$registry@$digest" >> "$GITHUB_OUTPUT"
+          echo "Published exact manifest: $registry@$digest" >> "$GITHUB_STEP_SUMMARY"
+
+  verify-published-digest:
+    needs: [authorize, build, publish]
+    if: inputs.publish == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Pull exact public digest without any registry credentials and prove actual isolation
+        env:
+          AUTOSDLC_TEST_SANDBOX_IMAGE: ${{ needs.publish.outputs.digest }}
+          EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          current="$(curl --fail --silent --show-error https://api.github.com/repos/madhurprayag1-cpu/qa-intelligence-hub/git/ref/heads/main | jq -er '.object.sha')"
+          test "$current" = "$GITHUB_SHA"
+          [[ "$AUTOSDLC_TEST_SANDBOX_IMAGE" =~ ^ghcr\.io/madhurprayag1-cpu/qa-intelligence-hub-autosdlc-sandbox@sha256:[a-f0-9]{64}$ ]]
+          [[ "$EXPECTED_IMAGE" =~ ^sha256:[a-f0-9]{64}$ ]]
+          export DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/public-registry-config.XXXXXX")"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          docker pull "$AUTOSDLC_TEST_SANDBOX_IMAGE"
+          test "$(docker image inspect --format '{{.Id}}' "$AUTOSDLC_TEST_SANDBOX_IMAGE")" = "$EXPECTED_IMAGE"
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=qa-engine python3 tests/unit/test_delivery_sandbox.py
+          echo "Measured exact-digest synthetic isolation: PASS" >> "$GITHUB_STEP_SUMMARY"
+          echo "Owner may approve setting AUTOSDLC_SANDBOX_IMAGE=$AUTOSDLC_TEST_SANDBOX_IMAGE; no setting changed by this workflow." >> "$GITHUB_STEP_SUMMARY"

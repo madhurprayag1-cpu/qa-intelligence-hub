@@ -351,3 +351,81 @@ class TestRequirementDeliveryWorkflow(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("focused results alone cannot authorize a draft", result.stdout)
+
+    def test_synthetic_probe_is_separate_and_has_no_live_authority(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("options: [dry-run, candidate, synthetic-probe]", text)
+        self.assertIn("  plan:\n    if: inputs.mode != 'synthetic-probe'", text)
+        synthetic = text.split("\n  synthetic-candidate:\n", 1)[1]
+        self.assertEqual(synthetic.count("if: inputs.mode == 'synthetic-probe'"), 2)
+        self.assertIn("needs: synthetic-candidate", synthetic)
+        self.assertEqual(synthetic.count("persist-credentials: false"), 2)
+        self.assertIn("synthetic-candidate-${{ github.run_id }}-${{ github.run_attempt }}", synthetic)
+        self.assertNotIn("secrets.", synthetic)
+        self.assertNotIn(": write", synthetic)
+        self.assertNotIn("environment:", synthetic)
+        self.assertNotIn("GH_TOKEN", synthetic)
+        self.assertNotIn("docker pull ", synthetic)
+        self.assertIn("--pull never --network none --read-only", synthetic)
+        self.assertIn("--cap-drop ALL --security-opt no-new-privileges --user 65534:65534", synthetic)
+        self.assertIn("not live publication authority", synthetic)
+        gate = step_script("Verify synthetic owner and immutable base")
+        for env, expected in ((dispatch_env(), 0), (dispatch_env(GITHUB_ACTOR="outsider"), 1)):
+            self.assertEqual(subprocess.run(["bash", "-c", gate], env=env, capture_output=True).returncode, expected)
+
+    def test_synthetic_bundle_roundtrip_rejects_digest_and_parent_mismatch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, verifier = root / "source", root / "verifier"
+            runner = root / "runner"
+            runner.mkdir()
+            source.mkdir()
+            (source / "frontend/src").mkdir(parents=True)
+            (source / "frontend/src/base.txt").write_text("base\n", encoding="utf-8")
+
+            def git(cwd, *args):
+                return subprocess.check_output(
+                    ["git", "-C", str(cwd), *args], stderr=subprocess.DEVNULL, text=True
+                ).strip()
+
+            git(source, "init", "-q")
+            git(source, "add", ".")
+            git(source, "-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-qm", "base")
+            base = git(source, "rev-parse", "HEAD")
+            git(root, "clone", "-q", str(source), str(verifier))
+            output = runner / "outputs"
+            env = dispatch_env(GITHUB_SHA=base, RUNNER_TEMP=str(runner), GITHUB_OUTPUT=str(output))
+            build = subprocess.run(
+                ["bash", "-c", step_script("Create exact-parent synthetic bundle")],
+                cwd=source,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(build.returncode, 0, build.stderr)
+            values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+            inputs = runner / "synthetic-input"
+            inputs.mkdir()
+            (runner / "synthetic-candidate.bundle").rename(inputs / "synthetic-candidate.bundle")
+            verify = step_script("Verify exact synthetic bundle without executing candidate on host")
+            valid = dict(env, CANDIDATE=values["revision"], BUNDLE_DIGEST=values["bundle_digest"])
+            for invalid in (dict(valid, BUNDLE_DIGEST="0" * 64), dict(valid, CANDIDATE=base)):
+                result = subprocess.run(["bash", "-c", verify], cwd=verifier, env=invalid, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+            result = subprocess.run(["bash", "-c", verify], cwd=verifier, env=valid, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((runner / "synthetic-exact/fixture.py").read_text(), "print(6 * 7)\n")
+            self.assertEqual(git(verifier, "rev-parse", "HEAD"), base)
+
+    def test_synthetic_oracle_unavailable_image_is_not_measured_and_fails(self):
+        gate = step_script("Execute independent synthetic acceptance oracle")
+        result = subprocess.run(
+            ["bash", "-c", gate],
+            env=dispatch_env(SANDBOX_IMAGE="unapproved"),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("NOT_MEASURED", result.stdout)
