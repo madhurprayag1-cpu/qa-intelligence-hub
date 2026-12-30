@@ -1,0 +1,65 @@
+name: Staging synthetic database bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      acknowledgement:
+        description: Type BOOTSTRAP_EMPTY_SYNTHETIC_STAGE to initialize the isolated empty database
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  checks: read
+  actions: read
+
+concurrency:
+  group: staging-release-rehearsal
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    name: Bootstrap empty synthetic staging database
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'madhurprayag1-cpu/qa-intelligence-hub' &&
+      github.ref == 'refs/heads/main' && github.actor == 'madhurprayag1-cpu' &&
+      github.triggering_actor == 'madhurprayag1-cpu' && inputs.acknowledgement == 'BOOTSTRAP_EMPTY_SYNTHETIC_STAGE'
+    environment: staging-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Verify current exact trusted main and required checks
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          python3 scripts/check_sha_green.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"
+      - name: Install reviewed backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Recheck trusted main immediately before stage bootstrap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - name: Bootstrap isolated empty Neon and prove synthetic data
+        working-directory: backend
+        env:
+          STAGE_BOOTSTRAP_ACK: ${{ inputs.acknowledgement }}
+          STAGING_NEON_PROJECT: ${{ vars.STAGING_NEON_PROJECT_ID }}
+          STAGING_NEON_BRANCH: ${{ vars.STAGING_NEON_BRANCH_ID }}
+          STAGING_NEON_ENDPOINT: ${{ vars.STAGING_NEON_ENDPOINT_ID }}
+          STAGING_NEON_HOST: ${{ vars.STAGING_NEON_HOST }}
+          STAGING_NEON_DATABASE: ${{ vars.STAGING_NEON_DATABASE }}
+          STAGING_NEON_MIGRATOR_ROLE: ${{ vars.STAGING_NEON_MIGRATOR_ROLE }}
+          STAGING_RELEASE_ENABLED: ${{ vars.STAGING_RELEASE_ENABLED }}
+          STAGING_SYNTHETIC_ONLY: ${{ vars.STAGING_SYNTHETIC_ONLY }}
+          STAGING_NEON_API_KEY: ${{ secrets.STAGING_NEON_API_KEY }}
+          STAGING_DATABASE_MIGRATOR_URL: ${{ secrets.STAGING_DATABASE_MIGRATOR_URL }}
+        run: python3 stage_bootstrap.py
