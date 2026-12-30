@@ -241,8 +241,12 @@ def _acceptance_archive(raw: bytes) -> tuple[dict, bytes]:
             raise ValueError("Unexpected or duplicated acceptance artifact paths")
         for entry in entries:
             mode = (entry.external_attr >> 16) & 0o170000
-            if (entry.is_dir() or mode not in (0, 0o100000) or entry.flag_bits & 1
-                    or not 0 < entry.file_size <= limits[entry.filename]):
+            if (
+                entry.is_dir()
+                or mode not in (0, 0o100000)
+                or entry.flag_bits & 1
+                or not 0 < entry.file_size <= limits[entry.filename]
+            ):
                 raise ValueError("Invalid acceptance artifact entry")
         receipt = json.loads(archive.read("receipt.json"), object_pairs_hook=_unique_receipt)
         report = archive.read("junit.xml")
@@ -287,73 +291,122 @@ def review_authenticated_acceptance(
         if not isinstance(envelope, ExecutionEnvelope):
             return denied
         data = envelope.to_dict()
-        if (ExecutionEnvelope.from_json(envelope.canonical_json) != envelope
-                or not valid_digest(approved_envelope_digest) or envelope.digest != approved_envelope_digest
-                or data["repository"] != requirement.repository or data["issue_number"] != requirement.issue_number
-                or data["requirement_digest"] != requirement.digest or data["base_sha"] != requirement.base_sha
-                or tuple(data["approved_paths"]) != requirement.approved_paths
-                or data["acceptance_count"] != len(requirement.acceptance_criteria)
-                or not valid_sha(expected_revision) or expected_revision == requirement.base_sha
-                or not valid_sha(expected_tree_sha) or data["test_source_sha"] == expected_revision):
+        if (
+            ExecutionEnvelope.from_json(envelope.canonical_json) != envelope
+            or not valid_digest(approved_envelope_digest)
+            or envelope.digest != approved_envelope_digest
+            or data["repository"] != requirement.repository
+            or data["issue_number"] != requirement.issue_number
+            or data["requirement_digest"] != requirement.digest
+            or data["base_sha"] != requirement.base_sha
+            or tuple(data["approved_paths"]) != requirement.approved_paths
+            or data["acceptance_count"] != len(requirement.acceptance_criteria)
+            or not valid_sha(expected_revision)
+            or expected_revision == requirement.base_sha
+            or not valid_sha(expected_tree_sha)
+            or data["test_source_sha"] == expected_revision
+        ):
             return denied
-        if (not isinstance(trusted_workflow_path, str)
-                or not re.fullmatch(r"\.github/workflows/[A-Za-z0-9_-]+\.ya?ml", trusted_workflow_path)
-                or trusted_workflow_sha != requirement.base_sha
-                or trusted_run.repository != requirement.repository
-                or trusted_run.workflow_path != trusted_workflow_path
-                or trusted_run.workflow_sha != trusted_workflow_sha
-                or trusted_run.actor != data["owner_login"]
-                or trusted_run.conclusion != "success"):
+        if (
+            not isinstance(trusted_workflow_path, str)
+            or not re.fullmatch(r"\.github/workflows/[A-Za-z0-9_-]+\.ya?ml", trusted_workflow_path)
+            or trusted_workflow_sha != requirement.base_sha
+            or trusted_run.repository != requirement.repository
+            or trusted_run.workflow_path != trusted_workflow_path
+            or trusted_run.workflow_sha != trusted_workflow_sha
+            or trusted_run.actor != data["owner_login"]
+            or trusted_run.conclusion != "success"
+        ):
             return denied
         for observed, expected in (
-            (trusted_run.run_id, expected_run_id), (trusted_run.run_attempt, expected_run_attempt),
-            (trusted_run.job_id, expected_job_id), (trusted_run.artifact_id, expected_artifact_id),
+            (trusted_run.run_id, expected_run_id),
+            (trusted_run.run_attempt, expected_run_attempt),
+            (trusted_run.job_id, expected_job_id),
+            (trusted_run.artifact_id, expected_artifact_id),
         ):
             if type(observed) is not int or type(expected) is not int or observed <= 0 or observed != expected:
                 return denied
-        if any(not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None
-               for value in (now, trusted_run.started_at, trusted_run.completed_at)):
+        if any(
+            not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None
+            for value in (now, trusted_run.started_at, trusted_run.completed_at)
+        ):
             return denied
         issued = datetime.fromisoformat(data["issued_at"].replace("Z", "+00:00"))
         expires = datetime.fromisoformat(data["expires_at"].replace("Z", "+00:00"))
         if not issued <= trusted_run.started_at <= trusted_run.completed_at <= now < expires:
             return denied
-        if (not isinstance(artifact_zip, bytes) or not 0 < len(artifact_zip) <= 4_000_000
-                or not valid_digest(trusted_run.artifact_sha256)
-                or hashlib.sha256(artifact_zip).hexdigest() != trusted_run.artifact_sha256):
+        if (
+            not isinstance(artifact_zip, bytes)
+            or not 0 < len(artifact_zip) <= 4_000_000
+            or not valid_digest(trusted_run.artifact_sha256)
+            or hashlib.sha256(artifact_zip).hexdigest() != trusted_run.artifact_sha256
+        ):
             return denied
         receipt, report = _acceptance_archive(artifact_zip)
         expected = {
-            "envelope_digest": approved_envelope_digest, "requirement_digest": requirement.digest,
-            "base_sha": requirement.base_sha, "revision": expected_revision, "tree_sha": expected_tree_sha,
-            "parent_sha": requirement.base_sha, "test_source_sha": data["test_source_sha"],
-            "coverage_digest": acceptance_coverage_digest(envelope), "run_id": expected_run_id,
-            "run_attempt": expected_run_attempt, "job_id": expected_job_id,
-            "report_digest": hashlib.sha256(report).hexdigest(), "exit_code": 0,
+            "envelope_digest": approved_envelope_digest,
+            "requirement_digest": requirement.digest,
+            "base_sha": requirement.base_sha,
+            "revision": expected_revision,
+            "tree_sha": expected_tree_sha,
+            "parent_sha": requirement.base_sha,
+            "test_source_sha": data["test_source_sha"],
+            "coverage_digest": acceptance_coverage_digest(envelope),
+            "run_id": expected_run_id,
+            "run_attempt": expected_run_attempt,
+            "job_id": expected_job_id,
+            "report_digest": hashlib.sha256(report).hexdigest(),
+            "exit_code": 0,
         }
-        if (set(receipt) != set(expected)
-                or any(type(receipt[key]) is not type(value) or receipt[key] != value
-                       for key, value in expected.items())):
+        if set(receipt) != set(expected) or any(
+            type(receipt[key]) is not type(value) or receipt[key] != value for key, value in expected.items()
+        ):
             return denied
         source = f"{trusted_run.workflow_path}:{trusted_run.artifact_id}"
         verifier = f"{trusted_run.workflow_path}:{trusted_run.job_id}"
         run_id = f"{trusted_run.run_id}-{trusted_run.run_attempt}"
         record = IndependentReviewEvidence(
-            source_id=source, verifier_id=verifier, run_id=run_id,
-            requirement_digest=requirement.digest, base_sha=requirement.base_sha, revision=expected_revision,
-            test_source_sha=data["test_source_sha"], junit=report, report_digest=receipt["report_digest"], exit_code=0,
+            source_id=source,
+            verifier_id=verifier,
+            run_id=run_id,
+            requirement_digest=requirement.digest,
+            base_sha=requirement.base_sha,
+            revision=expected_revision,
+            test_source_sha=data["test_source_sha"],
+            junit=report,
+            report_digest=receipt["report_digest"],
+            exit_code=0,
         )
         return review_publish_evidence(
-            requirement=requirement, expected_requirement_digest=requirement.digest,
-            expected_base_sha=requirement.base_sha, expected_revision=expected_revision,
-            changed_paths=changed_paths, coding_agent=coding_agent, trusted_verifier_id=verifier,
-            trusted_source_id=source, trusted_run_id=run_id, trusted_test_source_sha=data["test_source_sha"],
-            expected_coverage={item["criterion_index"]: tuple(tuple(case) for case in item["case_ids"])
-                               for item in data["expected_coverage"]},
+            requirement=requirement,
+            expected_requirement_digest=requirement.digest,
+            expected_base_sha=requirement.base_sha,
+            expected_revision=expected_revision,
+            changed_paths=changed_paths,
+            coding_agent=coding_agent,
+            trusted_verifier_id=verifier,
+            trusted_source_id=source,
+            trusted_run_id=run_id,
+            trusted_test_source_sha=data["test_source_sha"],
+            expected_coverage={
+                item["criterion_index"]: tuple(tuple(case) for case in item["case_ids"])
+                for item in data["expected_coverage"]
+            },
             record=record,
         )
-    except (ValueError, TypeError, KeyError, UnicodeError, AttributeError, OSError, RuntimeError,
-            NotImplementedError, zipfile.BadZipFile, OverflowError, RecursionError):
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        UnicodeError,
+        AttributeError,
+        OSError,
+        RuntimeError,
+        NotImplementedError,
+        zipfile.BadZipFile,
+        OverflowError,
+        RecursionError,
+    ):
         return denied
 
 
@@ -362,9 +415,7 @@ def _native_positive_id(value: object) -> bool:
 
 
 def _native_time(value: object) -> datetime:
-    if not isinstance(value, str) or not re.fullmatch(
-        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z", value
-    ):
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z", value):
         raise ValueError("Invalid native UTC timestamp")
     return datetime.fromisoformat(value[:-1] + "+00:00")
 
@@ -373,9 +424,13 @@ def _native_complete_list(data: dict, key: str) -> list[dict]:
     values = data.get(key)
     count = data.get("total_count")
     # Deliberately fail closed rather than trust a partial/paginated listing.
-    if (not isinstance(values, list) or not _native_positive_id(count)
-            or count > 100 or len(values) != count
-            or any(not isinstance(item, dict) for item in values)):
+    if (
+        not isinstance(values, list)
+        or not _native_positive_id(count)
+        or count > 100
+        or len(values) != count
+        or any(not isinstance(item, dict) for item in values)
+    ):
         raise ValueError("Incomplete native listing")
     ids = [item.get("id") for item in values]
     if any(not _native_positive_id(value) for value in ids) or len(set(ids)) != len(ids):
@@ -409,16 +464,24 @@ def observe_github_acceptance_run(
     """
     owner = "madhurprayag1-cpu"
     try:
-        if (repository != owner + "/qa-intelligence-hub" or not valid_sha(workflow_sha)
-                or not isinstance(workflow_path, str)
-                or not re.fullmatch(r"\.github/workflows/[A-Za-z0-9_-]+\.ya?ml", workflow_path)
-                or not _native_positive_id(run_id) or not _native_positive_id(run_attempt)
-                or not isinstance(job_name, str) or not 1 <= len(job_name) <= 100 or not job_name.isprintable()
-                or not isinstance(artifact_name, str)
-                or not re.fullmatch(r"[A-Za-z0-9_.-]{1,120}", artifact_name)
-                or not artifact_name.endswith(f"-{run_id}-{run_attempt}")
-                or not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None
-                or not callable(read_json)):
+        if (
+            repository != owner + "/qa-intelligence-hub"
+            or not valid_sha(workflow_sha)
+            or not isinstance(workflow_path, str)
+            or not re.fullmatch(r"\.github/workflows/[A-Za-z0-9_-]+\.ya?ml", workflow_path)
+            or not _native_positive_id(run_id)
+            or not _native_positive_id(run_attempt)
+            or not isinstance(job_name, str)
+            or not 1 <= len(job_name) <= 100
+            or not job_name.isprintable()
+            or not isinstance(artifact_name, str)
+            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,120}", artifact_name)
+            or not artifact_name.endswith(f"-{run_id}-{run_attempt}")
+            or not isinstance(now, datetime)
+            or now.tzinfo is None
+            or now.utcoffset() is None
+            or not callable(read_json)
+        ):
             raise ValueError("Invalid trusted native context")
 
         def read(path: str) -> dict:
@@ -432,17 +495,25 @@ def observe_github_acceptance_run(
             head_repo = data["head_repository"]
             repo_id = repo["id"]
             workflow_id = data["workflow_id"]
-            if (data["id"] != run_id or type(data["id"]) is not int
-                    or data["run_attempt"] != run_attempt or type(data["run_attempt"]) is not int
-                    or not _native_positive_id(repo_id) or not _native_positive_id(workflow_id)
-                    or head_repo["id"] != repo_id or type(head_repo["id"]) is not int
-                    or repo["full_name"] != repository or head_repo["full_name"] != repository
-                    or data["path"] not in (workflow_path, workflow_path + "@refs/heads/main")
-                    or data["event"] != "workflow_dispatch" or data["head_branch"] != "main"
-                    or data["head_sha"] != workflow_sha
-                    or data["actor"]["login"] != owner or data["triggering_actor"]["login"] != owner
-                    or (data["status"], data["conclusion"]) not in
-                        (("in_progress", None), ("completed", "success"))):
+            if (
+                data["id"] != run_id
+                or type(data["id"]) is not int
+                or data["run_attempt"] != run_attempt
+                or type(data["run_attempt"]) is not int
+                or not _native_positive_id(repo_id)
+                or not _native_positive_id(workflow_id)
+                or head_repo["id"] != repo_id
+                or type(head_repo["id"]) is not int
+                or repo["full_name"] != repository
+                or head_repo["full_name"] != repository
+                or data["path"] not in (workflow_path, workflow_path + "@refs/heads/main")
+                or data["event"] != "workflow_dispatch"
+                or data["head_branch"] != "main"
+                or data["head_sha"] != workflow_sha
+                or data["actor"]["login"] != owner
+                or data["triggering_actor"]["login"] != owner
+                or (data["status"], data["conclusion"]) not in (("in_progress", None), ("completed", "success"))
+            ):
                 raise ValueError("Native run provenance mismatch")
             return repo_id, workflow_id, _native_time(data["run_started_at"])
 
@@ -454,8 +525,12 @@ def observe_github_acceptance_run(
         if not timedelta(0) <= now - run_started <= timedelta(hours=24):
             raise ValueError("Native run is stale or future")
         workflow = read(f"/actions/workflows/{workflow_id}")
-        if (workflow.get("id") != workflow_id or type(workflow.get("id")) is not int
-                or workflow.get("path") != workflow_path or workflow.get("state") != "active"):
+        if (
+            workflow.get("id") != workflow_id
+            or type(workflow.get("id")) is not int
+            or workflow.get("path") != workflow_path
+            or workflow.get("state") != "active"
+        ):
             raise ValueError("Native workflow configuration mismatch")
 
         jobs = _native_complete_list(
@@ -465,18 +540,22 @@ def observe_github_acceptance_run(
         if len(matches) != 1:
             raise ValueError("Missing or ambiguous independent verifier job")
         job = matches[0]
-        if (job["run_id"] != run_id or type(job["run_id"]) is not int
-                or job["run_attempt"] != run_attempt or type(job["run_attempt"]) is not int
-                or job["head_sha"] != workflow_sha or job["head_branch"] != "main"
-                or job["status"] != "completed" or job["conclusion"] != "success"):
+        if (
+            job["run_id"] != run_id
+            or type(job["run_id"]) is not int
+            or job["run_attempt"] != run_attempt
+            or type(job["run_attempt"]) is not int
+            or job["head_sha"] != workflow_sha
+            or job["head_branch"] != "main"
+            or job["status"] != "completed"
+            or job["conclusion"] != "success"
+        ):
             raise ValueError("Native verifier job did not measure a successful exact revision")
         started, completed = _native_time(job["started_at"]), _native_time(job["completed_at"])
         if not run_started <= started <= completed <= now:
             raise ValueError("Invalid native verifier measurement window")
 
-        artifacts = _native_complete_list(
-            read(f"/actions/runs/{run_id}/artifacts?per_page=100&page=1"), "artifacts"
-        )
+        artifacts = _native_complete_list(read(f"/actions/runs/{run_id}/artifacts?per_page=100&page=1"), "artifacts")
         matches = [item for item in artifacts if item.get("name") == artifact_name]
         if len(matches) != 1:
             raise ValueError("Missing or ambiguous acceptance artifact")
@@ -485,27 +564,51 @@ def observe_github_acceptance_run(
         fields = ("id", "name", "size_in_bytes", "expired", "digest", "created_at", "expires_at", "workflow_run")
         # Bind the exact run-scoped listing to the direct artifact lookup before
         # the caller downloads it. Disagreement, absence or staleness blocks.
-        if any(field not in listed or field not in direct or type(listed[field]) is not type(direct[field])
-               or listed[field] != direct[field] for field in fields):
+        if any(
+            field not in listed
+            or field not in direct
+            or type(listed[field]) is not type(direct[field])
+            or listed[field] != direct[field]
+            for field in fields
+        ):
             raise ValueError("Native artifact listing and direct lookup disagree")
         binding = direct["workflow_run"]
-        if (not _native_positive_id(direct["id"]) or direct["id"] != listed["id"]
-                or direct["name"] != artifact_name or direct["expired"] is not False
-                or not _native_positive_id(direct["size_in_bytes"]) or direct["size_in_bytes"] > 4_000_000
-                or not isinstance(direct["digest"], str)
-                or not re.fullmatch(r"sha256:[a-f0-9]{64}", direct["digest"])
-                or binding != {"id": run_id, "repository_id": repo_id, "head_repository_id": repo_id,
-                               "head_branch": "main", "head_sha": workflow_sha}
-                or any(type(binding[field]) is not int for field in ("id", "repository_id", "head_repository_id"))):
+        if (
+            not _native_positive_id(direct["id"])
+            or direct["id"] != listed["id"]
+            or direct["name"] != artifact_name
+            or direct["expired"] is not False
+            or not _native_positive_id(direct["size_in_bytes"])
+            or direct["size_in_bytes"] > 4_000_000
+            or not isinstance(direct["digest"], str)
+            or not re.fullmatch(r"sha256:[a-f0-9]{64}", direct["digest"])
+            or binding
+            != {
+                "id": run_id,
+                "repository_id": repo_id,
+                "head_repository_id": repo_id,
+                "head_branch": "main",
+                "head_sha": workflow_sha,
+            }
+            or any(type(binding[field]) is not int for field in ("id", "repository_id", "head_repository_id"))
+        ):
             raise ValueError("Native artifact identity or digest mismatch")
         created = _native_time(direct["created_at"])
         expires = _native_time(direct["expires_at"])
         if not started <= created <= completed <= now < expires:
             raise ValueError("Native artifact is stale or outside the verifier lifetime")
         return TrustedAcceptanceRun(
-            repository=repository, workflow_path=workflow_path, workflow_sha=workflow_sha, actor=owner,
-            run_id=run_id, run_attempt=run_attempt, job_id=job["id"], artifact_id=direct["id"],
-            artifact_sha256=direct["digest"][7:], started_at=started, completed_at=completed,
+            repository=repository,
+            workflow_path=workflow_path,
+            workflow_sha=workflow_sha,
+            actor=owner,
+            run_id=run_id,
+            run_attempt=run_attempt,
+            job_id=job["id"],
+            artifact_id=direct["id"],
+            artifact_sha256=direct["digest"][7:],
+            started_at=started,
+            completed_at=completed,
             conclusion="success",
         )
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError, OSError, RuntimeError):
