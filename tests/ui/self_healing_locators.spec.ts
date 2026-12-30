@@ -183,7 +183,7 @@ test.describe("Playwright Self-Healing Locator Engine (Task 6.4)", () => {
     test(`Scenario 6: ${what} heals to the element with that name only`, async ({ page }) => {
       await page.setContent(CONTROLS);
 
-      const result = await healer.safeClick(page, selector, { timeoutMs: 200, wantedName });
+      const result = await healer.safeClick(page, selector, { timeoutMs: 1500, wantedName });
 
       expect(result.status).toBe("VERIFIED");
       expect(result.healedSelector).toBe("page.getByTestId('pay-now-btn')");

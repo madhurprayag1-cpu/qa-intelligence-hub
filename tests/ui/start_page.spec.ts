@@ -155,7 +155,7 @@ test.describe("Start here panel", () => {
     await expect(page.getByRole("main")).toBeFocused();
     await expect(page.getByRole("banner")).toBeInViewport();
 
-    await page.reload();
+    await reloadHomeForFooterClick(page, reopen);
     await expect(page.getByTestId("health-status-pill")).toBeVisible();
     await expect(startPanel(page)).toBeHidden();
 
@@ -247,4 +247,31 @@ async function clickVisibleDismissCenter(page: Page, dismiss: Locator) {
   }, { message: "Dismiss button stays fully visible and hit-testable at scrollY=0 for three frames" }).toBe(true);
   if (!target.point) throw new Error("No stable visible dismiss-button center");
   await page.mouse.click(target.point.x, target.point.y);
+}
+
+/** Wait for the initial home content that can move the footer during reload. */
+async function reloadHomeForFooterClick(page: Page, reopen: Locator) {
+  // Observe the new request rather than a pending response from the old page.
+  const [flightRequest] = await Promise.all([
+    page.waitForRequest((request) => {
+      const url = new URL(request.url());
+      return request.method() === "GET" && url.pathname.endsWith("/search/flights") &&
+        url.searchParams.get("origin") === "ATH" && url.searchParams.get("destination") === "SKG";
+    }),
+    page.reload(),
+  ]);
+  const flightResponse = await flightRequest.response();
+  if (!flightResponse) throw new Error("Initial flight search did not receive a response");
+  expect(flightResponse.ok()).toBe(true);
+  const flights: unknown = await flightResponse.json();
+  if (!Array.isArray(flights)) throw new Error("Initial flight search did not return a flight array");
+
+  await expect(page.getByTestId("health-status-pill")).toContainText(/Backend: HEALTHY/i);
+  await expect(page.getByTestId("ai-provider-pill")).toHaveText(/^AI: (?:UNAVAILABLE|.+ \((?:LIVE|HERMETIC)\))$/);
+  await expect(page.getByTestId("origin-select").locator('option[value="ATH"]')).toBeAttached();
+  await expect(page.getByTestId("destination-select").locator('option[value="SKG"]')).toBeAttached();
+  await expect(page.locator('[data-testid^="flight-card-"]')).toHaveCount(flights.length);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await reopen.scrollIntoViewIfNeeded();
+  await expect(reopen).toBeInViewport({ ratio: 1 });
 }
