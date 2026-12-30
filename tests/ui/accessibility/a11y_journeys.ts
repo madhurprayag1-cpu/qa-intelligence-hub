@@ -67,12 +67,12 @@ export async function openTelecomPlans(page: Page): Promise<void> {
   await waitUntilLoaded(page);
 }
 
-export async function openRunExplorer(page: Page): Promise<void> {
+export async function openRunExplorer(page: Page, evidenceTimeout?: number): Promise<void> {
   await page.goto("/");
   await page.getByTestId("tab-qa-platform").click();
   await page.getByTestId("qa-subtab-runs").click();
   await page.getByTestId("run-explorer-container").waitFor();
   await page.getByTestId("runs-list-panel").waitFor();
-  await page.getByTestId(/^view-run-evidence-/).first().waitFor();
+  await page.getByTestId(/^view-run-evidence-/).first().waitFor({ timeout: evidenceTimeout });
   await waitUntilLoaded(page);
 }
