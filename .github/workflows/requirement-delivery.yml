@@ -6,13 +6,23 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Dry-run and synthetic-probe available; candidate blocked until independent verifier integration"
+        description: "Dry-run, synthetic-probe and external-pilot available; paid candidate remains blocked"
         required: true
         type: choice
-        options: [dry-run, candidate, synthetic-probe]
+        options: [dry-run, candidate, synthetic-probe, external-pilot]
         default: dry-run
+      approved_candidate_sha:
+        description: "External pilot only: exact owner-approved one-parent candidate commit"
+        required: false
+        type: string
+        default: ""
+      approved_test_snapshot_sha:
+        description: "External pilot only: separate exact owner-approved acceptance-test commit"
+        required: false
+        type: string
+        default: ""
       approved_requirement_digest:
-        description: "Candidate only: exact SHA-256 from trusted dry-run evidence"
+        description: "Candidate or external pilot: exact SHA-256 from trusted dry-run evidence"
         required: false
         type: string
         default: ""
@@ -44,7 +54,7 @@ concurrency:
 
 jobs:
   plan:
-    if: inputs.mode != 'synthetic-probe'
+    if: inputs.mode == 'dry-run' || inputs.mode == 'candidate'
     name: Dry-run owner requirement plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -956,6 +966,324 @@ jobs:
           path: ${{ runner.temp }}/delivery-publication.json
           if-no-files-found: error
           retention-days: 14
+
+  external-pilot-verifier:
+    name: Independently verify exact no-spend Start Here pilot
+    if: inputs.mode == 'external-pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - name: Verify owner-approved external pilot identity and scope
+        env:
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          APPROVED_BASE_SHA: ${{ inputs.approved_base_sha }}
+          CANDIDATE: ${{ inputs.approved_candidate_sha }}
+          TEST_SNAPSHOT: ${{ inputs.approved_test_snapshot_sha }}
+          APPROVED_PATHS_JSON: ${{ inputs.approved_paths }}
+          REQUIREMENT_DIGEST: ${{ inputs.approved_requirement_digest }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ||
+                "$GITHUB_REPOSITORY" != madhurprayag1-cpu/qa-intelligence-hub ||
+                "$GITHUB_ACTOR" != madhurprayag1-cpu ||
+                "$TRIGGERING_ACTOR" != madhurprayag1-cpu ||
+                "$GITHUB_REF" != refs/heads/main ||
+                ! "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ || "$APPROVED_BASE_SHA" != "$GITHUB_SHA" ||
+                ! "$CANDIDATE" =~ ^[0-9a-f]{40}$ || ! "$TEST_SNAPSHOT" =~ ^[0-9a-f]{40}$ ||
+                "$CANDIDATE" = "$TEST_SNAPSHOT" || "$CANDIDATE" = "$GITHUB_SHA" || "$TEST_SNAPSHOT" = "$GITHUB_SHA" ||
+                ! "$REQUIREMENT_DIGEST" =~ ^[0-9a-f]{64}$ || "$ISSUE_NUMBER" != 394 ]]; then
+            echo "::error::External pilot requires trusted main, exact distinct owner-approved revisions and requirement."
+            exit 1
+          fi
+          python3 -I -S - <<'PY'
+          import json
+          import os
+          expected = {"frontend/src/components/StartHerePanel.tsx", "tests/unit/test_autosdlc_demo_safety_notice.py"}
+          paths = json.loads(os.environ["APPROVED_PATHS_JSON"])
+          if (not isinstance(paths, list) or len(paths) != 2 or not all(isinstance(path, str) for path in paths)
+                  or set(paths) != expected):
+              raise SystemExit("External pilot requires exactly its independently approved source and test paths.")
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact owner requirement snapshot without credentials
+        env:
+          APPROVED_PATHS_JSON: ${{ inputs.approved_paths }}
+          REQUIREMENT_DIGEST: ${{ inputs.approved_requirement_digest }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -I -S - <<'PY'
+          import hashlib
+          import json
+          import os
+          import sys
+          import urllib.request
+          from pathlib import Path
+          sys.path.insert(0, str(Path.cwd() / "qa-engine"))
+          from delivery.intake import parse_issue
+
+          repo = "madhurprayag1-cpu/qa-intelligence-hub"
+          owner = "madhurprayag1-cpu"
+          number = int(os.environ["ISSUE_NUMBER"])
+          url = f"https://api.github.com/repos/{repo}/issues/{number}"
+          try:
+              request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"})
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  if response.geturl() != url:
+                      raise ValueError("Unexpected issue source")
+                  raw = response.read(131073)
+              if len(raw) > 131072:
+                  raise ValueError("Oversized issue response")
+              issue = json.loads(raw)
+              if (number != 394 or issue.get("number") != number or "pull_request" in issue
+                      or hashlib.sha256(issue["body"].encode("utf-8")).hexdigest()
+                      != "9e1317e758ef4d866d236780361500902f226c3f05ec710423250938b562a4ec"):
+                  raise ValueError("Unexpected or edited pilot issue")
+              requirement = parse_issue({"repository": {"full_name": repo}, "sender": {"login": owner}, "issue": issue},
+                                        repository=repo, trusted_owner=owner, base_sha=os.environ["GITHUB_SHA"],
+                                        approved_paths=json.loads(os.environ["APPROVED_PATHS_JSON"]))
+              if requirement.digest != os.environ["REQUIREMENT_DIGEST"] or requirement.risks.strip().rstrip(".").casefold() != "none":
+                  raise ValueError("Stale digest or non-pilot risk")
+          except (OSError, ValueError, TypeError, KeyError, AttributeError):
+              raise SystemExit("Exact owner-approved external pilot requirement is unavailable or changed.") from None
+          PY
+      - name: Fetch exact public pilot objects without credentials
+        env:
+          CANDIDATE: ${{ inputs.approved_candidate_sha }}
+          TEST_SNAPSHOT: ${{ inputs.approved_test_snapshot_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ && "$TEST_SNAPSHOT" =~ ^[0-9a-f]{40}$ ]]
+          neutral_home=$(mktemp -d "$RUNNER_TEMP/external-git-home.XXXXXXXX")
+          git_anon() {
+            env -i PATH=/usr/bin:/bin HOME="$neutral_home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+              GIT_TERMINAL_PROMPT=0 git -c credential.helper= -c http.extraheader= -c core.hooksPath=/dev/null \
+              -c protocol.file.allow=never -c http.followRedirects=false "$@"
+          }
+          repo=https://github.com/madhurprayag1-cpu/qa-intelligence-hub.git
+          test "$(git_anon ls-remote --exit-code "$repo" refs/heads/main)" = "$(printf '%s\trefs/heads/main' "$GITHUB_SHA")"
+          # Fetch only object IDs; never check them out or run candidate-controlled hooks/config.
+          git_anon fetch --no-tags --no-recurse-submodules --no-write-fetch-head "$repo" "$CANDIDATE" "$TEST_SNAPSHOT"
+      - name: Verify and extract exact one-parent pilot and separate acceptance snapshot
+        env:
+          CANDIDATE: ${{ inputs.approved_candidate_sha }}
+          TEST_SNAPSHOT: ${{ inputs.approved_test_snapshot_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ && "$TEST_SNAPSHOT" =~ ^[0-9a-f]{40}$ ]]
+          test "$CANDIDATE" != "$TEST_SNAPSHOT"
+          test "$(git rev-list --parents -n 1 "$CANDIDATE")" = "$CANDIDATE $GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 "$TEST_SNAPSHOT")" = "$TEST_SNAPSHOT $GITHUB_SHA"
+          source=frontend/src/components/StartHerePanel.tsx
+          acceptance=tests/unit/test_autosdlc_demo_safety_notice.py
+          test "$(git diff-tree --no-commit-id --name-status --no-renames -r "$GITHUB_SHA" "$CANDIDATE")" = "$(printf 'M\t%s' "$source")"
+          test "$(git diff-tree --no-commit-id --name-status --no-renames -r "$GITHUB_SHA" "$TEST_SNAPSHOT")" = "$(printf 'A\t%s' "$acceptance")"
+          for identity in "$GITHUB_SHA:$source" "$CANDIDATE:$source" "$TEST_SNAPSHOT:$acceptance"; do
+            revision=${identity%%:*}
+            path=${identity#*:}
+            test "$(git ls-tree "$revision" "$path" | cut -d ' ' -f 1)" = 100644
+            test "$(git cat-file -t "$identity")" = blob
+            length=$(git cat-file -s "$identity")
+            if [[ "$length" -le 0 || "$length" -gt 131072 ]]; then exit 1; fi
+          done
+          root="$RUNNER_TEMP/external-pilot"
+          mkdir "$root"
+          for variant in positive negative; do
+            mkdir -p "$root/$variant/frontend/src/components" "$root/$variant/tests"
+          done
+          mkdir -p "$root/acceptance/tests/unit"
+          git cat-file blob "$CANDIDATE:$source" > "$root/positive/$source"
+          git cat-file blob "$GITHUB_SHA:$source" > "$root/negative/$source"
+          git cat-file blob "$TEST_SNAPSHOT:$acceptance" > "$root/acceptance/$acceptance"
+          # Pin the independently frozen test *contents*, which survive rebasing onto the approved main SHA.
+          test "$(sha256sum "$root/acceptance/$acceptance" | cut -d ' ' -f 1)" = 834f1703ac64ca3a1b141a83c9e74c1d9132706e312b50f40ff7a966156044dd
+          find "$root/positive" "$root/negative" "$root/acceptance" -type f -exec chmod 444 {} +
+          find "$root/positive" "$root/negative" "$root/acceptance" -type d -exec chmod 555 {} +
+          git rev-parse "$CANDIDATE^{tree}" > "$root/candidate-tree"
+          git rev-parse "$TEST_SNAPSHOT^{tree}" > "$root/test-tree"
+          git rev-parse "$CANDIDATE:$source" > "$root/source-blob"
+          git rev-parse "$TEST_SNAPSHOT:$acceptance" > "$root/test-blob"
+      - name: Execute independent external pilot and real baseline negative control
+        env:
+          SANDBOX_IMAGE: ${{ vars.AUTOSDLC_SANDBOX_IMAGE }}
+          CANDIDATE: ${{ inputs.approved_candidate_sha }}
+          TEST_SNAPSHOT: ${{ inputs.approved_test_snapshot_sha }}
+          REQUIREMENT_DIGEST: ${{ inputs.approved_requirement_digest }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+        run: |
+          set -euo pipefail
+          not_measured() {
+            echo "::error::NOT_MEASURED: approved public digest or verified image configuration unavailable."
+            exit 1
+          }
+          [[ "$SANDBOX_IMAGE" =~ ^ghcr\.io/madhurprayag1-cpu/qa-intelligence-hub-autosdlc-sandbox@sha256:[a-f0-9]{64}$ ]] || not_measured
+          docker_bin=$(command -v docker) || not_measured
+          # Fresh runner: anonymous-only pull, isolated Docker config and HOME.
+          # An explicit empty registry auth record also prevents discovery of a default credential helper.
+          docker_config=$(mktemp -d "$RUNNER_TEMP/external-pilot-anonymous-docker.XXXXXXXX")
+          chmod 700 "$docker_config"
+          printf '{"auths":{"ghcr.io":{}}}\n' > "$docker_config/config.json"
+          docker_anon() {
+            env -i PATH=/usr/bin:/bin HOME="$docker_config" DOCKER_CONFIG="$docker_config" \
+              "$docker_bin" --config "$docker_config" "$@"
+          }
+          # No registry login, fallback tag, or inherited provider/App credential.
+          timeout 90s env -i PATH=/usr/bin:/bin HOME="$docker_config" DOCKER_CONFIG="$docker_config" \
+            "$docker_bin" --config "$docker_config" pull "$SANDBOX_IMAGE" >/dev/null 2>&1 || not_measured
+          docker_anon image inspect "$SANDBOX_IMAGE" > "$docker_config/image.json" 2>/dev/null || not_measured
+          # Verify the actual local digest and safe image configuration before any candidate execution.
+          python3 -I -S - "$SANDBOX_IMAGE" "$docker_config/image.json" <<'PYIMAGE' || not_measured
+          import json
+          import re
+          import sys
+          from pathlib import Path
+
+          data = json.loads(Path(sys.argv[2]).read_text())
+          if not isinstance(data, list) or len(data) != 1:
+              raise SystemExit(1)
+          image = data[0]
+          config = image["Config"]
+          allowed = {"PATH", "LANG", "LC_ALL", "PYTHON_VERSION", "PYTHON_SHA256", "PYTHONUNBUFFERED",
+                     "PYTHONDONTWRITEBYTECODE", "PYTHONNOUSERSITE", "PYTHON_PIP_VERSION", "PIP_VERSION",
+                     "PYTHON_SETUPTOOLS_VERSION", "GPG_KEY", "HOME"}
+          names = [entry.split("=", 1)[0] for entry in config.get("Env", [])]
+          labels = config.get("Labels") or {}
+          if (sys.argv[1] not in image.get("RepoDigests", []) or image.get("Os") != "linux"
+                  or image.get("Architecture") != "amd64" or config.get("Volumes")
+                  or config.get("User") != "65534:65534" or config.get("Entrypoint") != ["python"]
+                  or len(names) != len(set(names)) or set(names) - allowed
+                  or labels.get("org.opencontainers.image.source") != "https://github.com/madhurprayag1-cpu/qa-intelligence-hub"
+                  or not re.fullmatch(r"[0-9a-f]{40}", labels.get("org.opencontainers.image.revision", ""))):
+              raise SystemExit(1)
+          PYIMAGE
+          root="$RUNNER_TEMP/external-pilot"
+          probe="autosdlc-external-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          trap 'docker_anon rm -f "$probe-positive" "$probe-negative" >/dev/null 2>&1 || true' EXIT
+          case_path=tests/unit/test_autosdlc_demo_safety_notice.py
+          case_name=test_start_here_displays_synthetic_data_safety_notice
+          run_acceptance() {
+            variant=$1
+            mkdir "$root/$variant-report" || return 2
+            chmod 777 "$root/$variant-report" || return 2
+            timeout 45s env -i PATH=/usr/bin:/bin HOME="$docker_config" DOCKER_CONFIG="$docker_config" \
+              "$docker_bin" --config "$docker_config" run --name "$probe-$variant" --rm --pull never --network none \
+              --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 32 \
+              --memory 256m --cpus 0.5 --tmpfs /tmp:rw,noexec,nosuid,nodev,size=32m \
+              --mount "type=bind,src=$root/$variant,dst=/pilot,readonly" \
+              --mount "type=bind,src=$root/acceptance/tests,dst=/pilot/tests,readonly" \
+              --mount "type=bind,src=$root/$variant-report,dst=/evidence" \
+              --env PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 --env HOME=/tmp --workdir /pilot \
+              --entrypoint python3 "$SANDBOX_IMAGE" -I -B -m pytest -q -c /dev/null --rootdir=/pilot \
+              --noconftest -p no:cacheprovider --basetemp=/tmp/pytest --junitxml=/evidence/junit.xml \
+              "/pilot/$case_path::$case_name" > "$root/$variant-output" 2>&1
+          }
+          set +e
+          run_acceptance negative
+          negative_exit=$?
+          run_acceptance positive
+          positive_exit=$?
+          set -e
+          # Expect actual assertion failure on original base, never a timeout, missing test or infrastructure error.
+          if [[ "$negative_exit" != 1 || "$positive_exit" != 0 ]]; then
+            echo "::error::Independent external pilot or specific negative execution failed."
+            exit 1
+          fi
+          python3 -I -S - "$root" "$negative_exit" "$positive_exit" <<'PY'
+          import hashlib
+          import json
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          case_name = "test_start_here_displays_synthetic_data_safety_notice"
+          case_class = "tests.unit.test_autosdlc_demo_safety_notice"
+          expected_baseline_failure = "Start Here must display the unconditional safety notice paragraph"
+          def validate_report(variant):
+              path = root / (variant + "-report") / "junit.xml"
+              if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= 2_000_000:
+                  raise SystemExit("Missing or oversized independent JUnit report")
+              report = path.read_bytes()
+              if b"<!DOCTYPE" in report.upper() or b"<!ENTITY" in report.upper():
+                  raise SystemExit("Unsafe JUnit XML")
+              data = ET.fromstring(report)
+              suites = list(data.iter("testsuite"))
+              expected_failures = "1" if variant == "negative" else "0"
+              if (len(suites) != 1 or suites[0].get("tests") != "1" or suites[0].get("failures") != expected_failures
+                      or suites[0].get("errors") != "0" or suites[0].get("skipped") != "0"):
+                  raise SystemExit("Incorrect independent acceptance summary")
+              cases = list(data.iter("testcase"))
+              if len(cases) != 1 or cases[0].get("name") != case_name or cases[0].get("classname") != case_class:
+                  raise SystemExit("Wrong or missing independently approved acceptance case")
+              case = cases[0]
+              if case.find("error") is not None or case.find("skipped") is not None:
+                  raise SystemExit("Unmeasured independent acceptance case")
+              failures = case.findall("failure")
+              if variant == "positive" and failures:
+                  raise SystemExit("Candidate failed independent acceptance")
+              if variant == "negative" and (len(failures) != 1 or expected_baseline_failure not in failures[0].get("message", "")):
+                  raise SystemExit("Baseline did not fail the specific independently approved assertion")
+              return report
+
+          negative = validate_report("negative")
+          positive = validate_report("positive")
+          evidence = root / "verified-evidence"
+          evidence.mkdir()
+          (evidence / "junit.xml").write_bytes(positive)
+          (evidence / "baseline-junit.xml").write_bytes(negative)
+          receipt = {
+              "scope": "external-no-spend-source-level-pilot",
+              "repository": os.environ["GITHUB_REPOSITORY"],
+              "workflow_path": ".github/workflows/requirement-delivery.yml",
+              "workflow_sha": os.environ["GITHUB_SHA"],
+              "run_id": int(os.environ["GITHUB_RUN_ID"]),
+              "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
+              "issue_number": int(os.environ["ISSUE_NUMBER"]),
+              "requirement_digest": os.environ["REQUIREMENT_DIGEST"],
+              "base_sha": os.environ["GITHUB_SHA"],
+              "parent_sha": os.environ["GITHUB_SHA"],
+              "revision": os.environ["CANDIDATE"],
+              "tree_sha": (root / "candidate-tree").read_text().strip(),
+              "test_source_sha": os.environ["TEST_SNAPSHOT"],
+              "test_tree_sha": (root / "test-tree").read_text().strip(),
+              "source_blob": (root / "source-blob").read_text().strip(),
+              "test_blob": (root / "test-blob").read_text().strip(),
+              "case_id": f"{case_class}::{case_name}",
+              "sandbox_image": os.environ["SANDBOX_IMAGE"],
+              "report_sha256": hashlib.sha256(positive).hexdigest(),
+              "baseline_report_sha256": hashlib.sha256(negative).hexdigest(),
+              "exit_code": int(sys.argv[3]), "baseline_exit_code": int(sys.argv[2]),
+              "baseline_expected_assertion": expected_baseline_failure,
+              "release_authorized": False, "publication_authorized": False, "browser_rendering_measured": False,
+          }
+          (evidence / "receipt.json").write_text(json.dumps(receipt, sort_keys=True) + "\n")
+          print("Independent source-level acceptance passed; actual baseline assertion failed; no publication or release authority.")
+          PY
+      - name: Recheck actual main before storing evidence
+        run: |
+          set -euo pipefail
+          neutral_home=$(mktemp -d "$RUNNER_TEMP/external-git-recheck.XXXXXXXX")
+          observed=$(env -i PATH=/usr/bin:/bin HOME="$neutral_home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+            GIT_TERMINAL_PROMPT=0 git -c credential.helper= -c http.extraheader= -c protocol.file.allow=never -c http.followRedirects=false \
+            ls-remote --exit-code https://github.com/madhurprayag1-cpu/qa-intelligence-hub.git refs/heads/main)
+          test "$observed" = "$(printf '%s\trefs/heads/main' "$GITHUB_SHA")"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: external-pilot-acceptance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/external-pilot/verified-evidence/
+          if-no-files-found: error
+          retention-days: 1
 
   synthetic-candidate:
     name: Build fixed synthetic candidate (no provider)
