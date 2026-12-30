@@ -371,3 +371,23 @@ def test_uninstrumented_source_retains_legacy_recovery():
     http = FakeHttp(open_pages=[[_issue(7, "<!-- qa-alert-source: nightly-cross-browser -->")]])
     assert _run(http, status="success", measured=False, extra=["--source", "nightly-cross-browser"]) == 0
     assert [c["method"] for c in http.writes()] == ["POST", "PATCH"]
+
+
+def test_summary_marker_cannot_close_unrelated_incident():
+    unrelated = _issue(3, "<!-- qa-alert-source: other -->\n\nSummary:\n" + MARKER)
+    http = FakeHttp(open_pages=[[unrelated]])
+    assert _run(http, status="success") == 0
+    assert http.writes() == []
+
+
+def test_multiple_exact_marker_matches_fail_closed():
+    http = FakeHttp(open_pages=[[_issue(2, MARKER), _issue(3, MARKER)]])
+    assert _run(http, status="success") == 1
+    assert http.writes() == []
+
+
+def test_incomplete_issue_scan_cannot_create_duplicate(monkeypatch):
+    monkeypatch.setattr(qa_alert, "MAX_PAGES", 1)
+    http = FakeHttp(open_pages=[[_issue(2, "unrelated")]])
+    assert _run(http) == 1
+    assert http.writes() == []
