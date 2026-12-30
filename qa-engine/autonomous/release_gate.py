@@ -7,12 +7,13 @@ records must be verified separately before those states can be reported.
 
 import json
 import logging
+import re
 import subprocess
 import sys
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 for _d in ["", "backend", "ai-engine", "qa-engine"]:
@@ -25,6 +26,137 @@ from autonomous.goal_engine import GoalDefinition
 from autonomous.task_graph import TaskGraph
 
 logger = logging.getLogger(__name__)
+
+
+# This validator is an independent read-only consumer of the release CI
+# manifest. Required check names must come from trusted release policy, not
+# from the manifest itself. A successful validation is evidence of CI only;
+# it never supplies owner approval, merge, promotion or production validation.
+_CANDIDATE_SHA = re.compile(r"[0-9a-f]{40}")
+_REQUIRED_BROWSERS = frozenset({"firefox", "webkit", "mobile-chrome", "mobile-safari"})
+_REQUIRED_WORKFLOWS = {
+    "backend": "ci.yml",
+    "frontend": "ci.yml",
+    "e2e": "ci.yml",
+    "checkpoint": "ci.yml",
+    "security": "ci.yml",
+    "regression-fast-lane": "ci.yml",
+    "workflow-lint": "supply-chain.yml",
+    "sbom-and-scan (backend)": "supply-chain.yml",
+    "sbom-and-scan (frontend)": "supply-chain.yml",
+    "catalog": "evidence-check.yml",
+    "ruff": "lint-python.yml",
+    "mypy": "lint-python.yml",
+    "Analyze (python)": "codeql.yml",
+    "Analyze (javascript-typescript)": "codeql.yml",
+    **{f"E2E ({browser})": "nightly-cross-browser.yml" for browser in _REQUIRED_BROWSERS},
+}
+_GITHUB_ACTIONS_APP_ID = 15368
+DEFAULT_EVIDENCE_MAX_AGE_SECONDS = 24 * 60 * 60
+
+
+def _utc_timestamp(value: Any) -> Optional[datetime]:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            return None
+        return parsed.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
+        return None
+
+
+def validate_candidate_manifest(
+    manifest: Any,
+    expected_sha: str,
+    *,
+    required_checks: Iterable[str],
+    max_age_seconds: int = DEFAULT_EVIDENCE_MAX_AGE_SECONDS,
+    now: Optional[datetime] = None,
+) -> List[str]:
+    """Return blockers; an empty list means fresh, exact-revision CI evidence.
+
+    The producer must attest authentic GitHub Actions check identity and
+    zero-flake browser gates; this function compares source provenance but
+    does not fetch remote checks and must not trust candidate-provided files.
+    The timestamp and run identity are checked independently for every check,
+    so stale/partial evidence cannot be treated as a successful candidate.
+    """
+    blockers: List[str] = []
+    if not isinstance(expected_sha, str) or not _CANDIDATE_SHA.fullmatch(expected_sha):
+        return ["Expected candidate must be a full lowercase commit SHA"]
+    try:
+        required = frozenset(required_checks)
+    except TypeError:
+        return ["Required checks must be an independently configured set"]
+    if required != _REQUIRED_WORKFLOWS.keys():
+        return ["Required check policy does not match independent workflow provenance policy"]
+    if type(max_age_seconds) is not int or max_age_seconds <= 0:
+        return ["Evidence freshness limit must be a positive integer"]
+    now = now if now is not None else datetime.now(timezone.utc)
+    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+        return ["Evidence verification time must be timezone-aware"]
+    if not isinstance(manifest, dict):
+        return ["Release CI manifest missing or malformed"]
+    if type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1:
+        blockers.append("Unsupported release CI manifest schema")
+    if manifest.get("candidate_sha") != expected_sha:
+        blockers.append("Release CI manifest does not match candidate SHA")
+    if manifest.get("verdict") != "GO" or manifest.get("blockers") != []:
+        blockers.append("Release CI manifest is not a blocker-free GO")
+    generated = _utc_timestamp(manifest.get("generated_at"))
+    if generated is None or not 0 <= (now - generated).total_seconds() <= max_age_seconds:
+        blockers.append("Release CI manifest generation time missing, stale or in the future")
+    browsers = manifest.get("browser_projects")
+    if (
+        not isinstance(browsers, list)
+        or len(browsers) != len(_REQUIRED_BROWSERS)
+        or not all(isinstance(browser, str) for browser in browsers)
+        or set(browsers) != _REQUIRED_BROWSERS
+    ):
+        blockers.append("Release CI manifest does not cover all required browser projects")
+    checks = manifest.get("checks")
+    if not isinstance(checks, dict):
+        return blockers + ["Release CI check evidence missing or malformed"]
+    if set(checks) != required:
+        blockers.append("Release CI check evidence does not match the independent mandatory check policy")
+    check_ids = set()
+    browser_run_ids = set()
+    for name in sorted(required):
+        check = checks.get(name)
+        if not isinstance(check, dict):
+            blockers.append(f"{name}: check evidence missing or malformed")
+            continue
+        if check.get("head_sha") != expected_sha:
+            blockers.append(f"{name}: check evidence is for a different revision")
+        if check.get("status") != "completed" or check.get("conclusion") != "success":
+            blockers.append(f"{name}: check did not complete successfully")
+        if (
+            check.get("app_id") != _GITHUB_ACTIONS_APP_ID
+            or check.get("workflow_path") != f".github/workflows/{_REQUIRED_WORKFLOWS[name]}"
+        ):
+            blockers.append(f"{name}: unexpected check source workflow or app")
+        workflow_run_id = check.get("workflow_run_id")
+        if type(workflow_run_id) is not int or workflow_run_id <= 0:
+            blockers.append(f"{name}: invalid workflow run identity")
+        elif _REQUIRED_WORKFLOWS[name] == "nightly-cross-browser.yml":
+            browser_run_ids.add(workflow_run_id)
+        run_id = check.get("check_run_id")
+        if type(run_id) is not int or run_id <= 0 or run_id in check_ids:
+            blockers.append(f"{name}: invalid or reused check run identity")
+        else:
+            check_ids.add(run_id)
+        completed = _utc_timestamp(check.get("completed_at"))
+        if (
+            completed is None
+            or not 0 <= (now - completed).total_seconds() <= max_age_seconds
+            or (generated is not None and completed > generated)
+        ):
+            blockers.append(f"{name}: check completion time missing, stale or inconsistent")
+    if len(browser_run_ids) != 1:
+        blockers.append("Required browser checks are not from one matrix workflow run")
+    return blockers
 
 
 @dataclass
@@ -166,7 +298,7 @@ class ReleasePromotionManager:
         t_gate = graph.get_task("TASK-19-RELEASE-GATE")
 
         # 1. Goal Criteria
-        checks[0].passed = all(c.satisfied for c in goal.acceptance_criteria)
+        checks[0].passed = bool(goal.acceptance_criteria) and all(c.satisfied for c in goal.acceptance_criteria)
         # 2. Defect RCA
         checks[1].passed = t_rca is not None and t_rca.status == "PASSED"
         # 3. Blockers

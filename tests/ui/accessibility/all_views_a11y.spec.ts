@@ -39,7 +39,7 @@ for (const theme of ["dark", "light"] as const) {
 const openNamed = (name: string) => (page: Page) => openView(page, ALL_VIEWS.find((view) => view.name === name)!);
 
 /** A step that opens a view, an answer that the view needs, and what is on screen only after that answer. */
-const DELAYED: { name: string; open: (page: Page) => Promise<void>; answer: RegExp; content: string }[] = [
+const DELAYED: { name: string; open: (page: Page) => Promise<void>; answer: RegExp; content: string; readinessError?: RegExp }[] = [
   { name: "flights", open: openNamed("flights"), answer: /\/airports$/, content: "#origin-select option" },
   { name: "QA overview", open: openNamed("QA overview"), answer: /\/qa\/evidence\/latest/, content: '[data-testid="stat-latest-run-stamp"]' },
   { name: "QA ai", open: openNamed("QA ai"), answer: /\/LlmEvalView[^/]*$/, content: '[data-testid="llm-eval-panel"]' },
@@ -48,11 +48,11 @@ const DELAYED: { name: string; open: (page: Page) => Promise<void>; answer: RegE
   { name: "QA value", open: openNamed("QA value"), answer: /\/QaValueDashboardView[^/]*$/, content: '[data-testid^="qa-value-section-"]' },
   { name: "e-commerce journey", open: openEcommerceCatalog, answer: /\/ecommerce\/products/, content: '[data-testid^="product-card-"]' },
   { name: "telecom journey", open: openTelecomPlans, answer: /\/telecom\/plans/, content: '[data-testid^="plan-card-"]' },
-  { name: "run explorer journey", open: openRunExplorer, answer: /\/qa\/runs\/[^/]+\/tests/, content: '[data-testid^="view-run-evidence-"]' },
+  { name: "run explorer journey", open: (page) => openRunExplorer(page, 2000), answer: /\/qa\/runs\/[^/]+\/tests/, content: '[data-testid^="view-run-evidence-"]', readinessError: /locator\.waitFor: Timeout 2000ms exceeded[\s\S]*view-run-evidence-/i },
 ];
 
 test.describe("Accessibility: a view is open only when its content has arrived @a11y", () => {
-  for (const { name, open, answer, content } of DELAYED) {
+  for (const { name, open, answer, content, readinessError } of DELAYED) {
     test(`A11Y-READY: ${name} waits for a slow answer`, async ({ page }) => {
       let release = () => {};
       const released = new Promise<void>((resolve) => (release = resolve));
@@ -60,10 +60,10 @@ test.describe("Accessibility: a view is open only when its content has arrived @
         await released;
         await route.continue();
       });
-      // With the answer held back the step must run into its time limit, not go on to the scan.
-      page.setDefaultTimeout(2000);
+      // Held answers must time out without scanning; Run Explorer limits only its evidence wait to 2s.
+      if (!readinessError) page.setDefaultTimeout(2000);
       const asked = page.waitForRequest(answer, { timeout: 15000 });
-      const stillWaiting = expect(open(page), "the step ended before the content arrived").rejects.toThrow(/timeout|toHaveCount/i);
+      const stillWaiting = expect(open(page), "the step ended before the content arrived").rejects.toThrow(readinessError ?? /timeout|toHaveCount/i);
       await asked;
       await stillWaiting;
       await expect(page.locator(content)).toHaveCount(0);

@@ -2,9 +2,10 @@
 
 A failing check opens one issue (label ``qa-alert`` plus a hidden marker
 ``<!-- qa-alert-source: <source> -->``). Later failures of the same source add
-a comment instead of a duplicate issue. The next success comments
-"Recovered in <run>" and closes it. Slack is an optional, best-effort extra,
-sent once per incident: when the issue is opened and when it is closed, never
+a comment instead of a duplicate issue. Instrumented production checks close
+an issue only on fresh, explicitly measured, exact-revision success. Other
+legacy sources retain their existing recovery behavior. Slack is an optional,
+best-effort extra, sent once per incident when the issue opens and closes, never
 for a repeated failure on an issue that is already open.
 
 Usage (see ``docs/ALERTING.md``)::
@@ -56,7 +57,13 @@ MAX_PAGES = 50  # 5000 open qa-alert issues: a safety stop, not a real limit
 MAX_ERROR_CHARS = 300
 SOURCE_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-STATUSES = ("success", "failure", "cancelled", "skipped")
+STATUSES = ("success", "failure", "cancelled", "skipped", "not_measured")
+MEASUREMENT_STATUSES = ("", "pass", "fail", "not_measured")
+MEASURED_SOURCES = frozenset(
+    {"post-deploy-smoke", "post-deploy-smoke-release", "uptime-probe", "db-health", "nightly-llm-eval"}
+)
+SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
+DEFAULT_MAX_AGE_SECONDS = 3600
 
 EXIT_OK = 0
 EXIT_API_ERROR = 1
@@ -116,6 +123,10 @@ class AlertRequest:
     summary: str = ""
     run_url: str = ""
     revision: str = ""
+    measurement_status: str = ""
+    expected_revision: str = ""
+    measured_at: str = ""
+    max_age_seconds: int = DEFAULT_MAX_AGE_SECONDS
 
     @property
     def marker(self) -> str:
@@ -124,6 +135,45 @@ class AlertRequest:
     @property
     def issue_title(self) -> str:
         return f"{TITLE_PREFIX}{self.title}"
+
+
+def parse_timestamp(value: Any) -> datetime | None:
+    """Parse a timezone-aware ISO timestamp; invalid evidence is not recovery."""
+    if not isinstance(value, str):
+        return None
+    try:
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if stamp.tzinfo is None or stamp.utcoffset() is None:
+            return None
+        return stamp.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
+        return None
+
+
+def requires_measurement(alert: AlertRequest) -> bool:
+    # Fixed production monitors must not treat workflow success as evidence.
+    # Any other workflow can opt in with one or more measurement arguments.
+    return alert.source in MEASURED_SOURCES or bool(
+        alert.measurement_status or alert.expected_revision or alert.measured_at
+    )
+
+
+def recovery_blocker(alert: AlertRequest, now: datetime | None = None) -> str | None:
+    if not requires_measurement(alert):
+        return None
+    if alert.measurement_status != "pass":
+        return "measurement is not explicitly PASS"
+    if (
+        not SHA_PATTERN.fullmatch(alert.revision)
+        or not SHA_PATTERN.fullmatch(alert.expected_revision)
+        or alert.revision != alert.expected_revision
+    ):
+        return "measured revision does not match expected full commit SHA"
+    measured = parse_timestamp(alert.measured_at)
+    now = now if now is not None else datetime.now(timezone.utc)
+    if measured is None or not 0 <= (now - measured).total_seconds() <= alert.max_age_seconds:
+        return "measurement time missing, stale or in the future"
+    return None
 
 
 def validate_source(source: str) -> str:
@@ -162,6 +212,12 @@ def render_details(alert: AlertRequest, heading: str) -> str:
         f"- Revision: `{alert.revision or 'unknown'}`",
         f"- Time (UTC): {now}",
     ]
+    if alert.measurement_status:
+        lines += [
+            f"- Measurement: **{alert.measurement_status.upper()}**",
+            f"- Expected revision: `{alert.expected_revision or 'unknown'}`",
+            f"- Measured at: {alert.measured_at or 'unknown'}",
+        ]
     if alert.summary:
         lines += ["", "<details><summary>Summary</summary>", "", alert.summary.rstrip(), "", "</details>"]
     return "\n".join(lines) + "\n"
@@ -209,15 +265,23 @@ class GitHubClient:
             raise GitHubApiError(self._describe("POST", "/labels", response))
 
     def find_open_issue(self, marker: str) -> dict[str, Any] | None:
+        match: dict[str, Any] | None = None
         for page in range(1, MAX_PAGES + 1):
             query = urlencode({"state": "open", "labels": LABEL, "per_page": 100, "page": page})
             items = self.call("GET", f"/issues?{query}", ok=(200,)).json() or []
             if not items:
-                return None
+                return match
             for item in items:
-                if "pull_request" not in item and marker in (item.get("body") or ""):
-                    return item
-        return None
+                # Only the canonical first-line marker identifies ownership.
+                # Free-form summaries may quote a different source's marker.
+                lines = (item.get("body") or "").splitlines()
+                if "pull_request" in item or not lines or lines[0] != marker:
+                    continue
+                if match is not None and match["number"] != item["number"]:
+                    raise GitHubApiError("multiple open issues carry the same QA alert source marker")
+                match = item
+        # Exhaustion is not proof of absence or uniqueness; fail before writing.
+        raise GitHubApiError("QA alert issue lookup reached its pagination safety limit")
 
     def create_issue(self, title: str, body: str) -> dict[str, Any]:
         return self.call("POST", "/issues", {"title": title, "body": body, "labels": [LABEL]}).json()
@@ -271,9 +335,20 @@ def handle_failure(client: GitHubClient, alert: AlertRequest) -> dict[str, Any]:
 
 
 def handle_success(client: GitHubClient, alert: AlertRequest) -> dict[str, Any]:
+    blocker = recovery_blocker(alert)
+    if blocker:
+        return {"action": "not_measured", "reason": blocker}
     issue = client.find_open_issue(alert.marker)
     if issue is None:
         return {"action": "none"}
+    if requires_measurement(alert):
+        # A delayed/out-of-order green run must not close a more recently
+        # updated incident. GitHub lists updated_at on issues; missing or
+        # unreadable incident time is a reason to leave it open.
+        updated = parse_timestamp(issue.get("updated_at"))
+        measured = parse_timestamp(alert.measured_at)
+        if updated is None or measured is None or measured <= updated:
+            return {"action": "not_measured", "reason": "measurement predates or cannot be ordered against incident"}
     client.comment(issue["number"], f"Recovered in {alert.run_url or 'unknown run'}")
     client.close(issue["number"])
     return {"action": "closed", "issue": issue["number"], "issue_url": issue.get("html_url", "")}
@@ -294,6 +369,9 @@ def plan(alert: AlertRequest, repository: str, slack_configured: bool) -> dict[s
             "notify Slack if an issue was closed and Slack is configured",
         ],
     }.get(alert.status, ["nothing to do"])
+    blocker = recovery_blocker(alert) if alert.status == "success" else None
+    if blocker:
+        actions = [f"leave incident open: {blocker}"]
     return {
         "dry_run": True,
         "repository": repository or "unknown",
@@ -304,6 +382,9 @@ def plan(alert: AlertRequest, repository: str, slack_configured: bool) -> dict[s
         "issue_title": alert.issue_title,
         "run_url": alert.run_url or "unknown",
         "revision": alert.revision or "unknown",
+        "measurement_status": alert.measurement_status or "unspecified",
+        "expected_revision": alert.expected_revision or "unknown",
+        "measured_at": alert.measured_at or "unknown",
         "summary_chars": len(alert.summary),
         "slack_configured": slack_configured,
         "actions": actions,
@@ -318,6 +399,10 @@ def run(alert: AlertRequest, env: dict[str, str], request: Requester, dry_run: b
         return EXIT_OK
     if alert.status not in ("failure", "success"):
         print(f"qa-alert: status {alert.status}, nothing to do")
+        return EXIT_OK
+
+    if alert.status == "success" and (blocker := recovery_blocker(alert)):
+        print(f"qa-alert: {alert.source} NOT_MEASURED; leaving incident open ({blocker})")
         return EXIT_OK
 
     token = env.get("GITHUB_TOKEN", "")
@@ -351,11 +436,15 @@ def run(alert: AlertRequest, env: dict[str, str], request: Requester, dry_run: b
 def main(argv: list[str] | None = None, request: Requester | None = None, env: dict[str, str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--source", required=True, help="alert source slug, e.g. post-deploy-smoke")
-    parser.add_argument("--status", required=True, choices=STATUSES)
+    parser.add_argument("--status", required=True, type=str.lower, choices=STATUSES)
     parser.add_argument("--title", required=True, help="human title; prefixed with [qa-alert]")
     parser.add_argument("--summary-file", type=Path, help="Markdown added to the issue/comment")
     parser.add_argument("--run-url", default="", help="https link to the run")
     parser.add_argument("--revision", default="", help="tested commit SHA")
+    parser.add_argument("--measurement-status", default="", type=str.lower, choices=MEASUREMENT_STATUSES)
+    parser.add_argument("--expected-revision", default="", help="independently established expected commit SHA")
+    parser.add_argument("--measured-at", default="", help="ISO timestamp of the actual completed measurement")
+    parser.add_argument("--max-age-seconds", type=int, default=DEFAULT_MAX_AGE_SECONDS)
     parser.add_argument("--dry-run", action="store_true", help="print intended actions as JSON, no network")
     args = parser.parse_args(argv)
 
@@ -366,8 +455,19 @@ def main(argv: list[str] | None = None, request: Requester | None = None, env: d
             validate_https_url(args.run_url, "--run-url")
         if not args.title.strip():
             raise AlertInputError("--title must not be empty")
+        if args.max_age_seconds <= 0:
+            raise AlertInputError("--max-age-seconds must be positive")
         alert = AlertRequest(
-            args.source, args.status, args.title.strip(), read_summary(args.summary_file), args.run_url, args.revision
+            source=args.source,
+            status=args.status,
+            title=args.title.strip(),
+            summary=read_summary(args.summary_file),
+            run_url=args.run_url,
+            revision=args.revision,
+            measurement_status=args.measurement_status,
+            expected_revision=args.expected_revision,
+            measured_at=args.measured_at,
+            max_age_seconds=args.max_age_seconds,
         )
         return run(alert, environment, request or make_requester(), args.dry_run)
     except AlertInputError as exc:

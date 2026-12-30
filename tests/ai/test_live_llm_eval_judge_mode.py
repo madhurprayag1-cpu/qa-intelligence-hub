@@ -340,8 +340,9 @@ def test_workflow_runs_borderline_daily_and_full_weekly():
 
 # --- PR 256 review: provider keys only on the default branch -----------------------------------
 
-_DEFAULT_REF = "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
-_NOT_DEFAULT_REF = "github.ref != format('refs/heads/{0}', github.event.repository.default_branch)"
+# The repository's explicitly trusted main ref must also remain its default branch.
+_DEFAULT_REF = "github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main'"
+_NOT_DEFAULT_REF = "(github.ref != 'refs/heads/main' || github.event.repository.default_branch != 'main')"
 
 
 def _workflow_jobs() -> dict[str, str]:
@@ -377,7 +378,7 @@ def test_only_the_default_branch_job_receives_provider_secrets():
     assert secret_jobs == {"live-llm-eval", "alert"}
     assert "_API_KEY" not in jobs["alert"]
     live_if = _job_if(jobs["live-llm-eval"])
-    # The default-branch condition is ANDed in front of both triggers, so no trigger can
+    # The trusted-main and default-branch conditions are ANDed in front of both triggers, so no trigger can
     # run the secret-bearing job on another ref.
     assert live_if.startswith(_DEFAULT_REF + " && ("), live_if
     assert live_if.endswith("(github.event_name == 'workflow_dispatch' || vars.LIVE_LLM_EVAL_ENABLED == 'true')")
