@@ -1,0 +1,139 @@
+name: Staging synthetic database bootstrap
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/workflow-stage-bootstrap.yml
+      - backend/stage_bootstrap.py
+      - backend/migrations/**
+      - backend/app/db/**
+      - backend/vercel_migrate.py
+      - tests/unit/test_stage_bootstrap.py
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/workflow-stage-bootstrap.yml
+      - backend/stage_bootstrap.py
+      - backend/migrations/**
+      - backend/app/db/**
+      - backend/vercel_migrate.py
+      - tests/unit/test_stage_bootstrap.py
+  workflow_dispatch:
+    inputs:
+      acknowledgement:
+        description: Type BOOTSTRAP_EMPTY_SYNTHETIC_STAGE to initialize the isolated empty database
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  checks: read
+  actions: read
+
+jobs:
+  disposable-proof:
+    name: Disposable PostgreSQL bootstrap proof (no stage access)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: qa_stage_bootstrap_fixture
+          POSTGRES_USER: qa_ci
+          POSTGRES_PASSWORD: ${{ format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install reviewed backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Prove exact migration seed and zero business rows on disposable fixture
+        working-directory: backend
+        env:
+          FIXTURE_PASSWORD: ${{ format('ci-{0}-{1}', github.run_id, github.run_attempt) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from sqlalchemy.engine import URL
+          from stage_bootstrap import _migrate_empty_database, BootstrapRefused, HEAD
+          # Fixed host and database: never consume any live stage config or secret.
+          fixture = URL.create("postgresql+psycopg", username="qa_ci", password=os.environ["FIXTURE_PASSWORD"],
+                               host="127.0.0.1", port=5432, database="qa_stage_bootstrap_fixture")
+          if (fixture.host, fixture.port, fixture.database, fixture.username) != (
+              "127.0.0.1", 5432, "qa_stage_bootstrap_fixture", "qa_ci"
+          ):
+              raise SystemExit("Disposable fixture binding refused")
+          report = _migrate_empty_database(fixture)
+          assert report["alembic_head"] == HEAD and report["other_rows"] == 0
+          assert report["airlines"] == 5 and report["airports"] == 12 and report["synthetic_users"] == 4
+          print(json.dumps(report, sort_keys=True))
+          # A repeat must refuse the now-nonempty fixture before any mutation.
+          try:
+              _migrate_empty_database(fixture)
+          except BootstrapRefused as exc:
+              assert "not empty" in str(exc)
+          else:
+              raise SystemExit("Nonempty fixture was not refused")
+          PY
+  bootstrap:
+    name: Bootstrap empty synthetic staging database
+    needs: disposable-proof
+    concurrency:
+      group: staging-release-rehearsal
+      cancel-in-progress: false
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'madhurprayag1-cpu/qa-intelligence-hub' &&
+      github.ref == 'refs/heads/main' && github.actor == 'madhurprayag1-cpu' &&
+      github.triggering_actor == 'madhurprayag1-cpu' && inputs.acknowledgement == 'BOOTSTRAP_EMPTY_SYNTHETIC_STAGE'
+    environment: staging-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Verify current exact trusted main and required checks
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          python3 scripts/check_sha_green.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"
+      - name: Install reviewed backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Recheck trusted main immediately before stage bootstrap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - name: Bootstrap isolated empty Neon and prove synthetic data
+        working-directory: backend
+        env:
+          STAGE_BOOTSTRAP_ACK: ${{ inputs.acknowledgement }}
+          STAGING_NEON_PROJECT: ${{ vars.STAGING_NEON_PROJECT_ID }}
+          STAGING_NEON_BRANCH: ${{ vars.STAGING_NEON_BRANCH_ID }}
+          STAGING_NEON_ENDPOINT: ${{ vars.STAGING_NEON_ENDPOINT_ID }}
+          STAGING_NEON_HOST: ${{ vars.STAGING_NEON_HOST }}
+          STAGING_NEON_DATABASE: ${{ vars.STAGING_NEON_DATABASE }}
+          STAGING_NEON_MIGRATOR_ROLE: ${{ vars.STAGING_NEON_MIGRATOR_ROLE }}
+          STAGING_RELEASE_ENABLED: ${{ vars.STAGING_RELEASE_ENABLED }}
+          STAGING_SYNTHETIC_ONLY: ${{ vars.STAGING_SYNTHETIC_ONLY }}
+          STAGING_NEON_API_KEY: ${{ secrets.STAGING_NEON_API_KEY }}
+          STAGING_DATABASE_MIGRATOR_URL: ${{ secrets.STAGING_DATABASE_MIGRATOR_URL }}
+        run: python3 stage_bootstrap.py
