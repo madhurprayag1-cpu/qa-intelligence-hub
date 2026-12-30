@@ -64,6 +64,9 @@ export function StartHerePanel({
         commercial product. It has five demo domains (Airline, Healthcare, FinTech, E-Commerce and Telecom) that act as
         systems under test, and a QA platform that shows how they are tested. All data here is synthetic.
       </p>
+      <p className="intro-panel-text" data-testid="intro-panel-safety-notice">
+        Use synthetic test data only. Never enter real personal or payment data.
+      </p>
       <p className="intro-panel-text" data-testid="intro-panel-author">
         Built by <strong>{AUTHOR_NAME}</strong>.
       </p>
