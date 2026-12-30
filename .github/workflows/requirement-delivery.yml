@@ -1064,22 +1064,71 @@ jobs:
           BUNDLE_DIGEST: ${{ needs.synthetic-candidate.outputs.bundle_digest }}
         run: |
           set -euo pipefail
-          if [[ ! "$SANDBOX_IMAGE" =~ ^ghcr\.io/madhurprayag1-cpu/qa-intelligence-hub-autosdlc-sandbox@sha256:[a-f0-9]{64}$ ]] ||
-             ! docker image inspect "$SANDBOX_IMAGE" >/dev/null 2>&1; then
-            echo "::error::NOT_MEASURED: digest-pinned local sandbox image unavailable; no automatic pull or live execution."
+          not_measured() {
+            echo "::error::NOT_MEASURED: approved public digest or verified image configuration unavailable."
             exit 1
-          fi
-          # Only the fixed fixture is mounted; no workspace, host credentials, or Docker socket.
+          }
+          [[ "$SANDBOX_IMAGE" =~ ^ghcr\.io/madhurprayag1-cpu/qa-intelligence-hub-autosdlc-sandbox@sha256:[a-f0-9]{64}$ ]] || not_measured
+          docker_bin=$(command -v docker) || not_measured
+          # Fresh runner: anonymous-only pull, isolated Docker config and HOME.
+          # An explicit empty registry auth record also prevents discovery of a default credential helper.
+          docker_config=$(mktemp -d "$RUNNER_TEMP/synthetic-anonymous-docker.XXXXXXXX")
+          chmod 700 "$docker_config"
+          printf '{"auths":{"ghcr.io":{}}}\n' > "$docker_config/config.json"
+          docker_anon() {
+            env -i PATH=/usr/bin:/bin HOME="$docker_config" DOCKER_CONFIG="$docker_config" \
+              "$docker_bin" --config "$docker_config" "$@"
+          }
+          # No registry login, fallback tag, or inherited provider/App credential.
+          timeout 90s env -i PATH=/usr/bin:/bin HOME="$docker_config" DOCKER_CONFIG="$docker_config" \
+            "$docker_bin" --config "$docker_config" pull "$SANDBOX_IMAGE" >/dev/null 2>&1 || not_measured
+          docker_anon image inspect "$SANDBOX_IMAGE" > "$docker_config/image.json" 2>/dev/null || not_measured
+          # Verify the actual local digest and safe image configuration before any candidate execution.
+          python3 -I -S - "$SANDBOX_IMAGE" "$docker_config/image.json" <<'PYIMAGE' || not_measured
+          import json
+          import re
+          import sys
+          from pathlib import Path
+
+          data = json.loads(Path(sys.argv[2]).read_text())
+          if not isinstance(data, list) or len(data) != 1:
+              raise SystemExit(1)
+          image = data[0]
+          config = image["Config"]
+          allowed = {"PATH", "LANG", "LC_ALL", "PYTHON_VERSION", "PYTHON_SHA256", "PYTHONUNBUFFERED",
+                     "PYTHONDONTWRITEBYTECODE", "PYTHONNOUSERSITE", "PYTHON_PIP_VERSION", "PIP_VERSION",
+                     "PYTHON_SETUPTOOLS_VERSION", "GPG_KEY", "HOME"}
+          names = [entry.split("=", 1)[0] for entry in config.get("Env", [])]
+          labels = config.get("Labels") or {}
+          if (sys.argv[1] not in image.get("RepoDigests", []) or image.get("Os") != "linux"
+                  or image.get("Architecture") != "amd64" or config.get("Volumes")
+                  or config.get("User") != "65534:65534" or config.get("Entrypoint") != ["python"]
+                  or len(names) != len(set(names)) or set(names) - allowed
+                  or labels.get("org.opencontainers.image.source") != "https://github.com/madhurprayag1-cpu/qa-intelligence-hub"
+                  or not re.fullmatch(r"[0-9a-f]{40}", labels.get("org.opencontainers.image.revision", ""))):
+              raise SystemExit(1)
+          PYIMAGE
+          # Both fixed fixtures run only in the container. No workspace, host credentials, or Docker socket.
           probe="autosdlc-synthetic-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          trap 'docker rm -f "$probe" >/dev/null 2>&1 || true' EXIT
-          timeout 30s docker run --name "$probe" --rm --pull never --network none --read-only \
-            --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 32 \
-            --memory 128m --cpus 0.5 --mount "type=bind,src=$RUNNER_TEMP/synthetic-exact,dst=/probe,readonly" \
-            --entrypoint python3 "$SANDBOX_IMAGE" -I -S /probe/fixture.py > "$RUNNER_TEMP/synthetic-stdout"
-          # Independent oracle (not a candidate-supplied test or report).
+          trap 'docker_anon rm -f "$probe-positive" "$probe-negative" >/dev/null 2>&1 || true' EXIT
+          mkdir "$RUNNER_TEMP/synthetic-incorrect"
+          printf 'print(6 * 7 - 1)\n' > "$RUNNER_TEMP/synthetic-incorrect/fixture.py"
+          chmod 555 "$RUNNER_TEMP/synthetic-incorrect"
+          chmod 444 "$RUNNER_TEMP/synthetic-incorrect/fixture.py"
+          run_probe() {
+            timeout 30s env -i PATH=/usr/bin:/bin HOME="$docker_config" DOCKER_CONFIG="$docker_config" \
+              "$docker_bin" --config "$docker_config" run --name "$probe-$1" --rm --pull never --network none --read-only \
+              --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 32 \
+              --memory 128m --cpus 0.5 --mount "type=bind,src=$2,dst=/probe,readonly" \
+              --entrypoint python3 "$SANDBOX_IMAGE" -I -S /probe/fixture.py > "$3"
+          }
+          run_probe positive "$RUNNER_TEMP/synthetic-exact" "$RUNNER_TEMP/synthetic-stdout"
+          run_probe negative "$RUNNER_TEMP/synthetic-incorrect" "$RUNNER_TEMP/synthetic-incorrect-stdout"
+          # Independent oracle (not a candidate-supplied test or report). The incorrect fixture must actually run.
           printf '42\n' | cmp - "$RUNNER_TEMP/synthetic-stdout"
-          if printf '41\n' | cmp -s - "$RUNNER_TEMP/synthetic-stdout"; then
-            echo "::error::Negative oracle control passed unexpectedly."
+          printf '41\n' | cmp - "$RUNNER_TEMP/synthetic-incorrect-stdout"
+          if printf '42\n' | cmp -s - "$RUNNER_TEMP/synthetic-incorrect-stdout"; then
+            echo "::error::Incorrect synthetic candidate passed unexpectedly."
             exit 1
           fi
           {
@@ -1088,5 +1137,6 @@ jobs:
             echo "Trusted base: $GITHUB_SHA"
             echo "Candidate: $CANDIDATE"
             echo "Bundle SHA-256: $BUNDLE_DIGEST"
-            echo 'Actual isolated execution matched trusted oracle; incorrect oracle rejected.'
+            echo "Verified sandbox digest: $SANDBOX_IMAGE"
+            echo 'Actual isolated positive execution matched trusted oracle; actual incorrect execution rejected.'
           } >> "$GITHUB_STEP_SUMMARY"

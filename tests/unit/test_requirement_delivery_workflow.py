@@ -365,7 +365,10 @@ class TestRequirementDeliveryWorkflow(unittest.TestCase):
         self.assertNotIn(": write", synthetic)
         self.assertNotIn("environment:", synthetic)
         self.assertNotIn("GH_TOKEN", synthetic)
-        self.assertNotIn("docker pull ", synthetic)
+        self.assertNotIn("docker login", synthetic)
+        self.assertIn('"$docker_bin" --config "$docker_config" pull "$SANDBOX_IMAGE"', synthetic)
+        self.assertIn('env -i PATH=/usr/bin:/bin HOME="$docker_config"', synthetic)
+        self.assertIn('"RepoDigests"', synthetic)
         self.assertIn("--pull never --network none --read-only", synthetic)
         self.assertIn("--cap-drop ALL --security-opt no-new-privileges --user 65534:65534", synthetic)
         self.assertIn("not live publication authority", synthetic)
@@ -429,3 +432,114 @@ class TestRequirementDeliveryWorkflow(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("NOT_MEASURED", result.stdout)
+
+    def run_synthetic_oracle(self, *, pull_ok=True, overrides=None, negative_output="41"):
+        """Exercise shell orchestration using a recording Docker double; not runtime isolation proof."""
+        digest = "ghcr.io/madhurprayag1-cpu/qa-intelligence-hub-autosdlc-sandbox@sha256:" + "a" * 64
+        image = {
+            "RepoDigests": [digest],
+            "Os": "linux",
+            "Architecture": "amd64",
+            "Config": {
+                "Volumes": None,
+                "User": "65534:65534",
+                "Entrypoint": ["python"],
+                "Env": ["PATH=/usr/bin:/bin", "LANG=C.UTF-8"],
+                "Labels": {
+                    "org.opencontainers.image.source": "https://github.com/madhurprayag1-cpu/qa-intelligence-hub",
+                    "org.opencontainers.image.revision": SHA,
+                },
+            },
+        }
+        if overrides:
+            for key, value in overrides.items():
+                if key in image["Config"]:
+                    image["Config"][key] = value
+                else:
+                    image[key] = value
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "synthetic-exact").mkdir()
+            (root / "synthetic-exact/fixture.py").write_text("print(6 * 7)\n")
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            log = root / "docker-log.jsonl"
+            executable = bin_dir / "docker"
+            executable.write_text(
+                "#!/usr/bin/python3\n"
+                "import json, os, sys\n"
+                "from pathlib import Path\n"
+                "argv = sys.argv[1:]\n"
+                "assert argv[0] == '--config'\n"
+                "config = Path(argv[1])\n"
+                "assert json.loads((config / 'config.json').read_text()) == {'auths': {'ghcr.io': {}}}\n"
+                "assert os.environ['HOME'] == os.environ['DOCKER_CONFIG'] == str(config)\n"
+                "assert 'GH_TOKEN' not in os.environ and 'DOCKER_AUTH_CONFIG' not in os.environ\n"
+                f"with open({str(log)!r}, 'a') as f: f.write(json.dumps(argv[2:]) + '\\n')\n"
+                "args = argv[2:]\n"
+                f"if args[0] == 'pull': sys.exit({0 if pull_ok else 1})\n"
+                f"if args[:2] == ['image', 'inspect']: print({json.dumps([image])!r}); sys.exit(0)\n"
+                "if args[0] == 'run':\n"
+                "    assert '--pull' in args and args[args.index('--pull') + 1] == 'never'\n"
+                "    assert '--network' in args and args[args.index('--network') + 1] == 'none'\n"
+                "    mount = args[args.index('--mount') + 1]\n"
+                "    source = Path(mount.split(',')[1].removeprefix('src=')) / 'fixture.py'\n"
+                "    if 'synthetic-incorrect' in mount:\n"
+                "        assert source.read_text() == 'print(6 * 7 - 1)\\n'\n"
+                f"        print({negative_output!r})\n"
+                "    else:\n"
+                "        assert source.read_text() == 'print(6 * 7)\\n'\n"
+                "        print('42')\n"
+                "    sys.exit(0)\n"
+                "if args[0] == 'rm': sys.exit(0)\n"
+                "sys.exit(2)\n"
+            )
+            executable.chmod(0o755)
+            summary = root / "summary"
+            env = dispatch_env(
+                PATH=str(bin_dir) + ":" + os.environ.get("PATH", "/usr/bin:/bin"),
+                SANDBOX_IMAGE=digest,
+                RUNNER_TEMP=temp,
+                GITHUB_RUN_ID="123",
+                GITHUB_RUN_ATTEMPT="1",
+                GITHUB_STEP_SUMMARY=str(summary),
+                CANDIDATE="b" * 40,
+                BUNDLE_DIGEST="c" * 64,
+                GH_TOKEN="SYNTHETIC_NOT_A_TOKEN",
+                DOCKER_AUTH_CONFIG="SYNTHETIC_NO_AUTH",
+            )
+            result = subprocess.run(
+                ["bash", "-c", step_script("Execute independent synthetic acceptance oracle")],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+            return result, calls, summary.read_text() if summary.exists() else ""
+
+    def test_synthetic_anonymous_pull_and_actual_negative_oracle_flow(self):
+        result, calls, summary = self.run_synthetic_oracle()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([call[0] for call in calls], ["pull", "image", "run", "run", "rm"])
+        self.assertIn("not live publication authority", summary)
+        self.assertIn("actual incorrect execution rejected", summary)
+        incorrect, calls, summary = self.run_synthetic_oracle(negative_output="42")
+        self.assertNotEqual(incorrect.returncode, 0)
+        self.assertEqual([call[0] for call in calls].count("run"), 2)
+        self.assertEqual(summary, "")
+
+    def test_synthetic_pull_and_invalid_image_configuration_fail_before_running_candidate(self):
+        for kwargs in (
+            {"pull_ok": False},
+            {"overrides": {"RepoDigests": ["other@sha256:" + "a" * 64]}},
+            {"overrides": {"Volumes": {"/unsafe": {}}}},
+            {"overrides": {"User": "root"}},
+            {"overrides": {"Env": ["UNAPPROVED_VARIABLE=synthetic"]}},
+        ):
+            with self.subTest(kwargs=kwargs):
+                result, calls, summary = self.run_synthetic_oracle(**kwargs)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("NOT_MEASURED", result.stdout)
+                self.assertNotIn("run", [call[0] for call in calls])
+                self.assertEqual(summary, "")
