@@ -236,3 +236,113 @@ class AuthenticatedAcceptanceTests(unittest.TestCase):
                         {"approved_envelope_digest": "f"*64},
                         {"now": datetime(2026, 12, 30, 1, 0, tzinfo=UTC)}):
             self.assertFalse(review_authenticated_acceptance(**(params | changed)).passed)
+
+
+class NativeAcceptanceObservationTests(unittest.TestCase):
+    def _native(self):
+        from copy import deepcopy
+        from datetime import UTC, datetime
+
+        repository = "madhurprayag1-cpu/qa-intelligence-hub"
+        owner = {"login": "madhurprayag1-cpu"}
+        repo = {"full_name": repository, "id": 99}
+        workflow_path = ".github/workflows/requirement-delivery.yml"
+        run = {
+            "id": 10, "run_attempt": 2, "workflow_id": 40, "path": workflow_path,
+            "event": "workflow_dispatch", "head_branch": "main", "head_sha": SHA,
+            "actor": owner, "triggering_actor": owner, "repository": repo, "head_repository": repo,
+            "status": "in_progress", "conclusion": None,
+            "run_started_at": "2026-12-30T00:05:00Z",
+        }
+        job = {"id": 20, "run_id": 10, "run_attempt": 2, "name": "Independent acceptance",
+               "head_sha": SHA, "head_branch": "main", "status": "completed", "conclusion": "success",
+               "started_at": "2026-12-30T00:10:00Z", "completed_at": "2026-12-30T00:20:00Z"}
+        artifact = {
+            "id": 30, "name": "acceptance-10-2", "size_in_bytes": 1000,
+            "expired": False, "digest": "sha256:" + "d"*64,
+            "created_at": "2026-12-30T00:19:00Z", "expires_at": "2026-12-31T00:19:00Z",
+            "workflow_run": {"id": 10, "repository_id": 99, "head_repository_id": 99,
+                             "head_branch": "main", "head_sha": SHA},
+        }
+        routes = {
+            "/actions/runs/10": deepcopy(run),
+            "/actions/runs/10/attempts/2": deepcopy(run),
+            "/actions/workflows/40": {"id": 40, "path": workflow_path, "state": "active"},
+            "/actions/runs/10/attempts/2/jobs?per_page=100&page=1": {"total_count": 1, "jobs": [job]},
+            "/actions/runs/10/artifacts?per_page=100&page=1": {"total_count": 1, "artifacts": [deepcopy(artifact)]},
+            "/actions/artifacts/30": deepcopy(artifact),
+        }
+        calls = []
+        def transport(path):
+            calls.append(path)
+            return deepcopy(routes[path])
+        params = dict(repository=repository, workflow_path=workflow_path, workflow_sha=SHA,
+                      run_id=10, run_attempt=2, job_name="Independent acceptance",
+                      artifact_name="acceptance-10-2", now=datetime(2026, 12, 30, 0, 30, tzinfo=UTC),
+                      read_json=transport)
+        return params, routes, calls
+
+    def test_reads_native_run_job_workflow_artifact_and_exact_digest(self):
+        from delivery.reviewer import observe_github_acceptance_run
+        params, routes, calls = self._native()
+        result = observe_github_acceptance_run(**params)
+        self.assertEqual(result.run_id, 10)
+        self.assertEqual(result.run_attempt, 2)
+        self.assertEqual(result.job_id, 20)
+        self.assertEqual(result.artifact_id, 30)
+        self.assertEqual(result.artifact_sha256, "d"*64)
+        self.assertEqual(set(calls), set(routes))
+
+    def test_wrong_native_run_authority_metadata_is_rejected(self):
+        from delivery.reviewer import observe_github_acceptance_run
+        for endpoint in ("/actions/runs/10", "/actions/runs/10/attempts/2"):
+            for key, value in (("event", "pull_request"), ("head_branch", "feature"), ("head_sha", "e"*40),
+                               ("path", ".github/workflows/not-approved.yml"), ("run_attempt", 1),
+                               ("actor", {"login": "contributor"}), ("triggering_actor", {"login": "contributor"}),
+                               ("repository", {"full_name": "other/repo", "id": 98}),
+                               ("head_repository", {"full_name": "fork/repo", "id": 98}),
+                               ("status", "completed"), ("conclusion", "failure")):
+                params, routes, _ = self._native()
+                routes[endpoint][key] = value
+                with self.subTest(endpoint=endpoint, key=key), self.assertRaises(ValueError):
+                    observe_github_acceptance_run(**params)
+
+    def test_untrusted_or_incomplete_job_and_artifact_lists_fail_closed(self):
+        from delivery.reviewer import observe_github_acceptance_run
+        jobs = "/actions/runs/10/attempts/2/jobs?per_page=100&page=1"
+        artifacts = "/actions/runs/10/artifacts?per_page=100&page=1"
+        for endpoint, key, value in ((jobs, "total_count", 101), (artifacts, "total_count", 2),
+                                     (jobs, "jobs", []), (artifacts, "artifacts", []),
+                                     ("/actions/workflows/40", "path", ".github/workflows/other.yml")):
+            params, routes, _ = self._native()
+            routes[endpoint][key] = value
+            with self.subTest(endpoint=endpoint, key=key), self.assertRaises(ValueError):
+                observe_github_acceptance_run(**params)
+        for endpoint, collection in ((jobs, "jobs"), (artifacts, "artifacts")):
+            params, routes, _ = self._native()
+            routes[endpoint][collection].append(routes[endpoint][collection][0].copy())
+            routes[endpoint]["total_count"] = 2
+            with self.assertRaises(ValueError):
+                observe_github_acceptance_run(**params)
+
+    def test_wrong_job_attempt_and_artifact_provenance_or_expiry_block(self):
+        from delivery.reviewer import observe_github_acceptance_run
+        jobs = "/actions/runs/10/attempts/2/jobs?per_page=100&page=1"
+        for key, value in (("run_id", 11), ("run_attempt", 1), ("head_sha", "e"*40),
+                           ("conclusion", "failure"), ("status", "in_progress"),
+                           ("completed_at", "2026-12-30T00:31:00Z")):
+            params, routes, _ = self._native()
+            routes[jobs]["jobs"][0][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                observe_github_acceptance_run(**params)
+        for key, value in (("expired", True), ("digest", ""), ("digest", "sha256:"+"e"*64),
+                           ("created_at", "2026-12-30T00:01:00Z"),
+                           ("workflow_run", {"id": 11}), ("size_in_bytes", 4_000_001)):
+            params, routes, _ = self._native()
+            routes["/actions/artifacts/30"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                observe_github_acceptance_run(**params)
+        params, routes, _ = self._native()
+        del routes["/actions/artifacts/30"]
+        with self.assertRaises(ValueError):
+            observe_github_acceptance_run(**params)

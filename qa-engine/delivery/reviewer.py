@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 import hashlib
 import io
 import json
@@ -355,3 +355,159 @@ def review_authenticated_acceptance(
     except (ValueError, TypeError, KeyError, UnicodeError, AttributeError, OSError, RuntimeError,
             NotImplementedError, zipfile.BadZipFile, OverflowError, RecursionError):
         return denied
+
+
+def _native_positive_id(value: object) -> bool:
+    return type(value) is int and 0 < value < 2**63
+
+
+def _native_time(value: object) -> datetime:
+    if not isinstance(value, str) or not re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z", value
+    ):
+        raise ValueError("Invalid native UTC timestamp")
+    return datetime.fromisoformat(value[:-1] + "+00:00")
+
+
+def _native_complete_list(data: dict, key: str) -> list[dict]:
+    values = data.get(key)
+    count = data.get("total_count")
+    # Deliberately fail closed rather than trust a partial/paginated listing.
+    if (not isinstance(values, list) or not _native_positive_id(count)
+            or count > 100 or len(values) != count
+            or any(not isinstance(item, dict) for item in values)):
+        raise ValueError("Incomplete native listing")
+    ids = [item.get("id") for item in values]
+    if any(not _native_positive_id(value) for value in ids) or len(set(ids)) != len(ids):
+        raise ValueError("Ambiguous native identities")
+    return values
+
+
+def observe_github_acceptance_run(
+    *,
+    repository: str,
+    workflow_path: str,
+    workflow_sha: str,
+    run_id: int,
+    run_attempt: int,
+    job_name: str,
+    artifact_name: str,
+    now: datetime,
+    read_json: Callable[[str], dict],
+) -> TrustedAcceptanceRun:
+    """Read native acceptance provenance through a trusted read-only transport.
+
+    The injected transport must be the control plane's authenticated, HTTPS
+    GitHub API reader, scoped to this exact repository, without redirects to
+    arbitrary hosts. Return complete native JSON objects, raise on any error.
+    Never trust candidate-provided objects or allow candidate-controlled URLs.
+    The caller supplies names/IDs from the approved workflow context, not from
+    downloaded evidence. Only the named verifier job may upload the named,
+    attempt-specific artifact: native artifacts identify a run, not a job.
+    No candidate workload may possess artifact upload credentials or produce
+    the trusted report/receipt. This function reads metadata only.
+    """
+    owner = "madhurprayag1-cpu"
+    try:
+        if (repository != owner + "/qa-intelligence-hub" or not valid_sha(workflow_sha)
+                or not isinstance(workflow_path, str)
+                or not re.fullmatch(r"\.github/workflows/[A-Za-z0-9_-]+\.ya?ml", workflow_path)
+                or not _native_positive_id(run_id) or not _native_positive_id(run_attempt)
+                or not isinstance(job_name, str) or not 1 <= len(job_name) <= 100 or not job_name.isprintable()
+                or not isinstance(artifact_name, str)
+                or not re.fullmatch(r"[A-Za-z0-9_.-]{1,120}", artifact_name)
+                or not artifact_name.endswith(f"-{run_id}-{run_attempt}")
+                or not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None
+                or not callable(read_json)):
+            raise ValueError("Invalid trusted native context")
+
+        def read(path: str) -> dict:
+            data = read_json(path)
+            if not isinstance(data, dict) or not data or "message" in data:
+                raise ValueError("Native API response unavailable")
+            return data
+
+        def same_run(data: dict) -> tuple[int, int, datetime]:
+            repo = data["repository"]
+            head_repo = data["head_repository"]
+            repo_id = repo["id"]
+            workflow_id = data["workflow_id"]
+            if (data["id"] != run_id or type(data["id"]) is not int
+                    or data["run_attempt"] != run_attempt or type(data["run_attempt"]) is not int
+                    or not _native_positive_id(repo_id) or not _native_positive_id(workflow_id)
+                    or head_repo["id"] != repo_id or type(head_repo["id"]) is not int
+                    or repo["full_name"] != repository or head_repo["full_name"] != repository
+                    or data["path"] not in (workflow_path, workflow_path + "@refs/heads/main")
+                    or data["event"] != "workflow_dispatch" or data["head_branch"] != "main"
+                    or data["head_sha"] != workflow_sha
+                    or data["actor"]["login"] != owner or data["triggering_actor"]["login"] != owner
+                    or (data["status"], data["conclusion"]) not in
+                        (("in_progress", None), ("completed", "success"))):
+                raise ValueError("Native run provenance mismatch")
+            return repo_id, workflow_id, _native_time(data["run_started_at"])
+
+        current = same_run(read(f"/actions/runs/{run_id}"))
+        attempt = same_run(read(f"/actions/runs/{run_id}/attempts/{run_attempt}"))
+        if current != attempt:
+            raise ValueError("Native current run and attempt disagree")
+        repo_id, workflow_id, run_started = current
+        if not timedelta(0) <= now - run_started <= timedelta(hours=24):
+            raise ValueError("Native run is stale or future")
+        workflow = read(f"/actions/workflows/{workflow_id}")
+        if (workflow.get("id") != workflow_id or type(workflow.get("id")) is not int
+                or workflow.get("path") != workflow_path or workflow.get("state") != "active"):
+            raise ValueError("Native workflow configuration mismatch")
+
+        jobs = _native_complete_list(
+            read(f"/actions/runs/{run_id}/attempts/{run_attempt}/jobs?per_page=100&page=1"), "jobs"
+        )
+        matches = [item for item in jobs if item.get("name") == job_name]
+        if len(matches) != 1:
+            raise ValueError("Missing or ambiguous independent verifier job")
+        job = matches[0]
+        if (job["run_id"] != run_id or type(job["run_id"]) is not int
+                or job["run_attempt"] != run_attempt or type(job["run_attempt"]) is not int
+                or job["head_sha"] != workflow_sha or job["head_branch"] != "main"
+                or job["status"] != "completed" or job["conclusion"] != "success"):
+            raise ValueError("Native verifier job did not measure a successful exact revision")
+        started, completed = _native_time(job["started_at"]), _native_time(job["completed_at"])
+        if not run_started <= started <= completed <= now:
+            raise ValueError("Invalid native verifier measurement window")
+
+        artifacts = _native_complete_list(
+            read(f"/actions/runs/{run_id}/artifacts?per_page=100&page=1"), "artifacts"
+        )
+        matches = [item for item in artifacts if item.get("name") == artifact_name]
+        if len(matches) != 1:
+            raise ValueError("Missing or ambiguous acceptance artifact")
+        listed = matches[0]
+        direct = read(f"/actions/artifacts/{listed['id']}")
+        fields = ("id", "name", "size_in_bytes", "expired", "digest", "created_at", "expires_at", "workflow_run")
+        # Bind the exact run-scoped listing to the direct artifact lookup before
+        # the caller downloads it. Disagreement, absence or staleness blocks.
+        if any(field not in listed or field not in direct or type(listed[field]) is not type(direct[field])
+               or listed[field] != direct[field] for field in fields):
+            raise ValueError("Native artifact listing and direct lookup disagree")
+        binding = direct["workflow_run"]
+        if (not _native_positive_id(direct["id"]) or direct["id"] != listed["id"]
+                or direct["name"] != artifact_name or direct["expired"] is not False
+                or not _native_positive_id(direct["size_in_bytes"]) or direct["size_in_bytes"] > 4_000_000
+                or not isinstance(direct["digest"], str)
+                or not re.fullmatch(r"sha256:[a-f0-9]{64}", direct["digest"])
+                or binding != {"id": run_id, "repository_id": repo_id, "head_repository_id": repo_id,
+                               "head_branch": "main", "head_sha": workflow_sha}
+                or any(type(binding[field]) is not int for field in ("id", "repository_id", "head_repository_id"))):
+            raise ValueError("Native artifact identity or digest mismatch")
+        created = _native_time(direct["created_at"])
+        expires = _native_time(direct["expires_at"])
+        if not started <= created <= completed <= now < expires:
+            raise ValueError("Native artifact is stale or outside the verifier lifetime")
+        return TrustedAcceptanceRun(
+            repository=repository, workflow_path=workflow_path, workflow_sha=workflow_sha, actor=owner,
+            run_id=run_id, run_attempt=run_attempt, job_id=job["id"], artifact_id=direct["id"],
+            artifact_sha256=direct["digest"][7:], started_at=started, completed_at=completed,
+            conclusion="success",
+        )
+    except (ValueError, TypeError, KeyError, AttributeError, OverflowError, OSError, RuntimeError):
+        # Never echo response content, URLs, identities or transport secrets.
+        raise ValueError("Authenticated native acceptance observation unavailable or invalid") from None
