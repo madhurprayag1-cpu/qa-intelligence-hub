@@ -6,10 +6,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Dry-run available; candidate blocked until independent verifier integration"
+        description: "Dry-run and synthetic-probe available; candidate blocked until independent verifier integration"
         required: true
         type: choice
-        options: [dry-run, candidate]
+        options: [dry-run, candidate, synthetic-probe]
         default: dry-run
       approved_requirement_digest:
         description: "Candidate only: exact SHA-256 from trusted dry-run evidence"
@@ -44,6 +44,7 @@ concurrency:
 
 jobs:
   plan:
+    if: inputs.mode != 'synthetic-probe'
     name: Dry-run owner requirement plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -955,3 +956,137 @@ jobs:
           path: ${{ runner.temp }}/delivery-publication.json
           if-no-files-found: error
           retention-days: 14
+
+  synthetic-candidate:
+    name: Build fixed synthetic candidate (no provider)
+    if: inputs.mode == 'synthetic-probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      revision: ${{ steps.bundle.outputs.revision }}
+      bundle_digest: ${{ steps.bundle.outputs.bundle_digest }}
+    steps:
+      - name: Verify synthetic owner and immutable base
+        env:
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          APPROVED_BASE_SHA: ${{ inputs.approved_base_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ||
+                "$GITHUB_REPOSITORY" != madhurprayag1-cpu/qa-intelligence-hub ||
+                "$GITHUB_ACTOR" != madhurprayag1-cpu ||
+                "$TRIGGERING_ACTOR" != madhurprayag1-cpu ||
+                "$GITHUB_REF" != refs/heads/main ||
+                ! "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ||
+                "$APPROVED_BASE_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::Synthetic proof requires the owner-dispatched trusted main revision."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Create exact-parent synthetic bundle
+        id: bundle
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          fixture=frontend/src/autosdlc-synthetic-proof.py
+          test ! -e "$fixture"
+          printf 'print(6 * 7)\n' > "$fixture"
+          git add -- "$fixture"
+          git -c core.hooksPath=/dev/null -c user.name=synthetic-probe -c user.email=synthetic@example.invalid commit -qm 'Fixed synthetic candidate'
+          revision=$(git rev-parse HEAD)
+          test "$(git rev-list --parents -n 1 HEAD)" = "$revision $GITHUB_SHA"
+          git branch autosdlc-synthetic-probe "$revision"
+          git bundle create "$RUNNER_TEMP/synthetic-candidate.bundle" autosdlc-synthetic-probe "^$GITHUB_SHA"
+          test "$(stat -c %s "$RUNNER_TEMP/synthetic-candidate.bundle")" -le 2000000
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "bundle_digest=$(sha256sum "$RUNNER_TEMP/synthetic-candidate.bundle" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: synthetic-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/synthetic-candidate.bundle
+          if-no-files-found: error
+          retention-days: 1
+
+  synthetic-independent-verifier:
+    name: Verify exact synthetic candidate in separate isolated job
+    if: inputs.mode == 'synthetic-probe'
+    needs: synthetic-candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: synthetic-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/synthetic-input
+      - name: Verify exact synthetic bundle without executing candidate on host
+        env:
+          CANDIDATE: ${{ needs.synthetic-candidate.outputs.revision }}
+          BUNDLE_DIGEST: ${{ needs.synthetic-candidate.outputs.bundle_digest }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          [[ "$CANDIDATE" =~ ^[a-f0-9]{40}$ && "$BUNDLE_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          bundle="$RUNNER_TEMP/synthetic-input/synthetic-candidate.bundle"
+          test -f "$bundle" && test ! -L "$bundle"
+          test "$(stat -c %s "$bundle")" -le 2000000
+          test "$(sha256sum "$bundle" | cut -d ' ' -f 1)" = "$BUNDLE_DIGEST"
+          test "$(git bundle list-heads "$bundle")" = "$CANDIDATE refs/heads/autosdlc-synthetic-probe"
+          git bundle verify "$bundle"
+          git -c core.hooksPath=/dev/null fetch --no-tags "$bundle" refs/heads/autosdlc-synthetic-probe:refs/heads/autosdlc-verified-probe
+          test "$(git rev-list --parents -n 1 "$CANDIDATE")" = "$CANDIDATE $GITHUB_SHA"
+          fixture=frontend/src/autosdlc-synthetic-proof.py
+          test "$(git diff-tree --no-commit-id --name-status -r "$GITHUB_SHA" "$CANDIDATE")" = "$(printf 'A\t%s' "$fixture")"
+          test "$(git ls-tree "$CANDIDATE" "$fixture" | cut -d ' ' -f 1)" = 100644
+          mkdir "$RUNNER_TEMP/synthetic-exact"
+          git cat-file blob "$CANDIDATE:$fixture" > "$RUNNER_TEMP/synthetic-exact/fixture.py"
+          # Exact fixture shape, independent of candidate metadata. Never load candidate code on host.
+          printf 'print(6 * 7)\n' | cmp - "$RUNNER_TEMP/synthetic-exact/fixture.py"
+          chmod 555 "$RUNNER_TEMP/synthetic-exact"
+          chmod 444 "$RUNNER_TEMP/synthetic-exact/fixture.py"
+      - name: Execute independent synthetic acceptance oracle
+        env:
+          SANDBOX_IMAGE: ${{ vars.AUTOSDLC_SANDBOX_IMAGE }}
+          CANDIDATE: ${{ needs.synthetic-candidate.outputs.revision }}
+          BUNDLE_DIGEST: ${{ needs.synthetic-candidate.outputs.bundle_digest }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$SANDBOX_IMAGE" =~ ^ghcr\.io/madhurprayag1-cpu/qa-intelligence-hub-autosdlc-sandbox@sha256:[a-f0-9]{64}$ ]] ||
+             ! docker image inspect "$SANDBOX_IMAGE" >/dev/null 2>&1; then
+            echo "::error::NOT_MEASURED: digest-pinned local sandbox image unavailable; no automatic pull or live execution."
+            exit 1
+          fi
+          # Only the fixed fixture is mounted; no workspace, host credentials, or Docker socket.
+          probe="autosdlc-synthetic-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          trap 'docker rm -f "$probe" >/dev/null 2>&1 || true' EXIT
+          timeout 30s docker run --name "$probe" --rm --pull never --network none --read-only \
+            --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 32 \
+            --memory 128m --cpus 0.5 --mount "type=bind,src=$RUNNER_TEMP/synthetic-exact,dst=/probe,readonly" \
+            --entrypoint python3 "$SANDBOX_IMAGE" -I -S /probe/fixture.py > "$RUNNER_TEMP/synthetic-stdout"
+          # Independent oracle (not a candidate-supplied test or report).
+          printf '42\n' | cmp - "$RUNNER_TEMP/synthetic-stdout"
+          if printf '41\n' | cmp -s - "$RUNNER_TEMP/synthetic-stdout"; then
+            echo "::error::Negative oracle control passed unexpectedly."
+            exit 1
+          fi
+          {
+            echo 'Synthetic independent acceptance: PASS (not live publication authority).'
+            echo "Run: $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT"
+            echo "Trusted base: $GITHUB_SHA"
+            echo "Candidate: $CANDIDATE"
+            echo "Bundle SHA-256: $BUNDLE_DIGEST"
+            echo 'Actual isolated execution matched trusted oracle; incorrect oracle rejected.'
+          } >> "$GITHUB_STEP_SUMMARY"
