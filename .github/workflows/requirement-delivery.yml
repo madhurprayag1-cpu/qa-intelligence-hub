@@ -31,6 +31,11 @@ on:
         required: false
         type: string
         default: "[]"
+      routing_receipt:
+        description: "Dry-run only: JSON routing receipt for the exact problem statement (optional legacy unbound plan)"
+        required: false
+        type: string
+        default: ""
       issue_number:
         description: "Open owner-authored requirement issue number"
         required: true
@@ -140,6 +145,7 @@ jobs:
       - name: Read trusted issue and run offline planner
         env:
           GH_TOKEN: ${{ github.token }}
+          ROUTING_RECEIPT_JSON: ${{ inputs.routing_receipt }}
           ISSUE_NUMBER: ${{ inputs.issue_number }}
           APPROVED_PATHS_JSON: ${{ inputs.approved_paths }}
           APPROVED_BASE_SHA: ${{ inputs.approved_base_sha }}
@@ -249,6 +255,13 @@ jobs:
               ]
               for path in paths:
                   argv.extend(["--approved-path", path])
+              receipt_raw = os.environ.get("ROUTING_RECEIPT_JSON", "")
+              if receipt_raw:
+                  if os.environ.get("MODE") != "dry-run" or len(receipt_raw) > 32_000:
+                      stop("Routing receipt is restricted to bounded dry-run planning.")
+                  route = Path(temp) / "route.json"
+                  route.write_text(receipt_raw, encoding="utf-8")
+                  argv.extend(["--routing-receipt-json", str(route)])
               try:
                   result = subprocess.run(
                       argv, env={"PATH": os.environ["PATH"], "PYTHONPATH": "qa-engine",
@@ -293,6 +306,24 @@ jobs:
               "approved_path_count": len(paths), "acceptance_count": plan["acceptance_count"],
               "mutation_performed": False, "release_authorized": False,
           }
+          routing = plan.get("routing")
+          domains = {"airline", "healthcare", "fintech", "ecommerce", "telecom"}
+          if os.environ.get("ROUTING_RECEIPT_JSON"):
+              if (not isinstance(routing, dict) or routing.get("status") != "verified"
+                      or not isinstance(routing.get("digest"), str)
+                      or not re.fullmatch(r"[a-f0-9]{64}", routing["digest"])
+                      or routing.get("primary_domain") not in domains
+                      or not isinstance(routing.get("secondary_domains"), list)
+                      or any(d not in domains for d in routing["secondary_domains"])
+                      or routing.get("decision_type") not in {"confirmed", "override"}):
+                  stop("Planner did not return verified routing evidence.")
+              summary["routing"] = {k: routing[k] for k in (
+                  "status", "digest", "primary_domain", "secondary_domains", "decision_type"
+              )}
+          else:
+              if routing is not None and routing != {"status": "unbound"}:
+                  stop("Unexpected routing evidence in legacy plan.")
+              summary["routing"] = {"status": "unbound"}
           report_path = Path(os.environ["RUNNER_TEMP"]) / "requirement-delivery-plan.json"
           report_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
           print("Dry-run PLANNED; no code, issue, branch, release or deployment mutation.")
@@ -977,6 +1008,7 @@ jobs:
     steps:
       - name: Verify owner-approved external pilot identity and scope
         env:
+          ROUTING_RECEIPT_JSON: ${{ inputs.routing_receipt }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
           APPROVED_BASE_SHA: ${{ inputs.approved_base_sha }}
           CANDIDATE: ${{ inputs.approved_candidate_sha }}
@@ -986,6 +1018,10 @@ jobs:
           ISSUE_NUMBER: ${{ inputs.issue_number }}
         run: |
           set -euo pipefail
+          if [[ -n "${ROUTING_RECEIPT_JSON:-}" ]]; then
+            echo "::error::Routing receipt is restricted to dry-run planning."
+            exit 1
+          fi
           if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ||
                 "$GITHUB_REPOSITORY" != madhurprayag1-cpu/qa-intelligence-hub ||
                 "$GITHUB_ACTOR" != madhurprayag1-cpu ||
@@ -1298,10 +1334,15 @@ jobs:
     steps:
       - name: Verify synthetic owner and immutable base
         env:
+          ROUTING_RECEIPT_JSON: ${{ inputs.routing_receipt }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
           APPROVED_BASE_SHA: ${{ inputs.approved_base_sha }}
         run: |
           set -euo pipefail
+          if [[ -n "${ROUTING_RECEIPT_JSON:-}" ]]; then
+            echo "::error::Routing receipt is restricted to dry-run planning."
+            exit 1
+          fi
           if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ||
                 "$GITHUB_REPOSITORY" != madhurprayag1-cpu/qa-intelligence-hub ||
                 "$GITHUB_ACTOR" != madhurprayag1-cpu ||

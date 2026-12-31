@@ -1,10 +1,10 @@
 # Public API Security Inventory
 
-**Scope:** all HTTP operations in the app's OpenAPI document: 102 operations. This is a route-level policy inventory, not a penetration-test attestation. `test_openapi_routes_are_fully_classified_in_security_inventory` and `test_policy_table_matches_security_inventory` fail when a route and this table differ.
+**Scope:** all HTTP operations in the app's OpenAPI document: 104 operations. This is a route-level policy inventory, not a penetration-test attestation. `test_openapi_routes_are_fully_classified_in_security_inventory` and `test_policy_table_matches_security_inventory` fail when a route and this table differ.
 
 **Verified against:** the code in the same commit as this file, last checked on 2026-12-25.
 
-**Policy:** the recruiter-facing web app, public reference catalogs, synthetic QA catalog/evidence, and non-persistent analysis actions remain publicly reachable. "Production" below means `is_production_runtime()` is true (`backend/app/core/production_safety.py`). There, the middleware answers `403` to all `POST`, `PUT`, `PATCH`, and `DELETE` operations unless the exact `POST` path is in `PUBLIC_READ_ONLY_POST_PATHS` (12 paths). Telecom CDR rating is intentionally excluded because the handler persists billing state. Sensitive record reads return `404`, with or without a token; they are matched by path prefix, so every form of an ID is covered (`test_read_policy_covers_every_id_form`, `test_read_policy_covers_every_sensitive_read_in_the_inventory`). Authentication-required endpoints still enforce their dependencies. Test-only defect injection and caller-supplied role headers are ignored in production.
+**Policy:** the recruiter-facing web app, public reference catalogs, synthetic QA catalog/evidence, and non-persistent analysis actions remain publicly reachable. "Production" below means `is_production_runtime()` is true (`backend/app/core/production_safety.py`). There, the middleware answers `403` to all `POST`, `PUT`, `PATCH`, and `DELETE` operations unless the exact `POST` path is in `PUBLIC_READ_ONLY_POST_PATHS` (14 paths). Telecom CDR rating is intentionally excluded because the handler persists billing state. Sensitive record reads return `404`, with or without a token; they are matched by path prefix, so every form of an ID is covered (`test_read_policy_covers_every_id_form`, `test_read_policy_covers_every_sensitive_read_in_the_inventory`). Authentication-required endpoints still enforce their dependencies. Test-only defect injection and caller-supplied role headers are ignored in production.
 
 **Rate limits in production** (the three limits in the app answer `429` with `Retry-After`; the edge rule answers `429`):
 
@@ -58,6 +58,8 @@
 | GET | `/qa/layers` | Public read-only | Static architecture/catalog information |
 | POST | `/qa/regression/impact` | Public action | Stateless diff-impact analysis; rate-limited |
 | POST | `/qa/test-runner/execute` | Privileged / disabled | Executes test workloads; denied to anonymous production traffic |
+| POST | `/qa/requirements/route/suggest` | Authenticated read | Synthetic requirement routing preview; no record, model call or execution authority |
+| POST | `/qa/requirements/route/lock` | Authenticated read | Recompute selection and return planning-intent receipt only; no record or execution authority |
 | POST | `/qa/requirements/analyze` | Privileged / disabled | Persists requirement traceability; denied |
 | GET | `/qa/requirements/{requirement_id}` | Sensitive read / disabled | May return user-submitted requirement content; returns 404 in production |
 | POST | `/qa/requirements/{requirement_id}/engineering-plan` | Privileged / disabled | Mutating/plan-generation route not allowlisted; denied |

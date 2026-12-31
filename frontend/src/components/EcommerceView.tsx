@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   fetchEcommerceOrders,
   fetchEcommerceProducts,
@@ -62,6 +62,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
   // State: Returns & RMA Refunds
   const [rmaId, setRmaId] = useState("RMA-EC-1001");
   const [rmaOrderId, setRmaOrderId] = useState("");
+  const rmaOrderEditingStarted = useRef(false);
   // First product of the seeded catalog (domains/ecommerce/factories.py); a SKU
   // outside the catalog is rejected by the returns endpoint.
   const [rmaSku, setRmaSku] = useState("SKU-ECOM-1001");
@@ -120,8 +121,9 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
       const [latest] = list;
       if (latest) {
         setSelectedOrderId((prev) => prev || latest.order_id);
-        // Only an empty field is filled: an ID that the user typed must never change to another order.
-        setRmaOrderId((prev) => prev || latest.order_id);
+        // Once the user starts editing, an empty field may be between clear and type.
+        // Never insert another order ID during or after that user interaction.
+        setRmaOrderId((prev) => prev || (rmaOrderEditingStarted.current ? "" : latest.order_id));
       }
       setOrdersLoading(false);
     } catch (err: unknown) {
@@ -811,6 +813,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
                     id="ec-rma-order"
                     type="text"
                     value={rmaOrderId}
+                    onFocus={() => { rmaOrderEditingStarted.current = true; }}
                     onChange={(e) => setRmaOrderId(e.target.value)}
                     placeholder="e.g. ORD-EC-1001"
                     required

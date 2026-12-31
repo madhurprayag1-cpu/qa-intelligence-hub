@@ -49,6 +49,17 @@ def dry_run(requirement: Requirement) -> dict:
         "publication_authorized": False,
         "next_gate": "Explicit scoped patch authorization and isolated execution are required.",
     }
+    if requirement.routing_decision is None:
+        plan["routing"] = {"status": "unbound"}
+    else:
+        decision = requirement.routing_decision
+        plan["routing"] = {
+            "status": "verified",
+            "digest": decision.digest,
+            "primary_domain": decision.primary_domain,
+            "secondary_domains": list(decision.secondary_domains),
+            "decision_type": decision.decision_type,
+        }
     digest = hashlib.sha256(json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     plan["state"] = advance(initial_state(requirement.digest), "PLANNED", digest).to_dict()
     return plan
@@ -312,18 +323,29 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trusted-owner", required=True)
     parser.add_argument("--base-sha", required=True)
     parser.add_argument("--approved-path", action="append", required=True)
+    parser.add_argument("--routing-receipt-json", type=Path)
     args = parser.parse_args(argv)
     try:
         with args.issue_json.open(encoding="utf-8") as handle:
             raw = handle.read(64_001)
         if len(raw) > 64_000:
             raise ValueError("Issue payload exceeds input limit")
+        receipt = None
+        if args.routing_receipt_json is not None:
+            with args.routing_receipt_json.open(encoding="utf-8") as handle:
+                receipt_raw = handle.read(32_001)
+            if len(receipt_raw) > 32_000:
+                raise ValueError("Routing receipt exceeds input limit")
+            receipt = json.loads(receipt_raw)
+            if receipt is None:
+                raise ValueError("Routing receipt must be an object")
         requirement = parse_issue(
             json.loads(raw),
             repository=args.repository,
             trusted_owner=args.trusted_owner,
             base_sha=args.base_sha,
             approved_paths=args.approved_path,
+            routing_receipt=receipt,
         )
     except (OSError, ValueError):
         # Do not echo arbitrary issue text or local paths in errors.

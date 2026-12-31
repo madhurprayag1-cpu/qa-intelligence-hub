@@ -1,3 +1,4 @@
+import { DomainRouterCard } from "./DomainRouterCard";
 
 /** Architecture overview sub-tab: the platform's QA layers. */
 export function QaOverviewTab() {
@@ -49,6 +50,7 @@ export function QaOverviewTab() {
           </p>
         </div>
       </div>
+      <DomainRouterCard />
     </div>
   );
 }

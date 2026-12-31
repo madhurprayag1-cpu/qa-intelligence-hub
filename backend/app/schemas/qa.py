@@ -162,6 +162,55 @@ class QaTestScenario(BaseModel):
     required_layers: List[str]
 
 
+# Routing previews are bounded planning inputs, not authorized commands.
+RoutingDomain = Literal["airline", "healthcare", "fintech", "ecommerce", "telecom"]
+
+
+class QaDomainSuggestionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    requirement: str = Field(min_length=1, max_length=5000)
+
+
+class QaDomainLockRequest(QaDomainSuggestionRequest):
+    suggestion_digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+    primary_domain: RoutingDomain
+    secondary_domains: List[RoutingDomain] = Field(max_length=4)
+    override: bool
+
+
+class QaDomainCandidate(BaseModel):
+    domain_id: RoutingDomain
+    score: int
+    evidence: List[str]
+    component_ids: List[str]
+    test_ids: List[str]
+
+
+class QaDomainSuggestion(BaseModel):
+    policy_version: str
+    requirement_digest: str
+    status: Literal["suggested", "ambiguous", "unknown"]
+    primary_domain: Optional[RoutingDomain]
+    secondary_domains: List[RoutingDomain]
+    candidates: List[QaDomainCandidate]
+    digest: str
+
+
+class QaRoutingDecision(BaseModel):
+    """A deterministic receipt of planning intent, never an authorization."""
+
+    policy_version: str
+    requirement_digest: str
+    primary_domain: RoutingDomain
+    secondary_domains: List[RoutingDomain]
+    decision_type: Literal["confirmed", "override"]
+    suggestion_digest: str
+    digest: str
+    component_ids: List[str]
+    test_ids: List[str]
+
+
 class QaRequirementAnalysis(BaseModel):
     """POST /qa/requirements/analyze: the saved traceability record plus the agent run."""
 

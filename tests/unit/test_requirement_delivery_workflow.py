@@ -103,6 +103,39 @@ class TestRequirementDeliveryWorkflow(unittest.TestCase):
         self.assertIn("permission-pull-requests: write", publisher)
         self.assertNotIn("git checkout", publisher)
 
+    def test_non_dry_routing_receipt_fails_before_checkout(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        cases = (
+            ("external-pilot-verifier", "Verify owner-approved external pilot identity and scope"),
+            ("synthetic-candidate", "Verify synthetic owner and immutable base"),
+        )
+        for job, step in cases:
+            with self.subTest(job=job):
+                block = text.split(f"\n  {job}:\n", 1)[1]
+                first_step = block.split("\n    steps:\n", 1)[1].split("\n      - uses:", 1)[0]
+                self.assertIn(f"- name: {step}", first_step)
+                self.assertIn("ROUTING_RECEIPT_JSON: ${{ inputs.routing_receipt }}", first_step)
+                script = step_script(step)
+                env = dispatch_env(
+                    CANDIDATE="b" * 40,
+                    TEST_SNAPSHOT="c" * 40,
+                    REQUIREMENT_DIGEST="d" * 64,
+                    ISSUE_NUMBER="394",
+                    APPROVED_PATHS_JSON=json.dumps(PILOT_PATHS),
+                )
+                for receipt, expected in (("", 0), ("PRIVATE_RECEIPT_SENTINEL", 1)):
+                    result = subprocess.run(
+                        ["bash", "-c", script],
+                        env={**env, "ROUTING_RECEIPT_JSON": receipt},
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(result.returncode, expected)
+                    self.assertNotIn("PRIVATE_RECEIPT_SENTINEL", result.stdout + result.stderr)
+                    if receipt:
+                        self.assertIn("dry-run planning", result.stdout + result.stderr)
+
     def test_candidate_opt_in_refuses_missing_configuration(self):
         script = step_script("Check opt-in candidate configuration")
         dry = subprocess.run(

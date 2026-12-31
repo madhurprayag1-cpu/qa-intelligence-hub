@@ -2,12 +2,14 @@
 
 import json
 import os
+from dataclasses import asdict
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.errors import unprocessable
 from app.core.timeutil import isoformat_utc, utc_now
 from app.db.database import get_db
 from app.models.lifecycle import ProductionIncidentModel, ProductionObservationModel, RequirementTraceModel
@@ -22,6 +24,9 @@ from app.routers.qa._common import (
 )
 from app.schemas.common import ErrorDetail
 from app.schemas.qa import (
+    QaDomainLockRequest,
+    QaDomainSuggestion,
+    QaDomainSuggestionRequest,
     QaEngineeringPlan,
     QaIncident,
     QaIncidentList,
@@ -30,10 +35,46 @@ from app.schemas.qa import (
     QaRequirementAnalysis,
     QaRequirementTestPlan,
     QaRequirementTrace,
+    QaRoutingDecision,
 )
 from agents import RequirementAgent
+from delivery.domain_router import lock_routing, suggest_domains
 
 router = APIRouter()
+
+
+@router.post(
+    "/requirements/route/suggest",
+    response_model=QaDomainSuggestion,
+    dependencies=[AUTHENTICATED],
+)
+def suggest_requirement_route(req: QaDomainSuggestionRequest):
+    """Compute a domain suggestion without persistence, provider calls or execution."""
+    try:
+        return asdict(suggest_domains(req.requirement))
+    except ValueError as exc:
+        raise unprocessable("Invalid routing requirement.", ("body", "requirement")) from exc
+
+
+@router.post(
+    "/requirements/route/lock",
+    response_model=QaRoutingDecision,
+    dependencies=[AUTHENTICATED],
+)
+def lock_requirement_route(req: QaDomainLockRequest):
+    """Validate routing intent only; a receipt does not grant execution authority."""
+    try:
+        return asdict(
+            lock_routing(
+                req.requirement,
+                req.suggestion_digest,
+                primary_domain=req.primary_domain,
+                secondary_domains=tuple(req.secondary_domains),
+                override=req.override,
+            )
+        )
+    except ValueError as exc:
+        raise unprocessable("Routing selection is invalid or stale.") from exc
 
 
 class RequirementAnalysisRequest(BaseModel):

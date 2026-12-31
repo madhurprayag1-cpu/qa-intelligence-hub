@@ -228,6 +228,8 @@ export class EcommercePage extends BasePage {
     if (opts.sku) await this.inputRmaSku.fill(opts.sku);
     if (opts.amount) await this.inputRmaAmount.fill(opts.amount);
     if (opts.reason) await this.inputRmaReason.fill(opts.reason);
+    // Fail at the input boundary if the asynchronous list changes the intended order.
+    if (opts.orderId) await expect(this.inputRmaOrderId).toHaveValue(opts.orderId);
     await this.submitRefundBtn.click();
   }
 }

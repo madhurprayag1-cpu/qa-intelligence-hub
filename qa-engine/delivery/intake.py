@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any, Iterable
 
+from delivery.domain_router import RoutingDecision, verify_routing
+
 _SHA = re.compile(r"[a-f0-9]{40}")
 _REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 _HEADINGS = ("Problem statement", "Proposed behavior", "Testable acceptance criteria", "Risks and dependencies")
@@ -100,10 +102,38 @@ class Requirement:
     acceptance_criteria: tuple[str, ...]
     risks: str
     digest: str
+    routing_decision: RoutingDecision | None = None
+
+
+def _verified_route(problem: str, receipt: object) -> RoutingDecision:
+    strings = {"policy_version", "requirement_digest", "primary_domain", "decision_type", "suggestion_digest", "digest"}
+    arrays = {"secondary_domains", "component_ids", "test_ids"}
+    if (
+        not isinstance(receipt, dict)
+        or set(receipt) != strings | arrays
+        or any(not isinstance(receipt[k], str) or len(receipt[k]) > 240 for k in strings)
+        or any(
+            not isinstance(receipt[k], (tuple, list))
+            or len(receipt[k]) > 128
+            or any(not isinstance(v, str) or len(v) > 240 for v in receipt[k])
+            for k in arrays
+        )
+    ):
+        raise ValueError("Malformed routing receipt")
+    decision = RoutingDecision(**{**receipt, **{k: tuple(receipt[k]) for k in arrays}})
+    if not verify_routing(problem, decision):
+        raise ValueError("Routing receipt does not match current requirement and policy")
+    return decision
 
 
 def parse_issue(
-    payload: dict[str, Any], *, repository: str, trusted_owner: str, base_sha: str, approved_paths: Iterable[str]
+    payload: dict[str, Any],
+    *,
+    repository: str,
+    trusted_owner: str,
+    base_sha: str,
+    approved_paths: Iterable[str],
+    routing_receipt: object = None,
 ) -> Requirement:
     """Validate an authenticated event envelope supplied by a trusted workflow.
 
@@ -133,14 +163,19 @@ def parse_issue(
     )
     if not criteria or len(criteria) > 20 or len(set(criteria)) != len(criteria):
         raise ValueError("Expected 1–20 unique bullet acceptance criteria")
+    routing = None if routing_receipt is None else _verified_route(fields[_HEADINGS[0]], routing_receipt)
+    canonical_fields: dict[str, Any] = {
+        "repository": repository,
+        "issue_number": number,
+        "base_sha": base_sha,
+        "approved_paths": list(paths),
+        "fields": fields,
+    }
+    # Preserve the exact legacy digest; receipt binds planning context, not authority.
+    if routing is not None:
+        canonical_fields["routing_digest"] = routing.digest
     canonical = json.dumps(
-        {
-            "repository": repository,
-            "issue_number": number,
-            "base_sha": base_sha,
-            "approved_paths": list(paths),
-            "fields": fields,
-        },
+        canonical_fields,
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
@@ -156,4 +191,5 @@ def parse_issue(
         criteria,
         fields.get(_HEADINGS[3], ""),
         digest,
+        routing,
     )
