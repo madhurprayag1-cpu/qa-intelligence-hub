@@ -28,11 +28,14 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     await expect(page.getByTestId("stat-latest-run-stamp")).toContainText(evidence.commit_sha.slice(0, 7));
 
     // Architecture Overview verification
-    await expect(page.locator("h2.card-title")).toContainText("Connected Quality Engineering Platform");
-    await expect(page.locator(".card")).toContainText("1. System Under Test (SUT)");
-    await expect(page.locator(".card")).toContainText("2. QA Engine & Gates");
-    await expect(page.locator(".card")).toContainText("3. AI Engine & RAG");
-    await expect(page.locator(".card")).toContainText("4. CI/CD & Automation");
+    const overview = page.locator(".card", {
+      has: page.getByRole("heading", { name: "Connected Quality Engineering Platform", exact: true }),
+    });
+    await expect(overview.getByRole("heading", { level: 2 })).toContainText("Connected Quality Engineering Platform");
+    await expect(overview).toContainText("1. System Under Test (SUT)");
+    await expect(overview).toContainText("2. QA Engine & Gates");
+    await expect(overview).toContainText("3. AI Engine & RAG");
+    await expect(overview).toContainText("4. CI/CD & Automation");
   });
 
   test("Scenario 2: Inspect Intentional Defect Engineering Catalog", async ({ page }) => {

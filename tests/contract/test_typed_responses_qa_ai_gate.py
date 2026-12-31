@@ -38,6 +38,8 @@ TYPED_ROUTES = [
     ("post", "/qa/regression/impact", "QaRegressionImpactResponse"),
     ("post", "/qa/test-runner/execute", "TestRunnerExecuteResponse"),
     ("post", "/qa/requirements/analyze", "QaRequirementAnalysis"),
+    ("post", "/qa/requirements/route/lock", "QaRoutingDecision"),
+    ("post", "/qa/requirements/route/suggest", "QaDomainSuggestion"),
     ("get", "/qa/requirements/{requirement_id}", "QaRequirementTrace"),
     ("post", "/qa/requirements/{requirement_id}/engineering-plan", "QaEngineeringPlan"),
     ("get", "/qa/requirements/{requirement_id}/test-plan", "QaRequirementTestPlan"),

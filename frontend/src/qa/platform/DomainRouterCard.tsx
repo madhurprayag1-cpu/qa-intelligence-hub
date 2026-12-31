@@ -131,8 +131,8 @@ export function DomainRouterCard() {
       <fieldset>
         <legend>Secondary domains</legend>
         {DOMAINS.map(domain => (
-          <label key={domain.id}>
-            <input type="checkbox" aria-label={`Secondary ${domain.label}`}
+          <label key={domain.id} className="checkbox-label">
+            <input id={`domain-router-secondary-${domain.id}`} type="checkbox" aria-label={`Secondary ${domain.label}`}
               checked={secondary.includes(domain.id)} disabled={primary === domain.id}
               onChange={event => {
                 invalidate();
