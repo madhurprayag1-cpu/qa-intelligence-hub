@@ -50,9 +50,21 @@ approval. A technical pass does not authorize a merge or deploy.
 
 Sequence contract changes before dependent work. Integrate one approved pull request
 at a time; refresh later candidates against the new main and rerun their checks.
-Follow AGENTS.md section 41 and obtain explicit approval for the exact base and head
-before merging. If main regresses, report it and propose a revert; do not revert
+Follow AGENTS.md sections 41 and 42: routine low-risk regression investigation
+and preparation may proceed under the same recorded approved task paths and
+operations, with evidence-backed root cause, narrow fix and independent exact
+candidate validation. No assertion weakening, retry masking or fabricated proof.
+Obtain explicit exact-base/head merge approval unless a verified active standing
+scope under section 5 authorizes that merge; the current machine policy remains
+inactive. If main regresses, report it and propose a revert; do not revert
 under the prior approval.
+
+Keep routine work on CI-only branches, consolidate one verified integration PR
+for `main` at most once per local calendar day (Asia/Kolkata), and retain required
+CI on every PR. A separately owner-approved critical emergency may be merged
+outside that cadence only after the same mandatory checks. This is an operational
+batching rule, not an active scheduler or new deployment authority. See
+[deployment policy](DEPLOYMENT.md).
 
 Record evidence, the actual merge SHA, and the independently verified live SHA
 (or “not promoted”) in [progress](../.agents/PROGRESS.md). Record tradeoffs
