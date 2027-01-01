@@ -9,3 +9,11 @@
 # 97a5abe gave those cases named IDs and the regenerated catalog no longer holds it.
 9da44265bb26b74b170bd1adcbfc38a553d2a7c5:tests/catalog/platform.json:aws-access-token:28306
 9da44265bb26b74b170bd1adcbfc38a553d2a7c5:tests/catalog/master_catalog.json:aws-access-token:30839
+
+# Exact historical false positives: verified Git blob object IDs for authz source pins, not credentials.
+4c7783c37fe87a04ad3e666a051334a85bc21db8:scripts/native_family_diagnostic.py:generic-api-key:29
+4c7783c37fe87a04ad3e666a051334a85bc21db8:scripts/native_family_diagnostic.py:generic-api-key:30
+4c7783c37fe87a04ad3e666a051334a85bc21db8:scripts/native_family_diagnostic.py:generic-api-key:31
+e24db56a960f615711a7c79bf300315bf78ab7c6:scripts/native_family_diagnostic.py:generic-api-key:27
+e24db56a960f615711a7c79bf300315bf78ab7c6:scripts/native_family_diagnostic.py:generic-api-key:28
+e24db56a960f615711a7c79bf300315bf78ab7c6:scripts/native_family_diagnostic.py:generic-api-key:29
