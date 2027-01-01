@@ -30,6 +30,7 @@ import {
 import type { ApiResponse } from "./apiContract";
 import { jsonResponse, requestHeader, requestJsonBody, requestUrl, stubFetch, textResponse } from "./test/fetchMock";
 import { at } from "./test/at";
+import { recordNativeSyntheticEqual } from "./test/syntheticComparison";
 
 const TOKEN_KEY = "qa_auth_token";
 
@@ -197,13 +198,13 @@ describe("routes turned off in production (403, was 503)", () => {
 describe("fetchWithAuthRetry", () => {
   const url = `${API_BASE}/bookings/7`;
 
-  it("sends the stored token as a bearer header", async () => {
+  it("sends the stored token as a bearer header", async (ctx) => {
     window.localStorage.setItem(TOKEN_KEY, "stored-token");
     const fetchMock = stubFetch(() => jsonResponse({ id: 7 }));
 
     const res = await fetchWithAuthRetry(url);
 
-    expect(res.status).toBe(200);
+    recordNativeSyntheticEqual(ctx, res.status, 200);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(requestHeader(at(fetchMock.mock.calls, 0)[1], "Authorization")).toBe("Bearer stored-token");
   });
@@ -221,7 +222,7 @@ describe("fetchWithAuthRetry", () => {
     expect(requestHeader(at(fetchMock.mock.calls, 1)[1], "Authorization")).toBe("Bearer demo-token");
   });
 
-  it("refreshes the demo session and retries once after a 401", async () => {
+  it("refreshes the demo session and retries once after a 401", async (ctx) => {
     window.localStorage.setItem(TOKEN_KEY, "expired-token");
     let bookingCalls = 0;
     const fetchMock = stubFetch((requestUrl) => {
@@ -234,7 +235,7 @@ describe("fetchWithAuthRetry", () => {
 
     const res = await fetchWithAuthRetry(url, { headers: { Accept: "application/json" } });
 
-    expect(res.status).toBe(200);
+    recordNativeSyntheticEqual(ctx, res.status, 200);
     const bookingRequests = fetchMock.mock.calls.filter(([u]) => u === url);
     expect(bookingRequests).toHaveLength(2);
     expect(requestHeader(at(bookingRequests, 0)[1], "Authorization")).toBe("Bearer expired-token");
@@ -409,12 +410,12 @@ describe("staff-only QA actions (roadmap P1-6)", () => {
     expect(isStaffAuthError(err)).toBe(true);
   });
 
-  it("does not ask for a sign-in for the read-only public demo block or other failures", () => {
-    expect(isStaffAuthError(new ApiError("http", "x", { status: 403, detail: PUBLIC_DEMO_BLOCKED_DETAIL }))).toBe(false);
-    expect(isStaffAuthError(new ApiError("http", "x", { status: 500 }))).toBe(false);
-    expect(isStaffAuthError(new ApiError("timeout", "x"))).toBe(false);
-    expect(isStaffAuthError(new Error("plain"))).toBe(false);
-    expect(isStaffAuthError(new ApiError("http", "x", { status: 401 }))).toBe(true);
+  it("does not ask for a sign-in for the read-only public demo block or other failures", (ctx) => {
+    recordNativeSyntheticEqual(ctx, isStaffAuthError(new ApiError("http", "x", { status: 403, detail: PUBLIC_DEMO_BLOCKED_DETAIL })), false);
+    recordNativeSyntheticEqual(ctx, isStaffAuthError(new ApiError("http", "x", { status: 500 })), false);
+    recordNativeSyntheticEqual(ctx, isStaffAuthError(new ApiError("timeout", "x")), false);
+    recordNativeSyntheticEqual(ctx, isStaffAuthError(new Error("plain")), false);
+    recordNativeSyntheticEqual(ctx, isStaffAuthError(new ApiError("http", "x", { status: 401 })), true);
   });
 
   it("explains 401 and 403 in plain words", () => {

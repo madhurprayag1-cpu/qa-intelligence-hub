@@ -5,6 +5,7 @@ import { App } from "../App";
 import ManageBookingView from "../airline/ManageBookingView";
 import type { ManageBookingState } from "../airline/useManageBooking";
 import { jsonResponse, stubFetch } from "../test/fetchMock";
+import { recordNativeSyntheticEqual } from "../test/syntheticComparison";
 import { EcommerceView } from "./EcommerceView";
 import { FinTechView } from "./FinTechView";
 import { HealthcareView } from "./HealthcareView";
@@ -23,17 +24,17 @@ function wrapper(readOnly: boolean) {
 }
 
 describe("useReadOnlyDemo", () => {
-  it("is off without a provider", () => {
-    expect(renderHook(() => useReadOnlyDemo()).result.current).toBe(false);
+  it("is off without a provider", (ctx) => {
+    recordNativeSyntheticEqual(ctx, renderHook(() => useReadOnlyDemo()).result.current, false);
   });
 
-  it("reads the flag from the provider", () => {
-    expect(renderHook(() => useReadOnlyDemo(), { wrapper: wrapper(true) }).result.current).toBe(true);
+  it("reads the flag from the provider", (ctx) => {
+    recordNativeSyntheticEqual(ctx, renderHook(() => useReadOnlyDemo(), { wrapper: wrapper(true) }).result.current, true);
   });
 
-  it("lets an explicit prop override the provider", () => {
-    expect(renderHook(() => useReadOnlyDemo(false), { wrapper: wrapper(true) }).result.current).toBe(false);
-    expect(renderHook(() => useReadOnlyDemo(true), { wrapper: wrapper(false) }).result.current).toBe(true);
+  it("lets an explicit prop override the provider", (ctx) => {
+    recordNativeSyntheticEqual(ctx, renderHook(() => useReadOnlyDemo(false), { wrapper: wrapper(true) }).result.current, false);
+    recordNativeSyntheticEqual(ctx, renderHook(() => useReadOnlyDemo(true), { wrapper: wrapper(false) }).result.current, true);
   });
 });
 
