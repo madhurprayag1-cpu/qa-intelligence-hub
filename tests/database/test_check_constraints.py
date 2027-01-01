@@ -43,6 +43,7 @@ from app.models.booking import BookingStatus
 from app.models.ecommerce import ORDER_STATUSES, RETURN_STATUSES
 from app.models.payment import PaymentMethod, PaymentStatus, ThreeDSStatus
 from app.models.telecom import SUBSCRIBER_STATUSES
+from tests.database.seat_boundary_evidence import record_seat_boundary
 
 MIGRATION = (
     Path(__file__).resolve().parents[2]
@@ -323,11 +324,14 @@ def test_bad_row_is_refused(graph, kind, overrides, constraint):
     + [("trace", {"status": "PLAN_READY_FOR_CONTROLLED_IMPLEMENTATION"})]
     + [("flight", {"available_seats": 0}), ("flight", {"available_seats": 10})],  # sold out / empty
 )
-def test_values_the_code_writes_are_accepted(graph, kind, overrides):
+def test_values_the_code_writes_are_accepted(graph, kind, overrides, request):
     db = graph["db"]
     with db.begin_nested():
-        db.add(_row(graph, kind, **overrides))
+        row = _row(graph, kind, **overrides)
+        db.add(row)
         db.flush()
+        if kind == "flight":
+            record_seat_boundary(request, db, operation="insert", seats=row.available_seats, capacity=row.total_seats)
 
 
 def test_sold_out_stock_is_accepted(graph):
@@ -339,13 +343,15 @@ def test_sold_out_stock_is_accepted(graph):
 
 
 @pytest.mark.parametrize("seats", [-2, 11])
-def test_updating_a_flight_out_of_its_seat_range_is_refused(graph, seats):
+def test_updating_a_flight_out_of_its_seat_range_is_refused(graph, seats, request):
     """migration a9b0c1d2e3f4: also an UPDATE of an existing row is checked (NOT VALID only skips old rows)."""
     db = graph["db"]
+    capacity = graph["flight"].total_seats
     with pytest.raises(IntegrityError) as refused:
         with db.begin_nested():
             graph["flight"].available_seats = seats
             db.flush()
+    record_seat_boundary(request, db, operation="update", seats=seats, capacity=capacity, error=refused.value)
     assert "ck_flights_available_seats_within_capacity" in str(refused.value.orig)
 
 
