@@ -251,6 +251,7 @@ def test_native_ci_runs_actual_evidence_collectors():
     assert "--case-evidence=test-results/pytest-case-evidence.jsonl" in pytest_step
     vitest_step = _step(JOBS["frontend"], "Unit test frontend with coverage floor")
     assert "npm run test:coverage" in vitest_step
+    assert "--includeTaskLocation" in vitest_step
     assert "--reporter=junit" in vitest_step
     assert "--reporter=./src/test/case-evidence-reporter.mjs" in vitest_step
     assert "--outputFile.junit=test-results/vitest-report.xml" in vitest_step

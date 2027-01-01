@@ -46,7 +46,7 @@ export function QaStatBanner({ qa }: { qa: QaPlatformState }) {
       >
         <span className="stat-label">Latest Stored CI Run ➔</span>
         <span className={`stat-value ${result.tone} ${result.label.includes(" ") ? "qpv-stat-sentence" : ""}`} data-testid="stat-latest-run-result">{result.label}</span>
-        <span className="stat-detail">{result.detail}</span>
+        <span className="stat-detail qpv-run-detail">{result.detail}</span>
         {/* Always there: a line that appears late pushes the sub-tabs down, away from the user's tap. */}
         <span className="stat-detail qpv-run-stamp" data-testid={run ? "stat-latest-run-stamp" : undefined}>
           {run && runStamp(run)}

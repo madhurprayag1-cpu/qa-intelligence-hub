@@ -357,7 +357,7 @@ jobs:
         run: |
           cd frontend
           mkdir -p test-results
-          npm run test:coverage -- --reporter=default --reporter=junit --reporter=./src/test/case-evidence-reporter.mjs --outputFile.junit=test-results/vitest-report.xml
+          npm run test:coverage -- --includeTaskLocation --reporter=default --reporter=junit --reporter=./src/test/case-evidence-reporter.mjs --outputFile.junit=test-results/vitest-report.xml
       - name: Build frontend
         run: |
           cd frontend

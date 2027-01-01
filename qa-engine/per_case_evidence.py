@@ -181,7 +181,13 @@ def attach_execution_events(cases: list[dict], raw: bytes, runner: str) -> None:
                 "Missing, duplicate or incomplete pytest stage",
             )
             call = next(e for e in group if e.get("event") == "stage" and e.get("stage") == "call")
-            require(isinstance(call.get("source"), dict) and bool(call["source"].get("path")), "Missing pytest source")
+            require(
+                isinstance(call.get("source"), dict)
+                and bool(call["source"].get("path"))
+                and type(call["source"].get("line")) is int
+                and call["source"]["line"] > 0,
+                "Missing pytest source path or line",
+            )
             case["execution_evidence"] = {
                 "source": call["source"],
                 "stage_reports": 3,
@@ -207,7 +213,10 @@ def attach_execution_events(cases: list[dict], raw: bytes, runner: str) -> None:
                 )
                 require(isinstance(event.get("steps"), list) and bool(event["steps"]), "Missing executed browser steps")
                 require(
-                    isinstance(event.get("source"), dict) and bool(event["source"].get("file")),
+                    isinstance(event.get("source"), dict)
+                    and bool(event["source"].get("file"))
+                    and type(event["source"].get("line")) is int
+                    and event["source"]["line"] > 0,
                     "Missing browser source",
                 )
                 event_cases[key] = event
@@ -251,7 +260,10 @@ def attach_execution_events(cases: list[dict], raw: bytes, runner: str) -> None:
                     "Missing or nonpassing Vitest attempt",
                 )
                 require(
-                    bool(event.get("file")) and event.get("proofKind") == "vitest_runner_result",
+                    bool(event.get("file"))
+                    and event.get("proofKind") == "vitest_runner_result"
+                    and type(event.get("line")) is int
+                    and event["line"] > 0,
                     "Missing Vitest source",
                 )
                 event_cases[key] = event
@@ -361,6 +373,10 @@ def main(argv: list[str] | None = None) -> int:
             )
         print(f"Verified {expected['passed']} {args.runner} case reports at {args.revision}, job {args.job}.")
         return 0
+    except EvidenceError as exc:
+        # Fixed verifier messages, never raw runner values.
+        print(f"Per-case evidence blocked: {exc}")
+        return 1
     except (
         OSError,
         ValueError,
