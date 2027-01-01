@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 from delivery.intake import Requirement, parse_issue
+from delivery.external_task import external_task_packet
 from delivery.state import (
     DeliveryState,
     ExecutionEnvelope,
@@ -112,6 +113,8 @@ def execute_candidate(
         blocked = advance(state, "BLOCKED", _digest({"reason": reason}))
         return {**result, "state": blocked.to_dict(), "blocker": reason}
 
+    if requirement.scope_version is not None:
+        return block("External task scope cannot enter legacy candidate execution")
     if requirement.risks.strip().rstrip(".").casefold() != "none":
         return block("Pilot requires an explicit no-risk declaration")
     if not coding_agent or not reviewing_agent or coding_agent.casefold() == reviewing_agent.casefold():
@@ -324,6 +327,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base-sha", required=True)
     parser.add_argument("--approved-path", action="append", required=True)
     parser.add_argument("--routing-receipt-json", type=Path)
+    parser.add_argument("--external-task", action="store_true")
+    parser.add_argument("--external-plan", action="store_true")
+    parser.add_argument("--approved-requirement-digest", default="")
     args = parser.parse_args(argv)
     try:
         with args.issue_json.open(encoding="utf-8") as handle:
@@ -346,12 +352,20 @@ def main(argv: list[str] | None = None) -> int:
             base_sha=args.base_sha,
             approved_paths=args.approved_path,
             routing_receipt=receipt,
+            external_scope=args.external_task or args.external_plan,
         )
+        plan = dry_run(requirement)
+        if args.external_task or args.external_plan:
+            if args.external_task and args.external_plan:
+                raise ValueError("Choose one external mode")
+            plan["scope_version"] = requirement.scope_version
+        if args.external_task:
+            plan["external_task"] = external_task_packet(requirement, args.approved_requirement_digest)
     except (OSError, ValueError):
         # Do not echo arbitrary issue text or local paths in errors.
         print(json.dumps({"mode": "dry-run", "status": "BLOCKED", "mutation_performed": False}))
         return 2
-    print(json.dumps(dry_run(requirement), sort_keys=True))
+    print(json.dumps(plan, sort_keys=True))
     return 0
 
 

@@ -6,10 +6,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Dry-run, synthetic-probe and external-pilot available; paid candidate remains blocked"
+        description: "Dry-run, external-plan, external-task, synthetic-probe and external-pilot available; paid candidate remains blocked"
         required: true
         type: choice
-        options: [dry-run, candidate, synthetic-probe, external-pilot]
+        options: [dry-run, candidate, synthetic-probe, external-pilot, external-plan, external-task]
         default: dry-run
       approved_candidate_sha:
         description: "External pilot only: exact owner-approved one-parent candidate commit"
@@ -22,7 +22,7 @@ on:
         type: string
         default: ""
       approved_requirement_digest:
-        description: "Candidate or external pilot: exact SHA-256 from trusted dry-run evidence"
+        description: "Candidate, external pilot or external task: exact SHA-256 from trusted dry-run evidence"
         required: false
         type: string
         default: ""
@@ -32,7 +32,7 @@ on:
         type: string
         default: "[]"
       routing_receipt:
-        description: "Dry-run only: JSON routing receipt for the exact problem statement (optional legacy unbound plan)"
+        description: "Dry-run, external-plan or external-task: JSON routing receipt for exact problem statement (required for external modes)"
         required: false
         type: string
         default: ""
@@ -59,7 +59,7 @@ concurrency:
 
 jobs:
   plan:
-    if: inputs.mode == 'dry-run' || inputs.mode == 'candidate'
+    if: inputs.mode == 'dry-run' || inputs.mode == 'candidate' || inputs.mode == 'external-task' || inputs.mode == 'external-plan'
     name: Dry-run owner requirement plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -102,7 +102,7 @@ jobs:
           APPROVED_REQUIREMENT_DIGEST: ${{ inputs.approved_requirement_digest }}
         run: |
           set -euo pipefail
-          if [ "$MODE" = dry-run ]; then exit 0; fi
+          if [[ "$MODE" == dry-run || "$MODE" == external-task || "$MODE" == external-plan ]]; then exit 0; fi
           if [[ "$MODE" != candidate || "$EXECUTION_ENABLED" != true ||
                 "$PROVIDER_ENABLED" != true || "$PUBLISH_ENABLED" != true ||
                 -z "$BUDGET_JSON" || ! "$APPROVED_REQUIREMENT_DIGEST" =~ ^[a-f0-9]{64}$ ||
@@ -155,6 +155,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
+          import hashlib
           import json
           import os
           import re
@@ -190,11 +191,12 @@ jobs:
               paths = json.loads(os.environ.get("APPROVED_PATHS_JSON", ""))
           except (ValueError, TypeError):
               stop("Approved paths must be a JSON array.")
+          external_scope = os.environ.get("MODE") in {"external-task", "external-plan"}
           if (not isinstance(paths, list) or not 1 <= len(paths) <= 20
                   or any(not isinstance(path, str) or len(path) > 256
                          or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+", path)
                          or any(part.startswith(".") for part in path.split("/"))
-                         or not path.startswith(("frontend/src/", "tests/ui/", "tests/unit/"))
+                         or (not external_scope and not path.startswith(("frontend/src/", "tests/ui/", "tests/unit/")))
                          or path.startswith("frontend/src/generated/")
                          or Path(path).suffix not in {".py", ".ts", ".tsx", ".css", ".js", ".jsx"}
                          or any(word in path.lower() for word in (
@@ -257,11 +259,20 @@ jobs:
                   argv.extend(["--approved-path", path])
               receipt_raw = os.environ.get("ROUTING_RECEIPT_JSON", "")
               if receipt_raw:
-                  if os.environ.get("MODE") != "dry-run" or len(receipt_raw) > 32_000:
-                      stop("Routing receipt is restricted to bounded dry-run planning.")
+                  if os.environ.get("MODE") not in {"dry-run", "external-task", "external-plan"} or len(receipt_raw) > 32_000:
+                      stop("Routing receipt is restricted to bounded dry-run or external-task planning.")
                   route = Path(temp) / "route.json"
                   route.write_text(receipt_raw, encoding="utf-8")
                   argv.extend(["--routing-receipt-json", str(route)])
+              if os.environ.get("MODE") == "external-plan":
+                  if not receipt_raw:
+                      stop("External plan requires verified routing receipt.")
+                  argv.append("--external-plan")
+              if os.environ.get("MODE") == "external-task":
+                  approved_digest = os.environ.get("APPROVED_REQUIREMENT_DIGEST", "")
+                  if not receipt_raw or not re.fullmatch(r"[a-f0-9]{64}", approved_digest):
+                      stop("External task requires exact routing receipt and approved requirement digest.")
+                  argv.extend(["--external-task", "--approved-requirement-digest", approved_digest])
               try:
                   result = subprocess.run(
                       argv, env={"PATH": os.environ["PATH"], "PYTHONPATH": "qa-engine",
@@ -326,6 +337,77 @@ jobs:
               summary["routing"] = {"status": "unbound"}
           report_path = Path(os.environ["RUNNER_TEMP"]) / "requirement-delivery-plan.json"
           report_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+          if external_scope:
+              if plan.get("scope_version") != "selected-domain-external-v1":
+                  stop("Missing selected domain scope version.")
+              summary["mode"] = os.environ["MODE"]
+              summary["scope_version"] = plan["scope_version"]
+              report_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+              if os.environ.get("MODE") == "external-plan":
+                  print("EXTERNAL_PLAN_JSON:" + json.dumps(summary, sort_keys=True, separators=(",", ":")))
+          if os.environ.get("MODE") == "external-task":
+              packet = plan.get("external_task")
+              if (not isinstance(packet, dict)
+                      or packet.get("version") != "external-task-v1"
+                      or packet.get("base_sha") != BASE
+                      or packet.get("issue_number") != number
+                      or packet.get("requirement_digest") != os.environ.get("APPROVED_REQUIREMENT_DIGEST")
+                      or packet.get("routing_digest") != routing.get("digest")
+                      or any(packet.get(key) is not False for key in (
+                          "mutation_performed", "provider_invoked", "publication_authorized", "release_authorized"
+                      ))
+                      or not isinstance(packet.get("tasks"), list)
+                      or not packet["tasks"]):
+                  stop("Missing or invalid trusted external-task packet.")
+              # The trusted local CLI generated the fixed metadata from a verified
+              # route and validated paths; never emit the issue or raw plan.
+              keys = {"version", "scope_version", "repository", "issue_number", "base_sha", "requirement_digest",
+                      "routing_digest", "routing_decision", "approved_paths", "primary_domain",
+                      "secondary_domains", "decision_type", "acceptance_count", "tasks",
+                      "mutation_performed", "provider_invoked", "publication_authorized",
+                      "release_authorized", "packet_digest"}
+              if (set(packet) != keys or packet["repository"] != REPO
+                      or packet["scope_version"] != "selected-domain-external-v1"
+                      or packet["approved_paths"] != paths
+                      or packet["routing_decision"] != json.loads(receipt_raw)
+                      or any(packet[k] != routing[k] for k in (
+                          "primary_domain", "secondary_domains", "decision_type"
+                      ))
+                      or packet["acceptance_count"] != plan["acceptance_count"]):
+                  stop("External task packet differs from trusted scope.")
+              task_keys = {"role", "approved_paths", "domains", "requirement_digest",
+                           "base_sha", "task_id", "branch"}
+              assigned = []
+              for task in packet["tasks"]:
+                  if (not isinstance(task, dict) or set(task) != task_keys
+                          or task["role"] not in {"frontend-agent", "e2e-agent", "qa-engine-agent", "backend-agent", "contract-owner"}
+                          or not isinstance(task["domains"], list) or len(task["domains"]) != 1
+                          or task["domains"][0] not in [packet["primary_domain"], *packet["secondary_domains"]]
+                          or task["requirement_digest"] != packet["requirement_digest"]
+                          or task["base_sha"] != BASE
+                          or not isinstance(task["approved_paths"], list)
+                          or not task["approved_paths"]
+                          or any(path not in paths for path in task["approved_paths"])
+                          or not isinstance(task["task_id"], str)
+                          or not re.fullmatch(r"[a-f0-9]{64}", task["task_id"])
+                          or task["branch"] != f"agent/{task['role']}/delivery-{number}-{task['task_id']}"):
+                      stop("Invalid external worker task metadata.")
+                  assigned.extend(task["approved_paths"])
+                  task_body = {k: v for k, v in task.items() if k not in {"task_id", "branch"}}
+                  if hashlib.sha256(json.dumps(task_body, sort_keys=True, separators=(",", ":")).encode()).hexdigest() != task["task_id"]:
+                      stop("Worker task digest mismatch.")
+              if sorted(assigned) != sorted(paths):
+                  stop("External task paths overlap or differ from scope.")
+              packet_body = {k: v for k, v in packet.items() if k != "packet_digest"}
+              if hashlib.sha256(json.dumps(packet_body, sort_keys=True, separators=(",", ":")).encode()).hexdigest() != packet["packet_digest"]:
+                  stop("External task packet digest mismatch.")
+              canonical_packet = json.dumps(packet, sort_keys=True, separators=(",", ":"))
+              if len(canonical_packet) > 32_000:
+                  stop("External task packet exceeds metadata bound.")
+              task_path = Path(os.environ["RUNNER_TEMP"]) / "requirement-delivery-task.json"
+              task_path.write_text(json.dumps(packet, indent=2) + "\n", encoding="utf-8")
+              print("EXTERNAL_TASK_PACKET_JSON:" + canonical_packet)
+              print("External task packet prepared; no code, provider, branch, release or deployment mutation.")
           print("Dry-run PLANNED; no code, issue, branch, release or deployment mutation.")
           PY
 
@@ -334,6 +416,15 @@ jobs:
         with:
           name: requirement-delivery-plan
           path: ${{ runner.temp }}/requirement-delivery-plan.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload scoped external worker packet
+        if: inputs.mode == 'external-task'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: requirement-delivery-task
+          path: ${{ runner.temp }}/requirement-delivery-task.json
           if-no-files-found: error
           retention-days: 14
 

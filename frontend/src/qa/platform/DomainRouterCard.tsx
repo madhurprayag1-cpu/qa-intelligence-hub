@@ -100,7 +100,7 @@ export function DomainRouterCard() {
   return (
     <section className="card" aria-label="Domain Router">
       <h3 className="card-title">Domain Router</h3>
-      <p>Use synthetic requirements only. Get deterministic domain recommendations and lock a planning receipt. This does not run agents, create a pull request or authorize deployment.</p>
+      <p>Use synthetic requirements only. Get deterministic domain recommendations and confirm the routing for an owner-reviewed development request. Confirmation does not run agents, create a pull request or authorize deployment.</p>
       <label htmlFor="domain-router-requirement">Synthetic requirement</label>
       <textarea
         id="domain-router-requirement" className="form-input" rows={4} maxLength={5000}
@@ -169,9 +169,18 @@ export function DomainRouterCard() {
       )}
       {receipt && (
         <div>
-          <p role="status">Routing locked for planning only. Select and copy the receipt for trusted owner review; it grants no execution or release authority. Owner intake must use the exact synthetic requirement text as the issue Problem statement; this receipt is not identity or authorization.</p>
+          <p role="status">Routing confirmed. The receipt binds this requirement to the chosen domains for owner review; it does not authenticate the repository owner or authorize execution or release.</p>
+          <h4>Owner development handoff</h4>
+          <p>Only the authenticated repository owner can submit a trusted feature request and approve exact development paths. Do not enter customer data or secrets.</p>
+          <label htmlFor="domain-router-problem">Owner issue Problem statement</label>
+          <textarea id="domain-router-problem" className="form-input" rows={4} readOnly value={requirement.replace(/\r\n?/g, "\n").normalize("NFC")} />
           <label htmlFor="domain-router-receipt">Locked routing receipt</label>
           <textarea id="domain-router-receipt" className="form-input" rows={8} readOnly value={JSON.stringify(receipt, null, 2)} />
+          <ol>
+            <li><a href="https://github.com/madhurprayag1-cpu/qa-intelligence-hub/issues/new?template=feature_request.yml" target="_blank" rel="noopener noreferrer">Open feature request form</a>, copy the Problem statement exactly, and add proposed behavior, testable acceptance criteria and risks.</li>
+            <li><a href="https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/workflows/requirement-delivery.yml" target="_blank" rel="noopener noreferrer">Open owner delivery workflow</a>. Dispatch external-plan with the open issue number, current main SHA, owner-approved paths and this exact receipt.</li>
+            <li>After verifying the external-plan digest, dispatch external-task with those same inputs and the approved requirement digest. This produces a scoped task for a trusted external development worker; it does not itself run that worker or merge or deploy changes.</li>
+          </ol>
         </div>
       )}
     </section>

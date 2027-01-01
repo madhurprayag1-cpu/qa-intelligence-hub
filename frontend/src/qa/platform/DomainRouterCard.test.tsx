@@ -54,12 +54,18 @@ describe("Domain Router", () => {
     expect(sentRequest(0).payload).toEqual({ requirement: req });
     fireEvent.click(screen.getByRole("button", { name: "Confirm route" }));
     await waitFor(() => expect(JSON.parse(screen.getByLabelText<HTMLTextAreaElement>("Locked routing receipt").value)).toEqual(decision));
+    expect(screen.getByLabelText("Owner issue Problem statement")).toHaveValue(req);
+    expect(screen.getByRole("link", { name: "Open feature request form" })).toHaveAttribute("href", "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/issues/new?template=feature_request.yml");
+    expect(screen.getByRole("link", { name: "Open owner delivery workflow" })).toHaveAttribute("href", "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/workflows/requirement-delivery.yml");
+    expect(screen.getByText(/Dispatch external-plan/)).toBeInTheDocument();
+    expect(screen.getByText(/external-task/)).toBeInTheDocument();
     expect(sentRequest(1).url).toMatch(/\/qa\/requirements\/route\/lock$/);
     expect(sentRequest(1).payload).toEqual({
       requirement: req, suggestion_digest: digest, primary_domain: "airline", secondary_domains: ["fintech"], override: false,
     });
     fireEvent.change(input(), { target: { value: req + " changed" } });
     expect(screen.queryByLabelText("Locked routing receipt")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Owner issue Problem statement")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Confirm route" })).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -78,6 +84,7 @@ describe("Domain Router", () => {
     expect(sentRequest(1).payload).toMatchObject({ primary_domain: "telecom", override: true });
     fireEvent.change(primary(), { target: { value: "healthcare" } });
     expect(screen.queryByLabelText("Locked routing receipt")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Owner issue Problem statement")).not.toBeInTheDocument();
   });
   it("discards a stale suggestion when text changes while the request is in flight", async () => {
     let resolve!: (res: Response) => void;
@@ -103,6 +110,7 @@ describe("Domain Router", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Confirm route" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/suggest again/i);
     expect(screen.queryByLabelText("Locked routing receipt")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Owner issue Problem statement")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Confirm route" })).not.toBeInTheDocument();
   });
 });

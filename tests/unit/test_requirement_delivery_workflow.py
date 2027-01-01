@@ -1,5 +1,6 @@
 """Offline tests of the owner-dispatched read-only delivery workflow."""
 
+from contextlib import redirect_stdout
 import hashlib
 import io
 import json
@@ -200,6 +201,7 @@ class TestRequirementDeliveryWorkflow(unittest.TestCase):
         expect_error=False,
         mode="dry-run",
         approved_digest="",
+        routing_receipt="",
     ):
         raw = step_script("Read trusted issue and run offline planner")
         start = raw.index("python3 - <<'PY'\n") + len("python3 - <<'PY'\n")
@@ -216,6 +218,7 @@ class TestRequirementDeliveryWorkflow(unittest.TestCase):
                 RUNNER_TEMP=temp,
                 MODE=mode,
                 APPROVED_REQUIREMENT_DIGEST=approved_digest,
+                ROUTING_RECEIPT_JSON=routing_receipt,
             )
             with (
                 patch.dict(os.environ, env, clear=True),
@@ -234,7 +237,95 @@ class TestRequirementDeliveryWorkflow(unittest.TestCase):
                     exec(compile(code, "workflow-planner", "exec"), {"__name__": "__main__"})
                 report_path = Path(temp) / "requirement-delivery-plan.json"
                 report = report_path.read_text() if report_path.exists() else None
+                task_path = Path(temp) / "requirement-delivery-task.json"
+                self.external_task = json.loads(task_path.read_text()) if task_path.exists() else None
                 return urlopen.call_args_list, execute.call_args_list, report
+
+    def test_external_plan_emits_only_safe_digest_metadata(self):
+        routing = {
+            "status": "verified",
+            "digest": "c" * 64,
+            "primary_domain": "airline",
+            "secondary_domains": [],
+            "decision_type": "confirmed",
+        }
+        stdout = io.StringIO()
+        with redirect_stdout(stdout):
+            _, calls, output = self.run_plan(
+                mode="external-plan",
+                routing_receipt="{}",
+                result_data=plan(routing=routing, scope_version="selected-domain-external-v1"),
+            )
+        self.assertIn("--external-plan", calls[0].args[0])
+        markers = [line for line in stdout.getvalue().splitlines() if line.startswith("EXTERNAL_PLAN_JSON:")]
+        self.assertEqual(len(markers), 1)
+        self.assertEqual(json.loads(markers[0].split(":", 1)[1]), json.loads(output))
+        self.assertEqual(json.loads(output)["requirement_digest"], "b" * 64)
+        self.assertNotIn("TOKEN_SENTINEL", stdout.getvalue())
+        self.assertNotIn("SECRET_STDERR", stdout.getvalue())
+        self.assertNotIn(PATHS[0], stdout.getvalue())
+        self.assertIsNone(self.external_task)
+
+    def test_external_task_mode_requires_receipt_and_exact_digest(self):
+        for receipt, digest in (("", "b" * 64), ("{}", ""), ("{}", "invalid")):
+            with self.subTest(receipt=receipt, digest=digest):
+                _, calls, _ = self.run_plan(
+                    mode="external-task",
+                    approved_digest=digest,
+                    routing_receipt=receipt,
+                    expect_error=True,
+                )
+                self.assertFalse(calls)
+
+    def test_external_task_mode_exports_scoped_packet_only(self):
+        routing = {
+            "status": "verified",
+            "digest": "c" * 64,
+            "primary_domain": "airline",
+            "secondary_domains": [],
+            "decision_type": "confirmed",
+        }
+        task = {
+            "role": "frontend-agent",
+            "approved_paths": PATHS,
+            "domains": ["airline"],
+            "requirement_digest": "b" * 64,
+            "base_sha": SHA,
+        }
+        task["task_id"] = hashlib.sha256(json.dumps(task, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        task["branch"] = f"agent/frontend-agent/delivery-12-{task['task_id']}"
+        packet = {
+            "version": "external-task-v1",
+            "scope_version": "selected-domain-external-v1",
+            "repository": REPO,
+            "base_sha": SHA,
+            "issue_number": 12,
+            "requirement_digest": "b" * 64,
+            "routing_digest": "c" * 64,
+            "routing_decision": {},
+            "approved_paths": PATHS,
+            "primary_domain": "airline",
+            "secondary_domains": [],
+            "decision_type": "confirmed",
+            "acceptance_count": 3,
+            "tasks": [task],
+            "mutation_performed": False,
+            "provider_invoked": False,
+            "publication_authorized": False,
+            "release_authorized": False,
+        }
+        packet["packet_digest"] = hashlib.sha256(
+            json.dumps(packet, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        _, calls, _ = self.run_plan(
+            mode="external-task",
+            approved_digest="b" * 64,
+            routing_receipt="{}",
+            result_data=plan(routing=routing, external_task=packet, scope_version="selected-domain-external-v1"),
+        )
+        self.assertIn("--external-task", calls[0].args[0])
+        self.assertIn("--approved-requirement-digest", calls[0].args[0])
+        self.assertEqual(self.external_task, packet)
 
     def test_fetches_verified_issue_and_runs_cli_without_token(self):
         reads, calls, output = self.run_plan()
@@ -391,7 +482,9 @@ class TestRequirementDeliveryWorkflow(unittest.TestCase):
 
     def test_synthetic_probe_is_separate_and_has_no_live_authority(self):
         text = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("options: [dry-run, candidate, synthetic-probe, external-pilot]", text)
+        self.assertIn(
+            "options: [dry-run, candidate, synthetic-probe, external-pilot, external-plan, external-task]", text
+        )
         self.assertIn("  plan:\n    if: inputs.mode == 'dry-run' || inputs.mode == 'candidate'", text)
         synthetic = text.split("\n  synthetic-candidate:\n", 1)[1]
         self.assertEqual(synthetic.count("if: inputs.mode == 'synthetic-probe'"), 2)

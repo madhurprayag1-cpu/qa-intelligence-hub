@@ -10,6 +10,7 @@ from pathlib import PurePosixPath
 from typing import Any, Iterable
 
 from delivery.domain_router import RoutingDecision, verify_routing
+from delivery.external_scope import EXTERNAL_SCOPE_VERSION, normalize_external_paths
 
 _SHA = re.compile(r"[a-f0-9]{40}")
 _REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
@@ -103,6 +104,7 @@ class Requirement:
     risks: str
     digest: str
     routing_decision: RoutingDecision | None = None
+    scope_version: str | None = None
 
 
 def _verified_route(problem: str, receipt: object) -> RoutingDecision:
@@ -134,6 +136,7 @@ def parse_issue(
     base_sha: str,
     approved_paths: Iterable[str],
     routing_receipt: object = None,
+    external_scope: bool = False,
 ) -> Requirement:
     """Validate an authenticated event envelope supplied by a trusted workflow.
 
@@ -156,7 +159,6 @@ def parse_issue(
         raise ValueError("Missing trusted issue metadata") from exc
     if not authenticated or type(number) is not int or number < 1:
         raise ValueError("Issue or actor outside authorized source")
-    paths = normalize_paths(approved_paths)
     fields = _sections(issue.get("body"))
     criteria = tuple(
         line[2:].strip() for line in fields[_HEADINGS[2]].splitlines() if line.startswith("- ") and line[2:].strip()
@@ -164,6 +166,13 @@ def parse_issue(
     if not criteria or len(criteria) > 20 or len(set(criteria)) != len(criteria):
         raise ValueError("Expected 1–20 unique bullet acceptance criteria")
     routing = None if routing_receipt is None else _verified_route(fields[_HEADINGS[0]], routing_receipt)
+    if external_scope and (routing is None or fields.get(_HEADINGS[3], "").strip().rstrip(".").casefold() != "none"):
+        raise ValueError("External scope requires verified routing and explicit low-risk declaration")
+    paths = (
+        normalize_external_paths(approved_paths, routing)
+        if external_scope and routing is not None
+        else normalize_paths(approved_paths)
+    )
     canonical_fields: dict[str, Any] = {
         "repository": repository,
         "issue_number": number,
@@ -174,6 +183,8 @@ def parse_issue(
     # Preserve the exact legacy digest; receipt binds planning context, not authority.
     if routing is not None:
         canonical_fields["routing_digest"] = routing.digest
+    if external_scope:
+        canonical_fields["scope_version"] = EXTERNAL_SCOPE_VERSION
     canonical = json.dumps(
         canonical_fields,
         sort_keys=True,
@@ -192,4 +203,5 @@ def parse_issue(
         fields.get(_HEADINGS[3], ""),
         digest,
         routing,
+        EXTERNAL_SCOPE_VERSION if external_scope else None,
     )
