@@ -59,6 +59,7 @@ TYPED_ROUTES = [
     ("post", "/qa/orchestrator/run", "QaOrchestratorRun"),
     ("get", "/qa/capabilities", "QaCatalogPage"),
     ("get", "/qa/capabilities/{capability_id}", "QaCapabilityDetail"),
+    ("get", "/qa/test-history", "QaTestHistory"),
     ("get", "/qa/tests", "QaTestPage"),
     ("get", "/qa/tests/{test_id}", "QaTestEvidence"),
     ("get", "/qa/runs", "QaRunPage"),
