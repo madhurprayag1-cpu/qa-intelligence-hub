@@ -1,0 +1,47 @@
+# Test-only native PostgreSQL rehearsal. No stage or production ownership.
+name: Disposable ledger rehearsal
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/owner-ledger-rehearsal.yml"
+      - "scripts/rehearse_owner_ledger_postgres.py"
+      - "docs/reference/owner_ledger_stage_proposal.sql"
+      - "qa-engine/autonomous/owner_state.py"
+      - "qa-engine/autonomous/postgres_owner_state_reference.py"
+      - "qa-engine/autonomous/owner_receipts.py"
+      - "qa-engine/autonomous/unattended_policy.py"
+      - "qa-engine/delivery/**"
+      - "tests/unit/test_owner_state.py"
+      - "tests/unit/test_owner_ledger_rehearsal_safety.py"
+      - "tests/unit/test_postgres_owner_state_reference.py"
+      - "tests/unit/test_owner_ledger_workflow_reference.py"
+      - "backend/requirements*.txt"
+
+permissions:
+  contents: read
+
+jobs:
+  disposable-postgres:
+    # Standard public-repo hosted runners only. Never run on private repos.
+    if: ${{ github.event.repository.private == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install repository test dependencies
+        run: python -m pip install -r backend/requirements-dev.txt
+      - name: Rehearse private disposable PostgreSQL instance
+        shell: bash
+        run: |
+          set -euo pipefail
+          python_bin="$(command -v python)"
+          # Never start the runner's existing service; the harness launches and
+          # tears down its own cluster. No inherited DB URL or credentials.
+          env -i PATH=/usr/bin LC_ALL=C HOME="$RUNNER_TEMP" PYTHONNOUSERSITE=1 \
+            PYTHONPATH="$GITHUB_WORKSPACE:$GITHUB_WORKSPACE/qa-engine:$GITHUB_WORKSPACE/backend" \
+            "$python_bin" scripts/rehearse_owner_ledger_postgres.py --postgres-bin /usr/lib/postgresql/16/bin
