@@ -59,7 +59,10 @@ export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOn
               aria-label="Refresh Catalog"
               aria-busy={catalogLoading}
             >
-              {catalogLoading ? <span className="spinner" aria-hidden="true" /> : "🔄 Refresh Catalog"}
+              <span className="qpv-catalog-refresh-icon" aria-hidden="true">
+                {catalogLoading ? <span className="spinner" /> : "🔄"}
+              </span>
+              Refresh Catalog
             </button>
             <button
               type="button"

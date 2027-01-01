@@ -393,6 +393,7 @@ describe("QaPlatformView catalog accessibility", () => {
     const button = screen.getByRole("button", { name: "Refresh Catalog" });
     expect(button).toHaveAccessibleName("Refresh Catalog");
     expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button).toHaveTextContent("Refresh Catalog");
     expect(button).toBeDisabled();
 
     await act(async () => {

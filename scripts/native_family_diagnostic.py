@@ -25,11 +25,17 @@ from db_constraint_reference import CASES, PROPERTY, SOURCE, INSTRUMENTATION_BLO
 from gate_family_reference import CAPTURE_SOURCE_BLOB, SOURCE as GATE_SOURCE, evaluate_raw_family
 
 SHA = re.compile(r"[a-f0-9]{40}")
-AUTHZ_SOURCE = {
-    "tests/security/test_authz_matrix.py": "a6543a58412f37af7180c6459bbf40e660456522",
-    "tests/security/authz_matrix_evidence.py": "ede6b75640a9e73548eae4ff50f434e2a431ffbc",
-    "tests/security/authz_matrix_policy.py": "78e6309e5e61dc78e621e370d5c148b7398c2d16",
-}
+AUTHZ_SOURCE_PATHS = (
+    "tests/security/test_authz_matrix.py",
+    "tests/security/authz_matrix_evidence.py",
+    "tests/security/authz_matrix_policy.py",
+)
+AUTHZ_SOURCE_BLOB_IDS = (
+    "a6543a58412f37af7180c6459bbf40e660456522",
+    "ede6b75640a9e73548eae4ff50f434e2a431ffbc",
+    "78e6309e5e61dc78e621e370d5c148b7398c2d16",
+)
+AUTHZ_SOURCE = dict(zip(AUTHZ_SOURCE_PATHS, AUTHZ_SOURCE_BLOB_IDS, strict=True))
 GATE_SOURCE_FILES = {
     GATE_SOURCE: CAPTURE_SOURCE_BLOB,
     "tests/unit/gate_threshold_observation.py": "b5fea56bd05979074f0987257751bd2d7d58805c",
