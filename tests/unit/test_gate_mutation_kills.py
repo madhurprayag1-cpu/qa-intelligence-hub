@@ -20,6 +20,7 @@ if str(_REPO_ROOT / "qa-engine") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "qa-engine"))
 
 import cli_gate
+from tests.unit.gate_threshold_observation import decision, record
 import flaky_tests as ft
 from cli_gate import parse_traceability_json, run_cli
 from quality_gate import (
@@ -149,9 +150,11 @@ def pw_id(title):
 # evaluate_policy_gate: thresholds per preset
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("policy_name", POLICY_NAMES)
-def test_every_signal_exactly_at_threshold_passes(policy_name):
+def test_every_signal_exactly_at_threshold_passes(policy_name, request):
     p = PRESET_POLICIES[policy_name]
-    result = evaluate_policy_gate(at_threshold_input(p), p)
+    inp = at_threshold_input(p)
+    result = evaluate_policy_gate(inp, p)
+    record(request, policy_name, [decision(inp, result)])
     assert result.violations == []
     assert result.passed is True and result.status == "PASSED"
     assert result.policy_name == policy_name
@@ -161,12 +164,13 @@ def test_every_signal_exactly_at_threshold_passes(policy_name):
 
 @pytest.mark.parametrize("policy_name", POLICY_NAMES)
 @pytest.mark.parametrize("signal", sorted(JUST_BEYOND))
-def test_each_signal_just_beyond_threshold_blocks(policy_name, signal):
+def test_each_signal_just_beyond_threshold_blocks(policy_name, signal, request):
     p = PRESET_POLICIES[policy_name]
     inp = at_threshold_input(p)
     mutate, expected = JUST_BEYOND[signal]
     mutate(inp, p)
     result = evaluate_policy_gate(inp, p)
+    record(request, policy_name, [decision(inp, result)])
     assert result.passed is False and result.status == "FAILED"
     assert len(result.violations) == 1, result.violations
     assert expected.format(inp.critical_defects) in result.violations[0]
@@ -673,11 +677,19 @@ def test_cli_rag_flags_override_report_scores(tmp_path, monkeypatch):
     ],
 )
 @pytest.mark.parametrize("policy_name", POLICY_NAMES)
-def test_cli_rag_flag_boundary_per_policy(policy_name, flag, threshold_attr):
+def test_cli_rag_flag_boundary_per_policy(policy_name, flag, threshold_attr, request):
     floor = getattr(PRESET_POLICIES[policy_name], threshold_attr)
     base = ["--policy", policy_name, "--total", "10", "--passed", "10", "--failed", "0"]
-    assert run_cli([*base, flag, str(floor)]) == 0
-    assert run_cli([*base, flag, str(round(floor - 0.01, 2))]) == 1
+    first_args = [*base, flag, str(floor)]
+    first = run_cli(first_args)
+    # Preserve original short-circuit: record a failed first call before asserting.
+    if first != 0:
+        record(request, policy_name, [{"args": first_args, "exit": first}])
+    assert first == 0
+    second_args = [*base, flag, str(round(floor - 0.01, 2))]
+    second = run_cli(second_args)
+    record(request, policy_name, [{"args": first_args, "exit": first}, {"args": second_args, "exit": second}])
+    assert second == 1
 
 
 def test_cli_security_report_merges_into_gate_input(tmp_path, monkeypatch):
