@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -24,6 +25,24 @@ SOURCE = "tests/unit/test_gate_mutation_kills.py"
 CLASS = "tests.unit.test_gate_mutation_kills"
 PROPERTY = "qa_gate_threshold_observation_v1"
 EVENT = "gate_threshold_observation"
+# Mapping from the reviewed instrumented candidate source, not the prior policy.
+# A changed source blob requires a fresh independent mapping review before use.
+CAPTURE_SOURCE_BLOB = "fc070920885eef1e2ead1a5f81982321a61e5dca"
+CAPTURE_CALLSITES = {
+    "boundary": {"stage": 152, "observation": 157, "assertions": (158, 159, 160, 161, 162)},
+    "beyond": {"stage": 165, "observation": 173, "assertions": (174, 175, 176)},
+    "cli": {"stage": 670, "observation": 691, "assertions": (688, 692), "first_call_failure": 687},
+}
+KNOWN_EVENTS = {
+    "stage",
+    "subtest",
+    "assertion_pass",
+    "http_status_comparison",
+    "synthetic_comparison",
+    EVENT,
+    "session_finish",
+}
+
 POLICIES = {
     "PRODUCTION_STRICT": (100, 0, 0, 0, 85, 80, 85, 90, 70),
     "STAGING_STANDARD": (95, 5, 1, 2, 75, 70, 75, 80, 65),
@@ -136,7 +155,7 @@ def expected_matches(name, observation):
         or source.keys() != {"path", "line"}
         or source["path"] != SOURCE
         or type(source["line"]) is not int
-        or source["line"] <= 0
+        or source["line"] != CAPTURE_CALLSITES[kind]["observation"]
         or type(observation["calls"]) is not list
     ):
         return False
@@ -207,13 +226,114 @@ def _strict_json(text):
     return json.loads(text, object_pairs_hook=unique, parse_constant=invalid)
 
 
+def _opaque(value):
+    return (
+        type(value) is dict
+        and value.keys() == {"bytes", "opaque_hmac_sha256"}
+        and type(value["bytes"]) is int
+        and value["bytes"] >= 0
+        and isinstance(value["opaque_hmac_sha256"], str)
+        and re.fullmatch(r"[0-9a-f]{64}", value["opaque_hmac_sha256"]) is not None
+    )
+
+
+def _stage_valid(row, case_name, node, stage_line, assertion_count):
+    # Native writer emits expected_failure only as bool True for expected
+    # failures and failure details only on failure. Neither is valid in PASS.
+    keys = {
+        "schema_version",
+        "sequence",
+        "event",
+        "nodeid",
+        "junit_identity",
+        "stage",
+        "outcome",
+        "duration_seconds",
+        "source",
+        "assertion_pass_events_since_previous_stage",
+        "captured",
+    }
+    if row.keys() != keys or row["event"] != "stage" or row["nodeid"] != node:
+        return False
+    duration = row["duration_seconds"]
+    captured = row["captured"]
+    return (
+        row["outcome"] == "passed"
+        and same(row["junit_identity"], [CLASS, case_name])
+        and same(row["source"], {"path": SOURCE, "line": stage_line})
+        and type(duration) in (float, int)
+        and math.isfinite(duration)
+        and duration >= 0
+        and same(row["assertion_pass_events_since_previous_stage"], assertion_count)
+        and type(captured) is dict
+        and captured.keys() == {"stdout", "stderr", "log"}
+        and all(_opaque(v) for v in captured.values())
+    )
+
+
+def _native_case_valid(native, name, node, kind):
+    mapping = CAPTURE_CALLSITES[kind]
+    # Exact case has no native subtest / extra typed comparison events.
+    if any(row.get("event") not in {"stage", "assertion_pass", EVENT} for row in native):
+        return False
+    stages = [row for row in native if row.get("event") == "stage"]
+    assertions = [row for row in native if row.get("event") == "assertion_pass"]
+    observations = [row for row in native if row.get("event") == EVENT]
+    if [r.get("stage") for r in stages] != ["setup", "call", "teardown"] or len(observations) != 1:
+        return False
+    if not all(
+        _stage_valid(row, name, node, mapping["stage"], len(mapping["assertions"]) if i == 1 else 0)
+        for i, row in enumerate(stages)
+    ):
+        return False
+    if [r.get("assertion_line") for r in assertions] != list(mapping["assertions"]):
+        return False
+    keys = {
+        "schema_version",
+        "sequence",
+        "event",
+        "nodeid",
+        "source",
+        "assertion_line",
+        "expression",
+        "evaluated_explanation",
+    }
+    if any(
+        row.keys() != keys
+        or type(row["assertion_line"]) is not int
+        or not same(row["source"], {"path": SOURCE, "line": row["assertion_line"]})
+        or not _opaque(row["expression"])
+        or not _opaque(row["evaluated_explanation"])
+        for row in assertions
+    ):
+        return False
+    start, call, end = (r["sequence"] for r in stages)
+    observed = observations[0]["sequence"]
+    if not start < observed < call < end or any(not start < r["sequence"] < call for r in assertions):
+        return False
+    # CLI success records its two calls between the original two assertions;
+    # a first-call failure uses the distinct 687 source and cannot conform.
+    if kind == "cli":
+        return assertions[0]["sequence"] < observed < assertions[1]["sequence"]
+    return all(observed < row["sequence"] for row in assertions)
+
+
 def evaluate_raw_family(junit: Path, events: Path):
-    """Review-only local raw artifact evaluation; never authenticates provenance."""
+    """Review-only raw artifact comparison.
+
+    The protected caller still must independently authenticate exact candidate
+    source blob/revision, native runner version, run ID, attempt, and raw artifact
+    digests. Local checkout bytes and matching JSONL/JUnit are not provenance.
+    """
     xml, raw = junit.read_bytes(), events.read_bytes()
     expected = reference_cases()
     conformant = []
     blocked = {}
     try:
+        source_bytes = (Path(__file__).resolve().parent.parent / SOURCE).read_bytes()
+        source_blob = hashlib.sha1(b"blob " + str(len(source_bytes)).encode() + b"\0" + source_bytes).hexdigest()
+        if source_blob != CAPTURE_SOURCE_BLOB:
+            raise ValueError("unreviewed capture source")
         if b"<!DOCTYPE" in xml.upper() or b"<!ENTITY" in xml.upper():
             raise ValueError("unsafe XML")
         root = ET.fromstring(xml)
@@ -224,7 +344,14 @@ def evaluate_raw_family(junit: Path, events: Path):
             row["sequence"] for row in rows
         ] != list(range(1, len(rows) + 1)):
             raise ValueError("native event sequence gap")
-        if rows[-1].get("event") != "session_finish" or not same(rows[-1].get("exitstatus"), 0):
+        if any(type(row.get("event")) is not str or row["event"] not in KNOWN_EVENTS for row in rows):
+            raise ValueError("unknown native runner event")
+        if (
+            sum(row["event"] == "session_finish" for row in rows) != 1
+            or rows[-1].get("event") != "session_finish"
+            or rows[-1].keys() != {"schema_version", "sequence", "event", "exitstatus", "stage_reports"}
+            or not same(rows[-1].get("exitstatus"), 0)
+        ):
             raise ValueError("native runner did not finish successfully")
         if not same(rows[-1].get("stage_reports"), sum(r.get("event") in {"stage", "subtest"} for r in rows)):
             raise ValueError("native stage count mismatch")
@@ -255,7 +382,6 @@ def evaluate_raw_family(junit: Path, events: Path):
             node = SOURCE + "::" + name
             cases = by_name.get(name, [])
             native = [r for r in rows if r.get("nodeid") == node]
-            stages = [r for r in native if r.get("event") == "stage"]
             obs = [r for r in native if r.get("event") == EVENT]
             if len(cases) != 1 or any(cases[0].find(tag) is not None for tag in ("failure", "error", "skipped")):
                 blocked[name] = "missing, duplicate or failed JUnit case"
@@ -266,13 +392,7 @@ def evaluate_raw_family(junit: Path, events: Path):
                 or not isinstance(vals[0], str)
                 or len(vals[0]) > 8192
                 or len(obs) != 1
-                or [r.get("stage") for r in stages] != ["setup", "call", "teardown"]
-                or any(
-                    r.get("outcome") != "passed"
-                    or r.get("expected_failure")
-                    or r.get("junit_identity") != [CLASS, name]
-                    for r in stages
-                )
+                or not _native_case_valid(native, name, node, expected[name][1])
             ):
                 blocked[name] = "missing or inconsistent native execution/observation"
                 continue
@@ -283,11 +403,9 @@ def evaluate_raw_family(junit: Path, events: Path):
                 continue
             if not same(value, obs[0].get("observation")) or not expected_matches(name, value):
                 blocked[name] = "independent prior-reference mismatch"
-            elif not (stages[0]["sequence"] < obs[0]["sequence"] < stages[1]["sequence"] < stages[2]["sequence"]):
-                blocked[name] = "observation outside test call"
             else:
                 conformant.append(name)
-    except (ValueError, TypeError, KeyError, ET.ParseError):
+    except (ValueError, TypeError, KeyError, OSError, ET.ParseError):
         return {"conformant": [], "blocked": {"artifact": "invalid or failed native artifact"}, "complete": False}
     return {
         "conformant": sorted(conformant),
