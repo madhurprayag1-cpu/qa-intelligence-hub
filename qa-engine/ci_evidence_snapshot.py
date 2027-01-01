@@ -302,6 +302,23 @@ def _proof(kind: str, description: str, source: Any = None) -> Dict[str, Any]:
     return {"kind": kind, "description": description, **(_safe_source(source) or {})}
 
 
+def _synthetic_proof(expected: Any, actual: Any, passed: Any, source: Any) -> Optional[Dict[str, Any]]:
+    def safe_scalar(value):
+        return type(value) is bool or (type(value) in (int, float) and abs(value) <= 1_000_000 and math.isfinite(value))
+
+    if (
+        safe_scalar(expected)
+        and safe_scalar(actual)
+        and type(passed) is bool
+        and passed == (type(expected) is type(actual) and expected == actual)
+        and _safe_source(source)
+    ):
+        item = _proof("assertion", "Synthetic typed equality: " + ("passed" if passed else "failed"), source)
+        item.update(expected=json.dumps(expected), actual=json.dumps(actual))
+        return item
+    return None
+
+
 def attach_events(records: List[Dict[str, Any]], events_path: Optional[Path], runner: str) -> None:
     """Attach only allowlisted recorded event metadata. Never copy runtime values or log text."""
     by_key: Dict[tuple, list] = {}
@@ -358,27 +375,10 @@ def attach_events(records: List[Dict[str, Any]], events_path: Optional[Path], ru
                         )
                     )
                 elif e.get("event") == "synthetic_comparison":
-                    expected, actual = e.get("expected"), e.get("actual")
-
-                    def safe_scalar(value):
-                        return type(value) is bool or (
-                            type(value) in (int, float) and math.isfinite(value) and abs(value) <= 1_000_000
-                        )
-
-                    if (
-                        safe_scalar(expected)
-                        and safe_scalar(actual)
-                        and e.get("comparison") == "typed_equality"
-                        and type(e.get("passed")) is bool
-                        and e["passed"] == (type(expected) is type(actual) and expected == actual)
-                    ):
-                        item = _proof(
-                            "assertion",
-                            "Synthetic typed equality: " + ("passed" if e["passed"] else "failed"),
-                            e.get("source"),
-                        )
-                        item.update(expected=json.dumps(expected), actual=json.dumps(actual))
-                        proof.append(item)
+                    if e.get("comparison") == "typed_equality":
+                        item = _synthetic_proof(e.get("expected"), e.get("actual"), e.get("passed"), e.get("source"))
+                        if item:
+                            proof.append(item)
                 elif e.get("event") in {"stage", "subtest"}:
                     stage, outcome = e.get("stage"), e.get("outcome")
                     if stage not in {"setup", "call", "teardown"} or outcome not in {"passed", "failed", "skipped"}:
@@ -414,6 +414,22 @@ def attach_events(records: List[Dict[str, Any]], events_path: Optional[Path], ru
                     continue
                 proof.append(_proof("execution", f"Browser attempt {retry + 1}: {status}", source))
                 for step in e.get("steps", []):
+                    comparison = step.get("synthetic_equality")
+                    if (
+                        isinstance(comparison, dict)
+                        and comparison.get("kind") == "synthetic_equality"
+                        and comparison.get("matcher") == "toBe"
+                    ):
+                        observed = comparison.get("outcome")
+                        if observed in {"passed", "failed"}:
+                            item = _synthetic_proof(
+                                comparison.get("expected"),
+                                comparison.get("actual"),
+                                observed == "passed",
+                                comparison.get("source"),
+                            )
+                            if item:
+                                proof.append(item)
                     category, outcome = step.get("category"), step.get("outcome")
                     if category not in {"expect", "hook", "test.step", "pw:api", "fixture", "test.attach"}:
                         continue
@@ -471,6 +487,20 @@ def attach_events(records: List[Dict[str, Any]], events_path: Optional[Path], ru
                         )
                     )
             record["attempts"] = attempts
+            for comparison in event.get("syntheticComparisons", []):
+                if not isinstance(comparison, dict):
+                    continue
+                attempt_index = comparison.get("attemptIndex")
+                if type(attempt_index) is not int or not 0 <= attempt_index < len(attempts):
+                    continue
+                item = _synthetic_proof(
+                    comparison.get("expected"),
+                    comparison.get("actual"),
+                    comparison.get("passed"),
+                    {"path": event.get("file"), "line": comparison.get("line")},
+                )
+                if item:
+                    proof.append(item)
         if not proof:
             continue
         record.update(

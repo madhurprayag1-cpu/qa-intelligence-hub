@@ -1,8 +1,8 @@
 # Public API Security Inventory
 
-**Scope:** all HTTP operations in the app's OpenAPI document: 104 operations. This is a route-level policy inventory, not a penetration-test attestation. `test_openapi_routes_are_fully_classified_in_security_inventory` and `test_policy_table_matches_security_inventory` fail when a route and this table differ.
+**Scope:** all HTTP operations in the app's OpenAPI document: 105 operations. This is a route-level policy inventory, not a penetration-test attestation. `test_openapi_routes_are_fully_classified_in_security_inventory` and `test_policy_table_matches_security_inventory` fail when a route and this table differ.
 
-**Verified against:** the code in the same commit as this file, last checked on 2026-12-25.
+**Verified against:** the code in the same commit as this file, last checked on 2027-01-01.
 
 **Policy:** the recruiter-facing web app, public reference catalogs, synthetic QA catalog/evidence, and non-persistent analysis actions remain publicly reachable. "Production" below means `is_production_runtime()` is true (`backend/app/core/production_safety.py`). There, the middleware answers `403` to all `POST`, `PUT`, `PATCH`, and `DELETE` operations unless the exact `POST` path is in `PUBLIC_READ_ONLY_POST_PATHS` (14 paths). Telecom CDR rating is intentionally excluded because the handler persists billing state. Sensitive record reads return `404`, with or without a token; they are matched by path prefix, so every form of an ID is covered (`test_read_policy_covers_every_id_form`, `test_read_policy_covers_every_sensitive_read_in_the_inventory`). Authentication-required endpoints still enforce their dependencies. Test-only defect injection and caller-supplied role headers are ignored in production.
 
@@ -80,6 +80,7 @@
 | POST | `/qa/orchestrator/run` | Privileged / disabled | Runs orchestration and may persist state; denied |
 | GET | `/qa/capabilities` | Public read-only | Public capability catalog |
 | GET | `/qa/capabilities/{capability_id}` | Public read-only | Public capability detail |
+| GET | `/qa/test-history` | Public read-only | Bounded, sanitized synthetic test history; no mutable or private records |
 | GET | `/qa/tests` | Public read-only | Public test evidence; historical snapshots are labelled |
 | GET | `/qa/tests/{test_id}` | Public read-only | Public test evidence; historical snapshots are labelled |
 | GET | `/qa/runs` | Public read-only | Public run evidence |

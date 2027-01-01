@@ -17,6 +17,45 @@ function operation(step: TestStep) {
   }
   return operations.has(step.title) ? step.title : categories.has(step.category) ? step.category : 'other';
 }
+type SyntheticEquality = {
+  kind: 'synthetic_equality'; matcher: 'toBe'; actual: number | boolean; expected: number | boolean;
+  outcome: 'passed' | 'failed'; source: {file: string; line: number; column: number};
+};
+function safeScalar(value: unknown): value is number | boolean {
+  return typeof value === 'boolean' ||
+    typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 1_000_000;
+}
+function syntheticEquality(step: TestStep): SyntheticEquality | null {
+  if (step.category !== 'test.step' || step.title !== 'synthetic-equality') return null;
+  // A wrapper emits one native expect and one named attachment, both nested in
+  // the same real step. Mere body shape/claimed status is not sufficient.
+  const native = step.steps.filter(child => child.category === 'expect' && operation(child) === 'toBe');
+  if (native.length !== 1 || native[0].duration < 0 || step.duration < 0) return null;
+  const attached = [...(step.attachments ?? []), ...step.steps.flatMap(child => child.attachments ?? [])];
+  const candidates = attached.filter(attachment => attachment.name === 'qa-synthetic-equality-v1' &&
+    attachment.contentType === 'application/vnd.qa.synthetic-equality+json');
+  // Playwright may expose the same attachment in both parent and child.
+  const unique = [...new Set(candidates.map(attachment => attachment.body?.toString('utf8')))];
+  if (unique.length !== 1 || typeof unique[0] !== 'string' || Buffer.byteLength(unique[0]) > 512) return null;
+  try {
+    const item = JSON.parse(unique[0]);
+    if (!item || typeof item !== 'object' ||
+        Object.keys(item).sort().join(',') !== 'actual,expected,kind,matcher,outcome,schema_version,source' ||
+        item.schema_version !== 1 || item.kind !== 'synthetic_equality' || item.matcher !== 'toBe' ||
+        !safeScalar(item.actual) || !safeScalar(item.expected) || typeof item.actual !== typeof item.expected) return null;
+    const loc = item.source;
+    if (!loc || typeof loc.file !== 'string' || !/^tests\/ui\/[\w./-]+\.[cm]?tsx?$/.test(loc.file) ||
+        loc.file.split('/').includes('..') || !Number.isInteger(loc.line) || loc.line < 1 ||
+        !Number.isInteger(loc.column) || loc.column < 1) return null;
+    const observed = native[0].error ? 'failed' : 'passed';
+    if (item.outcome !== observed || observed !== (Object.is(item.actual, item.expected) ? 'passed' : 'failed') ||
+        Boolean(step.error) !== (observed === 'failed')) return null;
+    return {kind: 'synthetic_equality', matcher: 'toBe', actual: item.actual, expected: item.expected,
+      outcome: observed, source: {file: loc.file, line: loc.line, column: loc.column}};
+  } catch {
+    return null;
+  }
+}
 function collect(steps: TestStep[], depth = 0): Record<string, unknown>[] {
   return steps.flatMap(step => {
     const category = categories.has(step.category) ? step.category : 'other';
@@ -24,7 +63,7 @@ function collect(steps: TestStep[], depth = 0): Record<string, unknown>[] {
     return [{category, operation: operation(step), source: source(step.location), duration_ms: step.duration,
       outcome: step.error ? 'error' : step.duration < 0 ? 'incomplete' : 'completed',
       error_kind: step.error ? category === 'expect' ? 'assertion' : category === 'pw:api' ? 'playwright' : 'step' : null,
-      depth, skipped}, ...collect(step.steps, depth + 1)];
+      depth, skipped, synthetic_equality: syntheticEquality(step)}, ...collect(step.steps, depth + 1)];
   });
 }
 

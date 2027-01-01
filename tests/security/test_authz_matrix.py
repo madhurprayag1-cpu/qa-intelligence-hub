@@ -351,6 +351,8 @@ def _probe_request(route) -> Request:
     """A request that cannot change state: placeholder ids, wrong-typed body."""
     path = re.sub(r"\{(\w+)(:\w+)?\}", "1", route.path)
     request: Request = {"path": path}
+    if path == "/qa/test-history":
+        request["params"] = {"test_id": "pytest::tests.api.test_flights::test_list_flights", "limit": 10}
     if route.dependant.body_params:
         request["json"] = []
     return request
