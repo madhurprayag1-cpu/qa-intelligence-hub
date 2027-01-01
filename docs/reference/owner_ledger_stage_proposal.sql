@@ -6,11 +6,11 @@ BEGIN;
 CREATE SCHEMA qa_owner_ledger AUTHORIZATION qa_owner_ledger_owner;
 SET LOCAL ROLE qa_owner_ledger_owner;
 SET LOCAL search_path = pg_catalog, qa_owner_ledger, pg_temp;
-CREATE TABLE transaction_guard (
+CREATE TABLE qa_owner_ledger.transaction_guard (
     repository_id bigint PRIMARY KEY CHECK (repository_id = 1388965427)
 );
-INSERT INTO transaction_guard VALUES (1388965427);
-CREATE TABLE receipt (
+INSERT INTO qa_owner_ledger.transaction_guard VALUES (1388965427);
+CREATE TABLE qa_owner_ledger.receipt (
     id bigint PRIMARY KEY CHECK (id > 0),
     digest text NOT NULL CHECK (digest ~ '^[a-f0-9]{64}$'),
     last_seen double precision NOT NULL,
@@ -20,13 +20,13 @@ CREATE TABLE receipt (
     operation text CHECK (operation IN ('merge', 'release')),
     effect_key text UNIQUE CHECK (effect_key ~ '^[a-f0-9]{64}$')
 );
-CREATE TABLE revocation (
+CREATE TABLE qa_owner_ledger.revocation (
     receipt_id bigint PRIMARY KEY CHECK (receipt_id > 0),
     observed_at double precision NOT NULL
 );
-CREATE TABLE lease (
+CREATE TABLE qa_owner_ledger.lease (
     token text PRIMARY KEY CHECK (token ~ '^[a-f0-9]{64}$'),
-    receipt_id bigint NOT NULL REFERENCES receipt(id),
+    receipt_id bigint NOT NULL REFERENCES qa_owner_ledger.receipt(id),
     effect_key text NOT NULL CHECK (effect_key ~ '^[a-f0-9]{64}$'),
     candidate_sha text NOT NULL CHECK (candidate_sha ~ '^[a-f0-9]{40}$'),
     operation text NOT NULL CHECK (operation IN ('merge', 'release')),
@@ -40,6 +40,6 @@ CREATE TABLE lease (
     UNIQUE (receipt_id, attempt)
 );
 -- Stronger invariant even under competing transactions: one unresolved effect.
-CREATE UNIQUE INDEX only_one_unresolved_effect ON lease ((1))
+CREATE UNIQUE INDEX only_one_unresolved_effect ON qa_owner_ledger.lease ((1))
     WHERE state IN ('RESERVED', 'DISPATCHED', 'AMBIGUOUS');
 COMMIT;

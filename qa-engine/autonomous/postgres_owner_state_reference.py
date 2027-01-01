@@ -60,9 +60,9 @@ class PostgresOwnerStateReference(SQLiteOwnerState):
             db.execute("SET LOCAL search_path = pg_catalog, qa_owner_ledger, pg_temp")
             db.execute("SET LOCAL lock_timeout = '5s'")
             db.execute("SET LOCAL statement_timeout = '10s'")
-            row = db.execute("SELECT current_user AS role").fetchone()
-            if row is None or row["role"] != _ROLE:
-                raise StateBlocked("Dedicated ledger runtime role required")
+            row = db.execute("SELECT current_user AS role, session_user AS login").fetchone()
+            if row is None or row["role"] != _ROLE or row["login"] != _ROLE:
+                raise StateBlocked("Dedicated ledger runtime login and role required")
             # All transitions, including revocation before enrollment, take this
             # single preprovisioned row lock before reading or writing ledger state.
             row = db.execute(

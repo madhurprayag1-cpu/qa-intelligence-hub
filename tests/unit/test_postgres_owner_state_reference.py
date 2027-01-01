@@ -1,7 +1,9 @@
 """Transport contract rehearsal; SQLite fake is NOT native PostgreSQL evidence."""
 
+import re
 import sqlite3
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
@@ -15,11 +17,13 @@ class FakeConnection:
 
     autocommit = True
 
-    def __init__(self, db_path, commands, *, role="qa_owner_ledger_runtime", mutex=True):
+    def __init__(
+        self, db_path, commands, *, role="qa_owner_ledger_runtime", login="qa_owner_ledger_runtime", mutex=True
+    ):
         self.db = sqlite3.connect(db_path, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.commands = commands
-        self.role, self.mutex = role, mutex
+        self.role, self.login, self.mutex = role, login, mutex
 
     def execute(self, sql, params=()):
         self.commands.append(sql)
@@ -28,7 +32,7 @@ class FakeConnection:
         if sql.startswith("SET LOCAL "):
             return self.db.execute("SELECT 1")
         if sql.startswith("SELECT current_user"):
-            return self.db.execute("SELECT ? AS role", (self.role,))
+            return self.db.execute("SELECT ? AS role, ? AS login", (self.role, self.login))
         if sql.startswith("SELECT repository_id FROM transaction_guard"):
             return self.db.execute("SELECT ? AS repository_id WHERE ?", (1388965427, self.mutex))
         return self.db.execute(sql.replace("%s", "?"), params)
@@ -64,7 +68,7 @@ def test_transport_exact_lock_rollback_and_terminal_reconciliation(factory):
     assert not any("CREATE " in s or "ALTER " in s for s in commands)
 
 
-@pytest.mark.parametrize("kwargs", [{"role": "wrong_role"}, {"mutex": False}])
+@pytest.mark.parametrize("kwargs", [{"role": "wrong_role"}, {"login": "wrong_login"}, {"mutex": False}])
 def test_role_or_mutex_mismatch_blocks_before_effect(factory, kwargs):
     connect, commands = factory
     state = PostgresOwnerStateReference(lambda: connect(**kwargs))
@@ -109,3 +113,18 @@ def test_non_autocommit_session_rejected(factory):
     with pytest.raises(StateBlocked):
         PostgresOwnerStateReference(wrong_connect).pin(_receipt(), NOW)
     assert not commands
+
+
+def test_proposed_ddl_qualifies_all_created_relations():
+    sql = (Path(__file__).resolve().parents[2] / "docs/reference/owner_ledger_stage_proposal.sql").read_text()
+    assert re.findall(r"CREATE TABLE (\S+) \(", sql) == [
+        "qa_owner_ledger.transaction_guard",
+        "qa_owner_ledger.receipt",
+        "qa_owner_ledger.revocation",
+        "qa_owner_ledger.lease",
+    ]
+    assert re.findall(r"INSERT INTO (\S+) VALUES", sql) == ["qa_owner_ledger.transaction_guard"]
+    assert re.findall(r"REFERENCES (\S+?)\(", sql) == ["qa_owner_ledger.receipt"]
+    assert re.findall(r"CREATE UNIQUE INDEX (\S+) ON (\S+) ", sql) == [
+        ("only_one_unresolved_effect", "qa_owner_ledger.lease")
+    ]

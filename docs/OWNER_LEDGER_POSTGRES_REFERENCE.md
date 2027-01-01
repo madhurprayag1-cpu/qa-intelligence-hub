@@ -18,8 +18,10 @@ tombstones. Restrict receipt/lease updates to the protected controller;
 **candidate test processes must never receive this credential**. The schema
 proposal intentionally contains no role creation or grants.
 
+These role-name checks do not establish actual privileges or role memberships; independently verify the stage grants and isolation.
+
 The adapter receives a fresh autocommit session with dictionary row results,
-e.g. a protected psycopg connection factory. It checks current role, explicitly
+e.g. a protected psycopg connection factory. It checks both session login and current role, explicitly
 starts READ COMMITTED, pins search path, locks the singleton repository row,
 then reuses the reviewed reference transition code. All receipt pin,
 revocation, reserve, claim and reconciliation transitions take the same lock.
