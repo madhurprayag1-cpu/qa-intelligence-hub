@@ -55,6 +55,14 @@ describe("Engineering evidence", () => {
     expect(screen.getByRole("link", { name: "Source CI run" })).toHaveAttribute("href", "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/123");
   });
 
+  it("does not pass conflicting counts even for the same run and revision", async () => {
+    vi.mocked(fetchQARunDetails).mockResolvedValue(detail(tested, 9));
+    vi.mocked(request).mockResolvedValue({ revision: tested, status: "ready", checks: {} });
+    render(<EngineeringOverview qa={qa} />);
+    await waitFor(() => expect(screen.getByTestId("engineering-ci-status")).toHaveTextContent("Stored evidence mismatch — unverified"));
+    expect(screen.queryByText("9/9")).not.toBeInTheDocument();
+  });
+
   it("never treats mismatched run details or unavailable readiness as verified", async () => {
     vi.mocked(fetchQARunDetails).mockResolvedValue(detail(live, 9));
     vi.mocked(request).mockRejectedValue(new Error("health unavailable"));
@@ -62,5 +70,6 @@ describe("Engineering evidence", () => {
     await waitFor(() => expect(screen.getByTestId("engineering-readiness")).toHaveTextContent("unavailable or not ready"));
     expect(screen.getByTestId("engineering-revision-comparison")).toHaveTextContent("not verified");
     expect(screen.queryByText("9/9")).not.toBeInTheDocument();
+    expect(screen.getByTestId("engineering-ci-status")).toHaveTextContent("unverified");
   });
 });

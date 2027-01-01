@@ -15,11 +15,21 @@ export function EngineeringOverview({ qa }: { qa: Props }) {
   const run = qa.latestEvidenceState === "ok" ? storedRun(qa.latestEvidence) : null;
   const result = latestRunResult(qa.latestEvidence, qa.latestEvidenceState);
   const runId = run?.run_id ?? null;
-  const details = useApiResource(runId, (signal) => fetchQARunDetails(runId ?? "", { signal }));
+  const testedRevision = run?.commit_sha;
+  const hasFullRevision = Boolean(testedRevision && /^[0-9a-f]{40}$/i.test(testedRevision));
+  const evidenceKey = runId && hasFullRevision ? `${runId}:${testedRevision}` : null;
+  const details = useApiResource(evidenceKey, (signal) => fetchQARunDetails(runId ?? "", { signal }));
   const ready = useApiResource("engineering-readiness", (signal) => request<ApiSchema<"ReadinessResponse">>("/health/ready", { signal, cache: "no-store" }));
   const value = useApiResource("engineering-metrics", (signal) => fetchQaValueMetrics({ signal }));
   const runUrl = ciRunUrl(runId);
-  const layers = details.data?.evidence_available && details.data.run_id === runId && details.data.commit_sha === run?.commit_sha ? Object.entries(details.data.layer_breakdown ?? {}) : [];
+  const detail = details.data;
+  const matchesSnapshot = Boolean(run && hasFullRevision && detail?.evidence_available &&
+    detail.run_id === runId && detail.commit_sha === testedRevision &&
+    detail.total_tests === run.total_tests && detail.passed_tests === run.passed_tests &&
+    detail.failed_tests === run.failed_tests && detail.skipped_tests === (run.skipped_tests ?? 0));
+  const conflictingDetails = Boolean(detail?.evidence_available && !matchesSnapshot);
+  const unverifiedRevision = Boolean(run && !hasFullRevision);
+  const layers = matchesSnapshot && detail ? Object.entries(detail.layer_breakdown ?? {}) : [];
   const serving = ready.data?.revision;
   const database = ready.data?.checks?.database;
   const metrics = value.data?.sections.flatMap((section) => section.metrics).filter((metric) => METRIC_IDS.has(metric.id)) ?? [];
@@ -40,7 +50,9 @@ export function EngineeringOverview({ qa }: { qa: Props }) {
       </section>
       <section className="qpv-engineering-section" aria-labelledby="engineering-ci">
         <h3 className="qpv-engineering-heading" id="engineering-ci">2. Stored CI evidence (not necessarily the newest GitHub run)</h3>
-        <p data-testid="engineering-ci-status" className={result.tone}>{result.label} — {result.detail}</p>
+        <p data-testid="engineering-ci-status" className={conflictingDetails || unverifiedRevision ? "qpv-text-muted" : result.tone}>
+          {conflictingDetails ? "Stored evidence mismatch — unverified" : unverifiedRevision ? "Stored revision unavailable — unverified" : `${result.label} — ${result.detail}`}
+        </p>
         {run && <p className="qpv-engineering-copy">Run: {run.run_id} · Revision: <code className="qpv-engineering-sha">{run.commit_sha || "Unknown"}</code> · Measured: {run.timestamp || "Unknown"}{runUrl && <> · <a className="qpv-engineering-link" href={runUrl}>Source CI run</a></>}</p>}
         <div className="qa-grid">
           {layers.map(([layer, counts]) => <div className="stat-card" key={layer}><span className="stat-label">{layer}</span><span className="stat-value">{counts.passed}/{counts.total}</span><span className="stat-detail qpv-engineering-wrap">Passed; {counts.failed} failed</span></div>)}
