@@ -43,3 +43,32 @@ external effect, never blindly retry. Separate approval is required for the
 stage schema/role/credentials, actual native exercise and any release activation.
 No changes to current workflow or app configuration are proposed by this
 reference.
+
+## Opt-in disposable PostgreSQL rehearsal (not native attestation)
+
+The current backend CI uses a per-job PostgreSQL 16 service with a synthetic
+run-derived password, but that service is shared with ordinary migration/seed
+and regression tests in its job. The existing loopback database safety rule
+cannot prove that an arbitrary local database is disposable. Do **not** create
+roles or apply this proposal through `DATABASE_URL` or the shared CI service.
+
+The separate rehearsal launches its own unprivileged PostgreSQL instance in a
+fresh temporary directory, disables TCP, and connects only via that directory's
+private Unix socket. It creates synthetic roles in that instance only and
+destroys the instance on exit; it never reads `DATABASE_URL`. Run in a dedicated
+ephemeral runner with trusted PostgreSQL 16 server binaries and project test
+dependencies, without PG environment overrides or any deployment credentials:
+
+```sh
+PYTHONPATH=.:qa-engine:backend python scripts/rehearse_owner_ledger_postgres.py --postgres-bin /usr/lib/postgresql/16/bin
+```
+
+The rehearsal checks cross-candidate reservation exclusion, wrong-role denial,
+restricted write privileges, explicit rollback, and ambiguous-effect quarantine
+until a **synthetic** terminal observer reconciles the lease. It exits nonzero
+if binaries, startup, SQL, or assertions fail; it is not invoked by the current
+workflow and does not create a fake PASS/skip. This local cloud computer lacks
+PostgreSQL server binaries, so SQL execution and all native concurrency outcomes
+remain **NOT MEASURED**. Actual protected stage role grants, connection-loss
+reconciliation, authenticated terminal observations and activation remain separate
+gates. Do not add the rehearsal to a protected workflow without separate review.
