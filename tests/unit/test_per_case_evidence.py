@@ -163,6 +163,11 @@ def test_manifest_verify_rejects_mutation_and_wrong_provenance(tmp_path: Path, m
     ]
     assert main(["build", *args]) == 0
     assert main(["verify", *args]) == 0
+    event_rows[1]["source"]["line"] = None
+    events.write_text("\n".join(json.dumps(row) for row in event_rows) + "\n")
+    assert main(["build", *args]) == 1
+    event_rows[1]["source"]["line"] = 1
+    events.write_text("\n".join(json.dumps(row) for row in event_rows) + "\n")
     wrong = args.copy()
     wrong[wrong.index("--run-attempt") + 1] = "2"
     assert main(["verify", *wrong]) == 1

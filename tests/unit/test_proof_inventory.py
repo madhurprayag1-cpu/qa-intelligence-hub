@@ -32,6 +32,7 @@ def record(ident="pytest::suite::case"):
         "status": "PASS",
         "recorded_source": {"path": "tests/domains/fintech/test_case.py", "line": 8},
         "evidence_events_sha256": "b" * 64,
+        "evidence_report_sha256": "d" * 64,
         "evidence_level": "pytest_execution_events",
         "proof_items": [{"kind": "execution"}],
     }
@@ -64,6 +65,7 @@ def test_counts_distinguish_execution_from_semantic_proof_and_missing_evidence()
         "unverified": 2,
         "evidence_gaps": 1,
         "recorded_execution": 2,
+        "source_line_unavailable": 0,
         "native_pass": 3,
         "native_fail": 0,
         "native_skipped": 0,
@@ -170,3 +172,47 @@ def test_native_manifest_recomputed_and_tamper_rejected(tmp_path):
     manifest_path.write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="identity mismatch"):
         load_native(manifest_path, report_path, event_path, SHA)
+
+
+def test_path_only_runner_evidence_is_correlated_not_a_gap():
+    row = record()
+    row["recorded_source"]["line"] = None
+    row["proof_items"].append(comparison())
+    result = audit({}, [normalized_record(row, SHA)])
+    assert result["counts"]["recorded_execution"] == 1
+    assert result["counts"]["evidence_gaps"] == 0
+    assert result["counts"]["source_line_unavailable"] == 1
+    assert result["counts"]["partial"] == 1
+    row["proof_items"][-1]["line"] = None
+    assert audit({}, [normalized_record(row, SHA)])["counts"]["unverified"] == 1
+
+
+def test_missing_report_digest_is_real_evidence_gap():
+    row = record()
+    row.pop("evidence_report_sha256")
+    result = audit({}, [normalized_record(row, SHA)])
+    assert result["counts"]["recorded_execution"] == 0
+    assert result["counts"]["evidence_gaps"] == 1
+
+
+@pytest.mark.parametrize(
+    "actual,expected,description,valid",
+    [
+        ("200", "200", "Native HTTP status equality: passed", True),
+        ("403", "200", "Native HTTP status equality: failed", True),
+        ("600", "600", "Native HTTP status equality: passed", False),
+        ("99", "99", "Native HTTP status equality: passed", False),
+        ("true", "true", "Native HTTP status equality: passed", False),
+        ("403", "200", "Native HTTP status equality: passed", False),
+        ("200.0", "200", "Native HTTP status equality: passed", False),
+    ],
+)
+def test_native_http_status_partial_proof_only(actual, expected, description, valid):
+    row = record()
+    row["proof_items"].append(comparison(actual, expected, description))
+    normalized = normalized_record(row, SHA)
+    assert normalized["semantic"] == ("partial" if valid else "unverified")
+    assert normalized["native_http_comparison_events"] == int(valid)
+    assert normalized["synthetic_comparison_events"] == 0
+    row["proof_items"][-1]["line"] = None
+    assert normalized_record(row, SHA)["semantic"] == "unverified"

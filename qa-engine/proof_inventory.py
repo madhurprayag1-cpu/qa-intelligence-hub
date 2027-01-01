@@ -40,7 +40,7 @@ def digest(value: Any) -> bool:
     return isinstance(value, str) and DIGEST.fullmatch(value) is not None
 
 
-def safe_source(value: Any) -> dict | None:
+def safe_source(value: Any, *, require_line: bool = True) -> dict | None:
     if not isinstance(value, dict):
         return None
     path = value.get("path") or value.get("file")
@@ -49,10 +49,12 @@ def safe_source(value: Any) -> dict | None:
         not isinstance(path, str)
         or re.fullmatch(r"(?:tests|backend/tests|frontend/src)/[A-Za-z0-9_./-]+", path) is None
         or any(part in {"", ".", "..", "node_modules", ".venv"} for part in path.split("/"))
-        or type(line) is not int
-        or line < 1
     ):
         return None
+    if type(line) is not int or line < 1:
+        if require_line:
+            return None
+        line = None
     return {"path": path, "line": line}
 
 
@@ -72,7 +74,7 @@ def public_identity(raw: str, runner: str) -> tuple[str, bool]:
 
 
 def valid_comparison(proof: Any) -> bool:
-    """Accept only the currently implemented synthetic scalar proof schema."""
+    """Accept only implemented synthetic scalar or native HTTP status equality."""
     if not isinstance(proof, dict) or proof.get("kind") != "assertion" or not safe_source(proof):
         return False
     try:
@@ -83,12 +85,21 @@ def valid_comparison(proof: Any) -> bool:
     def scalar(value: Any) -> bool:
         return type(value) is bool or (type(value) in (int, float) and math.isfinite(value) and abs(value) <= 1_000_000)
 
+    description = proof.get("description")
+    if description in {"Native HTTP status equality: passed", "Native HTTP status equality: failed"}:
+        if (
+            type(actual) is not int
+            or type(expected) is not int
+            or not (100 <= actual <= 599 and 100 <= expected <= 599)
+        ):
+            return False
+        return description == (
+            "Native HTTP status equality: passed" if actual == expected else "Native HTTP status equality: failed"
+        )
     if not scalar(actual) or not scalar(expected):
         return False
     passed = type(actual) is type(expected) and actual == expected
-    return proof.get("description") == (
-        "Synthetic typed equality: passed" if passed else "Synthetic typed equality: failed"
-    )
+    return description == ("Synthetic typed equality: passed" if passed else "Synthetic typed equality: failed")
 
 
 def normalized_record(row: dict, revision: str) -> dict:
@@ -100,9 +111,10 @@ def normalized_record(row: dict, revision: str) -> dict:
     require(row.get("commit_sha") == revision, "Stale record revision")
     outcome = row.get("status")
     require(outcome in {"PASS", "FAIL", "SKIPPED"}, "Unknown native case outcome")
-    source = safe_source(row.get("recorded_source"))
+    source = safe_source(row.get("recorded_source"), require_line=False)
     evidence_present = (
-        digest(row.get("evidence_events_sha256"))
+        digest(row.get("evidence_report_sha256"))
+        and digest(row.get("evidence_events_sha256"))
         and row.get("evidence_level") == RUNNERS[runner]
         and source is not None
         and bool(row.get("proof_items"))
@@ -125,12 +137,22 @@ def normalized_record(row: dict, revision: str) -> dict:
         "runner": runner,
         "domain": domain if domain in DOMAINS else "unclassified",
         "source": source,
+        "source_line_unavailable": source is not None and source["line"] is None,
         "outcome": outcome,
         "evidence_gap": gap,
         "semantic": semantic,
         "recorded_execution": bool(evidence_present),
         "actual_assertion_events": None,
-        "synthetic_comparison_events": len(comparisons) if evidence_present else 0,
+        "synthetic_comparison_events": sum(
+            str(p.get("description", "")).startswith("Synthetic typed equality:") for p in comparisons
+        )
+        if evidence_present
+        else 0,
+        "native_http_comparison_events": sum(
+            str(p.get("description", "")).startswith("Native HTTP status equality:") for p in comparisons
+        )
+        if evidence_present
+        else 0,
     }
 
 
@@ -206,7 +228,7 @@ def load_native(manifest_path: Path, report: Path, events: Path, revision: str) 
         ident = f"{runner}::" + "::".join(case["identity"])
         public_id, redacted = public_identity(ident, runner)
         evidence = case.get("execution_evidence", {})
-        source = safe_source(evidence.get("source"))
+        source = safe_source(evidence.get("source"), require_line=False)
         correlated = evidence.get("level") == RUNNERS[runner] and source is not None
         assertion_count = evidence.get("assertion_pass_events", evidence.get("assertion_steps"))
         # The native manifest records executed assertions but not validated
@@ -220,12 +242,14 @@ def load_native(manifest_path: Path, report: Path, events: Path, revision: str) 
                 "runner": runner,
                 "domain": source_domain(source),
                 "source": source,
+                "source_line_unavailable": source is not None and source["line"] is None,
                 "outcome": case["status"],
                 "semantic": "unverified",
                 "evidence_gap": not correlated,
                 "recorded_execution": correlated,
                 "actual_assertion_events": assertion_count if type(assertion_count) is int else None,
                 "synthetic_comparison_events": 0,
+                "native_http_comparison_events": 0,
             }
         )
     meta = {
@@ -304,14 +328,24 @@ def audit(meta: dict, rows: list[dict], *, repo: Path | None = None) -> dict:
             counts[row["semantic"]] += 1
             counts["evidence_gaps"] += int(row["evidence_gap"])
             counts["recorded_execution"] += int(row["recorded_execution"])
+            counts["source_line_unavailable"] += int(row["source_line_unavailable"])
             counts["native_" + row["outcome"].lower()] += 1
         if row["semantic"] != "verified":
             public = {k: v for k, v in row.items() if k != "_identity"}
             missing.append(public)
-            if repo and row["runner"] == "pytest" and row["source"]:
+            if repo and row["runner"] == "pytest" and row["source"] and row["source"]["line"] is not None:
                 for candidate in literal_candidates(repo, row["source"], parsed):
                     candidates[(candidate["path"], candidate["line"])] = candidate
-    keys = ("cases", *STATUSES, "evidence_gaps", "recorded_execution", "native_pass", "native_fail", "native_skipped")
+    keys = (
+        "cases",
+        *STATUSES,
+        "evidence_gaps",
+        "recorded_execution",
+        "source_line_unavailable",
+        "native_pass",
+        "native_fail",
+        "native_skipped",
+    )
 
     def format_counts(c):
         return {key: c[key] for key in keys}
@@ -327,6 +361,7 @@ def audit(meta: dict, rows: list[dict], *, repo: Path | None = None) -> dict:
         "limitations": [
             "Semantic scores describe captured evidence, not correctness of all product behavior.",
             "Literal-equality source locations are proposals only; never measured runtime proof.",
+            "A missing source line is separately reported, not a missing runner event; semantic comparisons require a real line.",
             "Missing/unsafe identities are redacted; source domains are not inferred beyond declared policy.",
         ],
     }
@@ -344,26 +379,27 @@ def markdown(data: dict) -> str:
         f"- Native observed cases: {counts['cases']}",
         f"- Semantic verified / partial / unverified: {counts['verified']} / {counts['partial']} / {counts['unverified']}",
         f"- Correlated execution evidence: {counts['recorded_execution']}; evidence gaps: {counts['evidence_gaps']}",
+        f"- Runner source file recorded but exact line unavailable: {counts['source_line_unavailable']}",
         f"- Native reported PASS / FAIL / SKIPPED: {counts['native_pass']} / {counts['native_fail']} / {counts['native_skipped']}",
         f"- Static review candidates (not proof): {len(data['static_review_candidates_not_proof'])}",
         "",
-        "| Runner | Cases | Verified | Partial | Unverified | Gaps |",
-        "|---|---:|---:|---:|---:|---:|",
+        "| Runner | Cases | Verified | Partial | Unverified | Gaps | Line unavailable |",
+        "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for runner, value in data["by_runner"].items():
         lines.append(
-            f"| {runner} | {value['cases']} | {value['verified']} | {value['partial']} | {value['unverified']} | {value['evidence_gaps']} |"
+            f"| {runner} | {value['cases']} | {value['verified']} | {value['partial']} | {value['unverified']} | {value['evidence_gaps']} | {value['source_line_unavailable']} |"
         )
     lines += [
         "",
         "Domain assignment: " + provenance["domain_policy"],
         "",
-        "| Domain | Cases | Verified | Partial | Unverified | Gaps |",
-        "|---|---:|---:|---:|---:|---:|",
+        "| Domain | Cases | Verified | Partial | Unverified | Gaps | Line unavailable |",
+        "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for domain, value in data["by_domain"].items():
         lines.append(
-            f"| {domain} | {value['cases']} | {value['verified']} | {value['partial']} | {value['unverified']} | {value['evidence_gaps']} |"
+            f"| {domain} | {value['cases']} | {value['verified']} | {value['partial']} | {value['unverified']} | {value['evidence_gaps']} | {value['source_line_unavailable']} |"
         )
     lines += ["", "## Limits", *["- " + item for item in data["limitations"]], ""]
     return "\n".join(lines)

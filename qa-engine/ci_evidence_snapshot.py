@@ -551,6 +551,8 @@ def require_runner_evidence(records: List[Dict[str, Any]]) -> None:
         if record.get("status") == "PASS" and not (
             record.get("evidence_events_sha256")
             and record.get("recorded_source")
+            and type(record["recorded_source"].get("line")) is int
+            and record["recorded_source"]["line"] > 0
             and record.get("proof_items")
             and record.get("evidence_level")
             in {"pytest_execution_events", "playwright_step_events", "vitest_runner_events"}
