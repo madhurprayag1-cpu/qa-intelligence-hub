@@ -12,7 +12,7 @@ type Scalar = number | boolean;
 
 function allowed(value: unknown): value is Scalar {
   return typeof value === 'boolean' ||
-    typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 1_000_000;
+    typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 1_000_000 && !Object.is(value, -0);
 }
 
 function callerSource() {
@@ -28,12 +28,9 @@ function callerSource() {
   return null;
 }
 
-export async function expectSyntheticEqual(actual: Scalar, expected: Scalar): Promise<void> {
-  if (!allowed(actual) || !allowed(expected) || typeof actual !== typeof expected) {
-    throw new TypeError('Synthetic evidence accepts same-type booleans or bounded safe integers only');
-  }
-  const source = callerSource();
-  if (!source) throw new Error('Synthetic evidence source unavailable');
+type Source = NonNullable<ReturnType<typeof callerSource>>;
+
+async function recordEquality(actual: Scalar, expected: Scalar, source: Source): Promise<void> {
   await test.step('synthetic-equality', async () => {
     let assertionError: unknown;
     let failed = false;
@@ -57,6 +54,35 @@ export async function expectSyntheticEqual(actual: Scalar, expected: Scalar): Pr
     }
     if (failed) throw assertionError;
   });
+}
+
+export async function expectSyntheticEqual(actual: Scalar, expected: Scalar): Promise<void> {
+  if (!allowed(actual) || !allowed(expected) || typeof actual !== typeof expected) {
+    await test.step('synthetic-equality', async () => {
+      throw new TypeError('Synthetic evidence accepts same-type booleans or bounded safe integers only');
+    });
+    return;
+  }
+  const source = callerSource();
+  if (!source) {
+    await test.step('synthetic-equality', async () => { throw new Error('Synthetic evidence source unavailable'); });
+    return;
+  }
+  await recordEquality(actual, expected, source);
+}
+
+/**
+ * Preserve one native hard .toBe assertion for existing synthetic test values.
+ * Unexpected runtime types or inaccessible source still run the native matcher;
+ * no unsupported operand is recorded or coerced; the named wrapper records a gap.
+ */
+export async function recordNativeSyntheticEqual(actual: unknown, expected: Scalar): Promise<void> {
+  const source = callerSource();
+  if (!source || !allowed(actual) || !allowed(expected) || typeof actual !== typeof expected) {
+    await test.step('synthetic-equality', async () => { expect(actual).toBe(expected); });
+    return;
+  }
+  await recordEquality(actual, expected, source);
 }
 
 export const syntheticEqualityAttachment = { name, contentType };

@@ -351,6 +351,8 @@ jobs:
         run: |
           cd frontend
           npm run lint
+      - name: Verify native Vitest evidence reporter gap handling
+        run: node --test frontend/src/test/case-evidence-reporter.node-test.mjs
       - name: Unit test frontend with coverage floor
         # vitest's coverage thresholds (frontend/vite.config.ts) fail the job
         # when coverage drops below the floor.
@@ -454,6 +456,8 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+      - name: Verify native Playwright evidence reporter gap handling
+        run: node --test tests/ui/reporters/stepEvidenceReporter.node-test.mts
       # PW_FRONTEND=preview: Playwright's webServer runs `npm run build` (tsc -b
       # + vite build) and then serves that production bundle with vite preview,
       # the same bundle Vercel serves, instead of the dev server.

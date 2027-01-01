@@ -73,7 +73,7 @@ def test_run_cli_exit_code_zero(tmp_path):
     ]
 
     exit_code = run_cli(args)
-    assert exit_code == 0
+    assert exit_code == 0  # qa-evidence: synthetic scalar
     assert report_file.exists()
     content = report_file.read_text(encoding="utf-8")
     assert "APPROVED" in content
@@ -97,7 +97,7 @@ def test_run_cli_exit_code_one_on_violation(tmp_path):
     ]
 
     exit_code = run_cli(args)
-    assert exit_code == 1
+    assert exit_code == 1  # qa-evidence: synthetic scalar
     assert report_file.exists()
     content = report_file.read_text(encoding="utf-8")
     assert "BLOCKED" in content
@@ -123,7 +123,7 @@ def test_run_cli_with_junit_xml(tmp_path):
     ]
 
     exit_code = run_cli(args)
-    assert exit_code == 0
+    assert exit_code == 0  # qa-evidence: synthetic scalar
 
 
 def _trace_report(tmp_path, gaps, errors=()):
@@ -155,7 +155,7 @@ def test_every_policy_blocks_untested_high_risk_requirements(tmp_path, policy):
             str(out),
         ]
     )
-    assert code == 1
+    assert code == 1  # qa-evidence: synthetic scalar
     text = out.read_text(encoding="utf-8")
     assert "REQ-PAY-001 (HIGH): NO TESTS" in text
     assert "Untested High-Risk Requirements" in text and "❌ Gap" in text
@@ -269,7 +269,7 @@ def test_mutation_score_below_policy_floor_blocks(tmp_path, policy):
             str(out),
         ]
     )
-    assert code == 1
+    assert code == 1  # qa-evidence: synthetic scalar
     text = out.read_text(encoding="utf-8")
     assert "Mutation Score" in text and "❌ Weak tests" in text
 

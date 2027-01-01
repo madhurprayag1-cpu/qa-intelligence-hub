@@ -14,6 +14,7 @@ import pytest
 from _pytest.junitxml import mangle_test_address
 
 from http_status_evidence import status_comparison
+from pytest_scalar_evidence import marked_assertion, scalar_comparison
 
 
 def pytest_addoption(parser):
@@ -88,7 +89,10 @@ class CaseEvidence:
             }
         )
 
+        marked = marked_assertion(self.root, source, orig=orig) or marked_assertion(self.root, source)
         if not self._native_compare_only(item):
+            if marked:
+                self.unavailable_comparison(item, source)
             return
         comparison = status_comparison(
             self.root,
@@ -100,27 +104,37 @@ class CaseEvidence:
         )
         if comparison:
             self._emit({"event": "http_status_comparison", "nodeid": item.nodeid, **comparison})
+        scalar = scalar_comparison(
+            self.root,
+            source,
+            self._relative(item.path),
+            frame_locals=frame.f_locals if frame is not None else {},
+            native_explanation=expl,
+            passed=True,
+            orig=orig,
+        )
+        if scalar:
+            self.synthetic_comparison(item, **scalar)
+        elif marked:
+            self.unavailable_comparison(item, source)
 
     @pytest.hookimpl(wrapper=True)
     def pytest_runtest_makereport(self, item, call):
         report = yield
-        if (
-            report.when == "call"
-            and report.failed
-            and not hasattr(report, "wasxfail")
-            and self._native_compare_only(item)
-        ):
+        if report.when == "call" and report.failed and not hasattr(report, "wasxfail"):
             crash = getattr(report.longrepr, "reprcrash", None)
             if crash and call.excinfo is not None and call.excinfo.type is AssertionError:
                 # Check the actual failure traceback location as well as the
                 # native reprcrash. Do not parse the full report text.
                 entry = call.excinfo.traceback[-1]
                 source_path = self._relative(crash.path)
-                if (
-                    source_path == self._relative(entry.path)
-                    and crash.lineno == entry.lineno + 1
-                    and crash.message.startswith("assert ")
-                ):
+                if source_path == self._relative(entry.path) and crash.lineno == entry.lineno + 1:
+                    marked_source = {"path": source_path, "line": crash.lineno}
+                    marked = marked_assertion(self.root, marked_source)
+                    if not self._native_compare_only(item) or not crash.message.startswith("assert "):
+                        if marked:
+                            self.unavailable_comparison(item, marked_source)
+                        return report
                     comparison = status_comparison(
                         self.root,
                         {"path": source_path, "line": crash.lineno},
@@ -130,7 +144,24 @@ class CaseEvidence:
                     )
                     if comparison:
                         self._emit({"event": "http_status_comparison", "nodeid": item.nodeid, **comparison})
+                    scalar = scalar_comparison(
+                        self.root,
+                        {"path": source_path, "line": crash.lineno},
+                        self._relative(item.path),
+                        frame_locals=entry.frame.f_locals,
+                        native_explanation=crash.message[len("assert ") :],
+                        passed=False,
+                    )
+                    if scalar:
+                        self.synthetic_comparison(item, **scalar)
+                    elif marked:
+                        self.unavailable_comparison(item, marked_source)
         return report
+
+    def unavailable_comparison(self, item, source):
+        self._emit(
+            {"event": "synthetic_comparison", "nodeid": item.nodeid, "source": source, "comparison": "unavailable"}
+        )
 
     def synthetic_comparison(self, item, *, actual, expected, passed, source):
         self._emit(

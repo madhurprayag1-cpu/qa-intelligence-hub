@@ -404,3 +404,154 @@ def test_runtime_comparison_retains_explicit_operator_and_observed_outcome():
     )
     assert item["comparison"] == "native_http_status_equality" and item["passed"] is True
     assert snap._synthetic_proof(12, 12, True, {"path": source["path"]}) is None
+
+
+@pytest.mark.parametrize(
+    "runner", ["pytest", "http-pytest", "playwright", "vitest", "playwright-reporter-gap", "vitest-reporter-gap"]
+)
+def test_explicit_malformed_comparison_cannot_silently_disappear(runner, tmp_path):
+    source = {"path": "tests/api/example.py", "line": 12}
+    actual_runner = "pytest" if runner == "http-pytest" else runner.split("-reporter-gap")[0]
+    record = {
+        "status": "PASS",
+        "_event_key": ("suite", "case"),
+        "attempts": [{"retry": 0, "status": "passed", "duration_ms": 10}],
+    }
+    good = {"expected": 12, "actual": 12, "passed": True, "source": source}
+    path = tmp_path / "events.json"
+    if actual_runner == "pytest":
+        stages = [
+            {
+                "event": "stage",
+                "nodeid": "node",
+                "junit_identity": ["suite", "case"],
+                "stage": v,
+                "outcome": "passed",
+                "source": source,
+            }
+            for v in ("setup", "call", "teardown")
+        ]
+        valid = {**good, "event": "synthetic_comparison", "nodeid": "node", "comparison": "typed_equality"}
+        invalid = {**valid, "comparison": "unsupported", "actual": "PRIVATE_SENTINEL"}
+        if runner == "http-pytest":
+            invalid.update(event="http_status_comparison", comparison="native_http_status_equality")
+        path.write_text("\n".join(json.dumps(item) for item in [*stages, valid, invalid, {"event": "session_finish"}]))
+    elif actual_runner == "playwright":
+        valid = {
+            "category": "expect",
+            "outcome": "completed",
+            "source": source,
+            "synthetic_equality": {"kind": "synthetic_equality", "matcher": "toBe", "outcome": "passed", **good},
+        }
+        invalid = {
+            **valid,
+            "synthetic_equality": {
+                **valid["synthetic_equality"],
+                "matcher": "unsupported",
+                "actual": "PRIVATE_SENTINEL",
+            },
+        }
+        if runner == "playwright-reporter-gap":
+            invalid = {**valid, "synthetic_equality": None, "synthetic_equality_gap": True}
+        normal = {**valid, "synthetic_equality": None}
+        path.write_text(
+            json.dumps(
+                {
+                    "cases": [
+                        {
+                            "test_id": "suite",
+                            "project": "case",
+                            "retry": 0,
+                            "status": "passed",
+                            "duration_ms": 10,
+                            "source": source,
+                            "steps": [valid, invalid, normal],
+                        }
+                    ]
+                }
+            )
+        )
+    else:
+        valid = {"expected": 12, "actual": 12, "passed": True, "line": 12, "attemptIndex": 0}
+        candidates = [valid, {**valid, "actual": "PRIVATE_SENTINEL", "line": None}]
+        event = {
+            "classname": "suite",
+            "name": "case",
+            "file": "frontend/src/test/example.test.ts",
+            "line": 12,
+            "status": "passed",
+            "attempts": [{"state": "passed", "retryIndex": 0, "durationMs": 10}],
+            "syntheticComparisons": candidates,
+        }
+        if runner == "vitest-reporter-gap":
+            event.update(syntheticComparisons=[valid], comparisonEvidenceGaps=1)
+        path.write_text(json.dumps({"cases": [event]}))
+    snap.attach_events([record], path, actual_runner)
+    assert any(
+        item.get("comparison") == "typed_equality" and item.get("passed") is True for item in record["proof_items"]
+    )
+    assert sum(item["kind"] == "coverage_notice" for item in record["proof_items"]) == 1
+    assert "PRIVATE_SENTINEL" not in json.dumps(record)
+
+
+@pytest.mark.parametrize("variant", ["valid", "missing", "duplicate", "wrong_case", "unsafe_identity", "unsafe_status"])
+def test_authorization_observation_is_exact_case_bound_and_redacted(variant, tmp_path):
+    import xml.etree.ElementTree as ET
+
+    name = "test_authz_matrix[edge|GET /health|anonymous]"
+    klass = "tests.security.test_authz_matrix"
+    source = {"path": "tests/security/test_authz_matrix.py", "line": 521}
+    payload = {
+        "schema_version": 1,
+        "fixture": "synthetic_authz_matrix",
+        "mode": "edge",
+        "route_template": "GET /health",
+        "identity_label": "anonymous",
+        "http_status": 200,
+        "edge_not_found_shape": None,
+        "expected_allowed": True,
+        "observed_not_denied": True,
+        "source": source,
+    }
+    if variant == "wrong_case":
+        payload["route_template"] = "GET /other"
+    if variant == "unsafe_identity":
+        payload["identity_label"] = "PRIVATE_SENTINEL"
+    if variant == "unsafe_status":
+        payload["http_status"] = "PRIVATE_SENTINEL"
+    suite = ET.Element("testsuite")
+    case = ET.SubElement(suite, "testcase", classname=klass, name=name, time="0.01")
+    properties = ET.SubElement(case, "properties")
+    if variant != "missing":
+        ET.SubElement(properties, "property", name="qa_authz_observation_v1", value=json.dumps(payload))
+    if variant == "duplicate":
+        ET.SubElement(properties, "property", name="qa_authz_observation_v1", value=json.dumps(payload))
+    report = tmp_path / "authz.xml"
+    ET.ElementTree(suite).write(report)
+    rows = snap.parse_junit(report, **_common())
+    stages = [
+        {
+            "event": "stage",
+            "nodeid": "native-node",
+            "junit_identity": [klass, name],
+            "stage": v,
+            "outcome": "passed",
+            "source": source,
+        }
+        for v in ("setup", "call", "teardown")
+    ]
+    events = tmp_path / "authz.jsonl"
+    events.write_text("\n".join(json.dumps(e) for e in [*stages, {"event": "session_finish"}]))
+    snap.attach_events(rows, events, "pytest")
+    proof = rows[0]["proof_items"]
+    if variant == "valid":
+        assert any(
+            "HTTP 200" in item["description"]
+            and "not independently verified" in item["description"]
+            and item.get("line") == 521
+            for item in proof
+        )
+    else:
+        assert any(item["kind"] == "coverage_notice" for item in proof)
+    assert "PRIVATE_SENTINEL" not in json.dumps(rows)
+    assert rows[0]["semantic_proof_status"] == "unverified"  # observation alone is not a verified comparison

@@ -23,7 +23,7 @@ type SyntheticEquality = {
 };
 function safeScalar(value: unknown): value is number | boolean {
   return typeof value === 'boolean' ||
-    typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 1_000_000;
+    typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 1_000_000 && !Object.is(value, -0);
 }
 function syntheticEquality(step: TestStep): SyntheticEquality | null {
   if (step.category !== 'test.step' || step.title !== 'synthetic-equality') return null;
@@ -60,10 +60,14 @@ function collect(steps: TestStep[], depth = 0): Record<string, unknown>[] {
   return steps.flatMap(step => {
     const category = categories.has(step.category) ? step.category : 'other';
     const skipped = (step.annotations ?? []).some(a => a.type === 'skip' || a.type === 'fixme');
+    const comparison = syntheticEquality(step);
+    // An ordinary step never requested operand capture. A recognized wrapper
+    // did, so an unavailable or malformed result is an explicit proof gap.
+    const comparisonGap = step.category === 'test.step' && step.title === 'synthetic-equality' && comparison === null;
     return [{category, operation: operation(step), source: source(step.location), duration_ms: step.duration,
       outcome: step.error ? 'error' : step.duration < 0 ? 'incomplete' : 'completed',
       error_kind: step.error ? category === 'expect' ? 'assertion' : category === 'pw:api' ? 'playwright' : 'step' : null,
-      depth, skipped, synthetic_equality: syntheticEquality(step)}, ...collect(step.steps, depth + 1)];
+      depth, skipped, synthetic_equality: comparison, ...(comparisonGap ? {synthetic_equality_gap: true} : {})}, ...collect(step.steps, depth + 1)];
   });
 }
 

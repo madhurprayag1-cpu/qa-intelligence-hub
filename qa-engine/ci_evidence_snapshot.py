@@ -35,6 +35,7 @@ import xml.etree.ElementTree as ET
 
 from export_test_history import safe_id
 from flaky_tests import playwright_test_id
+from per_case_evidence import read_json
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -108,6 +109,63 @@ def _labels(prev: Dict[str, Any], path: str, feature: str) -> Dict[str, Any]:
     }
 
 
+def _authz_observation(case: ET.Element, classname: str, name: str) -> Optional[Dict[str, Any]]:
+    """Bound a safe JUnit observation to its exact synthetic authorization case."""
+    if classname != "tests.security.test_authz_matrix" or not name.startswith("test_authz_matrix["):
+        return None
+    gap = _proof("coverage_notice", "Authorization observation missing, malformed or not bound to this testcase.")
+    values = [p.get("value") for p in case.findall("properties/property") if p.get("name") == "qa_authz_observation_v1"]
+    if len(values) != 1 or not isinstance(values[0], str) or len(values[0]) > 2048:
+        return gap
+    try:
+        data = read_json(values[0].encode())
+    except (ValueError, UnicodeError):
+        return gap
+    if not isinstance(data, dict) or set(data) != {
+        "schema_version",
+        "fixture",
+        "mode",
+        "route_template",
+        "identity_label",
+        "http_status",
+        "edge_not_found_shape",
+        "expected_allowed",
+        "observed_not_denied",
+        "source",
+    }:
+        return gap
+    mode, route, identity = data["mode"], data["route_template"], data["identity_label"]
+    status, shape = data["http_status"], data["edge_not_found_shape"]
+    source = _safe_source(data["source"])
+    if (
+        type(data["schema_version"]) is not int
+        or data["schema_version"] != 1
+        or data["fixture"] != "synthetic_authz_matrix"
+        or mode not in ("edge", "app")
+        or identity not in ("anonymous", "passenger", "other_passenger", "qa_engineer", "admin", "release_manager")
+        or not isinstance(route, str)
+        or len(route) > 128
+        or not re.fullmatch(r"(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) /[A-Za-z0-9_./{}-]*", route)
+        or name != f"test_authz_matrix[{mode}|{route}|{identity}]"
+        or type(status) is not int
+        or not 100 <= status <= 599
+        or type(data["expected_allowed"]) is not bool
+        or type(data["observed_not_denied"]) is not bool
+        or ((type(shape) is not bool) if mode == "edge" and status == 404 else shape is not None)
+        or not source
+        or source.get("path") != "tests/security/test_authz_matrix.py"
+        or not source.get("line")
+    ):
+        return gap
+    # This is a report-bound observation, not a trusted independent oracle.
+    # Do not publish raw response bodies, request data or candidate route labels.
+    return _proof(
+        "execution",
+        f"Runner-recorded authorization observation: HTTP {status}; expected authorization {'allowed' if data['expected_allowed'] else 'denied'}; observed {'not denied' if data['observed_not_denied'] else 'denied'}; not independently verified.",
+        source,
+    )
+
+
 def parse_junit(
     xml_path: Path, *, revision: str, run_id: str, previous: Dict[str, Dict[str, Any]], runner: str = "pytest"
 ) -> List[Dict[str, Any]]:
@@ -155,8 +213,10 @@ def parse_junit(
                 )
         feature = name.split("[")[0].removeprefix("test_").replace("_", " ").title()
         labels = _labels(previous.get(test_id, {}), classname, feature)
+        authz_proof = _authz_observation(case, classname, name) if runner == "pytest" else None
         records.append(
             {
+                **({"_authz_proof": authz_proof} if authz_proof else {}),
                 "test_id": test_id,
                 "stable_test_id": test_id,
                 "evidence_report_sha256": report_sha,
@@ -342,6 +402,16 @@ def _http_status_proof(event: Any) -> Optional[Dict[str, Any]]:
     return item
 
 
+def _comparison_or_gap(proof: List[Dict[str, Any]], item: Optional[Dict[str, Any]]) -> None:
+    # A runner that explicitly attempted a comparison must not silently omit
+    # malformed or unavailable proof. Preserve only a sanitized blocker.
+    proof.append(
+        item
+        if item is not None
+        else _proof("coverage_notice", "Explicit runtime comparison evidence invalid or unavailable.")
+    )
+
+
 def attach_events(records: List[Dict[str, Any]], events_path: Optional[Path], runner: str) -> None:
     """Attach only allowlisted recorded event metadata. Never copy runtime values or log text."""
     by_key: Dict[tuple, list] = {}
@@ -388,6 +458,8 @@ def attach_events(records: List[Dict[str, Any]], events_path: Optional[Path], ru
                 or sorted(e.get("stage") for e in stages if e.get("event") == "stage") != ["call", "setup", "teardown"]
             ):
                 continue
+            if record.get("_authz_proof"):
+                proof.append(record["_authz_proof"])
             for e in events:
                 if e.get("event") == "assertion_pass":
                     proof.append(
@@ -398,14 +470,12 @@ def attach_events(records: List[Dict[str, Any]], events_path: Optional[Path], ru
                         )
                     )
                 elif e.get("event") == "http_status_comparison":
-                    item = _http_status_proof(e)
-                    if item:
-                        proof.append(item)
+                    _comparison_or_gap(proof, _http_status_proof(e))
                 elif e.get("event") == "synthetic_comparison":
+                    item = None
                     if e.get("comparison") == "typed_equality":
                         item = _synthetic_proof(e.get("expected"), e.get("actual"), e.get("passed"), e.get("source"))
-                        if item:
-                            proof.append(item)
+                    _comparison_or_gap(proof, item)
                 elif e.get("event") in {"stage", "subtest"}:
                     stage, outcome = e.get("stage"), e.get("outcome")
                     if stage not in {"setup", "call", "teardown"} or outcome not in {"passed", "failed", "skipped"}:
@@ -442,6 +512,8 @@ def attach_events(records: List[Dict[str, Any]], events_path: Optional[Path], ru
                 proof.append(_proof("execution", f"Browser attempt {retry + 1}: {status}", source))
                 for step in e.get("steps", []):
                     comparison = step.get("synthetic_equality")
+                    comparison_gap = step.get("synthetic_equality_gap", False) is not False
+                    item = None
                     if (
                         isinstance(comparison, dict)
                         and comparison.get("kind") == "synthetic_equality"
@@ -455,8 +527,8 @@ def attach_events(records: List[Dict[str, Any]], events_path: Optional[Path], ru
                                 observed == "passed",
                                 comparison.get("source"),
                             )
-                            if item:
-                                proof.append(item)
+                    if comparison is not None or comparison_gap:
+                        _comparison_or_gap(proof, None if comparison_gap else item)
                     category, outcome = step.get("category"), step.get("outcome")
                     if category not in {"expect", "hook", "test.step", "pw:api", "fixture", "test.attach"}:
                         continue
@@ -514,20 +586,25 @@ def attach_events(records: List[Dict[str, Any]], events_path: Optional[Path], ru
                         )
                     )
             record["attempts"] = attempts
-            for comparison in event.get("syntheticComparisons", []):
-                if not isinstance(comparison, dict):
-                    continue
-                attempt_index = comparison.get("attemptIndex")
-                if type(attempt_index) is not int or not 0 <= attempt_index < len(attempts):
-                    continue
-                item = _synthetic_proof(
-                    comparison.get("expected"),
-                    comparison.get("actual"),
-                    comparison.get("passed"),
-                    {"path": event.get("file"), "line": comparison.get("line")},
-                )
-                if item:
-                    proof.append(item)
+            gap_count = event.get("comparisonEvidenceGaps", 0)
+            if type(gap_count) is not int or gap_count != 0:
+                _comparison_or_gap(proof, None)
+            comparisons = event.get("syntheticComparisons", [])
+            if not isinstance(comparisons, list):
+                _comparison_or_gap(proof, None)
+                comparisons = []
+            for comparison in comparisons:
+                item = None
+                if isinstance(comparison, dict):
+                    attempt_index = comparison.get("attemptIndex")
+                    if type(attempt_index) is int and 0 <= attempt_index < len(attempts):
+                        item = _synthetic_proof(
+                            comparison.get("expected"),
+                            comparison.get("actual"),
+                            comparison.get("passed"),
+                            {"path": event.get("file"), "line": comparison.get("line")},
+                        )
+                _comparison_or_gap(proof, item)
         if not proof:
             continue
         record.update(
@@ -617,6 +694,7 @@ def build_snapshot(
         raise SnapshotError("duplicate test_id values in the reports")
     for record in records:
         record.pop("_event_key", None)
+        record.pop("_authz_proof", None)
     total = len(records)
     passed = sum(r["status"] == "PASS" for r in records)
     failed = sum(r["status"] == "FAIL" for r in records)
