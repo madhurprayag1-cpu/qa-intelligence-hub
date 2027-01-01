@@ -144,3 +144,67 @@ evidence and outcome. A live stop or revocation blocks any future merge or
 promotion, reconciles pending effects and allows only authorized safe recovery
 of already in-flight effects. If live authorization cannot be rechecked at a
 side-effect boundary, stop. No fabricated evidence or suppressed checks.
+
+### Native owner receipt and revocation interface (not activated)
+
+`qa-engine/autonomous/owner_receipts.py` implements the read-only native
+enrollment and immediate pre-effect verification interface. It independently
+checks the stable GitHub repository ID 1388965427 and owner user ID 319749839,
+login `madhurprayag1-cpu`, through native repository metadata. No GitHub App,
+secret, account permission, new workflow or actual issue/comment is created by
+this interface. The owner must author the actual requirement and scope record.
+
+The owner writes an explicit open feature-request issue with unique acceptance
+criteria and a low-risk/no-dependency declaration. The receipt digest is an
+SHA-256 over the exact issue title/body and native issue/repository/owner
+identities; it is separate from the existing planner digest. The owner
+independently supplies the expected digest and action scope in an unedited native
+comment, with this exact prefix on its own line:
+
+```text
+QA-HUB-OWNER-SCOPE-V1
+```
+
+The following JSON object (one complete object, no additional prose) must specify
+`repository`, `repository_id`, `owner_id`, `issue_number`, `issue_id`,
+`requirement_digest`, `base_sha`, `allowed_paths` (exact unique ordered list),
+`operations` (only `["modified"]`), `purpose` (either `"merge"` or `"release"`,
+never implicit release from merge), `risk` (only `"low"`), `policy_sha`,
+`expires_at` (UTC timestamp, at most seven days after creation), `max_attempts`
+(1–3), `max_runtime_seconds` (1–7200), `max_spend_usd_cents` (exactly integer
+zero), and `free_only` (true). Unknown fields, incomplete or duplicate owner
+receipts, edited receipts, changed requirement content, policy/base/scope drift,
+app-mediated records, other actor IDs, closed/deleted issues, missing native
+metadata, expired scopes and exhausted counters block. Nonowner comments cannot
+supply consent or revocation. Only the exact approved low-risk paths in the
+reviewed policy may qualify; the full independent diff/risk gate still applies.
+
+Enrollment is read-only and yields a comment ID/body digest/creation-time pin,
+not authority for an effect. The orchestrator must durably persist this pin,
+usage counters and revocation state in protected trusted storage (not candidates,
+public artifacts, issue text or model output). The `reverify_for_effect`
+interface requires that existing pin, exact expected revisions/paths/purpose,
+free-only counters and current time. It independently reacquires native repository,
+issue and complete paginated comments, verifies the owner receipt, re-reads the
+exact issue/comment/repository, and checks scope/expiry/retry/runtime. It must
+run immediately before each effect. The caller must atomically reserve attempts
+and time in protected state, reconcile any uncertain effects, and persist
+revocation before further effects. This module alone performs none of them.
+
+The owner may delete or edit the original receipt (the exact pinned identity
+then fails). The owner may also place a separate marker on the same issue with
+the prefix `QA-HUB-OWNER-REVOKE-V1` followed by a JSON object containing
+`receipt_comment_id` and `receipt_sha256`. A matching owner marker blocks even
+if its digest is mistyped; persist a permanent tombstone, never clear it if the
+marker later disappears. A marker deleted before any observer sees it cannot be
+detected retrospectively; deletion/edit of the original receipt is the more
+direct stop. Native reads and downstream writes are not atomic, so this module
+does not claim race-free cancellation. Fail closed if protected state,
+fresh live checks or safe effect reservation/reconciliation are unavailable.
+
+Activation still requires reviewed native integration, protected state setup,
+owner-confirmed actual enrollment/receipts, an effective live stop, independent
+risk gates and complete required test/release evidence. No standing scope
+receipt supersedes critical exact approval, native branch/environment rules,
+or authentic staging/rollback verification. Provider spend and automatic
+production release remain off.
