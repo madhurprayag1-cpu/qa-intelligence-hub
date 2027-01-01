@@ -12,6 +12,9 @@ PRIOR_TEST_BLOB = "6784022bd63f0d448f895984f8fc8c377a872ad3"
 SOURCE = "tests/database/test_check_constraints.py"
 CONSTRAINT = "ck_flights_available_seats_within_capacity"
 PROPERTY = "qa_db_seat_boundary_v1"
+# Only this instrumentation blob and its exact call lines were reviewed.
+INSTRUMENTATION_BLOB = "8661a766a5ea53bb7dc8699f5aa449515ecfe6fe"
+SOURCE_LINES = {"insert": 334, "update": 354}
 CASES = {
     f"{SOURCE}::test_updating_a_flight_out_of_its_seat_range_is_refused[-2]": ("update", -2),
     f"{SOURCE}::test_updating_a_flight_out_of_its_seat_range_is_refused[11]": ("update", 11),
@@ -50,8 +53,10 @@ def observe(*, dialect, operation, seats, capacity, error=None):
 
 def matches_reference(nodeid, observation):
     """Strict exact tuple match against independent frozen SQL rule, not model enums."""
+    if type(nodeid) is not str:
+        return False
     case = CASES.get(nodeid)
-    if case is None or not isinstance(observation, dict):
+    if case is None or type(observation) is not dict:
         return False
     operation, seats = case
     accepted = 0 <= seats <= 10
@@ -82,12 +87,22 @@ def validate_case_properties(nodeid, properties):
             result[key] = value
         return result
 
-    values = [value for key, value in properties if key == PROPERTY]
-    if len(values) != 1 or type(values[0]) is not str:
+    if type(nodeid) is not str or nodeid not in CASES or type(properties) not in (list, tuple):
+        return False
+    values = []
+    for entry in properties:
+        if type(entry) not in (tuple, list) or len(entry) != 2:
+            return False
+        key, value = entry
+        if type(key) is not str or type(value) is not str:
+            return False
+        if key == PROPERTY:
+            values.append(value)
+    if len(values) != 1 or len(values[0]) > 4096:
         return False
     try:
         record = json.loads(values[0], object_pairs_hook=unique_object)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
         return False
     if type(record) is not dict or set(record) != {"nodeid", "source", "observation"}:
         return False
@@ -98,6 +113,6 @@ def validate_case_properties(nodeid, properties):
         and set(source) == {"path", "line"}
         and source["path"] == SOURCE
         and type(source["line"]) is int
-        and source["line"] > 0
+        and source["line"] == SOURCE_LINES[CASES[nodeid][0]]
         and matches_reference(nodeid, record["observation"])
     )

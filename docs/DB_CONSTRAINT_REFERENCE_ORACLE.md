@@ -11,8 +11,12 @@ metadata determines expected outcomes. Insert 0/10 and update -2/11 with capacit
 The JUnit property records actual SQLSTATE 23514 and exact diagnostic constraint
 name for rejected updates, or successful flush for accepted inserts. SQLite
 does not emit PostgreSQL proof. Unexpected diagnostic values are redacted, never
-converted into a success. Missing/malformed/duplicate properties or wrong case
-or constraint fail the standalone reference check.
+converted into a success. Missing/malformed/duplicate properties or wrong case,
+constraint or exact source line fail the standalone reference check. The reviewed
+instrumentation source blob is 8661a766a5ea53bb7dc8699f5aa449515ecfe6fe,
+with insert line 334 and update line 354. Integration must independently verify
+that exact blob (or review and pin a new revision) against the native run; a
+matching line in arbitrary source is not an attestation.
 
 Native PostgreSQL execution is not available in the current cloud environment;
 local fixtures test format, rejection and existing SQLite assertions only.
