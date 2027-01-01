@@ -275,31 +275,9 @@ scope. A worker cannot authorize itself. A merge never authorizes promotion.
 
 ### Owner-scoped unattended delivery (activation-gated)
 
-The owner has authorized implementation of the narrow routine delivery policy
-described in [the multi-agent rules](docs/MULTI_AGENT_RULES.md#5-owner-scoped-unattended-delivery-activation-gated).
-Its initial policy and activation mechanism are themselves critical changes:
-review and approve the exact base/head before activation. Until a separately
-verified workflow activates the policy, existing exact approval requirements
-remain in force. Do not enable release, staging, provider or publisher flags
-through this document.
-
-Once activated, routine owner-authorized, low-risk changes in recorded scope
-may merge without another per-PR owner approval. Require exact candidate/base
-verification, independent review, all mandatory canonical CI and browser checks,
-evidence completeness (including required semantic proof, not runner PASS alone),
-zero required failures/skips/flakes, resolved review
-threads and native repository protections. Unknown scope, critical/security/auth,
-payment/data/migration/credential/permission, governance/gate changes, and any
-new spend require exact owner approval. Missing, stale or failed evidence blocks
-even when approval exists.
-
-Promotion is separately authorized through the protected workflow: authentic
-isolated staging promotion, forced smoke failure, verified restoration,
-compatibility checks, exact READY build, safe post-promotion smoke and recovery.
-No direct main writes, native bypass, real customer data or gate weakening.
-Revocation or emergency stop blocks future effects; reconcile pending work and
-perform only authorized safe recovery for in-flight releases. Recheck active
-authorization at each consequential boundary. A merge is not a deployment.
+The owner-approved implementation is described in [the multi-agent rules](docs/MULTI_AGENT_RULES.md#5-owner-scoped-unattended-delivery-activation-gated). Critical policy activation itself requires exact approval; exact approval remains mandatory until a verified workflow activates standing scope. No release/provider/staging/publisher flags are enabled by this document.
+After activation only scoped low-risk changes may merge automatically after independent exact-base/head CI/browser, complete required semantic proof, zero failures/skips/flakes, resolved threads and native protections. Critical, ambiguous, auth/payment/data/migration/credential/permission, governance/gate changes or spend require exact owner approval. Missing evidence blocks.
+Promotion remains independently protected: isolated staging, forced failure, verified rollback, compatible migration, exact READY build and smoke/recovery. No direct main writes, gate bypass, real customer data or new spend. Recheck live authorization before every effect; revocation stops future effects and ambiguous effects must be reconciled. Merge is not deployment.
 
 ## Key links
 
