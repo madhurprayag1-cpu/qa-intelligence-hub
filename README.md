@@ -3,23 +3,26 @@
 [![CI Pipeline](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A test engineering portfolio project: five small demo domains (airline, healthcare, fintech, e-commerce, telecom) in one web app, with the test suites, CI checks and release gate that test them. Built by Madhur Prayag. It is not a commercial product.
+**A production-oriented quality engineering portfolio by Madhur Prayag.** Five synthetic business domains (airline, healthcare, fintech, e-commerce and telecom) share one tested FastAPI/React application, PostgreSQL data store, evidence catalog and gated GitHub Actions delivery pipeline. This is a portfolio demo, not a commercial service.
 
-**Live demo (read-only): https://qa-intelligence-hub-flax.vercel.app**
+**[Live demo (read-only)](https://qa-intelligence-hub-flax.vercel.app)** · **[Engineering & Release Overview](https://qa-intelligence-hub-flax.vercel.app/?tab=qa-platform&subtab=engineering)** (available after this revision is promoted) · [GitHub Actions](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions) · [Serving revision](https://qa-intelligence-hub-flax.vercel.app/qa/release/serving-revision)
+
+## Five-minute interview walkthrough
+
+| Question | What to inspect |
+|---|---|
+| What business problem does it solve? | A single test harness exercises five domains and intentional failure modes. See [architecture](docs/ARCHITECTURE.md) and [demo walkthrough](docs/DEMO_WALKTHROUGH.md). |
+| How are changes validated? | [CI pipeline](.github/workflows/ci.yml), [release gate](qa-engine/quality_gate.py) and [requirement coverage](COVERAGE_MATRIX.md). Required release checks fail closed; a skipped or failed test is not a pass. |
+| Can I see results? | Engineering & Release Overview connects stored run evidence, readiness, revision comparison and measured historical metrics. Test Explorer, Run Explorer and QA Value provide detail. |
+| How are security and recovery handled? | [Authorization matrix](tests/security/test_authz_matrix.py), [threat model](docs/THREAT_MODEL.md), [deployment runbook](docs/DEPLOYMENT.md) and native workflow evidence. Production promotion is separately gated and may lag main. |
+
+**Recent verified candidate evidence (1 Jan 2027):** [PR #407](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/pull/407) exact tested revision `b68e4e6f2bc3` passed [7,058 Pytest + 394 Chromium + 597 Vitest](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53085864616) and [1,552 additional browser executions](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53085864601), with zero failed or flaky required tests. These results belong to that candidate, not every revision or the currently serving site. See the dated stored-evidence record below and open the actual GitHub runs for newer results.
 
 ![Airline defect catalog in the app: five switchable defects, each with its trigger header and the check that catches it](tests/ui/visual/key_journeys_visual.spec.ts-snapshots/defect-catalog-chromium-linux.png)
 
-*The Airline defect catalog. CI compares the app with this picture, so it follows the current UI.*
+*The Airline defect catalog visual baseline. CI compares the app with this checked image.*
 
-## What to look at first
-
-1. The [live demo](https://qa-intelligence-hub-flax.vercel.app): the **Start here** panel has a five-step tour ([walkthrough](docs/DEMO_WALKTHROUGH.md)).
-2. The [CI pipeline](.github/workflows/ci.yml) and the [release gate](qa-engine/quality_gate.py): one failed or skipped test blocks the release.
-3. The [access matrix](tests/security/test_authz_matrix.py): every API route is called without a login and as every role.
-4. The [threat model](docs/THREAT_MODEL.md), with its open gaps and the OWASP Top 10 tables.
-5. The [architecture](docs/ARCHITECTURE.md) and the 12 to 15 minute [interview walkthrough](docs/INTERVIEW_DEMO.md).
-
-Every other document is in the [docs index](docs/README.md).
+The longer [interview walkthrough](docs/INTERVIEW_DEMO.md) and [docs index](docs/README.md) explain the implementation and limits in more detail.
 
 ## What is real and what is simulated
 

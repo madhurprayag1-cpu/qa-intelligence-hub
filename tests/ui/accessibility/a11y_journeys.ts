@@ -33,6 +33,7 @@ export const ALL_VIEWS: AppView[] = [
   { name: "QA self-heal", url: "/?tab=qa-platform&subtab=self-heal", ready: ['[data-testid="heal-selector-btn"]'] },
   { name: "QA catalog", url: "/?tab=qa-platform&subtab=catalog", ready: [".qpv-catalog-table-wrap .qpv-table-row"] },
   { name: "QA value", url: "/?tab=qa-platform&subtab=value", ready: ['[data-testid^="qa-value-section-"]'] },
+  { name: "QA engineering", url: "/?tab=qa-platform&subtab=engineering", ready: ['[data-testid="engineering-overview"]'] },
   { name: "page not found", url: "/no-such-page", ready: ["h1"] },
 ];
 
