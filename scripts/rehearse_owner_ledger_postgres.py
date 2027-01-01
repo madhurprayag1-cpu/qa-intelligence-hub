@@ -36,6 +36,7 @@ def commands(binary_dir: Path, directory: Path) -> tuple[list[str], list[str]]:
             ADMIN,
             "--auth-local=trust",
             "--auth-host=reject",
+            "--encoding=UTF8",
         ],
         [
             str(binary_dir / "postgres"),
@@ -84,6 +85,25 @@ def preflight(binary_dir: Path) -> None:
     trusted_binary_tree(binary_dir)
 
 
+def verify_bootstrap(db) -> None:
+    """Require exact login/role and UTF8 before any disposable ledger DDL."""
+    row = db.execute(
+        "SELECT current_user AS role, session_user AS login, "
+        "current_setting('server_encoding') AS server_encoding, "
+        "current_setting('client_encoding') AS client_encoding"
+    ).fetchone()
+    expected = {"role": ADMIN, "login": ADMIN, "server_encoding": "UTF8", "client_encoding": "UTF8"}
+    if row != expected:
+        # Fixed booleans only, no raw role, credential or connection values.
+        observed = row if isinstance(row, dict) else {}
+        checks = {field: observed.get(field) == value for field, value in expected.items()}
+        raise RuntimeError(
+            "Disposable PostgreSQL bootstrap mismatch "
+            f"(exact role={checks['role']}, exact login={checks['login']}, "
+            f"UTF8 server={checks['server_encoding']}, UTF8 client={checks['client_encoding']})"
+        )
+
+
 @contextmanager
 def disposable_cluster(binary_dir: Path):
     preflight(binary_dir)
@@ -117,13 +137,13 @@ def disposable_cluster(binary_dir: Path):
                         raise RuntimeError("Disposable PostgreSQL exited")
                     try:
                         with connect(ADMIN) as db:
-                            if db.execute("SELECT current_user AS role").fetchone()["role"] != ADMIN:
-                                raise RuntimeError("Disposable PostgreSQL login mismatch")
+                            verify_bootstrap(db)
                         break
                     except psycopg.OperationalError:
                         time.sleep(0.1)
                 else:
                     raise RuntimeError("Disposable PostgreSQL startup timed out")
+                print("Disposable PostgreSQL bootstrap: exact login/role and UTF8 server/client verified")
                 yield connect
             finally:
                 if server.poll() is None:

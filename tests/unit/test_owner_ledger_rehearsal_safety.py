@@ -72,3 +72,25 @@ class RehearsalSafetyTests(TestCase):
         statements = [call.args[0] for call in connect.return_value.__enter__.return_value.execute.call_args_list]
         self.assertIn("REVOKE TEMPORARY ON DATABASE postgres FROM PUBLIC", statements)
         self.assertIn("REVOKE CREATE ON SCHEMA public FROM PUBLIC", statements)
+
+    def test_initdb_uses_explicit_utf8_with_c_locale(self):
+        init, _ = commands(Path("/usr/lib/postgresql/16/bin"), Path("/tmp/private-test"))
+        self.assertIn("--encoding=UTF8", init)
+
+    def test_bootstrap_requires_exact_utf8_server_client_and_login(self):
+        from unittest.mock import MagicMock
+        from scripts.rehearse_owner_ledger_postgres import ADMIN, verify_bootstrap
+
+        good = {"role": ADMIN, "login": ADMIN, "server_encoding": "UTF8", "client_encoding": "UTF8"}
+        db = MagicMock()
+        db.execute.return_value.fetchone.return_value = good
+        verify_bootstrap(db)
+        for change in (
+            {"role": ADMIN.encode()},
+            {"login": "other"},
+            {"server_encoding": "SQL_ASCII"},
+            {"client_encoding": "SQL_ASCII"},
+        ):
+            db.execute.return_value.fetchone.return_value = {**good, **change}
+            with self.assertRaisesRegex(RuntimeError, "Disposable PostgreSQL bootstrap mismatch"):
+                verify_bootstrap(db)

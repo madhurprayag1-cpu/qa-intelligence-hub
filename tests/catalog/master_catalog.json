@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 7977,
+    "total_capabilities": 7979,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 85,
-      "platform": 7357
+      "platform": 7359
     },
     "by_layer": {
       "API": 834,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1554,
-      "UNIT": 3012,
+      "UNIT": 3014,
       "UI_E2E": 400
     },
     "by_priority": {
-      "HIGH": 7542,
+      "HIGH": 7544,
       "CRITICAL": 435
     },
     "by_status": {
       "VERIFIED": 5257,
-      "UNVERIFIED": 2720
+      "UNVERIFIED": 2722
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-50598718787-CEE18089",
@@ -6578,8 +6578,10 @@
     {"id":"CAP-PLT-TEST_ALLOWLIST_ENTRY_WITHOUT","domain":"platform","feature":"Allowlist Entry Without Reason Is Rejected","layer":"UNIT","priority":"HIGH","test_type":"NEGATIVE","description":"Auto-generated from the test name: Allowlist Entry Without Reason Is Rejected (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Allowlist Entry Without Reason Is Rejected passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_openapi_diff.py::test_allowlist_entry_without_reason_is_rejected","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_NORMALISE_DROPS_ENVIRON","domain":"platform","feature":"Normalise Drops Environment Specific Fields","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Normalise Drops Environment Specific Fields (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Normalise Drops Environment Specific Fields passes.","automation_status":"AUTOMATED","production_safe":false,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_openapi_diff.py::test_normalise_drops_environment_specific_fields","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_CLI_EXIT_CODES","domain":"platform","feature":"Cli Exit Codes","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Cli Exit Codes (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Cli Exit Codes passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_openapi_diff.py::test_cli_exit_codes","current_status":"VERIFIED"},
+    {"id":"CAP-PLT-REHEARSALSAFETYTESTS__TEST_B","domain":"platform","feature":"Rehearsalsafetytests::Bootstrap Requires Exact Utf8 Server Client And Login","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Rehearsalsafetytests::Bootstrap Requires Exact Utf8 Server Client And Login (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Rehearsalsafetytests::Bootstrap Requires Exact Utf8 Server Client And Login passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_owner_ledger_rehearsal_safety.py::RehearsalSafetyTests::test_bootstrap_requires_exact_utf8_server_client_and_login","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-REHEARSALSAFETYTESTS__TEST_D","domain":"platform","feature":"Rehearsalsafetytests::Directory Or Binary Writable Or Symlink Refused","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Rehearsalsafetytests::Directory Or Binary Writable Or Symlink Refused (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Rehearsalsafetytests::Directory Or Binary Writable Or Symlink Refused passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_owner_ledger_rehearsal_safety.py::RehearsalSafetyTests::test_directory_or_binary_writable_or_symlink_refused","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-REHEARSALSAFETYTESTS__TEST_D_1","domain":"platform","feature":"Rehearsalsafetytests::Disposable Setup Revokes Public Temp And Schema Create","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Rehearsalsafetytests::Disposable Setup Revokes Public Temp And Schema Create (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Rehearsalsafetytests::Disposable Setup Revokes Public Temp And Schema Create passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_owner_ledger_rehearsal_safety.py::RehearsalSafetyTests::test_disposable_setup_revokes_public_temp_and_schema_create","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-REHEARSALSAFETYTESTS__TEST_I","domain":"platform","feature":"Rehearsalsafetytests::Initdb Uses Explicit Utf8 With C Locale","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Rehearsalsafetytests::Initdb Uses Explicit Utf8 With C Locale (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Rehearsalsafetytests::Initdb Uses Explicit Utf8 With C Locale passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_owner_ledger_rehearsal_safety.py::RehearsalSafetyTests::test_initdb_uses_explicit_utf8_with_c_locale","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-REHEARSALSAFETYTESTS__TEST_L","domain":"platform","feature":"Rehearsalsafetytests::Loader Override Refused","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Rehearsalsafetytests::Loader Override Refused (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Rehearsalsafetytests::Loader Override Refused passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_owner_ledger_rehearsal_safety.py::RehearsalSafetyTests::test_loader_override_refused","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-REHEARSALSAFETYTESTS__TEST_M","domain":"platform","feature":"Rehearsalsafetytests::Missing Binaries Never Reports Pass","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Rehearsalsafetytests::Missing Binaries Never Reports Pass (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Rehearsalsafetytests::Missing Binaries Never Reports Pass passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_owner_ledger_rehearsal_safety.py::RehearsalSafetyTests::test_missing_binaries_never_reports_pass","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-REHEARSALSAFETYTESTS__TEST_P","domain":"platform","feature":"Rehearsalsafetytests::Pg Environment Override Refused Before Connection","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Rehearsalsafetytests::Pg Environment Override Refused Before Connection (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Rehearsalsafetytests::Pg Environment Override Refused Before Connection passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_owner_ledger_rehearsal_safety.py::RehearsalSafetyTests::test_pg_environment_override_refused_before_connection","current_status":"UNVERIFIED"},
