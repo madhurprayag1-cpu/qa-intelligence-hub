@@ -41,7 +41,7 @@ The longer [interview walkthrough](docs/INTERVIEW_DEMO.md) and [docs index](docs
 
 ## How AI was used
 
-I built this project with AI coding agents, mainly Claude. Claude is named as author or co-author in 219 of the 480 commits on main (26 Dec 2026), and it wrote much of the code, the tests and the documents. I chose the goal, the five domains and the rules the agents must follow, and I decided which findings to fix. The rules are in the repo: every change goes through a pull request, required checks must pass, and only I approve a merge or a production deploy. I reviewed the results and the evidence, not every line of code.
+I built this project with AI coding agents, mainly Claude. Claude is named as author or co-author in 219 of the 480 commits on main (26 Dec 2026), and it wrote much of the code, the tests and the documents. I chose the goal, the five domains and the rules the agents must follow, and I decided which findings to fix. The rules are in the repo: every change goes through a pull request, required checks must pass, and exact owner approval remains required until an independently verified owner-scoped policy is activated. I reviewed the results and the evidence, not every line of code.
 
 ## Test results
 
