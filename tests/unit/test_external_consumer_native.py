@@ -217,14 +217,26 @@ def test_oversize_native_artifact_is_never_downloaded():
 @pytest.mark.parametrize("field", ["ready_for_execution", "publication_authorized", "release_authorized"])
 def test_preparation_authority_flags_cannot_be_initialized_true(field):
     result = prepare(NativeFixture())
-    with pytest.raises(ValueError):
+    # dataclasses.replace rejects init=False with ValueError in Python 3.12
+    # and TypeError in 3.13. Require the exact field-specific rejection.
+    with pytest.raises(
+        (TypeError, ValueError),
+        match=rf"^field {field} is declared with init=False, it cannot be specified with replace\(\)$",
+    ):
         replace(result, **{field: True})
+    assert result.ready_for_execution is False
+    assert result.publication_authorized is False
+    assert result.release_authorized is False
 
 
 def test_development_request_operation_cannot_be_overridden():
     request = prepare(NativeFixture()).request
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        (TypeError, ValueError),
+        match=r"^field operation is declared with init=False, it cannot be specified with replace\(\)$",
+    ):
         replace(request, operation="merge")
+    assert request.operation == "development"
 
 
 def test_branch_inventory_missing_known_main_is_inconsistent():
