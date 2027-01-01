@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import http.client
 import json
+import re
 import sqlite3
 from pathlib import Path
 
@@ -68,9 +69,31 @@ def probe(port: int) -> dict[str, object]:
         raise ValueError("invalid port")
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     try:
-        connection.request("GET", "/airports")
-        response = connection.getresponse()
-        return inspect_response(response.status, response.read(8193))
+        connection.request("GET", "/airports", headers={"Connection": "close"})
+        with connection.getresponse() as response:
+            types = response.headers.get_all("Content-Type", [])
+            lengths = response.headers.get_all("Content-Length", [])
+            if (
+                response.status != 200
+                or response.headers.defects
+                or len(types) != 1
+                or not re.fullmatch(r'application/json(?:[ \t]*;[ \t]*charset=(?:utf-8|"utf-8"))?', types[0], re.I)
+                or len(lengths) != 1
+                or not re.fullmatch(r"[0-9]{1,4}", lengths[0])
+                or response.headers.get_all("Transfer-Encoding")
+                or response.headers.get_all("Content-Encoding")
+            ):
+                raise ValueError("unsupported or ambiguous HTTP response")
+            length = int(lengths[0])
+            if length > 8192 or response.fp is None:
+                raise ValueError("invalid HTTP response length")
+            # Read one extra byte from the bounded socket stream; http.client.read(n)
+            # otherwise clamps to Content-Length and hides surplus bytes or short reads.
+            # Requesting connection close means unknown/unterminated framing times out.
+            raw = response.fp.read(length + 1)
+            if len(raw) != length:
+                raise ValueError("HTTP body length mismatch")
+            return inspect_response(response.status, raw)
     finally:
         connection.close()
 

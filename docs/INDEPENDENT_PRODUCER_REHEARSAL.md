@@ -11,7 +11,10 @@ sorts by airport code and returns precisely the seven fields;
 defines the fixture schema. Both files were unchanged at candidate 443f380.
 The observer creates a fresh SQLite database using fixed SQL and independently
 chooses exact expected values, including boolean identity. No candidate test
-or self-reported result is consumed. The probe emits digests, not body content.
+or self-reported result is consumed. The probe emits digests, not body content. It requires exactly one JSON Content-Type
+(with optional UTF-8 charset), one bounded Content-Length, no transfer or
+content encoding, and a complete connection-close body with no surplus bytes.
+Unsupported framing, redirects, header ambiguity and truncation fail closed.
 
 Run only in an isolated synthetic checkout, with a fresh local SQLite file:
 `python scripts/rehearse_independent_airport_probe.py --seed <new-local-db>`.
