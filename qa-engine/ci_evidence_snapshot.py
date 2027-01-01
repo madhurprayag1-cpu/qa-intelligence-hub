@@ -26,10 +26,15 @@ from __future__ import annotations
 import argparse
 import base64
 import gzip
+import hashlib
+import math
 import json
 import re
 import sys
 import xml.etree.ElementTree as ET
+
+from export_test_history import safe_id
+from flaky_tests import playwright_test_id
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -104,43 +109,73 @@ def _labels(prev: Dict[str, Any], path: str, feature: str) -> Dict[str, Any]:
 
 
 def parse_junit(
-    xml_path: Path, *, revision: str, run_id: str, previous: Dict[str, Dict[str, Any]]
+    xml_path: Path, *, revision: str, run_id: str, previous: Dict[str, Dict[str, Any]], runner: str = "pytest"
 ) -> List[Dict[str, Any]]:
-    root = ET.parse(xml_path).getroot()
+    if runner not in {"pytest", "vitest"}:
+        raise SnapshotError("unsupported JUnit runner")
+    raw_report = xml_path.read_bytes()
+    report_sha = hashlib.sha256(raw_report).hexdigest()
+    if b"<!DOCTYPE" in raw_report.upper() or b"<!ENTITY" in raw_report.upper():
+        raise SnapshotError("Unsupported XML declaration")
+    root = ET.fromstring(raw_report)
     suite_ts = next((s.get("timestamp") for s in root.iter("testsuite") if s.get("timestamp")), None)
     records = []
     for case in root.iter("testcase"):
         classname, name = case.get("classname", ""), case.get("name", "")
-        test_id = f"pytest::{classname}::{name}"
+        test_id = f"{runner}::{classname}::{name}"
         failure = case.find("failure")
         if failure is None:
             failure = case.find("error")
         skipped = case.find("skipped")
         if failure is not None:
-            status, actual = "FAIL", "pytest reported failure"
-            reason = (failure.get("message") or failure.text or "Assertion failed")[:500]
+            status, actual = "FAIL", f"{runner} reported failure"
+            reason = "Runner reported a failure; raw diagnostic retained in CI artifact, not public snapshot."
         elif skipped is not None:
-            status, actual, reason = "SKIPPED", "Test skipped", skipped.get("message")
+            status, actual, reason = "SKIPPED", "Test skipped", "Runner reported a skipped test."
+        elif any(child.tag not in {"properties", "system-out", "system-err"} for child in case):
+            status, actual, reason = (
+                "FAIL",
+                "Unrecognized JUnit result",
+                "Required native outcome evidence unavailable.",
+            )
         else:
-            status, actual, reason = "PASS", "Test passed", None
-        duration = round(float(case.get("time") or 0.0), 3)
+            status, actual, reason = "PASS", "JUnit testcase reports no failure/error/skip", None
+        try:
+            duration = float(case.get("time", "nan"))
+            if not math.isfinite(duration) or duration < 0:
+                raise ValueError()
+            duration = round(duration, 3)
+        except (ValueError, OverflowError):
+            duration = 0.0
+            if status == "PASS":
+                status, actual, reason = (
+                    "FAIL",
+                    "Invalid native duration",
+                    "Required native outcome evidence unavailable.",
+                )
         feature = name.split("[")[0].removeprefix("test_").replace("_", " ").title()
         labels = _labels(previous.get(test_id, {}), classname, feature)
         records.append(
             {
                 "test_id": test_id,
+                "stable_test_id": test_id,
+                "evidence_report_sha256": report_sha,
+                "semantic_proof_status": "unverified",
+                "evidence_level": "runner_report",
+                "_event_key": [classname, name],
                 "domain": labels["domain"],
                 "feature": labels["feature"],
                 "layer": labels["layer"] or classify_layer(classname),
                 "status": status,
-                "expected": "Test completes with all assertions passing",
+                "expected": "Test runner reports completion without failure, error or skip",
                 "actual": actual,
                 "duration": duration,
                 "environment": ENVIRONMENT,
                 "timestamp": suite_ts,
-                "agent": "GitHubActions-Pytest",
+                "agent": "GitHubActions-Pytest" if runner == "pytest" else "GitHubActions-Vitest",
                 "evidence": (
-                    f"GitHub Actions CI run #{run_id}; JUnit XML testcase {classname}::{name}; "
+                    f"GitHub Actions CI run #{run_id}; {runner} JUnit XML testcase {classname}::{name}; "
+                    f"report SHA-256 {report_sha}; "
                     f"duration {duration}s; source revision {revision}"
                 ),
                 "failure_reason": reason,
@@ -151,93 +186,385 @@ def parse_junit(
     return records
 
 
-_PW_STATUS = {"expected": "PASS", "flaky": "PASS", "skipped": "SKIPPED", "unexpected": "FAIL"}
-
-
 def parse_playwright(
     json_path: Path, *, revision: str, run_id: str, run_url: str, previous: Dict[str, Dict[str, Any]]
 ) -> List[Dict[str, Any]]:
-    report = json.loads(json_path.read_text(encoding="utf-8"))
+    raw_report = json_path.read_bytes()
+    report_sha = hashlib.sha256(raw_report).hexdigest()
+    report = json.loads(raw_report)
     records: List[Dict[str, Any]] = []
 
-    def visit(suite: Dict[str, Any], file_name: str) -> None:
+    def visit(suite: Dict[str, Any], file_name: str, titles: List[str]) -> None:
         file_name = suite.get("file") or file_name
+        own = suite.get("title", "")
+        name_path = titles + ([own] if own and own != file_name else [])
         for spec in suite.get("specs", []):
             spec_file = (spec.get("file") or file_name).split("/")[-1]
             title = spec.get("title", "")
             test_id = f"playwright::{spec_file}:{spec.get('line')}::{title}"
             for test in spec.get("tests", []):
-                results = test.get("results") or [{}]
-                final = results[-1]
+                project = test.get("projectName")
+                parts = ([f"[{project}]"] if project else []) + name_path + [title]
+                stable_id = playwright_test_id(spec.get("file") or file_name, parts)
+                results = test.get("results")
+                attempts = results if isinstance(results, list) else []
+                final = attempts[-1] if attempts and isinstance(attempts[-1], dict) else {}
                 raw = test.get("status", "unexpected")
-                status = _PW_STATUS.get(raw, "FAIL")
-                if raw == "flaky":
-                    actual = (
-                        f"Playwright passed after {len(results) - 1} retr{'y' if len(results) == 2 else 'ies'} (flaky)"
-                    )
+                duration_ms = final.get("duration")
+                duration_valid = (
+                    isinstance(duration_ms, (int, float))
+                    and not isinstance(duration_ms, bool)
+                    and math.isfinite(duration_ms)
+                    and duration_ms >= 0
+                )
+                failure_reason = None
+                if raw == "skipped":
+                    status, actual = "SKIPPED", "Playwright reported skipped"
+                elif raw == "flaky":
+                    status, actual = "FAIL", "Playwright reported unstable result (flaky)"
+                    failure_reason = "Flaky result cannot establish first-attempt success"
+                elif (
+                    raw == "expected"
+                    and test.get("expectedStatus") == "passed"
+                    and len(attempts) == 1
+                    and final.get("status") == "passed"
+                    and type(final.get("retry")) is int
+                    and final["retry"] == 0
+                    and not final.get("error")
+                    and not final.get("errors")
+                    and duration_valid
+                ):
+                    status, actual = "PASS", "Playwright reported first-attempt pass"
                 else:
-                    actual = {"PASS": "Playwright reported passed", "SKIPPED": "Playwright reported skipped"}.get(
-                        status, "Playwright reported failure"
-                    )
-                error = (final.get("error") or {}).get("message")
+                    status, actual = "FAIL", "Playwright did not establish first-attempt success"
+                    failure_reason = "Missing or inconsistent passing attempt, expected outcome, retry, or duration"
                 labels = _labels(previous.get(test_id, {}), spec_file, title)
                 records.append(
                     {
                         "test_id": test_id,
+                        "stable_test_id": stable_id,
+                        "evidence_report_sha256": report_sha,
+                        "semantic_proof_status": "unverified",
+                        "evidence_level": "runner_report",
+                        "_event_key": [spec.get("id"), project],
+                        "attempts": [
+                            {
+                                "retry": attempt.get("retry") if type(attempt.get("retry")) is int else index,
+                                "status": attempt.get("status"),
+                                "duration_ms": attempt.get("duration"),
+                            }
+                            for index, attempt in enumerate(attempts)
+                            if isinstance(attempt, dict)
+                        ],
                         "domain": labels["domain"],
                         "feature": labels["feature"],
                         "layer": "UI_E2E",
                         "status": status,
-                        "expected": "Browser scenario completes with expected assertions passing",
+                        "expected": "Browser test reports a first-attempt pass with no errors",
                         "actual": actual,
-                        "duration": round((final.get("duration") or 0) / 1000.0, 3),
+                        "duration": round(duration_ms / 1000.0, 3) if duration_valid else 0,
                         "environment": ENVIRONMENT,
                         "timestamp": final.get("startTime"),
                         "agent": "GitHubActions-Playwright",
                         "evidence": (
                             f"GitHub Actions CI run #{run_id}; Playwright {spec_file}:{spec.get('line')} — {title}; "
-                            f"result={raw}; source revision {revision}; {run_url}"
+                            f"result={raw}; expected={test.get('expectedStatus')}; final={final.get('status')}; "
+                            f"attempts={len(attempts)}; report SHA-256 {report_sha}; source revision {revision}; {run_url}"
                         ),
-                        "failure_reason": None if status != "FAIL" else (error or "Playwright reported failure")[:500],
+                        "failure_reason": str(failure_reason)[:500] if failure_reason else None,
                         "defect_id": labels["defect_id"],
                         "commit_sha": revision,
                     }
                 )
         for child in suite.get("suites", []):
-            visit(child, file_name)
+            visit(child, file_name, name_path)
 
     for suite in report.get("suites", []):
-        visit(suite, "")
+        visit(suite, "", [])
     return records
+
+
+def _safe_source(value: Any) -> Optional[Dict[str, Any]]:
+    if not isinstance(value, dict):
+        return None
+    path = value.get("path") or value.get("file")
+    line = value.get("line")
+    if (
+        not isinstance(path, str)
+        or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", path)
+        or any(part in {".", "..", ".venv", "node_modules"} for part in path.split("/"))
+    ):
+        return None
+    return {"path": path, "line": line if type(line) is int and line > 0 else None}
+
+
+def _proof(kind: str, description: str, source: Any = None) -> Dict[str, Any]:
+    return {"kind": kind, "description": description, **(_safe_source(source) or {})}
+
+
+def attach_events(records: List[Dict[str, Any]], events_path: Optional[Path], runner: str) -> None:
+    """Attach only allowlisted recorded event metadata. Never copy runtime values or log text."""
+    by_key: Dict[tuple, list] = {}
+    if events_path is None or not events_path.is_file():
+        return
+    raw = events_path.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    if runner == "pytest":
+        rows = [json.loads(line) for line in raw.splitlines() if line]
+        if not rows or rows[-1].get("event") != "session_finish":
+            return
+        nodes: Dict[str, tuple] = {}
+        for row in rows:
+            if row.get("event") in {"stage", "subtest"}:
+                key = tuple(row.get("junit_identity", []))
+                if len(key) == 2 and all(isinstance(v, str) for v in key):
+                    nodes[row["nodeid"]] = key
+        for row in rows:
+            if row.get("nodeid") in nodes:
+                by_key.setdefault(nodes[row["nodeid"]], []).append(row)
+    else:
+        doc = json.loads(raw)
+        if not isinstance(doc.get("cases"), list):
+            return
+        for event in doc["cases"]:
+            key = (
+                (event.get("test_id"), event.get("project"))
+                if runner == "playwright"
+                else (event.get("classname"), event.get("name"))
+            )
+            by_key.setdefault(key, []).append(event)
+    for record in records:
+        events = by_key.get(tuple(record.get("_event_key", [])), [])
+        if not events:
+            continue
+        proof: list[dict] = []
+        source = None
+        if runner == "pytest":
+            stages = [e for e in events if e.get("event") in {"stage", "subtest"}]
+            observed = [e.get("outcome") for e in stages]
+            if record["status"] == "PASS" and (
+                any(v != "passed" for v in observed)
+                or any(e.get("expected_failure") for e in stages)
+                or sorted(e.get("stage") for e in stages if e.get("event") == "stage") != ["call", "setup", "teardown"]
+            ):
+                continue
+            for e in events:
+                if e.get("event") == "assertion_pass":
+                    proof.append(
+                        _proof(
+                            "assertion",
+                            "Pytest recorded a successful assertion; operands not published.",
+                            e.get("source"),
+                        )
+                    )
+                elif e.get("event") == "synthetic_comparison":
+                    expected, actual = e.get("expected"), e.get("actual")
+
+                    def safe_scalar(value):
+                        return type(value) is bool or (
+                            type(value) in (int, float) and math.isfinite(value) and abs(value) <= 1_000_000
+                        )
+
+                    if (
+                        safe_scalar(expected)
+                        and safe_scalar(actual)
+                        and e.get("comparison") == "typed_equality"
+                        and type(e.get("passed")) is bool
+                        and e["passed"] == (type(expected) is type(actual) and expected == actual)
+                    ):
+                        item = _proof(
+                            "assertion",
+                            "Synthetic typed equality: " + ("passed" if e["passed"] else "failed"),
+                            e.get("source"),
+                        )
+                        item.update(expected=json.dumps(expected), actual=json.dumps(actual))
+                        proof.append(item)
+                elif e.get("event") in {"stage", "subtest"}:
+                    stage, outcome = e.get("stage"), e.get("outcome")
+                    if stage not in {"setup", "call", "teardown"} or outcome not in {"passed", "failed", "skipped"}:
+                        continue
+                    if stage == "call" and e.get("event") == "stage":
+                        source = _safe_source(e.get("source"))
+                    proof.append(_proof("execution", f"Pytest {stage}: {outcome}", e.get("source")))
+                    captured = e.get("captured", {})
+                    for stream in ("stdout", "stderr", "log"):
+                        length = captured.get(stream, {}).get("bytes")
+                        if type(length) is int and length > 0:
+                            proof.append(
+                                _proof("log_reference", f"{stream}: {length} captured bytes; contents withheld.")
+                            )
+                    if outcome == "failed":
+                        proof.append(
+                            _proof(
+                                "failure",
+                                "Runner captured failure location; detailed diagnostic withheld.",
+                                e.get("failure", {}).get("source"),
+                            )
+                        )
+        elif runner == "playwright":
+            report_attempts = record.get("attempts", [])
+            observed_attempts = [(e.get("retry"), e.get("status"), e.get("duration_ms")) for e in events]
+            reported_attempts = [(e.get("retry"), e.get("status"), e.get("duration_ms")) for e in report_attempts]
+            if sorted(observed_attempts, key=lambda v: str(v[0])) != sorted(reported_attempts, key=lambda v: str(v[0])):
+                continue
+            for e in events:
+                source = _safe_source(e.get("source")) or source
+                retry, status = e.get("retry"), e.get("status")
+                if type(retry) is not int or status not in {"passed", "failed", "timedOut", "skipped", "interrupted"}:
+                    continue
+                proof.append(_proof("execution", f"Browser attempt {retry + 1}: {status}", source))
+                for step in e.get("steps", []):
+                    category, outcome = step.get("category"), step.get("outcome")
+                    if category not in {"expect", "hook", "test.step", "pw:api", "fixture", "test.attach"}:
+                        continue
+                    if outcome not in {"completed", "failed", "error", "skipped", "unknown", "incomplete"}:
+                        continue
+                    proof.append(
+                        _proof(
+                            "assertion" if category == "expect" else "execution",
+                            f"Browser {category} step: {outcome}",
+                            step.get("source"),
+                        )
+                    )
+                for stream in ("stdout_entries", "stderr_entries"):
+                    length = e.get(stream)
+                    if type(length) is int and length > 0:
+                        proof.append(
+                            _proof("log_reference", f"{stream}: {length} captured entries; contents withheld.")
+                        )
+        else:
+            if len(events) != 1:
+                continue
+            event = events[0]
+            event_status = event.get("status")
+            if event_status == "flaky" or event.get("expectedFailure") is True:
+                record["status"] = "FAIL"
+                record["actual"] = "Vitest reported a flaky or expected-failure result"
+                record["failure_reason"] = "Retries or an expected failure cannot establish first-attempt success."
+            elif record["status"] == "PASS" and event_status != "passed":
+                record["status"] = "FAIL"
+                record["actual"] = "Vitest report and runner event disagree"
+                record["failure_reason"] = "Native per-case evidence did not establish a pass."
+            elif record["status"] == "FAIL" and event_status == "passed":
+                continue
+            source = _safe_source({"path": event.get("file"), "line": event.get("line")})
+            attempts = []
+            for attempt in event.get("attempts", []):
+                status = attempt.get("state")
+                retry = attempt.get("retryIndex")
+                if type(retry) is int and status in {"passed", "failed", "skipped", "pending"}:
+                    duration = attempt.get("durationMs")
+                    attempts.append(
+                        {
+                            "retry": retry,
+                            "status": status,
+                            "duration_ms": duration
+                            if type(duration) in (int, float) and math.isfinite(duration) and duration >= 0
+                            else None,
+                        }
+                    )
+                    proof.append(
+                        _proof(
+                            "execution",
+                            f"Vitest attempt {retry + 1}: {status}; successful assertion operands unavailable.",
+                            source,
+                        )
+                    )
+            record["attempts"] = attempts
+        if not proof:
+            continue
+        record.update(
+            recorded_source=source,
+            evidence_events_sha256=digest,
+            evidence_level={
+                "pytest": "pytest_execution_events",
+                "playwright": "playwright_step_events",
+                "vitest": "vitest_runner_events",
+            }[runner],
+            proof_items=proof[:256],
+        )
+        if len(proof) > 256:
+            record["proof_items"].append(
+                _proof("coverage_notice", f"{len(proof) - 256} more event references retained in original CI artifact.")
+            )
+        # Runner proof is not semantic proof of every expected/actual assertion.
+        record["semantic_proof_status"] = (
+            "partial" if any("expected" in p and "actual" in p for p in proof) else "unverified"
+        )
+
+
+def require_runner_evidence(records: List[Dict[str, Any]]) -> None:
+    """A raw green result without correlated executed evidence is not an established pass."""
+    for record in records:
+        if record.get("status") == "PASS" and not (
+            record.get("evidence_events_sha256")
+            and record.get("recorded_source")
+            and record.get("proof_items")
+            and record.get("evidence_level")
+            in {"pytest_execution_events", "playwright_step_events", "vitest_runner_events"}
+        ):
+            record.update(
+                status="FAIL",
+                actual="Runner reported PASS but required evidence is unavailable",
+                failure_reason="Evidence incomplete; no product-failure conclusion established.",
+                evidence_gap=True,
+            )
+
+
+def sanitize_public_record(record: Dict[str, Any]) -> None:
+    # Preserve ordinary source identifiers, never publish unsafe parameter values or titles.
+    for field in ("test_id", "stable_test_id"):
+        identifier = record.get(field)
+        if not isinstance(identifier, str):
+            continue
+        if not safe_id(identifier):
+            runner = identifier.split("::", 1)[0]
+            runner = runner if runner in {"pytest", "vitest", "playwright"} else "pytest"
+            record[field] = f"{runner}::redacted-id-{hashlib.sha256(identifier.encode()).hexdigest()[:32]}"
+            record["feature"] = "Source test identifier withheld"
+            record["evidence"] = (
+                f"Native report SHA-256 {record.get('evidence_report_sha256')}; source revision {record.get('commit_sha')}. "
+                "Identifier withheld from public snapshot."
+            )
 
 
 def build_snapshot(
     pytest_records: List[Dict[str, Any]],
     playwright_records: List[Dict[str, Any]],
     *,
+    vitest_records: Optional[List[Dict[str, Any]]] = None,
     revision: str,
     run_id: str,
     run_url: str,
+    run_attempt: int = 1,
 ) -> Dict[str, Any]:
     if not _SHA.fullmatch(revision):
         raise SnapshotError(f"revision must be a 40-character lowercase SHA, got {revision!r}")
+    if type(run_attempt) is not int or run_attempt < 1:
+        raise SnapshotError("run attempt must be a positive integer")
     if not str(run_id).isdigit():
         raise SnapshotError(f"run id must be a numeric workflow run id, got {run_id!r}")
     if not pytest_records or not playwright_records:
         raise SnapshotError(
             f"both reports must contain tests (pytest={len(pytest_records)}, playwright={len(playwright_records)})"
         )
-    records = pytest_records + playwright_records
+    if vitest_records is not None and not vitest_records:
+        raise SnapshotError("supplied Vitest report contains no tests")
+    records = pytest_records + playwright_records + (vitest_records or [])
+    for record in records:
+        sanitize_public_record(record)
     ids = [r["test_id"] for r in records]
     if len(ids) != len(set(ids)):
         raise SnapshotError("duplicate test_id values in the reports")
+    for record in records:
+        record.pop("_event_key", None)
     total = len(records)
     passed = sum(r["status"] == "PASS" for r in records)
     failed = sum(r["status"] == "FAIL" for r in records)
     skipped = sum(r["status"] == "SKIPPED" for r in records)
     stamps = [r["timestamp"] for r in records if r.get("timestamp")]
     return {
-        "run_id": f"RUN-CI-{run_id}-{revision[:8].upper()}",
+        "run_id": f"RUN-CI-{run_id}-{revision[:8].upper()}" + (f"-A{run_attempt}" if run_attempt > 1 else ""),
         "total_tests": total,
         "passed_tests": passed,
         "failed_tests": failed,
@@ -248,14 +575,20 @@ def build_snapshot(
         "environment": ENVIRONMENT,
         "commit_sha": revision,
         "source": {
+            "runner_report_cases": total,
+            "runner_event_cases": sum(bool(r.get("evidence_events_sha256")) for r in records),
+            "semantic_proof_verified_cases": sum(r.get("semantic_proof_status") == "verified" for r in records),
+            "semantic_proof_complete": all(r.get("semantic_proof_status") == "verified" for r in records),
             "provider": "GitHub Actions",
             "workflow_run_id": int(run_id),
+            "run_attempt": run_attempt,
             "workflow_run_url": run_url,
             "tested_revision": revision,
             "backend_junit_cases": len(pytest_records),
             "playwright_cases": len(playwright_records),
+            "vitest_junit_cases": len(vitest_records or []),
             "flaky_playwright_cases": sum("(flaky)" in r["actual"] for r in playwright_records),
-            "evidence_method": "Generated in CI from this run's JUnit XML and Playwright JSON reports; no synthetic test records.",
+            "evidence_method": "Generated in CI from this run's Pytest and optional Vitest JUnit XML and Playwright JSON reports; no synthetic test records.",
         },
         "records": records,
     }
@@ -264,11 +597,15 @@ def build_snapshot(
 def write_snapshot(snapshot: Dict[str, Any], output_dir: Path) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     sidecar_name = f"{snapshot['run_id']}.json.gz.b64"
-    payload = gzip.compress(json.dumps(snapshot, ensure_ascii=False).encode("utf-8"), mtime=0)
-    (output_dir / sidecar_name).write_text(base64.b64encode(payload).decode("ascii"), encoding="utf-8")
+    decoded = json.dumps(snapshot, ensure_ascii=False).encode("utf-8")
+    payload = gzip.compress(decoded, mtime=0)
+    encoded = base64.b64encode(payload)
+    (output_dir / sidecar_name).write_bytes(encoded)
     manifest = {k: v for k, v in snapshot.items() if k != "records"}
     manifest["records_file"] = f"{EVIDENCE_DIR}/{sidecar_name}"
     manifest["records_encoding"] = "gzip+base64"
+    manifest["records_sha256"] = hashlib.sha256(encoded).hexdigest()
+    manifest["records_decoded_sha256"] = hashlib.sha256(decoded).hexdigest()
     manifest_path = output_dir / "latest_evidence.json"
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return manifest_path
@@ -278,6 +615,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--junit-xml", type=Path, required=True)
     parser.add_argument("--playwright-json", type=Path, required=True)
+    parser.add_argument("--vitest-junit-xml", type=Path)
+    parser.add_argument("--pytest-events", type=Path)
+    parser.add_argument("--playwright-events", type=Path)
+    parser.add_argument("--vitest-events", type=Path)
+    parser.add_argument("--run-attempt", type=int, default=1)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--run-url", required=True)
@@ -287,17 +629,36 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        for path in (args.junit_xml, args.playwright_json):
+        for path in (args.junit_xml, args.playwright_json, args.vitest_junit_xml):
+            if path is None:
+                continue
             if not path.is_file():
                 raise SnapshotError(f"report not found: {path}")
         previous = load_previous_labels(args.previous, args.repo_root)
         common = {"revision": args.revision, "run_id": args.run_id, "previous": previous}
+        pytest_records = parse_junit(args.junit_xml, **common)
+        playwright_records = parse_playwright(args.playwright_json, run_url=args.run_url, **common)
+        vitest_records = (
+            parse_junit(args.vitest_junit_xml, runner="vitest", **common) if args.vitest_junit_xml is not None else None
+        )
+        attach_events(pytest_records, args.pytest_events, "pytest")
+        attach_events(playwright_records, args.playwright_events, "playwright")
+        if args.pytest_events is not None:
+            require_runner_evidence(pytest_records)
+        if args.playwright_events is not None:
+            require_runner_evidence(playwright_records)
+        if vitest_records is not None:
+            attach_events(vitest_records, args.vitest_events, "vitest")
+            if args.vitest_events is not None:
+                require_runner_evidence(vitest_records)
         snapshot = build_snapshot(
-            parse_junit(args.junit_xml, **common),
-            parse_playwright(args.playwright_json, run_url=args.run_url, **common),
+            pytest_records,
+            playwright_records,
+            vitest_records=vitest_records,
             revision=args.revision,
             run_id=args.run_id,
             run_url=args.run_url,
+            run_attempt=args.run_attempt,
         )
     except (SnapshotError, ET.ParseError, json.JSONDecodeError, KeyError) as exc:
         print(f"Test Explorer snapshot FAILED: {exc}", file=sys.stderr)

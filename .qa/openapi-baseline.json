@@ -6620,6 +6620,36 @@
         "title": "QaEngineeringPlan",
         "type": "object"
       },
+      "QaEvidenceAttempt": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "retry": {
+            "title": "Retry",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "retry",
+          "status"
+        ],
+        "title": "QaEvidenceAttempt",
+        "type": "object"
+      },
       "QaEvidenceFreshness": {
         "properties": {
           "message": {
@@ -7406,6 +7436,69 @@
         "title": "QaPlanPhase",
         "type": "object"
       },
+      "QaProofItem": {
+        "additionalProperties": false,
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          }
+        },
+        "required": [
+          "kind",
+          "description"
+        ],
+        "title": "QaProofItem",
+        "type": "object"
+      },
       "QaProviderConfig": {
         "properties": {
           "configured": {
@@ -7447,6 +7540,31 @@
           "mock"
         ],
         "title": "QaProviderConfigs",
+        "type": "object"
+      },
+      "QaRecordedSource": {
+        "additionalProperties": false,
+        "properties": {
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "QaRecordedSource",
         "type": "object"
       },
       "QaRegressionImpactResponse": {
@@ -8449,6 +8567,20 @@
             "title": "Assertions",
             "type": "array"
           },
+          "attempts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/QaEvidenceAttempt"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempts"
+          },
           "capability_id": {
             "title": "Capability Id",
             "type": "string"
@@ -8529,6 +8661,39 @@
             "title": "Evidence Artifact",
             "type": "string"
           },
+          "evidence_events_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Events Sha256"
+          },
+          "evidence_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Level"
+          },
+          "evidence_report_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Report Sha256"
+          },
           "execution_id": {
             "deprecated": true,
             "description": "Deprecated: evidence snapshots hold no execution id per test. Empty means not recorded; use run_id.",
@@ -8606,6 +8771,30 @@
             ],
             "title": "Priority"
           },
+          "proof_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/QaProofItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proof Items"
+          },
+          "recorded_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QaRecordedSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "response_status": {
             "anyOf": [
               {
@@ -8634,6 +8823,17 @@
             "title": "Run Id",
             "type": "string"
           },
+          "semantic_proof_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semantic Proof Status"
+          },
           "sensitive_data_masked": {
             "deprecated": true,
             "description": "Deprecated: true only when a masking check was recorded for this test. False means not recorded; it does not mean that data was exposed.",
@@ -8648,6 +8848,17 @@
             "description": "Test function part of the test id. Empty when the id names only a file.",
             "title": "Source Function",
             "type": "string"
+          },
+          "stable_test_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stable Test Id"
           },
           "status": {
             "title": "Status",
@@ -8720,6 +8931,205 @@
           "sensitive_data_masked"
         ],
         "title": "QaTestEvidence",
+        "type": "object"
+      },
+      "QaTestHistory": {
+        "additionalProperties": false,
+        "properties": {
+          "history_complete": {
+            "title": "History Complete",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QaTestHistoryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "matched_runs": {
+            "title": "Matched Runs",
+            "type": "integer"
+          },
+          "requested_runs": {
+            "enum": [
+              10,
+              20,
+              30,
+              50
+            ],
+            "title": "Requested Runs",
+            "type": "integer"
+          },
+          "retained_runs": {
+            "title": "Retained Runs",
+            "type": "integer"
+          },
+          "scanned_runs": {
+            "title": "Scanned Runs",
+            "type": "integer"
+          },
+          "selection_complete": {
+            "title": "Selection Complete",
+            "type": "boolean"
+          },
+          "test_id": {
+            "title": "Test Id",
+            "type": "string"
+          },
+          "unreadable_files": {
+            "title": "Unreadable Files",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "test_id",
+          "requested_runs",
+          "retained_runs",
+          "matched_runs",
+          "scanned_runs",
+          "unreadable_files",
+          "selection_complete",
+          "history_complete",
+          "items"
+        ],
+        "title": "QaTestHistory",
+        "type": "object"
+      },
+      "QaTestHistoryItem": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/QaEvidenceAttempt"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempts"
+          },
+          "commit_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit Sha"
+          },
+          "compare_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compare Url"
+          },
+          "detail_available": {
+            "title": "Detail Available",
+            "type": "boolean"
+          },
+          "evidence_gap": {
+            "title": "Evidence Gap",
+            "type": "boolean"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
+          "flaky": {
+            "title": "Flaky",
+            "type": "boolean"
+          },
+          "run_attempt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Attempt"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "run_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Url"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "test_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Id"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "transition_from_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition From Run Id"
+          }
+        },
+        "required": [
+          "run_id",
+          "timestamp",
+          "commit_sha",
+          "run_url",
+          "run_attempt",
+          "detail_available",
+          "flaky",
+          "evidence_gap",
+          "test_id",
+          "status",
+          "attempts",
+          "failure_reason"
+        ],
+        "title": "QaTestHistoryItem",
         "type": "object"
       },
       "QaTestLayer": {
@@ -15450,6 +15860,63 @@
           }
         },
         "summary": "Self Heal Selector",
+        "tags": [
+          "qa-engine"
+        ]
+      }
+    },
+    "/qa/test-history": {
+      "get": {
+        "description": "Retained observations for the exact stable test identifier.",
+        "operationId": "test_history_qa_test_history_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "test_id",
+            "required": true,
+            "schema": {
+              "maxLength": 2048,
+              "minLength": 1,
+              "title": "Test Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 50,
+              "minimum": 10,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QaTestHistory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test History",
         "tags": [
           "qa-engine"
         ]

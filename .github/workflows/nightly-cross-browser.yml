@@ -125,6 +125,18 @@ jobs:
           fi
           exit ${GATE_EXIT:-0}
 
+      - name: Build matrix per-case evidence manifest
+        if: ${{ !cancelled() }}
+        env:
+          BROWSER_PROJECT: ${{ matrix.project }}
+        run: |
+          python qa-engine/per_case_evidence.py build --runner playwright \
+            --report "test-results/playwright-report.json" \
+            --events "test-results/playwright-step-evidence.json" \
+            --manifest "test-results/case-evidence-manifest.json" \
+            --revision "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --job e2e --project "$BROWSER_PROJECT"
+
       - name: Upload Playwright Artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}

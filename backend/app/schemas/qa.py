@@ -635,6 +635,60 @@ class QaAssertion(BaseModel):
     status: str = Field(description="PASS or FAIL.")
 
 
+class QaRecordedSource(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    path: str
+    line: Optional[int] = None
+
+
+class QaProofItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: str
+    path: Optional[str] = None
+    line: Optional[int] = None
+    description: str
+    expected: Optional[str] = None
+    actual: Optional[str] = None
+
+
+class QaEvidenceAttempt(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    retry: int
+    status: str
+    duration_ms: Optional[float] = None
+
+
+class QaTestHistoryItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    run_id: str
+    timestamp: str
+    commit_sha: Optional[str]
+    run_url: Optional[str]
+    run_attempt: Optional[int]
+    detail_available: bool
+    flaky: bool
+    evidence_gap: bool
+    test_id: Optional[str]
+    status: str
+    attempts: Optional[List[QaEvidenceAttempt]]
+    failure_reason: Optional[str]
+    transition_from_run_id: Optional[str] = None
+    compare_url: Optional[str] = None
+
+
+class QaTestHistory(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    test_id: str
+    requested_runs: Literal[10, 20, 30, 50]
+    retained_runs: int
+    matched_runs: int
+    scanned_runs: int
+    unreadable_files: int
+    selection_complete: bool
+    history_complete: bool
+    items: List[QaTestHistoryItem]
+
+
 class QaTestEvidence(BaseModel):
     """GET /qa/tests/{test_id}: one test's stored evidence. Null means the value was not recorded."""
 
@@ -681,6 +735,15 @@ class QaTestEvidence(BaseModel):
         description="Deprecated: true only when a masking check was recorded for this test. "
         "False means not recorded; it does not mean that data was exposed.",
     )
+
+    stable_test_id: Optional[str] = None
+    recorded_source: Optional[QaRecordedSource] = None
+    evidence_level: Optional[str] = None
+    semantic_proof_status: Optional[str] = None
+    proof_items: Optional[List[QaProofItem]] = None
+    attempts: Optional[List[QaEvidenceAttempt]] = None
+    evidence_report_sha256: Optional[str] = None
+    evidence_events_sha256: Optional[str] = None
 
 
 class QaCapabilityDetail(InputOrderedModel):

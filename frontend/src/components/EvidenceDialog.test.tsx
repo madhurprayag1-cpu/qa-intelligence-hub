@@ -5,7 +5,7 @@ import { stubDialogMethods } from "../test/dialogMock";
 import { jsonResponse, stubFetch } from "../test/fetchMock";
 import { readSource } from "../test/styleHygiene";
 import { EvidenceDialog } from "./EvidenceDialog";
-import { ciRunUrl, describeResult, orNotRecorded, runStatus, shortSha } from "./evidenceFormat";
+import { ciRunUrl, describeResult, orNotRecorded, runStatus, shortSha, sourceRevisionUrl } from "./evidenceFormat";
 
 /** A stored record as the API sends it: only the fields a CI snapshot holds are filled. */
 const evidence = {
@@ -66,6 +66,67 @@ describe("EvidenceDialog", () => {
       "href",
       "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/42",
     );
+  });
+
+  it("keeps a runner PASS separate from incomplete semantic proof", async () => {
+    await openDialog({ ...evidence, status: "PASS", failure_reason: null, semantic_proof_status: "unverified", evidence_level: "runner_report" });
+    expect(screen.getByTestId("evidence-result")).toHaveClass("is-warning");
+    expect(screen.getByTestId("evidence-provenance")).toHaveTextContent("Semantic proof status: unverified");
+    expect(screen.getByTestId("evidence-provenance")).toHaveTextContent("Incomplete: no independent proof items recorded.");
+    expect(screen.queryByTestId("evidence-source-link")).not.toBeInTheDocument();
+  });
+
+  it("shows recorded failure proof, expected versus actual, and individual retries", async () => {
+    const sha = "abcdef1234567890abcdef1234567890abcdef12";
+    await openDialog({
+      ...evidence,
+      status: "FLAKY", commit_sha: sha, semantic_proof_status: "unverified",
+      recorded_source: { path: "tests/api/test_flights.py", line: 17 },
+      proof_items: [{ kind: "failure", description: "Difference", path: "tests/api/test_flights.py", line: 17, expected: "12", actual: "13" }],
+      attempts: [{ retry: 0, status: "FAIL", duration_ms: 100 }, { retry: 1, status: "PASS", duration_ms: 150 }],
+    });
+    expect(screen.getByTestId("evidence-result")).toHaveTextContent("FLAKY");
+    expect(screen.getByTestId("evidence-source-link")).toHaveAttribute("href", `https://github.com/madhurprayag1-cpu/qa-intelligence-hub/blob/${sha}/tests/api/test_flights.py#L17`);
+    expect(screen.getByTestId("evidence-proof-items")).toHaveTextContent("Expected: 12Actual: 13");
+    expect(screen.getByTestId("evidence-attempts")).toHaveTextContent("Attempt 1");
+    expect(screen.getByTestId("evidence-attempts")).toHaveTextContent("Attempt 2");
+  });
+
+  it("reads bounded history only when requested, retains missing records, and opens exact detail", async () => {
+    const before = "abcdef1234567890abcdef1234567890abcdef12";
+    const after = "fedcba1234567890fedcba1234567890fedcba12";
+    const newerRun = "RUN-CI-42-ABCDEF12";
+    const olderRun = "RUN-CI-41-ABCDEF12";
+    const item = { timestamp: evidence.timestamp, attempts: null, failure_reason: null, run_url: null, compare_url: null };
+    const response = {
+      test_id: "stable-id", requested_runs: 20, retained_runs: 4, matched_runs: 3, scanned_runs: 4,
+      unreadable_files: 0, history_complete: false, selection_complete: true,
+      items: [
+        { ...item, run_id: newerRun, test_id: "newer-id", detail_available: true, commit_sha: after, status: "PASS", transition_from_run_id: olderRun },
+        { ...item, run_id: olderRun, test_id: "older-id", detail_available: true, commit_sha: before, status: "FAIL", transition_from_run_id: null },
+        { ...item, run_id: "RUN-CI-40-ABCDEF12", test_id: "compact-id", detail_available: false, run_attempt: 2, flaky: true, commit_sha: null, status: "FAIL", transition_from_run_id: null },
+        { ...item, run_id: "RUN-CI-39-ABCDEF12", test_id: null, detail_available: false, commit_sha: null, status: "NOT_RECORDED", transition_from_run_id: null },
+      ],
+    };
+    const mock = stubFetch((url) => String(url).includes("/qa/test-history") ? jsonResponse(response) : jsonResponse({ ...evidence, stable_test_id: "stable-id", run_id: String(url).includes(olderRun) ? olderRun : newerRun }));
+    render(<EvidenceDialog testId="CAP-AIR-SEARCH" onClose={() => {}} />);
+    await screen.findByTestId("evidence-result");
+    expect(mock.mock.calls).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    const list = await screen.findByTestId("evidence-history-list");
+    expect(screen.getByTestId("evidence-history-coverage")).toHaveTextContent("not a complete execution history");
+    expect(within(list).getAllByRole("button", { name: "View proof" })).toHaveLength(2);
+    expect(within(list).getByText("Summary only; full proof not retained.")).toBeInTheDocument();
+    expect(within(list).getByText("FLAKY")).toBeInTheDocument();
+    expect(within(list).getAllByRole("link", { name: "CI run" })[2]).toHaveAttribute("href", "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/40/attempts/2");
+    expect(within(list).getByRole("link", { name: "Compare revisions" })).toHaveAttribute("href", `https://github.com/madhurprayag1-cpu/qa-intelligence-hub/compare/${before}...${after}`);
+    expect(mock.mock.calls[1]?.[0]).toMatch(/test_id=stable-id&limit=20$/);
+    fireEvent.change(screen.getByTestId("evidence-history-limit"), { target: { value: "10" } });
+    const updated = await screen.findByTestId("evidence-history-list");
+    expect(mock.mock.calls[2]?.[0]).toMatch(/test_id=stable-id&limit=10$/);
+    fireEvent.click(within(updated).getAllByRole("button", { name: "View proof" })[1]!);
+    expect(await screen.findByTestId("evidence-result")).toHaveTextContent("FAILED");
+    expect(mock.mock.calls[3]?.[0]).toMatch(/qa\/tests\/older-id\?run_id=RUN-CI-41-ABCDEF12$/);
   });
 
   it("adds nothing for the values that were not stored", async () => {
@@ -220,6 +281,15 @@ describe("evidence formatting", () => {
     for (const other of ["RUN-1", "RUN-CI-", "RUN-CI-12", "X-RUN-CI-12-AB", "RUN-CI-1/2-AB", "", null]) {
       expect(ciRunUrl(other)).toBeNull();
     }
+  });
+
+  it("never guesses a source path or revision", () => {
+    const sha = "abcdef1234567890abcdef1234567890abcdef12";
+    expect(sourceRevisionUrl("tests/a.py", sha, 4)).toContain("/tests/a.py#L4");
+    expect(sourceRevisionUrl("a.py", sha)).toBeNull();
+    expect(sourceRevisionUrl("tests/../a.py", sha)).toBeNull();
+    expect(sourceRevisionUrl("https://invalid.example/tests/a.py", sha)).toBeNull();
+    expect(sourceRevisionUrl("tests/a.py", "abcdef1")).toBeNull();
   });
 
   it("says Not recorded for empty values", () => {

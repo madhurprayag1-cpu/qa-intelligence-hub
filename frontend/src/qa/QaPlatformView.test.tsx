@@ -386,7 +386,7 @@ describe("QaPlatformView shows API values, not typed ones", () => {
     const card = screen.getByTestId("stat-card-quality-gate");
     expect(card).toHaveTextContent("20 of 20 tests passed");
     expect(screen.getByTestId("stat-latest-run-stamp")).toHaveTextContent(/RUN-CI-42-ABCDEF0 · abcdef0 · 20 Dec 2026/);
-    expect(screen.getByTestId("qa-subtab-tests")).toHaveTextContent("Test Explorer (20)");
+    expect(screen.getByTestId("qa-subtab-tests")).toHaveTextContent("Test Explorer (20) · Evidence & History");
   });
 
   it("shows a failed stored run as failed", async () => {

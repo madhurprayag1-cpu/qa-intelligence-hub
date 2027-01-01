@@ -82,7 +82,7 @@ def _test_key(test_id: str) -> str:
     ui = _CATALOG_UI_TEST.match(test_id)
     if ui:
         return f"playwright::{ui.group(1)}::{ui.group(2)}"
-    if test_id.startswith("playwright::"):
+    if test_id.startswith(("playwright::", "vitest::")):
         return test_id
     node, bracket, params = test_id.removeprefix("pytest::").partition("[")
     path, _, name = node.replace("\\", "/").partition("::")
@@ -500,7 +500,9 @@ def _source_parts(test_id: str) -> Tuple[str, str]:
     ui = _CATALOG_UI_TEST.match(test_id)
     if ui:
         return test_id.split(":", 1)[0], ui.group(2)
-    file_part, _, function = test_id.removeprefix("pytest::").removeprefix("playwright::").partition("::")
+    file_part, _, function = (
+        test_id.removeprefix("pytest::").removeprefix("playwright::").removeprefix("vitest::").partition("::")
+    )
     return file_part, function
 
 
@@ -552,4 +554,18 @@ def get_detailed_test_evidence(test_id_or_cap_id: str, run_id: Optional[str] = N
         "failure_reason": rec.get("failure_reason"),
         "evidence_artifact": rec.get("evidence") or "",
         "sensitive_data_masked": False,
+        **(
+            {
+                "stable_test_id": rec.get("stable_test_id"),
+                "recorded_source": rec.get("recorded_source"),
+                "evidence_level": rec.get("evidence_level"),
+                "semantic_proof_status": rec.get("semantic_proof_status", "unverified"),
+                "proof_items": rec.get("proof_items") or [],
+                "attempts": rec.get("attempts") or [],
+                "evidence_report_sha256": rec.get("evidence_report_sha256"),
+                "evidence_events_sha256": rec.get("evidence_events_sha256"),
+            }
+            if rec.get("evidence_report_sha256")
+            else {}
+        ),
     }

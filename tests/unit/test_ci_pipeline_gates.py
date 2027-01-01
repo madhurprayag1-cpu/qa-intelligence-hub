@@ -203,3 +203,76 @@ def test_all_ci_postgres_services_and_client_urls_are_covered():
         "regression-fast-lane",
         "e2e",
     }
+
+
+@pytest.mark.parametrize(
+    "job,runner,report,events,artifact",
+    [
+        ("backend", "pytest", "pytest-report.xml", "pytest-case-evidence.jsonl", "ci-evidence-backend"),
+        ("frontend", "vitest", "vitest-report.xml", "vitest-case-evidence.json", "ci-evidence-vitest"),
+        ("e2e", "playwright", "playwright-report.json", "playwright-step-evidence.json", "ci-evidence-e2e"),
+    ],
+)
+def test_case_evidence_requires_same_native_run_and_independent_checkpoint(job, runner, report, events, artifact):
+    producer = _step(JOBS[job], f"Build {runner} per-case evidence manifest")
+    consumer = _step(
+        JOBS["checkpoint"], "Verify every primary runner case against its report and native execution identity"
+    )
+    assert f"per_case_evidence.py build --runner {runner}" in producer
+    verify = consumer.split(f"per_case_evidence.py verify --runner {runner}", 1)[1].split("python qa-engine/", 1)[0]
+    for block in (producer, verify):
+        for token in (
+            report,
+            events,
+            "case-evidence-manifest.json",
+            '--revision "$GITHUB_SHA"',
+            '--run-id "$GITHUB_RUN_ID"',
+            '--run-attempt "$GITHUB_RUN_ATTEMPT"',
+            f"--job {job}",
+        ):
+            assert token in block
+        assert "|| true" not in block and "continue-on-error" not in block
+    assert f"name: {artifact}" in JOBS[job]
+    assert f"name: {artifact}" in JOBS["checkpoint"]
+    assert "if: ${{ !cancelled() }}" in producer and "if: ${{ !cancelled() }}" in consumer
+
+
+def test_snapshot_receives_all_runner_reports_events_and_run_attempt():
+    snapshot = _step(JOBS["checkpoint"], "Build Test Explorer snapshot")
+    for flag in ("--vitest-junit-xml", "--pytest-events", "--playwright-events", "--vitest-events", "--run-attempt"):
+        assert flag in snapshot
+    assert "if: ${{ !cancelled() }}" in snapshot
+    assert "if: ${{ !cancelled() }}" in _step(JOBS["checkpoint"], "Upload Test Explorer snapshot")
+
+
+def test_native_ci_runs_actual_evidence_collectors():
+    pytest_step = _step(JOBS["backend"], "Run Pytest test suite with JUnit XML")
+    assert "-p pytest_evidence_plugin -o enable_assertion_pass_hook=true" in pytest_step
+    assert "--case-evidence=test-results/pytest-case-evidence.jsonl" in pytest_step
+    vitest_step = _step(JOBS["frontend"], "Unit test frontend with coverage floor")
+    assert "npm run test:coverage" in vitest_step
+    assert "--reporter=junit" in vitest_step
+    assert "--reporter=./src/test/case-evidence-reporter.mjs" in vitest_step
+    assert "--outputFile.junit=test-results/vitest-report.xml" in vitest_step
+    assert "stepEvidenceReporter.ts" in PLAYWRIGHT_CONFIG
+
+
+def test_matrix_evidence_manifest_binds_browser_project_and_attempt():
+    browser = (REPO_ROOT / ".github/workflows/nightly-cross-browser.yml").read_text(encoding="utf-8")
+    step = _step(_jobs(browser)["e2e"], "Build matrix per-case evidence manifest")
+    assert "BROWSER_PROJECT: ${{ matrix.project }}" in step
+    assert '--project "$BROWSER_PROJECT"' in step
+    assert '--run-attempt "$GITHUB_RUN_ATTEMPT"' in step
+    assert "--job e2e" in step
+    assert "|| true" not in step and "continue-on-error" not in step
+
+
+def test_publication_is_trusted_green_main_and_attempt_bound():
+    publish = (REPO_ROOT / ".github/workflows/publish-test-evidence.yml").read_text(encoding="utf-8")
+    jobs = _jobs(publish)
+    assert "branch=main&event=push&status=success" in jobs["build"]
+    assert "source.workflow_run_id" in jobs["build"] and "source.run_attempt // 1" in jobs["build"]
+    assert "source.workflow_run_id" in jobs["publish"] and "source.run_attempt // 1" in jobs["publish"]
+    assert "failed_tests" in jobs["build"] and "failed_tests" in jobs["publish"]
+    assert "ARCHIVE[@]:3" in jobs["publish"]
+    assert 'grep -v -Fx -e "$SIDECAR"' in jobs["publish"]

@@ -1705,6 +1705,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/qa/test-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Test History
+         * @description Retained observations for the exact stable test identifier.
+         */
+        get: operations["test_history_qa_test_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/qa/test-runner/execute": {
         parameters: {
             query?: never;
@@ -4830,6 +4850,15 @@ export interface components {
             status: string;
             traceability_chain: components["schemas"]["QaTraceabilityChain"];
         };
+        /** QaEvidenceAttempt */
+        QaEvidenceAttempt: {
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /** Retry */
+            retry: number;
+            /** Status */
+            status: string;
+        };
         /** QaEvidenceFreshness */
         QaEvidenceFreshness: {
             /** Message */
@@ -5089,6 +5118,21 @@ export interface components {
             /** Step */
             step: number;
         };
+        /** QaProofItem */
+        QaProofItem: {
+            /** Actual */
+            actual?: string | null;
+            /** Description */
+            description: string;
+            /** Expected */
+            expected?: string | null;
+            /** Kind */
+            kind: string;
+            /** Line */
+            line?: number | null;
+            /** Path */
+            path?: string | null;
+        };
         /** QaProviderConfig */
         QaProviderConfig: {
             /**
@@ -5105,6 +5149,13 @@ export interface components {
             gemini: components["schemas"]["QaProviderConfig"];
             mock: components["schemas"]["QaProviderConfig"];
             openai: components["schemas"]["QaProviderConfig"];
+        };
+        /** QaRecordedSource */
+        QaRecordedSource: {
+            /** Line */
+            line?: number | null;
+            /** Path */
+            path: string;
         };
         /**
          * QaRegressionImpactResponse
@@ -5526,6 +5577,8 @@ export interface components {
              * @description Checks recorded for this test. Empty when none were recorded, which is not a failure.
              */
             assertions: components["schemas"]["QaAssertion"][];
+            /** Attempts */
+            attempts?: components["schemas"]["QaEvidenceAttempt"][] | null;
             /** Capability Id */
             capability_id: string;
             /** Commit Sha */
@@ -5561,6 +5614,12 @@ export interface components {
              * @description The record's stored evidence reference. Empty when not recorded.
              */
             evidence_artifact: string;
+            /** Evidence Events Sha256 */
+            evidence_events_sha256?: string | null;
+            /** Evidence Level */
+            evidence_level?: string | null;
+            /** Evidence Report Sha256 */
+            evidence_report_sha256?: string | null;
             /**
              * Execution Id
              * @deprecated
@@ -5584,6 +5643,9 @@ export interface components {
             preconditions: string | null;
             /** Priority */
             priority: string | null;
+            /** Proof Items */
+            proof_items?: components["schemas"]["QaProofItem"][] | null;
+            recorded_source?: components["schemas"]["QaRecordedSource"] | null;
             /**
              * Response Status
              * @description HTTP status the test recorded. Null when not recorded; never derived from the test result.
@@ -5596,6 +5658,8 @@ export interface components {
             response_validation: string | null;
             /** Run Id */
             run_id: string;
+            /** Semantic Proof Status */
+            semantic_proof_status?: string | null;
             /**
              * Sensitive Data Masked
              * @deprecated
@@ -5609,6 +5673,8 @@ export interface components {
              * @description Test function part of the test id. Empty when the id names only a file.
              */
             source_function: string;
+            /** Stable Test Id */
+            stable_test_id?: string | null;
             /** Status */
             status: string;
             /** Test Id */
@@ -5617,6 +5683,61 @@ export interface components {
             test_name: string | null;
             /** Timestamp */
             timestamp: string | null;
+        };
+        /** QaTestHistory */
+        QaTestHistory: {
+            /** History Complete */
+            history_complete: boolean;
+            /** Items */
+            items: components["schemas"]["QaTestHistoryItem"][];
+            /** Matched Runs */
+            matched_runs: number;
+            /**
+             * Requested Runs
+             * @enum {integer}
+             */
+            requested_runs: 10 | 20 | 30 | 50;
+            /** Retained Runs */
+            retained_runs: number;
+            /** Scanned Runs */
+            scanned_runs: number;
+            /** Selection Complete */
+            selection_complete: boolean;
+            /** Test Id */
+            test_id: string;
+            /** Unreadable Files */
+            unreadable_files: number;
+        };
+        /** QaTestHistoryItem */
+        QaTestHistoryItem: {
+            /** Attempts */
+            attempts: components["schemas"]["QaEvidenceAttempt"][] | null;
+            /** Commit Sha */
+            commit_sha: string | null;
+            /** Compare Url */
+            compare_url?: string | null;
+            /** Detail Available */
+            detail_available: boolean;
+            /** Evidence Gap */
+            evidence_gap: boolean;
+            /** Failure Reason */
+            failure_reason: string | null;
+            /** Flaky */
+            flaky: boolean;
+            /** Run Attempt */
+            run_attempt: number | null;
+            /** Run Id */
+            run_id: string;
+            /** Run Url */
+            run_url: string | null;
+            /** Status */
+            status: string;
+            /** Test Id */
+            test_id: string | null;
+            /** Timestamp */
+            timestamp: string;
+            /** Transition From Run Id */
+            transition_from_run_id?: string | null;
         };
         /** QaTestLayer */
         QaTestLayer: {
@@ -9494,6 +9615,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QaSelfHealResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_history_qa_test_history_get: {
+        parameters: {
+            query: {
+                test_id: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QaTestHistory"];
                 };
             };
             /** @description Validation Error */
