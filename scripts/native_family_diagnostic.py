@@ -13,6 +13,8 @@ import hashlib
 import json
 import re
 import sys
+import subprocess
+import zipfile
 from pathlib import Path
 import tempfile
 import xml.etree.ElementTree as ET
@@ -135,7 +137,11 @@ def diagnostic(sha):
         job="backend",
         events=events,
     )
-    release.require(observed == expected, "Native manifest does not bind exact report/events/attempt")
+    release.require(
+        json.dumps(observed, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        == json.dumps(expected, sort_keys=True, separators=(",", ":"), allow_nan=False),
+        "Native manifest does not bind exact report/events/attempt",
+    )
     families = {
         "authz": {"status": "unavailable", "reason": "No independently approved exact revision descriptor"},
         "threshold": {"status": "unavailable", "reason": "Unreviewed or unavailable capture source"},
@@ -180,7 +186,19 @@ def main():
     args = parser.parse_args()
     try:
         result = diagnostic(args.sha)
-    except (release.Blocked, ValueError, TypeError, KeyError, OSError, AttributeError, OverflowError):
+    except (
+        release.Blocked,
+        ValueError,
+        TypeError,
+        KeyError,
+        OSError,
+        AttributeError,
+        OverflowError,
+        zipfile.BadZipFile,
+        ET.ParseError,
+        subprocess.SubprocessError,
+        RecursionError,
+    ):
         print("Native family review diagnostic BLOCKED")
         return 1
     print(json.dumps(result, sort_keys=True))
