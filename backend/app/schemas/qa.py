@@ -589,6 +589,29 @@ class QaEvidenceFreshness(BaseModel):
     message: str
 
 
+class QaStoredCaseProof(BaseModel):
+    """Stored evidence summary; not an independent semantic release receipt."""
+
+    runner_event_backed: bool
+    evidence_gap: bool
+    semantic_status: Literal["verified", "partial", "unavailable"]
+
+
+class QaStoredProofCoverage(BaseModel):
+    """All records in the exact selected run, independent of list filters."""
+
+    total_records: int
+    stored_pass: int
+    stored_fail: int
+    stored_other: int
+    runner_event_backed: int
+    runner_evidence_unavailable: int
+    explicit_evidence_gaps: int
+    semantic_verified: int
+    semantic_partial: int
+    semantic_unavailable: int
+
+
 class QaTestSummary(BaseModel):
     test_id: Optional[str]
     capability_id: str = Field(description="The catalog record's id, else CAP-<DOMAIN>-<FEATURE>.")
@@ -604,6 +627,7 @@ class QaTestSummary(BaseModel):
     timestamp: Optional[str]
     source_test: Optional[str]
     evidence_available: bool
+    proof: Optional[QaStoredCaseProof] = None
 
 
 class QaTestPage(BaseModel):
@@ -623,6 +647,7 @@ class QaTestPage(BaseModel):
     total_pages: int
     items: List[QaTestSummary]
     tests: List[QaTestSummary]
+    proof_coverage: Optional[QaStoredProofCoverage] = None
 
 
 class QaAssertion(BaseModel):
@@ -633,6 +658,62 @@ class QaAssertion(BaseModel):
     expected: str
     actual: str
     status: str = Field(description="PASS or FAIL.")
+
+
+class QaRecordedSource(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    path: str
+    line: Optional[int] = None
+
+
+class QaProofItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: str
+    path: Optional[str] = None
+    line: Optional[int] = None
+    description: str
+    expected: Optional[str] = None
+    actual: Optional[str] = None
+    comparison: Optional[Literal["typed_equality", "native_http_status_equality"]] = None
+    passed: Optional[bool] = None
+
+
+class QaEvidenceAttempt(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    retry: int
+    status: str
+    duration_ms: Optional[float] = None
+
+
+class QaTestHistoryItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    run_id: str
+    timestamp: str
+    commit_sha: Optional[str]
+    run_url: Optional[str]
+    run_attempt: Optional[int]
+    detail_available: bool
+    flaky: bool
+    evidence_gap: bool
+    test_id: Optional[str]
+    status: str
+    attempts: Optional[List[QaEvidenceAttempt]]
+    failure_reason: Optional[str]
+    transition_from_run_id: Optional[str] = None
+    compare_url: Optional[str] = None
+
+
+class QaTestHistory(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    test_id: str
+    requested_runs: Literal[10, 20, 30, 50]
+    retained_runs: int
+    matched_runs: int
+    scanned_runs: int
+    unreadable_files: int
+    selection_complete: bool
+    history_complete: bool
+    items: List[QaTestHistoryItem]
 
 
 class QaTestEvidence(BaseModel):
@@ -681,6 +762,15 @@ class QaTestEvidence(BaseModel):
         description="Deprecated: true only when a masking check was recorded for this test. "
         "False means not recorded; it does not mean that data was exposed.",
     )
+
+    stable_test_id: Optional[str] = None
+    recorded_source: Optional[QaRecordedSource] = None
+    evidence_level: Optional[str] = None
+    semantic_proof_status: Optional[str] = None
+    proof_items: Optional[List[QaProofItem]] = None
+    attempts: Optional[List[QaEvidenceAttempt]] = None
+    evidence_report_sha256: Optional[str] = None
+    evidence_events_sha256: Optional[str] = None
 
 
 class QaCapabilityDetail(InputOrderedModel):
@@ -753,6 +843,7 @@ class QaRunSummary(BaseModel):
     quality_gate_result: str = Field(description="The recorded gate decision, or NOT_RECORDED.")
     evidence_status: str = Field(description="Whether the run's records could be read. Not a verification claim.")
     evidence_available: bool
+    proof_coverage: Optional[QaStoredProofCoverage] = None
 
 
 class QaRunPage(BaseModel):

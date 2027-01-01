@@ -1,10 +1,11 @@
-import { useEffect, useRef } from "react";
-import { fetchQATestDetails, type QATestEvidence } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { fetchQATestDetails, fetchQATestHistory, type QATestEvidence, type QAEvidenceAttempt, type QAHistory } from "../api";
 import { formatDateTime, formatDurationMs } from "../format";
 import { useApiResource } from "../hooks/useApiResource";
 import { AsyncBoundary } from "./DataState";
 import { ResultBadge } from "./ResultBadge";
-import { ciRunUrl, describeResult, NOT_RECORDED, orNotRecorded, shortSha } from "./evidenceFormat";
+import { StoredProofBadge } from "./ProofCoveragePanel";
+import { ciRunUrl, compareRevisionUrl, describeResult, exactCiRunUrl, NOT_RECORDED, orNotRecorded, shortSha, sourceRevisionUrl } from "./evidenceFormat";
 import "./EvidenceDialog.css";
 
 interface EvidenceDialogProps {
@@ -21,8 +22,13 @@ interface EvidenceDialogProps {
  */
 export function EvidenceDialog({ testId, runId, onClose }: EvidenceDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const resource = useApiResource<QATestEvidence>(JSON.stringify([testId, runId]), (signal) =>
-    fetchQATestDetails(testId, { runId, signal })
+  const [tab, setTab] = useState<"proof" | "history">("proof");
+  const [selection, setSelection] = useState<{ originalTest: string; testId: string; runId: string }>();
+  const selected = selection?.originalTest === testId ? selection : undefined;
+  const selectedTestId = selected?.testId ?? testId;
+  const selectedRunId = selected?.runId ?? runId;
+  const resource = useApiResource<QATestEvidence>(JSON.stringify([selectedTestId, selectedRunId]), (signal) =>
+    fetchQATestDetails(selectedTestId, { runId: selectedRunId, signal })
   );
   const headingRef = useRef<HTMLHeadingElement>(null);
   const evidence = resource.data;
@@ -85,7 +91,24 @@ export function EvidenceDialog({ testId, runId, onClose }: EvidenceDialogProps) 
           errorTestId="evidence-load-error"
           onRetry={retry}
         >
-          {evidence && <EvidenceBody evidence={evidence} />}
+          {evidence && (
+            <>
+              <nav className="ed-tabs" aria-label="Evidence & History">
+                <strong>Evidence &amp; History</strong>
+                <button type="button" className="btn btn-secondary" aria-pressed={tab === "proof"} onClick={() => setTab("proof")}>Proof</button>
+                <button type="button" className="btn btn-secondary" aria-pressed={tab === "history"} onClick={() => setTab("history")}>History</button>
+              </nav>
+              {tab === "proof" ? <EvidenceBody evidence={evidence} /> : (
+                <EvidenceHistory
+                  testId={evidence.stable_test_id ?? evidence.test_id ?? selectedTestId}
+                  onSelect={(historyTestId, historyRunId) => {
+                    setSelection({ originalTest: testId, testId: historyTestId, runId: historyRunId });
+                    setTab("proof");
+                  }}
+                />
+              )}
+            </>
+          )}
         </AsyncBoundary>
       </div>
     </dialog>
@@ -96,13 +119,18 @@ function EvidenceBody({ evidence }: { evidence: QATestEvidence }) {
   const result = describeResult(evidence.status);
   const runUrl = ciRunUrl(evidence.run_id);
   const assertions = evidence.assertions ?? [];
+  const recordedSource = evidence.recorded_source;
+  const sourceUrl = sourceRevisionUrl(recordedSource?.path, evidence.commit_sha, recordedSource?.line);
+  const proofItems = evidence.proof_items ?? [];
+  const attempts = evidence.attempts ?? [];
+  const resultTone = result.tone === "success" ? "warning" : result.tone;
 
   return (
     <div className="evidence-body">
       <dl className="ed-facts">
         <div>
           <dt>Result</dt>
-          <dd className={`ed-result is-${result.tone}`} data-testid="evidence-result">
+          <dd className={`ed-result is-${resultTone}`} data-testid="evidence-result">
             {result.label}
           </dd>
         </div>
@@ -144,11 +172,27 @@ function EvidenceBody({ evidence }: { evidence: QATestEvidence }) {
         </div>
       </dl>
 
+      <h4 className="ed-section-title">Validation provenance</h4>
+      <div className="ed-box" data-testid="evidence-provenance">
+        <div><strong>Test ID:</strong> {orNotRecorded(evidence.stable_test_id ?? evidence.test_id)}</div>
+        <div><strong>Revision:</strong> {orNotRecorded(evidence.commit_sha)}</div>
+        <div><strong>Runner evidence level:</strong> {orNotRecorded(evidence.evidence_level)}</div>
+        <div><strong>Semantic proof status:</strong> {orNotRecorded(evidence.semantic_proof_status)}</div>
+        <div><strong>Proof coverage:</strong> {proofItems.length ? "Recorded proof items shown below; inspect their actual contents." : "Incomplete: no independent proof items recorded."}</div>
+        <div><strong>Runner report SHA-256:</strong> {orNotRecorded(evidence.evidence_report_sha256)}</div>
+        <div><strong>Execution events SHA-256:</strong> {orNotRecorded(evidence.evidence_events_sha256)}</div>
+        <p className="ed-note">The stored result is the runner outcome. A runner report or a source reference does not independently establish semantic correctness.</p>
+        <p className="ed-note">Raw trace / logs: {runUrl ? "Open the CI run above to locate available reports and logs. Individual trace links are not stored here." : NOT_RECORDED}</p>
+      </div>
+
       <h4 className="ed-section-title">Source</h4>
       <div className="ed-box">
         <div>
-          <strong>File:</strong> {orNotRecorded(evidence.source_file)}
+          <strong>File:</strong> {orNotRecorded(recordedSource?.path ?? evidence.source_file)}
+          {recordedSource?.line != null && <>:{recordedSource.line}</>}
         </div>
+        {sourceUrl && <div><a href={sourceUrl} target="_blank" rel="noopener noreferrer" data-testid="evidence-source-link">Inspect recorded source at revision</a></div>}
+        {!recordedSource?.path && <p className="ed-note">Source reference may come from the catalog; it is not execution proof.</p>}
         <div>
           <strong>Function:</strong> {orNotRecorded(evidence.source_function)}
         </div>
@@ -198,6 +242,27 @@ function EvidenceBody({ evidence }: { evidence: QATestEvidence }) {
         </>
       )}
 
+      <h4 className="ed-section-title">Execution attempts ({attempts.length})</h4>
+      <AttemptList attempts={attempts} />
+
+      <h4 className="ed-section-title">Proof items ({proofItems.length})</h4>
+      {proofItems.length ? (
+        <ul className="ed-checks" data-testid="evidence-proof-items">
+          {proofItems.map((item, idx) => {
+            const itemUrl = sourceRevisionUrl(item.path, evidence.commit_sha, item.line);
+            return (
+              <li className="ed-check" key={idx}>
+                <strong>{item.kind}</strong>: {item.description}
+                <div><strong>Expected:</strong> {proofValue(item.expected)}</div>
+                <div><strong>Actual:</strong> {proofValue(item.actual)}</div>
+                {item.path && <div><strong>Location:</strong> {item.path}{item.line != null ? `:${item.line}` : ""}</div>}
+                {itemUrl && <a href={itemUrl} target="_blank" rel="noopener noreferrer">Inspect proof source at revision</a>}
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="ed-note">No proof items are stored for this test.</p>}
+
       <h4 className="ed-section-title">Recorded checks ({assertions.length})</h4>
       {assertions.length === 0 ? (
         <p className="ed-note" data-testid="evidence-no-checks">
@@ -226,5 +291,84 @@ function EvidenceBody({ evidence }: { evidence: QATestEvidence }) {
         </ul>
       )}
     </div>
+  );
+}
+
+function proofValue(value: string | null | undefined): string {
+  return value === "" ? "(empty string)" : value ?? NOT_RECORDED;
+}
+
+function AttemptList({ attempts }: { attempts: QAEvidenceAttempt[] }) {
+  if (!attempts.length) return <p className="ed-note">Individual attempt records not stored.</p>;
+  return (
+    <ul className="ed-checks" data-testid="evidence-attempts">
+      {attempts.map((attempt, idx) => (
+        <li className="ed-check" key={idx}>
+          <strong>Attempt {attempt.retry + 1}</strong>: <ResultBadge status={attempt.status} />
+          {" · "}{attempt.duration_ms != null ? formatDurationMs(attempt.duration_ms) : NOT_RECORDED}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function EvidenceHistory({ testId, onSelect }: { testId: string; onSelect: (testId: string, runId: string) => void }) {
+  const [limit, setLimit] = useState<10 | 20 | 30 | 50>(20);
+  const resource = useApiResource<QAHistory>(JSON.stringify([testId, limit]), (signal) =>
+    fetchQATestHistory(testId, limit, { signal })
+  );
+  const history = resource.data;
+  return (
+    <section aria-label="Test evidence history">
+      <h4 className="ed-section-title">Evidence & History</h4>
+      <label>
+        Recent retained runs{" "}
+        <select value={limit} onChange={(event) => setLimit(Number(event.target.value) as 10 | 20 | 30 | 50)} data-testid="evidence-history-limit">
+          {[10, 20, 30, 50].map((value) => <option key={value} value={value}>{value}</option>)}
+        </select>
+      </label>
+      <AsyncBoundary loading={resource.loading} error={resource.error?.message} errorTitle="Test history unavailable" onRetry={resource.reload}>
+        {history && (
+          <>
+            <p className="ed-note" data-testid="evidence-history-coverage">
+              {history.matched_runs} matching / {history.scanned_runs} scanned runs; {history.retained_runs} retained runs. {history.unreadable_files} unreadable snapshots.
+              {" Stored runner outcomes, not independent semantic verification."}
+              {!history.history_complete && " Published snapshots are not a complete execution history."}
+              {!history.selection_complete && " Requested selection could not be fully inspected."}
+            </p>
+            {history.items.length === 0 && <p className="ed-note">No retained runs found.</p>}
+            <ul className="ed-checks" data-testid="evidence-history-list">
+              {history.items.map((item) => {
+                const prior = history.items.find((candidate) => candidate.run_id === item.transition_from_run_id);
+                const compare = compareRevisionUrl(prior?.commit_sha, item.commit_sha);
+                const runAttempt = "run_attempt" in item && typeof item.run_attempt === "number" ? item.run_attempt : null;
+                const runUrl = exactCiRunUrl(item.run_id, runAttempt);
+                const flaky = "flaky" in item && item.flaky === true;
+                return (
+                  <li className="ed-check" key={item.run_id}>
+                    <div className="ed-check-head">
+                      <strong>{item.run_id}</strong>
+                      <span>
+                        <StoredProofBadge status={item.status} evidenceGap={item.evidence_gap} />
+                        {flaky && item.status !== "FLAKY" && <> <ResultBadge status="FLAKY" /></>}
+                      </span>
+                    </div>
+                    <div>{item.timestamp ? formatDateTime(item.timestamp) : NOT_RECORDED} · Commit: {shortSha(item.commit_sha)}{runAttempt != null && <> · Workflow attempt {runAttempt}</>}</div>
+                    {item.failure_reason && <div><strong>Failure reason:</strong> {item.failure_reason}</div>}
+                    <AttemptList attempts={item.attempts ?? []} />
+                    <div className="ed-tabs">
+                      {item.test_id && ("detail_available" in item && item.detail_available === true) && <button type="button" className="btn btn-secondary" onClick={() => onSelect(item.test_id!, item.run_id)}>View proof</button>}
+                      {runUrl && <a href={runUrl} target="_blank" rel="noopener noreferrer">CI run</a>}
+                      {item.test_id && !("detail_available" in item && item.detail_available === true) && <span className="ed-note">Summary only; full proof not retained.</span>}
+                      {compare && <a href={compare} target="_blank" rel="noopener noreferrer">Compare revisions</a>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </AsyncBoundary>
+    </section>
   );
 }

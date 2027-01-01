@@ -117,6 +117,26 @@ function stubRunsBackend(
 }
 
 describe("RunExplorerView shows the contract's own fields", () => {
+  it("warns on an unverified run, and distinguishes missing proof from a product failure", async () => {
+    stubRunsBackend({
+      run: {
+        proof_coverage: {
+          total_records: 1, stored_pass: 1, stored_fail: 0, stored_other: 0,
+          runner_event_backed: 0, runner_evidence_unavailable: 1, explicit_evidence_gaps: 0,
+          semantic_verified: 0, semantic_partial: 0, semantic_unavailable: 1,
+        },
+      },
+      testRow: {
+        status: "FAIL", proof: { runner_event_backed: false, evidence_gap: true, semantic_status: "unavailable" },
+      },
+    });
+    render(<RunExplorerView />);
+    const row = (await screen.findByTestId("view-run-evidence-CAP-1")).closest("tr") as HTMLElement;
+    expect(screen.getByTestId("run-result")).toHaveClass("badge-warning");
+    expect(screen.getByTestId("run-proof-coverage")).toHaveTextContent("Semantic proof unavailable1");
+    expect(row).toHaveTextContent("Evidence gap; product failure not established");
+  });
+
   it("formats each test's duration from duration_ms", async () => {
     stubRunsBackend();
     render(<RunExplorerView />);

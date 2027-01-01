@@ -5,7 +5,7 @@
 
 **A production-oriented quality engineering portfolio by Madhur Prayag.** Five synthetic business domains (airline, healthcare, fintech, e-commerce and telecom) share one tested FastAPI/React application, PostgreSQL data store, evidence catalog and gated GitHub Actions delivery pipeline. This is a portfolio demo, not a commercial service.
 
-**[Live demo (read-only)](https://qa-intelligence-hub-flax.vercel.app)** · **[Engineering & Release Overview](https://qa-intelligence-hub-flax.vercel.app/?tab=qa-platform&subtab=engineering)** (available after this revision is promoted) · [GitHub Actions](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions) · [Serving revision](https://qa-intelligence-hub-flax.vercel.app/qa/release/serving-revision)
+**[Live demo (read-only)](https://qa-intelligence-hub-flax.vercel.app)** · **[Engineering & Release Overview](https://qa-intelligence-hub-flax.vercel.app/?tab=qa-platform&subtab=engineering)** (available after this revision is promoted) · **[Test Evidence & History](https://qa-intelligence-hub-flax.vercel.app/?tab=qa-platform&subtab=tests)** (proof/history enhancement available after promotion) · [GitHub Actions](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions) · [Serving revision](https://qa-intelligence-hub-flax.vercel.app/qa/release/serving-revision)
 
 ## Five-minute interview walkthrough
 
@@ -13,7 +13,7 @@
 |---|---|
 | What business problem does it solve? | A single test harness exercises five domains and intentional failure modes. See [architecture](docs/ARCHITECTURE.md) and [demo walkthrough](docs/DEMO_WALKTHROUGH.md). |
 | How are changes validated? | [CI pipeline](.github/workflows/ci.yml), [release gate](qa-engine/quality_gate.py) and [requirement coverage](COVERAGE_MATRIX.md). Required release checks fail closed; a skipped or failed test is not a pass. |
-| Can I see results? | Engineering & Release Overview connects stored run evidence, readiness, revision comparison and measured historical metrics. Test Explorer, Run Explorer and QA Value provide detail. |
+| Can I see results? | Engineering & Release Overview connects stored run evidence, readiness, revision comparison and measured historical metrics. [Test Evidence & History](docs/TEST_EVIDENCE_AND_HISTORY.md) distinguishes runner results from assertion proof, retained attempts and revision comparisons. Missing required proof remains a blocker; historical raw PASS is not semantic proof. Run Explorer and QA Value provide detail. |
 | How are security and recovery handled? | [Authorization matrix](tests/security/test_authz_matrix.py), [threat model](docs/THREAT_MODEL.md), [deployment runbook](docs/DEPLOYMENT.md) and native workflow evidence. Production promotion is separately gated and may lag main. |
 
 **Recent verified candidate evidence (1 Jan 2027):** [PR #407](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/pull/407) exact tested revision `b68e4e6f2bc3` passed [7,058 Pytest + 394 Chromium + 597 Vitest](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53085864616) and [1,552 additional browser executions](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53085864601), with zero failed or flaky required tests. These results belong to that candidate, not every revision or the currently serving site. See the dated stored-evidence record below and open the actual GitHub runs for newer results.

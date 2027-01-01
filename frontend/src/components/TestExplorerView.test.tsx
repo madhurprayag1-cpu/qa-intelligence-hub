@@ -89,6 +89,43 @@ describe("TestExplorerView", () => {
     expect(screen.queryByTestId("test-explorer-error")).not.toBeInTheDocument();
   });
 
+  it("shows exact run-wide proof counts separately and never colors an unverified runner pass green", async () => {
+    stubFetch(() => jsonResponse({
+      ...list("CAP-1"),
+      proof_coverage: {
+        total_records: 6230, stored_pass: 6200, stored_fail: 20, stored_other: 10,
+        runner_event_backed: 6000, runner_evidence_unavailable: 230, explicit_evidence_gaps: 7,
+        semantic_verified: 0, semantic_partial: 20, semantic_unavailable: 6210,
+      },
+      items: [{ ...item("CAP-1"), proof: { runner_event_backed: true, evidence_gap: false, semantic_status: "partial" } }],
+    }));
+    render(<TestExplorerView />);
+    const proof = await screen.findByTestId("run-proof-coverage");
+    expect(proof).toHaveTextContent("6000 / 6230");
+    expect(proof).toHaveTextContent("Independently verified semantic proof0");
+    expect(proof).toHaveTextContent("Partial semantic proof20");
+    expect(screen.getByTestId("test-status-CAP-1")).toHaveClass("badge-warning");
+    expect(screen.getByTestId("test-row-CAP-1")).toHaveTextContent("Stored runner · partial proof");
+  });
+
+  it("opens evidence from the exact stored run of the row", async () => {
+    const mock = stubFetch((url) =>
+      new URL(url).pathname.endsWith("/qa/tests/CAP-1") ? jsonResponse(evidence) : jsonResponse(list("CAP-1")),
+    );
+    render(<TestExplorerView />);
+    fireEvent.click(await screen.findByTestId("view-evidence-btn-CAP-1"));
+    await screen.findByTestId("evidence-result");
+    expect(requestUrl(mock.mock.lastCall![0])).toContain("/qa/tests/CAP-1?run_id=RUN-1");
+  });
+
+  it("shows legacy runner PASS as proof unavailable rather than green", async () => {
+    stubFetch(() => jsonResponse(list("CAP-1")));
+    render(<TestExplorerView />);
+    expect(await screen.findByTestId("test-status-CAP-1")).toHaveClass("badge-warning");
+    expect(screen.getByTestId("test-row-CAP-1")).toHaveTextContent("proof unverified");
+    expect(screen.getByTestId("run-proof-unavailable")).toBeInTheDocument();
+  });
+
   it("filters from a summary card with Space, without scrolling the page", async () => {
     const fetchMock = stubFetch(() => jsonResponse(list("CAP-1")));
     render(<TestExplorerView />);

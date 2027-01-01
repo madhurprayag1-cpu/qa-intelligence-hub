@@ -35,3 +35,26 @@ export function ciRunUrl(runId: string | null | undefined): string | null {
   const match = /^RUN-CI-(\d+)-/.exec(runId ?? "");
   return match ? `${REPO_URL}/actions/runs/${match[1]}` : null;
 }
+
+/** Link only a literal recorded repository path and a full commit SHA. */
+export function sourceRevisionUrl(file: string | null | undefined, sha: string | null | undefined, line?: number | null): string | null {
+  if (!sha || !/^[a-f0-9]{40}$/i.test(sha)) return null;
+  const match = /^((?:tests|backend\/tests|frontend\/src|qa-engine|ai-engine)\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.(?:py|tsx?|jsx?))$/.exec(file ?? "");
+  const path = match?.[1];
+  if (!path || path.split("/").some(part => part === "." || part === "..")) return null;
+  const anchor = Number.isSafeInteger(line) && Number(line) > 0 ? `#L${line}` : "";
+  return `${REPO_URL}/blob/${sha}/${path}${anchor}`;
+}
+
+/** Compare two exact revisions; no guessed branch or abbreviated SHA. */
+export function compareRevisionUrl(before: string | null | undefined, after: string | null | undefined): string | null {
+  return before && after && /^[a-f0-9]{40}$/i.test(before) && /^[a-f0-9]{40}$/i.test(after) && before !== after
+    ? `${REPO_URL}/compare/${before}...${after}` : null;
+}
+
+/** Preserve exact run-attempt link only when it belongs to the stored run. */
+export function exactCiRunUrl(runId: string, attempt: number | null | undefined): string | null {
+  const base = ciRunUrl(runId);
+  if (!base) return null;
+  return Number.isSafeInteger(attempt) && Number(attempt) > 0 ? `${base}/attempts/${attempt}` : base;
+}

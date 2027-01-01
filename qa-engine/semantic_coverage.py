@@ -1,0 +1,207 @@
+"""Independent, deny-default contract coverage audit for synthetic typed comparisons.
+
+This verifier consumes explicit expected outcomes from a separately reviewed,
+base-trusted registry. It does not derive expected values from candidate tests,
+a model, or captured outcomes. Native report/event revision and artifact integrity
+must already be independently established by the CI evidence verifier. It cannot
+authorize deployment on its own.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+import hashlib
+import json
+import math
+import re
+from typing import Any
+
+_SHA = re.compile(r"[a-f0-9]{40}")
+_DIGEST = re.compile(r"[a-f0-9]{64}")
+_PATH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
+_COMPARISONS = ("typed_equality", "native_http_status_equality")
+
+
+@dataclass(frozen=True)
+class CoverageResult:
+    required_cases: int
+    fully_verified_cases: int
+    blockers: tuple[str, ...]
+
+    @property
+    def complete(self) -> bool:
+        return bool(self.required_cases) and self.fully_verified_cases == self.required_cases and not self.blockers
+
+
+def _scalar(value: Any) -> bool:
+    return type(value) is bool or (type(value) in (int, float) and abs(value) <= 1_000_000 and math.isfinite(value))
+
+
+def _comparison_value(operator: Any, value: Any) -> bool:
+    if operator == "native_http_status_equality":
+        return type(value) is int and 100 <= value <= 599
+    return operator == "typed_equality" and _scalar(value)
+
+
+def _identity(value: Any) -> bool:
+    return isinstance(value, str) and 1 <= len(value) <= 768 and not any(ord(c) < 32 for c in value)
+
+
+def _source(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and bool(_PATH.fullmatch(value))
+        and all(p not in {".", "..", "node_modules", ".venv"} for p in value.split("/"))
+    )
+
+
+def _json_scalar(value: Any) -> Any:
+    if not isinstance(value, str):
+        raise ValueError("missing scalar")
+    parsed = json.loads(value)
+    if not _scalar(parsed):
+        raise ValueError("unsupported scalar proof")
+    return parsed
+
+
+def audit_required_coverage(
+    *,
+    registry: dict[str, Any],
+    cases: list[dict[str, Any]],
+    verified_native_revision: str,
+    trusted_registry_revision: str,
+    trusted_registry_sha256: str,
+) -> CoverageResult:
+    """Compare current evidence against an independent explicit assertion inventory.
+
+    A contract includes all required comparisons for that stable test identity.
+    Every expected comparison must be witnessed exactly once, at its declared
+    source path/line, with an independently specified expected value. Additional
+    or duplicate comparison items block rather than silently ignoring risk. The
+    verifier requires one contract for every case, so missing or extra IDs block.
+    It never treats a runner PASS or a model's semantic label as complete proof.
+    """
+    blockers: list[str] = []
+    try:
+        registry_digest = hashlib.sha256(
+            json.dumps(registry, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+        ).hexdigest()
+    except (ValueError, TypeError):
+        return CoverageResult(len(cases), 0, ("Malformed independently reviewed registry",))
+    if (
+        not isinstance(verified_native_revision, str)
+        or not _SHA.fullmatch(verified_native_revision)
+        or not isinstance(trusted_registry_revision, str)
+        or not _SHA.fullmatch(trusted_registry_revision)
+        or verified_native_revision == trusted_registry_revision
+        or not isinstance(trusted_registry_sha256, str)
+        or not _DIGEST.fullmatch(trusted_registry_sha256)
+        or registry.get("schema_version") != 1
+        or registry_digest != trusted_registry_sha256
+    ):
+        return CoverageResult(len(cases), 0, ("Native or independently reviewed contract revision invalid",))
+    contracts = registry.get("cases")
+    if not isinstance(contracts, list) or not cases:
+        return CoverageResult(len(cases), 0, ("Missing required contract inventory",))
+    by_id: dict[str, dict] = {}
+    for contract in contracts:
+        if not isinstance(contract, dict) or not _identity(contract.get("stable_test_id")):
+            blockers.append("Invalid contract identity")
+            continue
+        key = contract["stable_test_id"]
+        if key in by_id:
+            blockers.append("Duplicate contract identity")
+        by_id[key] = contract
+
+    observed_counts = Counter(
+        row.get("stable_test_id") for row in cases if isinstance(row, dict) and _identity(row.get("stable_test_id"))
+    )
+    verified = 0
+    for row in cases:
+        if not isinstance(row, dict) or not _identity(row.get("stable_test_id")):
+            blockers.append("Missing native case identity")
+            continue
+        key = row["stable_test_id"]
+        if observed_counts[key] != 1 or key not in by_id:
+            blockers.append(f"Missing or duplicate independently reviewed case contract: {key}")
+            continue
+        if (
+            row.get("commit_sha") != verified_native_revision
+            or row.get("status") != "PASS"
+            or row.get("evidence_gap") is True
+            or not all(
+                isinstance(row.get(field), str) and _DIGEST.fullmatch(row[field])
+                for field in ("evidence_report_sha256", "evidence_events_sha256")
+            )
+        ):
+            blockers.append(f"Native case evidence unavailable or nonpassing: {key}")
+            continue
+        required = by_id[key].get("assertions")
+        if not isinstance(required, list) or not required:
+            blockers.append(f"No required comparison inventory: {key}")
+            continue
+        wanted = []
+        valid = True
+        for item in required:
+            if (
+                not isinstance(item, dict)
+                or item.get("comparison") not in _COMPARISONS
+                or not _source(item.get("path"))
+                or type(item.get("line")) is not int
+                or item["line"] < 1
+                or not _comparison_value(item.get("comparison"), item.get("expected"))
+            ):
+                valid = False
+                break
+            wanted.append(
+                (item["comparison"], item["path"], item["line"], type(item["expected"]).__name__, item["expected"])
+            )
+        if not valid:
+            blockers.append(f"Invalid independently reviewed comparison: {key}")
+            continue
+        items = row.get("proof_items")
+        if not isinstance(items, list):
+            blockers.append(f"No captured comparisons: {key}")
+            continue
+        if any(not isinstance(item, dict) or item.get("kind") == "coverage_notice" for item in items):
+            blockers.append(f"Captured evidence truncated or malformed: {key}")
+            continue
+        captured = []
+        for item in items:
+            if not any(field in item for field in ("expected", "actual", "comparison", "passed")):
+                continue
+            if (
+                item.get("kind") != "assertion"
+                or item.get("comparison") not in _COMPARISONS
+                or item.get("passed") is not True
+            ):
+                valid = False
+                break
+            try:
+                expected, actual = _json_scalar(item.get("expected")), _json_scalar(item.get("actual"))
+            except (ValueError, TypeError):
+                valid = False
+                break
+            if (
+                not _source(item.get("path"))
+                or type(item.get("line")) is not int
+                or item["line"] < 1
+                or not _comparison_value(item["comparison"], expected)
+                or not _comparison_value(item["comparison"], actual)
+                or type(expected) is not type(actual)
+                or expected != actual
+            ):
+                valid = False
+                break
+            captured.append((item["comparison"], item["path"], item["line"], type(expected).__name__, expected))
+        # Counter, not set: two assertions at the same source site cannot hide
+        # under one captured record. The explicit truncation marker blocks above.
+        if not valid or Counter(captured) != Counter(wanted):
+            blockers.append(f"Required comparison missing, extra, duplicate or mismatched: {key}")
+            continue
+        verified += 1
+
+    for key in sorted(set(by_id) - set(observed_counts)):
+        blockers.append(f"Required independently reviewed case not executed: {key}")
+    return CoverageResult(len(cases), verified, tuple(blockers))

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { recordNativeSyntheticEqual } from "./reporters/syntheticEquality";
 import { startQaEngineerSession } from "./fixtures/staffSession";
 
 test.describe("Domain Router planning receipts", () => {
@@ -13,13 +14,13 @@ test.describe("Domain Router planning receipts", () => {
     await router.getByLabel("Synthetic requirement").fill("Flight search, airport, seat inventory and airline booking with KYC checks");
     const suggested = page.waitForResponse(r => r.url().endsWith("/qa/requirements/route/suggest") && r.request().method() === "POST");
     await router.getByRole("button", { name: "Suggest domains" }).click();
-    expect((await suggested).status()).toBe(200);
+    await recordNativeSyntheticEqual((await suggested).status(), 200);
     await expect(router.getByLabel("Primary domain")).toHaveValue("airline");
     await expect(router.getByLabel("Secondary FinTech")).toBeChecked();
     const locked = page.waitForResponse(r => r.url().endsWith("/qa/requirements/route/lock") && r.request().method() === "POST");
     await router.getByRole("button", { name: "Confirm route" }).click();
     const response = await locked;
-    expect(response.status()).toBe(200);
+    await recordNativeSyntheticEqual(response.status(), 200);
     const receipt = await response.json();
     expect(receipt).toMatchObject({ primary_domain: "airline", secondary_domains: ["fintech"], decision_type: "confirmed" });
     expect(receipt.digest).toMatch(/^[a-f0-9]{64}$/);
@@ -39,7 +40,7 @@ test.describe("Domain Router planning receipts", () => {
     const locked = page.waitForResponse(r => r.url().endsWith("/qa/requirements/route/lock") && r.request().method() === "POST");
     await router.getByRole("button", { name: "Override route" }).click();
     const response = await locked;
-    expect(response.status()).toBe(200);
+    await recordNativeSyntheticEqual(response.status(), 200);
     const receipt = await response.json();
     expect(receipt).toMatchObject({ primary_domain: "telecom", secondary_domains: ["healthcare"], decision_type: "override" });
     await expect(router.getByLabel("Locked routing receipt")).toHaveValue(JSON.stringify(receipt, null, 2));

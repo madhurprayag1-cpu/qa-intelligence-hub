@@ -303,13 +303,18 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
     // Click PASSED filter
     await page.locator('[data-testid="filter-status-passed"]').click();
 
-    // Verify table updates and all visible badges are PASS
+    // Verify the filtered stored outcomes are PASS; green is reserved for independently verified proof.
     const rows = page.locator('[data-testid="test-evidence-table"] tbody tr');
     await expect(rows.first()).toBeVisible({ timeout: 10000 });
 
-    const statusBadges = page.locator('[data-testid="test-evidence-table"] tbody tr .badge-success');
-    const badgeCount = await statusBadges.count();
+    const badges = page.locator('[data-testid="test-evidence-table"] tbody tr [data-testid^="test-status-"]');
+    const badgeCount = await badges.count();
     expect(badgeCount).toBeGreaterThan(0);
+    for (const badge of await badges.all()) {
+      await expect(badge).toHaveText("PASSED");
+      const proof = await badge.locator("..").getAttribute("data-proof-status");
+      await expect(badge).toHaveClass(proof === "verified" ? /badge-success/ : /badge-warning/);
+    }
   });
 
   test("TEST 5: Click one passed test to open detailed Test Evidence drawer", async ({ page }) => {

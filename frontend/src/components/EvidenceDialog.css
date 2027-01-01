@@ -145,3 +145,16 @@
   gap: 12px;
   margin-bottom: 6px;
 }
+
+.evidence-dialog .ed-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0;
+}
+
+.evidence-dialog .ed-tabs button[aria-pressed="true"] {
+  border-color: var(--border-strong);
+  font-weight: 700;
+}

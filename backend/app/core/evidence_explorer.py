@@ -82,7 +82,7 @@ def _test_key(test_id: str) -> str:
     ui = _CATALOG_UI_TEST.match(test_id)
     if ui:
         return f"playwright::{ui.group(1)}::{ui.group(2)}"
-    if test_id.startswith("playwright::"):
+    if test_id.startswith(("playwright::", "vitest::")):
         return test_id
     node, bracket, params = test_id.removeprefix("pytest::").partition("[")
     path, _, name = node.replace("\\", "/").partition("::")
@@ -285,6 +285,7 @@ def _summarize_run_data(run_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
         "quality_gate_result": "NOT_RECORDED",
         "evidence_status": "RECORDED",
         "evidence_available": True,
+        "proof_coverage": _proof_coverage(records, data.get("commit_sha")),
     }
 
 
@@ -348,6 +349,85 @@ def _capability_id(rec: Dict[str, Any], cap: Optional[Dict[str, Any]]) -> str:
     if cap and cap.get("id"):
         return cap["id"]
     return f"CAP-{(rec.get('domain') or 'GEN').upper()}-{(rec.get('feature') or 'TEST').upper().replace(' ', '_')}"
+
+
+_PROOF_DIGEST = re.compile(r"[a-f0-9]{64}")
+_NATIVE_EVENT_LEVELS = {"pytest_execution_events", "playwright_step_events", "vitest_runner_events"}
+
+
+def _case_proof(record: Dict[str, Any], revision: Optional[str]) -> Dict[str, Any]:
+    """Describe stored evidence, not a fresh independent release verification."""
+    proof_items = record.get("proof_items")
+    source = record.get("recorded_source")
+    explicit_gap = record.get("evidence_gap") is True
+    event_backed = (
+        isinstance(revision, str)
+        and bool(re.fullmatch(r"[a-f0-9]{40}", revision))
+        and record.get("commit_sha") == revision
+        and all(
+            isinstance(record.get(key), str) and bool(_PROOF_DIGEST.fullmatch(record[key]))
+            for key in ("evidence_report_sha256", "evidence_events_sha256")
+        )
+        and record.get("evidence_level") in _NATIVE_EVENT_LEVELS
+        and isinstance(source, dict)
+        and isinstance(source.get("path"), str)
+        and bool(source["path"])
+        and isinstance(proof_items, list)
+        and bool(proof_items)
+        and all(isinstance(item, dict) for item in proof_items)
+    )
+    semantic = "unavailable"
+    if event_backed and not explicit_gap and isinstance(proof_items, list):
+        paired = any(
+            isinstance(item, dict)
+            and item.get("kind") == "assertion"
+            and isinstance(item.get("expected"), str)
+            and isinstance(item.get("actual"), str)
+            and isinstance(item.get("path"), str)
+            and bool(item.get("path"))
+            and type(item.get("line")) is int
+            and item["line"] > 0
+            for item in proof_items
+        )
+        if paired:
+            # A recorded comparison is partial proof. No authenticated
+            # independent semantic-coverage receipt is stored by this version.
+            # Never promote the candidate producer's "verified" label alone.
+            semantic = "partial"
+    return {
+        "runner_event_backed": event_backed,
+        "evidence_gap": explicit_gap,
+        "semantic_status": semantic,
+    }
+
+
+def _proof_coverage(records: List[Dict[str, Any]], revision: Optional[str]) -> Dict[str, int]:
+    counts = {
+        "total_records": len(records),
+        "stored_pass": 0,
+        "stored_fail": 0,
+        "stored_other": 0,
+        "runner_event_backed": 0,
+        "runner_evidence_unavailable": 0,
+        "explicit_evidence_gaps": 0,
+        "semantic_verified": 0,
+        "semantic_partial": 0,
+        "semantic_unavailable": 0,
+    }
+    for record in records:
+        status = str(record.get("status") or "").upper()
+        counts[
+            "stored_pass"
+            if status in {"PASS", "PASSED"}
+            else "stored_fail"
+            if status in {"FAIL", "FAILED"}
+            else "stored_other"
+        ] += 1
+        proof = _case_proof(record, revision)
+        counts["runner_event_backed" if proof["runner_event_backed"] else "runner_evidence_unavailable"] += 1
+        counts["explicit_evidence_gaps"] += int(proof["evidence_gap"])
+        counts[f"semantic_{proof['semantic_status']}"] += 1
+    return counts
 
 
 def get_paginated_tests(
@@ -423,6 +503,7 @@ def get_paginated_tests(
                 "timestamp": r.get("timestamp"),
                 "source_test": cap.get("source_test") if cap else r.get("test_id"),
                 "evidence_available": True,
+                "proof": _case_proof(r, evidence_commit_sha),
             }
         )
 
@@ -462,6 +543,7 @@ def get_paginated_tests(
         "total_pages": (total + limit - 1) // limit if total > 0 else 1,
         "items": paginated,
         "tests": paginated,
+        "proof_coverage": _proof_coverage(records, evidence_commit_sha) if run else None,
     }
 
 
@@ -500,7 +582,9 @@ def _source_parts(test_id: str) -> Tuple[str, str]:
     ui = _CATALOG_UI_TEST.match(test_id)
     if ui:
         return test_id.split(":", 1)[0], ui.group(2)
-    file_part, _, function = test_id.removeprefix("pytest::").removeprefix("playwright::").partition("::")
+    file_part, _, function = (
+        test_id.removeprefix("pytest::").removeprefix("playwright::").removeprefix("vitest::").partition("::")
+    )
     return file_part, function
 
 
@@ -552,4 +636,18 @@ def get_detailed_test_evidence(test_id_or_cap_id: str, run_id: Optional[str] = N
         "failure_reason": rec.get("failure_reason"),
         "evidence_artifact": rec.get("evidence") or "",
         "sensitive_data_masked": False,
+        **(
+            {
+                "stable_test_id": rec.get("stable_test_id"),
+                "recorded_source": rec.get("recorded_source"),
+                "evidence_level": rec.get("evidence_level"),
+                "semantic_proof_status": rec.get("semantic_proof_status", "unverified"),
+                "proof_items": rec.get("proof_items") or [],
+                "attempts": rec.get("attempts") or [],
+                "evidence_report_sha256": rec.get("evidence_report_sha256"),
+                "evidence_events_sha256": rec.get("evidence_events_sha256"),
+            }
+            if rec.get("evidence_report_sha256")
+            else {}
+        ),
     }

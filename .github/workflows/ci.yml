@@ -107,6 +107,8 @@ jobs:
         run: |
           mkdir -p test-results
           python -m pytest -v --junitxml=test-results/pytest-report.xml \
+            -p pytest_evidence_plugin -o enable_assertion_pass_hook=true \
+            --case-evidence=test-results/pytest-case-evidence.jsonl \
             --cov=backend/app --cov=qa-engine --cov=ai-engine \
             --cov-report=term-missing \
             --cov-report=xml:test-results/coverage.xml \
@@ -211,6 +213,16 @@ jobs:
             --traceability-json test-results/traceability.json \
             --output-markdown test-results/quality-gate-summary.md
           cat test-results/quality-gate-summary.md >> $GITHUB_STEP_SUMMARY
+
+      - name: Build pytest per-case evidence manifest
+        if: ${{ !cancelled() }}
+        run: |
+          python qa-engine/per_case_evidence.py build --runner pytest \
+            --report "test-results/pytest-report.xml" \
+            --events "test-results/pytest-case-evidence.jsonl" \
+            --manifest "test-results/case-evidence-manifest.json" \
+            --revision "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --job backend
 
       - name: Upload backend checkpoint evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -339,16 +351,29 @@ jobs:
         run: |
           cd frontend
           npm run lint
+      - name: Verify native Vitest evidence reporter gap handling
+        run: node --test frontend/src/test/case-evidence-reporter.node-test.mjs
       - name: Unit test frontend with coverage floor
         # vitest's coverage thresholds (frontend/vite.config.ts) fail the job
         # when coverage drops below the floor.
         run: |
           cd frontend
-          npm run test:coverage
+          mkdir -p test-results
+          npm run test:coverage -- --includeTaskLocation --reporter=default --reporter=junit --reporter=./src/test/case-evidence-reporter.mjs --outputFile.junit=test-results/vitest-report.xml
       - name: Build frontend
         run: |
           cd frontend
           npm run build
+
+      - name: Build vitest per-case evidence manifest
+        if: ${{ !cancelled() }}
+        run: |
+          python qa-engine/per_case_evidence.py build --runner vitest \
+            --report "frontend/test-results/vitest-report.xml" \
+            --events "frontend/test-results/vitest-case-evidence.json" \
+            --manifest "frontend/test-results/case-evidence-manifest.json" \
+            --revision "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --job frontend
 
       - name: Upload frontend build evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -356,6 +381,15 @@ jobs:
         with:
           name: ci-evidence-frontend
           path: frontend/dist/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload Vitest case evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: ci-evidence-vitest
+          path: frontend/test-results/
           if-no-files-found: warn
           retention-days: 14
 
@@ -422,6 +456,8 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+      - name: Verify native Playwright evidence reporter gap handling
+        run: node --test tests/ui/reporters/stepEvidenceReporter.node-test.mts
       # PW_FRONTEND=preview: Playwright's webServer runs `npm run build` (tsc -b
       # + vite build) and then serves that production bundle with vite preview,
       # the same bundle Vercel serves, instead of the dev server.
@@ -449,6 +485,16 @@ jobs:
             cat test-results/e2e-quality-gate-summary.md >> $GITHUB_STEP_SUMMARY
           fi
           exit ${GATE_EXIT:-0}
+
+      - name: Build playwright per-case evidence manifest
+        if: ${{ !cancelled() }}
+        run: |
+          python qa-engine/per_case_evidence.py build --runner playwright \
+            --report "test-results/playwright-report.json" \
+            --events "test-results/playwright-step-evidence.json" \
+            --manifest "test-results/case-evidence-manifest.json" \
+            --revision "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --job e2e
 
       - name: Upload Playwright Artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -584,6 +630,11 @@ jobs:
         with:
           name: ci-evidence-frontend
           path: ${{ runner.temp }}/ci-evidence/frontend/dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: ci-evidence-vitest
+          path: ${{ runner.temp }}/ci-evidence/vitest
       - name: Validate revision-bound CI evidence and roadmap checkpoint
         env:
           CI_REVISION: ${{ github.sha }}
@@ -599,6 +650,27 @@ jobs:
             --revision "$CI_REVISION" \
             --job-results "backend=$CI_BACKEND_RESULT,frontend=$CI_FRONTEND_RESULT,e2e=$CI_E2E_RESULT,security=$CI_SECURITY_RESULT" \
             --ci-worktree-clean
+      - name: Verify every primary runner case against its report and native execution identity
+        if: ${{ !cancelled() }}
+        run: |
+          python qa-engine/per_case_evidence.py verify --runner pytest \
+            --report "$RUNNER_TEMP/ci-evidence/backend/pytest-report.xml" \
+            --events "$RUNNER_TEMP/ci-evidence/backend/pytest-case-evidence.jsonl" \
+            --manifest "$RUNNER_TEMP/ci-evidence/backend/case-evidence-manifest.json" \
+            --revision "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --job backend
+          python qa-engine/per_case_evidence.py verify --runner vitest \
+            --report "$RUNNER_TEMP/ci-evidence/vitest/vitest-report.xml" \
+            --events "$RUNNER_TEMP/ci-evidence/vitest/vitest-case-evidence.json" \
+            --manifest "$RUNNER_TEMP/ci-evidence/vitest/case-evidence-manifest.json" \
+            --revision "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --job frontend
+          python qa-engine/per_case_evidence.py verify --runner playwright \
+            --report "$RUNNER_TEMP/ci-evidence/e2e/playwright-report.json" \
+            --events "$RUNNER_TEMP/ci-evidence/e2e/playwright-step-evidence.json" \
+            --manifest "$RUNNER_TEMP/ci-evidence/e2e/case-evidence-manifest.json" \
+            --revision "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --job e2e
       # Executed traceability across both layers (pytest + Playwright): a
       # HIGH/CRITICAL requirement must have at least one linked test that ran
       # and none that failed, so a requirement tested only in the UI is
@@ -646,6 +718,7 @@ jobs:
       # Package this run's JUnit + Playwright results as a ready-to-commit Test
       # Explorer snapshot (.qa/evidence format), bound to this exact revision.
       - name: Build Test Explorer snapshot
+        if: ${{ !cancelled() }}
         env:
           CI_REVISION: ${{ github.sha }}
           CI_RUN_ID: ${{ github.run_id }}
@@ -654,10 +727,16 @@ jobs:
           python qa-engine/ci_evidence_snapshot.py \
             --junit-xml "$RUNNER_TEMP/ci-evidence/backend/pytest-report.xml" \
             --playwright-json "$RUNNER_TEMP/ci-evidence/e2e/playwright-report.json" \
+            --vitest-junit-xml "$RUNNER_TEMP/ci-evidence/vitest/vitest-report.xml" \
+            --pytest-events "$RUNNER_TEMP/ci-evidence/backend/pytest-case-evidence.jsonl" \
+            --playwright-events "$RUNNER_TEMP/ci-evidence/e2e/playwright-step-evidence.json" \
+            --vitest-events "$RUNNER_TEMP/ci-evidence/vitest/vitest-case-evidence.json" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
             --revision "$CI_REVISION" --run-id "$CI_RUN_ID" --run-url "$CI_RUN_URL" \
             --previous .qa/evidence/latest_evidence.json \
             --output-dir "$RUNNER_TEMP/test-explorer-snapshot"
       - name: Upload Test Explorer snapshot
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-explorer-snapshot

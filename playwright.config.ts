@@ -49,6 +49,7 @@ export default defineConfig({
     ["list"],
     ["html", { open: "never" }],
     ["json", { outputFile: "test-results/playwright-report.json" }],
+    ["./tests/ui/reporters/stepEvidenceReporter.ts", { outputFile: "test-results/playwright-step-evidence.json" }],
   ],
   use: {
     baseURL: targetURL,

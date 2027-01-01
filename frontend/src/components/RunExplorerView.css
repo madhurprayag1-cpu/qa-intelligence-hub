@@ -283,10 +283,10 @@
   font-size: 13px;
 }
 
-.run-explorer-container .rx-stat-value-success {
+.run-explorer-container .rx-stat-value-warning {
   font-weight: 700;
   font-size: 16px;
-  color: var(--success);
+  color: var(--warning);
 }
 
 .run-explorer-container .rx-stats-strip {

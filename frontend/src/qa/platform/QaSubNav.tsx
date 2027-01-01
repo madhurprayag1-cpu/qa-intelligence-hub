@@ -23,7 +23,7 @@ export function QaSubNav({ qa }: { qa: QaPlatformState }) {
         onClick={() => setQaSubTab("tests")}
         data-testid="qa-subtab-tests"
       >
-        📋 Test Explorer ({displayCount(storedRun(latestEvidence)?.total_tests, latestEvidenceState)})
+        📋 Test Explorer <span className="qpv-evidence-tab-count">({displayCount(storedRun(latestEvidence)?.total_tests, latestEvidenceState)})</span> · Evidence &amp; History
       </button>
       <button
         type="button"

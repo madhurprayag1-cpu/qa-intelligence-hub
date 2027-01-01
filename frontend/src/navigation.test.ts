@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { recordNativeSyntheticEqual } from "./test/syntheticComparison";
 import { APP_PATHS, DEFAULT_NAV, QA_SUB_TABS, isAppPath, navToSearch, parseNav, parseQaSubTab, qaSubTabToSearch } from "./navigation";
 
 describe("navigation URL state", () => {
@@ -72,15 +73,15 @@ describe("QA sub-tab URL state", () => {
 });
 
 describe("app paths (gap review S29)", () => {
-  it("serves the app only at the root and index.html", () => {
+  it("serves the app only at the root and index.html", (ctx) => {
     expect(APP_PATHS).toEqual(["/", "/index.html"]);
-    expect(isAppPath("/")).toBe(true);
-    expect(isAppPath("/index.html")).toBe(true);
+    recordNativeSyntheticEqual(ctx, isAppPath("/"), true);
+    recordNativeSyntheticEqual(ctx, isAppPath("/index.html"), true);
   });
 
-  it("treats every other path as not found", () => {
+  it("treats every other path as not found", (ctx) => {
     for (const path of ["/smoke-check/deep-link", "/qa-platform", "/index.htm", "//", "/airline/", ""]) {
-      expect(isAppPath(path)).toBe(false);
+      recordNativeSyntheticEqual(ctx, isAppPath(path), false);
     }
   });
 });
