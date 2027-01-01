@@ -7,6 +7,7 @@ authenticate native run, source blob, report identity and integrity before trust
 """
 
 import hashlib
+import io
 import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -107,6 +108,86 @@ def _unique_object(pairs):
     return result
 
 
+_SUMMARY_ATTRS = {"name", "tests", "failures", "errors", "skipped", "time", "timestamp", "hostname"}
+_OUTPUT = {"system-out", "system-err"}
+_FAILURE = {"failure", "error", "skipped"}
+
+
+def _check_attrs(node, allowed):
+    if set(node.attrib) - allowed:
+        raise ValueError("noncanonical attribute")
+
+
+def _check_container(node):
+    if node.text and node.text.strip():
+        raise ValueError("noncanonical container text")
+    if any(child.tail and child.tail.strip() for child in node):
+        raise ValueError("noncanonical child tail")
+
+
+def _check_properties(node):
+    _check_attrs(node, set())
+    _check_container(node)
+    for prop in node:
+        if prop.tag != "property" or len(prop) or set(prop.attrib) != {"name", "value"}:
+            raise ValueError("invalid property")
+        if prop.text and prop.text.strip():
+            raise ValueError("incompatible property text")
+
+
+def _check_children(node, allowed, repeatable):
+    _check_container(node)
+    seen = set()
+    for child in node:
+        if child.tag not in allowed or (child.tag in seen and child.tag not in repeatable):
+            raise ValueError("ambiguous or noncanonical JUnit shape")
+        seen.add(child.tag)
+
+
+def _check_leaf(node, attrs):
+    _check_attrs(node, attrs)
+    if len(node):
+        raise ValueError("wrapped result or output")
+
+
+def _canonical_cases(root):
+    # Pytest xunit2: one testsuites wrapper or a single testsuite root;
+    # testsuite -> direct testcase, never arbitrary descendant search.
+    if root.tag == "testsuites":
+        _check_attrs(root, _SUMMARY_ATTRS)
+        _check_children(root, {"testsuite"}, {"testsuite"})
+        suites = list(root)
+    elif root.tag == "testsuite":
+        suites = [root]
+    else:
+        raise ValueError("invalid report")
+
+    cases = []
+    for suite in suites:
+        _check_attrs(suite, _SUMMARY_ATTRS)
+        _check_children(suite, {"testcase", "properties"} | _OUTPUT, {"testcase"})
+        for node in suite:
+            if node.tag == "properties":
+                _check_properties(node)
+            elif node.tag in _OUTPUT:
+                _check_leaf(node, set())
+            else:
+                _check_attrs(node, {"classname", "name", "time"})
+                if not node.get("classname") or not node.get("name"):
+                    raise ValueError("missing native testcase identity")
+                _check_children(node, {"properties"} | _OUTPUT | _FAILURE, set())
+                for child in node:
+                    if child.tag == "properties":
+                        _check_properties(child)
+                    elif child.tag in _OUTPUT:
+                        _check_leaf(child, set())
+                    else:
+                        _check_leaf(child, {"message", "type"})
+                if node.get("classname") == CLASS:
+                    cases.append(node)
+    return cases
+
+
 def verify_junit(path, *, report_sha256, source_blob):
     """Return conformant/blocked case names; deny malformed or unbound report.
 
@@ -126,10 +207,16 @@ def verify_junit(path, *, report_sha256, source_blob):
             or b"<!ENTITY" in raw.upper()
         ):
             raise ValueError("unbound or unsupported artifact")
-        xml = ET.fromstring(raw)
-        if xml.tag not in {"testsuite", "testsuites"}:
-            raise ValueError("invalid report")
-        candidates = [node for node in xml.iter("testcase") if node.get("classname") == CLASS]
+        # Native pytest XML is UTF-8. Reject alternate encodings and any
+        # namespace declaration before interpreting statuses or identities.
+        raw.decode("utf-8")
+        if b"\x00" in raw:
+            raise ValueError("non-native encoding")
+        parser = ET.iterparse(io.BytesIO(raw), events=("start-ns", "end"))
+        for event, _ in parser:
+            if event == "start-ns":
+                raise ValueError("namespaced JUnit")
+        candidates = _canonical_cases(parser.root)
         if len(candidates) != len(EXPECTED) or {node.get("name") for node in candidates} != set(EXPECTED):
             raise ValueError("missing or duplicate scoped case")
         conformant = []

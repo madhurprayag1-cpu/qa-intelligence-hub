@@ -123,3 +123,65 @@ def test_raw_junit_positive_and_missing_file(tmp_path):
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     assert verify_junit(path, report_sha256=digest, source_blob=CAPTURE_BLOB)["complete"]
     assert not verify_junit(tmp_path / "missing.xml", report_sha256=digest, source_blob=CAPTURE_BLOB)["complete"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "wrapped_failure",
+        "namespaced_failure",
+        "wrapped_testcase",
+        "duplicate_properties",
+        "namespace_spoof",
+        "nested_output",
+        "namespaced_attribute",
+        "nested_property",
+    ],
+)
+def test_noncanonical_junit_tree_rejects(tmp_path, change):
+    import hashlib
+    import xml.etree.ElementTree as ET
+
+    from payment_family_reference import CAPTURE_BLOB, verify_junit
+
+    suite, path = _junit(tmp_path)
+    case = suite[0]
+    if change == "wrapped_failure":
+        ET.SubElement(ET.SubElement(case, "result"), "failure")
+    elif change == "namespaced_failure":
+        ET.SubElement(case, "{urn:spoof}failure")
+    elif change == "wrapped_testcase":
+        suite.remove(case)
+        ET.SubElement(suite, "wrapper").append(case)
+    elif change == "duplicate_properties":
+        props = ET.SubElement(case, "properties")
+        prop = case[0][-1]
+        case[0].remove(prop)
+        props.append(prop)
+    elif change == "namespace_spoof":
+        ET.SubElement(case, "{urn:spoof}properties")
+    elif change == "nested_output":
+        ET.SubElement(ET.SubElement(case, "system-out"), "failure")
+    elif change == "namespaced_attribute":
+        case.set("{urn:spoof}status", "failed")
+    elif change == "nested_property":
+        ET.SubElement(case[0][0], "failure")
+    ET.ElementTree(suite).write(path)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    assert not verify_junit(path, report_sha256=digest, source_blob=CAPTURE_BLOB)["complete"]
+
+
+def test_standard_junit_output_leaf_tags_are_supported(tmp_path):
+    import hashlib
+    import xml.etree.ElementTree as ET
+
+    from payment_family_reference import CAPTURE_BLOB, verify_junit
+
+    suite, path = _junit(tmp_path)
+    root = ET.Element("testsuites", {"name": "pytest tests"})
+    root.append(suite)
+    ET.SubElement(suite, "system-out").text = "opaque native output"
+    ET.SubElement(suite[0], "system-err").text = "opaque native stderr"
+    ET.ElementTree(root).write(path)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    assert verify_junit(path, report_sha256=digest, source_blob=CAPTURE_BLOB)["complete"]
