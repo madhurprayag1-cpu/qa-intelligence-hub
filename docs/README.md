@@ -58,6 +58,8 @@ Steps only the repository owner takes (production, dashboards, secrets).
 | [GOVERNANCE.md](GOVERNANCE.md) | Test strategy, test data, locators, coding standards, execution policy, Definition of Done |
 | [QUALITY_METRICS.md](QUALITY_METRICS.md) | Coverage reports and mutation testing |
 | [TEST_EVIDENCE_AND_HISTORY.md](TEST_EVIDENCE_AND_HISTORY.md) | Native per-test evidence, proof limits and retained run history |
+| [AUTHZ_FAMILY_REFERENCE_ORACLE.md](AUTHZ_FAMILY_REFERENCE_ORACLE.md) | Inactive independent authorization family reference and proof limits |
+| [DB_CONSTRAINT_REFERENCE_ORACLE.md](DB_CONSTRAINT_REFERENCE_ORACLE.md) | Inactive synthetic database boundary reference and PostgreSQL proof limits |
 | [QA_VALUE_METRICS.md](QA_VALUE_METRICS.md) | The QA Value tab and where its numbers come from |
 | [NIGHTLY_CHECKS.md](NIGHTLY_CHECKS.md) | Nightly performance smoke and opt-in live LLM evaluation |
 | [PERFORMANCE.md](PERFORMANCE.md) | Stress, soak and cold-start testing |
