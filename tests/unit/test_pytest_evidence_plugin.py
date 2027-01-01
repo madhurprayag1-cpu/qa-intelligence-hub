@@ -88,6 +88,9 @@ def test_native_synthetic_scalar_assertions_publish_actual_and_expected_only_whe
     assert not_a_scalar == 12  # qa-evidence: synthetic scalar
     assert not_a_scalar.calls == 1
     assert flag == 1  # qa-evidence: synthetic scalar
+    negative = -1
+    assert negative == -1  # qa-evidence: synthetic scalar
+    assert observed == 12, "PRIVATE_DIAGNOSTIC"  # qa-evidence: synthetic scalar
 
 def test_fail():
     observed = 13
@@ -131,11 +134,20 @@ def test_frame_changed_during_unwind():
         timeout=30,
     )
     raw = evidence.read_text(encoding="utf-8")
-    assert "PRIVATE_SENTINEL" not in raw
+    assert "PRIVATE_SENTINEL" not in raw and "PRIVATE_DIAGNOSTIC" not in raw
     assert result.returncode == 1
     assert "2 failed, 1 passed" in result.stdout
     events = [json.loads(line) for line in raw.splitlines()]
-    comparisons = [event for event in events if event["event"] == "synthetic_comparison"]
+    comparisons = [
+        event
+        for event in events
+        if event["event"] == "synthetic_comparison" and event["comparison"] == "typed_equality"
+    ]
+    unavailable = [
+        event for event in events if event["event"] == "synthetic_comparison" and event["comparison"] == "unavailable"
+    ]
+    assert [event["source"]["line"] for event in unavailable] == [9, 18, 20, 22, 23, 32]
+    assert all("actual" not in event and "expected" not in event and "passed" not in event for event in unavailable)
     assert [(e["actual"], e["expected"], e["passed"]) for e in comparisons] == [
         (12, 12, True),
         (True, True, True),
@@ -146,7 +158,7 @@ def test_frame_changed_during_unwind():
     assert [e["source"] for e in comparisons] == [
         {"path": "tests/test_sample.py", "line": 3},
         {"path": "tests/test_sample.py", "line": 5},
-        {"path": "tests/test_sample.py", "line": 24},
+        {"path": "tests/test_sample.py", "line": 27},
     ]
 
     # Use the actual native runner events, not a manually constructed proof.
@@ -196,5 +208,9 @@ def test_frame_changed_during_unwind():
     )
     assert custom.returncode == 1
     custom_rows = [json.loads(line) for line in custom_evidence.read_text().splitlines()]
-    assert not any(row["event"] == "synthetic_comparison" for row in custom_rows)
+    custom_proofs = [row for row in custom_rows if row["event"] == "synthetic_comparison"]
+    assert len(custom_proofs) == 9
+    assert all(
+        row["comparison"] == "unavailable" and "actual" not in row and "expected" not in row for row in custom_proofs
+    )
     assert any(row["event"] == "assertion_pass" for row in custom_rows)

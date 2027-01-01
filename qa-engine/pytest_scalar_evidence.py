@@ -8,9 +8,11 @@ attribute lookup, operand callbacks or arbitrary value serialization.
 from __future__ import annotations
 
 import ast
+import io
 import math
 import re
 import tokenize
+from functools import lru_cache
 from pathlib import Path
 
 
@@ -20,6 +22,57 @@ _NATIVE = re.compile(r"(?:True|False|[0-9]+(?:\.[0-9]+)?) == (?:True|False|[0-9]
 
 def _scalar(value) -> bool:
     return type(value) is bool or (type(value) in (int, float) and abs(value) <= 1_000_000 and math.isfinite(value))
+
+
+def marked_assertion(root: Path, source: dict | None, *, orig: str | None = None) -> bool:
+    """Recognize explicit comment opt-in without serializing source or operands."""
+    if orig is not None:
+        # Native passing assertions supply the original expression, including
+        # its comment. Avoid reading source for all ordinary assertions.
+        if not isinstance(orig, str) or _MARKER not in orig:
+            return False
+        try:
+            return any(
+                token.type == tokenize.COMMENT and token.string.strip() == _MARKER
+                for token in tokenize.generate_tokens(io.StringIO(orig).readline)
+            )
+        except (SyntaxError, tokenize.TokenError):
+            return False
+    if not isinstance(source, dict):
+        return False
+    path, line = source.get("path"), source.get("line")
+    if not isinstance(path, str) or not path.startswith(("tests/", "backend/tests/")) or type(line) is not int:
+        return False
+    try:
+        file = (root / path).resolve()
+        if file.relative_to(root.resolve()).as_posix() != path or file.suffix != ".py":
+            return False
+        stat = file.stat()
+        return line in _marked_lines(file, stat.st_mtime_ns, stat.st_size)
+    except (OSError, SyntaxError, ValueError, UnicodeError, tokenize.TokenError):
+        return False
+
+
+@lru_cache(maxsize=1024)
+def _marked_lines(file: Path, mtime_ns: int, size: int) -> frozenset[int]:
+    # Cache only annotated assertion line numbers, never source text or data.
+    with tokenize.open(file) as stream:
+        contents = stream.read()
+    if _MARKER not in contents:
+        return frozenset()
+    marked = {
+        token.start[0]
+        for token in tokenize.generate_tokens(io.StringIO(contents).readline)
+        if token.type == tokenize.COMMENT and token.string.strip() == _MARKER
+    }
+    return frozenset(
+        line
+        for node in ast.walk(ast.parse(contents))
+        if isinstance(node, ast.Assert)
+        and node.end_lineno is not None
+        and any(node.lineno <= annotation <= node.end_lineno for annotation in marked)
+        for line in range(node.lineno, node.end_lineno + 1)
+    )
 
 
 def scalar_comparison(
