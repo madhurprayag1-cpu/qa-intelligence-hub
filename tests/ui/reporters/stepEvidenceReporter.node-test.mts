@@ -61,3 +61,36 @@ test('synthetic evidence requires exact safe attachment and matching native expe
     rmSync(temp,{recursive:true,force:true});
   }
 });
+
+test('failed native equality keeps expected/actual and attempt identity without claiming pass', () => {
+  const temp = mkdtempSync(join(tmpdir(), 'qa-native-negative-'));
+  try {
+    const outputFile = join(temp, 'evidence.json');
+    const reporter = new StepEvidenceReporter({outputFile});
+    reporter.onBegin();
+    const location = {file: resolve('tests/ui/fake.spec.ts'), line: 12, column: 1};
+    const error = {message: 'native assertion failed'};
+    const body = {schema_version:1,kind:'synthetic_equality',matcher:'toBe',actual:13,expected:12,outcome:'failed',source:{file:'tests/ui/fake.spec.ts',line:12,column:1}};
+    const attachment = {name:'qa-synthetic-equality-v1',contentType:'application/vnd.qa.synthetic-equality+json',body:Buffer.from(JSON.stringify(body))};
+    const native = {category:'expect',title:'Expect "toBe"',duration:1,error,annotations:[],location,steps:[]};
+    const step = {category:'test.step',title:'synthetic-equality',duration:2,error,annotations:[],location,steps:[native],attachments:[attachment]};
+    const item = {id:'negative-case',parent:{project:()=>({name:'chromium'})},location};
+    for (const retry of [0,1]) {
+      const result = {retry,status:'failed',duration:10,errors:[error],stdout:[],stderr:[],steps:[step]};
+      reporter.onTestEnd(item as unknown as Parameters<StepEvidenceReporter['onTestEnd']>[0],result as unknown as Parameters<StepEvidenceReporter['onTestEnd']>[1]);
+    }
+    reporter.onEnd();
+    const records=JSON.parse(readFileSync(outputFile,'utf8')).cases;
+    assert.deepEqual(records.map((record: {retry: number})=>record.retry), [0,1]);
+    for (const record of records) {
+      assert.equal(record.status,'failed');
+      const proof=record.steps[0].synthetic_equality;
+      assert.equal(proof.actual,13);
+      assert.equal(proof.expected,12);
+      assert.equal(proof.outcome,'failed');
+      assert.equal(proof.source.line,12);
+    }
+  } finally {
+    rmSync(temp,{recursive:true,force:true});
+  }
+});
