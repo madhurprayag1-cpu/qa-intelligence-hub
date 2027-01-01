@@ -14,6 +14,7 @@ import pytest
 from _pytest.junitxml import mangle_test_address
 
 from http_status_evidence import status_comparison
+from pytest_scalar_evidence import scalar_comparison
 
 
 def pytest_addoption(parser):
@@ -100,6 +101,17 @@ class CaseEvidence:
         )
         if comparison:
             self._emit({"event": "http_status_comparison", "nodeid": item.nodeid, **comparison})
+        scalar = scalar_comparison(
+            self.root,
+            source,
+            self._relative(item.path),
+            frame_locals=frame.f_locals if frame is not None else {},
+            native_explanation=expl,
+            passed=True,
+            orig=orig,
+        )
+        if scalar:
+            self.synthetic_comparison(item, **scalar)
 
     @pytest.hookimpl(wrapper=True)
     def pytest_runtest_makereport(self, item, call):
@@ -130,6 +142,16 @@ class CaseEvidence:
                     )
                     if comparison:
                         self._emit({"event": "http_status_comparison", "nodeid": item.nodeid, **comparison})
+                    scalar = scalar_comparison(
+                        self.root,
+                        {"path": source_path, "line": crash.lineno},
+                        self._relative(item.path),
+                        frame_locals=entry.frame.f_locals,
+                        native_explanation=crash.message[len("assert ") :],
+                        passed=False,
+                    )
+                    if scalar:
+                        self.synthetic_comparison(item, **scalar)
         return report
 
     def synthetic_comparison(self, item, *, actual, expected, passed, source):
