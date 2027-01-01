@@ -38,6 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       - name: Require green CI on the exact SHA
         env:
@@ -78,6 +79,15 @@ jobs:
               raise SystemExit("Release CI evidence rejected: " + "; ".join(blockers))
           print("Independent release CI evidence validation passed")
           PY
+      - name: Require exact native semantic proof using prior-main policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          trusted="$RUNNER_TEMP/trusted-semantic-policy"
+          mkdir -p "$trusted"
+          git archive "$GITHUB_SHA^" scripts/check_semantic_release.py scripts/check_sha_green.py qa-engine/per_case_evidence.py | tar -x -C "$trusted"
+          python3 -I -S "$trusted/scripts/check_semantic_release.py" --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"
       - name: Upload release candidate manifest
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -270,6 +280,19 @@ jobs:
           print("Independent release CI evidence validation passed")
           PY
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - name: Require exact native semantic proof using prior-main policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          trusted="$RUNNER_TEMP/trusted-semantic-policy"
+          mkdir -p "$trusted"
+          git archive "$GITHUB_SHA^" scripts/check_semantic_release.py scripts/check_sha_green.py qa-engine/per_case_evidence.py | tar -x -C "$trusted"
+          python3 -I -S "$trusted/scripts/check_semantic_release.py" --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"
+      - name: Recheck current main immediately before production effect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
       - name: Promote the build of this commit
         id: promote
         env:

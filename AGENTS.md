@@ -207,8 +207,10 @@ So:
 
 ### Production and deploys
 
-- Agents never deploy, promote, roll back, run `migrate-production`, change
-  secrets or write to the production database. These are owner actions.
+- Agents never directly deploy, promote, roll back, run `migrate-production`,
+  change secrets or write to the production database. Only protected workflows
+  may execute effects authorized by the owner under section 42; critical
+  production writes and migrations require exact owner approval.
 - Do not weaken the production guard (`backend/app/core/production_safety.py`),
   auth, CSP or any required check to make a test pass.
 
@@ -225,10 +227,12 @@ the app. Work so the task finishes without them.
   every review thread is resolved. Merge one PR at a time; ask Dependabot to
   rebase PRs that conflict.
 - Obtain the repository owner's explicit approval for the exact base and head
-  before every merge, including low-risk docs, CI, and patch updates. If scope,
-  base, or head changes, verify again and request fresh approval. For risky
-  changes, also follow the Definition of done in docs/GOVERNANCE.md. If approval
-  is unavailable, leave the PR open and report the decision needed.
+  before every merge, except a routine change eligible under the active
+  owner-scoped policy in section 42. If scope, base or head changes, reverify
+  all evidence; obtain fresh approval unless still eligible under the same
+  active recorded scope. Risky changes require exact owner approval and the
+  Definition of done in docs/GOVERNANCE.md. If required approval is unavailable,
+  leave the PR open and report the decision needed.
 - Check each automated review comment (e.g. Codex) against docs or code. If it
   is valid, fix it, reply and resolve the thread; if not, reply with evidence.
 - Never merge a failing PR. Diagnose the root cause from logs, then fix it or
@@ -266,20 +270,36 @@ The orchestrator assigns one owner per task and one active claim per exact
 path, including shared and generated files. A claim never authorizes a write.
 Keep the task board current, and route cross-role work through the orchestrator.
 An independent verifier checks the exact candidate; only the repository owner
-authorizes a merge. A merge never authorizes promotion.
+authorizes a merge, through exact-revision approval or an active recorded standing
+scope. A worker cannot authorize itself. A merge never authorizes promotion.
 
+### Owner-scoped unattended delivery (activation-gated)
 
-### Owner-scoped unattended delivery (disabled by default)
+The owner has authorized implementation of the narrow routine delivery policy
+described in [the multi-agent rules](docs/MULTI_AGENT_RULES.md#5-owner-scoped-unattended-delivery-activation-gated).
+Its initial policy and activation mechanism are themselves critical changes:
+review and approve the exact base/head before activation. Until a separately
+verified workflow activates the policy, existing exact approval requirements
+remain in force. Do not enable release, staging, provider or publisher flags
+through this document.
 
-See [the proposed opt-in policy](docs/MULTI_AGENT_RULES.md#5-proposed-low-risk-automation-authorization-not-in-force).
-Until the owner approves its initial policy and explicitly activates the verified
-workflow, sections 41–42 and all production restrictions apply unchanged.
-Once activated, recorded owner authorization may cover routine exact-scope merges
-only after reverified exact-base/head CI, browser and independent-review gates.
-A separate authorized release workflow may promote only a verified candidate after
-staging, compatible migration rehearsal and safe smoke/rollback gates. Native
-protections, no direct main writes, and explicit high-risk approval remain mandatory.
-Stop on scope drift, missing evidence, revocation or failed gates.
+Once activated, routine owner-authorized, low-risk changes in recorded scope
+may merge without another per-PR owner approval. Require exact candidate/base
+verification, independent review, all mandatory canonical CI and browser checks,
+evidence completeness (including required semantic proof, not runner PASS alone),
+zero required failures/skips/flakes, resolved review
+threads and native repository protections. Unknown scope, critical/security/auth,
+payment/data/migration/credential/permission, governance/gate changes, and any
+new spend require exact owner approval. Missing, stale or failed evidence blocks
+even when approval exists.
+
+Promotion is separately authorized through the protected workflow: authentic
+isolated staging promotion, forced smoke failure, verified restoration,
+compatibility checks, exact READY build, safe post-promotion smoke and recovery.
+No direct main writes, native bypass, real customer data or gate weakening.
+Revocation or emergency stop blocks future effects; reconcile pending work and
+perform only authorized safe recovery for in-flight releases. Recheck active
+authorization at each consequential boundary. A merge is not a deployment.
 
 ## Key links
 
