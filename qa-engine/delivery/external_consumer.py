@@ -48,6 +48,8 @@ class Preflight:
     ready_for_execution: bool = False
     publication_authorized: bool = False
     release_authorized: bool = False
+    requirement_digest: str | None = None
+    approved_paths: tuple[str, ...] = ()
 
 
 def _require(condition: bool) -> None:
@@ -221,7 +223,14 @@ def validate_consumer_preflight(
             blocker = "packet_replay_reconcile"
         elif set(branches).intersection(existing_branches):
             blocker = "branch_collision_reconcile"
-        return Preflight(True, blocker, digest, branches)
+        return Preflight(
+            True,
+            blocker,
+            digest,
+            branches,
+            requirement_digest=requirement.digest,
+            approved_paths=requirement.approved_paths,
+        )
     except (
         KeyError,
         ValueError,
