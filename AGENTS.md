@@ -213,13 +213,7 @@ So:
   production writes and migrations require exact owner approval.
 - Do not weaken the production guard (`backend/app/core/production_safety.py`),
   auth, CSP or any required check to make a test pass.
-- Conserve the free deployment-creation quota: gather routine fixes on CI-only
-  branches and consolidate one independently verified integration PR to `main`
-  at most once per local calendar day (Asia/Kolkata). An owner-approved critical
-  emergency may use a separate merge, but no release gate may be waived. This is
-  an operational batching rule, not an active automated Vercel scheduler. Follow
-  [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); do not disable the existing main build
-  path until a controlled exact-revision replacement is independently proven.
+- Batch routine merges once per Asia/Kolkata calendar day; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the owner-approved emergency exception, unchanged gates and current operational-only cadence.
 
 ## Unattended sessions (section 41)
 
@@ -243,13 +237,7 @@ the app. Work so the task finishes without them.
 - Check each automated review comment (e.g. Codex) against docs or code. If it
   is valid, fix it, reply and resolve the thread; if not, reply with evidence.
 - Never merge a failing PR. Diagnose the root cause from logs, then fix it or
-  give a clear recommendation. For a routine low-risk regression within an
-  already recorded owner-authorized task, investigate and prepare a narrow
-  branch fix without requesting redundant approval for the same exact approved
-  paths and operations. Preserve the failure evidence, verify the repaired test
-  against an independently reviewed expected outcome, and rerun required exact
-  candidate checks; no assertion weakening, retry masking or invented evidence.
-  Merge authority remains subject to section 42 (including its inactive state).
+  give a clear recommendation. Within the same owner-approved paths and operations, prepare routine low-risk regression fixes without redundant approval; preserve failure evidence and independent exact checks. Merge authority remains separate under section 42 and the multi-agent rules.
 - Use a feature branch and a PR for every change (see Git and pull requests),
   filling in `.github/PULL_REQUEST_TEMPLATE.md`.
 - Ask only for actions that need a human: ones that can't be undone, ones the
