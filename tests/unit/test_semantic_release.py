@@ -48,6 +48,8 @@ def fixture():
         test_id = f"case-{index}"
         operand = {
             "kind": "assertion",
+            "comparison": "typed_equality",
+            "passed": True,
             "expected": "12",
             "actual": "12",
             "path": "tests/test_foo.py",
@@ -73,7 +75,10 @@ def fixture():
             # Synthetic test control only; current Vitest and Playwright
             # producer never establishes this independently verified coverage.
             "semantic_cases": {
-                test_id: {"test_id": test_id, "comparisons": Counter({("12", "12", "tests/test_foo.py", 10): 1})}
+                test_id: {
+                    "test_id": test_id,
+                    "comparisons": Counter({("typed_equality", "12", "12", "tests/test_foo.py", 10): 1}),
+                }
             },
         }
         source[field] = 1
@@ -194,13 +199,17 @@ def test_exact_raw_native_comparison_source_and_types():
     ]
     raw = "\n".join(json.dumps(event) for event in comparisons).encode()
     records = gate.captured_pytest_comparisons(raw)
-    assert records == {"pytest::tests.Example::test_a": Counter({("12", "12", "tests/test_foo.py", 10): 1})}
+    assert records == {
+        "pytest::tests.Example::test_a": Counter({("typed_equality", "12", "12", "tests/test_foo.py", 10): 1})
+    }
     status_events = copy.deepcopy(comparisons)
     status_events[1].update(
         event="http_status_comparison", comparison="native_http_status_equality", expected=200, actual=200
     )
     assert gate.captured_pytest_comparisons("\n".join(json.dumps(event) for event in status_events).encode()) == {
-        "pytest::tests.Example::test_a": Counter({("200", "200", "tests/test_foo.py", 10): 1})
+        "pytest::tests.Example::test_a": Counter(
+            {("native_http_status_equality", "200", "200", "tests/test_foo.py", 10): 1}
+        )
     }
     status_events[1].update(expected=12, actual=12)
     with pytest.raises(gate.Blocked, match="HTTP status"):
@@ -277,7 +286,7 @@ def test_workflow_guards_before_migration_and_promotion():
 def test_raw_duplicate_comparisons_cannot_be_hidden_in_snapshot():
     snapshot, proof = fixture()
     native = proof["GitHubActions-Pytest"]["semantic_cases"]["case-0"]["comparisons"]
-    native[("12", "12", "tests/test_foo.py", 10)] = 2
+    native[("typed_equality", "12", "12", "tests/test_foo.py", 10)] = 2
     with pytest.raises(gate.Blocked, match="missing or mismatched"):
         validate(snapshot, proof)
 
@@ -286,7 +295,7 @@ def test_forged_expected_and_actual_matching_raw_still_fail_independent_contract
     snapshot, proof = fixture()
     snapshot["records"][0]["proof_items"][0].update(expected="99", actual="99")
     proof["GitHubActions-Pytest"]["semantic_cases"]["case-0"]["comparisons"] = Counter(
-        {("99", "99", "tests/test_foo.py", 10): 1}
+        {("typed_equality", "99", "99", "tests/test_foo.py", 10): 1}
     )
     with pytest.raises(gate.Blocked, match="Independent contract coverage blocked"):
         validate(snapshot, proof)
@@ -315,13 +324,14 @@ def test_vitest_explicit_comparison_multiset_and_wrong_attempt():
         "name": "synthetic",
         "file": "frontend/src/example.test.ts",
         "syntheticComparisons": [item, item.copy()],
+        "comparisonEvidenceGaps": 0,
     }
     raw = json.dumps({"cases": [row]}).encode()
     captured = gate.captured_vitest_comparisons(raw)
     assert captured == {
         "vitest::src/example.test.ts::synthetic": Counter(
             {
-                ("12", "12", "frontend/src/example.test.ts", 10): 2,
+                ("typed_equality", "12", "12", "frontend/src/example.test.ts", 10): 2,
             }
         )
     }
@@ -360,7 +370,7 @@ def test_playwright_independent_stable_ids_and_matrix_proof():
         "steps": [step, copy.deepcopy(step)],
     }
     captured = gate.captured_playwright_comparisons(json.dumps({"cases": [event]}).encode(), identities)
-    assert captured[stable] == Counter({("true", "true", "tests/ui/demo.spec.ts", 8): 2})
+    assert captured[stable] == Counter({("typed_equality", "true", "true", "tests/ui/demo.spec.ts", 8): 2})
     evidence = {
         "passed": 1,
         "report_sha256": "1" * 64,
@@ -404,3 +414,158 @@ def test_registry_must_exist_in_prior_main_archive_and_match_raw_digest(tmp_path
     registry, canonical = gate.load_registry(gate.digest(raw), "c" * 40, SHA)
     with pytest.raises(gate.Blocked, match="Independent contract coverage blocked"):
         gate.verify_registry(fixture()[0]["records"], registry, "c" * 40, canonical, SHA)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("comparison", None),
+        ("comparison", "unsupported"),
+        ("comparison", "native_http_status_equality"),
+        ("passed", None),
+        ("passed", False),
+        ("passed", 1),
+    ],
+)
+def test_snapshot_comparison_requires_exact_operator_and_outcome(field, value):
+    snapshot, proof = fixture()
+    item = snapshot["records"][0]["proof_items"][0]
+    if value is None:
+        item.pop(field)
+    else:
+        item[field] = value
+    assert not gate.comparison_verified(snapshot["records"][0], proof["GitHubActions-Pytest"])
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"kind": "coverage_notice", "description": "truncated"},
+        None,
+        {"kind": "assertion", "comparison": "typed_equality"},
+        {"kind": "execution", "comparison": "typed_equality", "passed": True, "expected": "12", "actual": "12"},
+    ],
+)
+def test_snapshot_does_not_hide_malformed_or_truncated_items(item):
+    snapshot, proof = fixture()
+    snapshot["records"][0]["proof_items"].append(item)
+    assert not gate.comparison_verified(snapshot["records"][0], proof["GitHubActions-Pytest"])
+
+
+def test_http_operator_cannot_be_substituted_even_with_same_scalar_value():
+    snapshot, proof = fixture()
+    record = snapshot["records"][0]
+    native = proof["GitHubActions-Pytest"]
+    record["proof_items"][0].update(expected="200", actual="200", comparison="native_http_status_equality")
+    comparisons = native["semantic_cases"]["case-0"]
+    comparisons["comparisons"] = Counter({("native_http_status_equality", "200", "200", "tests/test_foo.py", 10): 1})
+    assert gate.comparison_verified(record, native)
+    record["proof_items"][0]["comparison"] = "typed_equality"
+    assert not gate.comparison_verified(record, native)
+
+
+@pytest.mark.parametrize("status", [99, 600, True, 200.0])
+def test_native_http_snapshot_token_requires_integer_status_in_range(status):
+    snapshot, proof = fixture()
+    record = snapshot["records"][0]
+    native = proof["GitHubActions-Pytest"]
+    record["proof_items"][0].update(
+        expected=json.dumps(status), actual=json.dumps(status), comparison="native_http_status_equality"
+    )
+    native["semantic_cases"]["case-0"]["comparisons"] = Counter(
+        {("native_http_status_equality", json.dumps(status), json.dumps(status), "tests/test_foo.py", 10): 1}
+    )
+    assert not gate.comparison_verified(record, native)
+
+
+@pytest.mark.parametrize("gap", [None, True, False, 1, -1, 0.0, "0"])
+def test_vitest_requires_explicit_integer_zero_evidence_gaps(gap):
+    row = {
+        "classname": "src/example.test.ts",
+        "name": "synthetic",
+        "file": "frontend/src/example.test.ts",
+        "syntheticComparisons": [{"expected": 12, "actual": 12, "line": 10, "attemptIndex": 0, "passed": True}],
+    }
+    if gap is not None:
+        row["comparisonEvidenceGaps"] = gap
+    with pytest.raises(gate.Blocked, match="gap"):
+        gate.captured_vitest_comparisons(json.dumps({"cases": [row]}).encode())
+
+
+@pytest.mark.parametrize("gap", [True, 0, 1, None, "false"])
+def test_playwright_rejects_raw_gap_even_with_clean_sibling(gap):
+    stable = "playwright::demo.spec.ts::[firefox] > synthetic"
+    identities = {("spec", "firefox"): (stable, "playwright::demo.spec.ts:8::synthetic")}
+    step = {
+        "category": "test.step",
+        "outcome": "completed",
+        "skipped": False,
+        "synthetic_equality": {
+            "kind": "synthetic_equality",
+            "matcher": "toBe",
+            "outcome": "passed",
+            "expected": True,
+            "actual": True,
+            "source": {"file": "tests/ui/demo.spec.ts", "line": 8},
+        },
+    }
+    event = {
+        "test_id": "spec",
+        "project": "firefox",
+        "retry": 0,
+        "status": "passed",
+        "steps": [step, {"synthetic_equality": None, "synthetic_equality_gap": gap}],
+    }
+    with pytest.raises(gate.Blocked, match="gap"):
+        gate.captured_playwright_comparisons(json.dumps({"cases": [event]}).encode(), identities)
+
+
+def test_pytest_unavailable_explicit_comparison_cannot_disappear_beside_valid():
+    stage = {"event": "stage", "junit_identity": ["tests.Example", "test_a"], "nodeid": "node"}
+    valid = {
+        "event": "synthetic_comparison",
+        "comparison": "typed_equality",
+        "passed": True,
+        "nodeid": "node",
+        "expected": 12,
+        "actual": 12,
+        "source": {"path": "tests/test_foo.py", "line": 10},
+    }
+    unavailable = {
+        "event": "synthetic_comparison",
+        "comparison": "unavailable",
+        "nodeid": "node",
+        "source": {"path": "tests/test_foo.py", "line": 11},
+    }
+    with pytest.raises(gate.Blocked):
+        gate.captured_pytest_comparisons("\n".join(json.dumps(row) for row in (stage, valid, unavailable)).encode())
+
+
+@pytest.mark.parametrize("malformed", [None, {}, {"event": []}, {"event": "unavailable"}])
+def test_pytest_malformed_event_row_blocks_instead_of_being_ignored(malformed):
+    raw = json.dumps(malformed).encode()
+    with pytest.raises(gate.Blocked, match="Malformed native Pytest"):
+        gate.captured_pytest_comparisons(raw)
+
+
+def test_vitest_explicit_null_gap_count_is_not_zero():
+    row = {
+        "classname": "src/example.test.ts",
+        "name": "synthetic",
+        "file": "frontend/src/example.test.ts",
+        "syntheticComparisons": [],
+        "comparisonEvidenceGaps": None,
+    }
+    with pytest.raises(gate.Blocked, match="gap"):
+        gate.captured_vitest_comparisons(json.dumps({"cases": [row]}).encode())
+
+
+def test_execution_observation_is_not_an_independent_comparison():
+    snapshot, proof = fixture()
+    record, native = snapshot["records"][0], proof["GitHubActions-Pytest"]
+    record["proof_items"].append(
+        {"kind": "execution", "description": "Runner-recorded HTTP 200; not independently verified."}
+    )
+    assert gate.comparison_verified(record, native)
+    record["proof_items"].pop(0)
+    assert not gate.comparison_verified(record, native)

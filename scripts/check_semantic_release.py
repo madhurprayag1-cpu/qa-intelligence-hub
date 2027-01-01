@@ -59,6 +59,7 @@ RUNNERS = {
     ),
 }
 MATRIX = ("firefox", "webkit", "mobile-chrome", "mobile-safari")
+COMPARISONS = ("typed_equality", "native_http_status_equality")
 
 
 class Blocked(ValueError):
@@ -290,13 +291,21 @@ def validate_snapshot(manifest, sidecar, sha, run_id, attempt, runner_proof):
     return records
 
 
-def comparison_token(expected, actual, source):
-    """Supported first contract: exact typed scalar equality and source line."""
+def comparison_token(comparison, expected, actual, source):
+    """Exact operator, typed operands and native source; never conflate HTTP with scalar equality."""
 
     def scalar(value):
-        return type(value) is bool or (type(value) in (int, float) and math.isfinite(value) and abs(value) <= 1_000_000)
+        # Bound before isfinite so an arbitrarily large integer cannot overflow.
+        return type(value) is bool or (type(value) in (int, float) and abs(value) <= 1_000_000 and math.isfinite(value))
 
-    if not scalar(expected) or not scalar(actual) or type(expected) is not type(actual) or expected != actual:
+    if comparison not in COMPARISONS or not isinstance(source, dict):
+        return None
+    if comparison == "native_http_status_equality":
+        if not all(type(value) is int and 100 <= value <= 599 for value in (expected, actual)):
+            return None
+    elif not scalar(expected) or not scalar(actual):
+        return None
+    if type(expected) is not type(actual) or expected != actual:
         return None
     path = source.get("path") or source.get("file")
     line = source.get("line")
@@ -307,13 +316,26 @@ def comparison_token(expected, actual, source):
         or not number(line)
     ):
         return None
-    return (json.dumps(expected), json.dumps(actual), path, line)
+    return (comparison, json.dumps(expected), json.dumps(actual), path, line)
 
 
 def captured_pytest_comparisons(events):
     rows = [document(line) for line in events.splitlines() if line]
     node_ids = {}
     for row in rows:
+        require(
+            isinstance(row, dict)
+            and row.get("event")
+            in (
+                "stage",
+                "subtest",
+                "assertion_pass",
+                "synthetic_comparison",
+                "http_status_comparison",
+                "session_finish",
+            ),
+            "Malformed native Pytest event",
+        )
         identity = row.get("junit_identity")
         if row.get("event") == "stage" and isinstance(identity, list) and len(identity) == 2:
             stable = f"pytest::{identity[0]}::{identity[1]}"
@@ -339,7 +361,7 @@ def captured_pytest_comparisons(events):
                 all(type(row.get(k)) is int and 100 <= row[k] <= 599 for k in ("expected", "actual")),
                 "Invalid native HTTP status evidence",
             )
-        token = comparison_token(row.get("expected"), row.get("actual"), row.get("source") or {})
+        token = comparison_token(expected_comparator, row.get("expected"), row.get("actual"), row.get("source"))
         require(token is not None, "Invalid typed Pytest operand/source")
         result.setdefault(node_ids[row["nodeid"]], Counter())[token] += 1
     return result
@@ -351,7 +373,11 @@ def captured_vitest_comparisons(events):
         stable = f"vitest::{row['classname']}::{row['name']}"
         require(stable not in result, "Duplicate native Vitest identity")
         captured = Counter()
-        items = row.get("syntheticComparisons", [])
+        gap_count = row.get("comparisonEvidenceGaps")
+        require(
+            type(gap_count) is int and gap_count == 0, "Missing, malformed or nonzero Vitest comparison evidence gap"
+        )
+        items = row.get("syntheticComparisons")
         require(isinstance(items, list), "Invalid Vitest explicit comparison list")
         for item in items:
             require(
@@ -362,7 +388,10 @@ def captured_vitest_comparisons(events):
                 "Invalid captured Vitest attempt or outcome",
             )
             token = comparison_token(
-                item.get("expected"), item.get("actual"), {"path": row.get("file"), "line": item.get("line")}
+                "typed_equality",
+                item.get("expected"),
+                item.get("actual"),
+                {"path": row.get("file"), "line": item.get("line")},
             )
             require(token is not None, "Invalid typed Vitest operand/source")
             captured[token] += 1
@@ -413,7 +442,14 @@ def captured_playwright_comparisons(events, identities):
             type(row.get("retry")) is int and row["retry"] == 0 and row.get("status") == "passed",
             "Invalid captured Playwright attempt/outcome",
         )
-        for step in row.get("steps", []):
+        steps = row.get("steps")
+        require(isinstance(steps, list), "Missing or malformed Playwright step evidence")
+        for step in steps:
+            require(isinstance(step, dict), "Malformed Playwright step evidence")
+            require(
+                step.get("synthetic_equality_gap", False) is False,
+                "Malformed or nonzero Playwright comparison evidence gap",
+            )
             item = step.get("synthetic_equality")
             if item is None:
                 continue
@@ -427,7 +463,7 @@ def captured_playwright_comparisons(events, identities):
                 and step.get("skipped") is False,
                 "Invalid captured Playwright synthetic equality",
             )
-            token = comparison_token(item.get("expected"), item.get("actual"), item.get("source") or {})
+            token = comparison_token("typed_equality", item.get("expected"), item.get("actual"), item.get("source"))
             require(token is not None, "Invalid typed Playwright operand/source")
             captured[token] += 1
         result[stable] = captured
@@ -467,13 +503,23 @@ def comparison_verified(record, proof):
         return False
     stated = Counter()
     for item in items:
-        if not isinstance(item, dict) or item.get("kind") != "assertion":
-            continue
-        if "expected" not in item and "actual" not in item:
-            continue
-        if not isinstance(item.get("expected"), str) or not isinstance(item.get("actual"), str):
+        if not isinstance(item, dict) or item.get("kind") == "coverage_notice":
             return False
-        token = comparison_token(document(item["expected"]), document(item["actual"]), item)
+        if not any(field in item for field in ("expected", "actual", "comparison", "passed")):
+            continue
+        if (
+            item.get("kind") != "assertion"
+            or item.get("comparison") not in COMPARISONS
+            or item.get("passed") is not True
+            or not isinstance(item.get("expected"), str)
+            or not isinstance(item.get("actual"), str)
+            or not isinstance(item.get("path"), str)
+        ):
+            return False
+        try:
+            token = comparison_token(item["comparison"], document(item["expected"]), document(item["actual"]), item)
+        except (ValueError, TypeError):
+            return False
         if token is None:
             return False
         stated[token] += 1
@@ -486,8 +532,16 @@ def matrix_semantic_records(evidence, sha, project):
     for stable, native_case in evidence["semantic_cases"].items():
         require(bool(native_case["comparisons"]), f"Required matrix semantic proof is unverified: {project}")
         items = [
-            {"kind": "assertion", "expected": expected, "actual": actual, "path": path, "line": line}
-            for (expected, actual, path, line), count in native_case["comparisons"].items()
+            {
+                "kind": "assertion",
+                "comparison": comparison,
+                "passed": True,
+                "expected": expected,
+                "actual": actual,
+                "path": path,
+                "line": line,
+            }
+            for (comparison, expected, actual, path, line), count in native_case["comparisons"].items()
             for _ in range(count)
         ]
         records.append(
