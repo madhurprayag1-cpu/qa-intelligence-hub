@@ -377,6 +377,34 @@ const evidenceRoute = (respond: () => Response): Route => ({
   respond,
 });
 
+describe("QaPlatformView catalog accessibility", () => {
+  it("keeps the Refresh Catalog button named while the catalog request is held", async () => {
+    window.history.replaceState(null, "", "/?tab=qa-platform&subtab=catalog");
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { release = resolve; });
+    const api = stubFetch((url, init) => {
+      if (url.includes("/qa/catalog?")) return pending;
+      const route = DEFAULT_ROUTES.find((entry) => entry.match(url, init?.method ?? "GET"));
+      return route ? route.respond() : jsonResponse({ detail: "unavailable" }, 503);
+    });
+    render(<Harness />);
+
+    await waitFor(() => expect(requested(api, "/qa/catalog?")).toBeGreaterThan(0));
+    const button = screen.getByRole("button", { name: "Refresh Catalog" });
+    expect(button).toHaveAccessibleName("Refresh Catalog");
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button).toBeDisabled();
+
+    await act(async () => {
+      release(jsonResponse({ capabilities: [], total: 0, page: 1, total_pages: 1 }));
+      await pending;
+    });
+    await waitFor(() => expect(button).toHaveAttribute("aria-busy", "false"));
+    expect(button).toHaveAccessibleName("Refresh Catalog");
+    expect(button).toBeEnabled();
+  });
+});
+
 describe("QaPlatformView shows API values, not typed ones", () => {
   it("shows a passed stored run with its run ID, short SHA and date", async () => {
     stubQaBackend([evidenceRoute(() => jsonResponse(STORED_RUN))]);
