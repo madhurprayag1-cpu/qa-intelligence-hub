@@ -1309,6 +1309,8 @@ export interface QACapability {
 // QA evidence explorer (GET /qa/tests, /qa/tests/{id}, /qa/runs): contract types.
 export type QATestItem = ApiSchema<"QaTestSummary">;
 export type QATestEvidence = ApiSchema<"QaTestEvidence">;
+export type QAEvidenceAttempt = ApiSchema<"QaEvidenceAttempt">;
+export type QAHistory = ApiResponse<"/qa/test-history", "get">;
 export type QATestListResponse = ApiSchema<"QaTestPage">;
 export type QARunSummary = ApiSchema<"QaRunSummary">;
 
@@ -1391,6 +1393,16 @@ export async function fetchQATestDetails(
         : `Could not load the stored result. ${err.message}`;
     throw new ApiError(err.kind, message, { status: err.status, detail: err.detail, cause: err });
   }
+}
+
+/** Read exact test identity history from published CI evidence snapshots. */
+export function fetchQATestHistory(testId: string, limit: 10 | 20 | 30 | 50, options: ReadOptions = {}): Promise<QAHistory> {
+  const query = new URLSearchParams({ test_id: testId, limit: String(limit) });
+  return request<QAHistory>(`/qa/test-history?${query}`, {
+    signal: options.signal,
+    errorMessage: "Failed to load test history",
+    formatDetail: withContext("Failed to load test history"),
+  });
 }
 
 export function fetchQARuns(

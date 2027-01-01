@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { API_BASE, ApiError, PUBLIC_DEMO_BLOCKED_DETAIL, PUBLIC_DEMO_FRIENDLY_MESSAGE, isAbortError, logout, request } from "./api";
 import { jsonResponse, requestHeader, requestUrl, stubFetch, textResponse } from "./test/fetchMock";
 import { at } from "./test/at";
+import { recordNativeSyntheticEqual } from "./test/syntheticComparison";
 
 const TOKEN_KEY = "qa_auth_token";
 
@@ -55,17 +56,17 @@ describe("request<T>()", () => {
     expect(requestHeader(at(fetchMock.mock.calls, 0)[1], "Authorization")).toBeNull();
   });
 
-  it("times out with a typed timeout error", async () => {
+  it("times out with a typed timeout error", async (ctx) => {
     hangingFetch();
 
     const err = await rejection(request("/slow", { timeoutMs: 20 }));
 
     expect(err.kind).toBe("timeout");
     expect(err.message).toMatch(/did not answer/);
-    expect(isAbortError(err)).toBe(false);
+    recordNativeSyntheticEqual(ctx, isAbortError(err), false);
   });
 
-  it("reports caller cancellation as an aborted error, not a timeout", async () => {
+  it("reports caller cancellation as an aborted error, not a timeout", async (ctx) => {
     hangingFetch();
     const controller = new AbortController();
 
@@ -74,7 +75,7 @@ describe("request<T>()", () => {
     const err = await rejection(pending);
 
     expect(err.kind).toBe("aborted");
-    expect(isAbortError(err)).toBe(true);
+    recordNativeSyntheticEqual(ctx, isAbortError(err), true);
   });
 
   it("does not call fetch when the signal is already aborted", async () => {
@@ -120,7 +121,7 @@ describe("request<T>()", () => {
     expect(fetchMock.mock.calls.filter(([u]) => requestUrl(u).endsWith("/auth/demo-session"))).toHaveLength(1);
   });
 
-  it("fails with a 401 ApiError when the retry is still unauthorised", async () => {
+  it("fails with a 401 ApiError when the retry is still unauthorised", async (ctx) => {
     window.localStorage.setItem(TOKEN_KEY, "expired-token");
     stubFetch((url) =>
       url.endsWith("/auth/demo-session")
@@ -131,8 +132,8 @@ describe("request<T>()", () => {
     const err = await rejection(request("/fintech/accounts", { auth: "required" }));
 
     expect(err.kind).toBe("http");
-    expect(err.status).toBe(401);
-    expect(err.isAuthError).toBe(true);
+    recordNativeSyntheticEqual(ctx, err.status, 401);
+    recordNativeSyntheticEqual(ctx, err.isAuthError, true);
     expect(err.message).toBe("Not authenticated");
   });
 

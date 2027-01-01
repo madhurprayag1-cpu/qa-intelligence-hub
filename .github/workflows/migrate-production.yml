@@ -154,8 +154,15 @@ jobs:
           set -euo pipefail
           trusted="$RUNNER_TEMP/trusted-semantic-policy"
           mkdir -p "$trusted"
-          git archive "$SHA^" scripts/check_semantic_release.py scripts/check_sha_green.py qa-engine/per_case_evidence.py | tar -x -C "$trusted"
-          python3 -I -S "$trusted/scripts/check_semantic_release.py" --repo "$GITHUB_REPOSITORY" --sha "$SHA"
+          registry_revision="$(git rev-parse "$SHA^")"
+          registry_path=".qa/semantic_contract_registry.json"
+          if ! git cat-file -e "$registry_revision:$registry_path"; then
+            echo "::error::Missing independently reviewed prior-main semantic contract registry"
+            exit 1
+          fi
+          registry_sha256="$(git show "$registry_revision:$registry_path" | sha256sum | cut -d ' ' -f 1)"
+          git archive "$SHA^" scripts/check_semantic_release.py scripts/check_sha_green.py qa-engine/per_case_evidence.py qa-engine/semantic_coverage.py qa-engine/flaky_tests.py "$registry_path" | tar -x -C "$trusted"
+          python3 -I -S "$trusted/scripts/check_semantic_release.py" --repo "$GITHUB_REPOSITORY" --sha "$SHA" --registry-revision "$registry_revision" --registry-sha256 "$registry_sha256"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$SHA"
       - name: Recheck exact candidate immediately before migration
         env:

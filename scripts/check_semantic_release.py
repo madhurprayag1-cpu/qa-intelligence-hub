@@ -23,7 +23,11 @@ from pathlib import Path
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "qa-engine"))
 from check_sha_green import REQUIRED_CHECKS, candidate_manifest, validate_inputs
+from semantic_coverage import audit_required_coverage
+from per_case_evidence import make_manifest
+from flaky_tests import playwright_test_id
 
 REPO = "madhurprayag1-cpu/qa-intelligence-hub"
 MAX_BYTES = 200_000_000
@@ -55,6 +59,7 @@ RUNNERS = {
     ),
 }
 MATRIX = ("firefox", "webkit", "mobile-chrome", "mobile-safari")
+COMPARISONS = ("typed_equality", "native_http_status_equality")
 
 
 class Blocked(ValueError):
@@ -230,7 +235,8 @@ def validate_snapshot(manifest, sidecar, sha, run_id, attempt, runner_proof):
     )
     ids = set()
     counts = Counter()
-    unverified = 0
+    stable_ids = set()
+    labels_verified = 0
     for record in records:
         require(isinstance(record, dict), "Invalid test record")
         test_id = record.get("test_id")
@@ -252,9 +258,18 @@ def validate_snapshot(manifest, sidecar, sha, run_id, attempt, runner_proof):
             and record.get("evidence_events_sha256") == proof["events_sha256"],
             "Record does not resolve to exact native report and events",
         )
+        stable_id = record.get("stable_test_id")
+        require(
+            isinstance(stable_id, str) and stable_id not in stable_ids, "Missing or duplicate stable native test ID"
+        )
+        stable_ids.add(stable_id)
+        native_case = proof.get("semantic_cases", {}).get(stable_id)
+        require(
+            native_case is not None and native_case["test_id"] == test_id and comparison_verified(record, proof),
+            "Required comparison missing or mismatched in native events",
+        )
         counts[agent] += 1
-        if record.get("semantic_proof_status") != "verified" or not comparison_verified(record, proof):
-            unverified += 1
+        labels_verified += record.get("semantic_proof_status") == "verified"
     for agent, (source_field, *_rest) in RUNNERS.items():
         require(
             counts[agent] > 0
@@ -263,20 +278,34 @@ def validate_snapshot(manifest, sidecar, sha, run_id, attempt, runner_proof):
             f"Required runner case counts disagree: {agent}",
         )
     require(
-        unverified == 0
-        and source.get("semantic_proof_complete") is True
-        and source.get("semantic_proof_verified_cases") == total,
-        f"Required semantic proof is missing or unverified for {unverified}/{total} primary cases",
+        stable_ids == {stable for proof in runner_proof.values() for stable in proof["semantic_cases"]},
+        "Snapshot does not cover exact native stable identities",
     )
+    require(
+        source.get("semantic_proof_complete") is (labels_verified == total)
+        and source.get("semantic_proof_verified_cases") == labels_verified,
+        "Snapshot semantic label summary disagrees with records",
+    )
+    # A producer may correctly call every proof partial pending independent
+    # registry review; only the subsequent trusted audit decides completeness.
+    return records
 
 
-def comparison_token(expected, actual, source):
-    """Supported first contract: exact typed scalar equality and source line."""
+def comparison_token(comparison, expected, actual, source):
+    """Exact operator, typed operands and native source; never conflate HTTP with scalar equality."""
 
     def scalar(value):
-        return type(value) is bool or (type(value) in (int, float) and math.isfinite(value) and abs(value) <= 1_000_000)
+        # Bound before isfinite so an arbitrarily large integer cannot overflow.
+        return type(value) is bool or (type(value) in (int, float) and abs(value) <= 1_000_000 and math.isfinite(value))
 
-    if not scalar(expected) or not scalar(actual) or type(expected) is not type(actual) or expected != actual:
+    if comparison not in COMPARISONS or not isinstance(source, dict):
+        return None
+    if comparison == "native_http_status_equality":
+        if not all(type(value) is int and 100 <= value <= 599 for value in (expected, actual)):
+            return None
+    elif not scalar(expected) or not scalar(actual):
+        return None
+    if type(expected) is not type(actual) or expected != actual:
         return None
     path = source.get("path") or source.get("file")
     line = source.get("line")
@@ -287,60 +316,287 @@ def comparison_token(expected, actual, source):
         or not number(line)
     ):
         return None
-    return (json.dumps(expected), json.dumps(actual), path, line)
+    return (comparison, json.dumps(expected), json.dumps(actual), path, line)
 
 
 def captured_pytest_comparisons(events):
     rows = [document(line) for line in events.splitlines() if line]
     node_ids = {}
     for row in rows:
+        require(
+            isinstance(row, dict)
+            and row.get("event")
+            in (
+                "stage",
+                "subtest",
+                "assertion_pass",
+                "synthetic_comparison",
+                "http_status_comparison",
+                "session_finish",
+            ),
+            "Malformed native Pytest event",
+        )
         identity = row.get("junit_identity")
         if row.get("event") == "stage" and isinstance(identity, list) and len(identity) == 2:
-            node_ids[row["nodeid"]] = f"pytest::{identity[0]}::{identity[1]}"
+            stable = f"pytest::{identity[0]}::{identity[1]}"
+            node = row.get("nodeid")
+            require(
+                isinstance(node, str) and node_ids.get(node, stable) == stable, "Ambiguous native Pytest node identity"
+            )
+            node_ids[node] = stable
     result = {}
     for row in rows:
-        if (
-            row.get("event") != "synthetic_comparison"
-            or row.get("comparison") != "typed_equality"
-            or row.get("passed") is not True
-            or row.get("nodeid") not in node_ids
-        ):
+        event = row.get("event")
+        if event not in {"synthetic_comparison", "http_status_comparison"}:
             continue
-        token = comparison_token(row.get("expected"), row.get("actual"), row.get("source") or {})
-        if token:
-            result.setdefault(node_ids[row["nodeid"]], set()).add(token)
+        expected_comparator = "typed_equality" if event == "synthetic_comparison" else "native_http_status_equality"
+        require(
+            row.get("comparison") == expected_comparator
+            and row.get("passed") is True
+            and row.get("nodeid") in node_ids,
+            "Invalid captured Pytest comparison",
+        )
+        if event == "http_status_comparison":
+            require(
+                all(type(row.get(k)) is int and 100 <= row[k] <= 599 for k in ("expected", "actual")),
+                "Invalid native HTTP status evidence",
+            )
+        token = comparison_token(expected_comparator, row.get("expected"), row.get("actual"), row.get("source"))
+        require(token is not None, "Invalid typed Pytest operand/source")
+        result.setdefault(node_ids[row["nodeid"]], Counter())[token] += 1
     return result
 
 
+def captured_vitest_comparisons(events):
+    result = {}
+    for row in document(events)["cases"]:
+        stable = f"vitest::{row['classname']}::{row['name']}"
+        require(stable not in result, "Duplicate native Vitest identity")
+        captured = Counter()
+        gap_count = row.get("comparisonEvidenceGaps")
+        require(
+            type(gap_count) is int and gap_count == 0, "Missing, malformed or nonzero Vitest comparison evidence gap"
+        )
+        items = row.get("syntheticComparisons")
+        require(isinstance(items, list), "Invalid Vitest explicit comparison list")
+        for item in items:
+            require(
+                isinstance(item, dict)
+                and type(item.get("attemptIndex")) is int
+                and item["attemptIndex"] == 0
+                and item.get("passed") is True,
+                "Invalid captured Vitest attempt or outcome",
+            )
+            token = comparison_token(
+                "typed_equality",
+                item.get("expected"),
+                item.get("actual"),
+                {"path": row.get("file"), "line": item.get("line")},
+            )
+            require(token is not None, "Invalid typed Vitest operand/source")
+            captured[token] += 1
+        result[stable] = captured
+    return result
+
+
+def playwright_case_identities(report):
+    result = {}
+
+    def visit(suite, file_name, titles):
+        file_name = suite.get("file") or file_name
+        own = suite.get("title", "")
+        title_path = titles + ([own] if own and own != file_name else [])
+        for spec in suite.get("specs", []):
+            file_path = spec.get("file") or file_name
+            spec_file = file_path.split("/")[-1]
+            title = spec.get("title", "")
+            for test in spec.get("tests", []):
+                project = test.get("projectName")
+                key = (spec.get("id"), project)
+                require(
+                    all(isinstance(v, str) and bool(v) for v in key) and key not in result,
+                    "Missing or duplicate native Playwright case identity",
+                )
+                stable = playwright_test_id(file_path, [f"[{project}]", *title_path, title])
+                result[key] = (stable, f"playwright::{spec_file}:{spec.get('line')}::{title}")
+        for child in suite.get("suites", []):
+            visit(child, file_name, title_path)
+
+    for suite in document(report)["suites"]:
+        visit(suite, "", [])
+    require(
+        len({stable for stable, _ in result.values()}) == len(result),
+        "Duplicate independently reconstructed Playwright stable identity",
+    )
+    return result
+
+
+def captured_playwright_comparisons(events, identities):
+    result = {}
+    for row in document(events)["cases"]:
+        key = (row.get("test_id"), row.get("project"))
+        require(key in identities and identities[key][0] not in result, "Unmatched native Playwright case")
+        stable, _ = identities[key]
+        captured = Counter()
+        require(
+            type(row.get("retry")) is int and row["retry"] == 0 and row.get("status") == "passed",
+            "Invalid captured Playwright attempt/outcome",
+        )
+        steps = row.get("steps")
+        require(isinstance(steps, list), "Missing or malformed Playwright step evidence")
+        for step in steps:
+            require(isinstance(step, dict), "Malformed Playwright step evidence")
+            require(
+                step.get("synthetic_equality_gap", False) is False,
+                "Malformed or nonzero Playwright comparison evidence gap",
+            )
+            item = step.get("synthetic_equality")
+            if item is None:
+                continue
+            require(
+                isinstance(item, dict)
+                and item.get("kind") == "synthetic_equality"
+                and item.get("matcher") == "toBe"
+                and item.get("outcome") == "passed"
+                and step.get("category") == "test.step"
+                and step.get("outcome") == "completed"
+                and step.get("skipped") is False,
+                "Invalid captured Playwright synthetic equality",
+            )
+            token = comparison_token("typed_equality", item.get("expected"), item.get("actual"), item.get("source"))
+            require(token is not None, "Invalid typed Playwright operand/source")
+            captured[token] += 1
+        result[stable] = captured
+    return result
+
+
+def native_semantic_cases(report, events, manifest, runner):
+    if runner == "playwright":
+        identities = playwright_case_identities(report)
+        expected = {(case["identity"][2], case["identity"][1]) for case in manifest["cases"]}
+        require(set(identities) == expected, "Independent native Playwright IDs disagree")
+        native_ids = dict(identities.values())
+        captured = captured_playwright_comparisons(events, identities)
+    else:
+        native_ids = {
+            f"{runner}::{case['identity'][0]}::{case['identity'][1]}": f"{runner}::{case['identity'][0]}::{case['identity'][1]}"
+            for case in manifest["cases"]
+        }
+        captured = captured_pytest_comparisons(events) if runner == "pytest" else captured_vitest_comparisons(events)
+    require(
+        len(native_ids) == manifest["passed"] and set(captured) <= set(native_ids),
+        "Native comparison IDs do not match native runner case inventory",
+    )
+    return {
+        stable: {"test_id": test_id, "comparisons": captured.get(stable, Counter())}
+        for stable, test_id in native_ids.items()
+    }
+
+
 def comparison_verified(record, proof):
-    # A verified label is not evidence. Compare against independently read raw
-    # captured events for the exact runner case and its source/operands.
-    captured = proof.get("semantic_comparisons", {}).get(record.get("test_id"), set())
+    native_case = proof.get("semantic_cases", {}).get(record.get("stable_test_id"))
+    if not native_case or native_case["test_id"] != record.get("test_id"):
+        return False
+    captured = native_case["comparisons"]
     items = record.get("proof_items")
     if not captured or not isinstance(items, list):
         return False
-    stated = set()
+    stated = Counter()
     for item in items:
-        if not isinstance(item, dict) or item.get("kind") != "assertion":
+        if not isinstance(item, dict) or item.get("kind") == "coverage_notice":
+            return False
+        if not any(field in item for field in ("expected", "actual", "comparison", "passed")):
             continue
-        if not isinstance(item.get("expected"), str) or not isinstance(item.get("actual"), str):
-            continue
-        token = comparison_token(document(item["expected"]), document(item["actual"]), item)
+        if (
+            item.get("kind") != "assertion"
+            or item.get("comparison") not in COMPARISONS
+            or item.get("passed") is not True
+            or not isinstance(item.get("expected"), str)
+            or not isinstance(item.get("actual"), str)
+            or not isinstance(item.get("path"), str)
+        ):
+            return False
+        try:
+            token = comparison_token(item["comparison"], document(item["expected"]), document(item["actual"]), item)
+        except (ValueError, TypeError):
+            return False
         if token is None:
             return False
-        stated.add(token)
-    # This verifies captured comparison evidence, not completeness of an oracle.
-    # The producer's reviewed required-assertion coverage contract must
-    # separately establish the verified label. No such contract exists yet.
+        stated[token] += 1
     return bool(stated) and stated == captured
+
+
+def matrix_semantic_records(evidence, sha, project):
+    """Matrix records derive only from independently recomputed raw native events."""
+    records = []
+    for stable, native_case in evidence["semantic_cases"].items():
+        require(bool(native_case["comparisons"]), f"Required matrix semantic proof is unverified: {project}")
+        items = [
+            {
+                "kind": "assertion",
+                "comparison": comparison,
+                "passed": True,
+                "expected": expected,
+                "actual": actual,
+                "path": path,
+                "line": line,
+            }
+            for (comparison, expected, actual, path, line), count in native_case["comparisons"].items()
+            for _ in range(count)
+        ]
+        records.append(
+            {
+                "stable_test_id": stable,
+                "test_id": native_case["test_id"],
+                "commit_sha": sha,
+                "status": "PASS",
+                "evidence_report_sha256": evidence["report_sha256"],
+                "evidence_events_sha256": evidence["events_sha256"],
+                "proof_items": items,
+            }
+        )
+    require(len(records) == evidence["passed"] and bool(records), "Matrix native semantic case count mismatch")
+    return records
+
+
+def load_registry(expected_raw_digest, registry_revision, sha):
+    require(
+        isinstance(registry_revision, str)
+        and re.fullmatch(r"[a-f0-9]{40}", registry_revision)
+        and registry_revision != sha
+        and digest_present(expected_raw_digest),
+        "Missing pinned prior-main contract revision or digest",
+    )
+    path = Path(__file__).resolve().parents[1] / ".qa/semantic_contract_registry.json"
+    require(
+        path.is_file() and path.stat().st_size <= MAX_BYTES,
+        "Missing independently reviewed prior-main contract registry",
+    )
+    raw = path.read_bytes()
+    require(digest(raw) == expected_raw_digest, "Prior-main reviewed registry digest mismatch")
+    registry = document(raw)
+    require(isinstance(registry, dict), "Malformed prior-main contract registry")
+    canonical = digest(json.dumps(registry, sort_keys=True, separators=(",", ":"), allow_nan=False).encode())
+    return registry, canonical
+
+
+def verify_registry(records, registry, registry_revision, canonical_digest, sha):
+    result = audit_required_coverage(
+        registry=registry,
+        cases=records,
+        verified_native_revision=sha,
+        trusted_registry_revision=registry_revision,
+        trusted_registry_sha256=canonical_digest,
+    )
+    require(
+        result.complete,
+        f"Independent contract coverage blocked: {result.fully_verified_cases}/{result.required_cases} cases verified",
+    )
 
 
 def runner_artifact(run_id, attempt, sha, artifact_name, report_name, events_name, runner, job, project=None):
     # Base-trusted reporter recomputes raw report and event validation. Missing
     # trusted schema on the prior main revision is intentionally a hard blocker.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "qa-engine"))
-    from per_case_evidence import make_manifest
-
     raw = artifact(run_id, sha, artifact_name)
     report, events = archive_file(raw, report_name), archive_file(raw, events_name)
     observed = document(archive_file(raw, "case-evidence-manifest.json"))
@@ -355,11 +611,12 @@ def runner_artifact(run_id, attempt, sha, artifact_name, report_name, events_nam
         events=events,
     )
     require(observed == expected, f"Native {artifact_name} proof does not match raw report/events/attempt")
-    observed["semantic_comparisons"] = captured_pytest_comparisons(events) if runner == "pytest" else {}
+    observed["semantic_cases"] = native_semantic_cases(report, events, observed, runner)
     return observed
 
 
-def gate(sha):
+def gate(sha, registry_revision, expected_raw_digest):
+    registry, canonical_digest = load_registry(expected_raw_digest, registry_revision, sha)
     # Independently reacquire canonical checks rather than trusting a candidate
     # supplied manifest. The main workflow retains its existing staging gate.
     repo_prefix = f"repos/{REPO}"
@@ -386,7 +643,7 @@ def gate(sha):
     primary = {}
     for agent, (_field, name, report, events, runner, job) in RUNNERS.items():
         primary[agent] = runner_artifact(run_id, attempt, sha, name, report, events, runner, job)
-    validate_snapshot(manifest, sidecar, sha, run_id, attempt, primary)
+    records = validate_snapshot(manifest, sidecar, sha, run_id, attempt, primary)
     matrix_id, matrix_attempt = native_attempt(
         checks, sha, tuple(f"E2E ({name})" for name in MATRIX), "nightly-cross-browser.yml"
     )
@@ -402,29 +659,21 @@ def gate(sha):
             "e2e",
             project,
         )
-        # The current native runner evidence format records execution only, so
-        # this deliberately blocks until a reviewed matrix semantic schema exists.
-        cases = evidence.get("cases")
-        require(
-            isinstance(cases, list)
-            and bool(cases)
-            and all(
-                case.get("semantic_proof_status") == "verified" and comparison_verified(case, evidence)
-                for case in cases
-            ),
-            f"Required matrix semantic proof is unverified: {project}",
-        )
+        records.extend(matrix_semantic_records(evidence, sha, project))
+    verify_registry(records, registry, registry_revision, canonical_digest, sha)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True)
     parser.add_argument("--sha", required=True)
+    parser.add_argument("--registry-revision", required=True)
+    parser.add_argument("--registry-sha256", required=True)
     args = parser.parse_args()
     try:
         repo, sha, _ = validate_inputs(args.repo, args.sha, "https://api.github.com")
         require(repo == REPO, "Unauthorized release repository")
-        gate(sha)
+        gate(sha, args.registry_revision, args.registry_sha256)
     except (
         Blocked,
         ValueError,

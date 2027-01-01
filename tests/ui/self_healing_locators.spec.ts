@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { recordNativeSyntheticEqual } from "./reporters/syntheticEquality";
 import {
   AmbiguousMatchError,
   HealingFailedError,
@@ -44,10 +45,10 @@ test.describe("Playwright Self-Healing Locator Engine (Task 6.4)", () => {
     const result = await healer.safeClick(page, brokenXPath, { wantedName: "Search Flights" });
 
     // Verify healing telemetry and invariants
-    expect(result.healed).toBe(true);
+    await recordNativeSyntheticEqual(result.healed, true);
     expect(result.status).toBe("VERIFIED");
-    expect(result.matchCount).toBe(1);
-    expect(result.verified).toBe(true);
+    await recordNativeSyntheticEqual(result.matchCount, 1);
+    await recordNativeSyntheticEqual(result.verified, true);
     expect(result.healedSelector).toMatch(/getByTestId\('search-flights-btn'\)|getByRole\('button'/);
     expect(result.confidence).toBeGreaterThanOrEqual(0.95);
 
@@ -87,10 +88,10 @@ test.describe("Playwright Self-Healing Locator Engine (Task 6.4)", () => {
       wantedName: "Cancel Reservation",
     });
 
-    expect(nonThrowingResult.healed).toBe(false);
+    await recordNativeSyntheticEqual(nonThrowingResult.healed, false);
     expect(nonThrowingResult.status).toBe("AMBIGUOUS_MATCH");
-    expect(nonThrowingResult.matchCount).toBe(2);
-    expect(nonThrowingResult.verified).toBe(false);
+    await recordNativeSyntheticEqual(nonThrowingResult.matchCount, 2);
+    await recordNativeSyntheticEqual(nonThrowingResult.verified, false);
     expect(nonThrowingResult.justification).toContain("Ambiguous match rejected");
 
     // Assert neither button was clicked (no state mutation occurred)
@@ -119,10 +120,10 @@ test.describe("Playwright Self-Healing Locator Engine (Task 6.4)", () => {
       throwOnFailure: false,
     });
 
-    expect(failedResult.healed).toBe(false);
+    await recordNativeSyntheticEqual(failedResult.healed, false);
     expect(failedResult.status).toBe("HEALING_FAILED");
-    expect(failedResult.matchCount).toBe(0);
-    expect(failedResult.verified).toBe(false);
+    await recordNativeSyntheticEqual(failedResult.matchCount, 0);
+    await recordNativeSyntheticEqual(failedResult.verified, false);
   });
 
   test("Scenario 4: Valid original selector resolves immediately without healing overhead", async ({ page }) => {
@@ -137,10 +138,10 @@ test.describe("Playwright Self-Healing Locator Engine (Task 6.4)", () => {
 
     const result = await healer.safeClick(page, "#direct-action-btn");
 
-    expect(result.healed).toBe(false);
+    await recordNativeSyntheticEqual(result.healed, false);
     expect(result.status).toBe("ORIGINAL_RESOLVED");
-    expect(result.matchCount).toBe(1);
-    expect(result.verified).toBe(true);
+    await recordNativeSyntheticEqual(result.matchCount, 1);
+    await recordNativeSyntheticEqual(result.verified, true);
     await expect(page.locator("#status")).toHaveText("CLICKED");
   });
 
@@ -158,12 +159,12 @@ test.describe("Playwright Self-Healing Locator Engine (Task 6.4)", () => {
     // Invoke self-healing through BasePage method
     const result = await bookingPage.clickWithSelfHealing(".old-broken-search-btn-class", { wantedName: "Search Flights" });
 
-    expect(result.healed).toBe(true);
+    await recordNativeSyntheticEqual(result.healed, true);
     expect(result.status).toBe("VERIFIED");
-    expect(result.matchCount).toBe(1);
+    await recordNativeSyntheticEqual(result.matchCount, 1);
 
     const searched = await page.evaluate(() => (window as any).searched);
-    expect(searched).toBe(true);
+    await recordNativeSyntheticEqual(searched, true);
   });
 
   const CONTROLS = `

@@ -11,10 +11,11 @@ from app.core.evidence_explorer import (
     get_paginated_tests,
     get_run_detail,
 )
+from app.core.test_history import get_test_history
 from app.routers.qa import _common
 from app.routers.qa._common import PageSize, SearchQuery, ShortQuery, filter_eq, paginate
 from app.schemas.common import ErrorDetail
-from app.schemas.qa import QaLatestEvidence, QaRunPage, QaRunSummary, QaTestEvidence, QaTestPage
+from app.schemas.qa import QaLatestEvidence, QaRunPage, QaRunSummary, QaTestEvidence, QaTestHistory, QaTestPage
 
 router = APIRouter()
 
@@ -98,7 +99,23 @@ def list_tests(
     )
 
 
-@router.get("/tests/{test_id:path}", response_model=QaTestEvidence, responses={404: {"model": ErrorDetail}})
+@router.get("/test-history", response_model=QaTestHistory)
+def test_history(
+    test_id: Annotated[str, Query(min_length=1, max_length=2048)],
+    limit: Annotated[int, Query(ge=10, le=50)] = 10,
+):
+    """Retained observations for the exact stable test identifier."""
+    if limit not in (10, 20, 30, 50):
+        raise HTTPException(status_code=422, detail="History limit must be 10, 20, 30 or 50")
+    return get_test_history(test_id, limit)
+
+
+@router.get(
+    "/tests/{test_id:path}",
+    response_model=QaTestEvidence,
+    response_model_exclude_unset=True,
+    responses={404: {"model": ErrorDetail}},
+)
 def get_test_details(test_id: str, run_id: ShortQuery = None):
     """Returns the stored evidence of one test in the chosen run (the latest run when none is named)."""
     details = get_detailed_test_evidence(test_id, run_id=run_id)

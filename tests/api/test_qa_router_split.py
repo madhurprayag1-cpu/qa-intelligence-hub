@@ -17,7 +17,7 @@ from app.routers import qa
 
 # Every /qa operation before the split (the llm-eval routes belong to their own router),
 # minus POST /qa/domain/switch and /qa/domain/reset, removed by roadmap P3-7,
-# plus the additive domain suggestion and routing-receipt endpoints.
+# plus the additive domain suggestion, routing receipt and read-only test history endpoints.
 QA_OPERATIONS = {
     ("get", "/qa/ai/providers/status", "get_ai_providers_status_qa_ai_providers_status_get"),
     ("get", "/qa/capabilities", "list_capabilities_qa_capabilities_get"),
@@ -64,6 +64,7 @@ QA_OPERATIONS = {
     ("get", "/qa/runtime/metrics", "get_runtime_metrics_qa_runtime_metrics_get"),
     ("post", "/qa/self-heal/selector", "self_heal_selector_qa_self_heal_selector_post"),
     ("post", "/qa/test-runner/execute", "execute_test_runner_qa_test_runner_execute_post"),
+    ("get", "/qa/test-history", "test_history_qa_test_history_get"),
     ("get", "/qa/tests", "list_tests_qa_tests_get"),
     ("get", "/qa/tests/{test_id}", "get_test_details_qa_tests__test_id__get"),
 }

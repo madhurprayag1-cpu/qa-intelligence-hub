@@ -803,10 +803,26 @@
   overflow-wrap: anywhere;
 }
 
-/* The stamp wraps to two lines; keep that height while it loads. */
+/* The run detail and stamp have loading-time space for their wrapped text.
+ * Engines and device fonts differ; keep the full run identity readable while
+ * reserving the same space before the latest run arrives. */
 .qa-platform-view .qpv-run-stamp {
   overflow-wrap: anywhere;
+  min-height: 3lh;
+}
+
+.qa-platform-view .qpv-run-detail {
   min-height: 2lh;
+}
+
+/* A fixed-width count keeps this long tab from pushing other tabs into a
+ * different row when an asynchronous ellipsis becomes a number or unavailable. */
+.qa-platform-view .qpv-evidence-tab-count {
+  display: inline-block;
+  inline-size: 12ch;
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Ten sub-tabs do not fit one row on a tablet: wrap them, never widen the page. */
@@ -1374,4 +1390,31 @@
   .qa-platform-view .qpv-pagination {
     flex-wrap: wrap;
   }
+}
+
+/* Read-only interview overview, scoped like every QA component. */
+.qa-platform-view .qpv-engineering-sha {
+  overflow-wrap: anywhere;
+}
+.qa-platform-view .qpv-engineering-section {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+.qa-platform-view .qpv-engineering-heading {
+  margin-bottom: 10px;
+}
+.qa-platform-view .qpv-engineering-copy {
+  margin-block: 10px;
+}
+.qa-platform-view .qpv-engineering-list {
+  padding-inline-start: 24px;
+}
+.qa-platform-view .qpv-engineering-link {
+  color: var(--primary-hover);
+  text-decoration: underline;
+}
+.qa-platform-view .qpv-engineering-wrap {
+  overflow-wrap: anywhere;
 }

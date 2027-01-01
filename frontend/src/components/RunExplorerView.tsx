@@ -19,7 +19,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { EvidenceDialog } from "./EvidenceDialog";
 import { ciRunUrl, NOT_RECORDED, orNotRecorded, runStatus, shortSha } from "./evidenceFormat";
 import { formatDateTime, formatDurationMs } from "../format";
-import { ResultBadge } from "./ResultBadge";
+import { ProofCoveragePanel, StoredProofBadge } from "./ProofCoveragePanel";
 import "./RunExplorerView.css";
 
 /** What the lookup shows of one catalog entry; a missing value stays missing. */
@@ -44,6 +44,13 @@ function runDate(run: QARunSummary): string {
 /** How many entries of a breakdown have at least one test. */
 function countWithTests(breakdown: QARunSummary["domain_breakdown"] | undefined): number {
   return Object.values(breakdown ?? {}).filter((counts) => counts.total > 0).length;
+}
+
+
+function runProofStatus(coverage: QARunSummary["proof_coverage"]): "verified" | "partial" | "unavailable" {
+  if (!coverage || coverage.total_records === 0) return "unavailable";
+  if (coverage.semantic_verified === coverage.total_records && coverage.explicit_evidence_gaps === 0) return "verified";
+  return coverage.semantic_partial > 0 || coverage.semantic_verified > 0 ? "partial" : "unavailable";
 }
 
 interface RunExplorerViewProps {
@@ -302,12 +309,12 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                   <code className="rx-run-id">
                     {r.run_id}
                   </code>
-                  <ResultBadge status={runStatus(r)} className="rx-text-10" />
+                  <StoredProofBadge status={runStatus(r)} semanticStatus={runProofStatus(r.proof_coverage)} run className="rx-text-10" />
                 </div>
                 <div className="rx-run-item-rate">
                   {r.total_tests > 0 ? (
                     <>
-                      Pass Rate: <strong>{r.pass_rate}%</strong> ({r.passed}/{r.total_tests})
+                      Stored pass rate: <strong>{r.pass_rate}%</strong> ({r.passed}/{r.total_tests})
                     </>
                   ) : (
                     "No tests recorded"
@@ -366,9 +373,9 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                         </div>
                       </div>
                       <div className="rx-text-right">
-                        <ResultBadge status={runStatus(runDetail)} className="rx-status-badge-lg" testId="run-result" />
+                        <StoredProofBadge status={runStatus(runDetail)} semanticStatus={runProofStatus(runDetail.proof_coverage)} run className="rx-status-badge-lg" testId="run-result" />
                         <div className="rx-meta-mt-4">
-                          {runDetail.passed} of {runDetail.total_tests} tests passed
+                          {runDetail.passed} of {runDetail.total_tests} tests passed (stored outcomes)
                         </div>
                       </div>
                     </div>
@@ -380,8 +387,8 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                         <div className="rx-stat-value">{runDetail.total_tests}</div>
                       </div>
                       <div>
-                        <span className="rx-caption">Passed</span>
-                        <div className="rx-stat-value-success">{runDetail.passed}</div>
+                        <span className="rx-caption">Stored pass</span>
+                        <div className="rx-stat-value-warning">{runDetail.passed}</div>
                       </div>
                       <div>
                         <span className="rx-caption">Failed</span>
@@ -403,6 +410,8 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                       </div>
                     </div>
                   </div>
+
+                  <ProofCoveragePanel coverage={runDetail.proof_coverage} />
 
                   {/* DOMAIN DISTRIBUTION CARDS */}
                   <div className="card rx-section-card">
@@ -524,7 +533,7 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                             {runTests.map((t) => (
                               <tr key={t.test_id || t.capability_id}>
                                 <td>
-                                  <ResultBadge status={t.status} className="rx-text-11" />
+                                  <StoredProofBadge status={t.status} semanticStatus={t.proof?.semantic_status} evidenceGap={t.proof?.evidence_gap} className="rx-text-11" />
                                 </td>
                                 <td>
                                   <code className="rx-text-12">{t.capability_id}</code>
@@ -592,7 +601,7 @@ function LatestResultButton({
       onClick={(e) => onOpen(e.currentTarget)}
       data-testid="cap-latest-result"
     >
-      {execution.run_id}: <ResultBadge status={execution.status} />
+      {execution.run_id}: <StoredProofBadge status={execution.status} semanticStatus={execution.semantic_proof_status === "partial" ? "partial" : "unavailable"} />
       {execution.timestamp && ` (${formatDateTime(execution.timestamp)})`}
     </button>
   );

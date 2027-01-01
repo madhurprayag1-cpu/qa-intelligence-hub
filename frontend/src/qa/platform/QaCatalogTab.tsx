@@ -56,8 +56,10 @@ export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOn
               className="btn btn-secondary"
               onClick={() => void loadCatalogData(1)}
               disabled={catalogLoading}
+              aria-label="Refresh Catalog"
+              aria-busy={catalogLoading}
             >
-              {catalogLoading ? <span className="spinner" /> : "🔄 Refresh Catalog"}
+              {catalogLoading ? <span className="spinner" aria-hidden="true" /> : "🔄 Refresh Catalog"}
             </button>
             <button
               type="button"

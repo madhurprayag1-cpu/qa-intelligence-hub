@@ -147,6 +147,7 @@ POLICY: dict[str, Rule] = {
     "POST /qa/orchestrator/run": roles(PRIVILEGED, "qa_engineer"),
     "GET /qa/capabilities": public(PUBLIC_READ),
     "GET /qa/capabilities/{capability_id}": public(PUBLIC_READ),
+    "GET /qa/test-history": public(PUBLIC_READ),
     "GET /qa/tests": public(PUBLIC_READ),
     "GET /qa/tests/{test_id}": public(PUBLIC_READ),
     "GET /qa/runs": public(PUBLIC_READ),

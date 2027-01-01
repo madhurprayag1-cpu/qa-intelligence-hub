@@ -4,6 +4,7 @@ import { SectionBanners, StatusBanner } from "../components/SectionBanners";
 import { StaffSignIn } from "../components/StaffSignIn";
 import type { AIProviderStatusData } from "../types";
 import "./QaPlatformView.css";
+import { EngineeringOverview } from "./platform/EngineeringOverview";
 import { QaAiTab } from "./platform/QaAiTab";
 import { QaCatalogTab } from "./platform/QaCatalogTab";
 import { QaDefectsTab } from "./platform/QaDefectsTab";
@@ -99,6 +100,7 @@ export function QaPlatformView({ qa, aiProviderStatus, readOnlyDemo: readOnlyDem
 
           {/* SUBTAB 1: ARCHITECTURE OVERVIEW */}
           {qaSubTab === "overview" && <QaOverviewTab />}
+          {qaSubTab === "engineering" && <EngineeringOverview qa={qa} />}
 
           {/* SUBTAB 2: DEFECT ENGINEERING CATALOG */}
           {qaSubTab === "defects" && <QaDefectsTab qa={qa} />}

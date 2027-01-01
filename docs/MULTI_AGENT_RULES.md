@@ -189,7 +189,15 @@ issue and complete paginated comments, verifies the owner receipt, re-reads the
 exact issue/comment/repository, and checks scope/expiry/retry/runtime. It must
 run immediately before each effect. The caller must atomically reserve attempts
 and time in protected state, reconcile any uncertain effects, and persist
-revocation before further effects. This module alone performs none of them.
+revocation before further effects. This module alone performs none of them. The local
+`qa-engine/autonomous/owner_state.py` SQLite reference demonstrates immutable
+pins, permanent tombstones, cross-receipt candidate/operation idempotency,
+atomic budget reservation and claim, and no retry after an ambiguous effect
+until separately verified terminal reconciliation. Its synthetic store is not
+a protected native deployment state backend. Expiry of a lease does not cancel
+or fence an external operation; absence alone is not proof of nonapplication.
+Do not activate delivery without authenticated protected storage and native
+effect-level idempotency or a provably terminal reconciliation mechanism.
 
 The owner may delete or edit the original receipt (the exact pinned identity
 then fails). The owner may also place a separate marker on the same issue with
@@ -206,5 +214,10 @@ Activation still requires reviewed native integration, protected state setup,
 owner-confirmed actual enrollment/receipts, an effective live stop, independent
 risk gates and complete required test/release evidence. No standing scope
 receipt supersedes critical exact approval, native branch/environment rules,
-or authentic staging/rollback verification. Provider spend and automatic
+or authentic staging/rollback verification. The production semantic gate additionally
+requires the base-trusted, separately reviewed `.qa/semantic_contract_registry.json`
+and independently compares native raw assertion records against its complete
+primary and matrix inventory. The registry is not created by the candidate or
+derived from passing results. Until every required contract and captured comparison
+is established, the gate blocks. Provider spend and automatic
 production release remain off.

@@ -91,6 +91,7 @@ export const QA_SUB_TABS = [
   "self-heal",
   "catalog",
   "value",
+  "engineering",
 ] as const;
 export type QaSubTab = (typeof QA_SUB_TABS)[number];
 

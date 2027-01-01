@@ -23,7 +23,7 @@ export function QaSubNav({ qa }: { qa: QaPlatformState }) {
         onClick={() => setQaSubTab("tests")}
         data-testid="qa-subtab-tests"
       >
-        📋 Test Explorer ({displayCount(storedRun(latestEvidence)?.total_tests, latestEvidenceState)})
+        📋 Test Explorer <span className="qpv-evidence-tab-count">({displayCount(storedRun(latestEvidence)?.total_tests, latestEvidenceState)})</span> · Evidence &amp; History
       </button>
       <button
         type="button"
@@ -105,6 +105,15 @@ export function QaSubNav({ qa }: { qa: QaPlatformState }) {
         data-testid="qa-subtab-value"
       >
         📈 QA Value
+      </button>
+      <button
+        type="button"
+        className={`subnav-btn ${qaSubTab === "engineering" ? "active" : ""}`}
+        aria-current={qaSubTab === "engineering" ? "true" : undefined}
+        onClick={() => setQaSubTab("engineering")}
+        data-testid="qa-subtab-engineering"
+      >
+        Engineering &amp; Release
       </button>
     </div>
   );

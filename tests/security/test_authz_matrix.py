@@ -47,6 +47,7 @@ from domains.telecom.factories import CDRFactory, SubscriberFactory
 from domains.telecom.models import SubscriptionStatus
 from tests.conftest import auth_headers, auth_headers_for_user
 from tests.helpers.flights import future_flights
+from tests.security.authz_matrix_evidence import record_authz_comparison, record_authz_observation
 from tests.security.authz_matrix_policy import (
     ANONYMOUS,
     EXPECTED_KNOWN_GAP_COUNTS,
@@ -351,6 +352,8 @@ def _probe_request(route) -> Request:
     """A request that cannot change state: placeholder ids, wrong-typed body."""
     path = re.sub(r"\{(\w+)(:\w+)?\}", "1", route.path)
     request: Request = {"path": path}
+    if path == "/qa/test-history":
+        request["params"] = {"test_id": "pytest::tests.api.test_flights::test_list_flights", "limit": 10}
     if route.dependant.body_params:
         request["json"] = []
     return request
@@ -511,16 +514,30 @@ if _KNOWN_GAP_CASES:
 
 
 @pytest.mark.parametrize("mode, route_key, identity", list(_cases()))
-def test_authz_matrix(anonymous_client, runtime_mode, no_shared_state_resets, mode, route_key, identity):
+def test_authz_matrix(anonymous_client, runtime_mode, no_shared_state_resets, mode, route_key, identity, request):
     rule, response, detail = _call(anonymous_client, runtime_mode, mode, route_key, identity)
     should_allow = expected_allowed(mode, rule, identity)
     denied = _denied(mode, rule, response)
+    record_authz_observation(
+        request,
+        mode=mode,
+        route_key=route_key,
+        identity=identity,
+        response=response,
+        expected_allowed=should_allow,
+        denied=denied,
+    )
+    record_authz_comparison(request, actual=not denied, expected=should_allow)
     if should_allow:
         assert not denied, f"expected allowed, got denied - {detail}"
+        record_authz_comparison(
+            request, actual=response.status_code < 500 and response.status_code not in (405, 429), expected=True
+        )
         assert response.status_code < 500 and response.status_code not in (405, 429), (
             f"allowed call did not reach a working handler - {detail}"
         )
         if mode == "app" and rule.kind == OWNER:
+            record_authz_comparison(request, actual=200 <= response.status_code < 300, expected=True)
             assert 200 <= response.status_code < 300, f"owner/admin call did not succeed - {detail}"
     else:
         assert denied, f"expected denied, got allowed - {detail}"

@@ -128,6 +128,7 @@ def list_capabilities(
 @router.get(
     "/capabilities/{capability_id}",
     response_model=QaCapabilityDetail,
+    response_model_exclude_unset=True,
     responses={404: {"model": ErrorDetail}},
 )
 def get_capability_details(capability_id: str):
