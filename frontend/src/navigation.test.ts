@@ -46,6 +46,7 @@ describe("QA sub-tab URL state", () => {
   });
 
   it("reads the sub-tab on the QA platform tab", () => {
+    expect(parseQaSubTab("?tab=qa-platform&subtab=engineering")).toBe("engineering");
     expect(parseQaSubTab("?domain=fintech&tab=qa-platform&subtab=self-heal")).toBe("self-heal");
   });
 

@@ -106,6 +106,15 @@ export function QaSubNav({ qa }: { qa: QaPlatformState }) {
       >
         📈 QA Value
       </button>
+      <button
+        type="button"
+        className={`subnav-btn ${qaSubTab === "engineering" ? "active" : ""}`}
+        aria-current={qaSubTab === "engineering" ? "true" : undefined}
+        onClick={() => setQaSubTab("engineering")}
+        data-testid="qa-subtab-engineering"
+      >
+        Engineering &amp; Release
+      </button>
     </div>
   );
 }
