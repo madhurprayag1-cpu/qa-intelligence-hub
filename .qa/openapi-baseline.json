@@ -6263,6 +6263,110 @@
         "type": "object"
       },
       "QaCatalogSummary": {},
+      "QaDomainCandidate": {
+        "properties": {
+          "component_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Component Ids",
+            "type": "array"
+          },
+          "domain_id": {
+            "enum": [
+              "airline",
+              "healthcare",
+              "fintech",
+              "ecommerce",
+              "telecom"
+            ],
+            "title": "Domain Id",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          },
+          "test_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Test Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "domain_id",
+          "score",
+          "evidence",
+          "component_ids",
+          "test_ids"
+        ],
+        "title": "QaDomainCandidate",
+        "type": "object"
+      },
+      "QaDomainLockRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "override": {
+            "title": "Override",
+            "type": "boolean"
+          },
+          "primary_domain": {
+            "enum": [
+              "airline",
+              "healthcare",
+              "fintech",
+              "ecommerce",
+              "telecom"
+            ],
+            "title": "Primary Domain",
+            "type": "string"
+          },
+          "requirement": {
+            "maxLength": 5000,
+            "minLength": 1,
+            "title": "Requirement",
+            "type": "string"
+          },
+          "secondary_domains": {
+            "items": {
+              "enum": [
+                "airline",
+                "healthcare",
+                "fintech",
+                "ecommerce",
+                "telecom"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Secondary Domains",
+            "type": "array"
+          },
+          "suggestion_digest": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Suggestion Digest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requirement",
+          "suggestion_digest",
+          "primary_domain",
+          "secondary_domains",
+          "override"
+        ],
+        "title": "QaDomainLockRequest",
+        "type": "object"
+      },
       "QaDomainPack": {
         "properties": {
           "capabilities": {
@@ -6368,6 +6472,97 @@
           "domains"
         ],
         "title": "QaDomainStatus",
+        "type": "object"
+      },
+      "QaDomainSuggestion": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/QaDomainCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "digest": {
+            "title": "Digest",
+            "type": "string"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "primary_domain": {
+            "anyOf": [
+              {
+                "enum": [
+                  "airline",
+                  "healthcare",
+                  "fintech",
+                  "ecommerce",
+                  "telecom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Domain"
+          },
+          "requirement_digest": {
+            "title": "Requirement Digest",
+            "type": "string"
+          },
+          "secondary_domains": {
+            "items": {
+              "enum": [
+                "airline",
+                "healthcare",
+                "fintech",
+                "ecommerce",
+                "telecom"
+              ],
+              "type": "string"
+            },
+            "title": "Secondary Domains",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "suggested",
+              "ambiguous",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "policy_version",
+          "requirement_digest",
+          "status",
+          "primary_domain",
+          "secondary_domains",
+          "candidates",
+          "digest"
+        ],
+        "title": "QaDomainSuggestion",
+        "type": "object"
+      },
+      "QaDomainSuggestionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "requirement": {
+            "maxLength": 5000,
+            "minLength": 1,
+            "title": "Requirement",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requirement"
+        ],
+        "title": "QaDomainSuggestionRequest",
         "type": "object"
       },
       "QaEngineeringPlan": {
@@ -7600,6 +7795,87 @@
           "updated_at"
         ],
         "title": "QaRequirementTrace",
+        "type": "object"
+      },
+      "QaRoutingDecision": {
+        "description": "A deterministic receipt of planning intent, never an authorization.",
+        "properties": {
+          "component_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Component Ids",
+            "type": "array"
+          },
+          "decision_type": {
+            "enum": [
+              "confirmed",
+              "override"
+            ],
+            "title": "Decision Type",
+            "type": "string"
+          },
+          "digest": {
+            "title": "Digest",
+            "type": "string"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "primary_domain": {
+            "enum": [
+              "airline",
+              "healthcare",
+              "fintech",
+              "ecommerce",
+              "telecom"
+            ],
+            "title": "Primary Domain",
+            "type": "string"
+          },
+          "requirement_digest": {
+            "title": "Requirement Digest",
+            "type": "string"
+          },
+          "secondary_domains": {
+            "items": {
+              "enum": [
+                "airline",
+                "healthcare",
+                "fintech",
+                "ecommerce",
+                "telecom"
+              ],
+              "type": "string"
+            },
+            "title": "Secondary Domains",
+            "type": "array"
+          },
+          "suggestion_digest": {
+            "title": "Suggestion Digest",
+            "type": "string"
+          },
+          "test_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Test Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "policy_version",
+          "requirement_digest",
+          "primary_domain",
+          "secondary_domains",
+          "decision_type",
+          "suggestion_digest",
+          "digest",
+          "component_ids",
+          "test_ids"
+        ],
+        "title": "QaRoutingDecision",
         "type": "object"
       },
       "QaRunPage": {
@@ -14567,6 +14843,100 @@
           }
         ],
         "summary": "Analyze Requirement",
+        "tags": [
+          "qa-engine"
+        ]
+      }
+    },
+    "/qa/requirements/route/lock": {
+      "post": {
+        "description": "Validate routing intent only; a receipt does not grant execution authority.",
+        "operationId": "lock_requirement_route_qa_requirements_route_lock_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QaDomainLockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QaRoutingDecision"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lock Requirement Route",
+        "tags": [
+          "qa-engine"
+        ]
+      }
+    },
+    "/qa/requirements/route/suggest": {
+      "post": {
+        "description": "Compute a domain suggestion without persistence, provider calls or execution.",
+        "operationId": "suggest_requirement_route_qa_requirements_route_suggest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QaDomainSuggestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QaDomainSuggestion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Suggest Requirement Route",
         "tags": [
           "qa-engine"
         ]

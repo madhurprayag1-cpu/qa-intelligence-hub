@@ -81,6 +81,8 @@ PUBLIC_READ_ONLY_POST_PATHS = frozenset(
         "/ai/rag/query",
         "/ai/rca",
         "/qa/regression/impact",
+        "/qa/requirements/route/suggest",
+        "/qa/requirements/route/lock",
         "/qa/reporting/release-report",
         "/qa/self-heal/selector",
         "/healthcare/dosage/calculate",

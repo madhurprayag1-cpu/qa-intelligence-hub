@@ -125,6 +125,8 @@ POLICY: dict[str, Rule] = {
     "GET /qa/layers": public(PUBLIC_READ),
     "POST /qa/regression/impact": public(PUBLIC_ACTION),
     "POST /qa/test-runner/execute": roles(PRIVILEGED, "qa_engineer"),
+    "POST /qa/requirements/route/suggest": authenticated(AUTHENTICATED_READ),
+    "POST /qa/requirements/route/lock": authenticated(AUTHENTICATED_READ),
     "POST /qa/requirements/analyze": roles(PRIVILEGED, "qa_engineer"),
     "GET /qa/requirements/{requirement_id}": authenticated(SENSITIVE_READ),
     "POST /qa/requirements/{requirement_id}/engineering-plan": roles(PRIVILEGED, "qa_engineer"),

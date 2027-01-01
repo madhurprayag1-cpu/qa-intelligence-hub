@@ -763,6 +763,25 @@ describe("App theme follows the OS setting", () => {
     await waitFor(() => expect(document.documentElement).toHaveAttribute("data-theme", "light"));
   });
 
+  it("catches a system change between initial read and listener registration", () => {
+    const query = {
+      matches: true,
+      media: "(prefers-color-scheme: light)",
+      addEventListener: vi.fn(() => { query.matches = false; }),
+      removeEventListener: vi.fn(),
+    };
+    // The browser changes preference after render's initial snapshot, just as
+    // React installs the change listener. No event is delivered to that listener.
+    vi.stubGlobal("matchMedia", vi.fn(() => query));
+    stubBackend();
+
+    render(<App />);
+
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+    expect(screen.getByTestId("theme-toggle-btn")).toHaveAccessibleName("Switch to light mode");
+    expect(window.localStorage.getItem("qa_hub_theme")).toBeNull();
+  });
+
   it("keeps the saved toggle choice over the OS setting", () => {
     window.localStorage.setItem("qa_hub_theme", "dark");
     const scheme = stubColorScheme(true);

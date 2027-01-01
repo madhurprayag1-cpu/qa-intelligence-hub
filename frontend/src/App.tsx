@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ensureAuthSession, fetchAIProvidersStatus, fetchHealth, onHealthAnswer } from "./api";
 import type { AIProviderStatusData, HealthStatus } from "./types";
 import { StartHerePanel } from "./components/StartHerePanel";
@@ -51,6 +51,15 @@ function getSystemTheme(): Theme {
   return "dark";
 }
 
+/** Subscribe to OS colour changes. React rechecks the snapshot after
+ * subscribing, so a preference change during initial render is not lost. */
+function subscribeSystemTheme(onChange: () => void): () => void {
+  if (typeof window.matchMedia !== "function") return () => {};
+  const query = window.matchMedia(LIGHT_SCHEME_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
 // Keyboard support for role="tablist" (WAI-ARIA tabs pattern, manual activation):
 // arrow keys move focus between tabs (wrapping), Home/End jump to the ends,
 // Enter/Space (native button behaviour) selects the focused tab. The handler
@@ -101,16 +110,8 @@ const FEEDBACK_URL = `${REPO_URL}/issues/new`;
 function AppShell() {
   // An explicit choice (the saved toggle) wins; otherwise follow the OS setting.
   const [savedTheme, setSavedTheme] = useState<Theme | null>(getSavedTheme);
-  const [systemTheme, setSystemTheme] = useState<Theme>(getSystemTheme);
+  const systemTheme = useSyncExternalStore(subscribeSystemTheme, getSystemTheme);
   const theme: Theme = savedTheme ?? systemTheme;
-
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia(LIGHT_SCHEME_QUERY);
-    const onChange = (event: MediaQueryListEvent) => setSystemTheme(event.matches ? "light" : "dark");
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);

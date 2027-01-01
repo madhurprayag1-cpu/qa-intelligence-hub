@@ -164,6 +164,35 @@ describe("EcommerceView return form order ID", () => {
     expect(orderId).toHaveValue(expected);
   });
 
+  it("does not prefill a refund order ID while the user is entering it", async () => {
+    let answerOrders: (response: Response) => void = () => {};
+    const heldOrders = new Promise<Response>((resolve) => (answerOrders = resolve));
+    const fetchMock = stubShop({}, (url, init) =>
+      (init?.method ?? "GET") === "GET" && url.endsWith("/ecommerce/orders") ? heldOrders : undefined,
+    );
+    const user = userEvent.setup();
+
+    render(<EcommerceView />);
+    await waitFor(() => expect(callsTo(fetchMock, "GET", "/ecommerce/orders")).toHaveLength(1));
+    const input = screen.getByTestId("input-rma-order-id");
+    await user.click(input);
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("");
+
+    // The background list returns after editing begins but before the first character.
+    answerOrders(jsonResponse([order("ORD-EXISTING-123456")]));
+    await waitFor(() => expect(screen.getByTestId("select-order-id")).toHaveValue("ORD-EXISTING-123456"));
+    expect(input).toHaveValue("");
+
+    const unknown = "ORD-E2E-1798742373829";
+    await user.type(input, unknown);
+    expect(input).toHaveValue(unknown);
+    await user.click(screen.getByTestId("submit-refund-btn"));
+    await waitFor(() => expect(callsTo(fetchMock, "POST", "/ecommerce/refunds")).toHaveLength(1));
+    const [[, init]] = callsTo(fetchMock, "POST", "/ecommerce/refunds") as [[string, RequestInit]];
+    expect(requestJsonBody(init)).toMatchObject({ order_id: unknown });
+  });
+
   it("keeps a typed ID when the orders are refreshed", async () => {
     const orders = [order("ORD-1")];
     stubShop({ orders });

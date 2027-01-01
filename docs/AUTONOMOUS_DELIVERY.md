@@ -269,3 +269,62 @@ real staging job fails closed. No actual staging project, paid provider run,
 autonomous PR creation or production rollback is claimed. Completion requires
 the live isolated pilots, owner-configured protected credentials and the measured
 acceptance and observation window in section 5.
+
+## 8. Confirmed-domain handoff to a no-spend external worker
+
+The Domain Router suggests a primary and secondary domain from synthetic
+requirement text. A confirmed or overridden decision is bound to the exact
+normalized problem statement and current routing policy by a deterministic
+receipt. A public demo session can obtain a receipt, but it cannot submit a
+trusted requirement, invoke development or write to GitHub. The receipt is not
+an identity assertion, an authorization, or a digital signature.
+
+For the owner-operated, no-metered-AI path:
+
+1. The repository owner provides the synthetic requirement (problem, proposed
+   behavior, testable acceptance criteria and explicit risk statement), reviews
+   the domain suggestion, and confirms or overrides it. The exact problem
+   statement and receipt can be copied from the UI.
+2. The trusted owner creates or authorizes the owner-authored feature request,
+   approves the exact current main revision and eligible source/test paths,
+   then dispatches the read-only `external-plan` workflow mode with the receipt. The trusted job emits bounded
+   `EXTERNAL_PLAN_JSON:` metadata containing the exact plan digest.
+   The scope must map to selected domains, with exact eligible business router,
+   schema, non-model domain pack, UI and test paths. A path match is a
+   prefilter, not a guarantee that its diff is low-risk. Auth, payments,
+   financial controls, privacy, DB schemas/migrations, credentials, security,
+   deployment and shared configuration are not automatically authorized.
+   Ambiguous or protected changes stop
+   for explicit scope/risk review; the original narrower pilot and paid-provider
+   authorization policies remain separate.
+3. The owner-authorized `external-task` dispatch binds the approved planning
+   digest to the same fresh issue, exact base, receipt, and paths. It produces
+   the immutable `requirement-delivery-task` artifact and a bounded
+   `EXTERNAL_TASK_PACKET_JSON:` log marker. The packet contains routing,
+   exact paths, engineering roles, stable task IDs, deterministic feature
+   branches and digests, but no issue prose, tokens, or authority to publish.
+4. A trusted external subscription-backed coding worker (such as the owner's
+   Dot/Codex workflow) can consume the packet without a paid model API call.
+   It independently fetches the owner issue and current main, recomputes the
+   packet and verifies exact equality before claiming work. A public issue
+   comment, label, receipt, log or artifact alone cannot authorize code changes.
+   An already existing task branch must be reconciled, not blindly recreated;
+   a changed base or requirement invalidates the original authorization.
+5. The worker assigns disjoint isolated branches by the packet's engineering
+   roles, implements in approved paths, and runs focused local validation.
+   A separate verifier checks the actual diff, acceptance evidence and exact
+   revision. Combine nonconflicting changes into a draft PR, regenerate derived
+   files only from trusted generation commands, and run required native CI.
+   No branch may bypass review, skip mandatory tests or write directly to main.
+6. The existing separately authorized release workflow handles the exact
+   verified main candidate, isolated staging, smoke, rollback and production
+   observation. A green PR or external-task packet cannot enable promotion.
+
+The external worker's availability and authenticated pickup are operational
+prerequisites, not a hidden repository model API. The native workflow is
+read-only, the metered candidate/publisher remain disabled, and the public
+demo never receives GitHub write credentials. Without an independently
+verified worker and owner scope, report a blocked task rather than pretend
+code was generated. A real business requirement, candidate publication,
+full native gates, staging rollback and production verification must still
+be exercised to prove the complete requirement-to-production path.

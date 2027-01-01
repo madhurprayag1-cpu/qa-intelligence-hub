@@ -1514,6 +1514,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/qa/requirements/route/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lock Requirement Route
+         * @description Validate routing intent only; a receipt does not grant execution authority.
+         */
+        post: operations["lock_requirement_route_qa_requirements_route_lock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/qa/requirements/route/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest Requirement Route
+         * @description Compute a domain suggestion without persistence, provider calls or execution.
+         */
+        post: operations["suggest_requirement_route_qa_requirements_route_suggest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/qa/requirements/{requirement_id}": {
         parameters: {
             query?: never;
@@ -4673,6 +4713,38 @@ export interface components {
             total_pages: number;
         };
         QaCatalogSummary: unknown;
+        /** QaDomainCandidate */
+        QaDomainCandidate: {
+            /** Component Ids */
+            component_ids: string[];
+            /**
+             * Domain Id
+             * @enum {string}
+             */
+            domain_id: "airline" | "healthcare" | "fintech" | "ecommerce" | "telecom";
+            /** Evidence */
+            evidence: string[];
+            /** Score */
+            score: number;
+            /** Test Ids */
+            test_ids: string[];
+        };
+        /** QaDomainLockRequest */
+        QaDomainLockRequest: {
+            /** Override */
+            override: boolean;
+            /**
+             * Primary Domain
+             * @enum {string}
+             */
+            primary_domain: "airline" | "healthcare" | "fintech" | "ecommerce" | "telecom";
+            /** Requirement */
+            requirement: string;
+            /** Secondary Domains */
+            secondary_domains: ("airline" | "healthcare" | "fintech" | "ecommerce" | "telecom")[];
+            /** Suggestion Digest */
+            suggestion_digest: string;
+        };
         /** QaDomainPack */
         QaDomainPack: {
             /** Capabilities */
@@ -4713,6 +4785,31 @@ export interface components {
              * @description Always false: the process-wide runtime switch was removed (roadmap P3-7).
              */
             runtime_override_active: boolean;
+        };
+        /** QaDomainSuggestion */
+        QaDomainSuggestion: {
+            /** Candidates */
+            candidates: components["schemas"]["QaDomainCandidate"][];
+            /** Digest */
+            digest: string;
+            /** Policy Version */
+            policy_version: string;
+            /** Primary Domain */
+            primary_domain: ("airline" | "healthcare" | "fintech" | "ecommerce" | "telecom") | null;
+            /** Requirement Digest */
+            requirement_digest: string;
+            /** Secondary Domains */
+            secondary_domains: ("airline" | "healthcare" | "fintech" | "ecommerce" | "telecom")[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "suggested" | "ambiguous" | "unknown";
+        };
+        /** QaDomainSuggestionRequest */
+        QaDomainSuggestionRequest: {
+            /** Requirement */
+            requirement: string;
         };
         /**
          * QaEngineeringPlan
@@ -5129,6 +5226,36 @@ export interface components {
             }[];
             /** Updated At */
             updated_at: string | null;
+        };
+        /**
+         * QaRoutingDecision
+         * @description A deterministic receipt of planning intent, never an authorization.
+         */
+        QaRoutingDecision: {
+            /** Component Ids */
+            component_ids: string[];
+            /**
+             * Decision Type
+             * @enum {string}
+             */
+            decision_type: "confirmed" | "override";
+            /** Digest */
+            digest: string;
+            /** Policy Version */
+            policy_version: string;
+            /**
+             * Primary Domain
+             * @enum {string}
+             */
+            primary_domain: "airline" | "healthcare" | "fintech" | "ecommerce" | "telecom";
+            /** Requirement Digest */
+            requirement_digest: string;
+            /** Secondary Domains */
+            secondary_domains: ("airline" | "healthcare" | "fintech" | "ecommerce" | "telecom")[];
+            /** Suggestion Digest */
+            suggestion_digest: string;
+            /** Test Ids */
+            test_ids: string[];
         };
         /**
          * QaRunPage
@@ -8996,6 +9123,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QaRequirementAnalysis"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lock_requirement_route_qa_requirements_route_lock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QaDomainLockRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QaRoutingDecision"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_requirement_route_qa_requirements_route_suggest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QaDomainSuggestionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QaDomainSuggestion"];
                 };
             };
             /** @description Validation Error */
