@@ -118,6 +118,7 @@ describe("EvidenceDialog", () => {
     expect(within(list).getAllByRole("button", { name: "View proof" })).toHaveLength(2);
     expect(within(list).getByText("Summary only; full proof not retained.")).toBeInTheDocument();
     expect(within(list).getByText("FLAKY")).toBeInTheDocument();
+    expect(within(list).getByText("PASSED")).toHaveClass("badge-warning");
     expect(within(list).getAllByRole("link", { name: "CI run" })[2]).toHaveAttribute("href", "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/40/attempts/2");
     expect(within(list).getByRole("link", { name: "Compare revisions" })).toHaveAttribute("href", `https://github.com/madhurprayag1-cpu/qa-intelligence-hub/compare/${before}...${after}`);
     expect(mock.mock.calls[1]?.[0]).toMatch(/test_id=stable-id&limit=20$/);

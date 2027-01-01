@@ -8207,6 +8207,16 @@
             "title": "Passed Tests",
             "type": "integer"
           },
+          "proof_coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QaStoredProofCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "quality_gate": {
             "$ref": "#/components/schemas/QaRunQualityGate"
           },
@@ -8543,6 +8553,94 @@
           "vercel_region"
         ],
         "title": "QaServingRevision",
+        "type": "object"
+      },
+      "QaStoredCaseProof": {
+        "description": "Stored evidence summary; not an independent semantic release receipt.",
+        "properties": {
+          "evidence_gap": {
+            "title": "Evidence Gap",
+            "type": "boolean"
+          },
+          "runner_event_backed": {
+            "title": "Runner Event Backed",
+            "type": "boolean"
+          },
+          "semantic_status": {
+            "enum": [
+              "verified",
+              "partial",
+              "unavailable"
+            ],
+            "title": "Semantic Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "runner_event_backed",
+          "evidence_gap",
+          "semantic_status"
+        ],
+        "title": "QaStoredCaseProof",
+        "type": "object"
+      },
+      "QaStoredProofCoverage": {
+        "description": "All records in the exact selected run, independent of list filters.",
+        "properties": {
+          "explicit_evidence_gaps": {
+            "title": "Explicit Evidence Gaps",
+            "type": "integer"
+          },
+          "runner_event_backed": {
+            "title": "Runner Event Backed",
+            "type": "integer"
+          },
+          "runner_evidence_unavailable": {
+            "title": "Runner Evidence Unavailable",
+            "type": "integer"
+          },
+          "semantic_partial": {
+            "title": "Semantic Partial",
+            "type": "integer"
+          },
+          "semantic_unavailable": {
+            "title": "Semantic Unavailable",
+            "type": "integer"
+          },
+          "semantic_verified": {
+            "title": "Semantic Verified",
+            "type": "integer"
+          },
+          "stored_fail": {
+            "title": "Stored Fail",
+            "type": "integer"
+          },
+          "stored_other": {
+            "title": "Stored Other",
+            "type": "integer"
+          },
+          "stored_pass": {
+            "title": "Stored Pass",
+            "type": "integer"
+          },
+          "total_records": {
+            "title": "Total Records",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_records",
+          "stored_pass",
+          "stored_fail",
+          "stored_other",
+          "runner_event_backed",
+          "runner_evidence_unavailable",
+          "explicit_evidence_gaps",
+          "semantic_verified",
+          "semantic_partial",
+          "semantic_unavailable"
+        ],
+        "title": "QaStoredProofCoverage",
         "type": "object"
       },
       "QaTestEvidence": {
@@ -9212,6 +9310,16 @@
             "title": "Passed Count",
             "type": "integer"
           },
+          "proof_coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QaStoredProofCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "run_id": {
             "title": "Run Id",
             "type": "string"
@@ -9355,6 +9463,16 @@
               }
             ],
             "title": "Priority"
+          },
+          "proof": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QaStoredCaseProof"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "run_id": {
             "title": "Run Id",

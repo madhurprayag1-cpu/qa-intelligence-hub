@@ -5426,6 +5426,7 @@ export interface components {
             passed: number;
             /** Passed Tests */
             passed_tests: number;
+            proof_coverage?: components["schemas"]["QaStoredProofCoverage"] | null;
             quality_gate: components["schemas"]["QaRunQualityGate"];
             /**
              * Quality Gate Result
@@ -5564,6 +5565,47 @@ export interface components {
              * @description Deprecated: always null. The per-deployment URL is no longer exposed; the field stays for compatibility and will be removed in a future major version.
              */
             vercel_url: string | null;
+        };
+        /**
+         * QaStoredCaseProof
+         * @description Stored evidence summary; not an independent semantic release receipt.
+         */
+        QaStoredCaseProof: {
+            /** Evidence Gap */
+            evidence_gap: boolean;
+            /** Runner Event Backed */
+            runner_event_backed: boolean;
+            /**
+             * Semantic Status
+             * @enum {string}
+             */
+            semantic_status: "verified" | "partial" | "unavailable";
+        };
+        /**
+         * QaStoredProofCoverage
+         * @description All records in the exact selected run, independent of list filters.
+         */
+        QaStoredProofCoverage: {
+            /** Explicit Evidence Gaps */
+            explicit_evidence_gaps: number;
+            /** Runner Event Backed */
+            runner_event_backed: number;
+            /** Runner Evidence Unavailable */
+            runner_evidence_unavailable: number;
+            /** Semantic Partial */
+            semantic_partial: number;
+            /** Semantic Unavailable */
+            semantic_unavailable: number;
+            /** Semantic Verified */
+            semantic_verified: number;
+            /** Stored Fail */
+            stored_fail: number;
+            /** Stored Other */
+            stored_other: number;
+            /** Stored Pass */
+            stored_pass: number;
+            /** Total Records */
+            total_records: number;
         };
         /**
          * QaTestEvidence
@@ -5779,6 +5821,7 @@ export interface components {
             passed: number;
             /** Passed Count */
             passed_count: number;
+            proof_coverage?: components["schemas"]["QaStoredProofCoverage"] | null;
             /** Run Id */
             run_id: string;
             /** Skipped */
@@ -5822,6 +5865,7 @@ export interface components {
             layer: string | null;
             /** Priority */
             priority: string | null;
+            proof?: components["schemas"]["QaStoredCaseProof"] | null;
             /** Run Id */
             run_id: string;
             /** Source Test */

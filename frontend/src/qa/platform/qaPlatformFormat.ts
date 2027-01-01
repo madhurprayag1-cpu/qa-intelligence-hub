@@ -126,3 +126,11 @@ export function suggestedLocator(result: SelfHealRecommendation): string | null 
 export function scoreText(score: number | null | undefined): string {
   return typeof score === "number" && Number.isFinite(score) ? `${(score * 100).toFixed(0)}%` : "n/a";
 }
+
+/** Only a full revision identity can establish equality; it is not release authorization. */
+export function compareRevisions(tested?: string | null, serving?: string | null): string {
+  if (!tested || !serving || !/^[0-9a-f]{40}$/i.test(tested) || !/^[0-9a-f]{40}$/i.test(serving)) return "Revision match not verified";
+  return tested.toLowerCase() === serving.toLowerCase()
+    ? "Same revision — release safety still requires separate gates"
+    : "Different revisions — CI is not proof of what is live";
+}

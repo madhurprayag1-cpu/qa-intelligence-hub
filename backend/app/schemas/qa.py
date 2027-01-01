@@ -589,6 +589,29 @@ class QaEvidenceFreshness(BaseModel):
     message: str
 
 
+class QaStoredCaseProof(BaseModel):
+    """Stored evidence summary; not an independent semantic release receipt."""
+
+    runner_event_backed: bool
+    evidence_gap: bool
+    semantic_status: Literal["verified", "partial", "unavailable"]
+
+
+class QaStoredProofCoverage(BaseModel):
+    """All records in the exact selected run, independent of list filters."""
+
+    total_records: int
+    stored_pass: int
+    stored_fail: int
+    stored_other: int
+    runner_event_backed: int
+    runner_evidence_unavailable: int
+    explicit_evidence_gaps: int
+    semantic_verified: int
+    semantic_partial: int
+    semantic_unavailable: int
+
+
 class QaTestSummary(BaseModel):
     test_id: Optional[str]
     capability_id: str = Field(description="The catalog record's id, else CAP-<DOMAIN>-<FEATURE>.")
@@ -604,6 +627,7 @@ class QaTestSummary(BaseModel):
     timestamp: Optional[str]
     source_test: Optional[str]
     evidence_available: bool
+    proof: Optional[QaStoredCaseProof] = None
 
 
 class QaTestPage(BaseModel):
@@ -623,6 +647,7 @@ class QaTestPage(BaseModel):
     total_pages: int
     items: List[QaTestSummary]
     tests: List[QaTestSummary]
+    proof_coverage: Optional[QaStoredProofCoverage] = None
 
 
 class QaAssertion(BaseModel):
@@ -816,6 +841,7 @@ class QaRunSummary(BaseModel):
     quality_gate_result: str = Field(description="The recorded gate decision, or NOT_RECORDED.")
     evidence_status: str = Field(description="Whether the run's records could be read. Not a verification claim.")
     evidence_available: bool
+    proof_coverage: Optional[QaStoredProofCoverage] = None
 
 
 class QaRunPage(BaseModel):

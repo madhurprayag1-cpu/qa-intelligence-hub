@@ -361,6 +361,10 @@ def main(argv: list[str] | None = None) -> int:
             )
         print(f"Verified {expected['passed']} {args.runner} case reports at {args.revision}, job {args.job}.")
         return 0
+    except EvidenceError as exc:
+        # These are fixed verifier messages, never raw runner values.
+        print(f"Per-case evidence blocked: {exc}")
+        return 1
     except (
         OSError,
         ValueError,
