@@ -1111,6 +1111,16 @@
   gap: 16px;
 }
 
+/* Preserve the refresh control width while loading so the adjacent pipeline button does not move. */
+.qa-platform-view .qpv-catalog-refresh-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+}
+
 .qa-platform-view .qpv-bold {
   font-weight: 700;
 }
