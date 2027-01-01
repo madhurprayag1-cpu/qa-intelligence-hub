@@ -392,3 +392,15 @@ def test_public_snapshot_redacts_unsafe_source_identifier(reports):
     )
     assert "DO_NOT_PUBLISH" not in json.dumps(snapshot)
     assert snapshot["records"][0]["test_id"].startswith("pytest::redacted-id-")
+
+
+def test_runtime_comparison_retains_explicit_operator_and_observed_outcome():
+    source = {"path": "tests/api/test_status.py", "line": 20}
+    item = snap._synthetic_proof(12, 13, False, source)
+    assert item["comparison"] == "typed_equality" and item["passed"] is False
+    assert (item["expected"], item["actual"]) == ("12", "13")
+    item = snap._http_status_proof(
+        {"comparison": "native_http_status_equality", "expected": 200, "actual": 200, "passed": True, "source": source}
+    )
+    assert item["comparison"] == "native_http_status_equality" and item["passed"] is True
+    assert snap._synthetic_proof(12, 12, True, {"path": source["path"]}) is None

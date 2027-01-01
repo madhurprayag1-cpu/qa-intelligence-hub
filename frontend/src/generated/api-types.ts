@@ -5122,6 +5122,8 @@ export interface components {
         QaProofItem: {
             /** Actual */
             actual?: string | null;
+            /** Comparison */
+            comparison?: ("typed_equality" | "native_http_status_equality") | null;
             /** Description */
             description: string;
             /** Expected */
@@ -5130,6 +5132,8 @@ export interface components {
             kind: string;
             /** Line */
             line?: number | null;
+            /** Passed */
+            passed?: boolean | null;
             /** Path */
             path?: string | null;
         };

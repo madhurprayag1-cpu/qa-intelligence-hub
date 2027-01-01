@@ -674,6 +674,8 @@ class QaProofItem(BaseModel):
     description: str
     expected: Optional[str] = None
     actual: Optional[str] = None
+    comparison: Optional[Literal["typed_equality", "native_http_status_equality"]] = None
+    passed: Optional[bool] = None
 
 
 class QaEvidenceAttempt(BaseModel):

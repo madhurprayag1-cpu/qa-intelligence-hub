@@ -20,6 +20,7 @@ from typing import Any
 _SHA = re.compile(r"[a-f0-9]{40}")
 _DIGEST = re.compile(r"[a-f0-9]{64}")
 _PATH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
+_COMPARISONS = ("typed_equality", "native_http_status_equality")
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,12 @@ class CoverageResult:
 
 def _scalar(value: Any) -> bool:
     return type(value) is bool or (type(value) in (int, float) and abs(value) <= 1_000_000 and math.isfinite(value))
+
+
+def _comparison_value(operator: Any, value: Any) -> bool:
+    if operator == "native_http_status_equality":
+        return type(value) is int and 100 <= value <= 599
+    return operator == "typed_equality" and _scalar(value)
 
 
 def _identity(value: Any) -> bool:
@@ -139,15 +146,17 @@ def audit_required_coverage(
         for item in required:
             if (
                 not isinstance(item, dict)
-                or item.get("comparison") != "typed_equality"
+                or item.get("comparison") not in _COMPARISONS
                 or not _source(item.get("path"))
                 or type(item.get("line")) is not int
                 or item["line"] < 1
-                or not _scalar(item.get("expected"))
+                or not _comparison_value(item.get("comparison"), item.get("expected"))
             ):
                 valid = False
                 break
-            wanted.append((item["path"], item["line"], type(item["expected"]).__name__, item["expected"]))
+            wanted.append(
+                (item["comparison"], item["path"], item["line"], type(item["expected"]).__name__, item["expected"])
+            )
         if not valid:
             blockers.append(f"Invalid independently reviewed comparison: {key}")
             continue
@@ -155,14 +164,20 @@ def audit_required_coverage(
         if not isinstance(items, list):
             blockers.append(f"No captured comparisons: {key}")
             continue
+        if any(not isinstance(item, dict) or item.get("kind") == "coverage_notice" for item in items):
+            blockers.append(f"Captured evidence truncated or malformed: {key}")
+            continue
         captured = []
         for item in items:
-            if (
-                not isinstance(item, dict)
-                or item.get("kind") != "assertion"
-                or ("expected" not in item and "actual" not in item)
-            ):
+            if not any(field in item for field in ("expected", "actual", "comparison", "passed")):
                 continue
+            if (
+                item.get("kind") != "assertion"
+                or item.get("comparison") not in _COMPARISONS
+                or item.get("passed") is not True
+            ):
+                valid = False
+                break
             try:
                 expected, actual = _json_scalar(item.get("expected")), _json_scalar(item.get("actual"))
             except (ValueError, TypeError):
@@ -172,14 +187,16 @@ def audit_required_coverage(
                 not _source(item.get("path"))
                 or type(item.get("line")) is not int
                 or item["line"] < 1
+                or not _comparison_value(item["comparison"], expected)
+                or not _comparison_value(item["comparison"], actual)
                 or type(expected) is not type(actual)
                 or expected != actual
             ):
                 valid = False
                 break
-            captured.append((item["path"], item["line"], type(expected).__name__, expected))
+            captured.append((item["comparison"], item["path"], item["line"], type(expected).__name__, expected))
         # Counter, not set: two assertions at the same source site cannot hide
-        # under one captured record. A truncated item list cannot pass coverage.
+        # under one captured record. The explicit truncation marker blocks above.
         if not valid or Counter(captured) != Counter(wanted):
             blockers.append(f"Required comparison missing, extra, duplicate or mismatched: {key}")
             continue

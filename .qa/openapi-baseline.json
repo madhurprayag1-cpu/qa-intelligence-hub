@@ -7450,6 +7450,21 @@
             ],
             "title": "Actual"
           },
+          "comparison": {
+            "anyOf": [
+              {
+                "enum": [
+                  "typed_equality",
+                  "native_http_status_equality"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comparison"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -7479,6 +7494,17 @@
               }
             ],
             "title": "Line"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed"
           },
           "path": {
             "anyOf": [

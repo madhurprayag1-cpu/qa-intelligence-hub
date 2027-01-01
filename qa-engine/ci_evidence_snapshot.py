@@ -306,15 +306,19 @@ def _synthetic_proof(expected: Any, actual: Any, passed: Any, source: Any) -> Op
     def safe_scalar(value):
         return type(value) is bool or (type(value) in (int, float) and abs(value) <= 1_000_000 and math.isfinite(value))
 
+    location = _safe_source(source)
     if (
         safe_scalar(expected)
         and safe_scalar(actual)
         and type(passed) is bool
         and passed == (type(expected) is type(actual) and expected == actual)
-        and _safe_source(source)
+        and location
+        and location.get("line")
     ):
-        item = _proof("assertion", "Synthetic typed equality: " + ("passed" if passed else "failed"), source)
-        item.update(expected=json.dumps(expected), actual=json.dumps(actual))
+        item = _proof("assertion", "Synthetic typed equality: " + ("passed" if passed else "failed"), location)
+        item.update(
+            expected=json.dumps(expected), actual=json.dumps(actual), comparison="typed_equality", passed=passed
+        )
         return item
     return None
 
@@ -334,6 +338,7 @@ def _http_status_proof(event: Any) -> Optional[Dict[str, Any]]:
     item = _synthetic_proof(expected, actual, passed, source)
     if item:
         item["description"] = "Native HTTP status equality: " + ("passed" if passed else "failed")
+        item["comparison"] = "native_http_status_equality"
     return item
 
 
@@ -541,7 +546,7 @@ def attach_events(records: List[Dict[str, Any]], events_path: Optional[Path], ru
             )
         # Runner proof is not semantic proof of every expected/actual assertion.
         record["semantic_proof_status"] = (
-            "partial" if any("expected" in p and "actual" in p for p in proof) else "unverified"
+            "partial" if any("expected" in p and "actual" in p for p in record["proof_items"]) else "unverified"
         )
 
 
