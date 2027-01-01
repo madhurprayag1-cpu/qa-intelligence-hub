@@ -228,8 +228,14 @@ export class EcommercePage extends BasePage {
     if (opts.sku) await this.inputRmaSku.fill(opts.sku);
     if (opts.amount) await this.inputRmaAmount.fill(opts.amount);
     if (opts.reason) await this.inputRmaReason.fill(opts.reason);
-    // Fail at the input boundary if the asynchronous list changes the intended order.
+    // Verify all supplied values at the input boundary before any write.
+    // In particular, DOM reflection alone cannot prove React's submitted state.
+    if (opts.rmaId) await expect(this.inputRmaId).toHaveValue(opts.rmaId);
     if (opts.orderId) await expect(this.inputRmaOrderId).toHaveValue(opts.orderId);
+    if (opts.sku) await expect(this.inputRmaSku).toHaveValue(opts.sku);
+    if (opts.amount) await expect(this.inputRmaAmount).toHaveValue(opts.amount);
+    if (opts.reason) await expect(this.inputRmaReason).toHaveValue(opts.reason);
+    await expect(this.selectRefundDefect).toHaveValue("");
     await this.submitRefundBtn.click();
   }
 }

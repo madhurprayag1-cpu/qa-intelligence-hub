@@ -247,7 +247,7 @@ test.describe("E-Commerce Retail Workflow E2E Suite", () => {
   // -------------------------------------------------------------------
   // 9. RMA / Refund Workflow
   // -------------------------------------------------------------------
-  test("EC-09: RMA refund of an own order is paid out in full", async ({ page }) => {
+  test("EC-09: RMA refund of an own order is paid out in full", async ({ page }, testInfo) => {
     const ecPage = new EcommercePage(page);
     await ecPage.goto();
 
@@ -260,13 +260,70 @@ test.describe("E-Commerce Retail Workflow E2E Suite", () => {
     await ecPage.checkout({ customerId: `CUST-RMA-${ts}`, email: `rma.e2e${ts}@synthetic.qahub.io` });
     const orderId = await ecPage.confirmedOrderId();
 
-    await ecPage.processRefund({
-      rmaId: `RMA-E2E-${ts}`,
-      orderId,
-      sku,
-      amount: unitPrice.toFixed(2),
-      reason: "E2E test return: product defective",
+    const rmaId = `RMA-E2E-${ts}`;
+    const reason = "E2E test return: product defective";
+    const expectedRequest = {
+      return_id: rmaId, order_id: orderId, sku, quantity: 1, amount: unitPrice, reason,
+    };
+    // Observe the first POST regardless of status or payload: filtering on
+    // expected values would hide the very mismatch this test investigates.
+    const refundRequestPromise = page.waitForRequest(request =>
+      request.method() === "POST" && new URL(request.url()).pathname.endsWith("/ecommerce/refunds"),
+    );
+    const [refundRequest] = await Promise.all([
+      refundRequestPromise,
+      ecPage.processRefund({ rmaId, orderId, sku, amount: unitPrice.toFixed(2), reason }),
+    ]);
+    const requestBody = refundRequest.postDataJSON();
+    const simulateDefectPresent = (await refundRequest.headerValue("x-simulate-defect")) !== null;
+    const requestEvidence = {
+      return_id: requestBody?.return_id, order_id: requestBody?.order_id,
+      sku: requestBody?.sku, quantity: requestBody?.quantity,
+      amount: requestBody?.amount, reason: requestBody?.reason,
+    };
+    const expectedCents = Math.round(unitPrice * 100);
+    await testInfo.attach("EC-09-refund-request.json", {
+      contentType: "application/json",
+      body: JSON.stringify({ expected: expectedRequest, observed: requestEvidence,
+        expected_amount_cents: expectedCents,
+        observed_amount_cents: typeof requestBody?.amount === "number" ? Math.round(requestBody.amount * 100) : null,
+        expected_simulate_defect_header_present: false, observed_simulate_defect_header_present: simulateDefectPresent }),
     });
+
+    // Match the response to this same observed request. The response schema
+    // contains refund/return/order IDs and amount, but no SKU or quantity.
+    const refundResponse = await refundRequest.response();
+    expect(refundResponse, "Observed refund POST must receive a response").not.toBeNull();
+    const responseBody = await refundResponse!.json().catch(() => null);
+    const requestId = await refundResponse!.headerValue("x-request-id");
+    const responseEvidence = {
+      status: refundResponse!.status(), request_id: requestId, refund_id: responseBody?.refund_id,
+      return_id: responseBody?.return_id, order_id: responseBody?.order_id,
+      disbursed_amount: responseBody?.disbursed_amount,
+      duplicate_credit: responseBody?.duplicate_credit,
+    };
+    await testInfo.attach("EC-09-refund-response.json", {
+      contentType: "application/json",
+      body: JSON.stringify({
+        expected: { status: 201, return_id: rmaId, order_id: orderId,
+          disbursed_amount: unitPrice, duplicate_credit: false },
+        observed: responseEvidence, expected_amount_cents: expectedCents,
+        observed_amount_cents: typeof responseBody?.disbursed_amount === "number"
+          ? Math.round(responseBody.disbursed_amount * 100) : null,
+      }),
+    });
+
+    expect(requestBody, "Exact selected refund request").toEqual(expectedRequest);
+    expect(simulateDefectPresent).toBe(false);
+    expect(Math.round(requestBody.amount * 100)).toBe(expectedCents);
+    expect(refundResponse!.status()).toBe(201);
+    expect(requestId, "Backend response correlation ID").toMatch(/^[A-Za-z0-9._-]{1,64}$/);
+    expect(responseBody?.return_id).toBe(rmaId);
+    expect(responseBody?.order_id).toBe(orderId);
+    expect(responseBody?.refund_id).toMatch(/^RFND-/);
+    expect(responseBody?.duplicate_credit).toBe(false);
+    expect(responseBody?.disbursed_amount).toBe(unitPrice);
+    expect(Math.round(responseBody.disbursed_amount * 100)).toBe(expectedCents);
 
     await expect(ecPage.refundResultBox).toContainText(`DISBURSED: $${unitPrice.toFixed(2)}`, { timeout: 12000 });
     await expect(ecPage.successBanner).toContainText(`for Return RMA-E2E-${ts}.`);
