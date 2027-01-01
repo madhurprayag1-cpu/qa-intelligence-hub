@@ -4,6 +4,7 @@ import { formatDateTime, formatDurationMs } from "../format";
 import { useApiResource } from "../hooks/useApiResource";
 import { AsyncBoundary } from "./DataState";
 import { ResultBadge } from "./ResultBadge";
+import { StoredProofBadge } from "./ProofCoveragePanel";
 import { ciRunUrl, compareRevisionUrl, describeResult, exactCiRunUrl, NOT_RECORDED, orNotRecorded, shortSha, sourceRevisionUrl } from "./evidenceFormat";
 import "./EvidenceDialog.css";
 
@@ -122,7 +123,7 @@ function EvidenceBody({ evidence }: { evidence: QATestEvidence }) {
   const sourceUrl = sourceRevisionUrl(recordedSource?.path, evidence.commit_sha, recordedSource?.line);
   const proofItems = evidence.proof_items ?? [];
   const attempts = evidence.attempts ?? [];
-  const resultTone = result.tone === "success" && evidence.semantic_proof_status !== "verified" ? "warning" : result.tone;
+  const resultTone = result.tone === "success" ? "warning" : result.tone;
 
   return (
     <div className="evidence-body">
@@ -348,7 +349,7 @@ function EvidenceHistory({ testId, onSelect }: { testId: string; onSelect: (test
                     <div className="ed-check-head">
                       <strong>{item.run_id}</strong>
                       <span>
-                        <ResultBadge status={item.status} />
+                        <StoredProofBadge status={item.status} evidenceGap={item.evidence_gap} />
                         {flaky && item.status !== "FLAKY" && <> <ResultBadge status="FLAKY" /></>}
                       </span>
                     </div>

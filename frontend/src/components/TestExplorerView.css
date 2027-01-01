@@ -227,10 +227,6 @@
   font-size: 11px;
 }
 
-.test-explorer-container .tx-text-success {
-  color: var(--success);
-}
-
 .test-explorer-container .tx-text-warning {
   color: var(--warning);
 }

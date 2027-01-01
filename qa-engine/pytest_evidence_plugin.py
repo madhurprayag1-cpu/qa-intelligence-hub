@@ -13,6 +13,8 @@ from pathlib import Path
 import pytest
 from _pytest.junitxml import mangle_test_address
 
+from http_status_evidence import status_comparison
+
 
 def pytest_addoption(parser):
     parser.addoption("--case-evidence", default=None, help="Write per-case pytest event JSONL")
@@ -60,6 +62,11 @@ class CaseEvidence:
         except (ValueError, OSError):
             return None
 
+    @staticmethod
+    def _native_compare_only(item):
+        hooks = item.ihook.pytest_assertrepr_compare.get_hookimpls()
+        return bool(hooks) and all(h.function.__module__ == "_pytest.assertion" for h in hooks)
+
     def pytest_assertion_pass(self, item, lineno, orig, expl):
         frame = sys._getframe(1)
         source = None
@@ -80,6 +87,50 @@ class CaseEvidence:
                 "evaluated_explanation": self._opaque(expl),
             }
         )
+
+        if not self._native_compare_only(item):
+            return
+        comparison = status_comparison(
+            self.root,
+            source,
+            self._relative(item.path),
+            native_explanation=expl,
+            passed=True,
+            orig=orig,
+        )
+        if comparison:
+            self._emit({"event": "http_status_comparison", "nodeid": item.nodeid, **comparison})
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_runtest_makereport(self, item, call):
+        report = yield
+        if (
+            report.when == "call"
+            and report.failed
+            and not hasattr(report, "wasxfail")
+            and self._native_compare_only(item)
+        ):
+            crash = getattr(report.longrepr, "reprcrash", None)
+            if crash and call.excinfo is not None and call.excinfo.type is AssertionError:
+                # Check the actual failure traceback location as well as the
+                # native reprcrash. Do not parse the full report text.
+                entry = call.excinfo.traceback[-1]
+                source_path = self._relative(crash.path)
+                if (
+                    source_path == self._relative(entry.path)
+                    and crash.lineno == entry.lineno + 1
+                    and crash.message.startswith("assert ")
+                ):
+                    comparison = status_comparison(
+                        self.root,
+                        {"path": source_path, "line": crash.lineno},
+                        self._relative(item.path),
+                        native_explanation=crash.message[len("assert ") :],
+                        passed=False,
+                    )
+                    if comparison:
+                        self._emit({"event": "http_status_comparison", "nodeid": item.nodeid, **comparison})
+        return report
 
     def synthetic_comparison(self, item, *, actual, expected, passed, source):
         self._emit(

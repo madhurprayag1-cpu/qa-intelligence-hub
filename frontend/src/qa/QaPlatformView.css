@@ -1391,3 +1391,30 @@
     flex-wrap: wrap;
   }
 }
+
+/* Read-only interview overview, scoped like every QA component. */
+.qa-platform-view .qpv-engineering-sha {
+  overflow-wrap: anywhere;
+}
+.qa-platform-view .qpv-engineering-section {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+.qa-platform-view .qpv-engineering-heading {
+  margin-bottom: 10px;
+}
+.qa-platform-view .qpv-engineering-copy {
+  margin-block: 10px;
+}
+.qa-platform-view .qpv-engineering-list {
+  padding-inline-start: 24px;
+}
+.qa-platform-view .qpv-engineering-link {
+  color: var(--primary-hover);
+  text-decoration: underline;
+}
+.qa-platform-view .qpv-engineering-wrap {
+  overflow-wrap: anywhere;
+}

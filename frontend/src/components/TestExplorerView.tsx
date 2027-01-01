@@ -9,7 +9,7 @@ import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { EvidenceDialog } from "./EvidenceDialog";
 import { ciRunUrl, NOT_RECORDED, orNotRecorded, shortSha } from "./evidenceFormat";
-import { ResultBadge } from "./ResultBadge";
+import { ProofCoveragePanel, StoredProofBadge } from "./ProofCoveragePanel";
 import "./TestExplorerView.css";
 
 interface TestExplorerViewProps {
@@ -56,7 +56,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
   const runUrl = ciRunUrl(testData?.run_id);
 
   // Test whose evidence dialog is open, and the button that gets the focus back when it closes.
-  const [openEvidence, setOpenEvidence] = useState<{ testId: string; opener: HTMLElement | null } | null>(null);
+  const [openEvidence, setOpenEvidence] = useState<{ testId: string; runId?: string; opener: HTMLElement | null } | null>(null);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -130,8 +130,8 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
           onKeyDown={onActivationKey(() => setStatusFilter("PASSED"))}
         >
           <span className="stat-label">Passed Tests</span>
-          <span className={`${statValueClass} tx-text-success`}>{countText(testData?.passed)}</span>
-          <span className="stat-detail">PASS records that match the filters</span>
+          <span className={`${statValueClass} tx-text-warning`}>{countText(testData?.passed)}</span>
+          <span className="stat-detail">Stored PASS outcomes; not semantic proof</span>
         </div>
         <div
           className={`stat-card tx-clickable${statusFilter === "FAILED" ? " active-stat-card" : ""}`}
@@ -158,6 +158,8 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
           <span className="stat-detail">SKIP or BLOCKED records that match the filters</span>
         </div>
       </div>
+
+      {testData && <ProofCoveragePanel coverage={testData.proof_coverage} />}
 
       {testData?.evidence_freshness && testData.evidence_freshness.status !== "CURRENT_REVISION" && (
         <div
@@ -367,13 +369,16 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
                   onClick={(e) =>
                     setOpenEvidence({
                       testId: item.test_id || item.capability_id,
+                      runId: item.run_id || testData?.run_id || undefined,
                       opener: e.currentTarget.querySelector<HTMLElement>("[data-evidence-button]"),
                     })
                   }
                 >
                   <td>
-                    <ResultBadge
+                    <StoredProofBadge
                       status={item.status}
+                      semanticStatus={item.proof?.semantic_status}
+                      evidenceGap={item.proof?.evidence_gap}
                       className="tx-status-text"
                       testId={`test-status-${item.capability_id}`}
                     />
@@ -481,7 +486,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
         </div>
       </AsyncBoundary>
 
-      {openEvidence && <EvidenceDialog testId={openEvidence.testId} onClose={handleCloseEvidence} />}
+      {openEvidence && <EvidenceDialog testId={openEvidence.testId} runId={openEvidence.runId} onClose={handleCloseEvidence} />}
     </div>
   );
 }
