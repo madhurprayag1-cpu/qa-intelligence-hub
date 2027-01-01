@@ -1,0 +1,99 @@
+name: Isolated owner proof pilot
+on:
+  push:
+    branches: [qa-release-control]
+permissions: {}
+jobs:
+  synthetic:
+    if: github.event.created && !github.event.deleted && github.repository_id == '1388965427' && github.repository_owner_id == '319749839' && github.actor == 'madhurprayag1-cpu' && github.actor_id == '319749839' && github.triggering_actor == 'madhurprayag1-cpu' && github.event.sender.id == 319749839 && github.run_attempt == '1' && github.ref == 'refs/heads/qa-release-control'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Execute synthetic examples
+        run: |
+          python - <<'PY'
+          assert 12 == 12
+          assert not (13 == 12)
+          print("known match accepted; known mismatch rejected")
+          PY
+  sign:
+    name: Sign synthetic proof
+    needs: synthetic
+    if: github.event.created && !github.event.deleted && github.repository_id == '1388965427' && github.repository_owner_id == '319749839' && github.actor == 'madhurprayag1-cpu' && github.actor_id == '319749839' && github.triggering_actor == 'madhurprayag1-cpu' && github.event.sender.id == 319749839 && github.run_attempt == '1' && github.ref == 'refs/heads/qa-release-control'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: qa-control-pilot
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Independently execute fixed examples
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          assert 12 == 12
+          assert not (13 == 12)
+          payload = {"schema":"qa-control-pilot/v1","examples":[{"expected":12,"actual":12,"status":"accepted"},{"expected":12,"actual":13,"status":"rejected"}],"source_sha":os.environ["GITHUB_SHA"],"run_id":int(os.environ["GITHUB_RUN_ID"]),"run_attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"release_authorized":False}
+          Path("synthetic-proof.json").write_text(json.dumps(payload,sort_keys=True,separators=(",",":"))+"\n")
+          PY
+      - name: Upload exact proof
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-control-pilot-proof
+          path: synthetic-proof.json
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: false
+      - name: Bind native upload identity
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json, os, re, time, urllib.request
+          from pathlib import Path
+          repo = "madhurprayag1-cpu/qa-intelligence-hub"
+          rid = int(os.environ["GITHUB_RUN_ID"])
+          aid = int(os.environ["ARTIFACT_ID"])
+          digest = os.environ["ARTIFACT_DIGEST"]
+          assert re.fullmatch(r"[0-9a-f]{64}",digest)
+          assert aid > 0 and rid > 0
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  raise urllib.error.HTTPError(req.full_url, code, "unexpected redirect", headers, None)
+          opener = urllib.request.build_opener(NoRedirect())
+          def get(path):
+              req = urllib.request.Request("https://api.github.com/repos/"+repo+path,headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"})
+              with opener.open(req,timeout=15) as res:
+                  assert res.geturl() == req.full_url
+                  raw = res.read(1048577)
+                  assert len(raw) <= 1048576
+                  return json.loads(raw)
+          for attempt in range(3):
+              jobs = get(f"/actions/runs/{rid}/attempts/1/jobs")
+              matches = [j for j in jobs["jobs"] if j["name"] == "Sign synthetic proof" and j["run_id"] == rid and j["status"] == "in_progress"]
+              if len(matches) == 1: break
+              time.sleep(3)
+          assert len(matches) == 1
+          job_id = matches[0]["id"]
+          a = get(f"/actions/artifacts/{aid}")
+          assert a["id"] == aid and a["name"] == "qa-control-pilot-proof" and not a["expired"]
+          assert a["digest"] == "sha256:"+digest
+          assert a["workflow_run"]["id"] == rid and a["workflow_run"]["head_sha"] == os.environ["GITHUB_SHA"]
+          assert 0 < a["size_in_bytes"] <= 65536
+          payload = {"schema":"qa-control-pilot/v1","artifact_id":aid,"artifact_digest":"sha256:"+digest,"artifact_size":a["size_in_bytes"],"run_id":rid,"run_attempt":1,"job_id":job_id,"repo_id":1388965427,"owner_id":319749839,"source_sha":os.environ["GITHUB_SHA"],"source_ref":os.environ["GITHUB_REF"],"release_authorized":False}
+          Path("predicate.json").write_text(json.dumps(payload,sort_keys=True,separators=(",",":"))+"\n")
+          PY
+      - name: Attest raw archive digest
+        uses: actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d
+        with:
+          subject-name: qa-control-pilot-proof.zip
+          subject-digest: sha256:${{ steps.upload.outputs.artifact-digest }}
+          predicate-type: https://qa-intelligence-hub.example/attestations/control-pilot/v1
+          predicate-path: predicate.json
+          push-to-registry: false

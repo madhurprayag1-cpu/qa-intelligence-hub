@@ -1,4 +1,0 @@
-{
-  "description": "Known findings of qa-engine/api_fuzz.py, each with the root cause. A listed finding is reported but does not fail the gate; anything not listed is new. Remove an entry when its fix merges (the report lists entries that no longer reproduce).",
-  "known_issues": []
-}
