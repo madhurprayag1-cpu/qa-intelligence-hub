@@ -31,6 +31,7 @@ from autonomous.unattended_policy import REPOSITORY, ROUTINE_PATHS
 
 _SHA = re.compile(r"[a-f0-9]{40}")
 _DIGEST = re.compile(r"[a-f0-9]{64}")
+_EVENT = re.compile(r"[A-Za-z0-9_.:/-]{1,256}")
 
 
 class StateBlocked(ValueError):
@@ -46,6 +47,37 @@ class Lease:
     operation: str
     attempt: int
     expires_at: datetime
+
+
+@dataclass(frozen=True)
+class TerminalObservation:
+    """Output of an authenticated, separately trusted native verifier.
+
+    No production verifier is supplied by this local reference. Its native
+    implementation must establish an immutable event and that no later effect
+    can occur before attesting NOT_APPLIED; expiry and an absent alias are
+    insufficient. A digest alone is not authentication.
+    """
+
+    lease_token: str
+    idempotency_key: str
+    candidate_sha: str
+    operation: str
+    receipt_id: int
+    attempt: int
+    outcome: Literal["APPLIED", "NOT_APPLIED"]
+    native_event_ref: str
+    proof_sha256: str
+    observed_at: datetime
+    authenticated: bool
+    native_terminal: bool
+    no_future_dispatch: bool
+
+
+class TerminalVerifier(Protocol):
+    """Trusted observation interface, not a caller-provided outcome."""
+
+    def observe(self, lease: Lease, now: datetime) -> TerminalObservation: ...
 
 
 class ProtectedReservationState(Protocol):
@@ -64,13 +96,8 @@ class ProtectedReservationState(Protocol):
     ) -> Lease: ...
     def claim(self, receipt: Receipt, lease: Lease, now: datetime) -> None: ...
     def mark_ambiguous(self, lease: Lease, now: datetime) -> None: ...
-    def reconcile(
-        self,
-        lease: Lease,
-        now: datetime,
-        outcome: Literal["APPLIED", "NOT_APPLIED"],
-        proof_sha256: str,
-    ) -> None: ...
+    def release_expired(self, lease: Lease, now: datetime) -> None: ...
+    def reconcile(self, lease: Lease, now: datetime) -> None: ...
 
 
 def _utc(value: datetime) -> float:
@@ -139,8 +166,9 @@ def _fingerprint(receipt: Receipt) -> str:
 class SQLiteOwnerState:
     """Local synthetic adapter. Do not use this file as production owner authority."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, verifier: TerminalVerifier | None = None):
         self.path = Path(path)
+        self._verifier = verifier
         if str(path) == ":memory:":
             raise StateBlocked("Shared file required for transactional concurrent tests")
         with self._transaction() as db:
@@ -159,8 +187,20 @@ class SQLiteOwnerState:
                 token TEXT PRIMARY KEY, receipt_id INTEGER NOT NULL REFERENCES receipt(id),
                 effect_key TEXT NOT NULL, candidate_sha TEXT NOT NULL, operation TEXT NOT NULL,
                 attempt INTEGER NOT NULL, expires_at REAL NOT NULL, state TEXT NOT NULL,
-                proof_sha256 TEXT, UNIQUE(receipt_id, attempt))"""
+                proof_sha256 TEXT, dispatched_at REAL, terminal_event_ref TEXT,
+                terminal_observed_at REAL, UNIQUE(receipt_id, attempt))"""
             )
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(lease)")}
+            if "dispatched_at" not in columns:
+                # Old caller-authored terminal results cannot establish native
+                # reconciliation. Never silently unlock them on schema upgrade.
+                db.execute("ALTER TABLE lease ADD COLUMN dispatched_at REAL")
+                db.execute("ALTER TABLE lease ADD COLUMN terminal_event_ref TEXT")
+                db.execute("ALTER TABLE lease ADD COLUMN terminal_observed_at REAL")
+                db.execute(
+                    "UPDATE lease SET state='AMBIGUOUS' WHERE state NOT IN ('RESERVED','DISPATCHED','AMBIGUOUS')"
+                )
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS lease_terminal_event ON lease(terminal_event_ref)")
 
     @contextmanager
     def _transaction(self) -> Iterator[sqlite3.Connection]:
@@ -252,6 +292,13 @@ class SQLiteOwnerState:
         token = secrets.token_hex(32)
         with self._transaction() as db:
             row = self._scope(db, receipt, instant)
+            # One repository-wide mutex across merge/release, distinct receipts
+            # and candidates. Expired unresolved effects are still unresolved.
+            unresolved = db.execute(
+                "SELECT 1 FROM lease WHERE state IN ('RESERVED','DISPATCHED','AMBIGUOUS') LIMIT 1"
+            ).fetchone()
+            if unresolved is not None:
+                raise StateBlocked("Repository has an unresolved effect; reconcile before reserving")
             existing = db.execute("SELECT id FROM receipt WHERE effect_key=?", (effect_key,)).fetchone()
             if existing is not None and existing["id"] != rid:
                 raise StateBlocked("Exact effect already belongs to another receipt")
@@ -277,7 +324,8 @@ class SQLiteOwnerState:
                 (attempt, lease_seconds, candidate_sha, operation, effect_key, rid),
             )
             db.execute(
-                "INSERT INTO lease VALUES (?,?,?,?,?,?,?,'RESERVED',NULL)",
+                """INSERT INTO lease(token,receipt_id,effect_key,candidate_sha,operation,attempt,expires_at,state)
+                   VALUES (?,?,?,?,?,?,?,'RESERVED')""",
                 (token, rid, effect_key, candidate_sha, operation, attempt, expires),
             )
         return Lease(
@@ -286,7 +334,15 @@ class SQLiteOwnerState:
 
     @staticmethod
     def _lease(db: sqlite3.Connection, lease: Lease) -> sqlite3.Row:
-        if not isinstance(lease, Lease):
+        if (
+            not isinstance(lease, Lease)
+            or not _is_id(lease.receipt_id)
+            or not _is_id(lease.attempt)
+            or not isinstance(lease.token, str)
+            or not isinstance(lease.idempotency_key, str)
+            or not isinstance(lease.candidate_sha, str)
+            or not isinstance(lease.operation, str)
+        ):
             raise StateBlocked("Exact reservation required")
         row = db.execute("SELECT * FROM lease WHERE token=?", (lease.token,)).fetchone()
         if row is None or (
@@ -317,8 +373,16 @@ class SQLiteOwnerState:
                 raise StateBlocked("Lease is outside owner receipt")
             if row["expires_at"] <= instant or row["state"] != "RESERVED":
                 raise StateBlocked("Lease stale or already claimed; reconcile")
+            # Old synthetic schema could contain several unresolved leases.
+            # Do not dispatch a legacy reservation while another is unresolved.
+            if db.execute(
+                "SELECT 1 FROM lease WHERE token<>? AND state IN ('RESERVED','DISPATCHED','AMBIGUOUS') LIMIT 1",
+                (lease.token,),
+            ).fetchone():
+                raise StateBlocked("Another repository effect is unresolved")
             changed = db.execute(
-                "UPDATE lease SET state='DISPATCHED' WHERE token=? AND state='RESERVED'", (lease.token,)
+                "UPDATE lease SET state='DISPATCHED',dispatched_at=? WHERE token=? AND state='RESERVED'",
+                (instant, lease.token),
             )
             if changed.rowcount != 1:
                 raise StateBlocked("Lease claim conflict")
@@ -336,37 +400,91 @@ class SQLiteOwnerState:
             db.execute("UPDATE receipt SET last_seen=? WHERE id=?", (instant, lease.receipt_id))
             db.execute("UPDATE lease SET state='AMBIGUOUS' WHERE token=?", (lease.token,))
 
-    def reconcile(
-        self,
-        lease: Lease,
-        now: datetime,
-        outcome: Literal["APPLIED", "NOT_APPLIED"],
-        proof_sha256: str,
-    ) -> None:
-        """Protected native verifier only: bind an independently observed exact outcome.
+    @staticmethod
+    def _check_clock(db: sqlite3.Connection, lease: Lease, instant: float) -> None:
+        scope = db.execute("SELECT last_seen FROM receipt WHERE id=?", (lease.receipt_id,)).fetchone()
+        if instant < scope["last_seen"]:
+            raise StateBlocked("Trusted clock moved backwards")
 
-        Proof digest alone is not authentication. A real integration must
-        establish native outcome against the exact candidate and operation.
-        Ambiguous/stale dispatch never retries without an authoritative absence
-        result; revocation/expiry still blocks future effects.
+    def release_expired(self, lease: Lease, now: datetime) -> None:
+        """Cancel only a never-dispatched expired reservation under the same transaction.
+
+        A concurrent claim cannot win after this decision. This is an internal
+        state fact, not a statement about an externally dispatched operation.
         """
         instant = _utc(now)
-        if (
-            outcome not in {"APPLIED", "NOT_APPLIED"}
-            or not isinstance(proof_sha256, str)
-            or not _DIGEST.fullmatch(proof_sha256)
-        ):
-            raise StateBlocked("Authoritative exact reconciliation proof required")
         with self._transaction() as db:
             row = self._lease(db, lease)
-            scope = db.execute("SELECT last_seen FROM receipt WHERE id=?", (lease.receipt_id,)).fetchone()
-            if instant < scope["last_seen"]:
-                raise StateBlocked("Trusted clock moved backwards")
-            if row["state"] == "RESERVED" and row["expires_at"] > instant:
-                raise StateBlocked("Reserved lease has not expired")
-            if row["state"] in {"DISPATCHED", "AMBIGUOUS"} and outcome == "NOT_APPLIED" and row["expires_at"] > instant:
-                raise StateBlocked("Prior lease could still execute; wait for expiry and reconcile")
-            if row["state"] not in {"RESERVED", "DISPATCHED", "AMBIGUOUS"}:
-                raise StateBlocked("Outcome already reconciled")
+            self._check_clock(db, lease, instant)
+            if row["state"] != "RESERVED" or row["dispatched_at"] is not None or row["expires_at"] > instant:
+                raise StateBlocked("Only never-dispatched expired reservation can be released")
             db.execute("UPDATE receipt SET last_seen=? WHERE id=?", (instant, lease.receipt_id))
-            db.execute("UPDATE lease SET state=?, proof_sha256=? WHERE token=?", (outcome, proof_sha256, lease.token))
+            db.execute("UPDATE lease SET state='NOT_APPLIED' WHERE token=?", (lease.token,))
+
+    @staticmethod
+    def _dispatched(db: sqlite3.Connection, lease: Lease, instant: float) -> sqlite3.Row:
+        row = SQLiteOwnerState._lease(db, lease)
+        SQLiteOwnerState._check_clock(db, lease, instant)
+        if row["state"] not in {"DISPATCHED", "AMBIGUOUS"} or row["dispatched_at"] is None:
+            raise StateBlocked("Dispatched effect with known dispatch time required")
+        return row
+
+    def reconcile(self, lease: Lease, now: datetime) -> None:
+        """Accept only authenticated terminal observation from the configured verifier.
+
+        The local lease, digest and elapsed time cannot fence provider effects.
+        Missing/untrusted observations leave the repository quarantined.
+        """
+        instant = _utc(now)
+        with self._transaction() as db:
+            self._dispatched(db, lease, instant)
+        if self._verifier is None:
+            raise StateBlocked("Trusted native terminal verifier unavailable")
+        # No DB lock while the trusted read-only verifier obtains its observation.
+        try:
+            observed = self._verifier.observe(lease, now)
+        except Exception:  # noqa: BLE001 - verifier failure must leave state quarantined
+            raise StateBlocked("Trusted native terminal observation unavailable") from None
+        if (
+            not isinstance(observed, TerminalObservation)
+            or observed.authenticated is not True
+            or observed.native_terminal is not True
+            or not _is_id(observed.receipt_id)
+            or not _is_id(observed.attempt)
+            or (
+                observed.lease_token,
+                observed.idempotency_key,
+                observed.candidate_sha,
+                observed.operation,
+                observed.receipt_id,
+                observed.attempt,
+            )
+            != (
+                lease.token,
+                lease.idempotency_key,
+                lease.candidate_sha,
+                lease.operation,
+                lease.receipt_id,
+                lease.attempt,
+            )
+            or observed.outcome not in ("APPLIED", "NOT_APPLIED")
+            or not isinstance(observed.proof_sha256, str)
+            or not _DIGEST.fullmatch(observed.proof_sha256)
+            or not isinstance(observed.native_event_ref, str)
+            or not _EVENT.fullmatch(observed.native_event_ref)
+            or (observed.outcome == "NOT_APPLIED" and observed.no_future_dispatch is not True)
+        ):
+            raise StateBlocked("Authenticated exact terminal observation required")
+        observed_at = _utc(observed.observed_at)
+        with self._transaction() as db:
+            row = self._dispatched(db, lease, instant)
+            if not row["dispatched_at"] <= observed_at <= instant:
+                raise StateBlocked("Terminal observation outside exact dispatch window")
+            if db.execute("SELECT 1 FROM lease WHERE terminal_event_ref=?", (observed.native_event_ref,)).fetchone():
+                raise StateBlocked("Native terminal event already consumed")
+            db.execute("UPDATE receipt SET last_seen=? WHERE id=?", (instant, lease.receipt_id))
+            db.execute(
+                """UPDATE lease SET state=?,proof_sha256=?,terminal_event_ref=?,terminal_observed_at=?
+                   WHERE token=?""",
+                (observed.outcome, observed.proof_sha256, observed.native_event_ref, observed_at, lease.token),
+            )
