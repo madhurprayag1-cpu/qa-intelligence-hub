@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 8111,
+    "total_capabilities": 8115,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 85,
-      "platform": 7491
+      "platform": 7495
     },
     "by_layer": {
       "API": 834,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1554,
-      "UNIT": 3146,
+      "UNIT": 3150,
       "UI_E2E": 400
     },
     "by_priority": {
-      "HIGH": 7676,
+      "HIGH": 7680,
       "CRITICAL": 435
     },
     "by_status": {
       "VERIFIED": 5257,
-      "UNVERIFIED": 2854
+      "UNVERIFIED": 2858
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-50598718787-CEE18089",
@@ -7361,6 +7361,10 @@
     {"id":"CAP-PLT-TEST_PYTEST_MALFORMED_EVENT__3","domain":"platform","feature":"Pymalformed Event Row Blocks Instead Of Being Ignored","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Pymalformed Event Row Blocks Instead Of Being Ignored (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Pymalformed Event Row Blocks Instead Of Being Ignored passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_pytest_malformed_event_row_blocks_instead_of_being_ignored[malformed3]","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_VITEST_EXPLICIT_NULL_GA","domain":"platform","feature":"Viexplicit Null Gap Count Is Not Zero","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Viexplicit Null Gap Count Is Not Zero (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Viexplicit Null Gap Count Is Not Zero passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_vitest_explicit_null_gap_count_is_not_zero","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_EXECUTION_OBSERVATION_I","domain":"platform","feature":"Execution Observation Is Not An Independent Comparison","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Execution Observation Is Not An Independent Comparison (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Execution Observation Is Not An Independent Comparison passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_execution_observation_is_not_an_independent_comparison","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_SCOPED_REGISTRY_LETS_AN","domain":"platform","feature":"Scoped Registry Lets An Out Of Scope Case Have No Comparisons","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Scoped Registry Lets An Out Of Scope Case Have No Comparisons (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Scoped Registry Lets An Out Of Scope Case Have No Comparisons passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_scoped_registry_lets_an_out_of_scope_case_have_no_comparisons","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_SCOPED_REGISTRY_STILL_C","domain":"platform","feature":"Scoped Registry Still Checks Native Identity For Out Of Scope Cases","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Scoped Registry Still Checks Native Identity For Out Of Scope Cases (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Scoped Registry Still Checks Native Identity For Out Of Scope Cases passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_scoped_registry_still_checks_native_identity_for_out_of_scope_cases","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_SCOPED_REQUIRED_IDS_REA","domain":"platform","feature":"Scoped Required Ids Reads Only An Exact Int Schema Two","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Scoped Required Ids Reads Only An Exact Int Schema Two (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Scoped Required Ids Reads Only An Exact Int Schema Two passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_scoped_required_ids_reads_only_an_exact_int_schema_two","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_MATRIX_SCOPED_CASE_WITH","domain":"platform","feature":"Matrix Scoped Case Without Comparisons Is Allowed Only Out Of Scope","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Matrix Scoped Case Without Comparisons Is Allowed Only Out Of Scope (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Matrix Scoped Case Without Comparisons Is Allowed Only Out Of Scope passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_matrix_scoped_case_without_comparisons_is_allowed_only_out_of_scope","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_NO_DSN_DOES_NOT_INITIAL","domain":"platform","feature":"No Dsn Does Not Initialise Sentry","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: No Dsn Does Not Initialise Sentry (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for No Dsn Does Not Initialise Sentry passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_sentry_optional.py::test_no_dsn_does_not_initialise_sentry[unset]","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_NO_DSN_DOES_NOT_INITIAL_1","domain":"platform","feature":"No Dsn Does Not Initialise Sentry","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: No Dsn Does Not Initialise Sentry (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for No Dsn Does Not Initialise Sentry passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_sentry_optional.py::test_no_dsn_does_not_initialise_sentry[empty]","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_NO_DSN_DOES_NOT_INITIAL_2","domain":"platform","feature":"No Dsn Does Not Initialise Sentry","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: No Dsn Does Not Initialise Sentry (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for No Dsn Does Not Initialise Sentry passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_sentry_optional.py::test_no_dsn_does_not_initialise_sentry[blank]","current_status":"VERIFIED"},

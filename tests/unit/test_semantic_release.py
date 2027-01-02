@@ -569,3 +569,62 @@ def test_execution_observation_is_not_an_independent_comparison():
     assert gate.comparison_verified(record, native)
     record["proof_items"].pop(0)
     assert not gate.comparison_verified(record, native)
+
+
+def _without_comparisons(snapshot, proof, index=0):
+    """Make one case a plain runner pass with no captured comparison."""
+    record = snapshot["records"][index]
+    record["proof_items"] = []
+    record["semantic_proof_status"] = "unverified"
+    proof[record["agent"]]["semantic_cases"][record["stable_test_id"]]["comparisons"] = Counter()
+    return record["stable_test_id"]
+
+
+def test_scoped_registry_lets_an_out_of_scope_case_have_no_comparisons():
+    snapshot, proof = fixture()
+    stable = _without_comparisons(snapshot, proof)
+    snapshot["source"]["semantic_proof_complete"] = False
+    snapshot["source"]["semantic_proof_verified_cases"] = 2
+    manifest, sidecar = encode(snapshot)
+    others = {r["stable_test_id"] for r in snapshot["records"]} - {stable}
+    # Schema 1 behaviour (None) and a scope that requires the case both block.
+    for required in (None, others | {stable}):
+        with pytest.raises(gate.Blocked, match="comparison"):
+            gate.validate_snapshot(manifest, sidecar, SHA, RUN, ATTEMPT, proof, required)
+    records = gate.validate_snapshot(manifest, sidecar, SHA, RUN, ATTEMPT, proof, others)
+    assert len(records) == 3
+
+
+def test_scoped_registry_still_checks_native_identity_for_out_of_scope_cases():
+    snapshot, proof = fixture()
+    stable = _without_comparisons(snapshot, proof)
+    snapshot["records"][0]["status"] = "FAIL"
+    manifest, sidecar = encode(snapshot)
+    with pytest.raises(gate.Blocked):
+        gate.validate_snapshot(manifest, sidecar, SHA, RUN, ATTEMPT, proof, set())
+    snapshot["records"][0]["status"] = "PASS"
+    snapshot["records"][0]["evidence_report_sha256"] = "9" * 64
+    manifest, sidecar = encode(snapshot)
+    with pytest.raises(gate.Blocked, match="native report"):
+        gate.validate_snapshot(manifest, sidecar, SHA, RUN, ATTEMPT, proof, {stable})
+
+
+def test_scoped_required_ids_reads_only_an_exact_int_schema_two():
+    cases = [{"stable_test_id": "a"}, {"stable_test_id": "b"}, "junk"]
+    assert gate.scoped_required_ids({"schema_version": 1, "cases": cases}) is None
+    assert gate.scoped_required_ids({"schema_version": 2, "cases": cases}) == {"a", "b"}
+    for bad in (True, 2.0, "2"):
+        assert gate.scoped_required_ids({"schema_version": bad, "cases": cases}) is None
+
+
+def test_matrix_scoped_case_without_comparisons_is_allowed_only_out_of_scope():
+    evidence = {
+        "passed": 1,
+        "report_sha256": "1" * 64,
+        "events_sha256": "2" * 64,
+        "semantic_cases": {"s": {"test_id": "t", "comparisons": Counter()}},
+    }
+    assert gate.matrix_semantic_records(evidence, SHA, "firefox", {"other"})[0]["proof_items"] == []
+    for required in (None, {"s"}):
+        with pytest.raises(gate.Blocked, match="matrix semantic proof"):
+            gate.matrix_semantic_records(evidence, SHA, "firefox", required)
