@@ -28,7 +28,7 @@ jobs:
     name: Wait for green CI
     if: vars.AUTO_RELEASE_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 100 # up to 60 min for CI, then up to 30 min for the published test results
     permissions:
       contents: read
       checks: read # scripts/check_sha_green.py reads the check runs of the SHA
@@ -115,6 +115,27 @@ jobs:
             echo "current=false" >> "$GITHUB_OUTPUT"
             echo "::notice title=Superseded::main is now at $tip; its own run releases it."
           fi
+      # The live site shows test results for the exact version it serves. They are
+      # saved by publish-release-results.yml once CI has passed; the release waits
+      # for them (up to 30 min) and stops if they are missing, for another commit or invalid.
+      # Set the repository variable RESULTS_PUBLISH_REQUIRED to "false" to skip this step only.
+      - name: Require published test results for this exact commit
+        if: steps.tip.outputs.current == 'true' && vars.RESULTS_PUBLISH_REQUIRED != 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file="$RUNNER_TEMP/published-results.json.gz.b64"
+          for attempt in $(seq 60); do
+            if gh api -H "Accept: application/vnd.github.raw" \
+              "repos/$GITHUB_REPOSITORY/contents/results/$GITHUB_SHA.json.gz.b64?ref=test-results-data" > "$file" 2>/dev/null; then
+              python3 -I backend/app/core/release_results.py verify --file "$file" --sha "$GITHUB_SHA" --require-no-failures
+              exit 0
+            fi
+            echo "Attempt $attempt: test results for $GITHUB_SHA are not published yet."
+            sleep 30
+          done
+          echo "::error title=Not released::No published test results for $GITHUB_SHA on the test-results-data branch after 30 minutes."
+          exit 1
 
   preflight:
     name: Verify immutable build before DB migration

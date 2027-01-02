@@ -1,0 +1,179 @@
+name: Publish release results
+
+# After CI passes on a main commit, save that run's test results as
+# results/<commit>.json.gz.b64 on the data-only branch `test-results-data`.
+# The live site loads the file named after the commit it serves and checks the
+# commit inside it (backend/app/core/release_results.py), and the production
+# release waits for the file (release-production.yml, "Require published test
+# results"). The branch holds only result files; main is never written.
+#
+# Two jobs keep the write token away from data it has not checked:
+#   verify  - read-only token. Downloads the CI snapshot of the exact run and
+#             checks it with the reviewed validator from main (standard library
+#             only, no package is installed). Uploads one checked file.
+#   publish - the only job that can write. Re-checks the file, commits it to the
+#             data branch, keeps the newest 40 files.
+# Only completed, successful, same-repository CI push runs on main are used; a
+# pull request run can never reach this workflow.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run id of a successful CI push run on main to publish (normally not needed)"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: publish-release-results
+  cancel-in-progress: false
+
+env:
+  DATA_BRANCH: test-results-data
+  KEEP_FILES: "40"
+
+jobs:
+  verify:
+    name: Check the CI results
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # find the run and download its snapshot artifact
+    outputs:
+      sha: ${{ steps.run.outputs.sha }}
+      run_id: ${{ steps.run.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Read the exact run
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_RUN_ID: ${{ github.event.workflow_run.id }}
+          INPUT_RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          RUN_ID="${EVENT_RUN_ID:-$INPUT_RUN_ID}"
+          [[ "$RUN_ID" =~ ^[1-9][0-9]{0,19}$ ]] || { echo "::error::Bad run id"; exit 1; }
+          # Ask GitHub again instead of trusting the event text.
+          read -r SHA EVENT BRANCH CONCLUSION REPO ATTEMPT < <(gh api "repos/${{ github.repository }}/actions/runs/$RUN_ID" \
+            --jq '"\(.head_sha) \(.event) \(.head_branch) \(.conclusion) \(.head_repository.full_name) \(.run_attempt)"')
+          [[ "$SHA" =~ ^[a-f0-9]{40}$ ]] || { echo "::error::Bad commit"; exit 1; }
+          [ "$EVENT" = push ] && [ "$BRANCH" = main ] && [ "$CONCLUSION" = success ] && [ "$REPO" = "${{ github.repository }}" ] || {
+            echo "::error::Run $RUN_ID is not a successful CI push run of this repository on main"; exit 1; }
+          WORKFLOW_PATH=$(gh api "repos/${{ github.repository }}/actions/runs/$RUN_ID" --jq .path)
+          [ "$WORKFLOW_PATH" = ".github/workflows/ci.yml" ] || { echo "::error::Run $RUN_ID is not the CI workflow"; exit 1; }
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "attempt=$ATTEMPT" >> "$GITHUB_OUTPUT"
+
+      - name: Download and check the results file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.run.outputs.sha }}
+          RUN_ID: ${{ steps.run.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" --repo "${{ github.repository }}" --name test-explorer-snapshot --dir "$RUNNER_TEMP/snapshot"
+          MANIFEST="$RUNNER_TEMP/snapshot/latest_evidence.json"
+          test "$(jq -r '.commit_sha' "$MANIFEST")" = "$SHA"
+          SIDECAR="$(basename "$(jq -r '.records_file' "$MANIFEST")")"
+          [[ "$SIDECAR" =~ ^RUN-[A-Za-z0-9-]+\.json\.gz\.b64$ ]]
+          test -f "$RUNNER_TEMP/snapshot/$SIDECAR" && ! test -L "$RUNNER_TEMP/snapshot/$SIDECAR"
+          mkdir -p "$RUNNER_TEMP/results"
+          cp "$RUNNER_TEMP/snapshot/$SIDECAR" "$RUNNER_TEMP/results/$SHA.json.gz.b64"
+          # Reviewed validator from main; standard library only.
+          python3 -I backend/app/core/release_results.py verify \
+            --file "$RUNNER_TEMP/results/$SHA.json.gz.b64" --sha "$SHA" --run-id "$RUN_ID" | tee "$RUNNER_TEMP/summary.json"
+          jq -r '"Checked results for \(.sha): \(.passed)/\(.total) passed, \(.failed) failed (\(.run_id))"' "$RUNNER_TEMP/summary.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-results-file
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    name: Save to the data branch
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the data-only branch; nothing else is writable
+    steps:
+      # Code comes from main; the data branch is fetched below, never run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: true # pushes the data branch; installs no packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-results-file
+          path: ${{ runner.temp }}/results
+
+      - name: Re-check the file
+        env:
+          SHA: ${{ needs.verify.outputs.sha }}
+          RUN_ID: ${{ needs.verify.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(find "$RUNNER_TEMP/results" -mindepth 1 | wc -l)" = 1
+          test -f "$RUNNER_TEMP/results/$SHA.json.gz.b64" && ! test -L "$RUNNER_TEMP/results/$SHA.json.gz.b64"
+          python3 -I backend/app/core/release_results.py verify \
+            --file "$RUNNER_TEMP/results/$SHA.json.gz.b64" --sha "$SHA" --run-id "$RUN_ID"
+
+      - name: Commit the file to the data branch
+        env:
+          SHA: ${{ needs.verify.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4; do
+            if git ls-remote --exit-code --heads origin "$DATA_BRANCH" >/dev/null 2>&1; then
+              git fetch --quiet --depth=1 origin "$DATA_BRANCH"
+              git checkout --quiet -B data FETCH_HEAD
+            else
+              git checkout --quiet --orphan data
+              git rm -rf --quiet . >/dev/null 2>&1 || true
+              git clean -fdxq
+              printf '# Published test results\n\nFiles under `results/` are written by the publish-release-results workflow only.\nNo code lives on this branch.\n' > README.md
+            fi
+            mkdir -p results
+            cp "$RUNNER_TEMP/results/$SHA.json.gz.b64" "results/$SHA.json.gz.b64"
+            # results/index.txt lists the commits oldest to newest; only the newest files stay.
+            touch results/index.txt
+            grep -qx "$SHA" results/index.txt || echo "$SHA" >> results/index.txt
+            grep -E '^[a-f0-9]{40}$' results/index.txt > results/index.tmp
+            mv results/index.tmp results/index.txt
+            TOTAL=$(wc -l < results/index.txt)
+            if [ "$TOTAL" -gt "$KEEP_FILES" ]; then
+              head -n $((TOTAL - KEEP_FILES)) results/index.txt | while read -r OLD; do git rm --quiet --ignore-unmatch -- "results/$OLD.json.gz.b64"; done
+              tail -n "$KEEP_FILES" results/index.txt > results/index.tmp
+              mv results/index.tmp results/index.txt
+            fi
+            git add README.md results
+            if git diff --cached --quiet; then echo "Already published"; exit 0; fi
+            git commit --quiet -m "results: test results for ${SHA:0:7}"
+            if git push origin "data:refs/heads/$DATA_BRANCH"; then echo "Published results/$SHA.json.gz.b64"; exit 0; fi
+            echo "Push refused (attempt $attempt); retrying"; sleep $((attempt * 5))
+          done
+          echo "::error::Could not push $DATA_BRANCH. If a branch ruleset blocks it, allow github-actions[bot] to create and update only the branch '$DATA_BRANCH' (main stays protected)."
+          exit 1

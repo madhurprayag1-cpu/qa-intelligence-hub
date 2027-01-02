@@ -582,11 +582,17 @@ class QaLatestEvidence(BaseModel):
 
 
 class QaEvidenceFreshness(BaseModel):
-    status: str = Field(description="CURRENT_REVISION, HISTORICAL_REVISION or UNKNOWN.")
+    status: str = Field(
+        description="CURRENT_REVISION, RECENT_REVISION (another commit, recorded within 7 days), HISTORICAL_REVISION or UNKNOWN."
+    )
     snapshot_commit_sha: Optional[str]
     serving_commit_sha: Optional[str]
     snapshot_timestamp: Optional[str]
     message: str
+    source: Optional[str] = Field(
+        default=None, description="published_for_revision (results saved for the serving commit) or stored."
+    )
+    snapshot_age_days: Optional[float] = Field(default=None, description="Days since the snapshot was recorded.")
 
 
 class QaStoredCaseProof(BaseModel):
