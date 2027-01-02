@@ -148,8 +148,10 @@ function AppShell() {
   const [aiStatusFailed, setAiStatusFailed] = useState(false);
 
   // Section state (each with its own loading, error and success messages)
-  const airlineBooking = useAirlineBooking();
-  const manageBooking = useManageBooking();
+  // On the confirmed read-only public site, booking steps run as browser-only demo actions.
+  // Not while /health is unknown: the fail-safe keeps them off until it answers.
+  const airlineBooking = useAirlineBooking(readOnlyConfirmed);
+  const manageBooking = useManageBooking(readOnlyConfirmed);
   const qaPlatform = useQaPlatform();
 
   const loadHealth = useCallback(() => {
