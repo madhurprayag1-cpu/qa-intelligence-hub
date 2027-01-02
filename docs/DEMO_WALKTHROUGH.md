@@ -10,12 +10,12 @@ The hosted URL is documented as the production deployment in this repository. Be
 
 ## Start here
 
-The app opens on the Airline flight search. On a first visit a **Start here** panel explains the site: QA Intelligence Hub is a QA portfolio built by Madhur Prayag, with five demo domains (Airline, Healthcare, FinTech, E-Commerce and Telecom) used as systems under test, plus a QA platform. All data is synthetic. The panel links to this GitHub repository. Dismiss it to hide it; the browser remembers the choice. The **Start here** button in the footer opens it again.
+The app opens on the Airline flight search. On a first visit a **Welcome** panel explains the site: QA Intelligence Hub is a QA portfolio built by Madhur Prayag, with five demo domains (Airline, Healthcare, FinTech, E-Commerce and Telecom) used as systems under test, plus a QA platform. All data is synthetic. The panel links to this GitHub repository. Dismiss it to hide it; the browser remembers the choice. The **Start here** button in the footer opens it again.
 
 The panel has a five-step tour. Each step has a button that opens that area:
 1. **Search flights**: the Airline demo (for example ATH → SKG): compare flights, seats and prices.
 2. **Booking tracker**: how a booking is tracked by its reference. Saved bookings are hidden in the public demo.
-3. **Try another domain**: opens the Healthcare demo; the **Domain SUT** bar switches between all five.
+3. **Try another domain**: opens the Healthcare demo; the **Domain** bar switches between all five.
 4. **QA platform**: **QA Architecture & Quality Gates**: how the test layers, rule-based QA assistants (no LLM) and release gate fit together.
 5. **Stored CI results**: **Test Explorer**, the stored results of the CI test runs.
 
@@ -103,15 +103,15 @@ The four below are the Playwright visual-regression baselines from `tests/ui/vis
 
 ![Airline checkout card payment form](../tests/ui/visual/key_journeys_visual.spec.ts-snapshots/checkout-payment-form-chromium-linux.png)
 
-### Start here panel
+### Welcome panel
 
 Captured on December 28, 2026 from a local production build with `scripts/capture_start_here.mjs` (Chromium, light theme, a fresh browser each time, so every capture is a first visit). The database held only the synthetic seed data; the only name shown is the public "Built by" credit.
 
-**Desktop, first visit** (1280x800): the Start here panel opens with a 5-step tour.
+**Desktop, first visit** (1280x800): the Welcome panel opens with a 5-step tour.
 
 ![Start here panel open on desktop](screenshots/start-here-desktop.png)
 
-**After Dismiss** (1280x800): the panel closes. The **Start here** button in the footer reopens it.
+**After Dismiss** (1280x800): the panel closes. The **About** page in the footer has a **Take the quick tour** button that reopens it.
 
 ![Home page after the Start here panel is dismissed](screenshots/start-here-dismissed.png)
 
@@ -123,7 +123,7 @@ Captured on December 28, 2026 from a local production build with `scripts/captur
 
 From the repository root, with Playwright's Chromium installed, run `node scripts/capture_start_here.mjs`. It uses `http://localhost:5173` (the Vite dev server) by default. With the Docker Compose setup above, the frontend is at `http://localhost:3000`, so run `BASE_URL=http://localhost:3000 node scripts/capture_start_here.mjs`; set `BASE_URL` to the live site to capture that instead (the script only reads pages). It waits for the airport list to load, captures the phone view as a full page, and overwrites the three files above.
 
-### Start here panel and full-page captures in CI
+### Welcome panel and full-page captures in CI
 
 `tests/ui/screenshots.spec.ts` captures the Start here panel (light and dark theme), the home page on a first visit and the Test Explorer during the CI e2e job. It writes them to `test-results/docs-screenshots/` (file names end with the browser project, for example `start-here-panel-light-chromium.png`), which CI uploads in the `ci-evidence-e2e` artifact. To add them here, download that artifact from a green CI run, copy the files into `docs/screenshots/` and link them in this section.
 

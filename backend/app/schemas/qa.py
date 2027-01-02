@@ -582,11 +582,17 @@ class QaLatestEvidence(BaseModel):
 
 
 class QaEvidenceFreshness(BaseModel):
-    status: str = Field(description="CURRENT_REVISION, HISTORICAL_REVISION or UNKNOWN.")
+    status: str = Field(
+        description="CURRENT_REVISION, RECENT_REVISION (another commit, recorded within 7 days), HISTORICAL_REVISION or UNKNOWN."
+    )
     snapshot_commit_sha: Optional[str]
     serving_commit_sha: Optional[str]
     snapshot_timestamp: Optional[str]
     message: str
+    source: Optional[str] = Field(
+        default=None, description="published_for_revision (results saved for the serving commit) or stored."
+    )
+    snapshot_age_days: Optional[float] = Field(default=None, description="Days since the snapshot was recorded.")
 
 
 class QaStoredCaseProof(BaseModel):
@@ -615,6 +621,21 @@ class QaStoredProofCoverage(BaseModel):
     pass_unverified: int
 
 
+class QaTestTrend(BaseModel):
+    """Direction over the newest retained runs. Skipped, flaky, gap and unrecorded runs are never counted as passes."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    direction: Literal["UP", "RIGHT", "DOWN"] = Field(
+        description="UP: all recorded runs passed. DOWN: all failed. RIGHT: mixed."
+    )
+    label: str
+    runs_recorded: int
+    runs_requested: int
+    passed: int
+    failed: int
+    other: int
+
+
 class QaTestSummary(BaseModel):
     test_id: Optional[str]
     capability_id: str = Field(description="The catalog record's id, else CAP-<DOMAIN>-<FEATURE>.")
@@ -631,6 +652,9 @@ class QaTestSummary(BaseModel):
     source_test: Optional[str]
     evidence_available: bool
     proof: Optional[QaStoredCaseProof] = None
+    trend: Optional[QaTestTrend] = Field(
+        default=None, description="Null when no pass or fail is retained for this test."
+    )
 
 
 class QaTestPage(BaseModel):

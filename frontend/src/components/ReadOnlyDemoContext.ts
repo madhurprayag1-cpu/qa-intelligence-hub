@@ -34,3 +34,15 @@ export function writeActionProps(readOnlyDemo: boolean, busy = false): { disable
     title: readOnlyDemo ? READ_ONLY_DEMO_TITLE : undefined,
   };
 }
+
+/**
+ * True on the confirmed read-only public site, where a domain's main journey
+ * completes as a browser-only demo (nothing is sent to or saved by the server).
+ * The shell provides it; the `false` default keeps every view on the real API.
+ */
+export const DemoWritesContext = createContext<boolean>(false);
+DemoWritesContext.displayName = "DemoWritesContext";
+
+export function useDemoWrites(): boolean {
+  return useContext(DemoWritesContext);
+}

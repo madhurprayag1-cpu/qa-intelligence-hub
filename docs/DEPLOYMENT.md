@@ -371,6 +371,14 @@ Required release evidence:
 
 A deployment marked READY by Vercel without a matching live serving revision is **not** sufficient for production certification.
 
+### Test results for the exact live version
+
+After CI passes on a main commit, `publish-release-results.yml` saves that run's test results as `results/<commit>.json.gz.b64` on the data-only branch `test-results-data` (newest 40 kept). It runs only for successful same-repository CI push runs on main, its write job installs no package, and it never pushes to main or forces a push.
+
+- The live API loads the file named after its own commit (`APP_REVISION`, else `VERCEL_GIT_COMMIT_SHA`) from `raw.githubusercontent.com` and uses it only if the commit, run and counts inside match (`backend/app/core/release_results.py`). Otherwise the Test Explorer falls back to the stored results and says so: a calm note for results under 7 days old, a stronger warning for older or unmatched ones. `PUBLISHED_RESULTS_DISABLED=1` switches the lookup off.
+- `release-production.yml` waits up to 15 minutes for the file of the release commit. A present file that is invalid, for another commit or records a failure stops the release. A file that never appears only warns (the site shows its stored results with a note), so a blocked data branch cannot hold a release. Set the repository variable `RESULTS_PUBLISH_REQUIRED` to `true` to make a missing file stop the release too, or to `false` to skip this step.
+- Owner step if the first publish fails with "Could not push": a branch ruleset blocks the new branch. Allow `github-actions[bot]` to create and update only `test-results-data`; keep main protected.
+
 
 ### Automated database migration policy
 
