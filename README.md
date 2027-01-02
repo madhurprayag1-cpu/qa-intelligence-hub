@@ -7,7 +7,7 @@
 
 **[Live demo (read-only)](https://qa-intelligence-hub-flax.vercel.app)** · **[Test Evidence & History tab](https://qa-intelligence-hub-flax.vercel.app/?tab=qa-platform&subtab=tests)** · **[Engineering & Release Overview tab](https://qa-intelligence-hub-flax.vercel.app/?tab=qa-platform&subtab=engineering)** · [Serving revision](https://qa-intelligence-hub-flax.vercel.app/qa/release/serving-revision) · [GitHub Actions](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions)
 
-Production serves commit `1aae796` (released 2 Jan 2027 by [Release Production run 53324931120](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53324931120), after [staging rehearsal run 53326560432](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53326560432)). Later merges reach the live site only when promoted, so check the serving revision for what is live now.
+Release record: the first release through the full gated workflow was `1aae796` on 2 Jan 2027 ([Release Production run 53324931120](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53324931120), after [staging rehearsal run 53326560432](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53326560432)). Production is promoted separately from merges, so open the serving revision link for the commit that is live now.
 
 ## What was built
 
