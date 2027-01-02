@@ -51,11 +51,18 @@ def get(root, rev, path):
 
 
 def contracts(root, candidate):
+    # The pins are content hashes, so the checked-out files equal the baseline's files
+    # exactly. The baseline commit itself is compared only where history is present:
+    # shallow checkouts (the primary CI job uses depth 2) do not contain it.
+    have_base = (
+        subprocess.run(["git", "-C", str(root), "cat-file", "-e", BASE + "^{commit}"], check=False).returncode == 0
+    )
     for path, digest in PIN.items():
-        assert blob(get(root, BASE, path)) == digest
+        if have_base:
+            assert blob(get(root, BASE, path)) == digest
         assert blob(get(root, candidate, path)) == digest
         assert blob((root / path).read_bytes()) == digest
-    tree = ast.parse(get(root, BASE, TEST))
+    tree = ast.parse((root / TEST).read_bytes())
     vio = next(
         n.value
         for n in tree.body
@@ -88,7 +95,7 @@ def contracts(root, candidate):
         }
     enum = next(
         n
-        for n in ast.parse(get(root, BASE, "backend/app/models/booking.py")).body
+        for n in ast.parse((root / "backend/app/models/booking.py").read_bytes()).body
         if isinstance(n, ast.ClassDef) and n.name == "BookingStatus"
     )
     statuses = [ast.literal_eval(n.value) for n in enum.body if isinstance(n, ast.Assign)]
