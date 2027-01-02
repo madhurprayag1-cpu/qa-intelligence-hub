@@ -363,7 +363,13 @@ def test_scoped_gate_tolerates_vitest_cases_with_no_capture_fields_but_never_par
     assert gate.captured_vitest_comparisons(raw, tolerate_uncaptured=True) == {
         "vitest::src/example.test.ts::plain": Counter()
     }
-    for partial in ({"comparisonEvidenceGaps": 1}, {"comparisonEvidenceGaps": None}, {"syntheticComparisons": []}):
+    gapped = {**bare, "comparisonEvidenceGaps": 4, "syntheticComparisons": []}
+    with pytest.raises(gate.Blocked, match="comparison evidence gap"):
+        gate.captured_vitest_comparisons(json.dumps({"cases": [gapped]}).encode())
+    assert gate.captured_vitest_comparisons(json.dumps({"cases": [gapped]}).encode(), True) == {
+        "vitest::src/example.test.ts::plain": Counter()
+    }
+    for partial in ({"comparisonEvidenceGaps": -1}, {"comparisonEvidenceGaps": None}, {"syntheticComparisons": []}):
         with pytest.raises(gate.Blocked):
             gate.captured_vitest_comparisons(json.dumps({"cases": [{**bare, **partial}]}).encode(), True)
 
