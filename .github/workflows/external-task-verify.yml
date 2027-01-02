@@ -1,0 +1,81 @@
+name: Verify owner external-task receipt (read only)
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Exact completed owner-dispatched external-task run ID"
+        required: true
+        type: string
+      issue_number:
+        description: "Exact open owner-authored requirement issue number"
+        required: true
+        type: string
+      approved_base_sha:
+        description: "Exact current trusted main SHA"
+        required: true
+        type: string
+      approved_requirement_digest:
+        description: "Exact owner-approved requirement digest"
+        required: true
+        type: string
+      approved_packet_digest:
+        description: "Exact owner-approved task packet digest"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  issues: read
+  actions: read
+
+concurrency:
+  group: external-task-reader
+  cancel-in-progress: false
+
+jobs:
+  read-native-task:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require exact owner-dispatched main (first attempt)
+        env:
+          APPROVED_BASE_SHA: ${{ inputs.approved_base_sha }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch &&
+             "$GITHUB_REPOSITORY" == madhurprayag1-cpu/qa-intelligence-hub &&
+             "$GITHUB_ACTOR" == madhurprayag1-cpu &&
+             "$GITHUB_ACTOR_ID" == 319749839 &&
+             "$TRIGGERING_ACTOR" == madhurprayag1-cpu &&
+             "$GITHUB_RUN_ATTEMPT" == 1 &&
+             "$GITHUB_REF" == refs/heads/main &&
+             "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ &&
+             "$APPROVED_BASE_SHA" == "$GITHUB_SHA" ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Verify exact native source task without effects
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          APPROVED_BASE_SHA: ${{ inputs.approved_base_sha }}
+          APPROVED_REQUIREMENT_DIGEST: ${{ inputs.approved_requirement_digest }}
+          APPROVED_PACKET_DIGEST: ${{ inputs.approved_packet_digest }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          python -I -S -c 'import sys; sys.path.insert(0, "qa-engine"); from delivery.external_actions_consumer import main; raise SystemExit(main())'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: external-task-native-read-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/external-task-native-read.json
+          if-no-files-found: error
+          retention-days: 1
