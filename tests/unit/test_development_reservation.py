@@ -166,3 +166,16 @@ def test_revoke_between_check_and_claim_leaves_no_usable_claim(store, request_):
     store._b.create = revoke_then_create
     with pytest.raises(ReservationError, match="revoked"):
         store.claim(res, NOW)
+
+
+def test_storage_failure_propagates_not_silently_accepted(store, request_):
+    res = store.reserve(request_, NOW)
+
+    def broken(ref, payload=""):
+        raise ReservationError("Ref storage failure; nothing persisted")
+
+    store._b.create = broken
+    with pytest.raises(ReservationError, match="storage failure"):
+        store.revoke(request_, NOW)
+    with pytest.raises(ReservationError, match="storage failure"):
+        store.mark_ambiguous(res, NOW)

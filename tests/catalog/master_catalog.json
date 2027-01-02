@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 8113,
+    "total_capabilities": 8114,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 85,
-      "platform": 7493
+      "platform": 7494
     },
     "by_layer": {
       "API": 834,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1554,
-      "UNIT": 3148,
+      "UNIT": 3149,
       "UI_E2E": 400
     },
     "by_priority": {
       "HIGH": 7678,
-      "CRITICAL": 435
+      "CRITICAL": 436
     },
     "by_status": {
       "VERIFIED": 5257,
-      "UNVERIFIED": 2856
+      "UNVERIFIED": 2857
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-50598718787-CEE18089",
@@ -5779,6 +5779,7 @@
     {"id":"CAP-PLT-TEST_ALTERED_EXPIRY_CANNOT_C","domain":"platform","feature":"Altered Expiry Cannot Claim","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Altered Expiry Cannot Claim (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Altered Expiry Cannot Claim passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_development_reservation.py::test_altered_expiry_cannot_claim","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_AMBIGUOUS_BEFORE_CLAIM_","domain":"platform","feature":"Ambiguous Before Claim Blocks Claim","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Ambiguous Before Claim Blocks Claim (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Ambiguous Before Claim Blocks Claim passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_development_reservation.py::test_ambiguous_before_claim_blocks_claim","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_REVOKE_BETWEEN_CHECK_AN","domain":"platform","feature":"Revoke Between Check And Claim Leaves No Usable Claim","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Revoke Between Check And Claim Leaves No Usable Claim (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Revoke Between Check And Claim Leaves No Usable Claim passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_development_reservation.py::test_revoke_between_check_and_claim_leaves_no_usable_claim","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_STORAGE_FAILURE_PROPAGA","domain":"platform","feature":"Storage Failure Propagates Not Silently Accepted","layer":"UNIT","priority":"CRITICAL","test_type":"NEGATIVE","description":"Auto-generated from the test name: Storage Failure Propagates Not Silently Accepted (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Storage Failure Propagates Not Silently Accepted passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_development_reservation.py::test_storage_failure_propagates_not_silently_accepted","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_ENTRY_DOCS_EXIST","domain":"platform","feature":"Entry Docs Exist","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Entry Docs Exist (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Entry Docs Exist passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_docs_links.py::test_entry_docs_exist","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE_","domain":"platform","feature":"Relative Links Resolve","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Relative Links Resolve (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Relative Links Resolve passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_docs_links.py::test_relative_links_resolve[AGENTS.md]","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_RELATIVE_LINKS_RESOLVE__1","domain":"platform","feature":"Relative Links Resolve","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Relative Links Resolve (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Relative Links Resolve passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_docs_links.py::test_relative_links_resolve[CLAUDE.md]","current_status":"VERIFIED"},

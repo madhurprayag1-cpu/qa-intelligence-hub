@@ -42,7 +42,9 @@ class ReservationError(RuntimeError):
 
 class RefBackend(Protocol):
     def create(self, ref: str, payload: str = "") -> bool:
-        """Atomically create ``ref`` holding ``payload``; False if it exists."""
+        """Atomically create ``ref``; False only if it already exists.
+
+        A storage failure must raise, never return False."""
 
     def exists(self, ref: str) -> bool: ...
 
@@ -159,8 +161,12 @@ class LocalGitRefBackend:
             check=False,
         )
         if made.returncode != 0:
+            raise ReservationError("Ref storage failure; nothing persisted")
+        if self._git("update-ref", ref, made.stdout.strip(), "0" * 40).returncode == 0:
+            return True
+        if self.exists(ref):
             return False
-        return self._git("update-ref", ref, made.stdout.strip(), "0" * 40).returncode == 0
+        raise ReservationError("Ref storage failure; nothing persisted")
 
     def read(self, ref: str) -> str | None:
         out = self._git("log", "-1", "--format=%B", ref)
