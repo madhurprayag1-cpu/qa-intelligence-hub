@@ -86,3 +86,20 @@ jobs:
           print("event counts:", dict(rows))
           print("first non-accepted rows:", bad[:5])
           PY
+          mkdir -p "$RUNNER_TEMP/ev2" && cd "$RUNNER_TEMP/ev2"
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n ci-evidence-vitest -D . || { echo "vitest artifact download failed"; exit 0; }
+          ls
+          python3 - <<'PY'
+          import collections, json
+          d = json.load(open("vitest-semantic-evidence.json")) if __import__("os").path.exists("vitest-semantic-evidence.json") else None
+          import glob
+          for f in glob.glob("*.json"):
+              try:
+                  d = json.load(open(f))
+              except Exception:
+                  continue
+              if isinstance(d, dict) and "cases" in d:
+                  keys = collections.Counter(tuple(sorted(c)) for c in d["cases"])
+                  gaps = collections.Counter(repr(c.get("comparisonEvidenceGaps", "<absent>")) for c in d["cases"])
+                  print(f, "cases", len(d["cases"]), "key sets", dict(keys), "gap values", dict(gaps))
+          PY
