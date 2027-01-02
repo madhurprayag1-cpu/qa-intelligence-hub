@@ -194,6 +194,18 @@ class PipelineTests(unittest.TestCase):
         self.commit({TEST: "test('a', () => { /* weakened */ })\n"})
         self.assertEqual(main(["check-diff", *self.common(), "--repo", str(self.repo)]), BLOCKED)
 
+    def test_rename_of_an_unapproved_source_into_approved_scope_is_caught(self):
+        self.assertEqual(main(["analyse", *self.common()]), OK)
+        git(self.repo, "rm", "-q", SRC)
+        (self.repo / SRC).parent.mkdir(parents=True, exist_ok=True)
+        self.commit({TEST: "test('a', () => {})\n", "frontend/src/auth.tsx": "old\n"})
+        self.assertEqual(main(["freeze", *self.common(), "--repo", str(self.repo), "--test-files", TEST]), OK)
+        git(self.repo, "mv", "frontend/src/auth.tsx", SRC)
+        git(self.repo, "commit", "-qm", "rename")
+        self.assertEqual(
+            main(["check-diff", *self.common(), "--repo", str(self.repo)]), BLOCKED
+        )  # the removed auth.tsx is outside the approved paths
+
 
 if __name__ == "__main__":
     unittest.main()
