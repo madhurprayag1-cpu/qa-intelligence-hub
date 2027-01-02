@@ -282,3 +282,17 @@ describe("request<T>()", () => {
     await expect(request<void>("/x", { method: "DELETE" })).resolves.toBeUndefined();
   });
 });
+
+describe("QA read endpoints use the shared client", () => {
+  it("fetchQALayers sends a timeout signal and turns a network failure into a typed error", async () => {
+    const { fetchQALayers } = await import("./api");
+    let signal: AbortSignal | null | undefined;
+    stubFetch((_url, init) => {
+      signal = init?.signal;
+      return Promise.reject(new TypeError("Failed to fetch"));
+    });
+    const err = await rejection(fetchQALayers());
+    expect(err.kind).toBe("network");
+    expect(signal).toBeInstanceOf(AbortSignal);
+  });
+});
