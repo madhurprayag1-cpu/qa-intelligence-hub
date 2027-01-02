@@ -15,6 +15,7 @@ import { useManageBooking } from "./airline/useManageBooking";
 import { useQaPlatform } from "./qa/useQaPlatform";
 import { NotFoundView } from "./components/NotFoundView";
 import { isAppPath, useUrlNavigation } from "./navigation";
+import { NavMenu } from "./components/NavMenu";
 import type { MainTab, SUTDomain } from "./navigation";
 
 export type { SUTDomain } from "./navigation";
@@ -256,9 +257,6 @@ function AppShell() {
     setActiveTab("manage");
   };
 
-  // Which main tab is selected; non-airline domains show one workflow tab.
-  const activeMainTab: "flights" | "manage" | "domain-workflow" | "qa-platform" =
-    activeTab === "qa-platform" ? "qa-platform" : activeDomain === "airline" ? activeTab : "domain-workflow";
 
   const domainIcon = DOMAIN_TABS.find((domain) => domain.id === activeDomain)?.icon ?? "📡";
 
@@ -296,7 +294,6 @@ function AppShell() {
             <div>
               <h1 className="brand-title">
                 QA Intelligence Hub
-                <span className="brand-badge">Platform v0.1</span>
               </h1>
               <div className="brand-subtitle">
                 Quality engineering portfolio · {domainDemo}
@@ -333,13 +330,12 @@ function AppShell() {
       <nav className="domain-selector-bar" role="region" aria-label="System Under Test Domain Selector" data-testid="domain-selector">
         <div className="domain-selector-group">
           <span className="domain-selector-label" id="domain-selector-label">
-            Domain <abbr title="System under test">SUT</abbr>:
+            Domain
           </span>
           <div
             className="domain-selector-tabs"
             role="tablist"
             aria-label="Domain Selection"
-            aria-describedby="domain-selector-help"
           >
             {DOMAIN_TABS.map((domain) => {
               const selected = activeDomain === domain.id;
@@ -362,10 +358,30 @@ function AppShell() {
               );
             })}
           </div>
-          <span className="jargon-help" id="domain-selector-help" data-testid="domain-selector-help">
-            System under test: the demo app the tests run against. Pick one to explore.
-          </span>
+          {activeDomain === "airline" && (
+            <NavMenu
+              label="View"
+              triggerId="airline-view-menu"
+              testId="airline-view-menu"
+              currentId={activeTab === "flights" || activeTab === "manage" ? activeTab : null}
+              items={[
+                { id: "flights", label: "✈️ Flight Booking & 3DS", testId: "tab-flights", onSelect: () => setActiveTab("flights") },
+                { id: "manage", label: "🔍 Track Booking", testId: "tab-manage", onSelect: () => setActiveTab("manage") },
+              ]}
+            />
+          )}
         </div>
+        {/* One shared entry for every domain: the QA view does not depend on the domain. */}
+        <button
+          type="button"
+          id="main-tab-qa-platform"
+          className={`qa-entry-btn ${activeTab === "qa-platform" ? "active" : ""}`}
+          aria-current={activeTab === "qa-platform" ? "page" : undefined}
+          onClick={() => setActiveTab("qa-platform")}
+          data-testid="tab-qa-platform"
+        >
+          <span aria-hidden="true">🛡️</span> QA Architecture & Quality Gates
+        </button>
       </nav>
 
       {/* Main Content */}
@@ -381,77 +397,8 @@ function AppShell() {
         />
         </div>
 
-        {/* Navigation Tabs (WAI-ARIA tabs: roving tabindex, arrow keys move focus) */}
-        <div className="nav-tabs" role="tablist" aria-label="Main Navigation">
-          {activeDomain === "airline" ? (
-            <>
-              <button
-                type="button"
-                role="tab"
-                onKeyDown={handleTabKeyDown}
-                id="main-tab-flights"
-                aria-selected={activeMainTab === "flights"}
-                aria-controls="main-tabpanel"
-                tabIndex={activeMainTab === "flights" ? 0 : -1}
-                className={`tab-btn ${activeTab === "flights" ? "active" : ""}`}
-                onClick={() => setActiveTab("flights")}
-                data-testid="tab-flights"
-              >
-                <span aria-hidden="true">✈️</span> Flight Booking & 3DS
-              </button>
-              <button
-                type="button"
-                role="tab"
-                onKeyDown={handleTabKeyDown}
-                id="main-tab-manage"
-                aria-selected={activeMainTab === "manage"}
-                aria-controls="main-tabpanel"
-                tabIndex={activeMainTab === "manage" ? 0 : -1}
-                className={`tab-btn ${activeTab === "manage" ? "active" : ""}`}
-                onClick={() => setActiveTab("manage")}
-                data-testid="tab-manage"
-              >
-                <span aria-hidden="true">🔍</span> Track Booking
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              role="tab"
-              onKeyDown={handleTabKeyDown}
-              id="main-tab-domain-workflow"
-              aria-selected={activeMainTab === "domain-workflow"}
-              aria-controls="main-tabpanel"
-              tabIndex={activeMainTab === "domain-workflow" ? 0 : -1}
-              className={`tab-btn ${activeTab !== "qa-platform" ? "active" : ""}`}
-              onClick={() => setActiveTab("flights")}
-              data-testid="tab-domain-workflow"
-            >
-              <span aria-hidden="true">{domainIcon}</span>{" "}
-              {activeDomain === "healthcare" && "Clinical Patient & RX Workflow"}
-              {activeDomain === "fintech" && "Banking Ledger & Transfers Workflow"}
-              {activeDomain === "ecommerce" && "Retail Catalog & Checkout Workflow"}
-              {activeDomain === "telecom" && "5G Provisioning & Rating Workflow"}
-            </button>
-          )}
-          <button
-            type="button"
-            role="tab"
-            onKeyDown={handleTabKeyDown}
-            id="main-tab-qa-platform"
-            aria-selected={activeMainTab === "qa-platform"}
-            aria-controls="main-tabpanel"
-            tabIndex={activeMainTab === "qa-platform" ? 0 : -1}
-            className={`tab-btn ${activeTab === "qa-platform" ? "active" : ""}`}
-            onClick={() => setActiveTab("qa-platform")}
-            data-testid="tab-qa-platform"
-          >
-            <span aria-hidden="true">🛡️</span> QA Architecture & Quality Gates
-          </button>
-        </div>
-
         {aboutOpen && <AboutPage onGo={goToAboutTarget} onClose={hideAbout} onTour={startTourFromAbout} />}
-        <div role="tabpanel" id="main-tabpanel" ref={mainPanelRef} hidden={aboutOpen} aria-labelledby={`main-tab-${activeMainTab}`}>
+        <div role="region" id="main-tabpanel" ref={mainPanelRef} hidden={aboutOpen} aria-labelledby={activeTab === "qa-platform" ? "main-tab-qa-platform" : activeDomain === "airline" ? "airline-view-menu" : `domain-tab-${activeDomain}`}>
 
         {/* Until /health answers (or when it fails) saving is off: say why. */}
         {healthUnknown && activeTab !== "qa-platform" && (
