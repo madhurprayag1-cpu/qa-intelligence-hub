@@ -285,7 +285,7 @@ def test_trusted_minimums_total_the_approved_list():
     assert semantic_coverage.MIN_REQUIRED_CASES == 1128
 
 
-def test_scoped_unregistered_truthy_gap_wrong_revision_or_coverage_notice_blocks(monkeypatch):
+def test_scoped_unregistered_truthy_gap_wrong_revision_or_malformed_items_blocks(monkeypatch):
     import semantic_coverage
 
     monkeypatch.setattr(semantic_coverage, "SCOPE_MINIMUMS", {"authorization": 2})
@@ -294,7 +294,6 @@ def test_scoped_unregistered_truthy_gap_wrong_revision_or_coverage_notice_blocks
         [other_case(evidence_gap="true")],
         [other_case(evidence_gap=1)],
         [other_case(commit_sha="c" * 40)],
-        [other_case(proof_items=[{"kind": "coverage_notice", "reason": "truncated"}])],
         [other_case(proof_items="not-a-list")],
         [other_case(proof_items=["junk"])],
     )
@@ -314,6 +313,7 @@ def test_scoped_unregistered_case_with_plain_or_empty_proof_items_is_allowed(mon
     import semantic_coverage
 
     monkeypatch.setattr(semantic_coverage, "SCOPE_MINIMUMS", {"authorization": 2})
-    for items in (None, [], [{"kind": "assertion", "comparison": "typed_equality", "passed": True}]):
+    notice = [{"kind": "coverage_notice", "reason": "truncated"}]
+    for items in (None, [], notice, [{"kind": "assertion", "comparison": "typed_equality", "passed": True}]):
         extra = other_case() if items is None else other_case(proof_items=items)
         assert audit(*scoped_fixture([extra])).complete

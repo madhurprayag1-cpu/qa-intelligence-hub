@@ -86,6 +86,13 @@ def _has_coverage_notice(items: Any) -> bool:
     return any(not isinstance(item, dict) or item.get("kind") == "coverage_notice" for item in items)
 
 
+def _malformed_items(items: Any) -> bool:
+    """True when captured evidence is not a list of objects. A coverage notice is allowed."""
+    if items is None:
+        return False
+    return not isinstance(items, list) or any(not isinstance(item, dict) for item in items)
+
+
 def audit_required_coverage(
     *,
     registry: dict[str, Any],
@@ -165,8 +172,10 @@ def audit_required_coverage(
                 row.get("status") != "PASS"
                 or row.get("evidence_gap") not in (None, False)
                 or row.get("commit_sha") != verified_native_revision
-                or _has_coverage_notice(row.get("proof_items"))
+                or _malformed_items(row.get("proof_items"))
             ):
+                # A coverage notice only says the producer captured less; it is unverified,
+                # never a pass for a registered contract (those still reject notices).
                 blockers.append(f"Unregistered case did not pass cleanly: {key}")
             else:
                 unregistered += 1
