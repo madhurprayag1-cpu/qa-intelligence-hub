@@ -114,6 +114,22 @@ def test_get_individual_test_details_are_the_stored_record(client: TestClient):
             assert detail[field] is None, field
 
 
+def test_a_stored_record_without_a_catalog_entry_still_answers_with_its_stored_values(client: TestClient):
+    """A Vitest case of a real CI run has no plan text: the answer keeps the stored facts and leaves plan fields empty."""
+    run_id, records = evidence_explorer.get_run_records()
+    uncataloged = [r for r in records if evidence_explorer.get_capability_for_test(r["test_id"]) is None]
+    assert uncataloged, "the stored run is expected to hold records the catalog does not list"
+    for rec in (uncataloged[0], uncataloged[-1]):
+        resp = client.get(f"/qa/tests/{quote(rec['test_id'], safe='')}")
+        assert resp.status_code == 200
+        detail = resp.json()
+        assert detail["run_id"] == run_id
+        assert detail["test_id"] == rec["test_id"]
+        assert detail["status"] == rec["status"]
+        assert detail["priority"] is None
+        assert detail["preconditions"] is None
+
+
 def test_test_without_a_record_in_the_chosen_run_is_not_found(client: TestClient):
     latest_id, latest = evidence_explorer.get_run_records()
     older_id = next(run["run_id"] for run in evidence_explorer.get_all_runs() if run["run_id"] != latest_id)

@@ -1,17 +1,17 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 8222,
+    "total_capabilities": 8223,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 87,
-      "platform": 7600
+      "platform": 7601
     },
     "by_layer": {
-      "API": 834,
+      "API": 835,
       "AGENTS": 537,
       "AI_RAG": 659,
       "CONTRACT": 182,
@@ -25,12 +25,12 @@
       "UI_E2E": 400
     },
     "by_priority": {
-      "HIGH": 7784,
+      "HIGH": 7785,
       "CRITICAL": 438
     },
     "by_status": {
       "VERIFIED": 7653,
-      "UNVERIFIED": 569
+      "UNVERIFIED": 570
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-53307820069-21BD9AA8",
@@ -1438,6 +1438,7 @@
     {"id":"CAP-PLT-TEST_GET_SINGLE_CAPABILITY_D","domain":"platform","feature":"Get Single Capability Details","layer":"API","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Get Single Capability Details (PLATFORM domain, API layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Get Single Capability Details passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/api/test_evidence_and_run_explorer.py::test_get_single_capability_details","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_LIST_TESTS_ENDPOINT_WIT","domain":"platform","feature":"List Tests Endpoint With Status Filtering","layer":"API","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: List Tests Endpoint With Status Filtering (PLATFORM domain, API layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for List Tests Endpoint With Status Filtering passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/api/test_evidence_and_run_explorer.py::test_list_tests_endpoint_with_status_filtering","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_GET_INDIVIDUAL_TEST_DET","domain":"platform","feature":"Get Individual Details Are The Stored Record","layer":"API","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Get Individual Details Are The Stored Record (PLATFORM domain, API layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Get Individual Details Are The Stored Record passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/api/test_evidence_and_run_explorer.py::test_get_individual_test_details_are_the_stored_record","current_status":"VERIFIED"},
+    {"id":"CAP-PLT-TEST_A_STORED_RECORD_WITHOUT","domain":"platform","feature":"A Stored Record Without A Catalog Entry Still Answers With Its Stored Values","layer":"API","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: A Stored Record Without A Catalog Entry Still Answers With Its Stored Values (PLATFORM domain, API layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for A Stored Record Without A Catalog Entry Still Answers With Its Stored Values passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/api/test_evidence_and_run_explorer.py::test_a_stored_record_without_a_catalog_entry_still_answers_with_its_stored_values","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_TEST_WITHOUT_A_RECORD_I","domain":"platform","feature":"Without A Record In The Chosen Run Is Not Found","layer":"API","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Without A Record In The Chosen Run Is Not Found (PLATFORM domain, API layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Without A Record In The Chosen Run Is Not Found passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/api/test_evidence_and_run_explorer.py::test_test_without_a_record_in_the_chosen_run_is_not_found","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_UNKNOWN_RUN_IS_NOT_FOUN","domain":"platform","feature":"Unknown Run Is Not Found On Every Evidence Route","layer":"API","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Unknown Run Is Not Found On Every Evidence Route (PLATFORM domain, API layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Unknown Run Is Not Found On Every Evidence Route passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/api/test_evidence_and_run_explorer.py::test_unknown_run_is_not_found_on_every_evidence_route","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_CAPABILITY_WITHOUT_A_RE","domain":"platform","feature":"Capability Without A Record Has No Laexecution","layer":"API","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Capability Without A Record Has No Laexecution (PLATFORM domain, API layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Capability Without A Record Has No Laexecution passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/api/test_evidence_and_run_explorer.py::test_capability_without_a_record_has_no_latest_execution","current_status":"VERIFIED"},
