@@ -10,49 +10,29 @@ below holds the stored record they come from.
 
 ## Record behind the README numbers
 
-The README names one dated CI run. `.qa/evidence/latest_evidence.json` moves to a
-newer run every week, so this page keeps the record of the run that the README
-names. `tests/unit/test_readme_facts.py` compares the README with it.
+The README names one dated CI run. This page keeps its record, because
+`.qa/evidence/latest_evidence.json` moves to a newer run every week and the README
+keeps its dated numbers until someone edits them.
+`tests/unit/test_readme_facts.py` compares the README with the table below.
 
-Word for word from [`latest_evidence.json` in commit `f493e06`](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/blob/f493e063118a99dd5469a0da3772a6783827ce7e/.qa/evidence/latest_evidence.json):
-
-```json
-{
-  "run_id": "RUN-CI-50598718787-CEE18089",
-  "total_tests": 5362,
-  "passed_tests": 5362,
-  "failed_tests": 0,
-  "skipped_tests": 0,
-  "pass_rate": 100.0,
-  "total_duration_sec": 618.326,
-  "timestamp": "2026-12-20T07:55:56.109Z",
-  "environment": "github_actions_ci",
-  "commit_sha": "cee180894d35f9feea70765cf4d976abea9129ac",
-  "source": {
-    "provider": "GitHub Actions",
-    "workflow_run_id": 50598718787,
-    "workflow_run_url": "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/50598718787",
-    "tested_revision": "cee180894d35f9feea70765cf4d976abea9129ac",
-    "backend_junit_cases": 5197,
-    "playwright_cases": 165,
-    "flaky_playwright_cases": 0,
-    "evidence_method": "Generated in CI from this run's JUnit XML and Playwright JSON reports; no synthetic test records."
-  },
-  "records_file": ".qa/evidence/RUN-CI-50598718787-CEE18089.json.gz.b64",
-  "records_encoding": "gzip+base64"
-}
-```
-
-Not in that file, counted or read from the same run:
+Read on 2 Jan 2027 from the job logs of [CI run 53307820069](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53307820069) (commit `21bd9aa`, branch `main`, created 2027-01-02T14:04:08Z, conclusion success; jobs backend, frontend, security, regression-fast-lane, e2e and checkpoint succeeded):
 
 | Fact | Value | Source |
 |---|---|---|
-| Distinct tests | 2616 | [Stored test records](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/blob/f493e063118a99dd5469a0da3772a6783827ce7e/.qa/evidence/RUN-CI-50598718787-CEE18089.json.gz.b64): a parametrized Pytest test counts once |
-| Access matrix results | 1041 | The same records: results of `test_authz_matrix` |
-| Frontend unit tests (Vitest) | 385 | Job log of the CI run |
+| Commit | 21bd9aa | Run head SHA |
+| Pytest passed | 7798 | Backend job log, last line: `7798 passed, 20 warnings, 330 subtests passed in 403.46s`; no failed or skipped count in it |
+| Playwright passed | 400 | E2E job log, last line: `400 passed (3.3m)`; the job runs with `--fail-on-flaky-tests` |
+| Vitest passed | 612 | Frontend job log: `Tests 612 passed (612)` |
+| Failed | 0 | Same lines: none reported |
+| Skipped | 0 | Same lines: none reported |
 
-To move the README to a newer run, replace the JSON and the table here and edit
-the README in the same pull request.
+The structured per-test record of this run is not copied here. Earlier versions
+of this page held the record of run 50598718787 (commit `cee1808`, 20 Dec 2026:
+5,362 passed; 5,197 Pytest and 165 Playwright results; 2,616 distinct tests;
+385 Vitest).
+
+To move the README to a newer run, replace the table here and edit the README in
+the same pull request.
 
 ## From the top of the README
 
