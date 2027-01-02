@@ -224,3 +224,87 @@ def test_summary_counts_only_recorded_runs_and_marks_fail_to_pass(evidence_dir):
 def test_summary_is_empty_without_retained_runs(evidence_dir):
     summary = get_test_history(ID, limit=10)["summary"]
     assert set(summary.values()) == {0}
+
+
+def _changes_file(evidence_dir, older, newer, files, truncated=False):
+    pair = {
+        "commit_count": 2,
+        "commits": [{"sha": "e" * 40, "subject": "fix: price rounding (#77)", "pr": 77}],
+        "changed_files": files,
+        "files_truncated": truncated,
+    }
+    path = evidence_dir.parent / "run-changes.json"
+    path.write_text(json.dumps({"schema": 1, "pairs": {f"{older}..{newer}": pair}}), encoding="utf-8")
+    _index.cache_clear()
+
+
+def _fail_then_pass(evidence_dir, older_sha="a" * 40, newer_sha="b" * 40):
+    _run(
+        evidence_dir,
+        1,
+        older_sha,
+        [_record("FAIL", failure_reason="boom\x00", expected="total 150.00", actual="total 149.99")],
+    )
+    _run(evidence_dir, 2, newer_sha, [_record("PASS", expected="total 150.00", actual="total 150.00")])
+    return get_test_history(ID, limit=10)["items"][0]
+
+
+def test_fail_to_pass_names_test_file_change_as_likely_cause_not_proof(evidence_dir):
+    _changes_file(evidence_dir, "a" * 40, "b" * 40, ["tests/api/test_price.py", "README.md"])
+    item = _fail_then_pass(evidence_dir)
+    explanation = item["explanation"]
+    assert QaTestHistory.model_validate(get_test_history(ID, limit=10))
+    assert explanation["test_file_changed"] is True
+    assert explanation["likely_cause"].startswith("Likely cause: the test's own file changed")
+    assert "Not proven" in explanation["likely_cause"]
+    assert explanation["commits"] == [{"sha": "e" * 40, "subject": "fix: price rounding (#77)", "pr": 77}]
+    assert explanation["failed_run"]["result"]["actual"] == "total 149.99"
+    assert explanation["passed_run"]["result"]["actual"] == "total 150.00"
+    assert explanation["failed_run"]["failure_reason"] == "Failure recorded; inspect original CI evidence."
+
+
+def test_fail_to_pass_other_code_changed_when_test_file_did_not(evidence_dir):
+    _changes_file(evidence_dir, "a" * 40, "b" * 40, ["backend/app/price.py"])
+    explanation = _fail_then_pass(evidence_dir)["explanation"]
+    assert explanation["test_file_changed"] is False
+    assert "test file did not" in explanation["likely_cause"]
+
+
+def test_truncated_file_list_cannot_prove_test_file_unchanged(evidence_dir):
+    _changes_file(evidence_dir, "a" * 40, "b" * 40, ["backend/app/price.py"], truncated=True)
+    explanation = _fail_then_pass(evidence_dir)["explanation"]
+    assert explanation["test_file_changed"] is None
+    assert "not recorded" in explanation["likely_cause"]
+
+
+def test_fail_to_pass_without_change_record_says_not_recorded(evidence_dir):
+    explanation = _fail_then_pass(evidence_dir)["explanation"]
+    assert explanation["commits"] == [] and explanation["commit_count"] is None
+    assert explanation["likely_cause"].startswith("Cause not recorded")
+
+
+def test_fail_to_pass_on_same_revision_points_to_flake_or_environment(evidence_dir):
+    explanation = _fail_then_pass(evidence_dir, "a" * 40, "a" * 40)["explanation"]
+    assert explanation["same_revision"] is True
+    assert "flaky test or the environment" in explanation["likely_cause"]
+
+
+def test_recorded_result_is_sanitized_and_missing_stays_null(evidence_dir):
+    _run(evidence_dir, 1, "a" * 40, [_record("PASS", expected="ok\x1b[31m" + "x" * 500)])
+    item = get_test_history(ID, limit=10)["items"][0]
+    assert "\x1b" not in item["recorded_result"]["expected"]
+    assert len(item["recorded_result"]["expected"]) == 200
+    assert item["recorded_result"]["actual"] is None
+    assert item["explanation"] is None
+
+
+def test_trace_hint_links_run_page_and_artifact_never_a_per_test_link(evidence_dir):
+    _run(evidence_dir, 1, "a" * 40, [_record("PASS")])
+    item = get_test_history(ID, limit=10)["items"][0]
+    assert item["trace"] == {
+        "run_url": "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/1",
+        "artifact_name": "ci-evidence-backend",
+        "per_test_link": False,
+    }
+    missing = get_test_history("pytest::nope::t", limit=10)["items"][0]
+    assert missing["trace"] is None and missing["recorded_result"] is None
