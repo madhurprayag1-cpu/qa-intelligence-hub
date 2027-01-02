@@ -193,7 +193,8 @@ export function cancelDemoBooking(bookingId: number): {
   const record = read().find((r) => r.booking.id === bookingId);
   if (!record) throw new Error("Booking not found");
   if (record.booking.status === "CANCELLED") throw new Error("Booking is already cancelled");
-  const paid = record.payments[record.payments.length - 1]?.status === "PAID";
+  const lastPayment = record.payments[record.payments.length - 1];
+  const paid = lastPayment?.status === "PAID";
   update(bookingId, (r) => ({
     booking: { ...r.booking, status: "CANCELLED" },
     payments: r.payments.map((p, i) => (i === r.payments.length - 1 && paid ? { ...p, status: "REFUNDED" } : p)),
@@ -202,6 +203,7 @@ export function cancelDemoBooking(bookingId: number): {
     reference: record.booking.reference,
     seats_released: record.booking.seats,
     refund_status: paid ? "REFUNDED" : "NOT_APPLICABLE",
-    refund_amount: paid ? Number(record.booking.total_amount) : 0,
+    // The amount actually charged, as the backend refunds it (PR 451), not the fare.
+    refund_amount: paid && lastPayment ? Number(lastPayment.amount) : 0,
   };
 }
