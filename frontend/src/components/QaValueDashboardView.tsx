@@ -25,6 +25,17 @@ function formatGeneratedAt(iso: string): string {
   return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
+const DAY_MS = 86_400_000;
+const STALE_AFTER_DAYS = 7;
+
+// Whole days old when the snapshot is older than 7 days; null when fresh or the date is invalid.
+function staleDays(iso: string, now: number = Date.now()): number | null {
+  const time = new Date(iso).getTime();
+  if (Number.isNaN(time)) return null;
+  const age = now - time;
+  return age > STALE_AFTER_DAYS * DAY_MS ? Math.floor(age / DAY_MS) : null;
+}
+
 // Only https links are rendered, so a bad file cannot inject a javascript: URL.
 function safeHttpsUrl(url: string | null): string | null {
   return url && url.startsWith("https://") ? url : null;
@@ -110,7 +121,14 @@ function SectionBlock({ section }: { section: QaValueSection }) {
 function ProvenanceLine({ data }: { data: QaValueMetrics }) {
   const runUrl = safeHttpsUrl(data.source.ci_run_url);
   const shortSha = data.source.revision?.slice(0, SHORT_SHA_LENGTH);
+  const stale = staleDays(data.generated_at);
   return (
+    <>
+    {stale !== null && (
+      <p role="status" className="card-subtitle" data-testid="qa-value-stale">
+        Snapshot is {stale} days old. Numbers may be out of date.
+      </p>
+    )}
     <p className="card-subtitle qa-value-provenance" data-testid="qa-value-provenance">
       Generated <time dateTime={data.generated_at}>{formatGeneratedAt(data.generated_at)}</time>
       {" · "}last {data.window_days} days · {data.repository}
@@ -125,6 +143,7 @@ function ProvenanceLine({ data }: { data: QaValueMetrics }) {
       )}
       {!runUrl && shortSha && <> · revision {shortSha}</>}
     </p>
+    </>
   );
 }
 
