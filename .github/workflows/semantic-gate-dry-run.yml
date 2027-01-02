@@ -1,0 +1,57 @@
+name: Semantic gate dry run
+
+# Read-only rehearsal of the production semantic gate. It runs the registry
+# and gate script from the checked-out ref (as the release workflow does from
+# the release commit's first parent) against the native CI evidence of an
+# exact commit on main. It changes nothing and authorizes nothing; a pass here
+# is not a release approval. Missing evidence blocks.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit on main whose CI evidence is checked (default: main tip)"
+        required: false
+        type: string
+  pull_request:
+    paths:
+      - ".qa/semantic_contract_registry.json"
+      - ".github/workflows/semantic-gate-dry-run.yml"
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+
+concurrency:
+  group: semantic-gate-dry-run-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET_SHA: ${{ inputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Run the gate against the evidence of the target commit
+        run: |
+          set -euo pipefail
+          if [ -z "$TARGET_SHA" ]; then
+            TARGET_SHA="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          fi
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid SHA"; exit 1; }
+          registry_path=".qa/semantic_contract_registry.json"
+          test -f "$registry_path" || { echo "::error::No registry in this ref"; exit 1; }
+          registry_revision="$(git rev-parse HEAD)"
+          registry_sha256="$(sha256sum "$registry_path" | cut -d ' ' -f 1)"
+          echo "Target evidence commit: $TARGET_SHA"
+          echo "Registry ref: $registry_revision ($registry_sha256)"
+          python3 -I -S scripts/check_semantic_release.py --repo "$GITHUB_REPOSITORY" --sha "$TARGET_SHA" --registry-revision "$registry_revision" --registry-sha256 "$registry_sha256"
