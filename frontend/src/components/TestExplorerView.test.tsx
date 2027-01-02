@@ -96,6 +96,7 @@ describe("TestExplorerView", () => {
         total_records: 6230, stored_pass: 6200, stored_fail: 20, stored_other: 10,
         runner_event_backed: 6000, runner_evidence_unavailable: 230, explicit_evidence_gaps: 7,
         semantic_verified: 0, semantic_partial: 20, semantic_unavailable: 6210,
+        verified_pass: 0, pass_unverified: 6200,
       },
       items: [{ ...item("CAP-1"), proof: { runner_event_backed: true, evidence_gap: false, semantic_status: "partial" } }],
     }));

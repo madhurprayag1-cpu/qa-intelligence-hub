@@ -22,6 +22,8 @@ export function ProofCoveragePanel({ coverage }: { coverage?: Coverage | null })
           <div><dt>Independently verified semantic proof</dt><dd>{coverage.semantic_verified}</dd></div>
           <div><dt>Partial semantic proof</dt><dd>{coverage.semantic_partial}</dd></div>
           <div><dt>Semantic proof unavailable</dt><dd>{coverage.semantic_unavailable}</dd></div>
+          <div><dt>Passes with verified proof</dt><dd>{coverage.verified_pass}</dd></div>
+          <div><dt>Passes not verified</dt><dd>{coverage.pass_unverified}</dd></div>
         </dl>
       ) : <p data-testid="run-proof-unavailable">Proof coverage not recorded; semantic verification unavailable.</p>}
       <p>Missing proof and evidence gaps do not establish product failure or a valid pass. Inspect each test's evidence and native CI.</p>
