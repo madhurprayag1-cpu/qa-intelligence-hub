@@ -493,6 +493,7 @@ describe("App", () => {
     const about = screen.getByTestId("about-page");
     expect(window.location.search).toBe("?page=about");
     expect(about).toHaveTextContent("demo with sample data");
+    expect(about).toHaveTextContent("Demo bookings stay in your own browser");
     expect(within(about).getByTestId("about-go-flow")).toHaveTextContent("See the full flow");
     expect(about).not.toHaveTextContent(/HERMETIC|household/i);
 

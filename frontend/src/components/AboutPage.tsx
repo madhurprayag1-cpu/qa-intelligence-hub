@@ -29,13 +29,13 @@ const AREAS: readonly { id: AboutTarget; title: string; text: string; action: st
   },
   {
     id: "qa-overview",
-    title: "QA Architecture & Quality Gates",
-    text: "How the test layers, the QA assistants and the release gate fit together.",
+    title: "QA platform: Architecture Overview",
+    text: "How the test layers, the QA assistants and the release gate fit together. The other QA pages are in the menus next to it.",
     action: "Open QA overview",
   },
   {
     id: "qa-tests",
-    title: "Test Evidence & History",
+    title: "QA platform: Test Explorer & History",
     text: "Stored results of CI test runs: what ran, what passed and how a test changed over time.",
     action: "Open Test Explorer",
   },
@@ -78,7 +78,7 @@ export function AboutPage({ onGo, onClose, onTour }: AboutPageProps) {
       </div>
 
       <p className="about-notice" data-testid="about-sample-data">
-        This is a demo with sample data, so please don&apos;t enter real personal details.
+        This is a demo with sample data, so please don&apos;t enter real personal details. Demo bookings stay in your own browser and aren&apos;t saved on our server.
       </p>
 
       <h3>What it is</h3>
@@ -110,7 +110,7 @@ export function AboutPage({ onGo, onClose, onTour }: AboutPageProps) {
         <li>Security checks include code scanning (CodeQL), a web scan of a test copy of the API and supply-chain checks.</li>
         <li>A skipped or missing test counts as not passed.</li>
         <li>
-          Each CI run stores its results. Test Evidence & History shows them, with a test&apos;s history across runs.
+          Each CI run stores its results. Test Explorer & History shows them, with a test&apos;s history across runs.
         </li>
       </ul>
 
