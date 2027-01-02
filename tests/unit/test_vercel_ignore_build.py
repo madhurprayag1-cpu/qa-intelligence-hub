@@ -102,3 +102,5 @@ def test_script_works_outside_a_git_repository(tmp_path):
 def test_vercel_json_uses_the_script():
     config = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
     assert config["ignoreCommand"] == "sh scripts/vercel-ignore-build.sh"
+    # Keep build creation off for every non-main branch; matching true wins.
+    assert config["git"]["deploymentEnabled"] == {"**": False, "main": True}
