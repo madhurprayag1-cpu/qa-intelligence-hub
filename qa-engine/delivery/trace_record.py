@@ -11,6 +11,7 @@ from typing import Mapping
 
 from delivery.analysis import Analysis, classify
 from delivery.frozen_tests import FrozenTests
+from delivery.intake import valid_sha
 
 PASSED = "passed"
 
@@ -36,12 +37,16 @@ class TraceInput:
     developer_id: str
     review: Review | None
     owner_approved_head_sha: str | None = None
+    # Only an independent trusted check may set this (see analysis.cosmetic_css_only).
+    final_cosmetic_verified: bool = False
 
 
 def gate(rec: TraceInput) -> tuple[str, ...]:
     """All reasons the record cannot proceed. Empty tuple means the record is complete."""
     blockers: list[str] = []
     a = rec.analysis
+    if not valid_sha(rec.head_sha):
+        blockers.append("head SHA is missing or not a full 40-character SHA")
     if a.blocking:
         blockers.append("requirement has unanswered blocking questions")
     if rec.frozen.analysis_digest != a.digest:
@@ -55,6 +60,9 @@ def gate(rec: TraceInput) -> tuple[str, ...]:
             status = rec.test_results.get(tid)
             if status != PASSED:
                 blockers.append(f"{cid}: test {tid} is {status or 'not run'}, not passed")
+    for tid, status in rec.test_results.items():
+        if status != PASSED:
+            blockers.append(f"result for {tid} is {status}, not passed")
     known = {cid for cid, _ in a.criteria}
     for cid in rec.criterion_tests:
         if cid not in known:
@@ -71,14 +79,16 @@ def gate(rec: TraceInput) -> tuple[str, ...]:
             blockers.append("review did not approve")
         if not rec.review.reviewer_id or rec.review.reviewer_id in roles.values():
             blockers.append("reviewer is not independent of analyst, test author and developer")
-        if rec.review.head_sha != rec.head_sha:
+        if not valid_sha(rec.review.head_sha) or rec.review.head_sha != rec.head_sha:
             blockers.append("review is for a different head SHA")
-    final = classify(rec.final_paths, "", diff_lines=rec.final_diff_lines)
+    final = classify(
+        rec.final_paths, "", diff_lines=rec.final_diff_lines, cosmetic_verified=rec.final_cosmetic_verified
+    )
     if final.tier > a.tier.tier:
         blockers.append(f"tier rose from {a.tier.tier} to {final.tier} after development: {'; '.join(final.reasons)}")
     effective = max(final.tier, a.tier.tier)
     if effective >= 3:
         blockers.append("tier 3: never automatic")
-    elif effective == 2 and rec.owner_approved_head_sha != rec.head_sha:
+    elif effective == 2 and (not valid_sha(rec.head_sha) or rec.owner_approved_head_sha != rec.head_sha):
         blockers.append("tier 2 needs owner approval of this exact head SHA")
     return tuple(blockers)

@@ -149,7 +149,7 @@ def classify_paths(paths: Iterable[str], *, cosmetic_verified: bool = False) -> 
             found.append((2, f"invalid path {raw!r}"))
         elif path in _TIER3_PATHS or low.endswith(_TIER3_SUFFIXES) or low.rsplit("/", 1)[-1].startswith(".env"):
             found.append((3, f"never-automatic path {path}"))
-        elif path in _TIER2_FILES or path.startswith(_TIER2_PREFIXES):
+        elif path in _TIER2_FILES or path.startswith(_TIER2_PREFIXES) or low.rsplit("/", 1)[-1] == "conftest.py":
             found.append((2, f"protected path {path}"))
         elif any(term in low for term in _TIER2_PATH_TERMS):
             found.append((2, f"sensitive path name {path}"))

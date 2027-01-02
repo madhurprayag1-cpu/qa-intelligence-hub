@@ -48,6 +48,8 @@ class PathTierTests(unittest.TestCase):
             "backend/app/core/auth.py",
             "qa-engine/quality_gate.py",
             "package.json",
+            "tests/conftest.py",
+            "tests/unit/conftest.py",
             "frontend/src/generated/api-types.ts",
             "frontend/src/components/LoginForm.tsx",
         ):

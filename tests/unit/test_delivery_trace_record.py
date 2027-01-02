@@ -83,6 +83,29 @@ class GateTests(unittest.TestCase):
         rec = good(final_paths=(".env",))
         self.assertTrue(any("tier 3" in b for b in gate(dataclasses.replace(rec, owner_approved_head_sha=HEAD))))
 
+    def test_missing_head_sha_blocks_even_when_review_matches(self):
+        rec = good(head_sha="", review=Review("r1", "approve", ""))
+        self.assertTrue(any("head SHA" in b for b in gate(rec)))
+        self.assertTrue(any("different head" in b for b in gate(rec)))
+
+    def test_unmapped_unsuccessful_result_blocks(self):
+        for status in ("failed", "skipped", "xfailed"):
+            with self.subTest(status=status):
+                rec = good(test_results={"t1": "passed", "t2": "passed", "extra": status})
+                self.assertTrue(any("extra" in b for b in gate(rec)))
+
+    def test_cosmetic_tier0_path_completes_only_with_final_verification(self):
+        css = "frontend/src/components/NotFoundView.css"
+        analysis = analyse(req(paths=(css,)), cosmetic_verified=True)
+        self.assertEqual(analysis.tier.tier, 0)
+        rec = good(
+            analysis=analysis,
+            frozen=freeze(analysis.digest, {"tests/unit/test_a.py": b"x"}),
+            final_paths=(css,),
+        )
+        self.assertTrue(any("tier rose" in b for b in gate(rec)))
+        self.assertEqual(gate(dataclasses.replace(rec, final_cosmetic_verified=True)), ())
+
 
 if __name__ == "__main__":
     unittest.main()
