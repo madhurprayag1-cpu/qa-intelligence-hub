@@ -146,6 +146,17 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The catalog may have loaded from the server before /health confirmed the public demo;
+  // load it again through the demo copy so this tab's earlier purchases come off the stock.
+  useEffect(() => {
+    if (!demoWrites) return;
+    const timer = setTimeout(() => {
+      void loadProducts();
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demoWrites]);
+
   useEffect(() => {
     if (demoReads === "checking" || demoReads === "unknown") return;
     const timer = setTimeout(() => {

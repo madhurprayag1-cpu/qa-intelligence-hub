@@ -333,6 +333,48 @@
      "status": "booked"
     }
    ]
+  },
+  {
+   "name": "an impossible calendar date is refused",
+   "steps": [
+    {
+     "op": "patient",
+     "family": "Doe",
+     "given": "Jane",
+     "gender": "female",
+     "dob": "1992-06-15",
+     "phone": "+1-555-839-2001",
+     "ssn": "123-45-6789"
+    },
+    {
+     "op": "appt",
+     "start": "2030-02-30T09:00:00Z",
+     "end": "2030-02-30T09:45:00Z"
+    },
+    {
+     "op": "appt",
+     "start": "2031-04-31T09:00:00Z",
+     "end": "2031-05-01T09:45:00Z"
+    }
+   ],
+   "expect": [
+    {
+     "op": "patient",
+     "code": 201,
+     "id_prefix": true,
+     "ssn_masked": "***-**-6789",
+     "phone_masked": "***-***-2001",
+     "telecom_phone": "***-***-2001"
+    },
+    {
+     "op": "appt",
+     "code": 422
+    },
+    {
+     "op": "appt",
+     "code": 422
+    }
+   ]
   }
  ]
 }

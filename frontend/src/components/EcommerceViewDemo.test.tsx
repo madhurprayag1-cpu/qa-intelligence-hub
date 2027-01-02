@@ -40,3 +40,20 @@ it("on the public site a visitor checks out and sees the order, with no save req
   expect(screen.getByTestId("submit-status-update-btn")).toBeDisabled();
   expect(screen.getByTestId("submit-refund-btn")).toBeDisabled();
 });
+
+it("when /health confirms the public demo after the catalog loaded, the catalog is reloaded with this tab's stock taken off", async () => {
+  sessionStorage.setItem("qahub.demo.ecommerce", JSON.stringify({ orders: [], sold: { [PRODUCT.sku]: 120 } }));
+  stubFetch((url) => (url.includes("/ecommerce/products") ? jsonResponse([PRODUCT]) : jsonResponse({ detail: "no" }, 404)));
+  const view = (demo: boolean) => (
+    <ReadOnlyDemoContext.Provider value>
+      <DemoWritesContext.Provider value={demo}>
+        <EcommerceView />
+      </DemoWritesContext.Provider>
+    </ReadOnlyDemoContext.Provider>
+  );
+  const { rerender } = render(view(false));
+  await waitFor(() => expect(screen.getByTestId(`product-card-${PRODUCT.sku}`)).toBeInTheDocument());
+  expect(screen.getByTestId(`product-card-${PRODUCT.sku}`)).not.toHaveTextContent(/out of stock/i);
+  rerender(view(true));
+  await waitFor(() => expect(screen.getByTestId(`product-card-${PRODUCT.sku}`)).toHaveTextContent(/out of stock/i));
+});
