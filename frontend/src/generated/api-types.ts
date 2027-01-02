@@ -5760,6 +5760,7 @@ export interface components {
             scanned_runs: number;
             /** Selection Complete */
             selection_complete: boolean;
+            summary: components["schemas"]["QaTestHistorySummary"];
             /** Test Id */
             test_id: string;
             /** Unreadable Files */
@@ -5795,6 +5796,37 @@ export interface components {
             timestamp: string;
             /** Transition From Run Id */
             transition_from_run_id?: string | null;
+        };
+        /**
+         * QaTestHistorySummary
+         * @description Counts over the scanned window only. Runs where the test was not recorded are never counted as passes.
+         */
+        QaTestHistorySummary: {
+            /** Evidence Gap */
+            evidence_gap: number;
+            /**
+             * Fail To Pass
+             * @description Adjacent run pairs where an older FAIL is followed by a newer PASS.
+             */
+            fail_to_pass: number;
+            /** Failed */
+            failed: number;
+            /**
+             * Flaky
+             * @description Runs stored as FLAKY or flagged flaky, without an evidence gap.
+             */
+            flaky: number;
+            /** Not Recorded */
+            not_recorded: number;
+            /** Other */
+            other: number;
+            /** Passed */
+            passed: number;
+            /**
+             * Retried
+             * @description Runs whose stored attempts show a retry (more than one attempt).
+             */
+            retried: number;
         };
         /** QaTestLayer */
         QaTestLayer: {

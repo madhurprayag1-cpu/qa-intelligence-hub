@@ -706,6 +706,20 @@ class QaTestHistoryItem(BaseModel):
     compare_url: Optional[str] = None
 
 
+class QaTestHistorySummary(BaseModel):
+    """Counts over the scanned window only. Runs where the test was not recorded are never counted as passes."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    passed: int
+    failed: int
+    flaky: int = Field(description="Runs stored as FLAKY or flagged flaky, without an evidence gap.")
+    retried: int = Field(description="Runs whose stored attempts show a retry (more than one attempt).")
+    evidence_gap: int
+    not_recorded: int
+    other: int
+    fail_to_pass: int = Field(description="Adjacent run pairs where an older FAIL is followed by a newer PASS.")
+
+
 class QaTestHistory(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     test_id: str
@@ -716,6 +730,7 @@ class QaTestHistory(BaseModel):
     unreadable_files: int
     selection_complete: bool
     history_complete: bool
+    summary: QaTestHistorySummary
     items: List[QaTestHistoryItem]
 
 

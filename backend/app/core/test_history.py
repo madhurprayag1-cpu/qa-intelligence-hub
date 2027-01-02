@@ -149,6 +149,38 @@ def _index(signature: tuple) -> tuple:
     return ordered, selection_complete, unreadable
 
 
+def _summary(items: list[dict]) -> dict[str, int]:
+    counts = {
+        "passed": 0,
+        "failed": 0,
+        "flaky": 0,
+        "retried": 0,
+        "evidence_gap": 0,
+        "not_recorded": 0,
+        "other": 0,
+        "fail_to_pass": 0,
+    }
+    for item in items:
+        status = item["status"]
+        if item["evidence_gap"]:
+            counts["evidence_gap"] += 1
+        elif status == "NOT_RECORDED":
+            counts["not_recorded"] += 1
+        elif status == "PASS":
+            counts["passed"] += 1
+        elif status == "FAIL":
+            counts["failed"] += 1
+        elif status != "FLAKY":
+            counts["other"] += 1
+        if not item["evidence_gap"] and (status == "FLAKY" or item["flaky"]):
+            counts["flaky"] += 1
+        if len(item["attempts"] or []) > 1:
+            counts["retried"] += 1
+        if item["transition_from_run_id"]:
+            counts["fail_to_pass"] += 1
+    return counts
+
+
 def get_test_history(test_id: str, limit: int = 10) -> dict[str, Any]:
     """One exact test ID across retained runs, with an explicit gap for absent evidence."""
     if limit not in _WINDOWS:
@@ -209,5 +241,6 @@ def get_test_history(test_id: str, limit: int = 10) -> dict[str, Any]:
         "selection_complete": selection_complete,
         # Retained evidence is not a complete list of all CI runs.
         "history_complete": False,
+        "summary": _summary(items),
         "items": items,
     }
