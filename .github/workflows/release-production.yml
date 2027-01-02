@@ -134,12 +134,23 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # the tier check diffs the serving revision against this one
           persist-credentials: false
       - name: Confirm candidate build (read-only)
         id: build
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: python3 scripts/vercel_release.py preflight --sha "$GITHUB_SHA"
+      - name: Block tier 2 or higher changes without an owner approval for this SHA
+        env:
+          PREVIOUS_SHA: ${{ steps.build.outputs.previous_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -n "$PREVIOUS_SHA"
+          comments="$RUNNER_TEMP/commit-comments.json"
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments?per_page=100" > "$comments" || echo '[]' > "$comments"
+          PYTHONPATH=qa-engine python3 qa-engine/delivery/release_tier.py \
+            --previous "$PREVIOUS_SHA" --candidate "$GITHUB_SHA" --comments-json "$comments"
       - name: Verify prior serving revision is healthy before migration
         env:
           PREVIOUS_SHA: ${{ steps.build.outputs.previous_sha }}

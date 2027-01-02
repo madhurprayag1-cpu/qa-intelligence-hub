@@ -62,9 +62,13 @@ check, a tier that rose during development, review not approved.
 - Today the repo rule (AGENTS.md section 41) needs the owner's approval of the
   exact base and head for every merge. A standing approval for tier 0 and 1 is
   proposed in its own PR and is **not active** until that PR is merged.
-- Not enforced by any workflow: nothing in `release-production.yml` reads the
-  tier. Tier 2 stops depend on the agents not merging it. A merge of tier 2 code
-  would start a release. Treat this as an open gap.
+- Release stop (this branch): `release-production.yml` preflight runs
+  `qa-engine/delivery/release_tier.py` on the whole change from the serving
+  revision to M. Tier 0 and 1 pass. Tier 2 stops unless a commit comment on M has
+  the line `APPROVE-RELEASE <M>` (unedited, by the owner's account); tier 3 and
+  any error always stop. Limit: agents using `gh` post as the owner's login, so
+  the check stops accidents but cannot tell a person from an agent acting as that
+  person.
 
 ## 5. Switches the owner must have on (GitHub and Vercel settings, agents get 403)
 
