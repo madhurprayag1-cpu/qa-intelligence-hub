@@ -20,12 +20,14 @@ interface TestTrendArrowProps {
 export function TestTrendArrow({ trend, testId, onOpen }: TestTrendArrowProps) {
   if (!trend) return null;
   const count = `${trend.direction === "DOWN" ? trend.failed : trend.passed}/${trend.runs_recorded}`;
+  // The accessible name starts with the visible words (WCAG 2.5.3, Label in Name).
+  const visible = `${WORD[trend.direction]} ${count}`;
   return (
     <button
       type="button"
       className={`tx-trend tx-trend-${trend.direction.toLowerCase()}`}
       data-testid={`test-trend-${testId}`}
-      aria-label={`${trend.label}. Open history.`}
+      aria-label={`${visible}. ${trend.label}. Open history.`}
       title={trend.label}
       onClick={(event) => {
         event.stopPropagation();
@@ -34,7 +36,7 @@ export function TestTrendArrow({ trend, testId, onOpen }: TestTrendArrowProps) {
       onKeyDown={(event) => event.stopPropagation()}
     >
       <span aria-hidden="true">{GLYPH[trend.direction]}</span>{" "}
-      <span>{WORD[trend.direction]} {trend.direction === "RIGHT" ? `${trend.passed}/${trend.runs_recorded}` : count}</span>
+      <span>{visible}</span>
     </button>
   );
 }

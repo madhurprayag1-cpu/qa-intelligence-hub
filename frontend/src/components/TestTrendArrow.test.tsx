@@ -20,7 +20,8 @@ describe("TestTrendArrow", () => {
     const button = screen.getByTestId("test-trend-CAP-1");
     expect(button).toHaveTextContent(glyph);
     expect(button).toHaveTextContent(text);
-    expect(button).toHaveAccessibleName(`${trend.label}. Open history.`);
+    expect(button).toHaveAccessibleName(`${text}. ${trend.label}. Open history.`);
+    expect(button.getAttribute("aria-label")?.startsWith(text)).toBe(true); // label in name
   });
 
   it("opens history by click and keyboard without reaching the row", async () => {
