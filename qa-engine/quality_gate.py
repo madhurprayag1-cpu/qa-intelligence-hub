@@ -40,6 +40,16 @@ class QualityGatePolicy:
     # enforced separately as regressions. Only evaluated when a mutation
     # report is supplied.
     min_mutation_score: float = 0.0
+    # Strict release integrity. require_consistent_counts rejects a result whose
+    # passed + failed + skipped does not add up to total (a Playwright flaky
+    # test is counted separately, so it is added back). max_skipped_tests caps
+    # skips; None = not checked. A legitimate skip must be allowed explicitly by
+    # a policy that sets a higher cap. Both default to off; cli_gate.py
+    # --strict-integrity (used by the release jobs in ci.yml) turns them on.
+    # They are not baked into the presets because the reviewed gate-threshold
+    # tests (tests/unit/test_gate_mutation_kills.py) are pinned to the presets.
+    require_consistent_counts: bool = False
+    max_skipped_tests: Optional[int] = None
 
 
 # Predefined policy tiers
@@ -208,6 +218,17 @@ def evaluate_policy_gate(
     # 1. Minimum test suite size
     if inp.total_tests < p.min_total_tests:
         violations.append(f"Suite contains {inp.total_tests} tests, below minimum required {p.min_total_tests}")
+
+    # 1b. Counts must add up, and unexpected skips are rejected (strict policies)
+    if p.require_consistent_counts:
+        accounted = inp.passed_tests + inp.failed_tests + inp.skipped_tests
+        if accounted != inp.total_tests and accounted + inp.flaky_tests != inp.total_tests:
+            violations.append(
+                f"Inconsistent test counts: passed {inp.passed_tests} + failed {inp.failed_tests} "
+                f"+ skipped {inp.skipped_tests} = {accounted}, but total is {inp.total_tests}"
+            )
+    if p.max_skipped_tests is not None and inp.skipped_tests > p.max_skipped_tests:
+        violations.append(f"Found {inp.skipped_tests} skipped tests, maximum allowed is {p.max_skipped_tests}")
 
     # 2. Pass rate & failure rate
     pass_rate = (inp.passed_tests / inp.total_tests) if inp.total_tests > 0 else 0.0

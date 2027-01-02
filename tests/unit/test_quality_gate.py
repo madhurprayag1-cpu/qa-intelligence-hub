@@ -1,4 +1,5 @@
-from quality_gate import evaluate_gate
+import pytest
+from quality_gate import PRESET_POLICIES, QualityGateInput, evaluate_gate, evaluate_policy_gate
 from test_registry import TestCase, TestRegistry
 
 
@@ -172,3 +173,77 @@ def test_parse_junit_reads_a_report_file(tmp_path):
     report.write_text('<testsuite tests="2" failures="1" errors="0" skipped="0"/>', encoding="utf-8")
     parsed = parse_junit_xml(str(report))
     assert (parsed.total_tests, parsed.failed_tests) == (2, 1)
+
+
+# --- Strict release integrity: inconsistent counts and unexpected skips -------
+def _strict():
+    from dataclasses import replace
+
+    return replace(PRESET_POLICIES["PRODUCTION_STRICT"], require_consistent_counts=True, max_skipped_tests=0)
+
+
+class TestStrictCountAndSkipChecks:
+    def _inp(self, **kw):
+        base = dict(total_tests=10, passed_tests=10, failed_tests=0, skipped_tests=0, mutation_score=1.0)
+        base.update(kw)
+        return QualityGateInput(**base)
+
+    def test_rejects_counts_that_do_not_add_up(self):
+        r = evaluate_policy_gate(self._inp(total_tests=10, passed_tests=8), _strict())
+        assert r.passed is False
+        assert any("Inconsistent test counts" in v for v in r.violations)
+
+    def test_rejects_counts_above_total(self):
+        r = evaluate_policy_gate(self._inp(total_tests=10, passed_tests=10, failed_tests=1), _strict())
+        assert any("Inconsistent test counts" in v for v in r.violations)
+
+    def test_rejects_any_skip(self):
+        r = evaluate_policy_gate(self._inp(passed_tests=9, skipped_tests=1), _strict())
+        assert r.passed is False
+        assert any("1 skipped tests, maximum allowed is 0" in v for v in r.violations)
+
+    def test_consistent_counts_without_skips_pass(self):
+        r = evaluate_policy_gate(self._inp(), _strict())
+        assert r.passed is True and r.violations == []
+
+    def test_allowed_skips_need_an_explicit_cap(self):
+        from dataclasses import replace
+
+        policy = replace(_strict(), max_skipped_tests=2, min_pass_rate=0.0, max_failure_rate=1.0)
+        r = evaluate_policy_gate(self._inp(passed_tests=9, skipped_tests=1), policy)
+        assert not any("skipped" in v or "Inconsistent" in v for v in r.violations)
+
+    def test_playwright_flaky_is_not_flagged_as_inconsistent(self):
+        inp = self._inp(total_tests=10, passed_tests=8, failed_tests=0, flaky_tests=2)
+        r = evaluate_policy_gate(inp, _strict())
+        assert not any("Inconsistent" in v for v in r.violations)
+
+    @pytest.mark.parametrize("name", sorted(PRESET_POLICIES))
+    def test_presets_do_not_enable_it_by_default(self, name):
+        inp = self._inp(total_tests=10, passed_tests=8, skipped_tests=1)
+        r = evaluate_policy_gate(inp, PRESET_POLICIES[name])
+        assert not any("Inconsistent" in v or "skipped tests" in v for v in r.violations)
+
+
+def _junit(tmp_path, tests, failures=0, skipped=0):
+    path = tmp_path / "junit.xml"
+    path.write_text(
+        f'<testsuite tests="{tests}" failures="{failures}" errors="0" skipped="{skipped}"/>', encoding="utf-8"
+    )
+    return str(path)
+
+
+def test_cli_strict_integrity_blocks_a_skip_but_default_does_not(tmp_path):
+    from cli_gate import run_cli
+
+    xml = _junit(tmp_path, tests=50, skipped=1)
+    base = ["--policy", "STAGING_STANDARD", "--junit-xml", xml]
+    assert run_cli(base) == 0
+    assert run_cli(base + ["--strict-integrity"]) != 0
+
+
+def test_cli_strict_integrity_passes_a_clean_run(tmp_path):
+    from cli_gate import run_cli
+
+    xml = _junit(tmp_path, tests=50)
+    assert run_cli(["--policy", "STAGING_STANDARD", "--junit-xml", xml, "--strict-integrity"]) == 0
