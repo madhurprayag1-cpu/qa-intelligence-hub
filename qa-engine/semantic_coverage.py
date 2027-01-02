@@ -77,6 +77,15 @@ def _json_scalar(value: Any) -> Any:
     return parsed
 
 
+def _has_coverage_notice(items: Any) -> bool:
+    """True when captured evidence is truncated, malformed or carries a gap notice."""
+    if items is None:
+        return False
+    if not isinstance(items, list):
+        return True
+    return any(not isinstance(item, dict) or item.get("kind") == "coverage_notice" for item in items)
+
+
 def audit_required_coverage(
     *,
     registry: dict[str, Any],
@@ -156,6 +165,7 @@ def audit_required_coverage(
                 row.get("status") != "PASS"
                 or row.get("evidence_gap") not in (None, False)
                 or row.get("commit_sha") != verified_native_revision
+                or _has_coverage_notice(row.get("proof_items"))
             ):
                 blockers.append(f"Unregistered case did not pass cleanly: {key}")
             else:
