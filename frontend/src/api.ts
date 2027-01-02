@@ -595,6 +595,9 @@ export async function fetchQaValueMetrics(options: ReadOptions = {}): Promise<Qa
   }
   return data as QaValueMetrics;
 }
+/** AI calls may wait for a live provider (backend deadline 30 s) plus retrieval. */
+const AI_REQUEST_TIMEOUT_MS = 45_000;
+
 export function fetchAIProviders(): Promise<ApiResponse<"/ai/providers", "get">> {
   return request("/ai/providers", { errorMessage: "Failed to fetch AI provider status" });
 }
@@ -604,7 +607,13 @@ export function queryRAG(
 ): Promise<ApiResponse<"/ai/rag/query", "post">> {
   // Exactly RAGQueryRequest: no fields the backend does not define.
   const body: WithDefaults<ApiRequestBody<"/ai/rag/query", "post">, "k" | "min_score"> = { question: query, query };
-  return request("/ai/rag/query", { method: "POST", json: body, errorMessage: "RAG query failed" });
+  return request("/ai/rag/query", {
+    method: "POST",
+    json: body,
+    // A live provider may take up to its 30 s generation deadline plus retrieval.
+    timeoutMs: AI_REQUEST_TIMEOUT_MS,
+    errorMessage: "RAG query failed",
+  });
 }
 
 export function runRCA(
@@ -612,7 +621,12 @@ export function runRCA(
   component: string = "payments"
 ): Promise<ApiResponse<"/ai/rca", "post">> {
   const body = { error_message: logs, logs, component } satisfies ApiRequestBody<"/ai/rca", "post">;
-  return request("/ai/rca", { method: "POST", json: body, errorMessage: "RCA analysis failed" });
+  return request("/ai/rca", {
+    method: "POST",
+    json: body,
+    timeoutMs: AI_REQUEST_TIMEOUT_MS,
+    errorMessage: "RCA analysis failed",
+  });
 }
 
 export function evaluateQualityGate(
