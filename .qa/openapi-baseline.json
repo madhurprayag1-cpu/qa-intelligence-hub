@@ -6667,6 +6667,18 @@
             ],
             "title": "Serving Commit Sha"
           },
+          "snapshot_age_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Days since the snapshot was recorded.",
+            "title": "Snapshot Age Days"
+          },
           "snapshot_commit_sha": {
             "anyOf": [
               {
@@ -6689,8 +6701,20 @@
             ],
             "title": "Snapshot Timestamp"
           },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "published_for_revision (results saved for the serving commit) or stored.",
+            "title": "Source"
+          },
           "status": {
-            "description": "CURRENT_REVISION, HISTORICAL_REVISION or UNKNOWN.",
+            "description": "CURRENT_REVISION, RECENT_REVISION (another commit, recorded within 7 days), HISTORICAL_REVISION or UNKNOWN.",
             "title": "Status",
             "type": "string"
           }
