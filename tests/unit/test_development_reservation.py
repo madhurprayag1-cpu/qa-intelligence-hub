@@ -22,8 +22,20 @@ def store(tmp_path):
     repo = str(tmp_path)
     subprocess.run(["git", "init", "-q", repo], check=True)
     subprocess.run(
-        ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
-         "commit", "-q", "--allow-empty", "-m", "base"],
+        [
+            "git",
+            "-C",
+            repo,
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.invalid",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "base",
+        ],
         check=True,
     )
     return RefReservationStore(LocalGitRefBackend(repo))
