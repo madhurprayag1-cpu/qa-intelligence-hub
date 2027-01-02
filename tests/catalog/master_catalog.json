@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 8103,
+    "total_capabilities": 8104,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 85,
-      "platform": 7483
+      "platform": 7484
     },
     "by_layer": {
       "API": 834,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1554,
-      "UNIT": 3138,
+      "UNIT": 3139,
       "UI_E2E": 400
     },
     "by_priority": {
-      "HIGH": 7668,
+      "HIGH": 7669,
       "CRITICAL": 435
     },
     "by_status": {
       "VERIFIED": 5257,
-      "UNVERIFIED": 2846
+      "UNVERIFIED": 2847
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-50598718787-CEE18089",
@@ -5975,6 +5975,7 @@
     {"id":"CAP-PLT-TEST_SOURCE_FILE_AND_FUNCTIO_1","domain":"platform","feature":"Source File And Function Are The Parts Of The Id","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Source File And Function Are The Parts Of The Id (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Source File And Function Are The Parts Of The Id passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_evidence_test_lookup.py::test_source_file_and_function_are_the_parts_of_the_id[pytest::tests.api.test_a::test_b-parts1]","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_SOURCE_FILE_AND_FUNCTIO_2","domain":"platform","feature":"Source File And Function Are The Parts Of The Id","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Source File And Function Are The Parts Of The Id (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Source File And Function Are The Parts Of The Id passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_evidence_test_lookup.py::test_source_file_and_function_are_the_parts_of_the_id[tests/ui/a.spec.ts:12:3 - Some title-parts2]","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_SOURCE_FILE_AND_FUNCTIO_3","domain":"platform","feature":"Source File And Function Are The Parts Of The Id","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Source File And Function Are The Parts Of The Id (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Source File And Function Are The Parts Of The Id passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_evidence_test_lookup.py::test_source_file_and_function_are_the_parts_of_the_id[tests/api/test_a.py-parts3]","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_DETAIL_REPORTS_VERIFICA","domain":"platform","feature":"Detail Reports Verification For Records Without A Report Digest","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Detail Reports Verification For Records Without A Report Digest (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Detail Reports Verification For Records Without A Report Digest passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_evidence_test_lookup.py::test_detail_reports_verification_for_records_without_a_report_digest","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_RED_HISTORY_KEEPS_ONLY_","domain":"platform","feature":"Red History Keeps Only Verifiable Outcome And Attempts","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Red History Keeps Only Verifiable Outcome And Attempts (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Red History Keeps Only Verifiable Outcome And Attempts passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_export_test_history.py::test_red_history_keeps_only_verifiable_outcome_and_attempts","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_UNSAFE_IDENTITY_OMITTED","domain":"platform","feature":"Unsafe Identity Omitted Not Transformed","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Unsafe Identity Omitted Not Transformed (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Unsafe Identity Omitted Not Transformed passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_export_test_history.py::test_unsafe_identity_omitted_not_transformed","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_REJECT_WRONG_NATIVE_IDE","domain":"platform","feature":"Reject Wrong Native Identity Or Legacy Snapshot","layer":"UNIT","priority":"HIGH","test_type":"NEGATIVE","description":"Auto-generated from the test name: Reject Wrong Native Identity Or Legacy Snapshot (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Reject Wrong Native Identity Or Legacy Snapshot passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_export_test_history.py::test_reject_wrong_native_identity_or_legacy_snapshot[tested_revision-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb]","current_status":"UNVERIFIED"},

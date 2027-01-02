@@ -203,3 +203,10 @@ def test_ids_that_differ_only_in_case_each_get_their_own_record(monkeypatch):
 )
 def test_source_file_and_function_are_the_parts_of_the_id(test_id, parts):
     assert evidence_explorer._source_parts(test_id) == parts
+
+
+def test_detail_reports_verification_for_records_without_a_report_digest(records):
+    """A legacy stored pass (no evidence digest) is PASS_UNVERIFIED, not null."""
+    assert evidence_explorer.get_detailed_test_evidence(PLAIN_ID)["verification"] == "PASS_UNVERIFIED"
+    records[1]["status"] = "FAIL"
+    assert evidence_explorer.get_detailed_test_evidence(PLAIN_ID)["verification"] == "FAIL"

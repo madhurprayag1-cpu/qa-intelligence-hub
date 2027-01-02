@@ -659,13 +659,13 @@ def get_detailed_test_evidence(test_id_or_cap_id: str, run_id: Optional[str] = N
         "failure_reason": rec.get("failure_reason"),
         "evidence_artifact": rec.get("evidence") or "",
         "sensitive_data_masked": False,
+        "verification": _case_proof(rec, rec.get("commit_sha"))["verification"],
         **(
             {
                 "stable_test_id": rec.get("stable_test_id"),
                 "recorded_source": rec.get("recorded_source"),
                 "evidence_level": rec.get("evidence_level"),
                 "semantic_proof_status": rec.get("semantic_proof_status", "unverified"),
-                "verification": _case_proof(rec, rec.get("commit_sha"))["verification"],
                 "proof_items": rec.get("proof_items") or [],
                 "attempts": rec.get("attempts") or [],
                 "evidence_report_sha256": rec.get("evidence_report_sha256"),
