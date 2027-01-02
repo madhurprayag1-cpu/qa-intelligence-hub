@@ -621,6 +621,21 @@ class QaStoredProofCoverage(BaseModel):
     pass_unverified: int
 
 
+class QaTestTrend(BaseModel):
+    """Direction over the newest retained runs. Skipped, flaky, gap and unrecorded runs are never counted as passes."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    direction: Literal["UP", "RIGHT", "DOWN"] = Field(
+        description="UP: all recorded runs passed. DOWN: all failed. RIGHT: mixed."
+    )
+    label: str
+    runs_recorded: int
+    runs_requested: int
+    passed: int
+    failed: int
+    other: int
+
+
 class QaTestSummary(BaseModel):
     test_id: Optional[str]
     capability_id: str = Field(description="The catalog record's id, else CAP-<DOMAIN>-<FEATURE>.")
@@ -637,6 +652,9 @@ class QaTestSummary(BaseModel):
     source_test: Optional[str]
     evidence_available: bool
     proof: Optional[QaStoredCaseProof] = None
+    trend: Optional[QaTestTrend] = Field(
+        default=None, description="Null when no pass or fail is retained for this test."
+    )
 
 
 class QaTestPage(BaseModel):
