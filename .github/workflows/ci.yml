@@ -206,6 +206,7 @@ jobs:
         run: |
           python qa-engine/cli_gate.py \
             --policy PRODUCTION_STRICT \
+            --strict-integrity \
             --junit-xml test-results/pytest-report.xml \
             --security-json test-results/security-dast-report.json \
             --rag-json test-results/rag-eval-report.json \
@@ -478,6 +479,7 @@ jobs:
         run: |
           python qa-engine/cli_gate.py \
             --policy PRODUCTION_STRICT \
+            --strict-integrity \
             --playwright-json test-results/playwright-report.json \
             --quarantine .qa/quarantine.json \
             --output-markdown test-results/e2e-quality-gate-summary.md || GATE_EXIT=$?

@@ -10,6 +10,7 @@ Adheres to AGENTS.md Section 23 & 24:
 import argparse
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Optional
 
@@ -251,6 +252,11 @@ def _add_report_args(parser: argparse.ArgumentParser) -> None:
         choices=list(PRESET_POLICIES.keys()),
         default="PRODUCTION_STRICT",
         help="Quality policy tier to enforce",
+    )
+    parser.add_argument(
+        "--strict-integrity",
+        action="store_true",
+        help="Reject counts where passed + failed + skipped differ from total, and any skipped test",
     )
     parser.add_argument(
         "--junit-xml",
@@ -632,6 +638,8 @@ def run_cli(args_list: Optional[list[str]] = None) -> int:
 
     # Evaluate
     policy = PRESET_POLICIES.get(args.policy, PRESET_POLICIES["PRODUCTION_STRICT"])
+    if getattr(args, "strict_integrity", False):
+        policy = replace(policy, require_consistent_counts=True, max_skipped_tests=0)
     result = evaluate_policy_gate(gate_input, policy=policy)
 
     markdown_report = generate_pr_markdown_report(result)
