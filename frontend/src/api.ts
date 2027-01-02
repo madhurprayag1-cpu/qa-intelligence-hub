@@ -88,6 +88,33 @@ export const API_BASE = resolveApiBase();
 
 let accessToken: string | null = null;
 
+/** localStorage key that records whether the stored token is a "staff" or a "demo" session. */
+const SESSION_KIND_KEY = "qa_auth_kind";
+/** Shown when a signed-in staff session expires; the user must sign in again. */
+export const STAFF_SESSION_EXPIRED_MESSAGE = "Your session expired. Sign in again to continue.";
+
+function storeSession(token: string, kind: "staff" | "demo"): void {
+  accessToken = token;
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem("qa_auth_token", token);
+    window.localStorage.setItem(SESSION_KIND_KEY, kind);
+  }
+}
+
+/** True when the stored session came from a staff sign-in (tokens stored before this marker count as demo). */
+function isStaffSession(): boolean {
+  return typeof window !== "undefined" && window.localStorage.getItem(SESSION_KIND_KEY) === "staff";
+}
+
+/**
+ * A 401 on a staff session means it expired. Drop it and throw, so the caller
+ * shows the sign-in prompt. It must never be swapped for a demo session.
+ */
+function endExpiredStaffSession(): never {
+  logout();
+  throw new ApiError("http", STAFF_SESSION_EXPIRED_MESSAGE, { status: 401 });
+}
+
 /** The signed-in user, as /auth/login and /auth/demo-session return it. */
 export type DemoUser = ApiSchema<"User">;
 
@@ -102,10 +129,7 @@ export async function login(email: string, password: string): Promise<DemoUser> 
   });
   if (!response.ok) throw new Error(friendlyApiError(await errorDetail(response)) ?? "Login failed");
   const data = await readJson<LoginResponse>(response);
-  accessToken = data.access_token;
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem("qa_auth_token", data.access_token);
-  }
+  storeSession(data.access_token, "staff");
   return data.user;
 }
 
@@ -116,10 +140,7 @@ async function getDemoSession(): Promise<TokenResponse> {
   });
   if (!response.ok) throw new Error(friendlyApiError(await errorDetail(response)) ?? "Failed to acquire demo session");
   const data = await readJson<TokenResponse>(response);
-  accessToken = data.access_token;
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem("qa_auth_token", data.access_token);
-  }
+  storeSession(data.access_token, "demo");
   return data;
 }
 
@@ -137,6 +158,7 @@ export function logout(): void {
   accessToken = null;
   if (typeof window !== "undefined") {
     window.localStorage.removeItem("qa_auth_token");
+    window.localStorage.removeItem(SESSION_KIND_KEY);
   }
 }
 
@@ -152,6 +174,7 @@ export async function fetchWithAuthRetry(url: string, init: RequestInit = {}): P
   const headers = authenticatedHeaders(init.headers || {});
   let res = await fetch(url, { ...init, headers });
   if (res.status === 401) {
+    if (isStaffSession()) endExpiredStaffSession();
     await getDemoSession();
     const retryHeaders = authenticatedHeaders(init.headers || {});
     res = await fetch(url, { ...init, headers: retryHeaders });
@@ -353,6 +376,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (auth === "required") await ensureSessionOnce();
     res = await send();
     if (res.status === 401 && auth === "required") {
+      if (isStaffSession()) endExpiredStaffSession();
       await refreshSession();
       res = await send();
     }
