@@ -140,6 +140,14 @@ jobs:
                   print(" test_id:", rec and rec.get("test_id"))
                   print(" stable_test_id:", rec and rec.get("stable_test_id"))
                   print(" native_case:", None if nat is None else nat.get("test_id"))
+                  recs = loc.get("records") or []
+                  ids = [r.get("stable_test_id") for r in recs if isinstance(r, dict)]
+                  native_ids = set((loc.get("proof") or {}).get("semantic_cases", {}))
+                  print(" records:", len(recs), "redacted stable ids:", sum(1 for i in ids if isinstance(i, str) and "redacted-id-" in i))
+                  print(" required ids present in snapshot:", len(required & set(ids)), "of", len(required))
+                  print(" pytest records not in native ids:", sum(1 for r in recs if r.get("agent") == "GitHubActions-Pytest" and r.get("stable_test_id") not in native_ids))
+                  print(" redacted sample test_ids:", [r.get("test_id") for r in recs if "redacted-id-" in str(r.get("stable_test_id"))][:2])
+                  print(" required ids missing from snapshot sample:", sorted(required - set(ids))[:2])
                   print(" native ids sample:", [k for k in list((loc.get("proof") or {}).get("semantic_cases", {}))[:3]])
               return orig_require(cond, msg)
           gate.require = req
