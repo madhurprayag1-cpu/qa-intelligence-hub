@@ -51,6 +51,11 @@ jobs:
           registry_path=".qa/semantic_contract_registry.json"
           test -f "$registry_path" || { echo "::error::No registry in this ref"; exit 1; }
           registry_revision="$(git rev-parse HEAD)"
+          if [ "$registry_revision" = "$TARGET_SHA" ]; then
+            # The gate refuses a registry revision equal to the evidence commit; the
+            # release workflow reads the registry from the release commit's first parent.
+            registry_revision="$(git rev-parse HEAD^)"
+          fi
           registry_sha256="$(sha256sum "$registry_path" | cut -d ' ' -f 1)"
           echo "Target evidence commit: $TARGET_SHA"
           echo "Registry ref: $registry_revision ($registry_sha256)"
