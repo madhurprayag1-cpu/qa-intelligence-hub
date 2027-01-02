@@ -1,0 +1,193 @@
+name: Semantic gate dry run
+
+# Read-only rehearsal of the production semantic gate. It runs the registry
+# and gate script from the checked-out ref (as the release workflow does from
+# the release commit's first parent) against the native CI evidence of an
+# exact commit on main. It changes nothing and authorizes nothing; a pass here
+# is not a release approval. Missing evidence blocks.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit on main whose CI evidence is checked (default: main tip)"
+        required: false
+        type: string
+  pull_request:
+    paths:
+      - ".qa/semantic_contract_registry.json"
+      - ".github/workflows/semantic-gate-dry-run.yml"
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+
+concurrency:
+  group: semantic-gate-dry-run-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET_SHA: ${{ inputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Run the gate against the evidence of the target commit
+        run: |
+          set -euo pipefail
+          if [ -z "$TARGET_SHA" ]; then
+            TARGET_SHA="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          fi
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid SHA"; exit 1; }
+          registry_path=".qa/semantic_contract_registry.json"
+          test -f "$registry_path" || { echo "::error::No registry in this ref"; exit 1; }
+          registry_revision="$(git rev-parse HEAD)"
+          if [ "$registry_revision" = "$TARGET_SHA" ]; then
+            # The gate refuses a registry revision equal to the evidence commit; the
+            # release workflow reads the registry from the release commit's first parent.
+            registry_revision="$(git rev-parse HEAD^)"
+          fi
+          registry_sha256="$(sha256sum "$registry_path" | cut -d ' ' -f 1)"
+          echo "Target evidence commit: $TARGET_SHA"
+          echo "Registry ref: $registry_revision ($registry_sha256)"
+          echo "$TARGET_SHA" > "$RUNNER_TEMP/target_sha"
+          python3 -I -S scripts/check_semantic_release.py --repo "$GITHUB_REPOSITORY" --sha "$TARGET_SHA" --registry-revision "$registry_revision" --registry-sha256 "$registry_sha256"
+      - name: Diagnose native pytest events when the gate blocks (read-only)
+        if: failure()
+        run: |
+          set -uo pipefail
+          sha="$(cat "$RUNNER_TEMP/target_sha" 2>/dev/null || true)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 0
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&per_page=5" --jq '.workflow_runs[0].id')"
+          echo "CI run for $sha: $run_id"
+          mkdir -p "$RUNNER_TEMP/ev" && cd "$RUNNER_TEMP/ev"
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n ci-evidence-backend -D . || { echo "artifact download failed"; exit 0; }
+          python3 - <<'PY'
+          import collections, json
+          rows = collections.Counter(); bad = []
+          for i, line in enumerate(open("pytest-case-evidence.jsonl", encoding="utf-8")):
+              line = line.rstrip("\n")
+              if not line:
+                  continue
+              try:
+                  row = json.loads(line)
+              except Exception as exc:
+                  rows["<unparseable>"] += 1
+                  bad.append((i, "unparseable", line[:80]))
+                  continue
+              ev = row.get("event") if isinstance(row, dict) else type(row).__name__
+              rows[str(ev)] += 1
+              if not isinstance(row, dict) or ev not in ("stage", "subtest", "assertion_pass", "synthetic_comparison", "http_status_comparison", "session_finish"):
+                  bad.append((i, str(ev), sorted(row)[:12] if isinstance(row, dict) else "n/a"))
+          print("event counts:", dict(rows))
+          print("first non-accepted rows:", bad[:5])
+          PY
+          mkdir -p "$RUNNER_TEMP/ev2" && cd "$RUNNER_TEMP/ev2"
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n ci-evidence-vitest -D . || { echo "vitest artifact download failed"; exit 0; }
+          ls
+          python3 - <<'PY'
+          import collections, json
+          d = json.load(open("vitest-semantic-evidence.json")) if __import__("os").path.exists("vitest-semantic-evidence.json") else None
+          import glob
+          for f in glob.glob("*.json"):
+              try:
+                  d = json.load(open(f))
+              except Exception:
+                  continue
+              if isinstance(d, dict) and "cases" in d:
+                  keys = collections.Counter(tuple(sorted(c)) for c in d["cases"])
+                  gaps = collections.Counter(repr(c.get("comparisonEvidenceGaps", "<absent>")) for c in d["cases"])
+                  print(f, "cases", len(d["cases"]), "key sets", dict(keys), "gap values", dict(gaps))
+          PY
+      - name: Diagnose required-case proof when the gate blocks (read-only)
+        if: failure()
+        run: |
+          set -uo pipefail
+          sha="$(cat "$RUNNER_TEMP/target_sha" 2>/dev/null || true)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 0
+          registry_sha256="$(sha256sum .qa/semantic_contract_registry.json | cut -d ' ' -f 1)"
+          python3 - "$sha" "$(git rev-parse HEAD)" "$registry_sha256" <<'PY'
+          import json, sys
+          sys.path.insert(0, ".")
+          import scripts.check_semantic_release as gate
+          gate.REPO = "${{ github.repository }}"
+          sha, rev, digest = sys.argv[1:4]
+          required = {c["stable_test_id"] for c in json.load(open(".qa/semantic_contract_registry.json"))["cases"]}
+          scope = {c["stable_test_id"]: c["scope"] for c in json.load(open(".qa/semantic_contract_registry.json"))["cases"]}
+          tally = {"ok": {}, "not_ok": {}}
+          orig = gate.comparison_verified
+          def cv(record, proof):
+              ok = orig(record, proof)
+              sid = record.get("stable_test_id")
+              if sid in scope:
+                  bucket = tally["ok" if ok else "not_ok"]
+                  bucket[scope[sid]] = bucket.get(scope[sid], 0) + 1
+                  if not ok and bucket[scope[sid]] == 1:
+                      print("FIRST UNVERIFIED in scope", scope[sid], sid)
+              return True  # diagnostic only: count every required case instead of stopping at the first
+          gate.comparison_verified = cv
+          orig_verify = gate.verify_registry
+          def vr(records, registry, rev, canon, sha_):
+              import collections
+              gaps = collections.Counter()
+              sample = {}
+              for r in records:
+                  if r.get("stable_test_id") in scope:
+                      continue
+                  reasons = []
+                  if r.get("evidence_gap") not in (None, False):
+                      reasons.append("evidence_gap=" + repr(r.get("evidence_gap")))
+                  if r.get("commit_sha") != sha_:
+                      reasons.append("commit_sha")
+                  if r.get("status") != "PASS":
+                      reasons.append("status=" + str(r.get("status")))
+                  items = r.get("proof_items")
+                  if not isinstance(items, list):
+                      reasons.append("proof_items not list")
+                  elif any(not isinstance(i, dict) for i in items):
+                      reasons.append("proof item not dict")
+                  elif any(i.get("kind") == "coverage_notice" for i in items):
+                      reasons.append("coverage_notice")
+                  for why in reasons:
+                      gaps[why] += 1
+                      sample.setdefault(why, r.get("stable_test_id"))
+              print("UNREGISTERED NOT CLEAN reasons:", dict(gaps))
+              print("UNREGISTERED samples:", json.dumps(sample)[:800])
+              return orig_verify(records, registry, rev, canon, sha_)
+          gate.verify_registry = vr
+          orig_require = gate.require
+          def req(cond, msg):
+              if not cond and msg.startswith("Required comparison"):
+                  loc = sys._getframe(1).f_locals
+                  rec, nat = loc.get("record"), loc.get("native_case")
+                  print("FAILED CHECK record agent:", rec and rec.get("agent"))
+                  print(" test_id:", rec and rec.get("test_id"))
+                  print(" stable_test_id:", rec and rec.get("stable_test_id"))
+                  print(" native_case:", None if nat is None else nat.get("test_id"))
+                  recs = loc.get("records") or []
+                  ids = [r.get("stable_test_id") for r in recs if isinstance(r, dict)]
+                  native_ids = set((loc.get("proof") or {}).get("semantic_cases", {}))
+                  print(" records:", len(recs), "redacted stable ids:", sum(1 for i in ids if isinstance(i, str) and "redacted-id-" in i))
+                  print(" required ids present in snapshot:", len(required & set(ids)), "of", len(required))
+                  print(" pytest records not in native ids:", sum(1 for r in recs if r.get("agent") == "GitHubActions-Pytest" and r.get("stable_test_id") not in native_ids))
+                  print(" redacted sample test_ids:", [r.get("test_id") for r in recs if "redacted-id-" in str(r.get("stable_test_id"))][:2])
+                  print(" required ids missing from snapshot sample:", sorted(required - set(ids))[:2])
+                  print(" native ids sample:", [k for k in list((loc.get("proof") or {}).get("semantic_cases", {}))[:3]])
+              return orig_require(cond, msg)
+          gate.require = req
+          try:
+              gate.gate(sha, rev, digest)
+              print("gate passed in diagnostic run")
+          except Exception as exc:
+              print("diagnostic gate result:", type(exc).__name__, str(exc)[:300])
+          print("REQUIRED CASES tally:", json.dumps(tally))
+          PY
