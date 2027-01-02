@@ -982,7 +982,7 @@ describe("App plain-language help and formatting", () => {
     expect(term.nextElementSibling).toHaveTextContent(/^Finite state machine: /);
   });
 
-  it("formats fares by currency and times on one clock, and warns against real personal data", async () => {
+  it("formats fares by currency and times on one clock, and shows the passenger form without a data warning box", async () => {
     stubBackend([{ match: (url) => url.includes("/search/flights"), respond: () => jsonResponse([FLIGHT]) }]);
     const user = userEvent.setup();
 
@@ -994,10 +994,12 @@ describe("App plain-language help and formatting", () => {
 
     await user.click(within(card).getByTestId("select-flight-7"));
 
-    const notice = screen.getByTestId("synthetic-data-notice");
-    expect(notice).toHaveTextContent("Synthetic data only");
-    expect(notice).toHaveTextContent("don't enter real personal details");
-    expect(screen.getByTestId("passenger-name-input")).toHaveAccessibleDescription(/Synthetic data only/);
-    expect(screen.getByTestId("passenger-email-input")).toHaveAttribute("aria-describedby", "synthetic-data-notice");
+    // The form has no warning box; the prefilled sample values stay.
+    expect(screen.queryByTestId("synthetic-data-notice")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Synthetic data only/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("passenger-name-input")).not.toHaveAttribute("aria-describedby");
+    expect(screen.getByTestId("passenger-email-input")).not.toHaveAttribute("aria-describedby");
+    expect(screen.getByTestId("passenger-name-input")).toHaveValue("Senior SDET");
+    expect(screen.getByTestId("passenger-email-input")).toHaveValue("sdet@qahub.io");
   });
 });

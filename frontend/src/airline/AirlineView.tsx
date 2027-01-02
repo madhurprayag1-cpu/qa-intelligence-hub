@@ -304,11 +304,6 @@ export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInT
               </div>
 
               <form onSubmit={(e) => void handleCreateBooking(e)}>
-                <p className="synthetic-data-notice" id="synthetic-data-notice" data-testid="synthetic-data-notice">
-                  <span aria-hidden="true">ℹ️</span>{" "}
-                  <strong>Synthetic data only.</strong> This is a demo: please don't enter real personal details. Use a
-                  made-up name and email address.
-                </p>
                 <div className="search-grid search-grid--spaced">
                   <div className="form-group">
                     <label className="form-label" htmlFor="passenger-name">
@@ -316,7 +311,6 @@ export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInT
                     </label>
                     <input
                       id="passenger-name"
-                      aria-describedby="synthetic-data-notice"
                       type="text"
                       className="form-control"
                       value={passengerName}
@@ -332,7 +326,6 @@ export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInT
                     </label>
                     <input
                       id="passenger-email"
-                      aria-describedby="synthetic-data-notice"
                       type="email"
                       className="form-control"
                       value={passengerEmail}
