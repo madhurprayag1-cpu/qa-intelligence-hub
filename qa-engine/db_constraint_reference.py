@@ -13,8 +13,8 @@ SOURCE = "tests/database/test_check_constraints.py"
 CONSTRAINT = "ck_flights_available_seats_within_capacity"
 PROPERTY = "qa_db_seat_boundary_v1"
 # Only this instrumentation blob and its exact call lines were reviewed.
-INSTRUMENTATION_BLOB = "8661a766a5ea53bb7dc8699f5aa449515ecfe6fe"
-SOURCE_LINES = {"insert": 334, "update": 354}
+INSTRUMENTATION_BLOB = "d1dd04fbed2fc38bc92fb49a8b745fdc1bb11a26"
+SOURCE_LINES = {"insert": 336, "update": 358}
 CASES = {
     f"{SOURCE}::test_updating_a_flight_out_of_its_seat_range_is_refused[-2]": ("update", -2),
     f"{SOURCE}::test_updating_a_flight_out_of_its_seat_range_is_refused[11]": ("update", 11),

@@ -21,11 +21,16 @@ TEST = "tests/database/test_check_constraints.py"
 M1 = "backend/migrations/versions/c8d9e0f1a2b3_check_constraints_and_list_indexes.py"
 M2 = "backend/migrations/versions/a9b0c1d2e3f4_flights_available_seats_within_capacity.py"
 PIN = {
-    TEST: "8661a766a5ea53bb7dc8699f5aa449515ecfe6fe",
+    TEST: "d1dd04fbed2fc38bc92fb49a8b745fdc1bb11a26",
     M1: "9e3c8af6823101011f80b1fab0af2cac1b990671",
     M2: "a533e7223638f668b056fc14cfaf368443e709ea",
     "backend/app/models/booking.py": "c796c1b5018f90e54174e6aef94ed6b7e35c323b",
 }
+# The test file gained evidence-recording lines after the baseline. Its baseline blob and
+# the fingerprint of the baseline's VIOLATIONS list stay pinned, so the expected values
+# still come from the prior contract and not from the edited file.
+PRIOR_BLOB = {TEST: "8661a766a5ea53bb7dc8699f5aa449515ecfe6fe"}
+PRIOR_VIOLATIONS_SHA256 = "b836c0f0f872c5cbd5d470950e69568792d7cf562eacd447f19f87b4cee6d29e"
 TABLES = {
     "flight": "flights",
     "booking": "bookings",
@@ -59,7 +64,7 @@ def contracts(root, candidate):
     )
     for path, digest in PIN.items():
         if have_base:
-            assert blob(get(root, BASE, path)) == digest
+            assert blob(get(root, BASE, path)) == PRIOR_BLOB.get(path, digest)
         assert blob(get(root, candidate, path)) == digest
         assert blob((root / path).read_bytes()) == digest
     tree = ast.parse((root / TEST).read_bytes())
@@ -69,6 +74,7 @@ def contracts(root, candidate):
         if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and n.targets[0].id == "VIOLATIONS"
     )
     assert isinstance(vio, ast.List) and len(vio.elts) == 40
+    assert hashlib.sha256(ast.dump(vio).encode()).hexdigest() == PRIOR_VIOLATIONS_SHA256
     by = {}
     seen = {}
     for case in vio.elts:

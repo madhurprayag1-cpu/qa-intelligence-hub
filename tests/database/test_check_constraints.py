@@ -43,6 +43,7 @@ from app.models.booking import BookingStatus
 from app.models.ecommerce import ORDER_STATUSES, RETURN_STATUSES
 from app.models.payment import PaymentMethod, PaymentStatus, ThreeDSStatus
 from app.models.telecom import SUBSCRIBER_STATUSES
+from tests.database.pg_scalar_evidence import record_row_count, record_sqlstate, record_unvalidated_or_missing
 from tests.database.seat_boundary_evidence import record_seat_boundary
 
 MIGRATION = (
@@ -306,13 +307,14 @@ VIOLATIONS = [
 
 
 @pytest.mark.parametrize("kind, overrides, constraint", VIOLATIONS, ids=[case[2] for case in VIOLATIONS])
-def test_bad_row_is_refused(graph, kind, overrides, constraint):
+def test_bad_row_is_refused(graph, kind, overrides, constraint, request):
     db = graph["db"]
     with pytest.raises(IntegrityError) as refused:
         with db.begin_nested():
             db.add(_row(graph, kind, **overrides))
             db.flush()
     assert any(name in str(refused.value.orig) for name in constraint.split("|"))
+    record_sqlstate(request, db, refused.value)
 
 
 @pytest.mark.parametrize(
@@ -332,14 +334,16 @@ def test_values_the_code_writes_are_accepted(graph, kind, overrides, request):
         db.flush()
         if kind == "flight":
             record_seat_boundary(request, db, operation="insert", seats=row.available_seats, capacity=row.total_seats)
+    record_row_count(request, db, row)
 
 
-def test_sold_out_stock_is_accepted(graph):
+def test_sold_out_stock_is_accepted(graph, request):
     """Gap closed (S4): stock may reach 0; below 0 is refused (see the refusal cases above)."""
     db = graph["db"]
     with db.begin_nested():
-        db.add(_row(graph, "product", stock_quantity=0))
+        db.add(row := _row(graph, "product", stock_quantity=0))
         db.flush()
+    record_row_count(request, db, row)
 
 
 @pytest.mark.parametrize("seats", [-2, 11])
@@ -353,9 +357,10 @@ def test_updating_a_flight_out_of_its_seat_range_is_refused(graph, seats, reques
             db.flush()
     record_seat_boundary(request, db, operation="update", seats=seats, capacity=capacity, error=refused.value)
     assert "ck_flights_available_seats_within_capacity" in str(refused.value.orig)
+    record_sqlstate(request, db, refused.value)
 
 
-def test_flight_instance_key_is_unique(graph):
+def test_flight_instance_key_is_unique(graph, request):
     db = graph["db"]
     existing = graph["flight"]
     with pytest.raises(IntegrityError) as refused:
@@ -363,6 +368,7 @@ def test_flight_instance_key_is_unique(graph):
             db.add(_row(graph, "flight", flight_number=existing.flight_number, departure_time=existing.departure_time))
             db.flush()
     message = str(refused.value.orig)
+    record_sqlstate(request, db, refused.value)
     # PostgreSQL names the constraint; SQLite names the columns.
     assert "uq_flights_flight_number_departure_time" in message or "flights.flight_number" in message
     # Same flight number on another departure is a different instance.
@@ -371,7 +377,7 @@ def test_flight_instance_key_is_unique(graph):
         db.flush()
 
 
-def test_checks_are_installed_and_validated_at_head_on_postgres(db_rollback_session):
+def test_checks_are_installed_and_validated_at_head_on_postgres(db_rollback_session, request):
     """PostgreSQL: every new CHECK exists. The migration adds them NOT VALID (old rows
     are not scanned, see test_migration_constraint_safety.py); migration a2b3c4d5e6f7
     then validates them, and the test database has no old bad rows, so all are valid.
@@ -387,6 +393,7 @@ def test_checks_are_installed_and_validated_at_head_on_postgres(db_rollback_sess
         ).all()
         assert {name for name, _ in rows} == names
         unvalidated = sorted(name for name, valid in rows if not valid)
+        record_unvalidated_or_missing(request, db, len(unvalidated) + len(names - {name for name, _ in rows}))
         assert unvalidated == [], f"expected validated at head, found NOT VALID: {unvalidated}"
     else:
         ddl = " ".join(row[0] or "" for row in db.execute(text("SELECT sql FROM sqlite_master")).all())
