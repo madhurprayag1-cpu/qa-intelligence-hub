@@ -104,10 +104,14 @@ class GitTests(unittest.TestCase):
     def test_tier_1_change_passes(self):
         self.assertEqual(self.run_main(self.commit("frontend/src/a.tsx")), 0)
 
+    def test_candidate_equal_to_serving_revision_is_allowed(self):
+        cand = self.commit("frontend/src/a.tsx")
+        self.assertEqual(main(["--repo", str(self.repo), "--previous", cand, "--candidate", cand]), 0)
+
     def test_bad_input_fails_closed(self):
         cand = self.commit("frontend/src/a.tsx")
         self.assertEqual(main(["--repo", str(self.repo), "--previous", "abc", "--candidate", cand]), 1)
-        self.assertEqual(main(["--repo", str(self.repo), "--previous", cand, "--candidate", cand]), 1)
+        self.assertEqual(main(["--repo", str(self.repo), "--previous", "abc", "--candidate", "abc"]), 1)
         self.assertEqual(main(["--repo", str(self.repo), "--previous", "f" * 40, "--candidate", cand]), 1)
         (self.dir / "bad.json").write_text("{not json")
         self.assertEqual(

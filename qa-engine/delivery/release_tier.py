@@ -92,6 +92,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--comments-json", help="commit comments of the candidate, from the GitHub API")
     args = p.parse_args(argv)
     try:
+        if _SHA.fullmatch(args.previous) and args.previous == args.candidate:
+            # Re-releasing the revision that is already serving changes nothing.
+            print("tier=0 changed_paths=0 changed_lines=0\n  candidate equals the serving revision")
+            return 0
         paths, lines = change_between(Path(args.repo), args.previous, args.candidate)
         comments = json.loads(Path(args.comments_json).read_text(encoding="utf-8")) if args.comments_json else []
         allowed, tier, reasons = decide(paths, lines, comments, args.candidate)
