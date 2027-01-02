@@ -229,8 +229,8 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
               <option value="airline">Airline (NDC-inspired)</option>
               <option value="healthcare">Healthcare (FHIR-inspired)</option>
               <option value="fintech">FinTech (Ledger)</option>
-              <option value="ecommerce">E-Commerce</option>
-              <option value="telecom">Telecom (5G)</option>
+              <option value="ecommerce">E-Commerce (Retail)</option>
+              <option value="telecom">Telecom (5G/BSS)</option>
               <option value="platform">Platform Core</option>
             </select>
           </div>

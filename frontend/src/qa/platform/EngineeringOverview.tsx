@@ -36,7 +36,7 @@ export function EngineeringOverview({ qa }: { qa: Props }) {
   return (
     <div className="card fade-in" data-testid="engineering-overview">
       <h2 className="card-title">Engineering &amp; Release Overview</h2>
-      <p className="card-subtitle">Interview walkthrough · read-only evidence, not a release authorization or enterprise SLA.</p>
+      <p className="card-subtitle">Engineering walkthrough · read-only evidence, not a release authorization or enterprise SLA.</p>
       <section className="qpv-engineering-section" aria-labelledby="engineering-workflow">
         <h3 className="qpv-engineering-heading" id="engineering-workflow">1. Architecture &amp; delivery workflow</h3>
         <p className="qpv-engineering-copy">Five synthetic business domains use React, FastAPI and PostgreSQL. GitHub Actions executes tests and stores revision-bound evidence; Vercel hosts the public demo. No real client data is required.</p>

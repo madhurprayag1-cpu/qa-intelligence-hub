@@ -156,8 +156,8 @@ describe("TestExplorerView", () => {
       "Airline (NDC-inspired)",
       "Healthcare (FHIR-inspired)",
       "FinTech (Ledger)",
-      "E-Commerce",
-      "Telecom (5G)",
+      "E-Commerce (Retail)",
+      "Telecom (5G/BSS)",
       "Platform Core",
     ]);
   });
