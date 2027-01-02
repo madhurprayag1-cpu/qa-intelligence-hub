@@ -1,6 +1,6 @@
 name: Publish Test Explorer evidence
 
-# Weekly (and on demand), take the Test Explorer snapshot built by the latest
+# Daily (and on demand), take the Test Explorer snapshot built by the latest
 # green CI run on main and propose it as a PR, with tests/catalog regenerated so
 # catalog statuses follow the new evidence (evidence-check.yml would fail
 # otherwise). It never merges anything: the PR goes through the normal
@@ -13,7 +13,9 @@ name: Publish Test Explorer evidence
 #             names from the artifact, pushes the branch and opens the PR.
 on:
   schedule:
-    - cron: "17 5 * * 1" # Mondays 05:17 UTC
+    # Daily, not weekly: CI artifacts expire after 30 days and the run list is
+    # read 50 at a time, so a weekly pull can let real runs expire unrecorded.
+    - cron: "17 5 * * *" # 05:17 UTC
   workflow_dispatch:
 
 concurrency:
@@ -47,6 +49,7 @@ jobs:
         with:
           ref: main
           persist-credentials: false
+          fetch-depth: 0  # run_changes.py reads the real git log between retained runs
 
       - name: Find latest green CI run on main
         id: run
@@ -177,6 +180,25 @@ jobs:
           python qa-engine/catalog_manager.py --check
           cp "$CATALOG_DIR/master_catalog.json" "$RUNNER_TEMP/publish/"
 
+      # Commits and PRs between retained runs (read from real git history;
+      # a pair whose revision is missing is left out and shown as "not recorded").
+      # Skipped until qa-engine/run_changes.py exists on main.
+      - name: Record changes between retained runs
+        id: changes
+        if: ${{ !cancelled() && (steps.run.outputs.skip == '' || steps.history.outputs.changed == 'true') }}
+        run: |
+          set -euo pipefail
+          if [ ! -f qa-engine/run_changes.py ]; then
+            echo "::notice::run_changes.py not on main yet; skipping"; exit 0
+          fi
+          mkdir -p "$HISTORY_DIR"
+          if [ -d "$RUNNER_TEMP/publish/history" ]; then
+            cp -n "$RUNNER_TEMP/publish/history/"* "$HISTORY_DIR/" 2>/dev/null || true
+          fi
+          python qa-engine/run_changes.py
+          mkdir -p "$RUNNER_TEMP/publish"
+          cp .qa/run-changes.json "$RUNNER_TEMP/publish/"
+
       - name: Decide publication scope
         id: package
         env:
@@ -242,7 +264,7 @@ jobs:
               echo "::error::Unexpected snapshot file name"; exit 1
             fi
             EXPECTED=$(printf '%s\n' "$SIDECAR" latest_evidence.json master_catalog.json | sort)
-            if [ "$(cd "$NEW" && find . -mindepth 1 -maxdepth 1 ! -name history -printf '%P\n' | sort)" != "$EXPECTED" ]; then
+            if [ "$(cd "$NEW" && find . -mindepth 1 -maxdepth 1 ! -name history ! -name run-changes.json -printf '%P\n' | sort)" != "$EXPECTED" ]; then
               echo "::error::The artifact does not hold exactly the three expected files"; exit 1
             fi
             # Retain published, trusted green-main CI snapshots for per-case
@@ -260,8 +282,12 @@ jobs:
               git rm --quiet -- "$EVIDENCE_DIR/$OLD"
             done
             cp "$NEW/master_catalog.json" "$CATALOG_DIR/"
-          elif find "$NEW" -mindepth 1 -maxdepth 1 ! -name history -print -quit | grep -q .; then
+          elif find "$NEW" -mindepth 1 -maxdepth 1 ! -name history ! -name run-changes.json -print -quit | grep -q .; then
             echo "::error::Unexpected non-history files"; exit 1
+          fi
+          if [ -f "$NEW/run-changes.json" ] && ! [ -L "$NEW/run-changes.json" ]; then
+            jq -e 'type == "object"' "$NEW/run-changes.json" >/dev/null
+            cp "$NEW/run-changes.json" .qa/run-changes.json
           fi
           if [ -d "$NEW/history" ]; then
             mkdir -p "$HISTORY_DIR"
@@ -299,6 +325,7 @@ jobs:
           git checkout -B "$BRANCH"
           git add "$EVIDENCE_DIR" "$CATALOG_DIR"
           if [ -d "$HISTORY_DIR" ]; then git add "$HISTORY_DIR"; fi
+          if [ -f .qa/run-changes.json ]; then git add .qa/run-changes.json; fi
           if git diff --cached --quiet; then
             echo "::notice::No retained evidence changes"; exit 0
           fi
@@ -311,7 +338,7 @@ jobs:
           - CI run: $RUN_URL
           - Result: $SUMMARY
 
-          Only files under \`$EVIDENCE_DIR\`, compact \`$HISTORY_DIR\`, and the regenerated \`$CATALOG_DIR\` change. Merge after the required checks pass, like any other PR."
+          Only files under \`$EVIDENCE_DIR\`, compact \`$HISTORY_DIR\`, \`.qa/run-changes.json\`, and the regenerated \`$CATALOG_DIR\` change. Merge after the required checks pass, like any other PR."
           if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')" ]; then
             gh pr create --base main --head "$BRANCH" \
               --title "docs: publish Test Explorer evidence for ${SHA:0:7}" --body "$BODY" || {
