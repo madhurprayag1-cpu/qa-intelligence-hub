@@ -631,11 +631,15 @@ def get_paginated_tests(
 
     return {
         "run_id": actual_run_id,
+        # Key order is the response model's field order (QaEvidenceFreshness).
         "evidence_freshness": {
+            "status": freshness["status"],
             "snapshot_commit_sha": evidence_commit_sha,
             "serving_commit_sha": serving_commit_sha,
             "snapshot_timestamp": run_data.get("timestamp"),
-            **freshness,
+            "message": freshness["message"],
+            "source": freshness["source"],
+            "snapshot_age_days": freshness["snapshot_age_days"],
         },
         "total": total,
         "passed": passed_count,

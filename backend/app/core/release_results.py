@@ -192,7 +192,9 @@ def _main(argv: list) -> int:
     verify.add_argument("--file", required=True)
     verify.add_argument("--sha", required=True)
     verify.add_argument("--run-id")
-    verify.add_argument("--require-no-failures", action="store_true", help="also reject a file that records a failed test")
+    verify.add_argument(
+        "--require-no-failures", action="store_true", help="also reject a file that records a failed test"
+    )
     args = parser.parse_args(argv)
     try:
         with open(args.file, "rb") as handle:
@@ -203,7 +205,17 @@ def _main(argv: list) -> int:
     if args.require_no_failures and doc["failed_tests"] != 0:
         print(f"REJECTED: the file records {doc['failed_tests']} failed test(s)", file=sys.stderr)
         return 1
-    print(json.dumps({"sha": args.sha, "run_id": doc["run_id"], "total": doc["total_tests"], "passed": doc["passed_tests"], "failed": doc["failed_tests"]}))
+    print(
+        json.dumps(
+            {
+                "sha": args.sha,
+                "run_id": doc["run_id"],
+                "total": doc["total_tests"],
+                "passed": doc["passed_tests"],
+                "failed": doc["failed_tests"],
+            }
+        )
+    )
     return 0
 
 

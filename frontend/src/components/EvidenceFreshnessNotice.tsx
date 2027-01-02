@@ -14,6 +14,8 @@ export interface EvidenceFreshness {
   serving_commit_sha?: string | null;
   snapshot_timestamp?: string | null;
   message?: string;
+  /** "published_for_revision": CI saved these results for the exact live commit. */
+  source?: string | null;
 }
 
 function validSha(sha: string | null | undefined): string | null {
@@ -44,13 +46,35 @@ export function EvidenceFreshnessNotice({
   /** Current time in ms; the caller supplies it so rendering stays pure. */
   now: number;
 }) {
-  if (freshness.status === "CURRENT_REVISION") return null;
+  if (freshness.status === "CURRENT_REVISION") {
+    // Only results that CI saved for the live commit may claim to match it.
+    const matched =
+      freshness.source === "published_for_revision" &&
+      validSha(freshness.snapshot_commit_sha) !== null &&
+      freshness.snapshot_commit_sha === freshness.serving_commit_sha;
+    if (!matched) return null;
+    return (
+      <div className="efn-notice">
+        <p
+          className="efn-match"
+          data-testid="evidence-freshness-match"
+          role="status"
+        >
+          <strong>These results are for the live version</strong>, commit{" "}
+          <code>{shortSha(freshness.serving_commit_sha)}</code>. CI saved them
+          for this exact commit.
+        </p>
+      </div>
+    );
+  }
   const snapshotSha = validSha(freshness.snapshot_commit_sha);
   const servingSha = validSha(freshness.serving_commit_sha);
   const age = ageInDays(freshness.snapshot_timestamp, now);
   const old = age !== null && age > STALE_AFTER_DAYS;
-  const unknown =
-    freshness.status !== "HISTORICAL_REVISION" || !servingSha || !snapshotSha;
+  const differs =
+    freshness.status === "HISTORICAL_REVISION" ||
+    freshness.status === "RECENT_REVISION";
+  const unknown = !differs || !servingSha || !snapshotSha;
   const strong = unknown || old;
   const date = formatDateTime(freshness.snapshot_timestamp);
   const checksUrl = servingSha ? `${REPO}/commit/${servingSha}/checks` : null;
