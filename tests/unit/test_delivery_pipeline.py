@@ -71,6 +71,24 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(main(["analyse", *self.common(criteria="- It should be fast and nice")]), BLOCKED)
         self.assertEqual(main(["analyse", *self.common(problem="Show the refund status.")]), NEEDS_OWNER)
 
+    def test_backend_paths_need_a_routing_receipt(self):
+        from dataclasses import asdict
+
+        from delivery.domain_router import lock_routing, suggest_domains
+
+        problem = "Telecom voicemail policy needs a synthetic knowledge document."
+        route = asdict(lock_routing(problem, suggest_domains(problem).digest, primary_domain="telecom", override=True))
+        receipt = self.dir / "route.json"
+        receipt.write_text(json.dumps(route))
+        paths = ["domains/telecom/knowledge.py", "tests/domains/telecom/test_telecom_voicemail.py"]
+        args = [
+            "--issue-json", issue_file(self.dir, GOOD, problem), "--repository", REPO, "--owner", "owner",
+            "--base-sha", self.base, "--paths", *paths, "--out", str(self.out),
+        ]  # fmt: skip
+        self.assertEqual(main(["analyse", *args]), BAD_INPUT)  # no receipt: legacy scope refuses backend paths
+        self.assertEqual(main(["analyse", *args, "--routing-receipt", str(receipt)]), OK)
+        self.assertEqual(json.loads((self.out / "analysis.json").read_text())["tier"], 1)
+
     def test_bad_input_is_exit_2(self):
         args = self.common()
         args[args.index("--owner") + 1] = "someone-else"

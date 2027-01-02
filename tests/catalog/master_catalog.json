@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 8215,
+    "total_capabilities": 8216,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 85,
-      "platform": 7595
+      "platform": 7596
     },
     "by_layer": {
       "API": 834,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1554,
-      "UNIT": 3250,
+      "UNIT": 3251,
       "UI_E2E": 400
     },
     "by_priority": {
-      "HIGH": 7777,
+      "HIGH": 7778,
       "CRITICAL": 438
     },
     "by_status": {
       "VERIFIED": 5257,
-      "UNVERIFIED": 2958
+      "UNVERIFIED": 2959
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-50598718787-CEE18089",
@@ -5532,6 +5532,7 @@
     {"id":"CAP-PLT-RESERVEDPROVIDERSIMULATIONTE_5","domain":"platform","feature":"Reservedprovidersimulationtests::Unknown Provider Usage Is Terminal And Never Replayed","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Reservedprovidersimulationtests::Unknown Provider Usage Is Terminal And Never Replayed (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Reservedprovidersimulationtests::Unknown Provider Usage Is Terminal And Never Replayed passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_orchestrator.py::ReservedProviderSimulationTests::test_unknown_provider_usage_is_terminal_and_never_replayed","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-PIPELINETESTS__TEST_ANALYSE_","domain":"platform","feature":"Pipelinetests::Analyse Blocks Vague And Sends Sensitive To Owner","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Pipelinetests::Analyse Blocks Vague And Sends Sensitive To Owner (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Pipelinetests::Analyse Blocks Vague And Sends Sensitive To Owner passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_pipeline.py::PipelineTests::test_analyse_blocks_vague_and_sends_sensitive_to_owner","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-PIPELINETESTS__TEST_ANALYSE__1","domain":"platform","feature":"Pipelinetests::Analyse Ok And Record","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Pipelinetests::Analyse Ok And Record (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Pipelinetests::Analyse Ok And Record passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_pipeline.py::PipelineTests::test_analyse_ok_and_record","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-PIPELINETESTS__TEST_BACKEND_","domain":"platform","feature":"Pipelinetests::Backend Paths Need A Routing Receipt","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Pipelinetests::Backend Paths Need A Routing Receipt (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Pipelinetests::Backend Paths Need A Routing Receipt passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_pipeline.py::PipelineTests::test_backend_paths_need_a_routing_receipt","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-PIPELINETESTS__TEST_BAD_INPU","domain":"platform","feature":"Pipelinetests::Bad Input Is Exit 2","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Pipelinetests::Bad Input Is Exit 2 (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Pipelinetests::Bad Input Is Exit 2 passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_pipeline.py::PipelineTests::test_bad_input_is_exit_2","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-PIPELINETESTS__TEST_CHECK_DI","domain":"platform","feature":"Pipelinetests::Check Diff Rejects Edit Of Frozen Test","layer":"UNIT","priority":"HIGH","test_type":"NEGATIVE","description":"Auto-generated from the test name: Pipelinetests::Check Diff Rejects Edit Of Frozen Test (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Pipelinetests::Check Diff Rejects Edit Of Frozen Test passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_pipeline.py::PipelineTests::test_check_diff_rejects_edit_of_frozen_test","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-PIPELINETESTS__TEST_FULL_CHA","domain":"platform","feature":"Pipelinetests::Full Chain And Frozen Edit Is Caught","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Pipelinetests::Full Chain And Frozen Edit Is Caught (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Pipelinetests::Full Chain And Frozen Edit Is Caught passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_pipeline.py::PipelineTests::test_full_chain_and_frozen_test_edit_is_caught","current_status":"UNVERIFIED"},

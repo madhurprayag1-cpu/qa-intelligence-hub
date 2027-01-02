@@ -29,12 +29,15 @@ def _json(path: Path) -> object:
 
 
 def _requirement(args: argparse.Namespace) -> Requirement:
+    receipt = _json(Path(args.routing_receipt)) if args.routing_receipt else None
     return parse_issue(
         _json(Path(args.issue_json)),
         repository=args.repository,
         trusted_owner=args.owner,
         base_sha=args.base_sha,
         approved_paths=args.paths,
+        routing_receipt=receipt,
+        external_scope=receipt is not None,  # backend and domain-pack paths use the external scope
     )
 
 
@@ -173,6 +176,7 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("--base-sha", required=True)
         s.add_argument("--paths", nargs="+", required=True, help="owner-approved paths")
         s.add_argument("--out", required=True, help="directory for this run's records")
+        s.add_argument("--routing-receipt", help="confirmed domain routing receipt JSON; selects the external scope")
         if name != "analyse":
             s.add_argument("--repo", default=".", help="git checkout of the candidate")
         if name == "freeze":
