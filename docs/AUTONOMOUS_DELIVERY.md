@@ -328,3 +328,26 @@ verified worker and owner scope, report a blocked task rather than pretend
 code was generated. A real business requirement, candidate publication,
 full native gates, staging rollback and production verification must still
 be exercised to prove the complete requirement-to-production path.
+
+## 9. Analysis, frozen tests and traceability gate (offline building blocks)
+
+Three pure modules in `qa-engine/delivery/`. They call no model and no network,
+and they grant no authority: a clean result is evidence for a later step, never
+an approval to merge or release. Nothing here is wired to a workflow.
+
+- `analysis.py`: turns an accepted requirement into criteria IDs (AC1...),
+  scenarios and a risk tier. Tier 0 routine docs, 1 low-risk UI/tests/domain
+  code, 2 owner approval (auth, payments, security, personal data, database,
+  cost, workflows, gates, governance, dependencies, unknown paths, unclear
+  criteria, diff over 400 lines), 3 never automatic (secrets). The highest tier
+  wins and an unknown input goes up. Issue text cannot lower a tier.
+- `frozen_tests.py`: binds test file bytes to one analysis digest before
+  development, and rejects a developer diff that edits a frozen test, leaves the
+  approved paths or touches a tier 2 path.
+- `trace_record.py`: a gate that lists every blocker: a criterion without a
+  passing test, skipped or unrun tests, tests bound to another analysis, roles
+  that are not separate, a review that is missing, not independent or for
+  another head SHA, a tier that rose after development, and tier 2 without
+  owner approval of the exact head SHA.
+
+The 400-line limit is a starting value to tune with pilot data.
