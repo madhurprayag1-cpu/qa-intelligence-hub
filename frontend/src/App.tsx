@@ -443,9 +443,9 @@ function AppShell() {
         {/* Read-only public demo notice */}
         {readOnlyConfirmed && activeTab !== "qa-platform" && (
           <StatusBanner tone="info" testId="readonly-demo-banner">
-            Read-only public demo: searching and browsing work, but steps that save data (bookings, payments,
-            cancellations, new records) are switched off here. The full flows run end to end in CI: see QA
-            Architecture &amp; Quality Gates → Test Explorer.
+            You&apos;re viewing the live demo. Searching and browsing work. Saving data (bookings, payments,
+            cancellations, new records) is turned off to keep the demo safe for everyone. Explore real test results
+            and follow a real requirement to production: see QA Architecture &amp; Quality Gates → See the full flow.
           </StatusBanner>
         )}
 

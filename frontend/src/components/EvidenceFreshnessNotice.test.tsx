@@ -1,0 +1,115 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { expectScopedViewStyles, readSource } from "../test/styleHygiene";
+import { EvidenceFreshnessNotice } from "./EvidenceFreshnessNotice";
+
+const NOW = Date.parse("2027-01-02T12:00:00Z");
+const SNAP = "a".repeat(40);
+const LIVE = "1aae796745ea44dae65c008f9836614b863ab41d";
+const REPO = "https://github.com/madhurprayag1-cpu/qa-intelligence-hub";
+
+function show(
+  freshness: Parameters<typeof EvidenceFreshnessNotice>[0]["freshness"],
+) {
+  return render(<EvidenceFreshnessNotice freshness={freshness} now={NOW} />);
+}
+
+describe("EvidenceFreshnessNotice", () => {
+  it("shows nothing when the results are from the live revision", () => {
+    const { container } = show({
+      status: "CURRENT_REVISION",
+      snapshot_commit_sha: LIVE,
+      serving_commit_sha: LIVE,
+    });
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("is calm for recent results from an earlier commit, and still says they are not the live results", () => {
+    show({
+      status: "HISTORICAL_REVISION",
+      snapshot_commit_sha: SNAP,
+      serving_commit_sha: LIVE,
+      snapshot_timestamp: "2027-01-02T06:00:00Z",
+    });
+    const box = screen.getByTestId("evidence-freshness-warning");
+    expect(box).toHaveAttribute("data-tone", "info");
+    expect(box).toHaveTextContent("build just before the live version");
+    expect(box).toHaveTextContent("not the live version's own results");
+    expect(screen.getByTestId("freshness-stored")).toHaveTextContent(
+      "commit aaaaaaa, saved 2 Jan 2027",
+    );
+    expect(screen.getByTestId("freshness-live")).toHaveTextContent(
+      "commit 1aae796",
+    );
+  });
+
+  it("links to the live commit's own CI checks, built from the serving SHA", () => {
+    show({
+      status: "HISTORICAL_REVISION",
+      snapshot_commit_sha: SNAP,
+      serving_commit_sha: LIVE,
+      snapshot_timestamp: "2027-01-02T06:00:00Z",
+    });
+    expect(screen.getByTestId("freshness-live-checks")).toHaveAttribute(
+      "href",
+      `${REPO}/commit/${LIVE}/checks`,
+    );
+  });
+
+  it("warns strongly when the stored results are more than 7 days old", () => {
+    show({
+      status: "HISTORICAL_REVISION",
+      snapshot_commit_sha: SNAP,
+      serving_commit_sha: LIVE,
+      snapshot_timestamp: "2026-12-20T07:54:21Z",
+    });
+    const box = screen.getByTestId("evidence-freshness-warning");
+    expect(box).toHaveAttribute("data-tone", "warning");
+    expect(box).toHaveTextContent("old and are from an earlier version");
+    expect(box).toHaveTextContent("13 days ago");
+  });
+
+  it("warns strongly, with no checks link, when the live revision is unknown", () => {
+    show({
+      status: "UNKNOWN",
+      snapshot_commit_sha: SNAP,
+      serving_commit_sha: null,
+      snapshot_timestamp: "2027-01-02T06:00:00Z",
+    });
+    const box = screen.getByTestId("evidence-freshness-warning");
+    expect(box).toHaveAttribute("data-tone", "warning");
+    expect(box).toHaveTextContent(
+      "Not known if these results are from the version that is live",
+    );
+    expect(screen.getByTestId("freshness-live")).toHaveTextContent("unknown");
+    expect(
+      screen.queryByTestId("freshness-live-checks"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("warns strongly when the stored results record no commit, and never builds a link from a bad SHA", () => {
+    show({
+      status: "UNKNOWN",
+      snapshot_commit_sha: null,
+      serving_commit_sha: "../evil",
+      snapshot_timestamp: null,
+    });
+    expect(screen.getByTestId("evidence-freshness-warning")).toHaveAttribute(
+      "data-tone",
+      "warning",
+    );
+    expect(
+      screen.queryByTestId("freshness-live-checks"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveAttribute("href", `${REPO}/actions`);
+  });
+
+  it("keeps its styles in EvidenceFreshnessNotice.css, scoped to the notice", () => {
+    expectScopedViewStyles({
+      source: readSource(import.meta.url, "./EvidenceFreshnessNotice.tsx"),
+      css: readSource(import.meta.url, "./EvidenceFreshnessNotice.css"),
+      rootClass: "efn-notice",
+      prefix: "efn",
+    });
+  });
+});

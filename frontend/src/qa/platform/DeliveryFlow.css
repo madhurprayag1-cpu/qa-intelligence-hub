@@ -1,0 +1,44 @@
+.dfl-flow .dfl-honest {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--text-secondary);
+  font-size: 13px;
+}
+
+.dfl-flow .dfl-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+
+.dfl-flow .dfl-step {
+  padding: 12px 14px;
+  border: 1px solid var(--text-secondary);
+}
+
+.dfl-flow .dfl-step-title {
+  display: inline;
+  margin: 0 8px 0 0;
+  font-size: 15px;
+}
+
+.dfl-flow .dfl-how {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.dfl-flow .dfl-text {
+  margin: 6px 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.dfl-flow .dfl-links {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+}

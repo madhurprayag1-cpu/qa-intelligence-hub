@@ -92,6 +92,7 @@ export const QA_SUB_TABS = [
   "catalog",
   "value",
   "engineering",
+  "flow",
 ] as const;
 export type QaSubTab = (typeof QA_SUB_TABS)[number];
 

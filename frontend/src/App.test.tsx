@@ -83,7 +83,7 @@ describe("App", () => {
 
     render(<App />);
 
-    expect(await screen.findByTestId("readonly-demo-banner")).toHaveTextContent("Read-only public demo");
+    expect(await screen.findByTestId("readonly-demo-banner")).toHaveTextContent("You're viewing the live demo");
   });
 
   it("keeps steps that save data switched off until the health check answers (fail-safe)", async () => {
