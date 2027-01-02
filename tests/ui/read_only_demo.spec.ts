@@ -47,7 +47,8 @@ const FIRST_VIEWS = [
   { name: "Booking tracker", url: "/?domain=airline&tab=manage", loaded: '[data-testid="tracker-demo-note"]' },
   // Healthcare saves and lists records in the browser tab, so it hides nothing.
   { name: "Healthcare", url: "/?domain=healthcare&tab=flights", loaded: '[data-testid="select-practitioner"] option' },
-  { name: "FinTech", url: "/?domain=fintech&tab=flights", loaded: '[data-testid="fintech-accounts-hidden"]', notice: "fintech-accounts-hidden" },
+  // FinTech opens and lists accounts in the browser tab, so it hides nothing.
+  { name: "FinTech", url: "/?domain=fintech&tab=flights", loaded: '[data-testid="submit-new-account-btn"]' },
   { name: "E-Commerce", url: "/?domain=ecommerce&tab=flights", loaded: '[data-testid^="product-card-"]', notice: "ecommerce-orders-hidden" },
   { name: "Telecom", url: "/?domain=telecom&tab=flights", loaded: '[data-testid^="plan-card-"]' },
 ] as const;
@@ -111,7 +112,7 @@ test.describe("Read-only public demo", () => {
   const USABLE_BUTTONS: Record<string, string[]> = {
     "Booking tracker": ["clear-demo-bookings-btn"],
     Healthcare: ["submit-patient-btn", "submit-observation-btn", "submit-appointment-btn", "healthcare-reset-btn", "submit-dosage-btn"],
-    FinTech: ["submit-kyc-btn", "submit-fraud-btn"],
+    FinTech: ["submit-kyc-btn", "submit-new-account-btn", "submit-fraud-btn"],
     "E-Commerce": ["ecommerce-refresh-btn", "validate-cart-btn"],
     Telecom: ["telecom-refresh-btn"],
   };
@@ -142,6 +143,22 @@ test.describe("Read-only public demo", () => {
       expect(pressed).toEqual(expect.arrayContaining(USABLE_BUTTONS[view.name] ?? []));
     });
   }
+
+  test("RO-08 FinTech: two demo accounts and a transfer between them work in the tab and save nothing on the server", async ({ page }) => {
+    const hiddenRequests = await openAsPublicDemo(page);
+    await page.goto("/?domain=fintech&tab=flights");
+
+    const open = page.getByTestId("submit-new-account-btn");
+    await expect(open).toBeEnabled({ timeout: 10000 });
+    await open.click();
+    await expect(page.getByTestId("fintech-success-banner")).toContainText("created with initial balance");
+    await open.click();
+    await expect(page.getByTestId("select-transfer-dest").locator("option")).toHaveCount(2);
+    await page.getByTestId("submit-transfer-btn").click();
+    await expect(page.getByTestId("fintech-success-banner")).toContainText("SETTLED");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(hiddenRequests).toEqual([]);
+  });
 
   test("RO-07: every product category of the filter is one the server accepts", async ({ page }) => {
     await openAsPublicDemo(page);
