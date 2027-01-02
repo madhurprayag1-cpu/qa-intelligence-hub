@@ -150,7 +150,7 @@ for (const width of [360, 768, 1280]) {
       await page.goto("/?tab=qa-platform");
       await expect(page.getByTestId("health-status-pill")).toContainText("Backend: HEALTHY");
       await expect(page.getByTestId("stat-total-capabilities")).toHaveText(/^\d+$/);
-      await expect(page.getByTestId("stat-ai-provider")).not.toHaveText("…");
+      await expect(page.getByTestId("stat-total-capabilities")).not.toHaveText("…");
       await page.evaluate(() => document.fonts.ready);
       // The QA page slides up while it opens: measure it at rest.
       await waitForAnimationsToEnd(page.getByRole("main"));

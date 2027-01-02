@@ -400,10 +400,9 @@ describe("App", () => {
 
     await waitFor(() => expect(screen.getByTestId("stat-total-capabilities")).toHaveTextContent("unavailable"));
     await waitFor(() => expect(screen.getByTestId("stat-engineered-defects")).toHaveTextContent("unavailable"));
-    await waitFor(() => expect(screen.getByTestId("stat-ai-provider")).toHaveTextContent("unavailable"));
     expect(screen.getByTestId("stat-engineered-defects")).toHaveTextContent("unavailable");
-    expect(screen.getByTestId("stat-ai-provider")).toHaveTextContent("unavailable");
-    expect(screen.getByTestId("qa-subtab-tests")).toHaveTextContent("Test Explorer (unavailable)");
+    expect(screen.queryByTestId("stat-ai-provider")).not.toBeInTheDocument();
+    expect(screen.getByTestId("qa-subtab-tests")).toHaveTextContent("Test Explorer & History");
     expect(screen.getByTestId("qa-subtab-catalog")).toHaveTextContent("(unavailable)");
     expect(screen.getByTestId("qa-subtab-defects")).toHaveTextContent("(unavailable)");
     expect(screen.queryByText("492")).not.toBeInTheDocument();
@@ -964,13 +963,13 @@ describe("App plain-language help and formatting", () => {
     base_price: 1234.5,
   };
 
-  it("explains SUT and links to the source code", () => {
+  it("has no SUT line or version badge and links to the source code", () => {
     stubBackend();
 
     render(<App />);
 
-    expect(screen.getByTestId("domain-selector-help")).toHaveTextContent("System under test");
-    expect(screen.getByTitle("System under test")).toHaveTextContent("SUT");
+    expect(screen.queryByTestId("domain-selector-help")).not.toBeInTheDocument();
+    expect(screen.queryByText("Platform v0.1")).not.toBeInTheDocument();
     const link = screen.getByTestId("footer-github-link");
     expect(link).toHaveAttribute("href", "https://github.com/madhurprayag1-cpu/qa-intelligence-hub");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");

@@ -270,7 +270,6 @@ function AppShell() {
             <div>
               <h1 className="brand-title">
                 QA Intelligence Hub
-                <span className="brand-badge">Platform v0.1</span>
               </h1>
               <div className="brand-subtitle">
                 Quality engineering portfolio · {domainDemo}
@@ -307,13 +306,12 @@ function AppShell() {
       <nav className="domain-selector-bar" role="region" aria-label="System Under Test Domain Selector" data-testid="domain-selector">
         <div className="domain-selector-group">
           <span className="domain-selector-label" id="domain-selector-label">
-            Domain <abbr title="System under test">SUT</abbr>:
+            Domain
           </span>
           <div
             className="domain-selector-tabs"
             role="tablist"
             aria-label="Domain Selection"
-            aria-describedby="domain-selector-help"
           >
             {DOMAIN_TABS.map((domain) => {
               const selected = activeDomain === domain.id;
@@ -336,9 +334,6 @@ function AppShell() {
               );
             })}
           </div>
-          <span className="jargon-help" id="domain-selector-help" data-testid="domain-selector-help">
-            System under test: the demo app the tests run against. Pick one to explore.
-          </span>
         </div>
         {/* One shared entry for every domain: the QA view does not depend on the domain. */}
         <button

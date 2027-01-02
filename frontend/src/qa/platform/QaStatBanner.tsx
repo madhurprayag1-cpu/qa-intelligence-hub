@@ -12,8 +12,6 @@ export function QaStatBanner({ qa }: { qa: QaPlatformState }) {
     catalogSummaryState,
     defectsState,
     defectsList,
-    aiInfo,
-    aiInfoState,
     latestEvidence,
     latestEvidenceState,
   } = qa;
@@ -31,9 +29,9 @@ export function QaStatBanner({ qa }: { qa: QaPlatformState }) {
         data-testid="stat-card-automated-tests"
         title="Click to open Automated Test Execution Explorer"
       >
-        <span className="stat-label">Automated Test Cases ➔</span>
+        <span className="stat-label">Test Catalog: cases defined ➔</span>
         <span className="stat-value" data-testid="stat-total-capabilities">{displayCount(catalogSummary?.total_capabilities, catalogSummaryState)}</span>
-        <span className="stat-detail">{layers ? `Catalog entries in ${layers} layers` : "Catalog entries"}</span>
+        <span className="stat-detail">{layers ? `Defined in the catalog, across ${layers} layers` : "Defined in the catalog"}</span>
       </div>
       <div
         className={`stat-card clickable-stat-card ${qaSubTab === "runs" ? "active-stat-card" : ""} qpv-clickable`}
@@ -44,7 +42,7 @@ export function QaStatBanner({ qa }: { qa: QaPlatformState }) {
         data-testid="stat-card-quality-gate"
         title="Click to open the Run Explorer"
       >
-        <span className="stat-label">Latest Stored CI Run ➔</span>
+        <span className="stat-label">Latest CI Run: tests executed ➔</span>
         <span className={`stat-value ${result.tone} ${result.label.includes(" ") ? "qpv-stat-sentence" : ""}`} data-testid="stat-latest-run-result">{result.label}</span>
         <span className="stat-detail qpv-run-detail">{result.detail}</span>
         {/* Always there: a line that appears late pushes the sub-tabs down, away from the user's tap. */}
@@ -58,15 +56,6 @@ export function QaStatBanner({ qa }: { qa: QaPlatformState }) {
           {displayCount(defectsState === "ok" ? defectsList.length : null, defectsState)}
         </span>
         <span className="stat-detail">Airline demo only, switched on per request</span>
-      </div>
-      <div className="stat-card">
-        <span className="stat-label">AI Provider</span>
-        <span className="stat-value qpv-text-info" data-testid="stat-ai-provider">
-          {aiInfo ? aiInfo.provider : aiInfoState === "loading" ? "…" : "unavailable"}
-        </span>
-        <span className="stat-detail">
-          {aiInfo ? (aiInfo.mock_active ? "Offline mock, no live model" : "Live provider") : "Provider info not loaded"}
-        </span>
       </div>
     </div>
   );
