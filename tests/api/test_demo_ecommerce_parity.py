@@ -89,7 +89,7 @@ def observe(client, scenario) -> list[dict]:
     return out
 
 
-@pytest.mark.requirement("REQ-EC-CHECKOUT-001")
+@pytest.mark.requirement("REQ-EC-PRICE-001")
 @pytest.mark.parametrize("index", range(len(DATA["scenarios"])))
 def test_demo_ecommerce_scenarios_match_the_real_api(client, index):
     scenario = DATA["scenarios"][index]
