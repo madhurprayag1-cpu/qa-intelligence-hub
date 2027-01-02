@@ -5982,6 +5982,32 @@ export interface components {
             test_name: string | null;
             /** Timestamp */
             timestamp: string | null;
+            /** @description Null when no pass or fail is retained for this test. */
+            trend?: components["schemas"]["QaTestTrend"] | null;
+        };
+        /**
+         * QaTestTrend
+         * @description Direction over the newest retained runs. Skipped, flaky, gap and unrecorded runs are never counted as passes.
+         */
+        QaTestTrend: {
+            /**
+             * Direction
+             * @description UP: all recorded runs passed. DOWN: all failed. RIGHT: mixed.
+             * @enum {string}
+             */
+            direction: "UP" | "RIGHT" | "DOWN";
+            /** Failed */
+            failed: number;
+            /** Label */
+            label: string;
+            /** Other */
+            other: number;
+            /** Passed */
+            passed: number;
+            /** Runs Recorded */
+            runs_recorded: number;
+            /** Runs Requested */
+            runs_requested: number;
         };
         /** QaTraceabilityChain */
         QaTraceabilityChain: {

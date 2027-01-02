@@ -353,7 +353,8 @@ describe("App", () => {
     expect(healthcare).toHaveAttribute("aria-selected", "true");
     expect(airline).toHaveAttribute("aria-selected", "false");
     expect(screen.queryByTestId("tab-flights")).not.toBeInTheDocument();
-    expect(screen.getByTestId("tab-domain-workflow")).toHaveTextContent("Clinical Patient & RX Workflow");
+    expect(screen.queryByTestId("tab-domain-workflow")).not.toBeInTheDocument();
+    expect(screen.getByTestId("tab-qa-platform")).toBeInTheDocument();
     expect(await screen.findByTestId("healthcare-view")).toBeInTheDocument();
   });
 
@@ -399,10 +400,9 @@ describe("App", () => {
 
     await waitFor(() => expect(screen.getByTestId("stat-total-capabilities")).toHaveTextContent("unavailable"));
     await waitFor(() => expect(screen.getByTestId("stat-engineered-defects")).toHaveTextContent("unavailable"));
-    await waitFor(() => expect(screen.getByTestId("stat-ai-provider")).toHaveTextContent("unavailable"));
     expect(screen.getByTestId("stat-engineered-defects")).toHaveTextContent("unavailable");
-    expect(screen.getByTestId("stat-ai-provider")).toHaveTextContent("unavailable");
-    expect(screen.getByTestId("qa-subtab-tests")).toHaveTextContent("Test Explorer (unavailable)");
+    expect(screen.queryByTestId("stat-ai-provider")).not.toBeInTheDocument();
+    expect(screen.getByTestId("qa-subtab-tests")).toHaveTextContent("Test Explorer & History");
     expect(screen.getByTestId("qa-subtab-catalog")).toHaveTextContent("(unavailable)");
     expect(screen.getByTestId("qa-subtab-defects")).toHaveTextContent("(unavailable)");
     expect(screen.queryByText("492")).not.toBeInTheDocument();
@@ -442,7 +442,7 @@ describe("App", () => {
     expect(screen.queryByText("Live In-Process Execution")).not.toBeInTheDocument();
   });
 
-  it("shows the start here panel on the home page", () => {
+  it("shows the welcome panel on the home page", () => {
     stubBackend();
 
     render(<App />);
@@ -457,30 +457,85 @@ describe("App", () => {
     const footer = screen.getByRole("contentinfo");
     expect(await within(footer).findByText("Backend: HEALTHY")).toBeInTheDocument();
     expect(within(footer).getByTestId("ai-provider-pill")).toHaveTextContent(/^AI: /);
-    expect(within(footer).getByRole("button", { name: "Start here" })).toBeInTheDocument();
+    expect(within(footer).getByRole("button", { name: "About" })).toBeInTheDocument();
 
     const header = screen.getByRole("banner");
     expect(within(header).getAllByRole("button")).toEqual([screen.getByTestId("theme-toggle-btn")]);
-    expect(header).not.toHaveTextContent(/Backend|AI:|Start here/);
+    expect(header).not.toHaveTextContent(/Backend|AI:|About/);
   });
 
-  it("reopens the start here panel from the footer after it was dismissed", async () => {
+  it("reopens the welcome panel from the About page after it was dismissed", async () => {
     stubBackend();
     const user = userEvent.setup();
 
     render(<App />);
-    const reopen = screen.getByRole("button", { name: "Start here" });
 
     await user.click(screen.getByTestId("intro-panel-dismiss"));
     expect(screen.queryByTestId("intro-panel")).not.toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveFocus();
 
-    await user.click(reopen);
+    await user.click(screen.getByRole("button", { name: "About" }));
+    expect(screen.getByTestId("about-page")).toBeInTheDocument();
+    await user.click(screen.getByTestId("about-tour"));
+    expect(screen.queryByTestId("about-page")).not.toBeInTheDocument();
     expect(screen.getByTestId("intro-panel")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Start here" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Welcome" })).toHaveFocus();
   });
 
-  it("navigates to each area from the start here tour", async () => {
+  it("opens the About page from the footer, links to the full flow and closes on a tab change", async () => {
+    stubBackend();
+    window.history.replaceState(null, "", "/");
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(within(screen.getByRole("contentinfo")).getByRole("button", { name: "About" }));
+
+    const about = screen.getByTestId("about-page");
+    expect(window.location.search).toBe("?page=about");
+    expect(about).toHaveTextContent("demo with sample data");
+    expect(about).toHaveTextContent("Demo bookings stay in your own browser");
+    expect(within(about).getByTestId("about-go-flow")).toHaveTextContent("See the full flow");
+    expect(about).not.toHaveTextContent(/HERMETIC|household/i);
+
+    await user.click(screen.getByTestId("tab-manage"));
+    expect(screen.queryByTestId("about-page")).not.toBeInTheDocument();
+    expect(window.location.search).not.toContain("page=about");
+  });
+
+  it("keeps the tab bar usable on the About page and returns to About with Back", async () => {
+    stubBackend();
+    window.history.replaceState(null, "", "/");
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "About" }));
+    // The header navigation is not inside anything the About page hides.
+    expect(screen.getByTestId("tab-manage").closest("[hidden]")?.id ?? null).not.toBe("main-tabpanel");
+    expect(screen.getByTestId("about-page")).toBeVisible();
+
+    await user.click(screen.getByTestId("tab-manage"));
+    expect(screen.queryByTestId("about-page")).not.toBeInTheDocument();
+
+    // The entry that was in front of the tab change has no About; the one before it is About.
+    for (let step = 0; step < 2; step += 1) {
+      act(() => {
+        window.history.back();
+      });
+      await waitFor(() => expect(window.location.search).toBe(step === 0 ? "" : "?page=about"));
+    }
+    await waitFor(() => expect(screen.getByTestId("about-page")).toBeInTheDocument());
+  });
+
+  it("does not show the backend and AI status to visitors", () => {
+    stubBackend();
+
+    render(<App />);
+
+    expect(screen.getByTestId("health-status-pill").closest("p")).toHaveClass("visually-hidden");
+    expect(screen.getByTestId("ai-provider-pill").closest("p")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("navigates to each area from the welcome tour", async () => {
     stubBackend();
     const user = userEvent.setup();
 
@@ -488,7 +543,7 @@ describe("App", () => {
     expect(screen.getByTestId("intro-tour-go-flights")).toHaveAttribute("aria-current", "step");
 
     await user.click(screen.getByTestId("intro-tour-go-manage"));
-    expect(screen.getByTestId("tab-manage")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("tab-manage")).toHaveAttribute("aria-current", "true");
     expect(window.location.search).toBe("?tab=manage");
 
     await user.click(screen.getByTestId("intro-tour-go-domains"));
@@ -496,7 +551,7 @@ describe("App", () => {
     expect(window.location.search).toBe("?domain=healthcare");
 
     await user.click(screen.getByTestId("intro-tour-go-qa-tests"));
-    expect(screen.getByTestId("tab-qa-platform")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("tab-qa-platform")).toHaveAttribute("aria-current", "page");
     expect(await screen.findByTestId("qa-subtab-tests")).toHaveClass("active");
     await waitFor(() => expect(new URLSearchParams(window.location.search).get("subtab")).toBe("tests"));
     expect(screen.getByTestId("intro-tour-go-qa-tests")).toHaveAttribute("aria-current", "step");
@@ -506,7 +561,7 @@ describe("App", () => {
 
     await user.click(screen.getByTestId("intro-tour-go-flights"));
     expect(screen.getByTestId("domain-select-airline")).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("tab-flights")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("tab-flights")).toHaveAttribute("aria-current", "true");
     expect(window.location.search).toBe("");
   });
 });
@@ -534,7 +589,7 @@ describe("App keeps the domain and tab in the URL", () => {
     render(<App />);
 
     expect(await screen.findByTestId("search-flights-btn")).toBeInTheDocument();
-    expect(screen.getByTestId("tab-flights")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("tab-flights")).toHaveAttribute("aria-current", "true");
     expect(window.location.search).toBe("");
   });
 
@@ -564,7 +619,7 @@ describe("App keeps the domain and tab in the URL", () => {
     render(<App />);
 
     expect(screen.getByTestId("domain-select-healthcare")).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("tab-qa-platform")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("tab-qa-platform")).toHaveAttribute("aria-current", "page");
     expect(await screen.findByTestId("qa-subtab-overview")).toBeInTheDocument();
   });
 
@@ -580,7 +635,7 @@ describe("App keeps the domain and tab in the URL", () => {
       window.history.back();
     });
 
-    await waitFor(() => expect(screen.getByTestId("tab-flights")).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() => expect(screen.getByTestId("tab-flights")).toHaveAttribute("aria-current", "true"));
     expect(await screen.findByTestId("search-flights-btn")).toBeInTheDocument();
     expect(window.location.search).toBe("");
   });
@@ -712,7 +767,7 @@ describe("App hands a paid booking to the tracker", () => {
 
     await user.click(screen.getByRole("button", { name: /View in Tracker/ }));
 
-    expect(screen.getByTestId("tab-manage")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("tab-manage")).toHaveAttribute("aria-current", "true");
     expect(window.location.search).toBe("?tab=manage");
     expect(await screen.findByTestId("lookup-input")).toHaveValue("QAH-4141");
     // The booking flow's success message stays with the booking flow.
@@ -824,7 +879,7 @@ describe("App accessibility", () => {
     render(<App />);
 
     expect(screen.getByRole("tab", { name: "Airline (NDC-inspired)" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Flight Booking & 3DS" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Flight Booking & 3DS", hidden: true })).toHaveAttribute("aria-current", "true");
   });
 
   // The demos borrow terms from NDC and FHIR and do not implement the standards.
@@ -843,57 +898,106 @@ describe("App accessibility", () => {
     ]);
   });
 
-  it("links each main tab to the tab panel and uses a roving tabindex", async () => {
+  it("offers the airline views in a dropdown that names the open view", async () => {
     stubBackend();
     const user = userEvent.setup();
 
     render(<App />);
 
-    const tablist = screen.getByRole("tablist", { name: "Main Navigation" });
-    const tabs = within(tablist).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.getAttribute("data-testid"))).toEqual(["tab-flights", "tab-manage", "tab-qa-platform"]);
-    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1]);
-    tabs.forEach((tab) => expect(tab).toHaveAttribute("aria-controls", "main-tabpanel"));
-    expect(document.getElementById("main-tabpanel")).toHaveAttribute("role", "tabpanel");
-    expect(document.getElementById("main-tabpanel")).toHaveAttribute("aria-labelledby", "main-tab-flights");
+    const trigger = screen.getByTestId("airline-view-menu");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveTextContent("Flight Booking & 3DS");
+    expect(screen.getByTestId("tab-manage")).not.toBeVisible();
+    expect(document.getElementById("main-tabpanel")).toHaveAttribute("aria-labelledby", "airline-view-menu");
 
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
     await user.click(screen.getByTestId("tab-manage"));
 
-    expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, 0, -1]);
-    expect(screen.getByTestId("tab-manage")).toHaveAttribute("aria-selected", "true");
-    expect(document.getElementById("main-tabpanel")).toHaveAttribute("aria-labelledby", "main-tab-manage");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveTextContent("Track Booking");
+    expect(screen.getByTestId("tab-manage")).toHaveAttribute("aria-current", "true");
   });
 
-  it("moves focus between main tabs with arrow keys, Home and End, and selects with Enter", async () => {
+  it("drives a dropdown with the keyboard: arrows open and move, Escape closes, Enter selects", async () => {
     stubBackend();
     const user = userEvent.setup();
 
     render(<App />);
 
+    const trigger = screen.getByTestId("airline-view-menu");
     const flights = screen.getByTestId("tab-flights");
     const manage = screen.getByTestId("tab-manage");
-    const qa = screen.getByTestId("tab-qa-platform");
 
-    act(() => flights.focus());
-    await user.keyboard("{ArrowRight}");
+    act(() => trigger.focus());
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => expect(flights).toHaveFocus());
+    await user.keyboard("{ArrowDown}");
     expect(manage).toHaveFocus();
-    // Moving focus does not select (manual activation).
-    expect(flights).toHaveAttribute("aria-selected", "true");
-
-    await user.keyboard("{ArrowRight}");
-    expect(qa).toHaveFocus();
-    await user.keyboard("{ArrowRight}");
-    expect(flights).toHaveFocus();
-    await user.keyboard("{ArrowLeft}");
-    expect(qa).toHaveFocus();
-    await user.keyboard("{Home}");
+    await user.keyboard("{ArrowDown}");
     expect(flights).toHaveFocus();
     await user.keyboard("{End}");
-    expect(qa).toHaveFocus();
+    expect(manage).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
 
+    await user.keyboard("{ArrowUp}");
+    await waitFor(() => expect(manage).toHaveFocus());
     await user.keyboard("{Enter}");
-    expect(qa).toHaveAttribute("aria-selected", "true");
-    expect(qa.tabIndex).toBe(0);
+    expect(manage).toHaveAttribute("aria-current", "true");
+    expect(trigger).toHaveFocus();
+  });
+
+  it("groups the QA sections into four dropdowns and names the open page on its trigger", async () => {
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    await user.click(screen.getByTestId("tab-qa-platform"));
+    const nav = await screen.findByRole("navigation", { name: "QA sections" });
+    const triggers = within(nav).getAllByRole("button", { expanded: false });
+    expect(triggers.map((button) => button.getAttribute("data-testid"))).toEqual([
+      "qa-menu-start",
+      "qa-menu-results",
+      "qa-menu-quality",
+      "qa-menu-ai",
+    ]);
+    expect(screen.getByTestId("qa-menu-start")).toHaveTextContent("Architecture Overview");
+    expect(screen.getByTestId("qa-menu-results")).not.toHaveTextContent("Test Explorer");
+
+    await user.click(screen.getByTestId("qa-menu-results"));
+    await user.click(screen.getByTestId("qa-subtab-tests"));
+    expect(screen.getByTestId("qa-menu-results")).toHaveTextContent("Test Explorer & History");
+    expect(screen.getByTestId("qa-menu-start")).not.toHaveTextContent("Architecture Overview");
+  });
+
+  it("closes a dropdown when a click lands outside it", async () => {
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    const trigger = screen.getByTestId("airline-view-menu");
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await user.click(document.body);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens the shared QA entry from the domain bar and marks it as the current page", async () => {
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    const qa = screen.getByTestId("tab-qa-platform");
+    expect(qa).not.toHaveAttribute("aria-current");
+    await user.click(qa);
+    expect(qa).toHaveAttribute("aria-current", "page");
+    expect(document.getElementById("main-tabpanel")).toHaveAttribute("aria-labelledby", "main-tab-qa-platform");
+    expect(screen.getByTestId("airline-view-menu")).not.toHaveTextContent("Flight Booking");
   });
 
   it("moves focus between domain tabs with arrow keys and selects with Space", async () => {
@@ -924,18 +1028,6 @@ describe("App accessibility", () => {
     expect(airline.tabIndex).toBe(-1);
     expect(document.getElementById("domain-tabpanel")).toHaveAttribute("aria-labelledby", "domain-tab-healthcare");
   });
-
-  it("ignores other keys on a tab list", async () => {
-    stubBackend();
-    const user = userEvent.setup();
-
-    render(<App />);
-
-    const flights = screen.getByTestId("tab-flights");
-    act(() => flights.focus());
-    await user.keyboard("{ArrowDown}");
-    expect(flights).toHaveFocus();
-  });
 });
 
 describe("App plain-language help and formatting", () => {
@@ -952,13 +1044,13 @@ describe("App plain-language help and formatting", () => {
     base_price: 1234.5,
   };
 
-  it("explains SUT and links to the source code", () => {
+  it("has no SUT line or version badge and links to the source code", () => {
     stubBackend();
 
     render(<App />);
 
-    expect(screen.getByTestId("domain-selector-help")).toHaveTextContent("System under test");
-    expect(screen.getByTitle("System under test")).toHaveTextContent("SUT");
+    expect(screen.queryByTestId("domain-selector-help")).not.toBeInTheDocument();
+    expect(screen.queryByText("Platform v0.1")).not.toBeInTheDocument();
     const link = screen.getByTestId("footer-github-link");
     expect(link).toHaveAttribute("href", "https://github.com/madhurprayag1-cpu/qa-intelligence-hub");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
@@ -968,7 +1060,7 @@ describe("App plain-language help and formatting", () => {
     expect(feedback).toHaveAttribute("target", "_blank");
     expect(feedback).toHaveAttribute("rel", "noopener noreferrer");
     const glossary = screen.getByTestId("footer-glossary");
-    expect(glossary).toHaveTextContent("HERMETIC");
+    expect(glossary).not.toHaveTextContent("HERMETIC");
     expect(glossary).toHaveTextContent("pain.001.001.09");
   });
 

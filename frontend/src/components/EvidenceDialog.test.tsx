@@ -149,6 +149,19 @@ describe("EvidenceDialog", () => {
     expect(mock.mock.calls[3]?.[0]).toMatch(/qa\/tests\/older-id\?run_id=RUN-CI-41-ABCDEF12$/);
   });
 
+  it("opens on the History tab when asked to", async () => {
+    const history = {
+      test_id: "x", requested_runs: 20, retained_runs: 0, matched_runs: 0, scanned_runs: 0, unreadable_files: 0,
+      history_complete: false, selection_complete: true,
+      summary: { passed: 0, failed: 0, flaky: 0, retried: 0, evidence_gap: 0, not_recorded: 0, other: 0, fail_to_pass: 0 },
+      items: [],
+    };
+    stubFetch((url) => String(url).includes("/qa/test-history") ? jsonResponse(history) : jsonResponse(evidence));
+    render(<EvidenceDialog testId="CAP-AIR-SEARCH" initialTab="history" onClose={() => {}} />);
+    expect(await screen.findByTestId("evidence-history-coverage")).toBeInTheDocument();
+    expect(screen.queryByTestId("evidence-result")).not.toBeInTheDocument();
+  });
+
   it("adds nothing for the values that were not stored", async () => {
     const { dialog } = await openDialog({
       ...evidence,
