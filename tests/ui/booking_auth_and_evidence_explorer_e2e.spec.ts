@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { openQaSubTab } from "./helpers/qaNav";
 
 // TEST 14 starts from the dark theme; with nothing saved the theme follows the
 // OS colour scheme, so emulate a dark OS setting.
@@ -151,7 +152,7 @@ async function mockEvidenceApi(page: Page): Promise<void> {
 
 async function openQaTab(page: Page, subtab: "tests" | "runs"): Promise<void> {
   await page.getByTestId("tab-qa-platform").click();
-  await page.getByTestId(`qa-subtab-${subtab}`).click();
+  await openQaSubTab(page, subtab);
 }
 
 /** Where the keyboard focus is, seen from the open dialog. "none" is the browser's own controls. */
@@ -264,7 +265,7 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
 
     // 2. Assert the browser uses same-origin API routing in production-like hosting.
     const apiRequest = page.waitForRequest((request) => request.url().includes("/qa/tests"));
-    await page.locator('[data-testid="qa-subtab-tests"]').click();
+    await openQaSubTab(page, "tests");
     const request = await apiRequest;
     const requestUrl = new URL(request.url());
     const pageUrl = new URL(page.url());
@@ -298,7 +299,7 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
 
   test("TEST 4: Select PASSED filter and verify genuine passed test count", async ({ page }) => {
     await page.locator('[data-testid="tab-qa-platform"]').click();
-    await page.locator('[data-testid="qa-subtab-tests"]').click();
+    await openQaSubTab(page, "tests");
 
     // Click PASSED filter
     await page.locator('[data-testid="filter-status-passed"]').click();
@@ -319,7 +320,7 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
 
   test("TEST 5: Click one passed test to open detailed Test Evidence drawer", async ({ page }) => {
     await page.locator('[data-testid="tab-qa-platform"]').click();
-    await page.locator('[data-testid="qa-subtab-tests"]').click();
+    await openQaSubTab(page, "tests");
 
     // Find first evidence button and click
     const evidenceBtn = page.locator('button[data-testid^="view-evidence-btn-"]').first();
@@ -344,7 +345,7 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
     });
 
     await page.locator('[data-testid="tab-qa-platform"]').click();
-    await page.locator('[data-testid="qa-subtab-tests"]').click();
+    await openQaSubTab(page, "tests");
 
     await expect(page.locator('[data-testid="test-explorer-unavailable"]')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('[data-testid="test-explorer-error"]')).toContainText("Failed to fetch QA tests");
@@ -407,7 +408,7 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
 
   test("TEST 6C: Evidence drawer shows the stored facts of a real record and no generated check", async ({ page }) => {
     await page.locator('[data-testid="tab-qa-platform"]').click();
-    await page.locator('[data-testid="qa-subtab-tests"]').click();
+    await openQaSubTab(page, "tests");
 
     const evidenceBtn = page.locator('button[data-testid^="view-evidence-btn-"]').first();
     await expect(evidenceBtn).toBeVisible({ timeout: 10000 });
@@ -447,7 +448,7 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
 
   test("TEST 7 & 8: Open Run Explorer and select an execution run", async ({ page }) => {
     await page.locator('[data-testid="tab-qa-platform"]').click();
-    await page.locator('[data-testid="qa-subtab-runs"]').click();
+    await openQaSubTab(page, "runs");
 
     // Verify Run Explorer view
     await expect(page.locator('[data-testid="run-explorer-container"]')).toBeVisible();
@@ -464,7 +465,7 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
 
   test("TEST 9: Verify run summary metadata and result", async ({ page }) => {
     await page.locator('[data-testid="tab-qa-platform"]').click();
-    await page.locator('[data-testid="qa-subtab-runs"]').click();
+    await openQaSubTab(page, "runs");
 
     await expect(page.locator('[data-testid="run-summary-view"]')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('[data-testid="run-summary-view"]')).toContainText("RUN SUMMARY");
@@ -485,7 +486,7 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
 
   test("TEST 10: Open a domain breakdown card and filter run tests", async ({ page }) => {
     await page.locator('[data-testid="tab-qa-platform"]').click();
-    await page.locator('[data-testid="qa-subtab-runs"]').click();
+    await openQaSubTab(page, "runs");
 
     // Find Airline domain card
     const airlineDomainCard = page.locator('[data-testid="domain-card-airline"]');
@@ -496,7 +497,7 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
 
   test("TEST 11: Open a layer filter and verify test suite isolation", async ({ page }) => {
     await page.locator('[data-testid="tab-qa-platform"]').click();
-    await page.locator('[data-testid="qa-subtab-runs"]').click();
+    await openQaSubTab(page, "runs");
 
     const layerBtn = page.locator('button[data-testid^="layer-btn-"]').first();
     await expect(layerBtn).toBeVisible({ timeout: 10000 });
@@ -506,7 +507,7 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
 
   test("TEST 12: Direct Capability ID search retrieves metadata and the latest stored result", async ({ page }) => {
     await page.locator('[data-testid="tab-qa-platform"]').click();
-    await page.locator('[data-testid="qa-subtab-runs"]').click();
+    await openQaSubTab(page, "runs");
 
     // Search capability ID
     const searchInput = page.locator('[data-testid="cap-search-input"]');
@@ -522,7 +523,7 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
 
   test("TEST 13: Open execution evidence from run drill-down table", async ({ page }) => {
     await page.locator('[data-testid="tab-qa-platform"]').click();
-    await page.locator('[data-testid="qa-subtab-runs"]').click();
+    await openQaSubTab(page, "runs");
 
     const viewEvidenceBtn = page.locator('button[data-testid^="view-run-evidence-"]').first();
     await expect(viewEvidenceBtn).toBeVisible({ timeout: 15000 });
@@ -545,12 +546,12 @@ test.describe("Booking Authorization & Test Evidence Explorer E2E", () => {
 
     // 3. Open Test Explorer in light mode
     await page.locator('[data-testid="tab-qa-platform"]').click();
-    await page.locator('[data-testid="qa-subtab-tests"]').click();
+    await openQaSubTab(page, "tests");
     await expect(page.locator('[data-testid="test-explorer-container"]')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('[data-testid="test-evidence-table"]')).toBeVisible({ timeout: 15000 });
 
     // 4. Open Run Explorer in light mode
-    await page.locator('[data-testid="qa-subtab-runs"]').click();
+    await openQaSubTab(page, "runs");
     await expect(page.locator('[data-testid="run-explorer-container"]')).toBeVisible();
 
     // 5. Toggle back to dark mode

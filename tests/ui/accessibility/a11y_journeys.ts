@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { EcommercePage } from "../pages/EcommercePage";
 import { TelecomPage } from "../pages/TelecomPage";
+import { openQaSubTab } from "../helpers/qaNav";
 
 /**
  * Shared steps for the axe journeys that were missing from
@@ -71,7 +72,7 @@ export async function openTelecomPlans(page: Page): Promise<void> {
 export async function openRunExplorer(page: Page, evidenceTimeout?: number): Promise<void> {
   await page.goto("/");
   await page.getByTestId("tab-qa-platform").click();
-  await page.getByTestId("qa-subtab-runs").click();
+  await openQaSubTab(page, "runs");
   await page.getByTestId("run-explorer-container").waitFor();
   await page.getByTestId("runs-list-panel").waitFor();
   await page.getByTestId(/^view-run-evidence-/).first().waitFor({ timeout: evidenceTimeout });

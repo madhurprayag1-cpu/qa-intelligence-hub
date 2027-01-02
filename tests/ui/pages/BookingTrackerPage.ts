@@ -1,5 +1,6 @@
 import { expect, Locator, Page } from "@playwright/test";
 import { BasePage } from "../core/BasePage";
+import { openAirlineView } from "../helpers/qaNav";
 
 export class BookingTrackerPage extends BasePage {
   readonly tabManage: Locator;
@@ -16,7 +17,7 @@ export class BookingTrackerPage extends BasePage {
   }
 
   async navigateToTracker() {
-    await this.tabManage.click();
+    await openAirlineView(this.page, "manage");
     await expect(this.lookupInput).toBeVisible();
   }
 
