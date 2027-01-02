@@ -55,14 +55,16 @@ def test_the_data_branch_is_never_force_pushed_and_never_main():
 
 
 @pytest.mark.requirement("REQ-RESULTS-006")
-def test_the_release_waits_for_the_exact_commit_and_stops_when_it_never_comes():
+def test_the_release_waits_and_only_an_absent_file_may_pass_with_a_warning():
     gate = RELEASE.split("\n  preflight:", 1)[0]
-    step = gate.split("- name: Require published test results for this exact commit", 1)[1]
+    step = gate.split("- name: Check published test results for this exact commit", 1)[1]
     assert "steps.tip.outputs.current == 'true'" in step
-    assert "results/$GITHUB_SHA.json.gz.b64?ref=test-results-data" in step
-    assert '--sha "$GITHUB_SHA" --require-no-failures' in step
-    assert "exit 1" in step and "seq 60" in step
-    # The switch skips this step only, never the CI or semantic checks.
-    assert gate.count("RESULTS_PUBLISH_REQUIRED") == 2 and "vars.RESULTS_PUBLISH_REQUIRED != 'false'" in step
+    assert "results/$GITHUB_SHA.json.gz.b64?ref=test-results-data" in step and "seq 30" in step
+    # A present file is always validated, and a set-but-invalid one stops the release (no `|| true`).
+    assert '--sha "$GITHUB_SHA" --require-no-failures' in step and "|| true" not in step
+    # Absent after the wait: a warning by default, an error only when the owner made it required.
+    assert '[ "$REQUIRED" = "true" ]' in step and step.index("::error") < step.index("::warning")
+    # The variable "false" skips only this step, never the CI or semantic checks.
+    assert "vars.RESULTS_PUBLISH_REQUIRED != 'false'" in step
     assert "scripts/check_sha_green.py" in gate and "check_semantic_release.py" in gate
-    assert "timeout-minutes: 100" in gate
+    assert "timeout-minutes: 90" in gate
