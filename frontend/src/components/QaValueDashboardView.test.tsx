@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { QaValueMetric, QaValueMetrics } from "../types";
 import { jsonResponse, stubFetch } from "../test/fetchMock";
 import { QaValueDashboardView } from "./QaValueDashboardView";
@@ -201,5 +201,34 @@ describe("QaValueDashboardView", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Failed to load QA value metrics (HTTP 500)");
     expect(screen.queryByTestId("qa-value-loading")).not.toBeInTheDocument();
+  });
+});
+
+
+describe("snapshot staleness", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  async function renderAt(now: string, generatedAt: string) {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse(now));
+    stubFetch(() => jsonResponse(buildMetrics({ generated_at: generatedAt })));
+    render(<QaValueDashboardView />);
+    await screen.findByTestId("qa-value-provenance");
+  }
+
+  it("warns with whole days when older than 7 days", async () => {
+    await renderAt("2027-01-02T12:00:00Z", "2026-12-25T11:00:00Z");
+    expect(screen.getByRole("status").textContent).toContain("Snapshot is 8 days old");
+  });
+  it("shows no warning at exactly 7 days", async () => {
+    await renderAt("2027-01-02T12:00:00Z", "2026-12-26T12:00:00Z");
+    expect(screen.queryByTestId("qa-value-stale")).toBeNull();
+  });
+  it("shows no warning when generated today", async () => {
+    await renderAt("2027-01-02T12:00:00Z", "2027-01-02T12:00:00Z");
+    expect(screen.queryByTestId("qa-value-stale")).toBeNull();
+  });
+  it("does not crash or warn on an invalid date", async () => {
+    await renderAt("2027-01-02T12:00:00Z", "not-a-date");
+    expect(screen.queryByTestId("qa-value-stale")).toBeNull();
   });
 });
