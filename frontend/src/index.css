@@ -2116,9 +2116,13 @@ body {
 
 /* Below 768px the two bars are too tall to stay on screen while scrolling. */
 @media (max-width: 767px) {
-  .app-header,
-  .domain-selector-bar {
+  .app-header {
     position: static;
+  }
+
+  /* Relative, not static: the phone menus are positioned against this bar. */
+  .domain-selector-bar {
+    position: relative;
   }
 
   #main-tabpanel :is(h2, h3) {
@@ -2737,9 +2741,19 @@ body {
   white-space: normal;
 }
 
+/* Phones: the list spans its whole bar, so it never runs past the screen edge. */
 @media (max-width: 640px) {
+  .nav-menu {
+    position: static;
+  }
+
   .nav-menu-list {
-    min-width: min(260px, calc(100vw - 24px));
+    left: 0;
+    right: 0;
+    min-width: 0;
+    max-width: none;
+    margin-top: 6px;
+    top: auto;
   }
 }
 

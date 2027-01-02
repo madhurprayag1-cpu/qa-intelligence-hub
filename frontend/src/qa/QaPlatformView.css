@@ -1431,6 +1431,7 @@
 
 /* Sub-tabs as four dropdown menus on one row (the menus themselves are styled in index.css). */
 .qa-platform-view .qpv-subnav-menus {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
