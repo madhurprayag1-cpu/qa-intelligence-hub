@@ -317,3 +317,22 @@ def test_class_based_pytest_id_resolves_to_its_module_file(evidence_dir):
     _run(evidence_dir, 2, "b" * 40, [_record("PASS", test_id=class_id)])
     explanation = get_test_history(class_id, limit=10)["items"][0]["explanation"]
     assert explanation["test_file_changed"] is True
+
+
+@pytest.mark.parametrize("layer", ["playwright", "pytest", "vitest"])
+def test_redacted_identity_is_never_read_as_a_file_so_change_is_unknown(evidence_dir, layer):
+    redacted = f"{layer}::redacted-id-" + "a1" * 16
+    _changes_file(evidence_dir, "a" * 40, "b" * 40, ["tests/ui/all_views_a11y.spec.ts", "README.md"])
+    _run(evidence_dir, 1, "a" * 40, [_record("FAIL", test_id=redacted)])
+    _run(evidence_dir, 2, "b" * 40, [_record("PASS", test_id=redacted)])
+    explanation = get_test_history(redacted, limit=10)["items"][0]["explanation"]
+    assert explanation["test_file_changed"] is None
+    assert "not recorded" in explanation["likely_cause"]
+
+
+def test_playwright_spec_name_still_matches_a_changed_spec(evidence_dir):
+    spec_id = "playwright::all_views_a11y.spec.ts:10::A11Y-1: views"
+    _changes_file(evidence_dir, "a" * 40, "b" * 40, ["tests/ui/accessibility/all_views_a11y.spec.ts"])
+    _run(evidence_dir, 1, "a" * 40, [_record("FAIL", test_id=spec_id)])
+    _run(evidence_dir, 2, "b" * 40, [_record("PASS", test_id=spec_id)])
+    assert get_test_history(spec_id, limit=10)["items"][0]["explanation"]["test_file_changed"] is True
