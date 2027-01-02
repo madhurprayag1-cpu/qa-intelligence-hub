@@ -128,7 +128,7 @@ def _dev_problems(a: Analysis, out: Path, repo: Path, approved: tuple[str, ...])
         return ["frozen tests belong to a different analysis"]
     changed = [
         p
-        for p in _git(repo, "diff", "--name-only", f"{freeze_sha}..HEAD").splitlines()
+        for p in _git(repo, "diff", "--no-renames", "--name-only", f"{freeze_sha}..HEAD").splitlines()
         if p and p not in GENERATED_PATHS
     ]
     current = {p: b for p, _ in frozen.files if (b := _blob(repo, "HEAD", p)) is not None}
@@ -146,9 +146,9 @@ def cmd_gate(args: argparse.Namespace) -> int:
     a = _analysis(args)
     out, repo = Path(args.out), Path(args.repo)
     frozen, _ = _frozen(out)
-    changed = [p for p in _git(repo, "diff", "--name-only", f"{args.base_sha}..HEAD").splitlines() if p]
+    changed = [p for p in _git(repo, "diff", "--no-renames", "--name-only", f"{args.base_sha}..HEAD").splitlines() if p]
     lines = 0
-    for row in _git(repo, "diff", "--numstat", f"{args.base_sha}..HEAD").splitlines():
+    for row in _git(repo, "diff", "--no-renames", "--numstat", f"{args.base_sha}..HEAD").splitlines():
         added, removed, _ = row.split("\t", 2)
         lines += (int(added) if added.isdigit() else 10**6) + (int(removed) if removed.isdigit() else 10**6)
     roles, review = _json(Path(args.roles)), _json(Path(args.review))
