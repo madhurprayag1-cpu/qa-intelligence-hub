@@ -2,12 +2,13 @@ import type React from "react";
 import { useState } from "react";
 import { cancelBooking, getBookingById, getBookingByReference, getPayment } from "../api";
 import type { Booking, PaymentResponse } from "../types";
+import { cancelDemoBooking, clearDemoBookings, findDemoBooking } from "./demoBooking";
 
 /**
  * State of the booking tracker (lookup, payment audit, cancellation) with its
  * own loading, error and success messages, separate from the booking flow.
  */
-export function useManageBooking() {
+export function useManageBooking(demoMode = false) {
   const [lookupQuery, setLookupQuery] = useState("");
   const [lookupBooking, setLookupBooking] = useState<Booking | null>(null);
   const [lookupPayment, setLookupPayment] = useState<PaymentResponse | null>(null);
@@ -24,6 +25,17 @@ export function useManageBooking() {
     setLookupBooking(null);
     setLookupPayment(null);
     try {
+      if (demoMode) {
+        const found = findDemoBooking(lookupQuery);
+        if (!found) {
+          throw new Error(
+            "No demo booking with that reference in this browser tab. Only bookings you made here can be looked up.",
+          );
+        }
+        setLookupBooking(found.booking);
+        setLookupPayment(found.payment);
+        return;
+      }
       let b: Booking;
       if (lookupQuery.startsWith("QAH-")) {
         b = await getBookingByReference(lookupQuery.trim());
@@ -53,7 +65,7 @@ export function useManageBooking() {
     setLoading(true);
     setError(null);
     try {
-      const res = await cancelBooking(lookupBooking.id);
+      const res = demoMode ? cancelDemoBooking(lookupBooking.id) : await cancelBooking(lookupBooking.id);
       setSuccessMsg(
         `Booking ${res.reference} cancelled. Seats released: ${res.seats_released}. Refund status: ${res.refund_status}`
       );
@@ -68,7 +80,18 @@ export function useManageBooking() {
     }
   };
 
+  /** Forgets every demo booking of this tab and the lookup result on screen. */
+  const handleClearDemoBookings = () => {
+    clearDemoBookings();
+    setLookupBooking(null);
+    setLookupPayment(null);
+    setError(null);
+    setSuccessMsg("Demo bookings cleared from this browser tab.");
+  };
+
   return {
+    demoMode,
+    handleClearDemoBookings,
     lookupQuery,
     setLookupQuery,
     lookupBooking,
