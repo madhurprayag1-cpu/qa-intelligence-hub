@@ -4,6 +4,7 @@ import { SectionBanners, StatusBanner } from "../components/SectionBanners";
 import { StaffSignIn } from "../components/StaffSignIn";
 import type { AIProviderStatusData } from "../types";
 import "./QaPlatformView.css";
+import { DeliveryFlow } from "./platform/DeliveryFlow";
 import { EngineeringOverview } from "./platform/EngineeringOverview";
 import { QaAiTab } from "./platform/QaAiTab";
 import { QaCatalogTab } from "./platform/QaCatalogTab";
@@ -55,9 +56,10 @@ export function QaPlatformView({ qa, aiProviderStatus, readOnlyDemo: readOnlyDem
     <>
       {readOnlyDemo && (
         <StatusBanner tone="info" testId="qa-readonly-demo-banner">
-          Read-only public demo: the catalogs, explorers, assistants, impact analysis and locator suggestion work, but
-          actions that run jobs or save results (scripted pipeline runner, test runner, in-process benchmark, quality
-          gate evaluation, payload pattern checker) are switched off here. CI tests cover them.
+          You&apos;re viewing the live demo. The catalogs, explorers, assistants, impact analysis and locator suggestion
+          work. Actions that run jobs or save results (pipeline runner, test runner, benchmark, quality gate
+          evaluation, payload pattern checker) are turned off to keep the demo safe for everyone; CI tests cover
+          them. To see how a requirement reaches production, open &quot;See the full flow&quot;.
         </StatusBanner>
       )}
       <SectionBanners error={qa.error} successMsg={qa.successMsg} readOnlyBannerShown={readOnlyDemo} />
@@ -101,6 +103,7 @@ export function QaPlatformView({ qa, aiProviderStatus, readOnlyDemo: readOnlyDem
           {/* SUBTAB 1: ARCHITECTURE OVERVIEW */}
           {qaSubTab === "overview" && <QaOverviewTab />}
           {qaSubTab === "engineering" && <EngineeringOverview qa={qa} />}
+          {qaSubTab === "flow" && <DeliveryFlow />}
 
           {/* SUBTAB 2: DEFECT ENGINEERING CATALOG */}
           {qaSubTab === "defects" && <QaDefectsTab qa={qa} />}

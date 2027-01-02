@@ -52,7 +52,8 @@ def test_list_tests_endpoint_with_status_filtering(client: TestClient):
     assert "passed_count" in all_data
     freshness = all_data.get("evidence_freshness")
     assert isinstance(freshness, dict)
-    assert freshness.get("status") in {"CURRENT_REVISION", "HISTORICAL_REVISION", "UNKNOWN"}
+    assert freshness.get("status") in {"CURRENT_REVISION", "RECENT_REVISION", "HISTORICAL_REVISION", "UNKNOWN"}
+    assert freshness.get("source") in {"published_for_revision", "stored"}
     assert "snapshot_commit_sha" in freshness
     assert "serving_commit_sha" in freshness
     assert freshness.get("message")

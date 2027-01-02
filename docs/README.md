@@ -78,6 +78,8 @@ Steps only the repository owner takes (production, dashboards, secrets).
 | [domain-extension-guide.md](domain-extension-guide.md) | Domain-pack architecture: platform core vs. domain packs |
 | [FDE_ONBOARD_A_DOMAIN.md](FDE_ONBOARD_A_DOMAIN.md) | Checklist of every place a new domain touches, with a worked example |
 | [ROADMAP.md](ROADMAP.md) | Phases, milestones and status |
+| [AUTONOMOUS_RUNBOOK.md](AUTONOMOUS_RUNBOOK.md) | Runbook for one requirement from issue to production: who does each step, where results are recorded, where approval sits |
+| [REQUIREMENT_TEMPLATE.md](REQUIREMENT_TEMPLATE.md) | One-page requirement template matching the feature-request form |
 | [AUTONOMOUS_DELIVERY.md](AUTONOMOUS_DELIVERY.md) | Proposed seven-phase autonomous delivery roadmap, release evidence, business pilots and production-readiness gates |
 | [OWNER_LEDGER_POSTGRES_REFERENCE.md](OWNER_LEDGER_POSTGRES_REFERENCE.md) | Inactive synthetic PostgreSQL owner ledger transport and disposable rehearsal |
 

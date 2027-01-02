@@ -1,20 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import {
-  calculatePediatricDosage,
-  createHealthcarePatient,
-  fetchHealthcareAppointments,
-  fetchHealthcareObservations,
-  fetchHealthcarePatients,
-  fetchHealthcarePractitioners,
-  isAbortError,
-  recordHealthcareObservation,
-  scheduleHealthcareAppointment,
-} from "../api";
+import { calculatePediatricDosage, fetchHealthcarePractitioners, isAbortError } from "../api";
+import { DemoNote } from "../demo/DemoNote";
+import { DEMO_HEALTHCARE_API, REAL_HEALTHCARE_API } from "../demo/healthcareApi";
 import { HEALTH_CHECK_FAILED, useDemoReads } from "../hooks/useDemoReads";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { LoadError, LoadingSkeleton } from "./DataState";
 import { DefectSwitchOffNote, HiddenInDemoNotice } from "./HiddenInDemo";
-import { useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
+import { useDemoWrites, useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
 import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { HealthcareAppointmentsView } from "./HealthcareAppointmentsView";
@@ -36,9 +28,14 @@ function defaultVisitSlot(): { start: string; end: string } {
 }
 
 function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: boolean } = {}) {
-  const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
+  const readOnlyDemoShell = useReadOnlyDemo(readOnlyDemoProp);
+  // On the confirmed read-only public site the main journey runs as a browser-only demo.
+  const demoWrites = useDemoWrites() && readOnlyDemoProp === undefined;
+  const readOnlyDemo = readOnlyDemoShell && !demoWrites;
   const { demoReads, recheck } = useDemoReads(readOnlyDemo);
-  const defectsOff = demoReads === "hidden";
+  const defectsOff = demoWrites || demoReads === "hidden";
+  // Real API, or the tab-only demo copy of it.
+  const api = demoWrites ? DEMO_HEALTHCARE_API : REAL_HEALTHCARE_API;
   // State: Patient Intake
   const [patients, setPatients] = useState<HealthcarePatient[]>([]);
   const [activePatient, setActivePatient] = useState<HealthcarePatient | null>(null);
@@ -100,7 +97,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
     setObservationsLoading(true);
     setObservationsError(null);
     try {
-      const obs = await latestObservations((signal) => fetchHealthcareObservations(patientId, { signal }));
+      const obs = await latestObservations((signal) => api.fetchHealthcareObservations(patientId, { signal }));
       setObservations(obs);
       setObservationsLoading(false);
     } catch (err: unknown) {
@@ -127,9 +124,9 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
     try {
       results = await latestDirectory((signal) =>
         Promise.allSettled([
-          demoReads === "allowed" ? latestPatients((newest) => fetchHealthcarePatients({ signal: newest })) : [],
+          demoReads === "allowed" ? latestPatients((newest) => api.fetchHealthcarePatients({ signal: newest })) : [],
           fetchHealthcarePractitioners({ signal }),
-          demoReads === "allowed" ? latestAppointments((newest) => fetchHealthcareAppointments({ signal: newest })) : [],
+          demoReads === "allowed" ? latestAppointments((newest) => api.fetchHealthcareAppointments({ signal: newest })) : [],
         ])
       );
     } catch (err: unknown) {
@@ -210,7 +207,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
         ssn_raw: ssnRaw,
       };
 
-      const result = await createHealthcarePatient(
+      const result = await api.createHealthcarePatient(
         payload,
         patientDefect ? patientDefect : undefined
       );
@@ -219,7 +216,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
       void loadObservations(result.id);
       setPatients((prev) => [...prev.filter((p) => p.id !== result.id), result]);
       try {
-        const updatedList = await latestPatients((signal) => fetchHealthcarePatients({ signal }));
+        const updatedList = await latestPatients((signal) => api.fetchHealthcarePatients({ signal }));
         setPatients(updatedList);
       } catch (refreshErr: unknown) {
         if (!isAbortError(refreshErr)) {
@@ -265,7 +262,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
         },
       };
 
-      await recordHealthcareObservation(obsPayload);
+      await api.recordHealthcareObservation(obsPayload);
       setSuccessMsg(`Clinical observation recorded for Patient ${activePatient.id} (${obsDisplay}: ${obsValue} ${obsUnit}).`);
       // The patient shown now, which may not be the one shown when the form was sent.
       await loadObservations(activePatientId.current ?? activePatient.id);
@@ -325,7 +322,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
         ],
       };
 
-      const res = await scheduleHealthcareAppointment(
+      const res = await api.scheduleHealthcareAppointment(
         apptPayload,
         apptDefect ? apptDefect : undefined
       );
@@ -337,7 +334,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
       }
       setAppointments((prev) => [...prev.filter((a) => a.id !== res.id), res]);
       try {
-        const appts = await latestAppointments((signal) => fetchHealthcareAppointments({ signal }));
+        const appts = await latestAppointments((signal) => api.fetchHealthcareAppointments({ signal }));
         setAppointments(appts);
       } catch (refreshErr: unknown) {
         if (!isAbortError(refreshErr)) {
@@ -461,6 +458,9 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
 
             {(directoryLoading || demoReads === "checking") && (
               <LoadingSkeleton rows={2} label="Loading clinical records…" testId="healthcare-loading" />
+            )}
+            {demoWrites && (
+              <DemoNote what="Enrolling a patient, recording observations and booking appointments work here." />
             )}
             {demoReads === "hidden" && (
               <HiddenInDemoNotice testId="healthcare-records-hidden">
@@ -601,7 +601,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
                   value={patientDefect}
                   onChange={(e) => setPatientDefect(e.target.value)}
                   data-testid="select-patient-defect"
-                  {...writeActionProps(readOnlyDemo)}
+                  {...writeActionProps(readOnlyDemoShell)}
                   aria-describedby={defectsOff ? "hc-patient-defect-off" : undefined}
                 >
                   <option value="">None (SSN and phone masked)</option>
@@ -871,7 +871,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
                   value={apptDefect}
                   onChange={(e) => setApptDefect(e.target.value)}
                   data-testid="select-appt-defect"
-                  {...writeActionProps(readOnlyDemo)}
+                  {...writeActionProps(readOnlyDemoShell)}
                   aria-describedby={defectsOff ? "hc-appt-defect-off" : undefined}
                 >
                   <option value="">None (Enforce Calendar Locking)</option>
@@ -977,7 +977,7 @@ function HealthcareViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?
                   value={dosageDefect}
                   onChange={(e) => setDosageDefect(e.target.value)}
                   data-testid="select-dosage-defect"
-                  {...writeActionProps(readOnlyDemo)}
+                  {...writeActionProps(readOnlyDemoShell)}
                   aria-describedby={defectsOff ? "hc-dosage-defect-off" : undefined}
                 >
                   <option value="">None (Precision Decimal Verification)</option>

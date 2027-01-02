@@ -89,30 +89,6 @@
   justify-content: space-between;
 }
 
-.test-explorer-container .tx-freshness-message {
-  margin: 8px 0;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.test-explorer-container .tx-freshness-note {
-  margin: 8px 0 0;
-  font-size: 12px;
-}
-
-.test-explorer-container .tx-freshness-shas {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.test-explorer-container .tx-freshness-warning {
-  margin-bottom: 20px;
-  padding: 14px 16px;
-  border: 1px solid var(--warning);
-  background: var(--bg-surface);
-}
-
 .test-explorer-container .tx-label {
   font-size: 13px;
   color: var(--text-secondary);

@@ -100,9 +100,26 @@ def load_previous_labels(manifest_path: Optional[Path], repo_root: Path) -> Dict
     return {r["test_id"]: r for r in records or [] if isinstance(r, dict) and "test_id" in r}
 
 
+def _kept_domain(prev_domain: Any, path: str, feature: str) -> Optional[str]:
+    """The earlier domain label, unless it is a stray domain on a shared-code test.
+
+    A label such as "healthcare" on a test whose path and name mention no such
+    domain, while the path itself says "platform", was a mislabel carried forward
+    from an older run. Other earlier labels stay as they were.
+    """
+    if not isinstance(prev_domain, str) or not prev_domain:
+        return None
+    domain_words = dict(_DOMAIN_KEYWORDS).get(prev_domain)
+    if domain_words and classify_domain(path) == "platform":
+        text = f"{path} {feature}".lower().replace(" ", "_")
+        if not any(word in text for word in domain_words):
+            return None
+    return prev_domain
+
+
 def _labels(prev: Dict[str, Any], path: str, feature: str) -> Dict[str, Any]:
     return {
-        "domain": prev.get("domain") or classify_domain(path),
+        "domain": _kept_domain(prev.get("domain"), path, feature) or classify_domain(path),
         "feature": prev.get("feature") or feature,
         "layer": prev.get("layer"),
         "defect_id": prev.get("defect_id"),

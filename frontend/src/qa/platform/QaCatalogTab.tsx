@@ -60,7 +60,7 @@ export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOn
               aria-busy={catalogLoading}
             >
               <span className="qpv-catalog-refresh-icon" aria-hidden="true">
-                {catalogLoading ? <span className="spinner" /> : "🔄"}
+                {catalogLoading ? <span className="spinner" role="img" aria-label="Loading" /> : "🔄"}
               </span>
               Refresh Catalog
             </button>
@@ -73,7 +73,7 @@ export function QaCatalogTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOn
             >
               {orchestratorRunning ? (
                 <span className="qpv-inline-row-6">
-                  <span className="spinner" /> Running scripted pipeline...
+                  <span className="spinner" role="img" aria-label="Loading" /> Running scripted pipeline...
                 </span>
               ) : (
                 "🚀 Run Scripted Pipeline"

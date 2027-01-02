@@ -4,6 +4,7 @@ import { SectionBanners } from "../components/SectionBanners";
 import { onActivationKey } from "../utils/keyboard";
 import { formatMoney, formatTime } from "../format";
 import { AIRLINE_CURRENCY, formatLocalDateOffset, formatLocalDateYearsAhead } from "./dates";
+import { DemoBookingLabel } from "./DemoBookingLabel";
 import type { AirlineBookingState } from "./useAirlineBooking";
 
 interface AirlineViewProps {
@@ -17,6 +18,8 @@ interface AirlineViewProps {
 /** Airline booking flow: flight search, passenger details, payment with 3DS, receipt. */
 export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInTracker }: AirlineViewProps) {
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
+  // On the read-only public site the booking steps run as browser-only demo actions.
+  const demoMode = booking.demoMode;
   const {
     airports,
     origin,
@@ -304,11 +307,6 @@ export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInT
               </div>
 
               <form onSubmit={(e) => void handleCreateBooking(e)}>
-                <p className="synthetic-data-notice" id="synthetic-data-notice" data-testid="synthetic-data-notice">
-                  <span aria-hidden="true">ℹ️</span>{" "}
-                  <strong>Synthetic data only.</strong> This is a demo: please don't enter real personal details. Use a
-                  made-up name and email address.
-                </p>
                 <div className="search-grid search-grid--spaced">
                   <div className="form-group">
                     <label className="form-label" htmlFor="passenger-name">
@@ -316,7 +314,6 @@ export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInT
                     </label>
                     <input
                       id="passenger-name"
-                      aria-describedby="synthetic-data-notice"
                       type="text"
                       className="form-control"
                       value={passengerName}
@@ -332,7 +329,6 @@ export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInT
                     </label>
                     <input
                       id="passenger-email"
-                      aria-describedby="synthetic-data-notice"
                       type="email"
                       className="form-control"
                       value={passengerEmail}
@@ -468,7 +464,7 @@ export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInT
                       <button
                         type="submit"
                         className="btn btn-success"
-                        {...writeActionProps(readOnlyDemo, loading)}
+                        {...writeActionProps(readOnlyDemo && !demoMode, loading)}
                         data-testid="create-booking-btn"
                       >
                         {loading ? <span className="spinner" /> : "Confirm Booking ➔"}
@@ -484,6 +480,7 @@ export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInT
           {/* STEP 3: PAYMENT & 3DS CHALLENGE SIMULATOR */}
           {currentBooking && !paymentResult && (
             <div className="card fade-in">
+              {demoMode && <DemoBookingLabel testId="payment-demo-label" />}
               <div className="card-header">
                 <div>
                   <h2 className="card-title">Payment & 3D Secure Authorization</h2>
@@ -735,7 +732,7 @@ export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInT
                   type="button"
                   className="btn btn-primary btn-pay"
                   onClick={() => void handleProcessPayment()}
-                  {...writeActionProps(readOnlyDemo, loading)}
+                  {...writeActionProps(readOnlyDemo && !demoMode, loading)}
                   data-testid="pay-btn"
                 >
                   {loading ? <span className="spinner" /> : "Authorize & Process Payment ➔"}
@@ -747,6 +744,7 @@ export function AirlineView({ booking, readOnlyDemo: readOnlyDemoProp, onViewInT
           {/* STEP 4: RECEIPT DISPLAY */}
           {paymentResult && (
             <div className="receipt-card fade-in" data-testid="receipt-card">
+              {demoMode && <DemoBookingLabel testId="receipt-demo-label" />}
               <div className="receipt-header">
                 <div
                   className={`receipt-status-badge ${paymentResult.status}`}

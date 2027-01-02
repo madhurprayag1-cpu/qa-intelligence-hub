@@ -1,6 +1,7 @@
 import { Locator, Page } from "@playwright/test";
 import { BasePage } from "../core/BasePage";
 import sampleMetrics from "../fixtures/qa-value-metrics.sample.json";
+import { openQaSubTab } from "../helpers/qaNav";
 
 /** Deterministic synthetic QA value metrics (schema_version 1). */
 export const QA_VALUE_SAMPLE = sampleMetrics;
@@ -47,7 +48,7 @@ export class QaValueDashboardPage extends BasePage {
   async goto(): Promise<void> {
     await this.navigate("/");
     await this.qaPlatformTab.click();
-    await this.valueSubTab.click();
+    await openQaSubTab(this.page, "value");
     await this.waitForVisible(this.dashboard);
   }
 

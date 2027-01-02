@@ -34,7 +34,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     id: "domains",
     title: "Try another domain",
-    text: "Healthcare, FinTech, E-Commerce and Telecom demos. The Domain SUT bar switches between all five.",
+    text: "Healthcare, FinTech, E-Commerce and Telecom demos. The Domain bar switches between all five.",
     action: "Open Healthcare demo",
   },
   {

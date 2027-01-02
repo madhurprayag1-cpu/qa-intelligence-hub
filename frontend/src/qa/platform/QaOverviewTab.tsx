@@ -20,7 +20,7 @@ export function QaOverviewTab() {
               1. System Under Test (SUT)
             </h3>
             <p className="qpv-overview-text">
-              Synthetic airline booking demo (NDC-inspired) with PostgreSQL, SQLAlchemy 2.0, Alembic migrations and simulated payments.
+              Five synthetic demo apps (airline, healthcare, FinTech, e-commerce, telecom) on FastAPI and PostgreSQL, with Alembic migrations and simulated payments.
             </p>
           </div>
 

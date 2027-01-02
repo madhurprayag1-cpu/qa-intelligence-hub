@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { EcommercePage } from "../pages/EcommercePage";
 import { TelecomPage } from "../pages/TelecomPage";
+import { openQaSubTab } from "../helpers/qaNav";
 
 /**
  * Shared steps for the axe journeys that were missing from
@@ -27,7 +28,7 @@ export const ALL_VIEWS: AppView[] = [
   { name: "QA tests", url: "/?tab=qa-platform&subtab=tests", ready: ['[data-testid^="test-row-"]'] },
   { name: "QA runs", url: "/?tab=qa-platform&subtab=runs", ready: ['[data-testid^="view-run-evidence-"]'] },
   { name: "QA defects", url: "/?tab=qa-platform&subtab=defects", ready: ['[data-testid^="defect-card-"]'] },
-  { name: "QA ai", url: "/?tab=qa-platform&subtab=ai", ready: ['[data-testid="rag-query-btn"]', '[data-testid="llm-eval-panel"]'] },
+  { name: "QA ai", url: "/?tab=qa-platform&subtab=ai", ready: ['[data-testid="rag-query-btn"]'] },
   { name: "QA gate", url: "/?tab=qa-platform&subtab=gate", ready: ['[data-testid="evaluate-gate-btn"]'] },
   { name: "QA runner", url: "/?tab=qa-platform&subtab=runner", ready: ["#test-runner-layer:has(option + option)", ".qpv-impact-panel"] },
   { name: "QA self-heal", url: "/?tab=qa-platform&subtab=self-heal", ready: ['[data-testid="heal-selector-btn"]'] },
@@ -71,7 +72,7 @@ export async function openTelecomPlans(page: Page): Promise<void> {
 export async function openRunExplorer(page: Page, evidenceTimeout?: number): Promise<void> {
   await page.goto("/");
   await page.getByTestId("tab-qa-platform").click();
-  await page.getByTestId("qa-subtab-runs").click();
+  await openQaSubTab(page, "runs");
   await page.getByTestId("run-explorer-container").waitFor();
   await page.getByTestId("runs-list-panel").waitFor();
   await page.getByTestId(/^view-run-evidence-/).first().waitFor({ timeout: evidenceTimeout });

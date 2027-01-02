@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { signInFromStaffPrompt, startQaEngineerSession } from "./fixtures/staffSession";
+import { openQaSubTab } from "./helpers/qaNav";
 
 async function openQaPlatform(page: import("@playwright/test").Page) {
   await page.locator('[data-testid="tab-qa-platform"]').click();
@@ -40,7 +41,7 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
 
   test("Scenario 2: Inspect Intentional Defect Engineering Catalog", async ({ page }) => {
     // Navigate to Defects subtab
-    await page.locator('[data-testid="qa-subtab-defects"]').click();
+    await openQaSubTab(page, "defects");
 
     // Verify defect catalog header
     await expect(page.locator("h2.card-title")).toContainText("Engineered Defect Catalog");
@@ -55,7 +56,7 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
 
   test("Scenario 3: AI RAG Knowledge Assistant & Defect RCA Diagnosis", async ({ page }) => {
     // Navigate to AI subtab
-    await page.locator('[data-testid="qa-subtab-ai"]').click();
+    await openQaSubTab(page, "ai");
 
     // 1. The example question is one the policy text answers
     await expect(page.getByTestId("rag-query-input")).toHaveValue("What does excess baggage cost?");
@@ -81,7 +82,7 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
 
   test("Scenario 4: Interactive Quality Gate Evaluation (Approve vs Block)", async ({ page }) => {
     // Navigate to Quality Gate subtab
-    await page.locator('[data-testid="qa-subtab-gate"]').click();
+    await openQaSubTab(page, "gate");
 
     // 1. Evaluate clean run -> APPROVED. Evaluate is a staff action (P1-6): the
     // passenger demo session is refused, the inline prompt signs in as the demo
@@ -116,7 +117,7 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     await openQaPlatform(page);
 
     // Navigate to Test Runner subtab
-    await page.locator('[data-testid="qa-subtab-runner"]').click();
+    await openQaSubTab(page, "runner");
 
     // 1. Verify Regression Impact Selector
     await expect(page.locator("h2.card-title").first()).toContainText("Regression Impact Selector");
@@ -146,7 +147,7 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     await openQaPlatform(page);
 
     // Navigate to Self-Heal subtab
-    await page.locator('[data-testid="qa-subtab-self-heal"]').click();
+    await openQaSubTab(page, "self-heal");
 
     // 1. Verify the locator suggestion
     await expect(page.locator("h2.card-title").first()).toContainText("Rule-based Locator Suggestion");
@@ -202,7 +203,7 @@ test.describe("QA Platform Intelligence & Quality Gate E2E Suite", () => {
     test(`Scenario 8: QA sub-tabs fit a ${width}px wide screen`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       for (const subTab of ["overview", "defects", "ai", "gate", "runner", "self-heal", "catalog"]) {
-        await page.getByTestId(`qa-subtab-${subTab}`).click();
+        await openQaSubTab(page, subTab);
         await expect(page.getByTestId(`qa-subtab-${subTab}`)).toHaveAttribute("aria-current", "true");
         // Wait for the content that made these two pages wide.
         if (subTab === "runner") await expect(page.locator(".qpv-command-pytest")).toBeVisible();

@@ -3,14 +3,19 @@ import { ensureAuthSession, fetchAIProvidersStatus, fetchHealth, onHealthAnswer 
 import type { AIProviderStatusData, HealthStatus } from "./types";
 import { StartHerePanel } from "./components/StartHerePanel";
 import { MAIN_CONTENT_ID, focusOpenedPanel, useStartHere } from "./components/startHere";
+import { AboutPage } from "./components/AboutPage";
+import { useAboutPage } from "./components/aboutPage";
+import type { AboutTarget } from "./components/aboutPage";
+import { SiteFooter } from "./components/SiteFooter";
 import type { TourStepId } from "./components/startHere";
-import { ReadOnlyDemoContext } from "./components/ReadOnlyDemoContext";
+import { DemoWritesContext, ReadOnlyDemoContext } from "./components/ReadOnlyDemoContext";
 import { StatusBanner } from "./components/SectionBanners";
 import { useAirlineBooking } from "./airline/useAirlineBooking";
 import { useManageBooking } from "./airline/useManageBooking";
 import { useQaPlatform } from "./qa/useQaPlatform";
 import { NotFoundView } from "./components/NotFoundView";
 import { isAppPath, useUrlNavigation } from "./navigation";
+import { NavMenu } from "./components/NavMenu";
 import type { MainTab, SUTDomain } from "./navigation";
 
 export type { SUTDomain } from "./navigation";
@@ -98,8 +103,6 @@ const DOMAIN_DEMOS: Record<SUTDomain, string> = {
   telecom: "Mobile telecom demo",
 };
 
-const REPO_URL = "https://github.com/madhurprayag1-cpu/qa-intelligence-hub";
-const FEEDBACK_URL = `${REPO_URL}/issues/new`;
 
 /**
  * The app shell: header, theme, domain and tab navigation (kept in the URL),
@@ -127,7 +130,16 @@ function AppShell() {
     }
   };
   // Navigation & Multi-Domain (in the URL: ?domain=…&tab=…)
-  const { nav, navigate } = useUrlNavigation();
+  const { nav, navigate: navigateUrl } = useUrlNavigation();
+  // About page: opened from the footer; any navigation leaves it (Back returns to it).
+  const { open: aboutOpen, show: showAbout, hide: hideAbout } = useAboutPage();
+  const navigate = useCallback(
+    (next: Parameters<typeof navigateUrl>[0]) => {
+      hideAbout();
+      navigateUrl(next);
+    },
+    [hideAbout, navigateUrl]
+  );
   const activeDomain = nav.domain;
   const activeTab = nav.tab;
   const setActiveTab = (tab: MainTab) => navigate({ domain: activeDomain, tab });
@@ -148,8 +160,10 @@ function AppShell() {
   const [aiStatusFailed, setAiStatusFailed] = useState(false);
 
   // Section state (each with its own loading, error and success messages)
-  const airlineBooking = useAirlineBooking();
-  const manageBooking = useManageBooking();
+  // On the confirmed read-only public site, booking steps run as browser-only demo actions.
+  // Not while /health is unknown: the fail-safe keeps them off until it answers.
+  const airlineBooking = useAirlineBooking(readOnlyConfirmed);
+  const manageBooking = useManageBooking(readOnlyConfirmed);
   const qaPlatform = useQaPlatform();
 
   const loadHealth = useCallback(() => {
@@ -211,6 +225,21 @@ function AppShell() {
         break;
     }
   };
+  const openAbout = () => showAbout();
+  const goToAboutTarget = (target: AboutTarget) => {
+    hideAbout();
+    if (target === "flow") {
+      setQaSubTab("flow");
+      setTourRequest((n) => n + 1);
+      navigate({ domain: activeDomain, tab: "qa-platform" });
+      return;
+    }
+    goToTourStep(target);
+  };
+  const startTourFromAbout = () => {
+    hideAbout();
+    reopenStartHere();
+  };
   const currentTourStep: TourStepId | null =
     activeTab === "qa-platform"
       ? qaSubTab === "overview"
@@ -230,9 +259,6 @@ function AppShell() {
     setActiveTab("manage");
   };
 
-  // Which main tab is selected; non-airline domains show one workflow tab.
-  const activeMainTab: "flights" | "manage" | "domain-workflow" | "qa-platform" =
-    activeTab === "qa-platform" ? "qa-platform" : activeDomain === "airline" ? activeTab : "domain-workflow";
 
   const domainIcon = DOMAIN_TABS.find((domain) => domain.id === activeDomain)?.icon ?? "📡";
 
@@ -261,6 +287,7 @@ function AppShell() {
 
   return (
     <ReadOnlyDemoContext.Provider value={readOnlyDemo}>
+      <DemoWritesContext.Provider value={readOnlyConfirmed}>
       <a className="skip-link" href={`#${MAIN_CONTENT_ID}`}>Skip to main content</a>
       {/* Header */}
       <header className="app-header">
@@ -270,7 +297,6 @@ function AppShell() {
             <div>
               <h1 className="brand-title">
                 QA Intelligence Hub
-                <span className="brand-badge">Platform v0.1</span>
               </h1>
               <div className="brand-subtitle">
                 Quality engineering portfolio · {domainDemo}
@@ -307,13 +333,12 @@ function AppShell() {
       <nav className="domain-selector-bar" role="region" aria-label="System Under Test Domain Selector" data-testid="domain-selector">
         <div className="domain-selector-group">
           <span className="domain-selector-label" id="domain-selector-label">
-            Domain <abbr title="System under test">SUT</abbr>:
+            Domain
           </span>
           <div
             className="domain-selector-tabs"
             role="tablist"
             aria-label="Domain Selection"
-            aria-describedby="domain-selector-help"
           >
             {DOMAIN_TABS.map((domain) => {
               const selected = activeDomain === domain.id;
@@ -336,15 +361,36 @@ function AppShell() {
               );
             })}
           </div>
-          <span className="jargon-help" id="domain-selector-help" data-testid="domain-selector-help">
-            System under test: the demo app the tests run against. Pick one to explore.
-          </span>
+          {activeDomain === "airline" && (
+            <NavMenu
+              label="View"
+              triggerId="airline-view-menu"
+              testId="airline-view-menu"
+              currentId={activeTab === "flights" || activeTab === "manage" ? activeTab : null}
+              items={[
+                { id: "flights", label: "✈️ Flight Booking & 3DS", testId: "tab-flights", onSelect: () => setActiveTab("flights") },
+                { id: "manage", label: "🔍 Track Booking", testId: "tab-manage", onSelect: () => setActiveTab("manage") },
+              ]}
+            />
+          )}
         </div>
+        {/* One shared entry for every domain: the QA view does not depend on the domain. */}
+        <button
+          type="button"
+          id="main-tab-qa-platform"
+          className={`qa-entry-btn ${activeTab === "qa-platform" ? "active" : ""}`}
+          aria-current={activeTab === "qa-platform" ? "page" : undefined}
+          onClick={() => setActiveTab("qa-platform")}
+          data-testid="tab-qa-platform"
+        >
+          <span aria-hidden="true">🛡️</span> QA Architecture & Quality Gates
+        </button>
       </nav>
 
       {/* Main Content */}
       <main className="app-container" id={MAIN_CONTENT_ID} tabIndex={-1}>
         <div role="tabpanel" id="domain-tabpanel" aria-labelledby={`domain-tab-${activeDomain}`}>
+        <div hidden={aboutOpen}>
         <StartHerePanel
           open={startHereOpen}
           onDismiss={dismissStartHere}
@@ -352,77 +398,10 @@ function AppShell() {
           currentStep={currentTourStep}
           focusRequest={startHereFocus}
         />
-
-        {/* Navigation Tabs (WAI-ARIA tabs: roving tabindex, arrow keys move focus) */}
-        <div className="nav-tabs" role="tablist" aria-label="Main Navigation">
-          {activeDomain === "airline" ? (
-            <>
-              <button
-                type="button"
-                role="tab"
-                onKeyDown={handleTabKeyDown}
-                id="main-tab-flights"
-                aria-selected={activeMainTab === "flights"}
-                aria-controls="main-tabpanel"
-                tabIndex={activeMainTab === "flights" ? 0 : -1}
-                className={`tab-btn ${activeTab === "flights" ? "active" : ""}`}
-                onClick={() => setActiveTab("flights")}
-                data-testid="tab-flights"
-              >
-                <span aria-hidden="true">✈️</span> Flight Booking & 3DS
-              </button>
-              <button
-                type="button"
-                role="tab"
-                onKeyDown={handleTabKeyDown}
-                id="main-tab-manage"
-                aria-selected={activeMainTab === "manage"}
-                aria-controls="main-tabpanel"
-                tabIndex={activeMainTab === "manage" ? 0 : -1}
-                className={`tab-btn ${activeTab === "manage" ? "active" : ""}`}
-                onClick={() => setActiveTab("manage")}
-                data-testid="tab-manage"
-              >
-                <span aria-hidden="true">🔍</span> Track Booking
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              role="tab"
-              onKeyDown={handleTabKeyDown}
-              id="main-tab-domain-workflow"
-              aria-selected={activeMainTab === "domain-workflow"}
-              aria-controls="main-tabpanel"
-              tabIndex={activeMainTab === "domain-workflow" ? 0 : -1}
-              className={`tab-btn ${activeTab !== "qa-platform" ? "active" : ""}`}
-              onClick={() => setActiveTab("flights")}
-              data-testid="tab-domain-workflow"
-            >
-              <span aria-hidden="true">{domainIcon}</span>{" "}
-              {activeDomain === "healthcare" && "Clinical Patient & RX Workflow"}
-              {activeDomain === "fintech" && "Banking Ledger & Transfers Workflow"}
-              {activeDomain === "ecommerce" && "Retail Catalog & Checkout Workflow"}
-              {activeDomain === "telecom" && "5G Provisioning & Rating Workflow"}
-            </button>
-          )}
-          <button
-            type="button"
-            role="tab"
-            onKeyDown={handleTabKeyDown}
-            id="main-tab-qa-platform"
-            aria-selected={activeMainTab === "qa-platform"}
-            aria-controls="main-tabpanel"
-            tabIndex={activeMainTab === "qa-platform" ? 0 : -1}
-            className={`tab-btn ${activeTab === "qa-platform" ? "active" : ""}`}
-            onClick={() => setActiveTab("qa-platform")}
-            data-testid="tab-qa-platform"
-          >
-            <span aria-hidden="true">🛡️</span> QA Architecture & Quality Gates
-          </button>
         </div>
 
-        <div role="tabpanel" id="main-tabpanel" ref={mainPanelRef} aria-labelledby={`main-tab-${activeMainTab}`}>
+        {aboutOpen && <AboutPage onGo={goToAboutTarget} onClose={hideAbout} onTour={startTourFromAbout} />}
+        <div role="region" id="main-tabpanel" ref={mainPanelRef} hidden={aboutOpen} aria-labelledby={activeTab === "qa-platform" ? "main-tab-qa-platform" : activeDomain === "airline" ? "airline-view-menu" : `domain-tab-${activeDomain}`}>
 
         {/* Until /health answers (or when it fails) saving is off: say why. */}
         {healthUnknown && activeTab !== "qa-platform" && (
@@ -443,9 +422,9 @@ function AppShell() {
         {/* Read-only public demo notice */}
         {readOnlyConfirmed && activeTab !== "qa-platform" && (
           <StatusBanner tone="info" testId="readonly-demo-banner">
-            Read-only public demo: searching and browsing work, but steps that save data (bookings, payments,
-            cancellations, new records) are switched off here. The full flows run end to end in CI: see QA
-            Architecture &amp; Quality Gates → Test Explorer.
+            You&apos;re viewing the live demo. Searching and browsing work. Saving data (bookings, payments,
+            cancellations, new records) is turned off to keep the demo safe for everyone. Explore real test results
+            and follow a real requirement to production: see QA Architecture &amp; Quality Gates → See the full flow.
           </StatusBanner>
         )}
 
@@ -488,71 +467,15 @@ function AppShell() {
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="app-footer" data-testid="app-footer">
-        <p>QA Intelligence Hub: Production-Oriented Quality Engineering & Architecture Portfolio</p>
-        <p className="footer-links">
-          <a href={REPO_URL} target="_blank" rel="noopener noreferrer" data-testid="footer-github-link">
-            Source code on GitHub
-          </a>
-          {" · "}
-          <a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer" data-testid="footer-feedback-link">
-            Send feedback
-          </a>
-          {" · "}
-          <a href="/THIRD_PARTY_NOTICES.txt" data-testid="footer-notices-link">
-            Third-party notices
-          </a>
-          {" · "}
-          <button type="button" className="footer-link-btn" data-testid="start-here-open" onClick={reopenStartHere}>
-            Start here
-          </button>
-        </p>
-        {/* Service status: kept out of the header so that stays clean, but still on every page. */}
-        <p className="footer-status">
-          <span className="footer-status-item" data-testid="health-status-pill">
-            <span className={`status-dot ${health?.status === "healthy" ? "online" : "offline"}`} />
-            <span>{healthLabel}</span>
-          </span>
-          <span className="footer-status-item" data-testid="ai-provider-pill" title={aiTitle}>
-            <span className={`status-dot ${aiProviderStatus ? "online status-dot-ai" : ""}`} />
-            <span>{aiLabel}</span>
-          </span>
-        </p>
-        <details className="footer-glossary" data-testid="footer-glossary">
-          <summary>Terms used on this site</summary>
-          <dl>
-            <dt>SUT (Domain SUT)</dt>
-            <dd>System under test: the demo app that the tests run against (airline, healthcare, fintech, e-commerce or telecom).</dd>
-            <dt>HERMETIC</dt>
-            <dd>Offline mock mode: the AI features answer with built-in mock responses, so no external AI service is called.</dd>
-            <dt>Rule-based QA assistants</dt>
-            <dd>The five QA assistants (for example root cause analysis) follow fixed rules. They do not call an LLM.</dd>
-            <dt>RAG</dt>
-            <dd>Retrieval-augmented generation: find matching policy text first, then answer from it.</dd>
-            <dt>NDC</dt>
-            <dd>New Distribution Capability: an airline industry standard for selling flights and extras.</dd>
-            <dt>3DS</dt>
-            <dd>3-D Secure: the extra check a bank asks for when a card pays online. Here it is simulated.</dd>
-            <dt>FHIR</dt>
-            <dd>Fast Healthcare Interoperability Resources: the HL7 format for health records.</dd>
-            <dt>BSS, CDR, CPNI</dt>
-            <dd>
-              Telecom terms: business support systems (plans and billing), call detail record (one call or data session),
-              and customer proprietary network information (private usage data).
-            </dd>
-            <dt>FSM</dt>
-            <dd>
-              Finite state machine: a fixed list of allowed status changes. The shop and telecom demos use one to decide
-              which status an order or a phone line can move to next.
-            </dd>
-            <dt>pain.001.001.09</dt>
-            <dd>The ISO 20022 message type a bank customer sends to start a credit transfer (a payment instruction).</dd>
-            <dt>Synthetic data</dt>
-            <dd>All names, accounts, patients and payments here are made up. Never enter real personal details.</dd>
-          </dl>
-        </details>
-      </footer>
+      <SiteFooter
+        onOpenAbout={openAbout}
+        healthLabel={healthLabel}
+        healthOnline={health?.status === "healthy"}
+        aiLabel={aiLabel}
+        aiOnline={Boolean(aiProviderStatus)}
+        aiTitle={aiTitle}
+      />
+      </DemoWritesContext.Provider>
     </ReadOnlyDemoContext.Provider>
   );
 }

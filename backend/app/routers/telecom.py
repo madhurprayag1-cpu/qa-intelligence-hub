@@ -577,12 +577,17 @@ def rate_cdr(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"DUPLICATE_USAGE: CDR {cdr.cdr_id} has already been rated",
             )
+        used_minutes = used_sms = 0
+        used_mb = Decimal("0.00")
         if cdr.call_type in (CallType.VOICE, CallType.ROAMING_VOICE):
-            db_sub.minutes_used += int(cdr.duration_seconds / 60)
+            used_minutes = int(cdr.duration_seconds / 60)
         elif cdr.call_type in (CallType.DATA, CallType.ROAMING_DATA):
-            db_sub.data_used_mb += Decimal(str(round(cdr.bytes_transferred / (1024 * 1024), 2)))
+            used_mb = Decimal(str(round(cdr.bytes_transferred / (1024 * 1024), 2)))
         elif cdr.call_type == CallType.SMS:
-            db_sub.sms_used += 1
+            used_sms = 1
+        db_sub.minutes_used += used_minutes
+        db_sub.data_used_mb += used_mb
+        db_sub.sms_used += used_sms
         db_sub.balance = Decimal(str(new_balance))
 
         # DEF-TC-004 bills the same record again; the record itself is stored once.
@@ -603,6 +608,10 @@ def rate_cdr(
         db.commit()
 
     sub.balance = new_balance
+    # Keep the cached copy's counters in step with the row; rating reads them.
+    sub.minutes_used += used_minutes
+    sub.sms_used += used_sms
+    sub.data_used_mb += float(used_mb)
     cdr.rated_amount = rated_charge
     cdr.billed = True
     _PROCESSED_CDR_KEYS.add(dedup_key)

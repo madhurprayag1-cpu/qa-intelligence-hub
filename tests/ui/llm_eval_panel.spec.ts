@@ -53,14 +53,17 @@ const SYNTHETIC_RESULTS = {
 };
 
 test.describe("Live LLM evaluation panel @llm-eval", () => {
-  test("LLM-1: the panel renders from the real backend", async ({ page }) => {
+  test("LLM-1: the real backend answers without an error", async ({ page }) => {
     const llmEval = new LlmEvalPage(page);
-    await llmEval.goto();
+    await llmEval.openAiTab();
 
-    await expect(llmEval.panel.getByRole("heading", { name: "Live LLM evaluation" })).toBeVisible();
-    // No result is committed yet: empty state. Once one is: verdict and domain table.
-    await expect(llmEval.emptyState.or(llmEval.verdict)).toBeVisible();
+    // No result is committed yet: the panel stays out. Once one is: heading and verdict.
+    await expect(llmEval.emptyState).toHaveCount(0);
     await expect(llmEval.errorAlert).toHaveCount(0);
+    if ((await llmEval.panel.count()) > 0) {
+      await expect(llmEval.panel.getByRole("heading", { name: "Live LLM evaluation" })).toBeVisible();
+      await expect(llmEval.verdict).toBeVisible();
+    }
   });
 
   test("LLM-2: scores vs thresholds per domain, verdict, model, cost and trend", async ({ page }) => {
@@ -79,7 +82,7 @@ test.describe("Live LLM evaluation panel @llm-eval", () => {
     await expect(llmEval.trend.getByRole("img", { name: /Case pass rate over the last 2 scored runs/ })).toBeVisible();
   });
 
-  test("LLM-3: no committed results shows the empty state and configured thresholds", async ({ page }) => {
+  test("LLM-3: no committed results hides the panel", async ({ page }) => {
     const llmEval = new LlmEvalPage(page);
     await llmEval.stubLatest({
       state: "no_results",
@@ -93,12 +96,11 @@ test.describe("Live LLM evaluation panel @llm-eval", () => {
       cost_is_estimate: true,
       trend: [],
     });
-    await llmEval.goto();
+    await llmEval.openAiTab();
 
-    await expect(llmEval.emptyState).toContainText("No results yet.");
-    await expect(llmEval.configured).toContainText("Domain thresholds: airline 0.7, fintech 0.66.");
-    await expect(llmEval.verdict).toHaveCount(0);
-    await expect(llmEval.domains).toHaveCount(0);
+    // Visitors see no empty panel while nothing has been evaluated.
+    await expect(llmEval.panel).toHaveCount(0);
+    await expect(llmEval.emptyState).toHaveCount(0);
   });
 
   test("LLM-4: an HTTP 500 shows an error alert with a retry", async ({ page }) => {
@@ -113,7 +115,19 @@ test.describe("Live LLM evaluation panel @llm-eval", () => {
   test("LLM-5: the assistants above the panel stay in place when its code and its answer arrive", async ({ page }) => {
     const llmEval = new LlmEvalPage(page);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    const answer = await holdRequests(page, "**/qa/llm-eval/latest");
+    // The answer is held, then served as synthetic results, so the panel appears when it is released.
+    let markAnswerArrived!: () => void;
+    let releaseAnswer!: () => void;
+    const answer = {
+      arrived: new Promise<void>((resolve) => (markAnswerArrived = resolve)),
+      release: () => releaseAnswer(),
+    };
+    const answerReleased = new Promise<void>((resolve) => (releaseAnswer = resolve));
+    await page.route("**/qa/llm-eval/latest", async (route) => {
+      markAnswerArrived();
+      await answerReleased;
+      await route.fulfill({ status: 200, json: SYNTHETIC_RESULTS });
+    });
     const code = await holdRequests(page, /\/LlmEvalView[^/]*$/);
     // Not "load": a browser may hold that event back until the held file has arrived.
     await page.goto("/?tab=qa-platform&subtab=ai", { waitUntil: "domcontentloaded" });
@@ -122,7 +136,7 @@ test.describe("Live LLM evaluation panel @llm-eval", () => {
     await expect(page.getByTestId("health-status-pill")).toContainText("Backend: HEALTHY");
     await expect(page.getByTestId("stat-total-capabilities")).toHaveText(/^\d+$/);
     await expect(page.getByTestId("stat-latest-run-stamp")).toHaveText(/^RUN-/);
-    await expect(page.getByTestId("stat-ai-provider")).not.toHaveText("…");
+    await expect(page.getByTestId("stat-total-capabilities")).not.toHaveText("…");
     // Load the declared faces directly. Firefox's document-wide fonts.ready can
     // wait for layout/load work that the intentionally held lazy module prevents.
     await page.evaluate(async () => {
@@ -149,7 +163,7 @@ test.describe("Live LLM evaluation panel @llm-eval", () => {
     expect(await buttonTops(), "when the panel's code arrives").toEqual(before);
 
     answer.release();
-    await expect(llmEval.emptyState.or(llmEval.verdict)).toBeVisible();
+    await expect(llmEval.verdict).toBeVisible();
     expect(await buttonTops(), "when the answer arrives").toEqual(before);
   });
 });

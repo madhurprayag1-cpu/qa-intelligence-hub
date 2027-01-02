@@ -1428,3 +1428,20 @@
 .qa-platform-view .qpv-engineering-wrap {
   overflow-wrap: anywhere;
 }
+
+/* Sub-tabs as four dropdown menus on one row (the menus themselves are styled in index.css). */
+.qa-platform-view .qpv-subnav-menus {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 12px;
+}
+
+.qa-platform-view .qpv-ai-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}

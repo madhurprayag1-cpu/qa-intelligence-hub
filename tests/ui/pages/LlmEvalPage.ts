@@ -1,5 +1,6 @@
 import { Locator, Page } from "@playwright/test";
 import { BasePage } from "../core/BasePage";
+import { openQaSubTab } from "../helpers/qaNav";
 
 const LATEST_ROUTE = "**/qa/llm-eval/latest";
 
@@ -49,11 +50,18 @@ export class LlmEvalPage extends BasePage {
     );
   }
 
-  /** Opens the QA platform and its AI sub-tab, where the panel lives. */
-  async goto(): Promise<void> {
+  /** Opens the QA platform and its AI sub-tab, where the panel lives, and waits for the results request. */
+  async openAiTab(): Promise<void> {
     await this.navigate("/");
     await this.qaPlatformTab.click();
-    await this.aiSubTab.click();
+    const answered = this.page.waitForResponse(LATEST_ROUTE);
+    await openQaSubTab(this.page, "ai");
+    await answered;
+  }
+
+  /** Opens the AI sub-tab and waits until the panel is visible. */
+  async goto(): Promise<void> {
+    await this.openAiTab();
     await this.waitForVisible(this.panel);
   }
 

@@ -1,0 +1,380 @@
+{
+ "scenarios": [
+  {
+   "name": "enrol a patient: SSN and phone come back masked and the patient is listed",
+   "steps": [
+    {
+     "op": "patient",
+     "family": "Doe",
+     "given": "Jane",
+     "gender": "female",
+     "dob": "1992-06-15",
+     "phone": "+1-555-839-2001",
+     "ssn": "123-45-6789"
+    },
+    {
+     "op": "listp"
+    }
+   ],
+   "expect": [
+    {
+     "op": "patient",
+     "code": 201,
+     "id_prefix": true,
+     "ssn_masked": "***-**-6789",
+     "phone_masked": "***-***-2001",
+     "telecom_phone": "***-***-2001"
+    },
+    {
+     "op": "listp",
+     "found": true,
+     "last_name": "Doe",
+     "phone": "***-***-2001"
+    }
+   ]
+  },
+  {
+   "name": "an empty family name is refused",
+   "steps": [
+    {
+     "op": "patient",
+     "family": "",
+     "given": "Jane",
+     "gender": "female",
+     "dob": "1992-06-15",
+     "phone": "+1-555-839-2001",
+     "ssn": "123-45-6789"
+    }
+   ],
+   "expect": [
+    {
+     "op": "patient",
+     "code": 422
+    }
+   ]
+  },
+  {
+   "name": "an unknown gender is refused",
+   "steps": [
+    {
+     "op": "patient",
+     "family": "Doe",
+     "given": "Jane",
+     "gender": "robot",
+     "dob": "1992-06-15",
+     "phone": "+1-555-839-2001",
+     "ssn": "123-45-6789"
+    }
+   ],
+   "expect": [
+    {
+     "op": "patient",
+     "code": 422
+    }
+   ]
+  },
+  {
+   "name": "a birth date in the wrong format is refused",
+   "steps": [
+    {
+     "op": "patient",
+     "family": "Doe",
+     "given": "Jane",
+     "gender": "female",
+     "dob": "15/06/1992",
+     "phone": "+1-555-839-2001",
+     "ssn": "123-45-6789"
+    }
+   ],
+   "expect": [
+    {
+     "op": "patient",
+     "code": 422
+    }
+   ]
+  },
+  {
+   "name": "an observation is recorded and listed for its patient only",
+   "steps": [
+    {
+     "op": "patient",
+     "family": "Doe",
+     "given": "Jane",
+     "gender": "female",
+     "dob": "1992-06-15",
+     "phone": "+1-555-839-2001",
+     "ssn": "123-45-6789"
+    },
+    {
+     "op": "obs",
+     "code": "8867-4",
+     "display": "Heart rate",
+     "value": 72,
+     "unit": "beats/min"
+    },
+    {
+     "op": "obs",
+     "code": "8480-6",
+     "display": "Systolic blood pressure",
+     "value": 120,
+     "unit": "mmHg"
+    },
+    {
+     "op": "listo"
+    }
+   ],
+   "expect": [
+    {
+     "op": "patient",
+     "code": 201,
+     "id_prefix": true,
+     "ssn_masked": "***-**-6789",
+     "phone_masked": "***-***-2001",
+     "telecom_phone": "***-***-2001"
+    },
+    {
+     "op": "obs",
+     "code": 201,
+     "status": "final",
+     "subject_ok": true
+    },
+    {
+     "op": "obs",
+     "code": 201,
+     "status": "final",
+     "subject_ok": true
+    },
+    {
+     "op": "listo",
+     "codes": [
+      "8480-6",
+      "8867-4"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "booking the same practitioner slot twice is a conflict",
+   "steps": [
+    {
+     "op": "patient",
+     "family": "Doe",
+     "given": "Jane",
+     "gender": "female",
+     "dob": "1992-06-15",
+     "phone": "+1-555-839-2001",
+     "ssn": "123-45-6789"
+    },
+    {
+     "op": "appt",
+     "start": "{DATE}T09:00:00Z",
+     "end": "{DATE}T09:45:00Z"
+    },
+    {
+     "op": "appt",
+     "start": "{DATE}T09:00:00Z",
+     "end": "{DATE}T09:45:00Z"
+    },
+    {
+     "op": "lista"
+    }
+   ],
+   "expect": [
+    {
+     "op": "patient",
+     "code": 201,
+     "id_prefix": true,
+     "ssn_masked": "***-**-6789",
+     "phone_masked": "***-***-2001",
+     "telecom_phone": "***-***-2001"
+    },
+    {
+     "op": "appt",
+     "code": 201,
+     "status": "booked"
+    },
+    {
+     "op": "appt",
+     "code": 409
+    },
+    {
+     "op": "lista",
+     "found": true
+    }
+   ]
+  },
+  {
+   "name": "overlapping and touching slots: overlap clashes, a slot that starts when the last ends is fine",
+   "steps": [
+    {
+     "op": "patient",
+     "family": "Doe",
+     "given": "Jane",
+     "gender": "female",
+     "dob": "1992-06-15",
+     "phone": "+1-555-839-2001",
+     "ssn": "123-45-6789"
+    },
+    {
+     "op": "appt",
+     "start": "{DATE}T09:00:00Z",
+     "end": "{DATE}T09:45:00Z"
+    },
+    {
+     "op": "appt",
+     "start": "{DATE}T09:30:00Z",
+     "end": "{DATE}T10:15:00Z"
+    },
+    {
+     "op": "appt",
+     "start": "{DATE}T09:45:00Z",
+     "end": "{DATE}T10:30:00Z"
+    }
+   ],
+   "expect": [
+    {
+     "op": "patient",
+     "code": 201,
+     "id_prefix": true,
+     "ssn_masked": "***-**-6789",
+     "phone_masked": "***-***-2001",
+     "telecom_phone": "***-***-2001"
+    },
+    {
+     "op": "appt",
+     "code": 201,
+     "status": "booked"
+    },
+    {
+     "op": "appt",
+     "code": 409
+    },
+    {
+     "op": "appt",
+     "code": 201,
+     "status": "booked"
+    }
+   ]
+  },
+  {
+   "name": "an appointment that ends before it starts is refused",
+   "steps": [
+    {
+     "op": "patient",
+     "family": "Doe",
+     "given": "Jane",
+     "gender": "female",
+     "dob": "1992-06-15",
+     "phone": "+1-555-839-2001",
+     "ssn": "123-45-6789"
+    },
+    {
+     "op": "appt",
+     "start": "{DATE}T09:00:00Z",
+     "end": "{DATE}T08:00:00Z"
+    }
+   ],
+   "expect": [
+    {
+     "op": "patient",
+     "code": 201,
+     "id_prefix": true,
+     "ssn_masked": "***-**-6789",
+     "phone_masked": "***-***-2001",
+     "telecom_phone": "***-***-2001"
+    },
+    {
+     "op": "appt",
+     "code": 422
+    }
+   ]
+  },
+  {
+   "name": "a different practitioner can book the same time",
+   "steps": [
+    {
+     "op": "patient",
+     "family": "Doe",
+     "given": "Jane",
+     "gender": "female",
+     "dob": "1992-06-15",
+     "phone": "+1-555-839-2001",
+     "ssn": "123-45-6789"
+    },
+    {
+     "op": "appt",
+     "start": "{DATE}T09:00:00Z",
+     "end": "{DATE}T09:45:00Z"
+    },
+    {
+     "op": "appt",
+     "start": "{DATE}T09:00:00Z",
+     "end": "{DATE}T09:45:00Z",
+     "practitioner": "Practitioner/DR-OTHER-99"
+    }
+   ],
+   "expect": [
+    {
+     "op": "patient",
+     "code": 201,
+     "id_prefix": true,
+     "ssn_masked": "***-**-6789",
+     "phone_masked": "***-***-2001",
+     "telecom_phone": "***-***-2001"
+    },
+    {
+     "op": "appt",
+     "code": 201,
+     "status": "booked"
+    },
+    {
+     "op": "appt",
+     "code": 201,
+     "status": "booked"
+    }
+   ]
+  },
+  {
+   "name": "an impossible calendar date is refused",
+   "steps": [
+    {
+     "op": "patient",
+     "family": "Doe",
+     "given": "Jane",
+     "gender": "female",
+     "dob": "1992-06-15",
+     "phone": "+1-555-839-2001",
+     "ssn": "123-45-6789"
+    },
+    {
+     "op": "appt",
+     "start": "2030-02-30T09:00:00Z",
+     "end": "2030-02-30T09:45:00Z"
+    },
+    {
+     "op": "appt",
+     "start": "2031-04-31T09:00:00Z",
+     "end": "2031-05-01T09:45:00Z"
+    }
+   ],
+   "expect": [
+    {
+     "op": "patient",
+     "code": 201,
+     "id_prefix": true,
+     "ssn_masked": "***-**-6789",
+     "phone_masked": "***-***-2001",
+     "telecom_phone": "***-***-2001"
+    },
+    {
+     "op": "appt",
+     "code": 422
+    },
+    {
+     "op": "appt",
+     "code": 422
+    }
+   ]
+  }
+ ]
+}

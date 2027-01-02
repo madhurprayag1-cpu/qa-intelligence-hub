@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { FlightBookingPage } from "../pages/FlightBookingPage";
 import { QaValueDashboardPage } from "../pages/QaValueDashboardPage";
+import { openQaSubTab } from "../helpers/qaNav";
 
 /**
  * Visual regression snapshots of stable UI regions on the key user journeys.
@@ -55,7 +56,7 @@ test.describe("Visual regression: key user journeys @visual", () => {
   test("VIS-J5: engineered defect catalog", async ({ page }) => {
     await page.goto("/");
     await page.getByTestId("tab-qa-platform").click();
-    await page.getByTestId("qa-subtab-defects").click();
+    await openQaSubTab(page, "defects");
     const catalog = page.locator(".card", {
       has: page.getByRole("heading", { name: /Engineered Defect Catalog/ }),
     });

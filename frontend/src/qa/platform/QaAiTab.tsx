@@ -11,6 +11,11 @@ const LlmEvalView = lazy(() => import("../LlmEvalView").then((m) => ({ default: 
 export function QaAiTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDemo: boolean }) {
   return (
     <div className="fade-in qpv-stack-20">
+      <p className="qpv-ai-note" data-testid="ai-offline-note">
+        {qa.aiInfo && !qa.aiInfo.mock_active
+          ? "Answers here come from a live AI provider."
+          : "Answers here come from an offline demo model, not a live AI service."}
+      </p>
       {/* RAG Knowledge Assistant */}
       <RagAssistantCard qa={qa} />
 
@@ -24,7 +29,7 @@ export function QaAiTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDem
           Last on purpose: its code and data arrive late and change its height, and anything
           below it would move away from the user's click. */}
       <Suspense fallback={null}>
-        <LlmEvalView />
+        <LlmEvalView hideWhenEmpty />
       </Suspense>
     </div>
   );

@@ -12,6 +12,18 @@ import {
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import type { Airport, Booking, Flight, PaymentMethod, PaymentResponse, ThreeDSStatus } from "../types";
 import { formatLocalDateOffset } from "./dates";
+import { createDemoBooking, payDemoBooking } from "./demoBooking";
+
+/** Sample values for the demo payment form: nothing is charged and nothing typed here leaves the page. */
+const DEMO_SAMPLE_PAYMENT = {
+  cardholder: "Demo Passenger",
+  card: "4111 1111 1111 1111",
+  expiry: "12/30",
+  cvc: "123",
+  upi: "demo@qahub",
+  wallet: "demo-account-123",
+  phone: "5550100200",
+};
 
 const DEFAULT_ORIGIN = "ATH";
 const DEFAULT_DESTINATION = "SKG";
@@ -27,7 +39,7 @@ function loadErrorMessage(err: unknown, fallback: string): string {
  * with its own loading, error and success messages. The shell holds one
  * instance so the flow survives switching tabs or domains, as before the split.
  */
-export function useAirlineBooking() {
+export function useAirlineBooking(demoMode = false) {
   // Flight search & booking state
   const [airports, setAirports] = useState<Airport[]>([]);
   const [origin, setOrigin] = useState(DEFAULT_ORIGIN);
@@ -58,6 +70,19 @@ export function useAirlineBooking() {
   const [easyPayPhone, setEasyPayPhone] = useState("");
   const [cashConfirmed, setCashConfirmed] = useState(false);
   const [paymentResult, setPaymentResult] = useState<PaymentResponse | null>(null);
+
+  // Demo mode fills sample values once, so a visitor can go straight through; they are never sent anywhere.
+  const [samplesFilled, setSamplesFilled] = useState(false);
+  if (demoMode && !samplesFilled) {
+    setSamplesFilled(true);
+    setCardholderName((v) => v || DEMO_SAMPLE_PAYMENT.cardholder);
+    setCardNumber((v) => v || DEMO_SAMPLE_PAYMENT.card);
+    setCardExpiry((v) => v || DEMO_SAMPLE_PAYMENT.expiry);
+    setCardCvc((v) => v || DEMO_SAMPLE_PAYMENT.cvc);
+    setUpiId((v) => v || DEMO_SAMPLE_PAYMENT.upi);
+    setWalletAccount((v) => v || DEMO_SAMPLE_PAYMENT.wallet);
+    setEasyPayPhone((v) => v || DEMO_SAMPLE_PAYMENT.phone);
+  }
 
   // This section's own UI state
   const [loading, setLoading] = useState(false);
@@ -190,6 +215,20 @@ export function useAirlineBooking() {
     setError(null);
     setLoading(true);
     try {
+      if (demoMode) {
+        const demo = createDemoBooking({
+          flight: selectedFlight,
+          passengerName,
+          passengerEmail,
+          seats: Number(seats),
+          baggageTier: Number(baggageTier),
+          seatPreference,
+          mealPreference,
+        });
+        setCurrentBooking(demo);
+        setSuccessMsg(`Demo booking ${demo.reference} confirmed! Proceed with the demo payment.`);
+        return;
+      }
       const booking = await createBooking({
         flight_id: selectedFlight.flight_id,
         passenger_name: passengerName,
@@ -238,6 +277,24 @@ export function useAirlineBooking() {
     setError(null);
     setLoading(true);
     try {
+      if (demoMode) {
+        const demo = payDemoBooking(
+          currentBooking.id,
+          selectedMethod,
+          selectedMethod === "CREDIT_CARD_3DS" ? threeDsResult : "NOT_REQUIRED",
+        );
+        setPaymentResult(demo.payment);
+        setCurrentBooking(demo.booking);
+        // Typed payment values are dropped as soon as the demo payment is done.
+        setCardholderName("");
+        setCardNumber("");
+        setCardExpiry("");
+        setCardCvc("");
+        setUpiId("");
+        setWalletAccount("");
+        setEasyPayPhone("");
+        return;
+      }
       const res = await processPayment({
         booking_id: currentBooking.id,
         method: selectedMethod,
@@ -264,6 +321,7 @@ export function useAirlineBooking() {
   };
 
   return {
+    demoMode,
     airports,
     origin,
     setOrigin,

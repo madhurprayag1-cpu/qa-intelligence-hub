@@ -17,9 +17,12 @@ import logging
 import os
 import re
 from collections import OrderedDict
+from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+from app.core import release_results
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -218,11 +221,39 @@ def _load_evidence_file_uncached(file_path: Path) -> Optional[Dict[str, Any]]:
     return None
 
 
+def _serving_revision_for_published_results() -> Optional[str]:
+    """Full commit SHA of the running deployment, or None.
+
+    Only APP_REVISION and VERCEL_GIT_COMMIT_SHA count (the same sources as
+    GET /health). GITHUB_SHA is deliberately left out so CI and local runs never
+    look for published results.
+    """
+    for name in ("APP_REVISION", "VERCEL_GIT_COMMIT_SHA"):
+        value = (os.getenv(name) or "").strip().lower()
+        if value:
+            return value if re.fullmatch(r"[a-f0-9]{40}", value) else None
+    return None
+
+
+def _published_run() -> Optional[Tuple[str, Dict[str, Any]]]:
+    """(run id, document) of the results published for the serving commit, or None."""
+    doc = release_results.fetch_published_run(_serving_revision_for_published_results())
+    if doc is None:
+        return None
+    return doc["run_id"], {**doc, "_published_for_revision": True}
+
+
 def get_all_runs() -> List[Dict[str, Any]]:
     """Discovers and summarizes all execution runs found in the repository."""
     evidence_dir = _REPO_ROOT / ".qa" / "evidence"
     runs: List[Dict[str, Any]] = []
     seen_run_ids = set()
+
+    # 0. Results published for the exact serving commit, when there are any.
+    published = _published_run()
+    if published:
+        seen_run_ids.add(published[0])
+        runs.append(_summarize_run_data(*published))
 
     # 1. Latest evidence file
     latest_file = evidence_dir / "latest_evidence.json"
@@ -357,9 +388,14 @@ def _load_run(run_id: Optional[str] = None) -> Optional[Tuple[str, Dict[str, Any
     """
     evidence_dir = _REPO_ROOT / ".qa" / "evidence"
     latest_file = evidence_dir / "latest_evidence.json"
+    published = _published_run()
     if not run_id or run_id in _LATEST:
+        if published:
+            return published
         data = _load_evidence_file(latest_file) if latest_file.exists() else None
         return (data.get("run_id", "RUN-LATEST"), data) if data else None
+    if published and run_id == published[0]:
+        return published
 
     if not _RUN_ID_PATTERN.fullmatch(run_id):
         return None
@@ -493,6 +529,56 @@ def _proof_coverage(records: List[Dict[str, Any]], revision: Optional[str]) -> D
     return counts
 
 
+RECENT_EVIDENCE_DAYS = 7
+
+
+def _evidence_freshness(
+    evidence_sha: Optional[str], serving_sha: Optional[str], timestamp: Optional[str], *, published: bool
+) -> Dict[str, Any]:
+    """Status, source, age and message for the results shown next to the serving revision.
+
+    CURRENT_REVISION: same commit. RECENT_REVISION: another commit, recorded within
+    RECENT_EVIDENCE_DAYS days. HISTORICAL_REVISION: another commit, older or undated.
+    UNKNOWN: one of the two commits is not known.
+    """
+    source = "published_for_revision" if published else "stored"
+    age_days: Optional[float] = None
+    if isinstance(timestamp, str):
+        try:
+            recorded = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+            if recorded.tzinfo is None:
+                recorded = recorded.replace(tzinfo=timezone.utc)
+            age_days = max(0.0, round((datetime.now(timezone.utc) - recorded).total_seconds() / 86400, 2))
+        except ValueError:
+            age_days = None
+    if not (evidence_sha and serving_sha):
+        status = "UNKNOWN"
+        message = (
+            "It is not known which revision these stored results are from, so they cannot be matched to the live version. "
+            "Use the revision-bound CI run for release evidence."
+        )
+    elif evidence_sha == serving_sha:
+        status = "CURRENT_REVISION"
+        message = (
+            "These results are from the CI run for the exact version this site is serving."
+            if published
+            else "Execution snapshot matches the serving revision."
+        )
+    elif age_days is not None and age_days <= RECENT_EVIDENCE_DAYS:
+        status = "RECENT_REVISION"
+        message = (
+            "Showing the latest recorded CI run. Results for the exact live version are not published yet, "
+            "so small differences are possible."
+        )
+    else:
+        status = "HISTORICAL_REVISION"
+        message = (
+            "Stored execution results are older than a week or belong to another revision; "
+            "use revision-bound CI artifacts for current release evidence."
+        )
+    return {"status": status, "source": source, "snapshot_age_days": age_days, "message": message}
+
+
 def get_paginated_tests(
     run_id: Optional[str] = None,
     domain: Optional[str] = None,
@@ -508,14 +594,16 @@ def get_paginated_tests(
         return None
     actual_run_id, run_data = run or ("NONE", {})
     records = run_data.get("records", [])
-    # Explicitly expose whether the persisted evidence belongs to the code revision
-    # currently serving the API. A green historical snapshot must not look current.
+    # Say whether these results belong to the code revision this API serves. A
+    # green snapshot of another revision must never look like the live one.
     evidence_commit_sha = run_data.get("commit_sha")
     serving_commit_sha = os.getenv("VERCEL_GIT_COMMIT_SHA") or os.getenv("GITHUB_SHA")
-    if evidence_commit_sha and serving_commit_sha:
-        evidence_freshness = "CURRENT_REVISION" if evidence_commit_sha == serving_commit_sha else "HISTORICAL_REVISION"
-    else:
-        evidence_freshness = "UNKNOWN"
+    freshness = _evidence_freshness(
+        evidence_commit_sha,
+        serving_commit_sha,
+        run_data.get("timestamp"),
+        published=bool(run_data.get("_published_for_revision")),
+    )
 
     # Filter records
     filtered = []
@@ -575,9 +663,17 @@ def get_paginated_tests(
     limit = max(1, min(200, limit))
     start_idx = (page - 1) * limit
     paginated = filtered[start_idx : start_idx + limit]
+    from app.core.test_history import get_trends  # lazy: test_history imports this module
+
+    history_ids = {
+        id(item): item["_record"].get("stable_test_id") or item["_record"].get("test_id") for item in paginated
+    }
+    trends = get_trends([hid for hid in history_ids.values() if isinstance(hid, str)])
     # The proof of a record is costly, so it is worked out for the returned page only.
     for item in paginated:
+        hid = history_ids[id(item)]
         item["proof"] = _case_proof(item.pop("_record"), evidence_commit_sha)
+        item["trend"] = trends.get(hid) if isinstance(hid, str) else None  # after proof: the schema's field order
 
     passed_count = sum(1 for t in filtered if t["status"] == "PASS")
     failed_count = sum(1 for t in filtered if t["status"] == "FAIL")
@@ -586,16 +682,15 @@ def get_paginated_tests(
 
     return {
         "run_id": actual_run_id,
+        # Key order is the response model's field order (QaEvidenceFreshness).
         "evidence_freshness": {
-            "status": evidence_freshness,
+            "status": freshness["status"],
             "snapshot_commit_sha": evidence_commit_sha,
             "serving_commit_sha": serving_commit_sha,
             "snapshot_timestamp": run_data.get("timestamp"),
-            "message": (
-                "Execution snapshot matches the serving revision."
-                if evidence_freshness == "CURRENT_REVISION"
-                else "Stored execution results are historical or revision freshness is unknown; use revision-bound CI artifacts for current release evidence."
-            ),
+            "message": freshness["message"],
+            "source": freshness["source"],
+            "snapshot_age_days": freshness["snapshot_age_days"],
         },
         "total": total,
         "passed": passed_count,

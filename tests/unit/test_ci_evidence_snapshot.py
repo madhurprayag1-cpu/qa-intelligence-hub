@@ -555,3 +555,21 @@ def test_authorization_observation_is_exact_case_bound_and_redacted(variant, tmp
         assert any(item["kind"] == "coverage_notice" for item in proof)
     assert "PRIVATE_SENTINEL" not in json.dumps(rows)
     assert rows[0]["semantic_proof_status"] == "unverified"  # observation alone is not a verified comparison
+
+
+@pytest.mark.parametrize(
+    ("prev_domain", "path", "feature", "expected"),
+    [
+        # Stray domain on a shared-code test: the path decides (platform).
+        ("healthcare", "backend.tests.test_health", "Health Check", "platform"),
+        ("ecommerce", "tests.ai.test_production_rag", "Rag Pipeline Load Domain Knowledge", "platform"),
+        # A real domain word in the path or the name keeps the earlier label.
+        ("healthcare", "tests.api.test_healthcare_typed_times", "Typed Times", "healthcare"),
+        ("telecom", "tests.unit.test_shared", "Telecom Rating Rules", "telecom"),
+        # Earlier labels that the path does not contradict are never changed.
+        ("fintech", "tests.api.test_payments", "Payment Cash Success", "fintech"),
+        ("platform", "backend.tests.test_health", "Health Check", "platform"),
+    ],
+)
+def test_stray_domain_labels_on_shared_code_tests_are_corrected(prev_domain, path, feature, expected):
+    assert snap._labels({"domain": prev_domain}, path, feature)["domain"] == expected

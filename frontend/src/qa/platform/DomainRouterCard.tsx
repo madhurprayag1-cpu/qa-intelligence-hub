@@ -100,7 +100,7 @@ export function DomainRouterCard() {
   return (
     <section className="card" aria-label="Domain Router">
       <h3 className="card-title">Domain Router</h3>
-      <p>Use synthetic requirements only. Get deterministic domain recommendations and confirm the routing for an owner-reviewed development request. Confirmation does not run agents, create a pull request or authorize deployment.</p>
+      <p>Use synthetic requirements only. Get deterministic domain recommendations and confirm the routing for a development request. Confirmation does not run agents, create a pull request or authorize deployment.</p>
       <label htmlFor="domain-router-requirement">Synthetic requirement</label>
       <textarea
         id="domain-router-requirement" className="form-input" rows={4} maxLength={5000}

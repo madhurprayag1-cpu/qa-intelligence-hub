@@ -147,7 +147,7 @@ describe("QaPlatformView in the read-only public demo", () => {
     const action = await screen.findByTestId(button);
     expect(action).toBeDisabled();
     expect(action).toHaveAttribute("title", READ_ONLY_TITLE);
-    expect(screen.getByTestId("qa-readonly-demo-banner")).toHaveTextContent("Read-only public demo");
+    expect(screen.getByTestId("qa-readonly-demo-banner")).toHaveTextContent("You're viewing the live demo");
   });
 
   it("keeps the computation-only assistants usable", async () => {
@@ -415,7 +415,7 @@ describe("QaPlatformView shows API values, not typed ones", () => {
     const card = screen.getByTestId("stat-card-quality-gate");
     expect(card).toHaveTextContent("20 of 20 tests passed");
     expect(screen.getByTestId("stat-latest-run-stamp")).toHaveTextContent(/RUN-CI-42-ABCDEF0 · abcdef0 · 20 Dec 2026/);
-    expect(screen.getByTestId("qa-subtab-tests")).toHaveTextContent("Test Explorer (20) · Evidence & History");
+    expect(screen.getByTestId("qa-subtab-tests")).toHaveTextContent("Test Explorer & History");
   });
 
   it("shows a failed stored run as failed", async () => {
@@ -477,7 +477,7 @@ describe("QaPlatformView shows API values, not typed ones", () => {
     await waitFor(() => expect(screen.getByTestId("catalog-summary-text")).toHaveTextContent("31 catalog entries in 2 layers"));
     const layerFilter = screen.getByLabelText("Test Layer:");
     expect(within(layerFilter).getAllByRole("option").map((o) => o.getAttribute("value"))).toEqual(["all", "API", "CORE"]);
-    expect(screen.getByTestId("stat-card-automated-tests")).toHaveTextContent("Catalog entries in 2 layers");
+    expect(screen.getByTestId("stat-card-automated-tests")).toHaveTextContent("Defined in the catalog, across 2 layers");
   });
 
   it("shows a catalog outage as an error with a retry, and only VERIFIED rows in green", async () => {

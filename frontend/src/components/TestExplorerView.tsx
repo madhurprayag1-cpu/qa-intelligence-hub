@@ -7,7 +7,9 @@ import { onActivationKey } from "../utils/keyboard";
 import { AsyncBoundary, EmptyState, LoadingSkeleton } from "./DataState";
 import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { EvidenceFreshnessNotice } from "./EvidenceFreshnessNotice";
 import { EvidenceDialog } from "./EvidenceDialog";
+import { TestTrendArrow } from "./TestTrendArrow";
 import { ciRunUrl, NOT_RECORDED, orNotRecorded, shortSha } from "./evidenceFormat";
 import { ProofCoveragePanel, StoredProofBadge } from "./ProofCoveragePanel";
 import "./TestExplorerView.css";
@@ -17,6 +19,8 @@ interface TestExplorerViewProps {
 }
 
 function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
+  // Read once on mount: used only to tell recent stored results from old ones.
+  const [nowMs] = useState(() => Date.now());
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [domainFilter, setDomainFilter] = useState<string>("");
   const [layerFilter, setLayerFilter] = useState<string>("");
@@ -56,7 +60,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
   const runUrl = ciRunUrl(testData?.run_id);
 
   // Test whose evidence dialog is open, and the button that gets the focus back when it closes.
-  const [openEvidence, setOpenEvidence] = useState<{ testId: string; runId?: string; opener: HTMLElement | null } | null>(null);
+  const [openEvidence, setOpenEvidence] = useState<{ testId: string; runId?: string; opener: HTMLElement | null; tab?: "history" } | null>(null);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -161,29 +165,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
 
       {testData && <ProofCoveragePanel coverage={testData.proof_coverage} />}
 
-      {testData?.evidence_freshness && testData.evidence_freshness.status !== "CURRENT_REVISION" && (
-        <div
-          className="card tx-freshness-warning"
-          data-testid="evidence-freshness-warning"
-          role="status"
-        >
-          <strong className="tx-text-warning">
-            {testData.evidence_freshness.status === "HISTORICAL_REVISION"
-              ? "These results are from another revision than the one this API serves"
-              : "Not known if these results are from the revision this API serves"}
-          </strong>
-          <p className="tx-freshness-message">
-            {testData.evidence_freshness.message}
-          </p>
-          <p className="tx-freshness-shas">
-            Snapshot SHA: <code>{testData.evidence_freshness.snapshot_commit_sha || "unknown"}</code>
-            {" · "}Serving SHA: <code>{testData.evidence_freshness.serving_commit_sha || "unknown"}</code>
-          </p>
-          <p className="tx-freshness-note">
-            Current release test results must be taken from <a href="https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions" target="_blank" rel="noreferrer">revision-bound GitHub Actions artifacts</a>.
-          </p>
-        </div>
-      )}
+      {testData?.evidence_freshness && <EvidenceFreshnessNotice freshness={testData.evidence_freshness} now={nowMs} />}
 
       {/* Filter Controls Bar */}
       <div className="card tx-filter-card">
@@ -248,8 +230,8 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
               <option value="airline">Airline (NDC-inspired)</option>
               <option value="healthcare">Healthcare (FHIR-inspired)</option>
               <option value="fintech">FinTech (Ledger)</option>
-              <option value="ecommerce">E-Commerce</option>
-              <option value="telecom">Telecom (5G)</option>
+              <option value="ecommerce">E-Commerce (Retail)</option>
+              <option value="telecom">Telecom (5G/BSS)</option>
               <option value="platform">Platform Core</option>
             </select>
           </div>
@@ -375,6 +357,13 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
                   }
                 >
                   <td>
+                    <TestTrendArrow
+                      trend={item.trend}
+                      testId={item.capability_id}
+                      onOpen={(opener) =>
+                        setOpenEvidence({ testId: item.test_id || item.capability_id, runId: item.run_id || testData?.run_id || undefined, opener, tab: "history" })
+                      }
+                    />{" "}
                     <StoredProofBadge
                       status={item.status}
                       semanticStatus={item.proof?.semantic_status}
@@ -486,7 +475,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
         </div>
       </AsyncBoundary>
 
-      {openEvidence && <EvidenceDialog testId={openEvidence.testId} runId={openEvidence.runId} onClose={handleCloseEvidence} />}
+      {openEvidence && <EvidenceDialog testId={openEvidence.testId} runId={openEvidence.runId} initialTab={openEvidence.tab} onClose={handleCloseEvidence} />}
     </div>
   );
 }
