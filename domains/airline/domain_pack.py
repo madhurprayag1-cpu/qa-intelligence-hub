@@ -51,7 +51,7 @@ airline_domain_pack = DomainPack(
         "DEF-002": "STALE_SEAT_INVENTORY: Race condition permitting double allocation of seat inventory",
         "DEF-003": "PAYMENT_GATEWAY_TIMEOUT: ACS 3D Secure challenge timeout simulation",
         "DEF-004": "RAG_UNGROUNDED_HALLUCINATION: LLM generates policy claims not grounded in NDC context",
-        "DEF-005": "SQL_INJECTION_VULNERABILITY: Raw query concatenation in passenger search parameter",
+        "DEF-005": "SCHEMA_CONTRACT_VIOLATION: Booking response omits the required passenger_email field",
     },
     regression_patterns=AIRLINE_REGRESSION_PATTERNS,
     metadata={

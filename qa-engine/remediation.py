@@ -169,12 +169,12 @@ SYNTHETIC_DEFECT_PATCHES: Dict[str, SyntheticCodePatch] = {
     ),
     "DEF-005": SyntheticCodePatch(
         defect_id="DEF-005",
-        defect_name="SQL_INJECTION_VULNERABILITY",
+        defect_name="SCHEMA_CONTRACT_VIOLATION",
         target_file="backend/app/routers/bookings.py",
         category="Contract & Security",
-        description="Enforce schema contract completeness and parameterized query filter to eliminate injection and field omission.",
+        description="Enforce schema contract completeness so the booking response always includes passenger_email.",
         original_snippet="return JSONResponse(content={'id': str(booking.id)}) # omits passenger_email",
-        patched_snippet="return booking # Uses standard Pydantic schema with passenger_email and parameterized ORM",
+        patched_snippet="return booking # Uses standard Pydantic schema with passenger_email",
         explanation="Restores full Pydantic schema serialization including mandatory passenger_email.",
         affected_endpoints=["GET /bookings/{id}"],
         diff="""--- a/backend/app/routers/bookings.py
@@ -201,7 +201,6 @@ DEFECT_ALIAS_MAP: Dict[str, str] = {
     "RAG_UNGROUNDED_HALLUCINATION": "DEF-004",
     "UNGROUNDED_HALLUCINATION": "DEF-004",
     "HALLUCINATION": "DEF-004",
-    "SQL_INJECTION_VULNERABILITY": "DEF-005",
     "SCHEMA_CONTRACT_VIOLATION": "DEF-005",
     "CONTRACT_VIOLATION": "DEF-005",
 }
