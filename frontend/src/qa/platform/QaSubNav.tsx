@@ -115,6 +115,15 @@ export function QaSubNav({ qa }: { qa: QaPlatformState }) {
       >
         Engineering &amp; Release
       </button>
+      <button
+        type="button"
+        className={`subnav-btn ${qaSubTab === "flow" ? "active" : ""}`}
+        aria-current={qaSubTab === "flow" ? "true" : undefined}
+        onClick={() => setQaSubTab("flow")}
+        data-testid="qa-subtab-flow"
+      >
+        🧭 See the full flow
+      </button>
     </div>
   );
 }

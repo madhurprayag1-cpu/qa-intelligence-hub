@@ -147,7 +147,7 @@ describe("QaPlatformView in the read-only public demo", () => {
     const action = await screen.findByTestId(button);
     expect(action).toBeDisabled();
     expect(action).toHaveAttribute("title", READ_ONLY_TITLE);
-    expect(screen.getByTestId("qa-readonly-demo-banner")).toHaveTextContent("Read-only public demo");
+    expect(screen.getByTestId("qa-readonly-demo-banner")).toHaveTextContent("You're viewing the live demo");
   });
 
   it("keeps the computation-only assistants usable", async () => {

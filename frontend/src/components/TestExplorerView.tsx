@@ -7,6 +7,7 @@ import { onActivationKey } from "../utils/keyboard";
 import { AsyncBoundary, EmptyState, LoadingSkeleton } from "./DataState";
 import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { EvidenceFreshnessNotice } from "./EvidenceFreshnessNotice";
 import { EvidenceDialog } from "./EvidenceDialog";
 import { ciRunUrl, NOT_RECORDED, orNotRecorded, shortSha } from "./evidenceFormat";
 import { ProofCoveragePanel, StoredProofBadge } from "./ProofCoveragePanel";
@@ -17,6 +18,8 @@ interface TestExplorerViewProps {
 }
 
 function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
+  // Read once on mount: used only to tell recent stored results from old ones.
+  const [nowMs] = useState(() => Date.now());
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [domainFilter, setDomainFilter] = useState<string>("");
   const [layerFilter, setLayerFilter] = useState<string>("");
@@ -161,29 +164,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
 
       {testData && <ProofCoveragePanel coverage={testData.proof_coverage} />}
 
-      {testData?.evidence_freshness && testData.evidence_freshness.status !== "CURRENT_REVISION" && (
-        <div
-          className="card tx-freshness-warning"
-          data-testid="evidence-freshness-warning"
-          role="status"
-        >
-          <strong className="tx-text-warning">
-            {testData.evidence_freshness.status === "HISTORICAL_REVISION"
-              ? "These results are from another revision than the one this API serves"
-              : "Not known if these results are from the revision this API serves"}
-          </strong>
-          <p className="tx-freshness-message">
-            {testData.evidence_freshness.message}
-          </p>
-          <p className="tx-freshness-shas">
-            Snapshot SHA: <code>{testData.evidence_freshness.snapshot_commit_sha || "unknown"}</code>
-            {" · "}Serving SHA: <code>{testData.evidence_freshness.serving_commit_sha || "unknown"}</code>
-          </p>
-          <p className="tx-freshness-note">
-            Current release test results must be taken from <a href="https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions" target="_blank" rel="noreferrer">revision-bound GitHub Actions artifacts</a>.
-          </p>
-        </div>
-      )}
+      {testData?.evidence_freshness && <EvidenceFreshnessNotice freshness={testData.evidence_freshness} now={nowMs} />}
 
       {/* Filter Controls Bar */}
       <div className="card tx-filter-card">
