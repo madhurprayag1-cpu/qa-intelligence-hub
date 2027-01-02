@@ -509,7 +509,8 @@ describe("App", () => {
 
     render(<App />);
     await user.click(screen.getByRole("button", { name: "About" }));
-    expect(screen.getByTestId("tab-manage")).toBeVisible();
+    // The header navigation is not inside anything the About page hides.
+    expect(screen.getByTestId("tab-manage").closest("[hidden]")?.id ?? null).not.toBe("main-tabpanel");
     expect(screen.getByTestId("about-page")).toBeVisible();
 
     await user.click(screen.getByTestId("tab-manage"));
