@@ -240,6 +240,8 @@ still be fully proven. Other passed cases are reported as unregistered and
 unverified and do not block, but a failing or gapped case always blocks. Each
 contract carries a `scope` tag, and trusted per-scope minimums (`SCOPE_MINIMUMS`
 in `qa-engine/semantic_coverage.py`, read from the parent commit: 1,071
-authorization, 57 postgres) count only unique, fully verified contracts. An empty,
+authorization) count only unique, fully verified contracts. The 57 PostgreSQL
+cases of the first list stay reported as unverified until CI records their
+scalars as native comparisons (owner decision, 2027-01-02). An empty,
 trimmed or wrongly tagged registry blocks. Changing the list or the
 floor needs the owner's review of the exact list.
