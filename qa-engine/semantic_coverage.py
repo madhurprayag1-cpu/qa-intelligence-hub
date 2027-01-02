@@ -25,12 +25,14 @@ _COMPARISONS = ("typed_equality", "native_http_status_equality")
 # Registry schema 2 proves a reviewed subset of cases instead of every case.
 # The floor below lives in this trusted, prior-revision code, so a candidate or a
 # registry cannot lower it: an empty or trimmed registry blocks. Raising or
-# lowering it is a reviewed change to this file. 1,128 = 1,071 authorization
-# cases + 57 PostgreSQL check-constraint cases named in the owner-approved scope
-# (derived from the handoff of 2027-01-02; confirm when the registry is built).
+# lowering it is a reviewed change to this file. 1,071 = the authorization cases
+# of the owner-approved scope. The 57 PostgreSQL check-constraint cases were part
+# of the first list (1,128) but CI records no comparison for them yet, so on
+# 2027-01-02 the owner approved releasing with them reported as unverified. They
+# return to the list once CI records their scalars as native comparisons.
 # Per-scope minimums: a contract must carry one of these scope tags, and only
-# unique, fully verified contracts count toward its scope. Total 1,128.
-SCOPE_MINIMUMS = {"authorization": 1071, "postgres": 57}
+# unique, fully verified contracts count toward its scope. Total 1,071.
+SCOPE_MINIMUMS = {"authorization": 1071}
 MIN_REQUIRED_CASES = sum(SCOPE_MINIMUMS.values())
 
 

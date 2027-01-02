@@ -281,8 +281,8 @@ def test_each_scope_minimum_is_enforced_separately(monkeypatch):
 def test_trusted_minimums_total_the_approved_list():
     import semantic_coverage
 
-    assert semantic_coverage.SCOPE_MINIMUMS == {"authorization": 1071, "postgres": 57}
-    assert semantic_coverage.MIN_REQUIRED_CASES == 1128
+    assert semantic_coverage.SCOPE_MINIMUMS == {"authorization": 1071}
+    assert semantic_coverage.MIN_REQUIRED_CASES == 1071
 
 
 def test_scoped_unregistered_truthy_gap_wrong_revision_or_malformed_items_blocks(monkeypatch):
