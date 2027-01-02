@@ -376,7 +376,8 @@ def cancel_booking(
     if payment and payment.status in ["PAID", "AUTHORIZED"]:
         payment.status = "REFUNDED"
         refund_status = "REFUNDED"
-        refund_amount = float(booking.total_amount)
+        # Refund what was actually charged; it can differ from the fare (e.g. CALCULATION_DRIFT).
+        refund_amount = float(payment.amount)
 
     db.commit()
 
