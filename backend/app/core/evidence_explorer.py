@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import re
+from collections import OrderedDict
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -134,7 +135,46 @@ def _evidence_files(evidence_dir: Path, pattern: str = "*") -> List[Path]:
     return [f for f in files if f.is_file()]
 
 
+_LOAD_CACHE: "OrderedDict[tuple, Dict[str, Any]]" = OrderedDict()
+_LOAD_CACHE_SIZE = 4
+
+
+def _stat_key(path: Path) -> tuple:
+    st = path.stat()
+    return (str(path), st.st_mtime_ns, st.st_size)
+
+
 def _load_evidence_file(file_path: Path) -> Optional[Dict[str, Any]]:
+    """Load an evidence run, reusing the decoded run while its files are unchanged.
+
+    Decoding a real CI run (thousands of records) costs about 0.2 s. Callers must treat
+    the returned document as read-only. A changed file (modified time or size of the
+    manifest or its records file) is decoded again.
+    """
+    try:
+        key = _stat_key(file_path)
+        records_name = None
+        if not file_path.name.endswith(_SNAPSHOT_SUFFIX):
+            with open(file_path, "r", encoding="utf-8") as f:
+                head = json.load(f)
+            records_name = head.get("records_file") if isinstance(head, dict) else None
+        if records_name:
+            key += _stat_key(file_path.parent / Path(records_name).name)
+    except (OSError, ValueError):
+        return _load_evidence_file_uncached(file_path)
+    cached = _LOAD_CACHE.get(key)
+    if cached is not None:
+        _LOAD_CACHE.move_to_end(key)
+        return cached
+    data = _load_evidence_file_uncached(file_path)
+    if data is not None:
+        _LOAD_CACHE[key] = data
+        while len(_LOAD_CACHE) > _LOAD_CACHE_SIZE:
+            _LOAD_CACHE.popitem(last=False)
+    return data
+
+
+def _load_evidence_file_uncached(file_path: Path) -> Optional[Dict[str, Any]]:
     """Load an inline evidence run or a compressed, revision-bound CI snapshot."""
     try:
         if file_path.name.endswith(_SNAPSHOT_SUFFIX):
@@ -526,8 +566,7 @@ def get_paginated_tests(
                 "timestamp": r.get("timestamp"),
                 "source_test": cap.get("source_test") if cap else r.get("test_id"),
                 "evidence_available": True,
-                "proof": _case_proof(r, evidence_commit_sha),
-                "_history_id": r.get("stable_test_id") or r.get("test_id"),
+                "_record": r,
             }
         )
 
@@ -535,13 +574,18 @@ def get_paginated_tests(
     page = max(1, page)
     limit = max(1, min(200, limit))
     start_idx = (page - 1) * limit
-    page_rows = filtered[start_idx : start_idx + limit]
+    paginated = filtered[start_idx : start_idx + limit]
     from app.core.test_history import get_trends  # lazy: test_history imports this module
 
-    trends = get_trends([t["_history_id"] for t in page_rows if isinstance(t["_history_id"], str)])
-    paginated = [
-        {**{k: v for k, v in t.items() if k != "_history_id"}, "trend": trends.get(t["_history_id"])} for t in page_rows
-    ]
+    history_ids = {
+        id(item): item["_record"].get("stable_test_id") or item["_record"].get("test_id") for item in paginated
+    }
+    trends = get_trends([hid for hid in history_ids.values() if isinstance(hid, str)])
+    # The proof of a record is costly, so it is worked out for the returned page only.
+    for item in paginated:
+        hid = history_ids[id(item)]
+        item["proof"] = _case_proof(item.pop("_record"), evidence_commit_sha)
+        item["trend"] = trends.get(hid) if isinstance(hid, str) else None  # after proof: the schema's field order
 
     passed_count = sum(1 for t in filtered if t["status"] == "PASS")
     failed_count = sum(1 for t in filtered if t["status"] == "FAIL")
