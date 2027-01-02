@@ -188,7 +188,9 @@ describe("App", () => {
 
     expect(await screen.findByTestId("readonly-demo-banner")).toBeInTheDocument();
     expect(screen.queryByTestId("readonly-pending-banner")).not.toBeInTheDocument();
-    expect(screen.getByTestId("submit-patient-btn")).toBeDisabled();
+    // Saving steps run as a browser-only demo there; the defect switches stay off.
+    await waitFor(() => expect(screen.getByTestId("submit-patient-btn")).toBeEnabled());
+    expect(screen.getByTestId("select-patient-defect")).toBeDisabled();
   });
 
   // The shell and the open view both ask /health at the start; either one can be the one that fails late.

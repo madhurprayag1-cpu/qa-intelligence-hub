@@ -40,14 +40,17 @@ async function openAsPublicDemo(page: Page, outage = { active: false }): Promise
   return hiddenRequests;
 }
 
-/** One first view: where it is, what proves it finished loading, and its notice (if it hides records). */
+/** One first view: where it is, and what proves it finished loading. */
 const FIRST_VIEWS = [
   { name: "Flight search", url: "/?domain=airline&tab=flights", loaded: '[data-testid="origin-select"] option' },
   // The tracker finds the demo bookings made in this browser tab, so it hides nothing.
   { name: "Booking tracker", url: "/?domain=airline&tab=manage", loaded: '[data-testid="tracker-demo-note"]' },
-  { name: "Healthcare", url: "/?domain=healthcare&tab=flights", loaded: '[data-testid="select-practitioner"] option', notice: "healthcare-records-hidden" },
-  { name: "FinTech", url: "/?domain=fintech&tab=flights", loaded: '[data-testid="fintech-accounts-hidden"]', notice: "fintech-accounts-hidden" },
-  { name: "E-Commerce", url: "/?domain=ecommerce&tab=flights", loaded: '[data-testid^="product-card-"]', notice: "ecommerce-orders-hidden" },
+  // Healthcare saves and lists records in the browser tab, so it hides nothing.
+  { name: "Healthcare", url: "/?domain=healthcare&tab=flights", loaded: '[data-testid="select-practitioner"] option' },
+  // FinTech opens and lists accounts in the browser tab, so it hides nothing.
+  { name: "FinTech", url: "/?domain=fintech&tab=flights", loaded: '[data-testid="submit-new-account-btn"]' },
+  // E-Commerce checks out and lists orders in the browser tab, so it hides nothing.
+  { name: "E-Commerce", url: "/?domain=ecommerce&tab=flights", loaded: '[data-testid^="product-card-"]' },
   { name: "Telecom", url: "/?domain=telecom&tab=flights", loaded: '[data-testid^="plan-card-"]' },
 ] as const;
 
@@ -60,9 +63,6 @@ test.describe("Read-only public demo", () => {
       await expect(page.getByTestId("readonly-demo-banner")).toBeVisible({ timeout: 15000 });
       await expect(page.locator(view.loaded).first()).toBeAttached({ timeout: 10000 });
       await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-      if ("notice" in view) {
-        await expect(page.getByTestId(view.notice)).toContainText("Hidden in the public demo");
-      }
       await expect(page.getByRole("alert")).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
       expect(hiddenRequests).toEqual([]);
@@ -100,7 +100,7 @@ test.describe("Read-only public demo", () => {
     await openAsPublicDemo(page);
     await page.goto("/?domain=healthcare&tab=flights");
 
-    await expect(page.getByTestId("healthcare-records-hidden")).toBeVisible();
+    await expect(page.getByTestId("domain-demo-note")).toBeVisible();
     await page.getByTestId("submit-dosage-btn").click();
     await expect(page.getByTestId("dosage-single-dose")).toHaveText("314 mg");
     await expect(page.getByRole("alert")).toHaveCount(0);
@@ -109,8 +109,8 @@ test.describe("Read-only public demo", () => {
   // The buttons a visitor can use in each view, so the test cannot pass by pressing nothing.
   const USABLE_BUTTONS: Record<string, string[]> = {
     "Booking tracker": ["clear-demo-bookings-btn"],
-    Healthcare: ["healthcare-reset-btn", "submit-dosage-btn"],
-    FinTech: ["submit-kyc-btn", "submit-fraud-btn"],
+    Healthcare: ["submit-patient-btn", "submit-observation-btn", "submit-appointment-btn", "healthcare-reset-btn", "submit-dosage-btn"],
+    FinTech: ["submit-kyc-btn", "submit-new-account-btn", "submit-fraud-btn"],
     "E-Commerce": ["ecommerce-refresh-btn", "validate-cart-btn"],
     Telecom: ["telecom-refresh-btn"],
   };
@@ -126,7 +126,8 @@ test.describe("Read-only public demo", () => {
       const pressed: string[] = [];
       for (;;) {
         const ids = await buttons.evaluateAll((found) => found.map((button) => button.getAttribute("data-testid") ?? ""));
-        const usable = ids.filter((id) => !pressed.includes(id) && !/^(?:tab-|domain-select-)/.test(id));
+        // Checkout empties the cart, so its button stays off afterwards; RO-09 covers it.
+        const usable = ids.filter((id) => !pressed.includes(id) && !/^(?:tab-|domain-select-|submit-checkout-btn$)/.test(id));
         // Buttons that empty the cart come last, so the cart check is pressed while the cart has items.
         const next = usable.find((id) => !/^(?:qty-minus|remove-item)-/.test(id)) ?? usable[0];
         if (!next) break;
@@ -141,6 +142,35 @@ test.describe("Read-only public demo", () => {
       expect(pressed).toEqual(expect.arrayContaining(USABLE_BUTTONS[view.name] ?? []));
     });
   }
+
+  test("RO-08 FinTech: two demo accounts and a transfer between them work in the tab and save nothing on the server", async ({ page }) => {
+    const hiddenRequests = await openAsPublicDemo(page);
+    await page.goto("/?domain=fintech&tab=flights");
+
+    const open = page.getByTestId("submit-new-account-btn");
+    await expect(open).toBeEnabled({ timeout: 10000 });
+    await open.click();
+    await expect(page.getByTestId("fintech-success-banner")).toContainText("created with initial balance");
+    await open.click();
+    await expect(page.getByTestId("select-transfer-dest").locator("option")).toHaveCount(2);
+    await page.getByTestId("submit-transfer-btn").click();
+    await expect(page.getByTestId("fintech-success-banner")).toContainText("SETTLED");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(hiddenRequests).toEqual([]);
+  });
+
+  test("RO-09 E-Commerce: checkout works in the tab, the order is listed and the server saves nothing", async ({ page }) => {
+    const hiddenRequests = await openAsPublicDemo(page);
+    await page.goto("/?domain=ecommerce&tab=flights");
+
+    const checkout = page.getByTestId("submit-checkout-btn");
+    await expect(checkout).toBeEnabled({ timeout: 10000 });
+    await checkout.click();
+    await expect(page.getByTestId("ecommerce-success-banner")).toContainText("AUTHORIZED");
+    await expect(page.getByTestId("select-order-id").locator("option")).not.toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(hiddenRequests).toEqual([]);
+  });
 
   test("RO-07: every product category of the filter is one the server accepts", async ({ page }) => {
     await openAsPublicDemo(page);
@@ -159,7 +189,8 @@ test.describe("Read-only public demo", () => {
     }
   });
 
-  for (const view of FIRST_VIEWS.filter((item) => "notice" in item)) {
+  // The views that ask /health themselves: after a failed check, Retry finds the public demo and starts the browser-only demo.
+  for (const view of FIRST_VIEWS.filter((item) => ["Healthcare", "FinTech", "E-Commerce"].includes(item.name))) {
     test(`RO-06 ${view.name}: Retry recovers after a failed health check`, async ({ page }) => {
       const outage = { active: true };
       const hiddenRequests = await openAsPublicDemo(page, outage);
@@ -170,7 +201,7 @@ test.describe("Read-only public demo", () => {
       outage.active = false;
       await error.getByRole("button", { name: "Retry" }).click();
 
-      await expect(page.getByTestId(view.notice)).toContainText("Hidden in the public demo");
+      await expect(page.getByTestId("domain-demo-note")).toContainText("Demo mode");
       await expect(page.getByRole("alert")).toHaveCount(0);
       expect(hiddenRequests).toEqual([]);
     });
