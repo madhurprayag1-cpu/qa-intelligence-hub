@@ -170,7 +170,7 @@ def test_db_synthetic_four_case_junit_and_incomplete_or_duplicate():
         }
         payload = {
             "nodeid": nodeid,
-            "source": {"path": diag.SOURCE, "line": 334 if operation == "insert" else 354},
+            "source": {"path": diag.SOURCE, "line": 336 if operation == "insert" else 358},
             "observation": observation,
         }
         ET.SubElement(props, "property", name=diag.PROPERTY, value=json.dumps(payload))
