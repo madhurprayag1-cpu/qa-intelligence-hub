@@ -103,6 +103,23 @@ TELECOM_KNOWLEDGE_DOCS: List[Dict[str, Any]] = [
             "version": "2.1",
         },
     },
+    {
+        "document_id": "TELECOM-VOICEMAIL-01",
+        "domain": "telecom",
+        "title": "Voicemail Greeting, Inbox Capacity, and Retention Limits",
+        "text": (
+            "Synthetic policy text: the voicemail greeting is limited to 30 seconds. The voicemail inbox keeps up to "
+            "20 messages per subscriber; new messages are rejected while the inbox is full. Saved and unsaved messages "
+            "expire automatically after 14 days and are then removed from the inbox."
+        ),
+        "metadata": {
+            "category": "voicemail_policy",
+            "max_messages": 20,
+            "retention_days": 14,
+            "greeting_seconds": 30,
+            "version": "1.0",
+        },
+    },
 ]
 
 
