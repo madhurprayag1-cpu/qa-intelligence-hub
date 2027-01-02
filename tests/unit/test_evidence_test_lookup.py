@@ -137,6 +137,7 @@ def test_missing_values_are_not_recorded_and_never_a_default(monkeypatch):
         "failure_reason": None,
         "evidence_artifact": "",
         "sensitive_data_masked": False,
+        "verification": "NOT_RECORDED",
     }
 
 
