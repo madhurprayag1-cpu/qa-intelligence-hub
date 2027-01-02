@@ -355,6 +355,19 @@ def test_vitest_explicit_comparison_multiset_and_wrong_attempt():
         gate.captured_vitest_comparisons(json.dumps({"cases": [row]}).encode())
 
 
+def test_scoped_gate_tolerates_vitest_cases_with_no_capture_fields_but_never_partial_ones():
+    bare = {"classname": "src/example.test.ts", "name": "plain", "file": "frontend/src/example.test.ts"}
+    raw = json.dumps({"cases": [bare]}).encode()
+    with pytest.raises(gate.Blocked, match="comparison evidence gap"):
+        gate.captured_vitest_comparisons(raw)
+    assert gate.captured_vitest_comparisons(raw, tolerate_uncaptured=True) == {
+        "vitest::src/example.test.ts::plain": Counter()
+    }
+    for partial in ({"comparisonEvidenceGaps": 1}, {"comparisonEvidenceGaps": None}, {"syntheticComparisons": []}):
+        with pytest.raises(gate.Blocked):
+            gate.captured_vitest_comparisons(json.dumps({"cases": [{**bare, **partial}]}).encode(), True)
+
+
 def test_playwright_independent_stable_ids_and_matrix_proof():
     report = {
         "suites": [
