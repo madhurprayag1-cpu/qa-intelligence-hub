@@ -129,7 +129,16 @@ function AppShell() {
     }
   };
   // Navigation & Multi-Domain (in the URL: ?domain=…&tab=…)
-  const { nav, navigate } = useUrlNavigation();
+  const { nav, navigate: navigateUrl } = useUrlNavigation();
+  // About page: opened from the footer; any navigation leaves it (Back returns to it).
+  const { open: aboutOpen, show: showAbout, hide: hideAbout } = useAboutPage();
+  const navigate = useCallback(
+    (next: Parameters<typeof navigateUrl>[0]) => {
+      hideAbout();
+      navigateUrl(next);
+    },
+    [hideAbout, navigateUrl]
+  );
   const activeDomain = nav.domain;
   const activeTab = nav.tab;
   const setActiveTab = (tab: MainTab) => navigate({ domain: activeDomain, tab });
@@ -213,16 +222,7 @@ function AppShell() {
         break;
     }
   };
-  // About page: opened from the footer, closed again by any change of domain or tab.
-  const { open: aboutOpen, show: showAbout, hide: hideAbout } = useAboutPage();
   const openAbout = () => showAbout();
-  const lastNav = useRef(`${nav.domain}/${nav.tab}`);
-  useEffect(() => {
-    const key = `${nav.domain}/${nav.tab}`;
-    if (key === lastNav.current) return;
-    lastNav.current = key;
-    hideAbout();
-  }, [nav.domain, nav.tab, hideAbout]);
   const goToAboutTarget = (target: AboutTarget) => {
     hideAbout();
     if (target === "flow") {
@@ -370,9 +370,8 @@ function AppShell() {
 
       {/* Main Content */}
       <main className="app-container" id={MAIN_CONTENT_ID} tabIndex={-1}>
-        {aboutOpen && <AboutPage onGo={goToAboutTarget} onClose={hideAbout} onTour={startTourFromAbout} />}
-        <div hidden={aboutOpen}>
         <div role="tabpanel" id="domain-tabpanel" aria-labelledby={`domain-tab-${activeDomain}`}>
+        <div hidden={aboutOpen}>
         <StartHerePanel
           open={startHereOpen}
           onDismiss={dismissStartHere}
@@ -380,6 +379,7 @@ function AppShell() {
           currentStep={currentTourStep}
           focusRequest={startHereFocus}
         />
+        </div>
 
         {/* Navigation Tabs (WAI-ARIA tabs: roving tabindex, arrow keys move focus) */}
         <div className="nav-tabs" role="tablist" aria-label="Main Navigation">
@@ -450,7 +450,8 @@ function AppShell() {
           </button>
         </div>
 
-        <div role="tabpanel" id="main-tabpanel" ref={mainPanelRef} aria-labelledby={`main-tab-${activeMainTab}`}>
+        {aboutOpen && <AboutPage onGo={goToAboutTarget} onClose={hideAbout} onTour={startTourFromAbout} />}
+        <div role="tabpanel" id="main-tabpanel" ref={mainPanelRef} hidden={aboutOpen} aria-labelledby={`main-tab-${activeMainTab}`}>
 
         {/* Until /health answers (or when it fails) saving is off: say why. */}
         {healthUnknown && activeTab !== "qa-platform" && (
@@ -512,7 +513,6 @@ function AppShell() {
           {/* TAB 3: QA ARCHITECTURE & QUALITY GATES */}
           {activeTab === "qa-platform" && <QaPlatformView qa={qaPlatform} aiProviderStatus={aiProviderStatus} />}
         </Suspense>
-        </div>
         </div>
         </div>
       </main>

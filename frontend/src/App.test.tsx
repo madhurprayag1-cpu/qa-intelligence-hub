@@ -501,6 +501,29 @@ describe("App", () => {
     expect(window.location.search).not.toContain("page=about");
   });
 
+  it("keeps the tab bar usable on the About page and returns to About with Back", async () => {
+    stubBackend();
+    window.history.replaceState(null, "", "/");
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "About" }));
+    expect(screen.getByTestId("tab-manage")).toBeVisible();
+    expect(screen.getByTestId("about-page")).toBeVisible();
+
+    await user.click(screen.getByTestId("tab-manage"));
+    expect(screen.queryByTestId("about-page")).not.toBeInTheDocument();
+
+    // The entry that was in front of the tab change has no About; the one before it is About.
+    for (let step = 0; step < 2; step += 1) {
+      act(() => {
+        window.history.back();
+      });
+      await waitFor(() => expect(window.location.search).toBe(step === 0 ? "" : "?page=about"));
+    }
+    await waitFor(() => expect(screen.getByTestId("about-page")).toBeInTheDocument());
+  });
+
   it("does not show the backend and AI status to visitors", () => {
     stubBackend();
 

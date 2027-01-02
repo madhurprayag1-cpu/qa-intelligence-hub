@@ -35,14 +35,15 @@ export function useAboutPage() {
     setOpen(true);
   }, []);
 
-  /** Closes the page and drops ?page=about without adding a history entry. */
+  /**
+   * Leaves the page. The About entry stays in the history, so Back returns to
+   * it: a new entry without ?page=about is added in front of whatever follows.
+   */
   const hide = useCallback(() => {
-    if (!readOpen()) {
-      setOpen(false);
-      return;
+    if (readOpen()) {
+      const { pathname, search, hash } = window.location;
+      window.history.pushState(window.history.state, "", `${pathname}${withAboutParam(search, false)}${hash}`);
     }
-    const { pathname, search, hash } = window.location;
-    window.history.replaceState(window.history.state, "", `${pathname}${withAboutParam(search, false)}${hash}`);
     setOpen(false);
   }, []);
 
