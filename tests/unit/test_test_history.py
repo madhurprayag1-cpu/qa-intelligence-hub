@@ -195,3 +195,27 @@ def test_evidence_gap_is_not_product_failure_or_flake(evidence_dir):
     assert "unsafe raw data" not in str(result)
     assert result["items"][0]["transition_from_run_id"] is None
     assert result["items"][0]["compare_url"] is None
+
+
+def test_summary_counts_only_recorded_runs_and_marks_fail_to_pass(evidence_dir):
+    _run(evidence_dir, 5, "d" * 40, [_record("PASS")])
+    _run(evidence_dir, 4, "c" * 40, [_record("FLAKY", attempts=[{"retry": 0, "status": "failed"}, {"retry": 1, "status": "passed"}])])
+    _run(evidence_dir, 3, "c" * 40, [_record("PASS")])
+    _run(evidence_dir, 2, "b" * 40, [_record("FAIL", failure_reason="x")])
+    _run(evidence_dir, 1, "a" * 40, [_record("PASS", test_id="pytest::other::t")])
+    summary = get_test_history(ID, limit=10)["summary"]
+    assert summary == {
+        "passed": 2,
+        "failed": 1,
+        "flaky": 1,
+        "retried": 1,
+        "evidence_gap": 0,
+        "not_recorded": 1,
+        "other": 0,
+        "fail_to_pass": 1,
+    }
+
+
+def test_summary_is_empty_without_retained_runs(evidence_dir):
+    summary = get_test_history(ID, limit=10)["summary"]
+    assert set(summary.values()) == {0}
