@@ -687,7 +687,7 @@ function TelecomViewInner({
                   value={lifecycleDefect}
                   onChange={(e) => setLifecycleDefect(e.target.value)}
                   data-testid="select-lifecycle-defect"
-                  {...writeActionProps(readOnlyDemo)}
+                  {...writeActionProps(readOnlyDemoShell)}
                   aria-describedby={defectsOff ? "tc-lifecycle-defect-off" : undefined}
                 >
                   <option value="">None (Strict FSM)</option>
@@ -732,7 +732,7 @@ function TelecomViewInner({
                 value={cpniDefect}
                 onChange={(e) => setCpniDefect(e.target.value)}
                 data-testid="select-cpni-defect"
-                {...writeActionProps(readOnlyDemo)}
+                {...writeActionProps(readOnlyDemoShell)}
                 aria-describedby={defectsOff ? "tc-cpni-defect-off" : undefined}
               >
                 <option value="">None (Standard CPNI Masking)</option>
@@ -808,7 +808,7 @@ function TelecomViewInner({
                   value={swapDefect}
                   onChange={(e) => setSwapDefect(e.target.value)}
                   data-testid="select-swap-defect"
-                  {...writeActionProps(readOnlyDemo)}
+                  {...writeActionProps(readOnlyDemoShell)}
                   aria-describedby={defectsOff ? "tc-swap-defect-off" : undefined}
                 >
                   <option value="">None (Deactivate Old SIM Immediately)</option>
@@ -938,7 +938,7 @@ function TelecomViewInner({
                   value={cdrDefect}
                   onChange={(e) => setCdrDefect(e.target.value)}
                   data-testid="select-cdr-defect"
-                  {...writeActionProps(readOnlyDemo)}
+                  {...writeActionProps(readOnlyDemoShell)}
                   aria-describedby={defectsOff ? "tc-cdr-defect-off" : undefined}
                 >
                   <option value="">None (Standard Rating Engine)</option>
