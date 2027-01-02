@@ -131,6 +131,18 @@ jobs:
                   print(" native:", None if native is None else {"test_id": native["test_id"], "comparisons": {str(k): v for k, v in native["comparisons"].items()}})
               return ok
           gate.comparison_verified = cv
+          orig_require = gate.require
+          def req(cond, msg):
+              if not cond and msg.startswith("Required comparison"):
+                  loc = sys._getframe(1).f_locals
+                  rec, nat = loc.get("record"), loc.get("native_case")
+                  print("FAILED CHECK record agent:", rec and rec.get("agent"))
+                  print(" test_id:", rec and rec.get("test_id"))
+                  print(" stable_test_id:", rec and rec.get("stable_test_id"))
+                  print(" native_case:", None if nat is None else nat.get("test_id"))
+                  print(" native ids sample:", [k for k in list((loc.get("proof") or {}).get("semantic_cases", {}))[:3]])
+              return orig_require(cond, msg)
+          gate.require = req
           try:
               gate.gate(sha, rev, digest)
               print("gate passed in diagnostic run")
