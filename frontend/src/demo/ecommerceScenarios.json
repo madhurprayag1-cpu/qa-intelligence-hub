@@ -1,0 +1,313 @@
+{
+ "catalog": [
+  {
+   "sku": "SKU-ECOM-1001",
+   "name": "Wireless Noise-Cancelling Headphones",
+   "category": "ELECTRONICS",
+   "price": 149.99,
+   "stock_quantity": 50,
+   "weight_kg": 0.4,
+   "is_active": true
+  },
+  {
+   "sku": "SKU-ECOM-1002",
+   "name": "Mechanical Gaming Keyboard RGB",
+   "category": "ELECTRONICS",
+   "price": 89.5,
+   "stock_quantity": 35,
+   "weight_kg": 1.1,
+   "is_active": true
+  },
+  {
+   "sku": "SKU-ECOM-1003",
+   "name": "Organic Cotton Casual T-Shirt",
+   "category": "APPAREL",
+   "price": 24.99,
+   "stock_quantity": 120,
+   "weight_kg": 0.2,
+   "is_active": true
+  }
+ ],
+ "address": {
+  "street": "1 Main St",
+  "city": "Springfield",
+  "postal_code": "10001",
+  "country": "US"
+ },
+ "scenarios": [
+  {
+   "name": "a checkout with a promo code: the server's total, an order, and the stock drops",
+   "steps": [
+    {
+     "op": "checkout",
+     "lines": [
+      {
+       "sku": "SKU-ECOM-1001",
+       "quantity": 2,
+       "price": 149.99
+      }
+     ],
+     "tier": "STANDARD",
+     "promo": "WELCOME10"
+    },
+    {
+     "op": "orders"
+    }
+   ],
+   "expect": [
+    {
+     "op": "checkout",
+     "code": 201,
+     "status": "PAYMENT_AUTHORIZED",
+     "total_amount": 302.38,
+     "validate_totals": {
+      "subtotal": 299.98,
+      "discount_amount": 20.0,
+      "shipping_cost": 0.0,
+      "tax_amount": 22.4,
+      "total_amount": 302.38
+     },
+     "stock_moved": {
+      "SKU-ECOM-1001": 2
+     }
+    },
+    {
+     "op": "orders",
+     "newest_first": [
+      0
+     ],
+     "totals": [
+      302.38
+     ],
+     "statuses": [
+      "PAYMENT_AUTHORIZED"
+     ],
+     "lines": [
+      [
+       [
+        "SKU-ECOM-1001",
+        2
+       ]
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "two products and overnight shipping",
+   "steps": [
+    {
+     "op": "checkout",
+     "lines": [
+      {
+       "sku": "SKU-ECOM-1002",
+       "quantity": 1,
+       "price": 89.5
+      },
+      {
+       "sku": "SKU-ECOM-1003",
+       "quantity": 3,
+       "price": 24.99
+      }
+     ],
+     "tier": "OVERNIGHT",
+     "promo": null
+    },
+    {
+     "op": "orders"
+    }
+   ],
+   "expect": [
+    {
+     "op": "checkout",
+     "code": 201,
+     "status": "PAYMENT_AUTHORIZED",
+     "total_amount": 202.62,
+     "validate_totals": {
+      "subtotal": 164.47,
+      "discount_amount": 0.0,
+      "shipping_cost": 24.99,
+      "tax_amount": 13.16,
+      "total_amount": 202.62
+     },
+     "stock_moved": {
+      "SKU-ECOM-1002": 1,
+      "SKU-ECOM-1003": 3
+     }
+    },
+    {
+     "op": "orders",
+     "newest_first": [
+      0
+     ],
+     "totals": [
+      202.62
+     ],
+     "statuses": [
+      "PAYMENT_AUTHORIZED"
+     ],
+     "lines": [
+      [
+       [
+        "SKU-ECOM-1002",
+        1
+       ],
+       [
+        "SKU-ECOM-1003",
+        3
+       ]
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a price that is not the catalog's is refused",
+   "steps": [
+    {
+     "op": "checkout",
+     "lines": [
+      {
+       "sku": "SKU-ECOM-1001",
+       "quantity": 1,
+       "price": 0.01
+      }
+     ],
+     "tier": "STANDARD",
+     "promo": null
+    }
+   ],
+   "expect": [
+    {
+     "op": "checkout",
+     "code": 400,
+     "stock_moved": {}
+    }
+   ]
+  },
+  {
+   "name": "an unknown product is refused",
+   "steps": [
+    {
+     "op": "checkout",
+     "lines": [
+      {
+       "sku": "SKU-NOPE-0000",
+       "quantity": 1,
+       "price": 10.0
+      }
+     ],
+     "tier": "STANDARD",
+     "promo": null
+    }
+   ],
+   "expect": [
+    {
+     "op": "checkout",
+     "code": 404,
+     "stock_moved": {}
+    }
+   ]
+  },
+  {
+   "name": "more than the stock is a conflict and nothing is taken",
+   "steps": [
+    {
+     "op": "checkout",
+     "lines": [
+      {
+       "sku": "SKU-ECOM-1001",
+       "quantity": 99,
+       "price": 149.99
+      }
+     ],
+     "tier": "STANDARD",
+     "promo": null
+    }
+   ],
+   "expect": [
+    {
+     "op": "checkout",
+     "code": 409,
+     "stock_moved": {}
+    }
+   ]
+  },
+  {
+   "name": "an empty cart or a quantity outside 1 to 99 is refused",
+   "steps": [
+    {
+     "op": "checkout",
+     "lines": [],
+     "tier": "STANDARD",
+     "promo": null
+    },
+    {
+     "op": "checkout",
+     "lines": [
+      {
+       "sku": "SKU-ECOM-1003",
+       "quantity": 0,
+       "price": 24.99
+      }
+     ],
+     "tier": "STANDARD",
+     "promo": null
+    },
+    {
+     "op": "checkout",
+     "lines": [
+      {
+       "sku": "SKU-ECOM-1003",
+       "quantity": 100,
+       "price": 24.99
+      }
+     ],
+     "tier": "STANDARD",
+     "promo": null
+    }
+   ],
+   "expect": [
+    {
+     "op": "checkout",
+     "code": 422,
+     "stock_moved": {}
+    },
+    {
+     "op": "checkout",
+     "code": 422,
+     "stock_moved": {}
+    },
+    {
+     "op": "checkout",
+     "code": 422,
+     "stock_moved": {}
+    }
+   ]
+  },
+  {
+   "name": "an unknown shipping tier is refused",
+   "steps": [
+    {
+     "op": "checkout",
+     "lines": [
+      {
+       "sku": "SKU-ECOM-1003",
+       "quantity": 1,
+       "price": 24.99
+      }
+     ],
+     "tier": "EXPRESS",
+     "promo": null
+    }
+   ],
+   "expect": [
+    {
+     "op": "checkout",
+     "code": 422,
+     "stock_moved": {}
+    }
+   ]
+  }
+ ]
+}
