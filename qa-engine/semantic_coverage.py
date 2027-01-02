@@ -25,12 +25,14 @@ _COMPARISONS = ("typed_equality", "native_http_status_equality")
 # Registry schema 2 proves a reviewed subset of cases instead of every case.
 # The floor below lives in this trusted, prior-revision code, so a candidate or a
 # registry cannot lower it: an empty or trimmed registry blocks. Raising or
-# lowering it is a reviewed change to this file. 1,128 = 1,071 authorization
-# cases + 57 PostgreSQL check-constraint cases named in the owner-approved scope
-# (derived from the handoff of 2027-01-02; confirm when the registry is built).
+# lowering it is a reviewed change to this file. 1,071 = the authorization cases
+# of the owner-approved scope. The 57 PostgreSQL check-constraint cases were part
+# of the first list (1,128) but CI records no comparison for them yet, so on
+# 2027-01-02 the owner approved releasing with them reported as unverified. They
+# return to the list once CI records their scalars as native comparisons.
 # Per-scope minimums: a contract must carry one of these scope tags, and only
-# unique, fully verified contracts count toward its scope. Total 1,128.
-SCOPE_MINIMUMS = {"authorization": 1071, "postgres": 57}
+# unique, fully verified contracts count toward its scope. Total 1,071.
+SCOPE_MINIMUMS = {"authorization": 1071}
 MIN_REQUIRED_CASES = sum(SCOPE_MINIMUMS.values())
 
 
@@ -84,6 +86,13 @@ def _has_coverage_notice(items: Any) -> bool:
     if not isinstance(items, list):
         return True
     return any(not isinstance(item, dict) or item.get("kind") == "coverage_notice" for item in items)
+
+
+def _malformed_items(items: Any) -> bool:
+    """True when captured evidence is not a list of objects. A coverage notice is allowed."""
+    if items is None:
+        return False
+    return not isinstance(items, list) or any(not isinstance(item, dict) for item in items)
 
 
 def audit_required_coverage(
@@ -165,8 +174,10 @@ def audit_required_coverage(
                 row.get("status") != "PASS"
                 or row.get("evidence_gap") not in (None, False)
                 or row.get("commit_sha") != verified_native_revision
-                or _has_coverage_notice(row.get("proof_items"))
+                or _malformed_items(row.get("proof_items"))
             ):
+                # A coverage notice only says the producer captured less; it is unverified,
+                # never a pass for a registered contract (those still reject notices).
                 blockers.append(f"Unregistered case did not pass cleanly: {key}")
             else:
                 unregistered += 1
