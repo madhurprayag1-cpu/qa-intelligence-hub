@@ -672,9 +672,9 @@ class QaRecordedSource(BaseModel):
 class QaProofItem(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     kind: str
+    description: str
     path: Optional[str] = None
     line: Optional[int] = None
-    description: str
     expected: Optional[str] = None
     actual: Optional[str] = None
     comparison: Optional[Literal["typed_equality", "native_http_status_equality"]] = None
@@ -836,12 +836,12 @@ class QaTestEvidence(BaseModel):
         description="Deprecated: true only when a masking check was recorded for this test. "
         "False means not recorded; it does not mean that data was exposed.",
     )
+    verification: Optional[str] = None
 
     stable_test_id: Optional[str] = None
     recorded_source: Optional[QaRecordedSource] = None
     evidence_level: Optional[str] = None
     semantic_proof_status: Optional[str] = None
-    verification: Optional[str] = None
     proof_items: Optional[List[QaProofItem]] = None
     attempts: Optional[List[QaEvidenceAttempt]] = None
     evidence_report_sha256: Optional[str] = None
