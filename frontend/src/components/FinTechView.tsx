@@ -1,10 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  createFintechAccount,
   evaluateFintechFraud,
-  executeFintechTransfer,
-  fetchFintechAccounts,
-  fetchFintechTransactions,
   isAbortError,
   isStaffAuthError,
   staffSignInMessage,
@@ -12,6 +8,8 @@ import {
   verifyFintechKYC,
 } from "../api";
 import type { ApiRequestBody } from "../apiContract";
+import { DemoNote } from "../demo/DemoNote";
+import { DEMO_FINTECH_API, REAL_FINTECH_API } from "../demo/fintechApi";
 import { HEALTH_CHECK_FAILED, useDemoReads } from "../hooks/useDemoReads";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { onActivationKey } from "../utils/keyboard";
@@ -20,7 +18,7 @@ import { LoadError, LoadingSkeleton } from "./DataState";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { FinTechStatementView } from "./FinTechStatementView";
 import { DefectSwitchOffNote, HiddenInDemoNotice } from "./HiddenInDemo";
-import { useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
+import { useDemoWrites, useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
 import { StatusBanner } from "./SectionBanners";
 import { StaffSignIn } from "./StaffSignIn";
 import type {
@@ -60,9 +58,14 @@ const SWIFT_CREDITOR = { name: "Northwind Trading Ltd", bic: "NWBKGB2LXXX" } as 
 function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: boolean } = {}) {
   // The app shell provides the read-only demo flag through ReadOnlyDemoContext;
   // an explicit prop still wins (tests, stories).
-  const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
+  const readOnlyDemoShell = useReadOnlyDemo(readOnlyDemoProp);
+  // On the confirmed read-only public site the account journey runs as a browser-only demo.
+  const demoWrites = useDemoWrites() && readOnlyDemoProp === undefined;
+  const readOnlyDemo = readOnlyDemoShell && !demoWrites;
   const { demoReads, recheck } = useDemoReads(readOnlyDemo);
-  const defectsOff = demoReads === "hidden";
+  const defectsOff = demoWrites || demoReads === "hidden";
+  // Real API, or the tab-only demo copy of it.
+  const api = demoWrites ? DEMO_FINTECH_API : REAL_FINTECH_API;
   // State: Accounts & Active Selection
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [accountsLoadError, setAccountsLoadError] = useState<string | null>(null);
@@ -70,6 +73,8 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
   const [selectedAccountId, setSelectedAccountId] = useState<string>("");
   // Read when an accounts answer lands, so it sees a choice made while it was loading.
   const chosenAccountId = useRef("");
+  // The transfer source now, read the same way.
+  const transferSourceRef = useRef("");
   useEffect(() => {
     chosenAccountId.current = selectedAccountId;
   }, [selectedAccountId]);
@@ -97,6 +102,9 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
   // State: Fund Transfer
   const [transferSource, setTransferSource] = useState<string>("");
   const [transferDest, setTransferDest] = useState<string>("");
+  useEffect(() => {
+    transferSourceRef.current = transferSource;
+  }, [transferSource]);
   const [transferAmount, setTransferAmount] = useState<string>("250.00");
   const [transferDefect, setTransferDefect] = useState<string>("");
   const [lastTransferResult, setLastTransferResult] = useState<LedgerTransferReceipt | null>(null);
@@ -129,7 +137,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
     setTransactionsLoading(true);
     setTransactionsError(null);
     try {
-      const txns = await latestTransactions((signal) => fetchFintechTransactions(accId, { signal }));
+      const txns = await latestTransactions((signal) => api.fetchFintechTransactions(accId, { signal }));
       setTransactions(txns);
       setTransactionsLoading(false);
     } catch (err: unknown) {
@@ -158,9 +166,12 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
       const first = firstAccount.account_id;
       const selected = listed(chosenAccountId.current) ? chosenAccountId.current : first;
       setSelectedAccountId(selected);
-      setTransferSource((prev) => (listed(prev) ? prev : first));
-      if (secondAccount) {
-        setTransferDest((prev) => (listed(prev) ? prev : secondAccount.account_id));
+      const source = listed(transferSourceRef.current) ? transferSourceRef.current : first;
+      setTransferSource(source);
+      // The destination is never the source: the first other account, unless a still-listed one was chosen.
+      const otherAccount = accs.find((acc) => acc.account_id !== source);
+      if (secondAccount && otherAccount) {
+        setTransferDest((prev) => (listed(prev) && prev !== source ? prev : otherAccount.account_id));
       }
       await loadTransactions(selected);
     }
@@ -174,7 +185,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
     let accs: BankAccount[];
     setAccountsLoaded(false);
     try {
-      accs = await latestAccounts((signal) => fetchFintechAccounts({ signal }));
+      accs = await latestAccounts((signal) => api.fetchFintechAccounts({ signal }));
     } catch (err: unknown) {
       if (isAbortError(err)) return;
       setAccounts([]);
@@ -252,7 +263,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
         is_active: true,
       };
 
-      const res = await createFintechAccount(newAcc);
+      const res = await api.createFintechAccount(newAcc);
       // Keep the created account visible even if the follow-up refresh fails.
       setAccounts((prev) => [...prev.filter((a) => a.account_id !== res.account_id), res]);
       selectAccount(res.account_id);
@@ -260,7 +271,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
         `Bank Account ${res.account_id} created with initial balance ${formatMoney(res.balance, res.currency)}.`
       );
       try {
-        const updated = await latestAccounts((signal) => fetchFintechAccounts({ signal }));
+        const updated = await latestAccounts((signal) => api.fetchFintechAccounts({ signal }));
         await showAccounts(updated);
       } catch (refreshErr: unknown) {
         if (!isAbortError(refreshErr)) {
@@ -291,7 +302,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
         throw new Error("Source and destination accounts must be distinct");
       }
 
-      const res = await executeFintechTransfer(
+      const res = await api.executeFintechTransfer(
         {
           source_account_id: transferSource,
           destination_account_id: transferDest,
@@ -631,7 +642,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                   value={transferDefect}
                   onChange={(e) => setTransferDefect(e.target.value)}
                   data-testid="select-transfer-defect"
-                  {...writeActionProps(readOnlyDemo)}
+                  {...writeActionProps(readOnlyDemoShell)}
                   aria-describedby={defectsOff ? "ft-transfer-defect-off" : undefined}
                 >
                   <option value="">None (Enforce Atomic Double-Entry)</option>
@@ -705,6 +716,9 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
               </div>
             </div>
 
+            {demoWrites && (
+              <DemoNote what="Opening accounts and moving money between them work here; the SWIFT message stays off." />
+            )}
             {demoReads === "hidden" && (
               <HiddenInDemoNotice testId="fintech-accounts-hidden">
                 This public site does not send account records to visitors. The KYC check and the fraud check still work.
@@ -928,7 +942,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
               <button
                 type="submit"
                 className="btn btn-secondary btn-block"
-                {...writeActionProps(readOnlyDemo, loading)}
+                {...writeActionProps(readOnlyDemoShell, loading)}
                 data-testid="submit-swift-btn"
               >
                 {loading ? "Transmitting..." : "🌐 Submit pain.001.001.09 Message"}
@@ -1054,7 +1068,7 @@ function FinTechViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: b
                   value={fraudDefect}
                   onChange={(e) => setFraudDefect(e.target.value)}
                   data-testid="select-fraud-defect"
-                  {...writeActionProps(readOnlyDemo)}
+                  {...writeActionProps(readOnlyDemoShell)}
                   aria-describedby={defectsOff ? "ft-fraud-defect-off" : undefined}
                 >
                   <option value="">None (Enforce Risk Rules)</option>

@@ -168,12 +168,12 @@ describe("App provides the read-only flag from the health check", () => {
     expect(screen.getByTestId("select-patient-defect")).toHaveAttribute("title", READ_ONLY_DEMO_TITLE);
   });
 
-  it("disables FinTech's write action from the context alone (no prop from the shell)", async () => {
-    window.history.replaceState(null, "", "/?domain=fintech");
+  it("disables E-commerce's write action from the context alone (no prop from the shell)", async () => {
+    window.history.replaceState(null, "", "/?domain=ecommerce");
     stubHealth(true);
     render(<App />);
     await screen.findByTestId("readonly-demo-banner");
-    const button = await screen.findByTestId("submit-new-account-btn");
+    const button = await screen.findByTestId("submit-status-update-btn");
     await waitFor(() => expect(button).toBeDisabled());
     expect(button).toHaveAttribute("title", READ_ONLY_DEMO_TITLE);
   });
