@@ -24,7 +24,7 @@ describe("EvidenceFreshnessNotice", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("is calm for recent results from an earlier commit, and still says they are not the live results", () => {
+  it("is calm for recent results from a different commit (never called the one before), and still says they are not the live results", () => {
     show({
       status: "HISTORICAL_REVISION",
       snapshot_commit_sha: SNAP,
@@ -33,8 +33,9 @@ describe("EvidenceFreshnessNotice", () => {
     });
     const box = screen.getByTestId("evidence-freshness-warning");
     expect(box).toHaveAttribute("data-tone", "info");
-    expect(box).toHaveTextContent("build just before the live version");
+    expect(box).toHaveTextContent("different version than the live one");
     expect(box).toHaveTextContent("not the live version's own results");
+    expect(box).not.toHaveTextContent(/just before|preceding|previous build/i);
     expect(screen.getByTestId("freshness-stored")).toHaveTextContent(
       "commit aaaaaaa, saved 2 Jan 2027",
     );

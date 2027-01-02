@@ -66,10 +66,9 @@ export function EvidenceFreshnessNotice({
     title = "These stored results are old and are from an earlier version";
     body = `They are from ${age} days ago and do not describe the live version.`;
   } else {
-    title =
-      "These stored results are from the build just before the live version";
+    title = "These stored results are from a different version than the live one";
     body =
-      "Test results are saved in the repository before a release is built, so they always belong to the commit before the one that goes live. They are not the live version's own results.";
+      "Test results are saved in the repository after CI runs, so they belong to an earlier commit than the version that is live. They are not the live version's own results.";
   }
 
   return (
