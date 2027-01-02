@@ -171,3 +171,83 @@ def test_native_http_operator_requires_matching_contract():
     assert audit(registry, cases).complete
     evidence["comparison"] = "typed_equality"
     assert not audit(registry, cases).complete
+
+
+def scoped_fixture(extra_cases=(), required=2):
+    """Schema 2 registry: `required` contracts, all executed and verified."""
+    registry, rows = fixture()
+    contract = registry["cases"][0]
+    registry["schema_version"] = 2
+    registry["cases"] = []
+    rows = []
+    for i in range(required):
+        case = copy.deepcopy(contract)
+        case["stable_test_id"] = f"{TEST_ID}_{i}"
+        registry["cases"].append(case)
+        row = fixture()[1][0]
+        row["stable_test_id"] = case["stable_test_id"]
+        rows.append(row)
+    rows.extend(extra_cases)
+    return registry, rows
+
+
+def other_case(status="PASS", **extra):
+    return {"stable_test_id": "pytest::other::unregistered", "commit_sha": REV, "status": status, **extra}
+
+
+def test_scoped_registry_verifies_subset_and_reports_the_rest_as_unregistered(monkeypatch):
+    import semantic_coverage
+
+    monkeypatch.setattr(semantic_coverage, "MIN_REQUIRED_CASES", 2)
+    result = audit(*scoped_fixture([other_case(), other_case()]))
+    assert result.complete and result.fully_verified_cases == 2 and result.required_cases == 2
+    assert result.unregistered_cases == 2
+
+
+def test_scoped_registry_below_trusted_floor_blocks(monkeypatch):
+    import semantic_coverage
+
+    monkeypatch.setattr(semantic_coverage, "MIN_REQUIRED_CASES", 3)
+    result = audit(*scoped_fixture(required=2))
+    assert not result.complete
+    assert "trusted floor" in result.blockers[0]
+
+
+def test_empty_scoped_registry_blocks_even_with_passing_cases():
+    registry, rows = scoped_fixture(required=1)
+    registry["cases"] = []
+    result = audit(registry, rows + [other_case()])
+    assert not result.complete and result.fully_verified_cases == 0
+
+
+def test_scoped_unregistered_failing_or_gapped_case_blocks(monkeypatch):
+    import semantic_coverage
+
+    monkeypatch.setattr(semantic_coverage, "MIN_REQUIRED_CASES", 2)
+    for bad in (other_case("FAIL"), other_case(evidence_gap=True)):
+        assert not audit(*scoped_fixture([bad])).complete
+
+
+def test_scoped_required_case_must_still_be_fully_proven(monkeypatch):
+    import semantic_coverage
+
+    monkeypatch.setattr(semantic_coverage, "MIN_REQUIRED_CASES", 2)
+    registry, rows = scoped_fixture()
+    rows[0]["proof_items"][0]["actual"] = "13"
+    result = audit(registry, rows)
+    assert not result.complete and result.fully_verified_cases == 1
+
+
+def test_scoped_required_case_that_did_not_run_blocks(monkeypatch):
+    import semantic_coverage
+
+    monkeypatch.setattr(semantic_coverage, "MIN_REQUIRED_CASES", 2)
+    registry, rows = scoped_fixture()
+    result = audit(registry, rows[:1])
+    assert not result.complete
+    assert any("not executed" in b for b in result.blockers)
+
+
+def test_schema_one_registry_still_requires_every_case():
+    registry, rows = fixture()
+    assert audit(registry, rows + [other_case()]).complete is False

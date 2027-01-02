@@ -22,12 +22,21 @@ _DIGEST = re.compile(r"[a-f0-9]{64}")
 _PATH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
 _COMPARISONS = ("typed_equality", "native_http_status_equality")
 
+# Registry schema 2 proves a reviewed subset of cases instead of every case.
+# The floor below lives in this trusted, prior-revision code, so a candidate or a
+# registry cannot lower it: an empty or trimmed registry blocks. Raising or
+# lowering it is a reviewed change to this file. 1,128 = 1,071 authorization
+# cases + 57 PostgreSQL check-constraint cases named in the owner-approved scope
+# (derived from the handoff of 2027-01-02; confirm when the registry is built).
+MIN_REQUIRED_CASES = 1128
+
 
 @dataclass(frozen=True)
 class CoverageResult:
     required_cases: int
     fully_verified_cases: int
     blockers: tuple[str, ...]
+    unregistered_cases: int = 0
 
     @property
     def complete(self) -> bool:
@@ -97,13 +106,20 @@ def audit_required_coverage(
         or verified_native_revision == trusted_registry_revision
         or not isinstance(trusted_registry_sha256, str)
         or not _DIGEST.fullmatch(trusted_registry_sha256)
-        or registry.get("schema_version") != 1
+        or registry.get("schema_version") not in (1, 2)
         or registry_digest != trusted_registry_sha256
     ):
         return CoverageResult(len(cases), 0, ("Native or independently reviewed contract revision invalid",))
     contracts = registry.get("cases")
     if not isinstance(contracts, list) or not cases:
         return CoverageResult(len(cases), 0, ("Missing required contract inventory",))
+    scoped = registry.get("schema_version") == 2
+    if scoped and len(contracts) < MIN_REQUIRED_CASES:
+        return CoverageResult(
+            len(contracts),
+            0,
+            (f"Scoped registry has {len(contracts)} required cases; the trusted floor is {MIN_REQUIRED_CASES}",),
+        )
     by_id: dict[str, dict] = {}
     for contract in contracts:
         if not isinstance(contract, dict) or not _identity(contract.get("stable_test_id")):
@@ -118,11 +134,20 @@ def audit_required_coverage(
         row.get("stable_test_id") for row in cases if isinstance(row, dict) and _identity(row.get("stable_test_id"))
     )
     verified = 0
+    unregistered = 0
     for row in cases:
         if not isinstance(row, dict) or not _identity(row.get("stable_test_id")):
             blockers.append("Missing native case identity")
             continue
         key = row["stable_test_id"]
+        if scoped and key not in by_id:
+            # Outside the reviewed scope: still must have passed natively. Never
+            # counted as verified; reported as unregistered (unverified).
+            if row.get("status") != "PASS" or row.get("evidence_gap") is True:
+                blockers.append(f"Unregistered case did not pass cleanly: {key}")
+            else:
+                unregistered += 1
+            continue
         if observed_counts[key] != 1 or key not in by_id:
             blockers.append(f"Missing or duplicate independently reviewed case contract: {key}")
             continue
@@ -204,4 +229,6 @@ def audit_required_coverage(
 
     for key in sorted(set(by_id) - set(observed_counts)):
         blockers.append(f"Required independently reviewed case not executed: {key}")
+    if scoped:
+        return CoverageResult(len(by_id), verified, tuple(blockers), unregistered)
     return CoverageResult(len(cases), verified, tuple(blockers))

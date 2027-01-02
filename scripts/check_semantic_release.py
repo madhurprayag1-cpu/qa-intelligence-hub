@@ -590,8 +590,14 @@ def verify_registry(records, registry, registry_revision, canonical_digest, sha)
     )
     require(
         result.complete,
-        f"Independent contract coverage blocked: {result.fully_verified_cases}/{result.required_cases} cases verified",
+        f"Independent contract coverage blocked: {result.fully_verified_cases}/{result.required_cases} cases verified"
+        + (f"; first blocker: {result.blockers[0]}" if result.blockers else ""),
     )
+    if result.unregistered_cases:
+        print(
+            f"Scoped semantic gate: {result.fully_verified_cases} required cases verified; "
+            f"{result.unregistered_cases} other passed cases are unverified (reported, not blocking)."
+        )
 
 
 def runner_artifact(run_id, attempt, sha, artifact_name, report_name, events_name, runner, job, project=None):
