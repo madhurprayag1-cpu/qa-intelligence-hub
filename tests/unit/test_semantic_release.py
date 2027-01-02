@@ -258,6 +258,15 @@ def test_public_identity_matches_the_snapshot_redaction_exactly():
     long_run = "pytest::tests.Example::test_" + "A" * 60
     assert gate.public_identity(long_run).startswith("pytest::redacted-id-")
 
+    # The gate's copy must never drift from the producer's rule (export_test_history.safe_id).
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "qa-engine"))
+    import export_test_history
+
+    for raw in (safe, unsafe, secret_like, long_run, "pytest::a::b c", "pytest::a::b\n", "pytest::a::caf\u00e9"):
+        assert (gate.public_identity(raw) == raw) == export_test_history.safe_id(raw)
+
 
 def test_native_artifact_digest_is_mandatory(monkeypatch):
     raw = b"some immutable ZIP bytes"
