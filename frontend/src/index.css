@@ -2691,6 +2691,8 @@ body {
 
 .about-notice {
   font-weight: 600;
+}
+
 /* One shared QA entry at the right end of the domain bar (same for every domain). */
 .qa-entry-btn {
   display: inline-flex;
