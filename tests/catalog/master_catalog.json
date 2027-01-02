@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 8157,
+    "total_capabilities": 8158,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 85,
-      "platform": 7537
+      "platform": 7538
     },
     "by_layer": {
       "API": 834,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1554,
-      "UNIT": 3192,
+      "UNIT": 3193,
       "UI_E2E": 400
     },
     "by_priority": {
-      "HIGH": 7719,
+      "HIGH": 7720,
       "CRITICAL": 438
     },
     "by_status": {
       "VERIFIED": 5257,
-      "UNVERIFIED": 2900
+      "UNVERIFIED": 2901
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-50598718787-CEE18089",
@@ -7359,6 +7359,7 @@
     {"id":"CAP-PLT-TEST_DUPLICATE_OR_REMOVED_CA","domain":"platform","feature":"Duplicate Or Removed Case Counts Block","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Duplicate Or Removed Case Counts Block (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Duplicate Or Removed Case Counts Block passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_duplicate_or_removed_case_counts_block","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_EXACT_RAW_NATIVE_COMPAR","domain":"platform","feature":"Exact Raw Native Comparison Source And Types","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Exact Raw Native Comparison Source And Types (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Exact Raw Native Comparison Source And Types passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_exact_raw_native_comparison_source_and_types","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_GATE_THRESHOLD_OBSERVAT","domain":"platform","feature":"Gate Threshold Observation Events Are Accepted But Never Count As Proof","layer":"UNIT","priority":"CRITICAL","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Gate Threshold Observation Events Are Accepted But Never Count As Proof (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Gate Threshold Observation Events Are Accepted But Never Count As Proof passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_gate_threshold_observation_events_are_accepted_but_never_count_as_proof","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_PUBLIC_IDENTITY_MATCHES","domain":"platform","feature":"Public Identity Matches The Snapshot Redaction Exactly","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Public Identity Matches The Snapshot Redaction Exactly (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Public Identity Matches The Snapshot Redaction Exactly passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_public_identity_matches_the_snapshot_redaction_exactly","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_NATIVE_ARTIFACT_DIGEST_","domain":"platform","feature":"Native Artifact Digest Is Mandatory","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Native Artifact Digest Is Mandatory (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Native Artifact Digest Is Mandatory passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_native_artifact_digest_is_mandatory","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_WORKFLOW_GUARDS_BEFORE_","domain":"platform","feature":"Workflow Guards Before Migration And Promotion","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Workflow Guards Before Migration And Promotion (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Workflow Guards Before Migration And Promotion passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_workflow_guards_before_migration_and_promotion","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_RAW_DUPLICATE_COMPARISO","domain":"platform","feature":"Raw Duplicate Comparisons Cannot Be Hidden In Snapshot","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Raw Duplicate Comparisons Cannot Be Hidden In Snapshot (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Raw Duplicate Comparisons Cannot Be Hidden In Snapshot passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_raw_duplicate_comparisons_cannot_be_hidden_in_snapshot","current_status":"UNVERIFIED"},

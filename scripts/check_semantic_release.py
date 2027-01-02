@@ -503,6 +503,30 @@ def captured_playwright_comparisons(events, identities, tolerate_uncaptured=Fals
     return result
 
 
+# The public snapshot withholds unsafe test identifiers and replaces them with a
+# digest (qa-engine/export_test_history.py safe_id and qa-engine/ci_evidence_snapshot.py
+# sanitize_public_record). The gate recomputes the same public form from the raw
+# native identity, so a withheld identifier still matches exactly and only exactly.
+_PUBLIC_IDENTITY = re.compile(r"(?:pytest|vitest|playwright)::[A-Za-z0-9_./:\[\]{}() ,|+=?>#%&!~-]{1,768}")
+
+
+def public_identity(raw):
+    safe = (
+        isinstance(raw, str)
+        and _PUBLIC_IDENTITY.fullmatch(raw) is not None
+        and not re.search(r"(?:[A-Za-z0-9]{48,}|eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)", raw)
+        and not any(
+            marker in raw.lower()
+            for marker in ("https:", "http:", "bearer ", "password=", "token=", "secret=", "api_key=")
+        )
+    )
+    if safe:
+        return raw
+    runner = raw.split("::", 1)[0]
+    runner = runner if runner in {"pytest", "vitest", "playwright"} else "pytest"
+    return f"{runner}::redacted-id-{hashlib.sha256(raw.encode()).hexdigest()[:32]}"
+
+
 def native_semantic_cases(report, events, manifest, runner, tolerate_uncaptured=False):
     if runner == "playwright":
         identities = playwright_case_identities(report)
@@ -524,10 +548,12 @@ def native_semantic_cases(report, events, manifest, runner, tolerate_uncaptured=
         len(native_ids) == manifest["passed"] and set(captured) <= set(native_ids),
         "Native comparison IDs do not match native runner case inventory",
     )
-    return {
-        stable: {"test_id": test_id, "comparisons": captured.get(stable, Counter())}
+    result = {
+        public_identity(stable): {"test_id": public_identity(test_id), "comparisons": captured.get(stable, Counter())}
         for stable, test_id in native_ids.items()
     }
+    require(len(result) == len(native_ids), "Public native identities collide")
+    return result
 
 
 def comparison_verified(record, proof):
