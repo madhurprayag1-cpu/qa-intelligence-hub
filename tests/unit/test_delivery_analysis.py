@@ -123,9 +123,16 @@ class TextAndSizeTests(unittest.TestCase):
             "store personal data",
             "delete old rows",
             "new password rule",
+            "Requires a database change.",
+            "Requires a new database table.",
+            "add a column to the bookings table",
         ):
             with self.subTest(text=text):
                 self.assertEqual(classify(["frontend/src/a.tsx"], text).tier, 2)
+
+    def test_declared_database_change_in_risks_stops_analysis(self):
+        a = analyse(req(risks="Requires a database change."))
+        self.assertEqual(a.tier.tier, 2)
 
     def test_plain_text_stays_tier1(self):
         self.assertEqual(classify(["frontend/src/a.tsx"], "Show a list of flights").tier, 1)
