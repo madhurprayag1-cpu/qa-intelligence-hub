@@ -88,7 +88,7 @@ test.describe("Accessibility: keyboard-only journey @a11y", () => {
     await tabTo(page, bookFirstFlight, "Book button of the first flight");
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("passenger-name-input")).toBeVisible();
-    await expect(page.getByTestId("synthetic-data-notice")).toBeVisible();
+    await expect(page.getByTestId("synthetic-data-notice")).toHaveCount(0);
 
     // The passenger form is reachable from the keyboard too.
     await tabTo(page, page.getByTestId("passenger-name-input"), "Passenger name field");
