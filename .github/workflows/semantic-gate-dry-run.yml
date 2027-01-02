@@ -103,3 +103,37 @@ jobs:
                   gaps = collections.Counter(repr(c.get("comparisonEvidenceGaps", "<absent>")) for c in d["cases"])
                   print(f, "cases", len(d["cases"]), "key sets", dict(keys), "gap values", dict(gaps))
           PY
+      - name: Diagnose required-case proof when the gate blocks (read-only)
+        if: failure()
+        run: |
+          set -uo pipefail
+          sha="$(cat "$RUNNER_TEMP/target_sha" 2>/dev/null || true)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 0
+          registry_sha256="$(sha256sum .qa/semantic_contract_registry.json | cut -d ' ' -f 1)"
+          python3 - "$sha" "$(git rev-parse HEAD)" "$registry_sha256" <<'PY'
+          import json, sys
+          sys.path.insert(0, ".")
+          import scripts.check_semantic_release as gate
+          gate.REPO = "${{ github.repository }}"
+          sha, rev, digest = sys.argv[1:4]
+          required = {c["stable_test_id"] for c in json.load(open(".qa/semantic_contract_registry.json"))["cases"]}
+          seen = []
+          orig = gate.comparison_verified
+          def cv(record, proof):
+              ok = orig(record, proof)
+              if not ok and record.get("stable_test_id") in required and len(seen) < 3:
+                  native = proof.get("semantic_cases", {}).get(record.get("stable_test_id"))
+                  seen.append(1)
+                  print("NOT VERIFIED:", record.get("stable_test_id"))
+                  print(" record keys:", sorted(record))
+                  print(" proof_items:", json.dumps(record.get("proof_items"))[:600])
+                  print(" semantic_proof_status:", record.get("semantic_proof_status"))
+                  print(" native:", None if native is None else {"test_id": native["test_id"], "comparisons": {str(k): v for k, v in native["comparisons"].items()}})
+              return ok
+          gate.comparison_verified = cv
+          try:
+              gate.gate(sha, rev, digest)
+              print("gate passed in diagnostic run")
+          except Exception as exc:
+              print("diagnostic gate result:", type(exc).__name__, str(exc)[:300])
+          PY
