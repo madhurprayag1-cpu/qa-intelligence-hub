@@ -29,6 +29,16 @@ const hex = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8Array(
 
 type Products = Awaited<ReturnType<typeof fetchEcommerceProducts>>;
 
+/** Every catalog product, page by page (the server lists at most 200 at a time). */
+async function fetchWholeCatalog(): Promise<Products> {
+  const all: Products = [];
+  for (let offset = 0; ; offset += 200) {
+    const page = await fetchEcommerceProducts(undefined, false, { limit: 200, offset });
+    all.push(...page);
+    if (page.length < 200) return all;
+  }
+}
+
 /** The catalog with what this tab has bought taken off the stock. */
 export async function demoFetchProducts(category?: string, inStockOnly = false, options: { signal?: AbortSignal } = {}): Promise<Products> {
   const list = await fetchEcommerceProducts(category, false, options);
@@ -62,7 +72,7 @@ export async function demoCheckout(payload: DemoCheckoutPayload): Promise<{
   }
   // The server checks each SKU and price, and works out subtotal, discount, shipping, tax and total.
   const checked = await validateEcommerceCart({ items, shipping_tier: payload.shipping_tier, promo_code: payload.promo_code });
-  const catalog = await fetchEcommerceProducts(undefined, false);
+  const catalog = await fetchWholeCatalog();
   const s = read();
   for (const item of [...items].sort((a, b) => (a.sku < b.sku ? -1 : a.sku > b.sku ? 1 : 0))) {
     const product = catalog.find((p) => p.sku === item.sku);

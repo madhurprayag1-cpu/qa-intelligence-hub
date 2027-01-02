@@ -71,6 +71,7 @@ interface TransferBody {
 }
 
 const money = (n: number) => n.toFixed(2);
+const cents2 = (n: number) => Math.round(n * 100);
 
 export function demoTransfer(body: TransferBody): LedgerTransferReceipt {
   const { source_account_id: srcId, destination_account_id: dstId, amount } = body;
@@ -99,16 +100,18 @@ export function demoTransfer(body: TransferBody): LedgerTransferReceipt {
   const tierLimit = TIER_LIMITS[source.kyc_tier];
   const limit = tierLimit === undefined ? 1000 : tierLimit;
   if (limit !== null) {
+    // Whole cents, so 512.07 + 0.07 + 487.86 is exactly 1000.00 as it is with the server's Decimal.
+    const cents = (n: number) => Math.round(n * 100);
     const sentToday = s.transactions
       .filter((t) => t.source_account_id === srcId && t.status === "SETTLED" && Date.parse(t.created_at) >= midnight)
-      .reduce((sum, t) => sum + t.amount, 0);
-    if (sentToday + amount > limit) {
+      .reduce((sum, t) => sum + cents(t.amount), 0) / 100;
+    if (cents(sentToday) + cents(amount) > cents(limit)) {
       throw bad(
         `Transfer amount ${money(amount)} ${source.currency} plus ${money(sentToday)} ${source.currency} already sent today exceeds KYC daily limit of ${money(limit)} ${source.currency} for tier '${source.kyc_tier}'.`,
       );
     }
   }
-  if (source.balance < amount) {
+  if (cents2(source.balance) < cents2(amount)) {
     throw bad(`Insufficient funds: available balance $${money(source.balance)} is less than transfer amount $${money(amount)}.`, 409);
   }
 

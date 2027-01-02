@@ -85,3 +85,18 @@ it("the catalog shows the stock left after this tab's orders, and in-stock filte
   expect((await demoFetchProducts())[0]!.stock_quantity).toBe(0);
   expect(await demoFetchProducts(undefined, true)).toEqual([]);
 });
+
+it("checkout finds a product beyond the server's first page of 200", async () => {
+  const filler = Array.from({ length: 200 }, (_, i) => ({ ...catalog[0]!, sku: `SKU-FILL-${String(i).padStart(4, "0")}` }));
+  const late = { ...catalog[2]!, sku: "SKU-LATE-0001" };
+  stubFetch((url, init) => {
+    if (url.includes("/ecommerce/products")) return jsonResponse(url.includes("offset=200") ? [late] : filler);
+    if (url.endsWith("/ecommerce/cart/validate")) {
+      return jsonResponse({ valid: true, items_count: 1, totals: { subtotal: 1, discount_amount: 0, shipping_cost: 0, tax_amount: 0, total_amount: 1 } });
+    }
+    void init;
+    return jsonResponse({ detail: "no" }, 404);
+  });
+  const r = await demoCheckout({ items: [{ sku: late.sku, product_name: late.name, unit_price: late.price, quantity: 1 }], shipping_tier: "STANDARD" });
+  expect(r.status).toBe("PAYMENT_AUTHORIZED");
+});

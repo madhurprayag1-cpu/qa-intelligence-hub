@@ -760,6 +760,99 @@
      "dest_new_balance": 5010.0
     }
    ]
+  },
+  {
+   "name": "the daily limit is compared to the cent",
+   "steps": [
+    {
+     "op": "create",
+     "holder": "Alex Vance",
+     "balance": 5000,
+     "currency": "USD",
+     "tier": "TIER_1_BASIC",
+     "type": "CHECKING"
+    },
+    {
+     "op": "create",
+     "holder": "Alex Vance",
+     "balance": 5000,
+     "currency": "USD",
+     "tier": "TIER_2_VERIFIED",
+     "type": "CHECKING"
+    },
+    {
+     "op": "transfer",
+     "from": 0,
+     "to": 1,
+     "amount": 512.07
+    },
+    {
+     "op": "transfer",
+     "from": 0,
+     "to": 1,
+     "amount": 0.07
+    },
+    {
+     "op": "transfer",
+     "from": 0,
+     "to": 1,
+     "amount": 487.86
+    },
+    {
+     "op": "transfer",
+     "from": 0,
+     "to": 1,
+     "amount": 0.01
+    }
+   ],
+   "expect": [
+    {
+     "op": "create",
+     "code": 201,
+     "balance": 5000.0,
+     "currency": "USD",
+     "kyc_tier": "TIER_1_BASIC",
+     "account_type": "CHECKING",
+     "is_active": true
+    },
+    {
+     "op": "create",
+     "code": 201,
+     "balance": 5000.0,
+     "currency": "USD",
+     "kyc_tier": "TIER_2_VERIFIED",
+     "account_type": "CHECKING",
+     "is_active": true
+    },
+    {
+     "op": "transfer",
+     "code": 201,
+     "status": "SETTLED",
+     "currency": "USD",
+     "source_new_balance": 4487.93,
+     "dest_new_balance": 5512.07
+    },
+    {
+     "op": "transfer",
+     "code": 201,
+     "status": "SETTLED",
+     "currency": "USD",
+     "source_new_balance": 4487.86,
+     "dest_new_balance": 5512.14
+    },
+    {
+     "op": "transfer",
+     "code": 201,
+     "status": "SETTLED",
+     "currency": "USD",
+     "source_new_balance": 4000.0,
+     "dest_new_balance": 6000.0
+    },
+    {
+     "op": "transfer",
+     "code": 422
+    }
+   ]
   }
  ]
 }
