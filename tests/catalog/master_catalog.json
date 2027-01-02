@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 8366,
+    "total_capabilities": 8367,
     "by_domain": {
       "airline": 71,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 96,
-      "platform": 7734
+      "platform": 7735
     },
     "by_layer": {
       "API": 850,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1554,
-      "UNIT": 3374,
+      "UNIT": 3375,
       "UI_E2E": 399
     },
     "by_priority": {
-      "HIGH": 7925,
+      "HIGH": 7926,
       "CRITICAL": 441
     },
     "by_status": {
       "VERIFIED": 7650,
-      "UNVERIFIED": 716
+      "UNVERIFIED": 717
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-53307820069-21BD9AA8",
@@ -5594,6 +5594,7 @@
     {"id":"CAP-PLT-PIPELINETESTS__TEST_GATE_REJ","domain":"platform","feature":"Pipelinetests::Gate Rejects Results And Unapproved Files Before The Freeze","layer":"UNIT","priority":"CRITICAL","test_type":"NEGATIVE","description":"Auto-generated from the test name: Pipelinetests::Gate Rejects Results And Unapproved Files Before The Freeze (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Pipelinetests::Gate Rejects Results And Unapproved Files Before The Freeze passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_pipeline.py::PipelineTests::test_gate_rejects_results_and_unapproved_files_before_the_freeze","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-PIPELINETESTS__TEST_GATE_REJ_1","domain":"platform","feature":"Pipelinetests::Gate Rejects Results That Do Not Cover The Frozen File","layer":"UNIT","priority":"CRITICAL","test_type":"NEGATIVE","description":"Auto-generated from the test name: Pipelinetests::Gate Rejects Results That Do Not Cover The Frozen File (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Pipelinetests::Gate Rejects Results That Do Not Cover The Frozen File passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_pipeline.py::PipelineTests::test_gate_rejects_results_that_do_not_cover_the_frozen_test_file","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-PIPELINETESTS__TEST_REGENERA","domain":"platform","feature":"Pipelinetests::Regenerated Catalog Is Allowed After The Developer Commit","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Pipelinetests::Regenerated Catalog Is Allowed After The Developer Commit (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Pipelinetests::Regenerated Catalog Is Allowed After The Developer Commit passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_pipeline.py::PipelineTests::test_regenerated_catalog_is_allowed_after_the_developer_commit","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-PIPELINETESTS__TEST_RENAME_O","domain":"platform","feature":"Pipelinetests::Rename Of An Unapproved Source Into Approved Scope Is Caught","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Pipelinetests::Rename Of An Unapproved Source Into Approved Scope Is Caught (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Pipelinetests::Rename Of An Unapproved Source Into Approved Scope Is Caught passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_pipeline.py::PipelineTests::test_rename_of_an_unapproved_source_into_approved_scope_is_caught","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_READS_VERIFIED_BASE_NOT","domain":"platform","feature":"Reads Verified Base Not Dirty Worktree And New File Is Absent","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Reads Verified Base Not Dirty Worktree And New File Is Absent (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Reads Verified Base Not Dirty Worktree And New File Is Absent passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_provider.py::test_reads_verified_base_not_dirty_worktree_and_new_file_is_absent","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_TRANSPORT_IS_SINGLE_ATT","domain":"platform","feature":"Transport Is Single Attempt Fixed Endpoint And Measured Usage","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Transport Is Single Attempt Fixed Endpoint And Measured Usage (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Transport Is Single Attempt Fixed Endpoint And Measured Usage passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_provider.py::test_transport_is_single_attempt_fixed_endpoint_and_measured_usage","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_INVALID_MODEL_OUTPUT_CA","domain":"platform","feature":"Invalid Model Output Cannot Become Patch","layer":"UNIT","priority":"HIGH","test_type":"NEGATIVE","description":"Auto-generated from the test name: Invalid Model Output Cannot Become Patch (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Invalid Model Output Cannot Become Patch passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_provider.py::test_invalid_model_output_cannot_become_patch[body0]","current_status":"VERIFIED"},
