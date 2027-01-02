@@ -49,11 +49,11 @@ export function CatalogFilters({ qa }: { qa: QaPlatformState }) {
           }}
         >
           <option value="all">All Domains</option>
-          <option value="airline">Airline (Reservations)</option>
+          <option value="airline">Airline (NDC-inspired)</option>
           <option value="healthcare">Healthcare (FHIR-inspired)</option>
-          <option value="fintech">FinTech (Payments)</option>
-          <option value="ecommerce">E-Commerce (Orders / Inventory)</option>
-          <option value="telecom">Telecom (CDR / SIM)</option>
+          <option value="fintech">FinTech (Ledger)</option>
+          <option value="ecommerce">E-Commerce (Retail)</option>
+          <option value="telecom">Telecom (5G/BSS)</option>
           <option value="platform">Platform (Shared Code)</option>
         </select>
       </div>

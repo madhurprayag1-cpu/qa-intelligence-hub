@@ -238,9 +238,12 @@ function Results({ data }: { data: LlmEvalLatest }) {
   );
 }
 
-function LlmEvalViewInner() {
+function LlmEvalViewInner({ hideWhenEmpty }: { hideWhenEmpty: boolean }) {
   const resource = useApiResource<LlmEvalLatest>("llm-eval-latest", (signal) => fetchLlmEvalLatest({ signal }));
   const data = resource.data;
+
+  // Nothing to show yet: leave the panel out so visitors do not see an empty card.
+  if (hideWhenEmpty && data?.state === "no_results") return null;
 
   return (
     <div className="card fade-in llm-eval-panel" data-testid="llm-eval-panel">
@@ -292,10 +295,10 @@ function LlmEvalViewInner() {
 }
 
 /** Live LLM eval panel inside its own error boundary, so a render crash stays in this card. */
-export function LlmEvalView() {
+export function LlmEvalView({ hideWhenEmpty = false }: { hideWhenEmpty?: boolean } = {}) {
   return (
     <ErrorBoundary name="Live LLM evaluation">
-      <LlmEvalViewInner />
+      <LlmEvalViewInner hideWhenEmpty={hideWhenEmpty} />
     </ErrorBoundary>
   );
 }

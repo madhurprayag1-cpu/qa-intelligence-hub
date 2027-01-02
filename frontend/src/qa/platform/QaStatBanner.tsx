@@ -51,7 +51,7 @@ export function QaStatBanner({ qa }: { qa: QaPlatformState }) {
         </span>
       </div>
       <div className="stat-card">
-        <span className="stat-label">Engineered SUT Defects</span>
+        <span className="stat-label">Engineered Defects</span>
         <span className="stat-value" data-testid="stat-engineered-defects">
           {displayCount(defectsState === "ok" ? defectsList.length : null, defectsState)}
         </span>

@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { LlmEvalLatest } from "../api";
 import { jsonResponse, requestUrl, stubFetch } from "../test/fetchMock";
 import { expectScopedViewStyles, readSource } from "../test/styleHygiene";
@@ -152,6 +152,20 @@ describe("LlmEvalView", () => {
     expect(configuredBlock).toHaveTextContent("Domain thresholds: airline 0.7, healthcare 0.5.");
     expect(screen.queryByTestId("llm-eval-verdict")).not.toBeInTheDocument();
     expect(screen.queryByTestId("llm-eval-domains")).not.toBeInTheDocument();
+  });
+
+  it("renders nothing while there are no results when asked to hide the empty panel", async () => {
+    let asked = false;
+    stubFetch(() => {
+      asked = true;
+      return jsonResponse(noResults());
+    });
+
+    const { container } = render(<LlmEvalView hideWhenEmpty />);
+
+    await vi.waitFor(() => expect(asked).toBe(true));
+    await vi.waitFor(() => expect(screen.queryByTestId("llm-eval-loading")).not.toBeInTheDocument());
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("shows an error with a working retry", async () => {

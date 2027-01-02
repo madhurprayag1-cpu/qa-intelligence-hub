@@ -29,7 +29,7 @@ export function QaAiTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDem
           Last on purpose: its code and data arrive late and change its height, and anything
           below it would move away from the user's click. */}
       <Suspense fallback={null}>
-        <LlmEvalView />
+        <LlmEvalView hideWhenEmpty />
       </Suspense>
     </div>
   );
