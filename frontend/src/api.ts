@@ -595,42 +595,38 @@ export async function fetchQaValueMetrics(options: ReadOptions = {}): Promise<Qa
   }
   return data as QaValueMetrics;
 }
-export async function fetchAIProviders(): Promise<ApiResponse<"/ai/providers", "get">> {
-  const res = await fetch(`${API_BASE}/ai/providers`);
-  if (!res.ok) throw new Error("Failed to fetch AI provider status");
-  return readJson(res);
+/** AI calls may wait for a live provider (backend deadline 30 s) plus retrieval. */
+const AI_REQUEST_TIMEOUT_MS = 45_000;
+
+export function fetchAIProviders(): Promise<ApiResponse<"/ai/providers", "get">> {
+  return request("/ai/providers", { errorMessage: "Failed to fetch AI provider status" });
 }
 
-export async function queryRAG(
+export function queryRAG(
   query: string
 ): Promise<ApiResponse<"/ai/rag/query", "post">> {
   // Exactly RAGQueryRequest: no fields the backend does not define.
   const body: WithDefaults<ApiRequestBody<"/ai/rag/query", "post">, "k" | "min_score"> = { question: query, query };
-  const res = await fetch(`${API_BASE}/ai/rag/query`, {
+  return request("/ai/rag/query", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    json: body,
+    // A live provider may take up to its 30 s generation deadline plus retrieval.
+    timeoutMs: AI_REQUEST_TIMEOUT_MS,
+    errorMessage: "RAG query failed",
   });
-  if (!res.ok) {
-    throw new Error(friendlyApiError(await errorDetail(res)) ?? "RAG query failed");
-  }
-  return readJson(res);
 }
 
-export async function runRCA(
+export function runRCA(
   logs: string,
   component: string = "payments"
 ): Promise<ApiResponse<"/ai/rca", "post">> {
   const body = { error_message: logs, logs, component } satisfies ApiRequestBody<"/ai/rca", "post">;
-  const res = await fetch(`${API_BASE}/ai/rca`, {
+  return request("/ai/rca", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    json: body,
+    timeoutMs: AI_REQUEST_TIMEOUT_MS,
+    errorMessage: "RCA analysis failed",
   });
-  if (!res.ok) {
-    throw new Error(friendlyApiError(await errorDetail(res)) ?? "RCA analysis failed");
-  }
-  return readJson(res);
 }
 
 export function evaluateQualityGate(
@@ -675,26 +671,20 @@ export function auditSecurityPayload(
 
 type QALayersResponse = ApiResponse<"/qa/layers", "get">;
 
-export async function fetchQALayers(): Promise<QALayersResponse> {
-  const res = await fetch(`${API_BASE}/qa/layers`);
-  if (!res.ok) throw new Error("Failed to load QA layers");
-  return readJson(res);
+export function fetchQALayers(): Promise<QALayersResponse> {
+  return request("/qa/layers", { errorMessage: "Failed to load QA layers" });
 }
 
 type RegressionImpactResponse = ApiResponse<"/qa/regression/impact", "post">;
 
-export async function calculateRegressionImpact(
+export function calculateRegressionImpact(
   payload: ApiRequestBody<"/qa/regression/impact", "post">
 ): Promise<RegressionImpactResponse> {
-  const res = await fetch(`${API_BASE}/qa/regression/impact`, {
+  return request("/qa/regression/impact", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    json: payload,
+    errorMessage: "Regression impact calculation failed",
   });
-  if (!res.ok) {
-    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Regression impact calculation failed");
-  }
-  return readJson(res);
 }
 
 /** quality_gate is a free-form object in the contract; this is the shape the UI reads. */
@@ -726,34 +716,26 @@ export function executeTestRunner(
 
 type ReleaseReportResponse = ApiResponse<"/qa/reporting/release-report", "post">;
 
-export async function generateReleaseReport(
+export function generateReleaseReport(
   payload: Partial<ApiRequestBody<"/qa/reporting/release-report", "post">>
 ): Promise<ReleaseReportResponse> {
-  const res = await fetch(`${API_BASE}/qa/reporting/release-report`, {
+  return request("/qa/reporting/release-report", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    json: payload,
+    errorMessage: "Release report generation failed",
   });
-  if (!res.ok) {
-    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Release report generation failed");
-  }
-  return readJson(res);
 }
 
 type SelfHealSelectorResponse = ApiResponse<"/qa/self-heal/selector", "post">;
 
-export async function selfHealSelector(
+export function selfHealSelector(
   payload: WithDefaults<ApiRequestBody<"/qa/self-heal/selector", "post">, "failure_message" | "target_action">
 ): Promise<SelfHealSelectorResponse> {
-  const res = await fetch(`${API_BASE}/qa/self-heal/selector`, {
+  return request("/qa/self-heal/selector", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    json: payload,
+    errorMessage: "Self-healing selector failed",
   });
-  if (!res.ok) {
-    throw new Error(friendlyApiError(await errorDetail(res)) ?? "Self-healing selector failed");
-  }
-  return readJson(res);
 }
 
 type StressTestResponse = ApiResponse<"/qa/performance/stress-test", "post">;
@@ -773,12 +755,8 @@ export function runStressTest(
 
 type AIProvidersStatusResponse = ApiResponse<"/qa/ai/providers/status", "get">;
 
-export async function fetchAIProvidersStatus(): Promise<
-  AIProvidersStatusResponse
-> {
-  const res = await fetch(`${API_BASE}/qa/ai/providers/status`);
-  if (!res.ok) throw new Error("Failed to load AI providers status");
-  return readJson(res);
+export function fetchAIProvidersStatus(): Promise<AIProvidersStatusResponse> {
+  return request("/qa/ai/providers/status", { errorMessage: "Failed to load AI providers status" });
 }
 
 /** One capability catalog record (GET /qa/catalog), as the contract describes it. */
@@ -801,7 +779,7 @@ export interface CatalogSummary {
  */
 export type EvidenceLatestResponse = ApiSchema<"QaLatestEvidence">;
 
-export async function fetchQACatalog(params?: {
+export function fetchQACatalog(params?: {
   domain?: string;
   layer?: string;
   priority?: string;
@@ -817,18 +795,14 @@ export async function fetchQACatalog(params?: {
   if (params?.page) query.set("page", String(params.page));
   if (params?.limit) query.set("limit", String(params.limit));
 
-  const res = await fetch(`${API_BASE}/qa/catalog?${query.toString()}`);
-  if (!res.ok) throw new Error("Failed to fetch capability catalog");
-  return readJson(res);
+  return request(`/qa/catalog?${query.toString()}`, { errorMessage: "Failed to fetch capability catalog" });
 }
 
-export async function fetchQACatalogSummary(): Promise<ApiResponseOr<"/qa/catalog/summary", "get", CatalogSummary>> {
-  const res = await fetch(`${API_BASE}/qa/catalog/summary`);
-  if (!res.ok) throw new Error("Failed to fetch capability catalog summary");
-  return readJson(res);
+export function fetchQACatalogSummary(): Promise<ApiResponseOr<"/qa/catalog/summary", "get", CatalogSummary>> {
+  return request("/qa/catalog/summary", { errorMessage: "Failed to fetch capability catalog summary" });
 }
 
-export async function fetchQAEvidenceLatest(params?: {
+export function fetchQAEvidenceLatest(params?: {
   limit?: number;
   domain?: string;
   status?: string;
@@ -840,9 +814,7 @@ export async function fetchQAEvidenceLatest(params?: {
   if (params?.status) query.set("status", params.status);
   if (params?.layer) query.set("layer", params.layer);
 
-  const res = await fetch(`${API_BASE}/qa/evidence/latest?${query.toString()}`);
-  if (!res.ok) throw new Error("Failed to fetch latest QA evidence");
-  return readJson(res);
+  return request(`/qa/evidence/latest?${query.toString()}`, { errorMessage: "Failed to fetch latest QA evidence" });
 }
 
 /** Latest committed live-LLM evaluation (GET /qa/llm-eval/latest); state "no_results" until one is committed. */

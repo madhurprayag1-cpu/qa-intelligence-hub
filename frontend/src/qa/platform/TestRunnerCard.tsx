@@ -89,7 +89,7 @@ export function TestRunnerCard({ qa, readOnlyDemo }: { qa: QaPlatformState; read
         >
           {testRunnerLoading ? (
             <span className="qpv-inline-row-8">
-              <span className="spinner" /> Generating results...
+              <span className="spinner" role="img" aria-label="Loading" /> Generating results...
             </span>
           ) : (
             "▶️ Run Simulation"

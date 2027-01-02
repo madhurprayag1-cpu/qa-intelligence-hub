@@ -27,6 +27,7 @@ export function RagAssistantCard({ qa }: { qa: QaPlatformState }) {
             value={ragQueryText}
             onChange={(e) => setRagQueryText(e.target.value)}
             data-testid="rag-query-input"
+            aria-label="Ask a policy question"
           />
           <button
             type="submit"
@@ -34,7 +35,7 @@ export function RagAssistantCard({ qa }: { qa: QaPlatformState }) {
             disabled={ragLoading}
             data-testid="rag-query-btn"
           >
-            {ragLoading ? <span className="spinner" /> : "Query RAG ➔"}
+            {ragLoading ? <span className="spinner" role="img" aria-label="Loading" /> : "Query RAG ➔"}
           </button>
         </div>
       </form>

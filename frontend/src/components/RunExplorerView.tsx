@@ -216,7 +216,7 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
             aria-label="Search capability ID"
           />
           <button type="submit" className="btn btn-primary" disabled={capSearchLoading} data-testid="cap-search-btn">
-            {capSearchLoading ? <span className="spinner" /> : "Lookup Capability"}
+            {capSearchLoading ? <span className="spinner" role="img" aria-label="Loading" /> : "Lookup Capability"}
           </button>
           {searchedCap && (
             <button
