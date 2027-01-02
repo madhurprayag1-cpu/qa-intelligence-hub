@@ -3,26 +3,27 @@
 [![CI Pipeline](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**A production-oriented quality engineering portfolio by Madhur Prayag.** Five synthetic business domains (airline, healthcare, fintech, e-commerce and telecom) share one tested FastAPI/React application, PostgreSQL data store, evidence catalog and gated GitHub Actions delivery pipeline. This is a portfolio demo, not a commercial service.
+**A quality engineering portfolio by Madhur Prayag.** Five synthetic business domains (airline, healthcare, fintech, e-commerce and telecom) share one tested FastAPI and React application, a PostgreSQL data store, a test evidence catalog and a gated GitHub Actions pipeline. It is a portfolio demo, not a commercial service.
 
-**[Live demo (read-only)](https://qa-intelligence-hub-flax.vercel.app)** · **[Engineering & Release Overview](https://qa-intelligence-hub-flax.vercel.app/?tab=qa-platform&subtab=engineering)** (available after this revision is promoted) · **[Test Evidence & History](https://qa-intelligence-hub-flax.vercel.app/?tab=qa-platform&subtab=tests)** (proof/history enhancement available after promotion) · [GitHub Actions](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions) · [Serving revision](https://qa-intelligence-hub-flax.vercel.app/qa/release/serving-revision)
+**[Live demo (read-only)](https://qa-intelligence-hub-flax.vercel.app)** · **[Test Evidence & History tab](https://qa-intelligence-hub-flax.vercel.app/?tab=qa-platform&subtab=tests)** · **[Engineering & Release Overview tab](https://qa-intelligence-hub-flax.vercel.app/?tab=qa-platform&subtab=engineering)** · [Serving revision](https://qa-intelligence-hub-flax.vercel.app/qa/release/serving-revision) · [GitHub Actions](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions)
 
-## Five-minute interview walkthrough
+Release record: the first release through the full gated workflow was `1aae796` on 2 Jan 2027 ([Release Production run 53324931120](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53324931120), after [staging rehearsal run 53326560432](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53326560432)). Production is promoted separately from merges, so open the serving revision link for the commit that is live now.
 
-| Question | What to inspect |
-|---|---|
-| What business problem does it solve? | A single test harness exercises five domains and intentional failure modes. See [architecture](docs/ARCHITECTURE.md) and [demo walkthrough](docs/DEMO_WALKTHROUGH.md). |
-| How are changes validated? | [CI pipeline](.github/workflows/ci.yml), [release gate](qa-engine/quality_gate.py) and [requirement coverage](COVERAGE_MATRIX.md). Required release checks fail closed; a skipped or failed test is not a pass. |
-| Can I see results? | Engineering & Release Overview connects stored run evidence, readiness, revision comparison and measured historical metrics. [Test Evidence & History](docs/TEST_EVIDENCE_AND_HISTORY.md) distinguishes runner results from assertion proof, retained attempts and revision comparisons. Missing required proof remains a blocker; historical raw PASS is not semantic proof. Run Explorer and QA Value provide detail. |
-| How are security and recovery handled? | [Authorization matrix](tests/security/test_authz_matrix.py), [threat model](docs/THREAT_MODEL.md), [deployment runbook](docs/DEPLOYMENT.md) and native workflow evidence. Production promotion is separately gated and may lag main. |
+## What was built
 
-**Recent verified candidate evidence (1 Jan 2027):** [PR #407](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/pull/407) exact tested revision `b68e4e6f2bc3` passed [7,058 Pytest + 394 Chromium + 597 Vitest](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53085864616) and [1,552 additional browser executions](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53085864601), with zero failed or flaky required tests. These results belong to that candidate, not every revision or the currently serving site. See the dated stored-evidence record below and open the actual GitHub runs for newer results.
+| Part | What it does | Read more |
+|---|---|---|
+| Application | One FastAPI and React app with five domain packs, PostgreSQL (Neon) and Alembic migrations | [Architecture](docs/ARCHITECTURE.md) |
+| Tests | Pytest layers (unit, API, contract, database, AI, security, performance, domains, regression, resilience), Playwright browser tests and Vitest | [Governance](docs/GOVERNANCE.md) |
+| Evidence | Every CI run stores its results. The Test Evidence & History tab shows runner results, assertion proof, retained attempts and a test's history across recent runs. A fail-to-pass change links the two revisions; it does not say which change fixed it | [Test evidence and history](docs/TEST_EVIDENCE_AND_HISTORY.md) |
+| Release gate | Promotion needs all required checks on the exact commit. A skipped or failed test is not a pass, and missing proof blocks the release | [Quality gate](QUALITY_GATE.md), [deployment](docs/DEPLOYMENT.md) |
+| Security and recovery | Authorization matrix, threat model, OWASP ZAP scan (DAST), rollback rehearsal | [Threat model](docs/THREAT_MODEL.md), [incident runbook](docs/INCIDENT_RUNBOOK.md) |
 
 ![Airline defect catalog in the app: five switchable defects, each with its trigger header and the check that catches it](tests/ui/visual/key_journeys_visual.spec.ts-snapshots/defect-catalog-chromium-linux.png)
 
 *The Airline defect catalog visual baseline. CI compares the app with this checked image.*
 
-The longer [interview walkthrough](docs/INTERVIEW_DEMO.md) and [docs index](docs/README.md) explain the implementation and limits in more detail.
+More: [interview walkthrough](docs/INTERVIEW_DEMO.md), [demo walkthrough](docs/DEMO_WALKTHROUGH.md), [docs index](docs/README.md).
 
 ## What is real and what is simulated
 
@@ -41,16 +42,16 @@ The longer [interview walkthrough](docs/INTERVIEW_DEMO.md) and [docs index](docs
 
 ## How AI was used
 
-I built this project with AI coding agents, mainly Claude. Claude is named as author or co-author in 219 of the 480 commits on main (26 Dec 2026), and it wrote much of the code, the tests and the documents. I chose the goal, the five domains and the rules the agents must follow, and I decided which findings to fix. The rules are in the repo: every change goes through a pull request, required checks must pass, and exact owner approval remains required until an independently verified owner-scoped policy is activated. I reviewed the results and the evidence, not every line of code.
+I built this project with AI coding agents, mainly Claude, which wrote much of the code, tests and documents. I chose the goal, the five domains and the rules the agents follow, and I decided which findings to fix. The rules are in the repo: every change goes through a pull request and required checks must pass. I reviewed the results and the evidence, not every line of code.
 
 ## Test results
 
-**5,362 passed, 0 failed, 0 skipped** on commit `cee1808`, 20 Dec 2026: 5,197 Pytest and 165 Playwright results. Source: [CI run 50598718787](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/50598718787), with its [stored record](docs/archive/README_EVIDENCE_HISTORY.md#record-behind-the-readme-numbers).
+**7,803 Pytest, 400 Playwright and 616 Vitest tests passed, with 0 failed and 0 skipped,** on commit `1aae796`, 2 Jan 2027. Source: [CI run 53324930933](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53324930933) on `main` (jobs backend, frontend, security, regression-fast-lane, e2e and checkpoint all succeeded). The numbers are copied from that run's job logs and kept in a [stored record](docs/archive/README_EVIDENCE_HISTORY.md#record-behind-the-readme-numbers).
 
-- These are results, not separate tests. They come from **2,616 distinct tests**: a parametrized test counts once per input, and the access matrix alone gives 1,041 results.
-- The same run also passed 385 frontend unit tests (Vitest). They are not in the totals above.
-- A result is proof only for its own commit. The newest stored run is in [`latest_evidence.json`](.qa/evidence/latest_evidence.json). For other commits, open the [CI runs](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/workflows/ci.yml). For the live site, open its [serving revision](https://qa-intelligence-hub-flax.vercel.app/qa/release/serving-revision).
-- The [catalog tool](qa-engine/catalog_manager.py) counts the tests in the current code. Its total differs: the code is newer, and it leaves out some tests that are defined only on PostgreSQL. Older numbers are in the [evidence history](docs/archive/README_EVIDENCE_HISTORY.md).
+- A result is proof only for its own commit. For any other commit, open the [CI runs](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/workflows/ci.yml). For the live site, open its [serving revision](https://qa-intelligence-hub-flax.vercel.app/qa/release/serving-revision).
+- Pytest counts a parametrized test once per input, so these are results, not separate tests.
+- The Test Evidence & History tab reads the stored evidence of a run. The latest stored file is [`latest_evidence.json`](.qa/evidence/latest_evidence.json); it is refreshed weekly and can be older than the run above.
+- Older numbers are in the [evidence history](docs/archive/README_EVIDENCE_HISTORY.md).
 
 ## Run it
 

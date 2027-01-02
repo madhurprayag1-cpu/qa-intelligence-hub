@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 8160,
+    "total_capabilities": 8158,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 85,
-      "platform": 7540
+      "platform": 7538
     },
     "by_layer": {
       "API": 834,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1554,
-      "UNIT": 3195,
+      "UNIT": 3193,
       "UI_E2E": 400
     },
     "by_priority": {
-      "HIGH": 7722,
+      "HIGH": 7720,
       "CRITICAL": 438
     },
     "by_status": {
       "VERIFIED": 5257,
-      "UNVERIFIED": 2903
+      "UNVERIFIED": 2901
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-50598718787-CEE18089",
@@ -7101,9 +7101,7 @@
     {"id":"CAP-PLT-TEST_PARSE_JUNIT_TESTSUITES__1","domain":"platform","feature":"Parse Junit Testsuites Root Without Children Uses Root Totals","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Parse Junit Testsuites Root Without Children Uses Root Totals (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Parse Junit Testsuites Root Without Children Uses Root Totals passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_quality_gate.py::test_parse_junit_testsuites_root_without_children_uses_root_totals","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_PARSE_JUNIT_READS_A_REP","domain":"platform","feature":"Parse Junit Reads A Report File","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Parse Junit Reads A Report File (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Parse Junit Reads A Report File passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_quality_gate.py::test_parse_junit_reads_a_report_file","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_NUMBERS_EQUAL_THE_RECOR","domain":"platform","feature":"Numbers Equal The Record Of The Named Ci Run","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Numbers Equal The Record Of The Named Ci Run (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Numbers Equal The Record Of The Named Ci Run passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_readme_facts.py::test_numbers_equal_the_record_of_the_named_ci_run","current_status":"UNVERIFIED"},
-    {"id":"CAP-PLT-TEST_COUNTED_NUMBERS_EQUAL_T","domain":"platform","feature":"Counted Numbers Equal The Record","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Counted Numbers Equal The Record (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Counted Numbers Equal The Record passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_readme_facts.py::test_counted_numbers_equal_the_record","current_status":"UNVERIFIED"},
-    {"id":"CAP-PLT-TEST_RECORD_AGREES_WITH_ITSE","domain":"platform","feature":"Record Agrees With Itself","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Record Agrees With Itself (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Record Agrees With Itself passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_readme_facts.py::test_record_agrees_with_itself","current_status":"UNVERIFIED"},
-    {"id":"CAP-PLT-TEST_RECORD_EQUALS_THE_EVIDE","domain":"platform","feature":"Record Equals The Evidence Files While They Hold The Same Run","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Record Equals The Evidence Files While They Hold The Same Run (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Record Equals The Evidence Files While They Hold The Same Run passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_readme_facts.py::test_record_equals_the_evidence_files_while_they_hold_the_same_run","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_RECORD_RUN_IS_NOT_OLDER","domain":"platform","feature":"Record Run Is Not Older Than The Date In The Readme","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Record Run Is Not Older Than The Date In The Readme (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Record Run Is Not Older Than The Date In The Readme passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_readme_facts.py::test_record_run_is_not_older_than_the_date_in_the_readme","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_EVERYTHING_NAMED_IN_SHE","domain":"platform","feature":"Everything Named In Shell Blocks Exists","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Everything Named In Shell Blocks Exists (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Everything Named In Shell Blocks Exists passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_readme_facts.py::test_everything_named_in_shell_blocks_exists[README.md]","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_EVERYTHING_NAMED_IN_SHE_1","domain":"platform","feature":"Everything Named In Shell Blocks Exists","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Everything Named In Shell Blocks Exists (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Everything Named In Shell Blocks Exists passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_readme_facts.py::test_everything_named_in_shell_blocks_exists[AGENTS.md]","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_START_LINES_ARE_THE_ONE","domain":"platform","feature":"Start Lines Are The Ones Ci Runs","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Start Lines Are The Ones Ci Runs (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Start Lines Are The Ones Ci Runs passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_readme_facts.py::test_start_lines_are_the_ones_ci_runs[README.md]","current_status":"UNVERIFIED"},
