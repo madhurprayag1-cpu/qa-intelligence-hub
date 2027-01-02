@@ -42,11 +42,14 @@ def _record(request, db, scalar, value):
 
 def record_sqlstate(request, db, error):
     """The SQLSTATE the database raised, as a number (23514 check, 23505 unique)."""
-    _record(request, db, "sqlstate_code", int(error.orig.sqlstate))
+    if db.bind.dialect.name == "postgresql":  # SQLite errors have no sqlstate
+        _record(request, db, "sqlstate_code", int(error.orig.sqlstate))
 
 
 def record_row_count(request, db, row):
     """How many rows with this row's primary key the database holds after the flush."""
+    if db.bind.dialect.name != "postgresql":
+        return
     table = inspect(type(row)).local_table
     keys = inspect(type(row)).primary_key
     count = db.scalar(
