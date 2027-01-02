@@ -24,6 +24,39 @@ describe("EvidenceFreshnessNotice", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("says the results are for the live version when CI saved them for that exact commit", () => {
+    show({
+      status: "CURRENT_REVISION",
+      source: "published_for_revision",
+      snapshot_commit_sha: LIVE,
+      serving_commit_sha: LIVE,
+    });
+    const note = screen.getByTestId("evidence-freshness-match");
+    expect(note).toHaveTextContent("These results are for the live version");
+    expect(note).toHaveTextContent("1aae796");
+    expect(screen.queryByTestId("evidence-freshness-warning")).toBeNull();
+  });
+
+  it("never claims a match when the published source does not carry the live commit", () => {
+    const { container } = show({
+      status: "CURRENT_REVISION",
+      source: "published_for_revision",
+      snapshot_commit_sha: SNAP,
+      serving_commit_sha: LIVE,
+    });
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("treats the API's RECENT_REVISION status like a calm earlier-commit note", () => {
+    show({
+      status: "RECENT_REVISION",
+      snapshot_commit_sha: SNAP,
+      serving_commit_sha: LIVE,
+      snapshot_timestamp: "2027-01-02T06:00:00Z",
+    });
+    expect(screen.getByTestId("evidence-freshness-warning")).toHaveAttribute("data-tone", "info");
+  });
+
   it("is calm for recent results from a different commit (never called the one before), and still says they are not the live results", () => {
     show({
       status: "HISTORICAL_REVISION",

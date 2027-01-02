@@ -59,22 +59,30 @@ test.describe("Accessibility: keyboard-only journey @a11y", () => {
     await expect(airlineDomain).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(airlineDomain).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByTestId("tab-flights")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("tab-flights")).toHaveAttribute("aria-current", "true");
 
-    // 2. Main tabs: open the booking tracker, then come back to flight search.
+    // 2. View menu: open the booking tracker, then come back to flight search.
+    const viewMenu = page.getByTestId("airline-view-menu");
     const flightsTab = page.getByTestId("tab-flights");
     const manageTab = page.getByTestId("tab-manage");
-    await tabTo(page, flightsTab, "Flight Booking tab");
-    await page.keyboard.press("ArrowRight");
+    await tabTo(page, viewMenu, "Airline view menu");
+    await page.keyboard.press("ArrowDown");
+    await expect(flightsTab).toBeFocused();
+    await page.keyboard.press("ArrowDown");
     await expect(manageTab).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(manageTab).toHaveAttribute("aria-selected", "true");
+    await expect(manageTab).toHaveAttribute("aria-current", "true");
+    await expect(viewMenu).toBeFocused();
     await expect(page.getByTestId("lookup-input")).toBeVisible();
 
-    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowDown");
+    await expect(flightsTab).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(viewMenu).toBeFocused();
+    await page.keyboard.press("ArrowDown");
     await expect(flightsTab).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(flightsTab).toHaveAttribute("aria-selected", "true");
+    await expect(flightsTab).toHaveAttribute("aria-current", "true");
 
     // 3. Search flights on the default route with Enter on the search button.
     const searchButton = page.getByTestId("search-flights-btn");

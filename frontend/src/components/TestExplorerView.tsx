@@ -9,6 +9,7 @@ import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { EvidenceFreshnessNotice } from "./EvidenceFreshnessNotice";
 import { EvidenceDialog } from "./EvidenceDialog";
+import { TestTrendArrow } from "./TestTrendArrow";
 import { ciRunUrl, NOT_RECORDED, orNotRecorded, shortSha } from "./evidenceFormat";
 import { ProofCoveragePanel, StoredProofBadge } from "./ProofCoveragePanel";
 import "./TestExplorerView.css";
@@ -59,7 +60,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
   const runUrl = ciRunUrl(testData?.run_id);
 
   // Test whose evidence dialog is open, and the button that gets the focus back when it closes.
-  const [openEvidence, setOpenEvidence] = useState<{ testId: string; runId?: string; opener: HTMLElement | null } | null>(null);
+  const [openEvidence, setOpenEvidence] = useState<{ testId: string; runId?: string; opener: HTMLElement | null; tab?: "history" } | null>(null);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -356,6 +357,13 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
                   }
                 >
                   <td>
+                    <TestTrendArrow
+                      trend={item.trend}
+                      testId={item.capability_id}
+                      onOpen={(opener) =>
+                        setOpenEvidence({ testId: item.test_id || item.capability_id, runId: item.run_id || testData?.run_id || undefined, opener, tab: "history" })
+                      }
+                    />{" "}
                     <StoredProofBadge
                       status={item.status}
                       semanticStatus={item.proof?.semantic_status}
@@ -467,7 +475,7 @@ function TestExplorerViewInner({ onSelectRun }: TestExplorerViewProps) {
         </div>
       </AsyncBoundary>
 
-      {openEvidence && <EvidenceDialog testId={openEvidence.testId} runId={openEvidence.runId} onClose={handleCloseEvidence} />}
+      {openEvidence && <EvidenceDialog testId={openEvidence.testId} runId={openEvidence.runId} initialTab={openEvidence.tab} onClose={handleCloseEvidence} />}
     </div>
   );
 }

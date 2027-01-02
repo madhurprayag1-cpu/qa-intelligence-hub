@@ -4865,13 +4865,23 @@ export interface components {
             message: string;
             /** Serving Commit Sha */
             serving_commit_sha: string | null;
+            /**
+             * Snapshot Age Days
+             * @description Days since the snapshot was recorded.
+             */
+            snapshot_age_days?: number | null;
             /** Snapshot Commit Sha */
             snapshot_commit_sha: string | null;
             /** Snapshot Timestamp */
             snapshot_timestamp: string | null;
             /**
+             * Source
+             * @description published_for_revision (results saved for the serving commit) or stored.
+             */
+            source?: string | null;
+            /**
              * Status
-             * @description CURRENT_REVISION, HISTORICAL_REVISION or UNKNOWN.
+             * @description CURRENT_REVISION, RECENT_REVISION (another commit, recorded within 7 days), HISTORICAL_REVISION or UNKNOWN.
              */
             status: string;
         };
@@ -5982,6 +5992,32 @@ export interface components {
             test_name: string | null;
             /** Timestamp */
             timestamp: string | null;
+            /** @description Null when no pass or fail is retained for this test. */
+            trend?: components["schemas"]["QaTestTrend"] | null;
+        };
+        /**
+         * QaTestTrend
+         * @description Direction over the newest retained runs. Skipped, flaky, gap and unrecorded runs are never counted as passes.
+         */
+        QaTestTrend: {
+            /**
+             * Direction
+             * @description UP: all recorded runs passed. DOWN: all failed. RIGHT: mixed.
+             * @enum {string}
+             */
+            direction: "UP" | "RIGHT" | "DOWN";
+            /** Failed */
+            failed: number;
+            /** Label */
+            label: string;
+            /** Other */
+            other: number;
+            /** Passed */
+            passed: number;
+            /** Runs Recorded */
+            runs_recorded: number;
+            /** Runs Requested */
+            runs_requested: number;
         };
         /** QaTraceabilityChain */
         QaTraceabilityChain: {

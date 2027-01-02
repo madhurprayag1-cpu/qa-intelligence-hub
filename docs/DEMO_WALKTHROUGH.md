@@ -15,7 +15,7 @@ The app opens on the Airline flight search. On a first visit a **Start here** pa
 The panel has a five-step tour. Each step has a button that opens that area:
 1. **Search flights**: the Airline demo (for example ATH → SKG): compare flights, seats and prices.
 2. **Booking tracker**: how a booking is tracked by its reference. Saved bookings are hidden in the public demo.
-3. **Try another domain**: opens the Healthcare demo; the **Domain SUT** bar switches between all five.
+3. **Try another domain**: opens the Healthcare demo; the **Domain** bar switches between all five.
 4. **QA platform**: **QA Architecture & Quality Gates**: how the test layers, rule-based QA assistants (no LLM) and release gate fit together.
 5. **Stored CI results**: **Test Explorer**, the stored results of the CI test runs.
 
