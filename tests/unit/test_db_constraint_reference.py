@@ -51,7 +51,7 @@ def test_native_property_cardinality_and_binding():
 
     nodeid = next(iter(CASES))
     observation = observe(dialect="postgresql", operation="update", seats=-2, capacity=10, error=db_error())
-    record = {"nodeid": nodeid, "source": {"path": SOURCE, "line": 354}, "observation": observation}
+    record = {"nodeid": nodeid, "source": {"path": SOURCE, "line": 358}, "observation": observation}
     prop = (PROPERTY, json.dumps(record))
     assert validate_case_properties(nodeid, [prop])
     assert not validate_case_properties(nodeid, [])

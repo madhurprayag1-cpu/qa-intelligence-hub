@@ -188,8 +188,14 @@ def native_attempt(manifest, sha, names, workflow):
     return run_id, attempt
 
 
-def validate_snapshot(manifest, sidecar, sha, run_id, attempt, runner_proof):
-    """Independently verify archive payload, exact provenance and all records."""
+def validate_snapshot(manifest, sidecar, sha, run_id, attempt, runner_proof, required_ids=None):
+    """Independently verify archive payload, exact provenance and all records.
+
+    `required_ids` is None for a schema 1 registry (every case needs proof). For
+    a scoped schema 2 registry it is the set of stable IDs the registry requires;
+    other cases still need exact native identity, revision, digests and a pass,
+    but no captured comparison.
+    """
     expected_name = f"RUN-CI-{run_id}-{sha[:8].upper()}" + (f"-A{attempt}" if attempt > 1 else "")
     require(
         manifest.get("run_id") == expected_name
@@ -265,7 +271,11 @@ def validate_snapshot(manifest, sidecar, sha, run_id, attempt, runner_proof):
         stable_ids.add(stable_id)
         native_case = proof.get("semantic_cases", {}).get(stable_id)
         require(
-            native_case is not None and native_case["test_id"] == test_id and comparison_verified(record, proof),
+            native_case is not None and native_case["test_id"] == test_id,
+            "Required comparison missing or mismatched in native events",
+        )
+        require(
+            (required_ids is not None and stable_id not in required_ids) or comparison_verified(record, proof),
             "Required comparison missing or mismatched in native events",
         )
         counts[agent] += 1
@@ -526,11 +536,14 @@ def comparison_verified(record, proof):
     return bool(stated) and stated == captured
 
 
-def matrix_semantic_records(evidence, sha, project):
+def matrix_semantic_records(evidence, sha, project, required_ids=None):
     """Matrix records derive only from independently recomputed raw native events."""
     records = []
     for stable, native_case in evidence["semantic_cases"].items():
-        require(bool(native_case["comparisons"]), f"Required matrix semantic proof is unverified: {project}")
+        require(
+            (required_ids is not None and stable not in required_ids) or bool(native_case["comparisons"]),
+            f"Required matrix semantic proof is unverified: {project}",
+        )
         items = [
             {
                 "kind": "assertion",
@@ -590,8 +603,14 @@ def verify_registry(records, registry, registry_revision, canonical_digest, sha)
     )
     require(
         result.complete,
-        f"Independent contract coverage blocked: {result.fully_verified_cases}/{result.required_cases} cases verified",
+        f"Independent contract coverage blocked: {result.fully_verified_cases}/{result.required_cases} cases verified"
+        + (f"; first blocker: {result.blockers[0]}" if result.blockers else ""),
     )
+    if result.unregistered_cases:
+        print(
+            f"Scoped semantic gate: {result.fully_verified_cases} required cases verified; "
+            f"{result.unregistered_cases} other passed cases are unverified (reported, not blocking)."
+        )
 
 
 def runner_artifact(run_id, attempt, sha, artifact_name, report_name, events_name, runner, job, project=None):
@@ -613,6 +632,15 @@ def runner_artifact(run_id, attempt, sha, artifact_name, report_name, events_nam
     require(observed == expected, f"Native {artifact_name} proof does not match raw report/events/attempt")
     observed["semantic_cases"] = native_semantic_cases(report, events, observed, runner)
     return observed
+
+
+def scoped_required_ids(registry):
+    """Stable IDs a schema 2 registry requires, else None (schema 1: every case)."""
+    if type(registry.get("schema_version")) is not int or registry["schema_version"] != 2:
+        return None
+    cases = registry.get("cases")
+    require(isinstance(cases, list), "Malformed prior-main contract registry")
+    return {c["stable_test_id"] for c in cases if isinstance(c, dict) and isinstance(c.get("stable_test_id"), str)}
 
 
 def gate(sha, registry_revision, expected_raw_digest):
@@ -643,7 +671,8 @@ def gate(sha, registry_revision, expected_raw_digest):
     primary = {}
     for agent, (_field, name, report, events, runner, job) in RUNNERS.items():
         primary[agent] = runner_artifact(run_id, attempt, sha, name, report, events, runner, job)
-    records = validate_snapshot(manifest, sidecar, sha, run_id, attempt, primary)
+    required_ids = scoped_required_ids(registry)
+    records = validate_snapshot(manifest, sidecar, sha, run_id, attempt, primary, required_ids)
     matrix_id, matrix_attempt = native_attempt(
         checks, sha, tuple(f"E2E ({name})" for name in MATRIX), "nightly-cross-browser.yml"
     )
@@ -659,7 +688,7 @@ def gate(sha, registry_revision, expected_raw_digest):
             "e2e",
             project,
         )
-        records.extend(matrix_semantic_records(evidence, sha, project))
+        records.extend(matrix_semantic_records(evidence, sha, project, required_ids))
     verify_registry(records, registry, registry_revision, canonical_digest, sha)
 
 
