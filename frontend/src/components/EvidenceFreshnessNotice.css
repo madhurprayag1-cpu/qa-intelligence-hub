@@ -30,3 +30,9 @@
   margin: 8px 0 0;
   font-size: 12px;
 }
+
+.efn-notice .efn-match {
+  margin: 0 0 16px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
