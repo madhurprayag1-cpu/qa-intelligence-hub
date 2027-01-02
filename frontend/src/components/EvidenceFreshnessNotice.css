@@ -1,0 +1,32 @@
+.efn-notice .efn-box {
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--warning);
+  background: var(--bg-surface);
+}
+
+.efn-notice .efn-calm {
+  border-color: var(--text-secondary);
+}
+
+.efn-notice .efn-title-warning {
+  color: var(--warning);
+}
+
+.efn-notice .efn-message {
+  margin: 8px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.efn-notice .efn-facts {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.efn-notice .efn-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+}

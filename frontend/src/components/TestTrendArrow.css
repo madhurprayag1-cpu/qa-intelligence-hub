@@ -1,0 +1,25 @@
+.tx-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.4rem;
+  margin-right: 0.35rem;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  cursor: pointer;
+  min-height: 24px;
+  min-width: 24px;
+  justify-content: center;
+}
+.tx-trend:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.tx-trend-up { border-style: solid; }
+.tx-trend-right { border-style: dashed; }
+.tx-trend-down { border-style: double; border-width: 3px; }

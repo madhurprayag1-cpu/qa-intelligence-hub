@@ -36,7 +36,7 @@ import type {
 // demo blocks a state-changing request.
 export const PUBLIC_DEMO_BLOCKED_DETAIL = "This operation is disabled in the public production demo.";
 export const PUBLIC_DEMO_FRIENDLY_MESSAGE =
-  "Read-only public demo: this step saves data, so it is switched off here. The full flow runs end to end in CI: see QA Architecture & Quality Gates → Test Explorer.";
+  "You're viewing the live demo. Saving data is turned off to keep the demo safe for everyone. Explore real test results, or follow a real requirement to production under QA Architecture & Quality Gates → See the full flow.";
 
 export function friendlyApiError(detail: unknown): string | undefined {
   if (detail === PUBLIC_DEMO_BLOCKED_DETAIL) return PUBLIC_DEMO_FRIENDLY_MESSAGE;

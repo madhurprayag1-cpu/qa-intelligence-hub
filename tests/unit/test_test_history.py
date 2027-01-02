@@ -319,6 +319,70 @@ def test_class_based_pytest_id_resolves_to_its_module_file(evidence_dir):
     assert explanation["test_file_changed"] is True
 
 
+def _trend(evidence_dir, statuses, **extra):
+    for n, status in enumerate(statuses, start=1):
+        if status is None:
+            _run(evidence_dir, n, str(n % 10) * 40, [_record("PASS", test_id="pytest::other::t")])
+        else:
+            _run(evidence_dir, n, str(n % 10) * 40, [_record(status, **extra)])
+    from app.core.test_history import get_trends
+
+    return get_trends([ID])[ID]
+
+
+@pytest.mark.parametrize(
+    ("statuses", "direction"),
+    [(["PASS"] * 7, "UP"), (["FAIL"] * 10, "DOWN"), (["PASS", "FAIL", "PASS"], "RIGHT")],
+)
+def test_trend_direction_and_counts(evidence_dir, statuses, direction):
+    trend = _trend(evidence_dir, statuses)
+    assert trend["direction"] == direction
+    assert trend["runs_recorded"] == len(statuses)
+
+
+def test_trend_skipped_flaky_and_unrecorded_runs_are_not_passes(evidence_dir):
+    trend = _trend(evidence_dir, ["PASS", "SKIPPED", None, "FLAKY"])
+    assert trend["direction"] == "RIGHT"
+    assert (trend["passed"], trend["other"], trend["runs_recorded"]) == (1, 2, 3)
+
+
+def test_trend_none_without_pass_or_fail_and_window_is_newest_ten(evidence_dir):
+    assert _trend(evidence_dir, ["SKIPPED", None]) is None
+    trend = _trend(evidence_dir, ["FAIL"] * 3 + ["PASS"] * 10)
+    assert trend["direction"] == "UP" and trend["runs_recorded"] == 10
+
+
+def test_test_page_items_carry_trend_without_internal_key(evidence_dir):
+    _run(evidence_dir, 1, "a" * 40, [_record("FAIL")])
+    latest = _run(evidence_dir, 2, "b" * 40, [_record("PASS")])
+    (evidence_dir / "latest_evidence.json").write_text(json.dumps(latest), encoding="utf-8")
+    page = ee.get_paginated_tests()
+    item = page["items"][0]
+    assert item["trend"]["direction"] == "RIGHT"
+    assert "_history_id" not in item and page["tests"] == page["items"]
+
+
+def test_trend_window_is_the_tests_own_recorded_runs_not_the_newest_global_runs(evidence_dir, monkeypatch):
+    from app.core import test_history
+    from app.core.test_history import get_trends
+
+    monkeypatch.setattr(test_history, "_TREND_RUNS", 2)  # a global slice of 2 runs would see only the newest PASS
+
+    _run(evidence_dir, 12, "c" * 40, [_record("PASS")])
+    for n in range(2, 10):
+        _run(evidence_dir, n, str(n % 10) * 40, [_record("PASS", test_id="pytest::other::t")])
+    _run(evidence_dir, 1, "a" * 40, [_record("FAIL")])
+    trend = get_trends([ID])[ID]
+    assert trend["direction"] == "RIGHT" and trend["runs_recorded"] == 2  # not 1/1 from the newest run alone
+
+
+def test_trend_flaky_pass_is_not_a_clean_pass(evidence_dir):
+    from app.core.test_history import get_trends
+
+    _run(evidence_dir, 1, "d" * 40, [_record("PASS", flaky=True)])
+    assert get_trends([ID])[ID] is None  # no clean pass or fail on record: no arrow
+
+
 @pytest.mark.parametrize("layer", ["playwright", "pytest", "vitest"])
 def test_redacted_identity_is_never_read_as_a_file_so_change_is_unknown(evidence_dir, layer):
     redacted = f"{layer}::redacted-id-" + "a1" * 16

@@ -5,7 +5,7 @@ import { FlightBookingPage } from "./pages/FlightBookingPage";
 /**
  * Start here panel (gap review M15): a first-time visitor learns what the site
  * is and who built it, gets a short tour of the main areas and a link to the
- * source code. Dismiss is remembered; the footer's "Start here" button brings
+ * source code. Dismiss is remembered; the footer's About page ("Take the quick tour") brings
  * the panel back.
  *
  * Each test runs in a fresh browser context, so every test is a first visit.
@@ -15,7 +15,7 @@ import { FlightBookingPage } from "./pages/FlightBookingPage";
 const REPO_URL = "https://github.com/madhurprayag1-cpu/qa-intelligence-hub";
 
 function startPanel(page: Page) {
-  return page.getByRole("region", { name: "Start here" });
+  return page.getByRole("region", { name: "Welcome" });
 }
 
 async function openHome(page: Page) {
@@ -29,7 +29,7 @@ test.describe("Start here panel", () => {
     await openHome(page);
     const panel = startPanel(page);
 
-    await expect(panel.getByRole("heading", { name: "Start here" })).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Welcome" })).toBeVisible();
     await expect(page.getByTestId("intro-panel-about")).toContainText("QA Intelligence Hub is a QA portfolio");
     await expect(page.getByTestId("intro-panel-about")).toContainText("five demo domains");
     await expect(page.getByTestId("intro-panel-author")).toHaveText("Built by Madhur Prayag.");
@@ -63,7 +63,7 @@ test.describe("Start here panel", () => {
     const panel = startPanel(page);
 
     await panel.getByRole("button", { name: "Open booking tracker" }).click();
-    await expect(page.getByTestId("tab-manage")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("tab-manage")).toHaveAttribute("aria-current", "true");
     await expect(page.getByTestId("lookup-input")).toBeVisible();
 
     await panel.getByRole("button", { name: "Open Healthcare demo" }).click();
@@ -71,7 +71,7 @@ test.describe("Start here panel", () => {
     await expect(page.getByTestId("healthcare-view")).toBeVisible();
 
     await panel.getByRole("button", { name: "Open QA overview" }).click();
-    await expect(page.getByTestId("tab-qa-platform")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("tab-qa-platform")).toHaveAttribute("aria-current", "page");
     await expect(page.getByTestId("qa-subtab-overview")).toHaveClass(/active/);
 
     await panel.getByRole("button", { name: "Open Test Explorer" }).click();
@@ -80,7 +80,7 @@ test.describe("Start here panel", () => {
 
     await panel.getByRole("button", { name: "Open flight search" }).click();
     await expect(page.getByTestId("domain-select-airline")).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByTestId("tab-flights")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("tab-flights")).toHaveAttribute("aria-current", "true");
     await expect(page.getByTestId("search-flights-btn")).toBeVisible();
   });
 
@@ -140,9 +140,9 @@ test.describe("Start here panel", () => {
 
   test("START-04: dismiss is remembered and the footer button reopens the panel", async ({ page }, testInfo) => {
     await openHome(page);
-    const reopen = page.getByTestId("start-here-open");
+    const reopen = page.getByTestId("about-open");
 
-    const dismiss = startPanel(page).getByRole("button", { name: "Dismiss the start here panel" });
+    const dismiss = startPanel(page).getByRole("button", { name: "Dismiss the welcome panel" });
     // Start from a specified top-of-page viewport; a mobile click can otherwise
     // scroll an off-screen action into view before the handler runs.
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
@@ -160,8 +160,10 @@ test.describe("Start here panel", () => {
     await expect(startPanel(page)).toBeHidden();
 
     await reopen.click();
+    await expect(page.getByTestId("about-page")).toBeVisible();
+    await page.getByTestId("about-tour").click();
     await expect(startPanel(page)).toBeVisible();
-    await expect(startPanel(page).getByRole("heading", { name: "Start here" })).toBeFocused();
+    await expect(startPanel(page).getByRole("heading", { name: "Welcome" })).toBeFocused();
 
     // Reopening clears the remembered dismiss, so it shows again after a reload.
     await page.reload();
@@ -178,7 +180,7 @@ test.describe("Start here panel", () => {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId("intro-tour-go-manage")).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.getByTestId("tab-manage")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("tab-manage")).toHaveAttribute("aria-current", "true");
     // The tour moves the focus to the opened view's heading as soon as the view's code has loaded.
     await expect(page.locator("#main-tabpanel").locator("h2:focus, h3:focus")).toHaveCount(1);
 
@@ -186,7 +188,10 @@ test.describe("Start here panel", () => {
     await page.keyboard.press("Enter");
     await expect(startPanel(page)).toBeHidden();
     await expect(page.getByRole("main")).toBeFocused();
-    await page.getByTestId("start-here-open").focus();
+    await page.getByTestId("about-open").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("about-page")).toBeVisible();
+    await page.getByTestId("about-tour").focus();
     await page.keyboard.press("Enter");
     await expect(startPanel(page)).toBeVisible();
   });

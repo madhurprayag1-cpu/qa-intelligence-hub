@@ -9853,6 +9853,17 @@
               }
             ],
             "title": "Timestamp"
+          },
+          "trend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QaTestTrend"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when no pass or fail is retained for this test."
           }
         },
         "required": [
@@ -9872,6 +9883,57 @@
           "evidence_available"
         ],
         "title": "QaTestSummary",
+        "type": "object"
+      },
+      "QaTestTrend": {
+        "additionalProperties": false,
+        "description": "Direction over the newest retained runs. Skipped, flaky, gap and unrecorded runs are never counted as passes.",
+        "properties": {
+          "direction": {
+            "description": "UP: all recorded runs passed. DOWN: all failed. RIGHT: mixed.",
+            "enum": [
+              "UP",
+              "RIGHT",
+              "DOWN"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "other": {
+            "title": "Other",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "runs_recorded": {
+            "title": "Runs Recorded",
+            "type": "integer"
+          },
+          "runs_requested": {
+            "title": "Runs Requested",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "direction",
+          "label",
+          "runs_recorded",
+          "runs_requested",
+          "passed",
+          "failed",
+          "other"
+        ],
+        "title": "QaTestTrend",
         "type": "object"
       },
       "QaTraceabilityChain": {

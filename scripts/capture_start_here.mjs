@@ -82,7 +82,7 @@ async function main() {
 
       await page.getByTestId("intro-panel-dismiss").click();
       await page.getByTestId("intro-panel").waitFor({ state: "hidden" });
-      await page.getByTestId("start-here-open").waitFor({ state: "visible" });
+      await page.getByTestId("about-open").waitFor({ state: "visible" });
       await shoot(page, "start-here-dismissed.png");
       await context.close();
     }

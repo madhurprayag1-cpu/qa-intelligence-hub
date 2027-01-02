@@ -575,9 +575,17 @@ def get_paginated_tests(
     limit = max(1, min(200, limit))
     start_idx = (page - 1) * limit
     paginated = filtered[start_idx : start_idx + limit]
+    from app.core.test_history import get_trends  # lazy: test_history imports this module
+
+    history_ids = {
+        id(item): item["_record"].get("stable_test_id") or item["_record"].get("test_id") for item in paginated
+    }
+    trends = get_trends([hid for hid in history_ids.values() if isinstance(hid, str)])
     # The proof of a record is costly, so it is worked out for the returned page only.
     for item in paginated:
+        hid = history_ids[id(item)]
         item["proof"] = _case_proof(item.pop("_record"), evidence_commit_sha)
+        item["trend"] = trends.get(hid) if isinstance(hid, str) else None  # after proof: the schema's field order
 
     passed_count = sum(1 for t in filtered if t["status"] == "PASS")
     failed_count = sum(1 for t in filtered if t["status"] == "FAIL")

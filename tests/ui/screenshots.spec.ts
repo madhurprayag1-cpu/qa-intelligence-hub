@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { waitForSettledStyles } from "./fixtures/accessibility";
 import { FlightBookingPage } from "./pages/FlightBookingPage";
+import { openQaSubTab } from "./helpers/qaNav";
 
 /**
  * Documentation screenshots (gap review M15, decision D9).
@@ -62,7 +63,7 @@ test.describe("Documentation screenshots, light theme pages", () => {
     await openHome(page);
     await page.getByTestId("intro-panel-dismiss").click();
     await page.getByTestId("tab-qa-platform").click();
-    await page.getByTestId("qa-subtab-tests").click();
+    await openQaSubTab(page, "tests");
     await expect(page.getByTestId("test-explorer-container")).toBeVisible({ timeout: 15000 });
     await expect(page.locator('[data-testid="test-evidence-table"] tbody tr').first()).toBeVisible({ timeout: 15000 });
     await waitForSettledStyles(page);
