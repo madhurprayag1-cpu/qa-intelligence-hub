@@ -166,6 +166,25 @@ describe("request<T>()", () => {
     expect(window.localStorage.getItem("qa_auth_kind")).toBe("demo");
   });
 
+  it("ends every parallel request of an expired staff session, none becomes a demo session", async () => {
+    const fetchMock = stubFetch((url) => {
+      if (url.endsWith("/auth/login")) return jsonResponse({ access_token: "staff-token", user: { role: "qa_engineer" } });
+      if (url.endsWith("/auth/demo-session")) return jsonResponse({ access_token: "demo-token", user: {} });
+      return jsonResponse({ detail: "expired" }, 401);
+    });
+    await login("qa@qahub.io", "synthetic-password");
+
+    const errors = await Promise.all([
+      rejection(request("/a", { auth: "required" })),
+      rejection(request("/b", { auth: "required" })),
+      rejection(request("/c", { auth: "required" })),
+    ]);
+
+    for (const err of errors) expect(err.message).toBe(STAFF_SESSION_EXPIRED_MESSAGE);
+    expect(fetchMock.mock.calls.filter(([u]) => requestUrl(u).endsWith("/auth/demo-session"))).toHaveLength(0);
+    expect(window.localStorage.getItem(TOKEN_KEY)).toBeNull();
+  });
+
   it("treats a saved token with no marker as staff unless its own role is passenger", async () => {
     for (const token of [roleToken("qa_engineer"), "opaque-token"]) {
       window.localStorage.setItem(TOKEN_KEY, token);

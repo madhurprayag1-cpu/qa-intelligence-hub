@@ -194,10 +194,13 @@ function authenticatedHeaders(headers: HeadersInit = {}): Headers {
 
 export async function fetchWithAuthRetry(url: string, init: RequestInit = {}): Promise<Response> {
   await ensureAuthSession();
+  // Decide from the session that sent this request, not from storage after the
+  // answer: a parallel 401 may already have cleared it.
+  const sentAsStaff = isStaffSession();
   const headers = authenticatedHeaders(init.headers || {});
   let res = await fetch(url, { ...init, headers });
   if (res.status === 401) {
-    if (isStaffSession()) endExpiredStaffSession();
+    if (sentAsStaff) endExpiredStaffSession();
     await getDemoSession();
     const retryHeaders = authenticatedHeaders(init.headers || {});
     res = await fetch(url, { ...init, headers: retryHeaders });
@@ -397,9 +400,12 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   let res: Response;
   try {
     if (auth === "required") await ensureSessionOnce();
+    // Decide from the session that sent this request, not from storage after the
+    // answer: a parallel 401 may already have cleared it.
+    const sentAsStaff = auth === "required" && isStaffSession();
     res = await send();
     if (res.status === 401 && auth === "required") {
-      if (isStaffSession()) endExpiredStaffSession();
+      if (sentAsStaff) endExpiredStaffSession();
       await refreshSession();
       res = await send();
     }
