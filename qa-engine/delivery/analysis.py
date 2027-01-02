@@ -40,6 +40,7 @@ _TIER2_PREFIXES = (
     "qa-engine/",
     "ai-engine/",
     "requirements/",
+    "backend/app/routers/qa/",
     "frontend/src/generated/",
 )
 _TIER2_FILES = frozenset(
@@ -60,7 +61,11 @@ _TIER2_FILES = frozenset(
         "ruff.toml",
         "mypy.ini",
         "conftest.py",
-        "COVERAGE_MATRIX.md",
+        "backend/app/routers/health.py",
+        "backend/app/routers/ai.py",
+        "backend/app/routers/llm_eval.py",
+        "backend/app/routers/quality_gate.py",
+        "backend/app/routers/_domain_common.py",
     }
 )
 _TIER2_PATH_TERMS = (
@@ -80,9 +85,37 @@ _TIER2_PATH_TERMS = (
     "policy",
     "workflow",
     "config",
+    # personal-data and money-adjacent names, same spirit as delivery/external_scope.py
+    "user",
+    "passenger",
+    "patient",
+    "customer",
+    "profile",
+    "privacy",
+    "ownership",
+    "database",
+    "ledger",
+    "transfer",
+    "fraud",
+    "kyc",
+    "aml",
+    "dosage",
+    "masking",
+    # domains that hold money or health records: owner decides, whatever the wording
+    "healthcare",
+    "fintech",
 )
+# Generated from the tests by a trusted command; changes follow the tests it lists.
+_TIER1_FILES = frozenset({"COVERAGE_MATRIX.md"})
 # Tier 1: where a low-risk change may live. Anything else is unknown, so tier 2.
-_TIER1_PREFIXES = ("frontend/src/", "tests/", "domains/", "backend/app/domains/")
+_TIER1_PREFIXES = (
+    "frontend/src/",
+    "tests/",
+    "domains/",
+    "backend/app/domains/",
+    "backend/app/routers/",  # business routers; infrastructure ones are tier 2 above
+    "backend/app/schemas/",
+)
 _TIER_TERMS = re.compile(
     r"\b(pay\w*|refund\w*|price\w*|charg\w*|invoice\w*|billing|money|card|"
     r"log[- ]?in|password\w*|auth\w*|permission\w*|roles?|admin\w*|token\w*|secret\w*|credential\w*|"
@@ -155,7 +188,7 @@ def classify_paths(paths: Iterable[str], *, cosmetic_verified: bool = False) -> 
             found.append((2, f"sensitive path name {path}"))
         elif path in ROUTINE_PATHS and (path != PRESENTATION_PATH or cosmetic_verified):
             found.append((0, f"routine path {path}"))
-        elif path.startswith(_TIER1_PREFIXES):
+        elif path.startswith(_TIER1_PREFIXES) or path in _TIER1_FILES:
             found.append((1, f"approved low-risk area {path}"))
         else:
             found.append((2, f"unknown path {path}"))
