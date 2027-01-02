@@ -2282,16 +2282,6 @@ body {
   color: var(--text-muted);
 }
 
-.synthetic-data-notice {
-  margin-bottom: 16px;
-  padding: 10px 14px;
-  border-radius: var(--radius-md);
-  background: var(--warning-bg);
-  border: 1px solid var(--warning-border);
-  color: var(--text-primary);
-  font-size: 13px;
-}
-
 .app-footer .footer-links {
   margin-top: 6px;
 }
