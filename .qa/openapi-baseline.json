@@ -8600,12 +8600,24 @@
             ],
             "title": "Semantic Status",
             "type": "string"
+          },
+          "verification": {
+            "enum": [
+              "VERIFIED_PASS",
+              "PASS_UNVERIFIED",
+              "FAIL",
+              "FLAKY",
+              "NOT_RECORDED"
+            ],
+            "title": "Verification",
+            "type": "string"
           }
         },
         "required": [
           "runner_event_backed",
           "evidence_gap",
-          "semantic_status"
+          "semantic_status",
+          "verification"
         ],
         "title": "QaStoredCaseProof",
         "type": "object"
@@ -8615,6 +8627,10 @@
         "properties": {
           "explicit_evidence_gaps": {
             "title": "Explicit Evidence Gaps",
+            "type": "integer"
+          },
+          "pass_unverified": {
+            "title": "Pass Unverified",
             "type": "integer"
           },
           "runner_event_backed": {
@@ -8652,6 +8668,10 @@
           "total_records": {
             "title": "Total Records",
             "type": "integer"
+          },
+          "verified_pass": {
+            "title": "Verified Pass",
+            "type": "integer"
           }
         },
         "required": [
@@ -8664,7 +8684,9 @@
           "explicit_evidence_gaps",
           "semantic_verified",
           "semantic_partial",
-          "semantic_unavailable"
+          "semantic_unavailable",
+          "verified_pass",
+          "pass_unverified"
         ],
         "title": "QaStoredProofCoverage",
         "type": "object"
@@ -9020,6 +9042,17 @@
               }
             ],
             "title": "Timestamp"
+          },
+          "verification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification"
           }
         },
         "required": [

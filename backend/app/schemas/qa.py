@@ -595,6 +595,7 @@ class QaStoredCaseProof(BaseModel):
     runner_event_backed: bool
     evidence_gap: bool
     semantic_status: Literal["verified", "partial", "unavailable"]
+    verification: Literal["VERIFIED_PASS", "PASS_UNVERIFIED", "FAIL", "FLAKY", "NOT_RECORDED"]
 
 
 class QaStoredProofCoverage(BaseModel):
@@ -610,6 +611,8 @@ class QaStoredProofCoverage(BaseModel):
     semantic_verified: int
     semantic_partial: int
     semantic_unavailable: int
+    verified_pass: int
+    pass_unverified: int
 
 
 class QaTestSummary(BaseModel):
@@ -767,6 +770,7 @@ class QaTestEvidence(BaseModel):
     recorded_source: Optional[QaRecordedSource] = None
     evidence_level: Optional[str] = None
     semantic_proof_status: Optional[str] = None
+    verification: Optional[str] = None
     proof_items: Optional[List[QaProofItem]] = None
     attempts: Optional[List[QaEvidenceAttempt]] = None
     evidence_report_sha256: Optional[str] = None

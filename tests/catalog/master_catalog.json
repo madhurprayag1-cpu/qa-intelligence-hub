@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 8099,
+    "total_capabilities": 8103,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 85,
-      "platform": 7479
+      "platform": 7483
     },
     "by_layer": {
       "API": 834,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1554,
-      "UNIT": 3134,
+      "UNIT": 3138,
       "UI_E2E": 400
     },
     "by_priority": {
-      "HIGH": 7664,
+      "HIGH": 7668,
       "CRITICAL": 435
     },
     "by_status": {
       "VERIFIED": 5257,
-      "UNVERIFIED": 2842
+      "UNVERIFIED": 2846
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-50598718787-CEE18089",
@@ -7399,6 +7399,10 @@
     {"id":"CAP-PLT-TEST_WRONG_REVISION_AND_BARE","domain":"platform","feature":"Wrong Revision And Bare Digest Do Not Establish Proof","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Wrong Revision And Bare Digest Do Not Establish Proof (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Wrong Revision And Bare Digest Do Not Establish Proof passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_stored_proof_coverage.py::test_wrong_revision_and_bare_digest_do_not_establish_proof","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_EMPTY_MISSING_RUN_HAS_N","domain":"platform","feature":"Empty Missing Run Has No Proof Coverage","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Empty Missing Run Has No Proof Coverage (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Empty Missing Run Has No Proof Coverage passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_stored_proof_coverage.py::test_empty_missing_run_has_no_proof_coverage","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_RUN_SUMMARY_USES_ACTUAL","domain":"platform","feature":"Run Summary Uses Actual Records Not Stale Manifest Count","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Run Summary Uses Actual Records Not Stale Manifest Count (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Run Summary Uses Actual Records Not Stale Manifest Count passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_stored_proof_coverage.py::test_run_summary_uses_actual_records_not_stale_manifest_count","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_PASS_WITHOUT_PAIRED_OPE","domain":"platform","feature":"Pass Without Paired Operands Is Pass Unverified","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Pass Without Paired Operands Is Pass Unverified (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Pass Without Paired Operands Is Pass Unverified passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_stored_proof_coverage.py::test_pass_without_paired_operands_is_pass_unverified","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_PASS_WITH_PARTIAL_SEMAN","domain":"platform","feature":"Pass With Partial Semantic Is Never Verified","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Pass With Partial Semantic Is Never Verified (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Pass With Partial Semantic Is Never Verified passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_stored_proof_coverage.py::test_pass_with_partial_semantic_is_never_verified","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_FAIL_FLAKY_AND_OTHER_KE","domain":"platform","feature":"Fail Flaky And Other Keep Their Own Verdict","layer":"UNIT","priority":"HIGH","test_type":"NEGATIVE","description":"Auto-generated from the test name: Fail Flaky And Other Keep Their Own Verdict (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Fail Flaky And Other Keep Their Own Verdict passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_stored_proof_coverage.py::test_fail_flaky_and_other_keep_their_own_verdict","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_PROOF_COVERAGE_COUNTS_U","domain":"platform","feature":"Proof Coverage Counts Unverified Passes Separately","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Proof Coverage Counts Unverified Passes Separately (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Proof Coverage Counts Unverified Passes Separately passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_stored_proof_coverage.py::test_proof_coverage_counts_unverified_passes_separately","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_EXPLICIT_SYNTHETIC_EXPE","domain":"platform","feature":"Explicit Synthetic Expected Actual","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Explicit Synthetic Expected Actual (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Explicit Synthetic Expected Actual passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_synthetic_semantic_assertion.py::test_explicit_synthetic_expected_actual","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_NATIVE_FAILURE_IS_NOT_S","domain":"platform","feature":"Native Failure Is Not Suppressed And Values Are Recorded","layer":"UNIT","priority":"HIGH","test_type":"NEGATIVE","description":"Auto-generated from the test name: Native Failure Is Not Suppressed And Values Are Recorded (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Native Failure Is Not Suppressed And Values Are Recorded passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_synthetic_semantic_assertion.py::test_native_failure_is_not_suppressed_and_values_are_recorded","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_LOAD_CHECKPOINT_CONFIG","domain":"platform","feature":"Load Checkpoint Config","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Load Checkpoint Config (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Load Checkpoint Config passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_task_checkpoint.py::test_load_checkpoint_config","current_status":"VERIFIED"},

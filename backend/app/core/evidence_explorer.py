@@ -398,7 +398,24 @@ def _case_proof(record: Dict[str, Any], revision: Optional[str]) -> Dict[str, An
         "runner_event_backed": event_backed,
         "evidence_gap": explicit_gap,
         "semantic_status": semantic,
+        "verification": _verification(record.get("status"), semantic),
     }
+
+
+def _verification(status: Any, semantic: str) -> str:
+    """Per-test verdict that never counts a missing proof as a verified pass.
+
+    A stored PASS is VERIFIED_PASS only with verified semantic proof (real
+    paired expected/actual at a source line). Any other PASS is PASS_UNVERIFIED.
+    """
+    value = str(status or "").upper()
+    if value in {"PASS", "PASSED"}:
+        return "VERIFIED_PASS" if semantic == "verified" else "PASS_UNVERIFIED"
+    if value in {"FAIL", "FAILED"}:
+        return "FAIL"
+    if value in {"FLAKY", "FLAKE"}:
+        return "FLAKY"
+    return "NOT_RECORDED"
 
 
 def _proof_coverage(records: List[Dict[str, Any]], revision: Optional[str]) -> Dict[str, int]:
@@ -413,6 +430,8 @@ def _proof_coverage(records: List[Dict[str, Any]], revision: Optional[str]) -> D
         "semantic_verified": 0,
         "semantic_partial": 0,
         "semantic_unavailable": 0,
+        "verified_pass": 0,
+        "pass_unverified": 0,
     }
     for record in records:
         status = str(record.get("status") or "").upper()
@@ -427,6 +446,10 @@ def _proof_coverage(records: List[Dict[str, Any]], revision: Optional[str]) -> D
         counts["runner_event_backed" if proof["runner_event_backed"] else "runner_evidence_unavailable"] += 1
         counts["explicit_evidence_gaps"] += int(proof["evidence_gap"])
         counts[f"semantic_{proof['semantic_status']}"] += 1
+        if proof["verification"] == "VERIFIED_PASS":
+            counts["verified_pass"] += 1
+        elif proof["verification"] == "PASS_UNVERIFIED":
+            counts["pass_unverified"] += 1
     return counts
 
 
@@ -642,6 +665,7 @@ def get_detailed_test_evidence(test_id_or_cap_id: str, run_id: Optional[str] = N
                 "recorded_source": rec.get("recorded_source"),
                 "evidence_level": rec.get("evidence_level"),
                 "semantic_proof_status": rec.get("semantic_proof_status", "unverified"),
+                "verification": _case_proof(rec, rec.get("commit_sha"))["verification"],
                 "proof_items": rec.get("proof_items") or [],
                 "attempts": rec.get("attempts") or [],
                 "evidence_report_sha256": rec.get("evidence_report_sha256"),
