@@ -353,7 +353,8 @@ describe("App", () => {
     expect(healthcare).toHaveAttribute("aria-selected", "true");
     expect(airline).toHaveAttribute("aria-selected", "false");
     expect(screen.queryByTestId("tab-flights")).not.toBeInTheDocument();
-    expect(screen.getByTestId("tab-domain-workflow")).toHaveTextContent("Clinical Patient & RX Workflow");
+    expect(screen.queryByTestId("tab-domain-workflow")).not.toBeInTheDocument();
+    expect(screen.getByTestId("tab-qa-platform")).toBeInTheDocument();
     expect(await screen.findByTestId("healthcare-view")).toBeInTheDocument();
   });
 
@@ -496,7 +497,7 @@ describe("App", () => {
     expect(window.location.search).toBe("?domain=healthcare");
 
     await user.click(screen.getByTestId("intro-tour-go-qa-tests"));
-    expect(screen.getByTestId("tab-qa-platform")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("tab-qa-platform")).toHaveAttribute("aria-current", "page");
     expect(await screen.findByTestId("qa-subtab-tests")).toHaveClass("active");
     await waitFor(() => expect(new URLSearchParams(window.location.search).get("subtab")).toBe("tests"));
     expect(screen.getByTestId("intro-tour-go-qa-tests")).toHaveAttribute("aria-current", "step");
@@ -564,7 +565,7 @@ describe("App keeps the domain and tab in the URL", () => {
     render(<App />);
 
     expect(screen.getByTestId("domain-select-healthcare")).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("tab-qa-platform")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("tab-qa-platform")).toHaveAttribute("aria-current", "page");
     expect(await screen.findByTestId("qa-subtab-overview")).toBeInTheDocument();
   });
 
@@ -851,15 +852,15 @@ describe("App accessibility", () => {
 
     const tablist = screen.getByRole("tablist", { name: "Main Navigation" });
     const tabs = within(tablist).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.getAttribute("data-testid"))).toEqual(["tab-flights", "tab-manage", "tab-qa-platform"]);
-    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1]);
+    expect(tabs.map((tab) => tab.getAttribute("data-testid"))).toEqual(["tab-flights", "tab-manage"]);
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1]);
     tabs.forEach((tab) => expect(tab).toHaveAttribute("aria-controls", "main-tabpanel"));
     expect(document.getElementById("main-tabpanel")).toHaveAttribute("role", "tabpanel");
     expect(document.getElementById("main-tabpanel")).toHaveAttribute("aria-labelledby", "main-tab-flights");
 
     await user.click(screen.getByTestId("tab-manage"));
 
-    expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, 0, -1]);
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, 0]);
     expect(screen.getByTestId("tab-manage")).toHaveAttribute("aria-selected", "true");
     expect(document.getElementById("main-tabpanel")).toHaveAttribute("aria-labelledby", "main-tab-manage");
   });
@@ -872,7 +873,6 @@ describe("App accessibility", () => {
 
     const flights = screen.getByTestId("tab-flights");
     const manage = screen.getByTestId("tab-manage");
-    const qa = screen.getByTestId("tab-qa-platform");
 
     act(() => flights.focus());
     await user.keyboard("{ArrowRight}");
@@ -881,19 +881,31 @@ describe("App accessibility", () => {
     expect(flights).toHaveAttribute("aria-selected", "true");
 
     await user.keyboard("{ArrowRight}");
-    expect(qa).toHaveFocus();
-    await user.keyboard("{ArrowRight}");
     expect(flights).toHaveFocus();
     await user.keyboard("{ArrowLeft}");
-    expect(qa).toHaveFocus();
+    expect(manage).toHaveFocus();
     await user.keyboard("{Home}");
     expect(flights).toHaveFocus();
     await user.keyboard("{End}");
-    expect(qa).toHaveFocus();
+    expect(manage).toHaveFocus();
 
     await user.keyboard("{Enter}");
-    expect(qa).toHaveAttribute("aria-selected", "true");
-    expect(qa.tabIndex).toBe(0);
+    expect(manage).toHaveAttribute("aria-selected", "true");
+    expect(manage.tabIndex).toBe(0);
+  });
+
+  it("opens the shared QA entry from the domain bar and marks it as the current page", async () => {
+    stubBackend();
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    const qa = screen.getByTestId("tab-qa-platform");
+    expect(qa).not.toHaveAttribute("aria-current");
+    await user.click(qa);
+    expect(qa).toHaveAttribute("aria-current", "page");
+    expect(document.getElementById("main-tabpanel")).toHaveAttribute("aria-labelledby", "main-tab-qa-platform");
+    expect(screen.getByTestId("tab-flights").tabIndex).toBe(0);
   });
 
   it("moves focus between domain tabs with arrow keys and selects with Space", async () => {
