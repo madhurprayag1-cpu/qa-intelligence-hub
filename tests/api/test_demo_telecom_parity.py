@@ -43,12 +43,19 @@ def observe(client, scenario) -> list[dict]:
                     "roaming_allowed": setup["roaming"],
                 },
             )
-            return {"op": op, "code": r.status_code, **({"status": r.json()["status"], "balance": r.json()["balance"]} if r.status_code == 201 else {})}
+            return {
+                "op": op,
+                "code": r.status_code,
+                **({"status": r.json()["status"], "balance": r.json()["balance"]} if r.status_code == 201 else {}),
+            }
         if op == "status":
             r = client.post(f"/telecom/subscribers/{msisdn}/status", json={"target_status": step["target"]})
             return {"op": op, "code": r.status_code, **({"status": r.json()["status"]} if r.status_code == 200 else {})}
         if op == "swap":
-            body = {"new_iccid": step["iccid"].replace("{D13}", _digits(13)), "new_imsi": step["imsi"].replace("{D10}", _digits(10))}
+            body = {
+                "new_iccid": step["iccid"].replace("{D13}", _digits(13)),
+                "new_imsi": step["imsi"].replace("{D10}", _digits(10)),
+            }
             r = client.post(f"/telecom/subscribers/{msisdn}/sim-swap", json=body)
             return {"op": op, "code": r.status_code, **({"status": r.json()["status"]} if r.status_code == 200 else {})}
         if op == "rate":
@@ -63,11 +70,30 @@ def observe(client, scenario) -> list[dict]:
             }
             r = client.post("/telecom/cdr/rate", json={"cdr": cdr})
             body = r.json()
-            return {"op": op, "code": r.status_code, **({"rated_amount": body["rated_amount"], "balance_remaining": body["balance_remaining"], "status": body["status"]} if r.status_code == 200 else {})}
+            return {
+                "op": op,
+                "code": r.status_code,
+                **(
+                    {
+                        "rated_amount": body["rated_amount"],
+                        "balance_remaining": body["balance_remaining"],
+                        "status": body["status"],
+                    }
+                    if r.status_code == 200
+                    else {}
+                ),
+            }
         if op == "get":
             r = client.get(f"/telecom/subscribers/{msisdn}")
             sim = r.json()["sim"]
-            return {"op": op, "code": r.status_code, "status": r.json()["status"], "imsi_masked": sim["imsi"].endswith("*********") and len(sim["imsi"]) == 15, "puk": sim["puk_code"], "balance": r.json()["balance"]}
+            return {
+                "op": op,
+                "code": r.status_code,
+                "status": r.json()["status"],
+                "imsi_masked": sim["imsi"].endswith("*********") and len(sim["imsi"]) == 15,
+                "puk": sim["puk_code"],
+                "balance": r.json()["balance"],
+            }
         if op == "cdrs":
             r = client.get(f"/telecom/subscribers/{msisdn}/cdrs")
             return {"op": op, "code": r.status_code, "amounts": [c["rated_amount"] for c in r.json()]}
