@@ -76,7 +76,10 @@ def test_list_tests_endpoint_with_status_filtering(client: TestClient):
 def test_get_individual_test_details_are_the_stored_record(client: TestClient):
     """Every value of a detail answer is stored in the snapshot, or is a plan text of the catalog."""
     run_id, records = evidence_explorer.get_run_records()
-    for rec in (records[0], records[-1]):
+    # Vitest records of a real CI run are not in the pytest/Playwright catalog, so the
+    # catalog-based comparison below uses the first and last record that has an entry.
+    cataloged = [r for r in records if evidence_explorer.get_capability_for_test(r["test_id"])]
+    for rec in (cataloged[0], cataloged[-1]):
         resp = client.get(f"/qa/tests/{quote(rec['test_id'], safe='')}")
         assert resp.status_code == 200
         detail = resp.json()
