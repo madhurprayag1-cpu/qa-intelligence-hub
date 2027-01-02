@@ -12,6 +12,8 @@ interface EvidenceDialogProps {
   testId: string;
   /** Run to read the result from; the latest stored run when left out. */
   runId?: string;
+  /** Tab shown first. The proof tab when left out. */
+  initialTab?: "proof" | "history";
   /** Called after the dialog closed: Close button, Escape or a click outside it. */
   onClose: () => void;
 }
@@ -20,9 +22,9 @@ interface EvidenceDialogProps {
  * The stored result of one test. A native modal <dialog>: the browser keeps it
  * in view above the page, keeps focus inside it and closes it on Escape.
  */
-export function EvidenceDialog({ testId, runId, onClose }: EvidenceDialogProps) {
+export function EvidenceDialog({ testId, runId, initialTab = "proof", onClose }: EvidenceDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [tab, setTab] = useState<"proof" | "history">("proof");
+  const [tab, setTab] = useState<"proof" | "history">(initialTab);
   const [selection, setSelection] = useState<{ originalTest: string; testId: string; runId: string }>();
   const selected = selection?.originalTest === testId ? selection : undefined;
   const selectedTestId = selected?.testId ?? testId;
