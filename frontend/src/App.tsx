@@ -4,7 +4,7 @@ import type { AIProviderStatusData, HealthStatus } from "./types";
 import { StartHerePanel } from "./components/StartHerePanel";
 import { MAIN_CONTENT_ID, focusOpenedPanel, useStartHere } from "./components/startHere";
 import type { TourStepId } from "./components/startHere";
-import { ReadOnlyDemoContext } from "./components/ReadOnlyDemoContext";
+import { DemoWritesContext, ReadOnlyDemoContext } from "./components/ReadOnlyDemoContext";
 import { StatusBanner } from "./components/SectionBanners";
 import { useAirlineBooking } from "./airline/useAirlineBooking";
 import { useManageBooking } from "./airline/useManageBooking";
@@ -263,6 +263,7 @@ function AppShell() {
 
   return (
     <ReadOnlyDemoContext.Provider value={readOnlyDemo}>
+      <DemoWritesContext.Provider value={readOnlyConfirmed}>
       <a className="skip-link" href={`#${MAIN_CONTENT_ID}`}>Skip to main content</a>
       {/* Header */}
       <header className="app-header">
@@ -555,6 +556,7 @@ function AppShell() {
           </dl>
         </details>
       </footer>
+      </DemoWritesContext.Provider>
     </ReadOnlyDemoContext.Provider>
   );
 }
