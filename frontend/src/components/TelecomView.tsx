@@ -1,14 +1,8 @@
 import React, { useEffect, useState } from "react";
 import {
   ApiError,
-  createTelecomSubscriber,
-  executeTelecomSimSwap,
   fetchTelecomPlans,
-  fetchTelecomSubscriber,
-  fetchTelecomSubscriberCDRs,
   isAbortError,
-  rateTelecomCDR,
-  updateTelecomSubscriberStatus,
   type CdrHistoryItem,
   type CdrToRate,
 } from "../api";
@@ -17,7 +11,9 @@ import { useDemoReads } from "../hooks/useDemoReads";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { LoadError, LoadingSkeleton } from "./DataState";
 import { DefectSwitchOffNote } from "./HiddenInDemo";
-import { useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
+import { useDemoWrites, useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
+import { DemoNote } from "../demo/DemoNote";
+import { DEMO_TELECOM_API, REAL_TELECOM_API } from "../demo/telecomApi";
 import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { TelecomPlansView } from "./TelecomPlansView";
@@ -131,9 +127,14 @@ function TelecomViewInner({
   readOnlyDemo: readOnlyDemoProp,
   randomSource = cryptoRandom,
 }: { readOnlyDemo?: boolean; randomSource?: RandomSource } = {}) {
-  const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
+  const readOnlyDemoShell = useReadOnlyDemo(readOnlyDemoProp);
+  // On the confirmed read-only public site the main journey runs as a browser-only demo.
+  const demoWrites = useDemoWrites() && readOnlyDemoProp === undefined;
+  const readOnlyDemo = readOnlyDemoShell && !demoWrites;
   const { demoReads, recheck } = useDemoReads(readOnlyDemo);
-  const defectsOff = demoReads === "hidden";
+  const defectsOff = demoWrites || demoReads === "hidden";
+  // Real API, or the tab-only demo copy of it.
+  const api = demoWrites ? DEMO_TELECOM_API : REAL_TELECOM_API;
   // Drawn per form instance (and again after a 409, see the provision handler);
   // what the user types replaces it.
   const [defaults, setDefaults] = useState(() => syntheticTelecomLine(randomSource));
@@ -207,7 +208,7 @@ function TelecomViewInner({
     setCdrsLoading(true);
     setCdrsError(null);
     try {
-      const cdrs = await latestCdrs((signal) => fetchTelecomSubscriberCDRs(targetMsisdn, { signal }));
+      const cdrs = await latestCdrs((signal) => api.fetchTelecomSubscriberCDRs(targetMsisdn, { signal }));
       setCdrList(cdrs);
       setCdrsLoading(false);
     } catch (err: unknown) {
@@ -293,7 +294,7 @@ function TelecomViewInner({
       let res: TelecomSubscriber | undefined;
       for (let draw = 1; !res; draw += 1) {
         try {
-          res = await createTelecomSubscriber(buildSubscriber(line));
+          res = await api.createTelecomSubscriber(buildSubscriber(line));
         } catch (err: unknown) {
           const taken = err instanceof ApiError && err.status === 409;
           if (!(generated && taken && draw < MAX_GENERATED_DRAWS)) throw err;
@@ -328,7 +329,7 @@ function TelecomViewInner({
     setLoading(true);
 
     try {
-      const res = await fetchTelecomSubscriber(
+      const res = await api.fetchTelecomSubscriber(
         activeSubscriber.msisdn,
         cpniDefect ? cpniDefect : undefined
       );
@@ -367,7 +368,7 @@ function TelecomViewInner({
     setLoading(true);
 
     try {
-      const res = await updateTelecomSubscriberStatus(
+      const res = await api.updateTelecomSubscriberStatus(
         activeSubscriber.msisdn,
         targetSubStatus,
         lifecycleDefect ? lifecycleDefect : undefined
@@ -389,7 +390,7 @@ function TelecomViewInner({
     setLoading(true);
 
     try {
-      const res = await executeTelecomSimSwap(
+      const res = await api.executeTelecomSimSwap(
         swapMsisdn,
         { new_iccid: swapNewIccid, new_imsi: swapNewImsi },
         swapDefect ? swapDefect : undefined
@@ -404,7 +405,7 @@ function TelecomViewInner({
 
       // Refresh subscriber
       try {
-        const updated = await latestSubscriber((signal) => fetchTelecomSubscriber(swapMsisdn, undefined, { signal }));
+        const updated = await latestSubscriber((signal) => api.fetchTelecomSubscriber(swapMsisdn, undefined, { signal }));
         setActiveSubscriber(updated);
       } catch (refreshErr: unknown) {
         if (!isAbortError(refreshErr)) {
@@ -447,7 +448,7 @@ function TelecomViewInner({
         bytes_transferred: isNaN(bytes) ? 0 : bytes,
       };
 
-      const res = await rateTelecomCDR(
+      const res = await api.rateTelecomCDR(
         cdrRecord,
         cdrDefect ? cdrDefect : undefined
       );
@@ -469,6 +470,7 @@ function TelecomViewInner({
 
   return (
     <div className="domain-view telecom-view" data-testid="telecom-view">
+      {demoWrites && <DemoNote what="Provisioning a line, status changes, SIM swaps and CDR rating work here." />}
       {/* Banner */}
       <section className="domain-banner" data-testid="telecom-banner">
         <div className="domain-banner-header">
@@ -685,7 +687,7 @@ function TelecomViewInner({
                   value={lifecycleDefect}
                   onChange={(e) => setLifecycleDefect(e.target.value)}
                   data-testid="select-lifecycle-defect"
-                  {...writeActionProps(readOnlyDemo)}
+                  {...writeActionProps(readOnlyDemoShell)}
                   aria-describedby={defectsOff ? "tc-lifecycle-defect-off" : undefined}
                 >
                   <option value="">None (Strict FSM)</option>
@@ -730,7 +732,7 @@ function TelecomViewInner({
                 value={cpniDefect}
                 onChange={(e) => setCpniDefect(e.target.value)}
                 data-testid="select-cpni-defect"
-                {...writeActionProps(readOnlyDemo)}
+                {...writeActionProps(readOnlyDemoShell)}
                 aria-describedby={defectsOff ? "tc-cpni-defect-off" : undefined}
               >
                 <option value="">None (Standard CPNI Masking)</option>
@@ -806,7 +808,7 @@ function TelecomViewInner({
                   value={swapDefect}
                   onChange={(e) => setSwapDefect(e.target.value)}
                   data-testid="select-swap-defect"
-                  {...writeActionProps(readOnlyDemo)}
+                  {...writeActionProps(readOnlyDemoShell)}
                   aria-describedby={defectsOff ? "tc-swap-defect-off" : undefined}
                 >
                   <option value="">None (Deactivate Old SIM Immediately)</option>
@@ -936,7 +938,7 @@ function TelecomViewInner({
                   value={cdrDefect}
                   onChange={(e) => setCdrDefect(e.target.value)}
                   data-testid="select-cdr-defect"
-                  {...writeActionProps(readOnlyDemo)}
+                  {...writeActionProps(readOnlyDemoShell)}
                   aria-describedby={defectsOff ? "tc-cdr-defect-off" : undefined}
                 >
                   <option value="">None (Standard Rating Engine)</option>

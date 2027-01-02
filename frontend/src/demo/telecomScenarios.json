@@ -1,0 +1,593 @@
+{
+ "_comment": "Shared by tests/api/test_demo_telecom_parity.py (real API) and frontend/src/demo/telecomDemo.test.ts (browser demo). Regenerate expect with UPDATE_DEMO_EXPECT=1.",
+ "scenarios": [
+  {
+   "name": "voice over quota",
+   "setup": {
+    "plan": "PLAN-PREPAID-STARTER",
+    "balance": 50.0,
+    "roaming": false,
+    "status": "active"
+   },
+   "steps": [
+    {
+     "op": "rate",
+     "call_type": "voice",
+     "zone": "domestic",
+     "duration_seconds": 36000,
+     "bytes_transferred": 0,
+     "destination": "+1-2"
+    },
+    {
+     "op": "get"
+    },
+    {
+     "op": "cdrs"
+    }
+   ],
+   "expect": [
+    {
+     "op": "create",
+     "code": 201,
+     "status": "active",
+     "balance": 50.0
+    },
+    {
+     "op": "rate",
+     "code": 200,
+     "rated_amount": 10.0,
+     "balance_remaining": 40.0,
+     "status": "RATED_AND_BILLED"
+    },
+    {
+     "op": "get",
+     "code": 200,
+     "status": "active",
+     "imsi_masked": true,
+     "puk": "********",
+     "balance": 40.0
+    },
+    {
+     "op": "cdrs",
+     "code": 200,
+     "amounts": [
+      10.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "sms and data",
+   "setup": {
+    "plan": "PLAN-PREPAID-STARTER",
+    "balance": 20.0,
+    "roaming": false,
+    "status": "active"
+   },
+   "steps": [
+    {
+     "op": "rate",
+     "call_type": "sms",
+     "zone": "domestic",
+     "duration_seconds": 0,
+     "bytes_transferred": 0,
+     "destination": "+1-3"
+    },
+    {
+     "op": "rate",
+     "call_type": "data",
+     "zone": "domestic",
+     "duration_seconds": 0,
+     "bytes_transferred": 52428800,
+     "destination": "+1-4"
+    },
+    {
+     "op": "rate",
+     "call_type": "data",
+     "zone": "domestic",
+     "duration_seconds": 0,
+     "bytes_transferred": 2097152000,
+     "destination": "+1-5"
+    },
+    {
+     "op": "rate",
+     "call_type": "data",
+     "zone": "domestic",
+     "duration_seconds": 0,
+     "bytes_transferred": 2097152000,
+     "destination": "+1-5"
+    },
+    {
+     "op": "rate",
+     "call_type": "data",
+     "zone": "domestic",
+     "duration_seconds": 0,
+     "bytes_transferred": 2147483647,
+     "destination": "+1-6"
+    },
+    {
+     "op": "rate",
+     "call_type": "data",
+     "zone": "domestic",
+     "duration_seconds": 0,
+     "bytes_transferred": 2147483648,
+     "destination": "+1-7"
+    }
+   ],
+   "expect": [
+    {
+     "op": "create",
+     "code": 201,
+     "status": "active",
+     "balance": 20.0
+    },
+    {
+     "op": "rate",
+     "code": 200,
+     "rated_amount": 0.0,
+     "balance_remaining": 20.0,
+     "status": "RATED_AND_BILLED"
+    },
+    {
+     "op": "rate",
+     "code": 200,
+     "rated_amount": 0.0,
+     "balance_remaining": 20.0,
+     "status": "RATED_AND_BILLED"
+    },
+    {
+     "op": "rate",
+     "code": 200,
+     "rated_amount": 0.0,
+     "balance_remaining": 20.0,
+     "status": "RATED_AND_BILLED"
+    },
+    {
+     "op": "rate",
+     "code": 409
+    },
+    {
+     "op": "rate",
+     "code": 200,
+     "rated_amount": 0.0,
+     "balance_remaining": 20.0,
+     "status": "RATED_AND_BILLED"
+    },
+    {
+     "op": "rate",
+     "code": 422
+    }
+   ]
+  },
+  {
+   "name": "roaming allowed zones",
+   "setup": {
+    "plan": "PLAN-PREPAID-STARTER",
+    "balance": 100.0,
+    "roaming": true,
+    "status": "active"
+   },
+   "steps": [
+    {
+     "op": "rate",
+     "call_type": "roaming_voice",
+     "zone": "roaming_zone_1",
+     "duration_seconds": 130,
+     "bytes_transferred": 0,
+     "destination": "+44-1"
+    },
+    {
+     "op": "rate",
+     "call_type": "roaming_voice",
+     "zone": "roaming_zone_2",
+     "duration_seconds": 61,
+     "bytes_transferred": 0,
+     "destination": "+44-2"
+    },
+    {
+     "op": "rate",
+     "call_type": "roaming_data",
+     "zone": "roaming_zone_1",
+     "duration_seconds": 0,
+     "bytes_transferred": 10485760,
+     "destination": "+44-3"
+    },
+    {
+     "op": "rate",
+     "call_type": "roaming_data",
+     "zone": "roaming_zone_2",
+     "duration_seconds": 0,
+     "bytes_transferred": 5242880,
+     "destination": "+44-4"
+    },
+    {
+     "op": "rate",
+     "call_type": "sms",
+     "zone": "international",
+     "duration_seconds": 0,
+     "bytes_transferred": 0,
+     "destination": "+44-5"
+    }
+   ],
+   "expect": [
+    {
+     "op": "create",
+     "code": 201,
+     "status": "active",
+     "balance": 100.0
+    },
+    {
+     "op": "rate",
+     "code": 200,
+     "rated_amount": 1.5,
+     "balance_remaining": 98.5,
+     "status": "RATED_AND_BILLED"
+    },
+    {
+     "op": "rate",
+     "code": 200,
+     "rated_amount": 3.0,
+     "balance_remaining": 95.5,
+     "status": "RATED_AND_BILLED"
+    },
+    {
+     "op": "rate",
+     "code": 200,
+     "rated_amount": 0.5,
+     "balance_remaining": 95.0,
+     "status": "RATED_AND_BILLED"
+    },
+    {
+     "op": "rate",
+     "code": 200,
+     "rated_amount": 1.0,
+     "balance_remaining": 94.0,
+     "status": "RATED_AND_BILLED"
+    },
+    {
+     "op": "rate",
+     "code": 200,
+     "rated_amount": 0.25,
+     "balance_remaining": 93.75,
+     "status": "RATED_AND_BILLED"
+    }
+   ]
+  },
+  {
+   "name": "roaming denied",
+   "setup": {
+    "plan": "PLAN-PREPAID-STARTER",
+    "balance": 100.0,
+    "roaming": false,
+    "status": "active"
+   },
+   "steps": [
+    {
+     "op": "rate",
+     "call_type": "roaming_voice",
+     "zone": "roaming_zone_1",
+     "duration_seconds": 60,
+     "bytes_transferred": 0,
+     "destination": "+44-9"
+    },
+    {
+     "op": "rate",
+     "call_type": "voice",
+     "zone": "international",
+     "duration_seconds": 60,
+     "bytes_transferred": 0,
+     "destination": "+44-8"
+    },
+    {
+     "op": "cdrs"
+    }
+   ],
+   "expect": [
+    {
+     "op": "create",
+     "code": 201,
+     "status": "active",
+     "balance": 100.0
+    },
+    {
+     "op": "rate",
+     "code": 403
+    },
+    {
+     "op": "rate",
+     "code": 403
+    },
+    {
+     "op": "cdrs",
+     "code": 200,
+     "amounts": []
+    }
+   ]
+  },
+  {
+   "name": "status lifecycle",
+   "setup": {
+    "plan": "PLAN-PREPAID-STARTER",
+    "balance": 10.0,
+    "roaming": false,
+    "status": "pending_activation"
+   },
+   "steps": [
+    {
+     "op": "status",
+     "target": "suspended"
+    },
+    {
+     "op": "status",
+     "target": "pending_activation"
+    },
+    {
+     "op": "status",
+     "target": "barred"
+    },
+    {
+     "op": "status",
+     "target": "terminated"
+    },
+    {
+     "op": "status",
+     "target": "active"
+    },
+    {
+     "op": "status",
+     "target": "bogus"
+    },
+    {
+     "op": "status",
+     "target": "cancelled"
+    },
+    {
+     "op": "status",
+     "target": "active"
+    },
+    {
+     "op": "status",
+     "target": "terminated"
+    },
+    {
+     "op": "status",
+     "target": "active"
+    }
+   ],
+   "expect": [
+    {
+     "op": "create",
+     "code": 201,
+     "status": "pending_activation",
+     "balance": 10.0
+    },
+    {
+     "op": "status",
+     "code": 422
+    },
+    {
+     "op": "status",
+     "code": 422
+    },
+    {
+     "op": "status",
+     "code": 422
+    },
+    {
+     "op": "status",
+     "code": 422
+    },
+    {
+     "op": "status",
+     "code": 200,
+     "status": "active"
+    },
+    {
+     "op": "status",
+     "code": 422
+    },
+    {
+     "op": "status",
+     "code": 200,
+     "status": "cancelled"
+    },
+    {
+     "op": "status",
+     "code": 422
+    },
+    {
+     "op": "status",
+     "code": 200,
+     "status": "terminated"
+    },
+    {
+     "op": "status",
+     "code": 422
+    }
+   ]
+  },
+  {
+   "name": "sim swap",
+   "setup": {
+    "plan": "PLAN-PREPAID-STARTER",
+    "balance": 10.0,
+    "roaming": false,
+    "status": "active"
+   },
+   "steps": [
+    {
+     "op": "swap",
+     "iccid": "8900101{D13}",
+     "imsi": "00101{D10}"
+    },
+    {
+     "op": "swap",
+     "iccid": "123",
+     "imsi": "00101{D10}"
+    },
+    {
+     "op": "swap",
+     "iccid": "8900101{D13}",
+     "imsi": "12"
+    },
+    {
+     "op": "get"
+    }
+   ],
+   "expect": [
+    {
+     "op": "create",
+     "code": 201,
+     "status": "active",
+     "balance": 10.0
+    },
+    {
+     "op": "swap",
+     "code": 200,
+     "status": "SWAP_COMPLETED"
+    },
+    {
+     "op": "swap",
+     "code": 422
+    },
+    {
+     "op": "swap",
+     "code": 422
+    },
+    {
+     "op": "get",
+     "code": 200,
+     "status": "active",
+     "imsi_masked": true,
+     "puk": "********",
+     "balance": 10.0
+    }
+   ]
+  },
+  {
+   "name": "unlimited plan never overages",
+   "setup": {
+    "plan": "PLAN-5G-UNLIMITED",
+    "balance": 0.0,
+    "roaming": true,
+    "status": "active"
+   },
+   "steps": [
+    {
+     "op": "rate",
+     "call_type": "voice",
+     "zone": "domestic",
+     "duration_seconds": 599940,
+     "bytes_transferred": 0,
+     "destination": "+1-7"
+    },
+    {
+     "op": "rate",
+     "call_type": "data",
+     "zone": "domestic",
+     "duration_seconds": 0,
+     "bytes_transferred": 2147483647,
+     "destination": "+1-8"
+    },
+    {
+     "op": "rate",
+     "call_type": "voice",
+     "zone": "domestic",
+     "duration_seconds": 2147483648,
+     "bytes_transferred": 0,
+     "destination": "+1-9"
+    }
+   ],
+   "expect": [
+    {
+     "op": "create",
+     "code": 201,
+     "status": "active",
+     "balance": 0.0
+    },
+    {
+     "op": "rate",
+     "code": 200,
+     "rated_amount": 0.0,
+     "balance_remaining": 0.0,
+     "status": "RATED_AND_BILLED"
+    },
+    {
+     "op": "rate",
+     "code": 200,
+     "rated_amount": 0.0,
+     "balance_remaining": 0.0,
+     "status": "RATED_AND_BILLED"
+    },
+    {
+     "op": "rate",
+     "code": 422
+    }
+   ]
+  },
+  {
+   "name": "IoT plan",
+   "setup": {
+    "plan": "PLAN-IOT-FLEET",
+    "balance": 5.0,
+    "roaming": false,
+    "status": "active"
+   },
+   "steps": [
+    {
+     "op": "rate",
+     "call_type": "voice",
+     "zone": "domestic",
+     "duration_seconds": 61,
+     "bytes_transferred": 0,
+     "destination": "+1-6"
+    },
+    {
+     "op": "rate",
+     "call_type": "data",
+     "zone": "domestic",
+     "duration_seconds": 0,
+     "bytes_transferred": 629145600,
+     "destination": "+1-6"
+    },
+    {
+     "op": "rate",
+     "call_type": "sms",
+     "zone": "domestic",
+     "duration_seconds": 0,
+     "bytes_transferred": 0,
+     "destination": "+1-11"
+    }
+   ],
+   "expect": [
+    {
+     "op": "create",
+     "code": 201,
+     "status": "active",
+     "balance": 5.0
+    },
+    {
+     "op": "rate",
+     "code": 200,
+     "rated_amount": 0.5,
+     "balance_remaining": 4.5,
+     "status": "RATED_AND_BILLED"
+    },
+    {
+     "op": "rate",
+     "code": 200,
+     "rated_amount": 4.4,
+     "balance_remaining": 0.1,
+     "status": "RATED_AND_BILLED"
+    },
+    {
+     "op": "rate",
+     "code": 200,
+     "rated_amount": 0.0,
+     "balance_remaining": 0.1,
+     "status": "RATED_AND_BILLED"
+    }
+   ]
+  }
+ ]
+}
