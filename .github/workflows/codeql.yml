@@ -44,7 +44,6 @@ jobs:
   alert:
     name: Alert on failure or recovery
     needs: analyze
-    timeout-minutes: 10
     # Scheduled and main-branch runs only; pull requests are validation runs.
     if: >-
       always() && needs.analyze.result != 'skipped' &&
