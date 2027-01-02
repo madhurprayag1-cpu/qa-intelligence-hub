@@ -72,8 +72,8 @@ jobs:
           fi
           # Don't republish for a commit that only published evidence (avoids a
           # weekly loop of evidence-about-evidence PRs).
-          git fetch --quiet --depth=2 origin "$SHA"
-          if [ -z "$(git diff --name-only "$SHA~1" "$SHA" | grep -v -e "^$EVIDENCE_DIR/" -e "^$CATALOG_DIR/" -e "^$HISTORY_DIR/" || true)" ]; then
+          git fetch --quiet origin "$SHA"  # no --depth: keep the full history run_changes.py reads
+          if [ -z "$(git diff --name-only "$SHA~1" "$SHA" | grep -v -e "^$EVIDENCE_DIR/" -e "^$CATALOG_DIR/" -e "^$HISTORY_DIR/" -e "^\.qa/run-changes\.json$" || true)" ]; then
             echo "skip=Latest green commit $SHA only changed $EVIDENCE_DIR and $CATALOG_DIR" >> "$GITHUB_OUTPUT"; exit 0
           fi
           echo "skip=" >> "$GITHUB_OUTPUT"
@@ -102,7 +102,7 @@ jobs:
             if ! gh api "repos/$REPOSITORY/commits/$REV" --jq '.files[]?.filename' > "$RUNNER_TEMP/history-commit-files.txt"; then
               echo "::notice::History source change list unavailable for run $ID"; continue
             fi
-            if ! grep -qv -e "^$EVIDENCE_DIR/" -e "^$CATALOG_DIR/" -e "^$HISTORY_DIR/" "$RUNNER_TEMP/history-commit-files.txt"; then
+            if ! grep -qv -e "^$EVIDENCE_DIR/" -e "^$CATALOG_DIR/" -e "^$HISTORY_DIR/" -e "^\.qa/run-changes\.json$" "$RUNNER_TEMP/history-commit-files.txt"; then
               continue
             fi
             SOURCE="$RUNNER_TEMP/history-source/$ID/$ATTEMPT"
