@@ -144,12 +144,12 @@ def test_every_listed_tool_succeeds_with_valid_input(name):
     assert body["result"]
 
 
-def test_rag_tool_answers_from_the_handbook_with_a_citation():
+def test_rag_tool_answers_from_registered_domain_knowledge_with_a_citation():
     result = call_tool("query_rag_knowledge", VALID_ARGUMENTS["query_rag_knowledge"])["result"]
 
     assert "23kg" in result["answer"]
     assert result["retrieved_count"] == 1
-    assert result["citations"][0].startswith("airline_handbook#")
+    assert result["citations"][0].startswith("AIRLINE-")  # registered airline knowledge, not a built-in text
 
 
 @pytest.mark.parametrize("name", sorted(VALID_ARGUMENTS))

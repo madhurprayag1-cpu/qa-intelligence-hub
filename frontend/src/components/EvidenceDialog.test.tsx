@@ -101,8 +101,19 @@ describe("EvidenceDialog", () => {
     const response = {
       test_id: "stable-id", requested_runs: 20, retained_runs: 4, matched_runs: 3, scanned_runs: 4,
       unreadable_files: 0, history_complete: false, selection_complete: true,
+      summary: { passed: 1, failed: 2, flaky: 1, retried: 0, evidence_gap: 0, not_recorded: 1, other: 0, fail_to_pass: 1 },
       items: [
-        { ...item, run_id: newerRun, test_id: "newer-id", detail_available: true, commit_sha: after, status: "PASS", transition_from_run_id: olderRun },
+        {
+          ...item, run_id: newerRun, test_id: "newer-id", detail_available: true, commit_sha: after, status: "PASS", transition_from_run_id: olderRun,
+          recorded_result: { expected: "total 150.00", actual: "total 150.00", assertion: null },
+          trace: { run_url: "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/42", artifact_name: "ci-evidence-backend", per_test_link: false },
+          explanation: {
+            likely_cause: "Likely cause: the test's own file changed between these revisions. Not proven.", same_revision: false, test_file_changed: true, commit_count: 3,
+            commits: [{ sha: "e".repeat(40), subject: "fix: price rounding (#77)", pr: 77 }],
+            failed_run: { run_id: olderRun, failure_reason: "Failure recorded; inspect original CI evidence.", result: null },
+            passed_run: { run_id: newerRun, failure_reason: null, result: null },
+          },
+        },
         { ...item, run_id: olderRun, test_id: "older-id", detail_available: true, commit_sha: before, status: "FAIL", transition_from_run_id: null },
         { ...item, run_id: "RUN-CI-40-ABCDEF12", test_id: "compact-id", detail_available: false, run_attempt: 2, flaky: true, commit_sha: null, status: "FAIL", transition_from_run_id: null },
         { ...item, run_id: "RUN-CI-39-ABCDEF12", test_id: null, detail_available: false, commit_sha: null, status: "NOT_RECORDED", transition_from_run_id: null },
@@ -115,6 +126,14 @@ describe("EvidenceDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "History" }));
     const list = await screen.findByTestId("evidence-history-list");
     expect(screen.getByTestId("evidence-history-coverage")).toHaveTextContent("not a complete execution history");
+    expect(screen.getByTestId("evidence-history-summary")).toHaveTextContent("1 passed, 2 failed, 1 flaky, 0 with retries, 1 fail-to-pass change(s), 1 not recorded");
+    expect(screen.getByTestId("evidence-history-explanation")).toHaveTextContent("Likely cause: the test's own file changed");
+    expect(screen.getByTestId("evidence-history-explanation")).toHaveTextContent("Test file changed: yes");
+    expect(screen.getByTestId("evidence-history-explanation")).toHaveTextContent("3 commit(s) between the two runs (first 1 shown)");
+    expect(within(screen.getByTestId("evidence-history-explanation")).getByRole("link", { name: "PR 77" })).toHaveAttribute("href", "https://github.com/madhurprayag1-cpu/qa-intelligence-hub/pull/77");
+    expect(screen.getByTestId("evidence-history-trace")).toHaveTextContent("ci-evidence-backend");
+    expect(within(list).getAllByTestId("evidence-history-result")).toHaveLength(1);
+    expect(within(list).getAllByText(/Expected \/ actual: Not recorded/i).length).toBeGreaterThan(0);
     expect(within(list).getAllByRole("button", { name: "View proof" })).toHaveLength(2);
     expect(within(list).getByText("Summary only; full proof not retained.")).toBeInTheDocument();
     expect(within(list).getByText("FLAKY")).toBeInTheDocument();
