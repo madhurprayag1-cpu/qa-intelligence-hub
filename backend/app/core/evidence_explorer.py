@@ -527,6 +527,7 @@ def get_paginated_tests(
                 "source_test": cap.get("source_test") if cap else r.get("test_id"),
                 "evidence_available": True,
                 "proof": _case_proof(r, evidence_commit_sha),
+                "_history_id": r.get("stable_test_id") or r.get("test_id"),
             }
         )
 
@@ -534,7 +535,13 @@ def get_paginated_tests(
     page = max(1, page)
     limit = max(1, min(200, limit))
     start_idx = (page - 1) * limit
-    paginated = filtered[start_idx : start_idx + limit]
+    page_rows = filtered[start_idx : start_idx + limit]
+    from app.core.test_history import get_trends  # lazy: test_history imports this module
+
+    trends = get_trends([t["_history_id"] for t in page_rows if isinstance(t["_history_id"], str)])
+    paginated = [
+        {**{k: v for k, v in t.items() if k != "_history_id"}, "trend": trends.get(t["_history_id"])} for t in page_rows
+    ]
 
     passed_count = sum(1 for t in filtered if t["status"] == "PASS")
     failed_count = sum(1 for t in filtered if t["status"] == "FAIL")

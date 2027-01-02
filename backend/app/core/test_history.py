@@ -310,6 +310,58 @@ def _summary(items: list[dict]) -> dict[str, int]:
     return counts
 
 
+_TREND_RUNS = 10
+_TREND_LABELS = {
+    "UP": "All recorded runs passed",
+    "RIGHT": "Mixed results across recorded runs",
+    "DOWN": "All recorded runs failed",
+}
+
+
+def get_trends(test_ids: list[str]) -> dict[str, dict | None]:
+    """Direction over the newest retained runs for many tests at once, from the cached index.
+
+    Runs that do not hold the test, skipped runs, flaky runs and evidence gaps are never counted as passes.
+    No pass or fail recorded means no arrow (None).
+    """
+    runs, _, _ = _index(_signature())
+    window = [rows for _, (_, _, _, _, _, rows) in runs[:_TREND_RUNS]]
+    trends: dict[str, dict | None] = {}
+    for test_id in set(test_ids):
+        counts = {"passed": 0, "failed": 0, "other": 0}
+        for rows in window:
+            row = rows.get(test_id)
+            if row is None:
+                continue
+            status, evidence_gap = row[1], row[5]
+            if evidence_gap:
+                counts["other"] += 1
+            elif status == "PASS":
+                counts["passed"] += 1
+            elif status == "FAIL":
+                counts["failed"] += 1
+            else:
+                counts["other"] += 1
+        recorded = sum(counts.values())
+        if not counts["passed"] and not counts["failed"]:
+            trends[test_id] = None
+            continue
+        if counts["passed"] == recorded:
+            direction = "UP"
+        elif counts["failed"] == recorded:
+            direction = "DOWN"
+        else:
+            direction = "RIGHT"
+        trends[test_id] = {
+            "direction": direction,
+            "label": f"{_TREND_LABELS[direction]}: {counts['passed']} passed, {counts['failed']} failed, {counts['other']} other of {recorded} recorded",
+            "runs_recorded": recorded,
+            "runs_requested": _TREND_RUNS,
+            **counts,
+        }
+    return trends
+
+
 def get_test_history(test_id: str, limit: int = 10) -> dict[str, Any]:
     """One exact test ID across retained runs, with an explicit gap for absent evidence."""
     if limit not in _WINDOWS:

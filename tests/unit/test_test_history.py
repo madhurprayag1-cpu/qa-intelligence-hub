@@ -317,3 +317,46 @@ def test_class_based_pytest_id_resolves_to_its_module_file(evidence_dir):
     _run(evidence_dir, 2, "b" * 40, [_record("PASS", test_id=class_id)])
     explanation = get_test_history(class_id, limit=10)["items"][0]["explanation"]
     assert explanation["test_file_changed"] is True
+
+
+def _trend(evidence_dir, statuses, **extra):
+    for n, status in enumerate(statuses, start=1):
+        if status is None:
+            _run(evidence_dir, n, str(n % 10) * 40, [_record("PASS", test_id="pytest::other::t")])
+        else:
+            _run(evidence_dir, n, str(n % 10) * 40, [_record(status, **extra)])
+    from app.core.test_history import get_trends
+
+    return get_trends([ID])[ID]
+
+
+@pytest.mark.parametrize(
+    ("statuses", "direction"),
+    [(["PASS"] * 7, "UP"), (["FAIL"] * 10, "DOWN"), (["PASS", "FAIL", "PASS"], "RIGHT")],
+)
+def test_trend_direction_and_counts(evidence_dir, statuses, direction):
+    trend = _trend(evidence_dir, statuses)
+    assert trend["direction"] == direction
+    assert trend["runs_recorded"] == len(statuses)
+
+
+def test_trend_skipped_flaky_and_unrecorded_runs_are_not_passes(evidence_dir):
+    trend = _trend(evidence_dir, ["PASS", "SKIPPED", None, "FLAKY"])
+    assert trend["direction"] == "RIGHT"
+    assert (trend["passed"], trend["other"], trend["runs_recorded"]) == (1, 2, 3)
+
+
+def test_trend_none_without_pass_or_fail_and_window_is_newest_ten(evidence_dir):
+    assert _trend(evidence_dir, ["SKIPPED", None]) is None
+    trend = _trend(evidence_dir, ["FAIL"] * 3 + ["PASS"] * 10)
+    assert trend["direction"] == "UP" and trend["runs_recorded"] == 10
+
+
+def test_test_page_items_carry_trend_without_internal_key(evidence_dir):
+    _run(evidence_dir, 1, "a" * 40, [_record("FAIL")])
+    latest = _run(evidence_dir, 2, "b" * 40, [_record("PASS")])
+    (evidence_dir / "latest_evidence.json").write_text(json.dumps(latest), encoding="utf-8")
+    page = ee.get_paginated_tests()
+    item = page["items"][0]
+    assert item["trend"]["direction"] == "RIGHT"
+    assert "_history_id" not in item and page["tests"] == page["items"]
