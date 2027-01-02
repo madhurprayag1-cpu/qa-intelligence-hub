@@ -208,7 +208,10 @@ def main():
     # Independent read channel to the fresh, already candidate-migrated DB.
     con = psycopg.connect(dsn, autocommit=True, connect_timeout=3)
     assert con.execute("SELECT current_database()").fetchone()[0] == u.path[1:]
-    assert con.execute("SELECT host(inet_server_addr())").fetchone()[0] in ("127.0.0.1", "::1")
+    # Client-side check: inet_server_addr() is the container's bridge IP when PostgreSQL
+    # runs as a Docker service (CI), so it cannot prove loopback. The address this
+    # connection actually reached is what matters.
+    assert con.info.hostaddr in ("127.0.0.1", "::1"), con.info.hostaddr
     assert (
         con.execute(
             "SELECT count(*) FROM information_schema.tables WHERE table_name='alembic_version' AND table_schema='public'"
