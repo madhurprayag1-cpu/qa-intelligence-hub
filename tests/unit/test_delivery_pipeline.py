@@ -151,6 +151,14 @@ class PipelineTests(unittest.TestCase):
         self.write("results", ok)  # old format without a tested revision
         self.assertEqual(main(gate_args), BAD_INPUT)
 
+    def test_regenerated_catalog_is_allowed_after_the_developer_commit(self):
+        (self.repo / "tests/catalog").mkdir(parents=True)
+        self.assertEqual(main(["analyse", *self.common()]), OK)
+        self.commit({TEST: "test('a', () => {})\n"})
+        self.assertEqual(main(["freeze", *self.common(), "--repo", str(self.repo), "--test-files", TEST]), OK)
+        self.commit({SRC: "new\n", "tests/catalog/master_catalog.json": "{}\n"})
+        self.assertEqual(main(["check-diff", *self.common(), "--repo", str(self.repo)]), OK)
+
     def write(self, name, data):
         (self.dir / f"{name}.json").write_text(json.dumps(data))
 

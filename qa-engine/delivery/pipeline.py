@@ -22,6 +22,9 @@ from delivery.intake import Requirement, parse_issue
 from delivery.trace_record import Review, TraceInput, gate
 
 OK, BLOCKED, BAD_INPUT, NEEDS_OWNER = 0, 1, 2, 3
+# Derived files that a trusted command regenerates (see AGENTS.md "Generated files"). They may change
+# without being listed in the owner's paths; CI checks their content against the tests.
+GENERATED_PATHS = frozenset({"tests/catalog/master_catalog.json", "COVERAGE_MATRIX.md"})
 
 
 def _json(path: Path) -> object:
@@ -112,7 +115,11 @@ def _dev_problems(a: Analysis, out: Path, repo: Path, approved: tuple[str, ...])
     frozen, freeze_sha = _frozen(out)
     if frozen.analysis_digest != a.digest:
         return ["frozen tests belong to a different analysis"]
-    changed = [p for p in _git(repo, "diff", "--name-only", f"{freeze_sha}..HEAD").splitlines() if p]
+    changed = [
+        p
+        for p in _git(repo, "diff", "--name-only", f"{freeze_sha}..HEAD").splitlines()
+        if p and p not in GENERATED_PATHS
+    ]
     current = {p: (repo / p).read_bytes() for p, _ in frozen.files if (repo / p).is_file()}
     return list(verify_frozen(frozen, current)) + list(check_dev_diff(frozen, changed, approved))
 
@@ -146,7 +153,9 @@ def cmd_gate(args: argparse.Namespace) -> int:
     if evidence["tested_sha"] != head:
         extra.append("test results are for a different revision than the candidate head")
     # Scope is checked over everything changed since the approved base, not only after the freeze.
-    extra += [f"path outside approved scope: {p}" for p in changed if p not in set(args.paths)]
+    extra += [
+        f"path outside approved scope: {p}" for p in changed if p not in set(args.paths) and p not in GENERATED_PATHS
+    ]
     rec = TraceInput(
         analysis=a,
         frozen=frozen,
