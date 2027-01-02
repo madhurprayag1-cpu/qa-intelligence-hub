@@ -398,9 +398,7 @@ def test_roaming_usage_updates_usage_counters(client):
     voice = CDRFactory.build_voice_cdr(
         RUN + 321, msisdn=sub.msisdn, zone=RatingZone.ROAMING_ZONE_1, duration_seconds=180
     )
-    data = CDRFactory.build_data_cdr(
-        RUN + 322, msisdn=sub.msisdn, mb_transferred=10.0, zone=RatingZone.ROAMING_ZONE_1
-    )
+    data = CDRFactory.build_data_cdr(RUN + 322, msisdn=sub.msisdn, mb_transferred=10.0, zone=RatingZone.ROAMING_ZONE_1)
     for cdr in (voice, data):
         assert client.post("/telecom/cdr/rate", json={"cdr": cdr.model_dump(mode="json")}).status_code == 200
 
