@@ -185,6 +185,29 @@ describe("request<T>()", () => {
     expect(window.localStorage.getItem(TOKEN_KEY)).toBeNull();
   });
 
+  it("keeps a newer sign-in when an older staff request returns 401 later", async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let logins = 0;
+    stubFetch(async (url) => {
+      if (url.endsWith("/auth/login")) return jsonResponse({ access_token: `staff-${++logins}`, user: { role: "qa_engineer" } });
+      await gate;
+      return jsonResponse({ detail: "expired" }, 401);
+    });
+    await login("qa@qahub.io", "synthetic-password");
+    const older = rejection(request("/slow", { auth: "required" }));
+
+    await login("qa@qahub.io", "synthetic-password");
+    release?.();
+    const err = await older;
+
+    expect(err.message).toBe(STAFF_SESSION_EXPIRED_MESSAGE);
+    expect(window.localStorage.getItem(TOKEN_KEY)).toBe("staff-2");
+    expect(window.localStorage.getItem("qa_auth_kind")).toBe("staff");
+  });
+
   it("treats a saved token with no marker as staff unless its own role is passenger", async () => {
     for (const token of [roleToken("qa_engineer"), "opaque-token"]) {
       window.localStorage.setItem(TOKEN_KEY, token);

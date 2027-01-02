@@ -114,6 +114,10 @@ function tokenRole(token: string): string | null {
   }
 }
 
+function currentToken(): string | null {
+  return accessToken || (typeof window !== "undefined" ? window.localStorage.getItem("qa_auth_token") : null);
+}
+
 /**
  * True unless the stored session is clearly the public demo session. The marker
  * decides; a token saved before the marker existed counts as demo only when its
@@ -133,8 +137,10 @@ function isStaffSession(): boolean {
  * A 401 on a staff session means it expired. Drop it and throw, so the caller
  * shows the sign-in prompt. It must never be swapped for a demo session.
  */
-function endExpiredStaffSession(): never {
-  logout();
+function endExpiredStaffSession(sentToken: string | null): never {
+  // Clear storage only if it still holds the expired token: the user may have
+  // signed in again while this older request was in flight.
+  if (currentToken() === sentToken) logout();
   throw new ApiError("http", STAFF_SESSION_EXPIRED_MESSAGE, { status: 401 });
 }
 
@@ -197,10 +203,11 @@ export async function fetchWithAuthRetry(url: string, init: RequestInit = {}): P
   // Decide from the session that sent this request, not from storage after the
   // answer: a parallel 401 may already have cleared it.
   const sentAsStaff = isStaffSession();
+  const sentToken = currentToken();
   const headers = authenticatedHeaders(init.headers || {});
   let res = await fetch(url, { ...init, headers });
   if (res.status === 401) {
-    if (sentAsStaff) endExpiredStaffSession();
+    if (sentAsStaff) endExpiredStaffSession(sentToken);
     await getDemoSession();
     const retryHeaders = authenticatedHeaders(init.headers || {});
     res = await fetch(url, { ...init, headers: retryHeaders });
@@ -403,9 +410,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     // Decide from the session that sent this request, not from storage after the
     // answer: a parallel 401 may already have cleared it.
     const sentAsStaff = auth === "required" && isStaffSession();
+    const sentToken = currentToken();
     res = await send();
     if (res.status === 401 && auth === "required") {
-      if (sentAsStaff) endExpiredStaffSession();
+      if (sentAsStaff) endExpiredStaffSession(sentToken);
       await refreshSession();
       res = await send();
     }
