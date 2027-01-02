@@ -416,7 +416,7 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                   {/* DOMAIN DISTRIBUTION CARDS */}
                   <div className="card rx-section-card">
                     <h4 className="rx-section-title">
-                      Domain Distribution ({countWithTests(runDetail.domain_breakdown)} with tests)
+                      Domain Distribution ({countWithTests(runDetail.domain_breakdown)} with tests){" "}
                       <span className="rx-section-hint">
                         (Click a domain to drill down into its tests)
                       </span>
@@ -448,7 +448,7 @@ function RunExplorerViewInner({ initialRunId }: RunExplorerViewProps) {
                   {/* LAYER BREAKDOWN CARDS */}
                   <div className="card rx-section-card">
                     <h4 className="rx-section-title">
-                      Layer Breakdown ({countWithTests(runDetail.layer_breakdown)} with tests)
+                      Layer Breakdown ({countWithTests(runDetail.layer_breakdown)} with tests){" "}
                       <span className="rx-section-hint">
                         (Click a layer to filter)
                       </span>

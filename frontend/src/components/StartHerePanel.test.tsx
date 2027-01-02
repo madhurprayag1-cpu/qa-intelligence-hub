@@ -40,7 +40,7 @@ describe("StartHerePanel", () => {
 
     const panel = screen.getByRole("region", { name: "Welcome" });
     expect(panel).toHaveTextContent("QA Intelligence Hub is a QA portfolio");
-    expect(panel).toHaveTextContent("portfolio Quality Engineering project");
+    expect(panel).toHaveTextContent("QA portfolio project (Quality Engineering)");
     expect(panel).toHaveTextContent("five demo domains");
     expect(panel).toHaveTextContent(`Built by ${AUTHOR_NAME}`);
     expect(AUTHOR_NAME).toBe("Madhur Prayag");

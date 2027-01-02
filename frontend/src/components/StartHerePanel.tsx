@@ -60,7 +60,7 @@ export function StartHerePanel({
         </button>
       </div>
       <p className="intro-panel-text" data-testid="intro-panel-about">
-        <strong>QA Intelligence Hub</strong> is a QA portfolio: a portfolio Quality Engineering project, not a
+        <strong>QA Intelligence Hub</strong> is a QA portfolio project (Quality Engineering), not a
         commercial product. It has five demo domains (Airline, Healthcare, FinTech, E-Commerce and Telecom) that act as
         systems under test, and a QA platform that shows how they are tested. All data here is synthetic.
       </p>

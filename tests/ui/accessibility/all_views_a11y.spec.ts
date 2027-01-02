@@ -39,10 +39,38 @@ for (const theme of ["dark", "light"] as const) {
 const openNamed = (name: string) => (page: Page) => openView(page, ALL_VIEWS.find((view) => view.name === name)!);
 
 /** A step that opens a view, an answer that the view needs, and what is on screen only after that answer. */
-const DELAYED: { name: string; open: (page: Page) => Promise<void>; answer: RegExp; content: string; readinessError?: RegExp }[] = [
+/** The panel is left out while no evaluation result exists, so its view is tested with a synthetic result. */
+const SYNTHETIC_LLM_RESULT = {
+  state: "results",
+  message: "Latest run from .qa/live-llm-eval-report.json.",
+  sources: { config_file: ".qa/live-llm-eval.json", report_file: ".qa/live-llm-eval-report.json", history_file: null },
+  thresholds_from: "report",
+  configured: { provider: "gemini", model: "gemini-3.1-flash-lite", budget_usd: 0.25, min_case_pass_rate: 0.8, domain_thresholds: { airline: 0.7 } },
+  run: {
+    run_id: "1000001",
+    revision: "0123456789abcdef0123456789abcdef01234567",
+    evaluated_at: "2026-01-15T03:43:00+00:00",
+    status: "passed",
+    passed: true,
+    provider: "gemini",
+    model: "gemini-3.1-flash-lite",
+    model_version_reported: "synthetic-model-version",
+    prompt_set_hash: "sha256:00000000000000000000000000000000",
+    evaluated_cases: 10,
+    total_cases: 10,
+    passed_cases: 9,
+  },
+  thresholds: [{ name: "case_pass_rate", threshold: 0.8, actual: 0.9, passed: true }],
+  domains: [{ name: "airline", cases: 6, passed_cases: 6, pass_rate: 1, threshold: 0.7, passed: true }],
+  usage: null,
+  cost_is_estimate: true,
+  trend: [],
+};
+
+const DELAYED: { name: string; open: (page: Page) => Promise<void>; answer: RegExp; content: string; readinessError?: RegExp; stub?: { url: string; body: unknown } }[] = [
   { name: "flights", open: openNamed("flights"), answer: /\/airports$/, content: "#origin-select option" },
   { name: "QA overview", open: openNamed("QA overview"), answer: /\/qa\/evidence\/latest/, content: '[data-testid="stat-latest-run-stamp"]' },
-  { name: "QA ai", open: openNamed("QA ai"), answer: /\/LlmEvalView[^/]*$/, content: '[data-testid="llm-eval-panel"]' },
+  { name: "QA ai", open: async (page) => { await openNamed("QA ai")(page); await page.locator('[data-testid="llm-eval-panel"]').waitFor(); }, answer: /\/LlmEvalView[^/]*$/, content: '[data-testid="llm-eval-panel"]', stub: { url: "**/qa/llm-eval/latest", body: SYNTHETIC_LLM_RESULT } },
   { name: "QA runner", open: openNamed("QA runner"), answer: /\/qa\/layers$/, content: "#test-runner-layer option + option" },
   { name: "QA catalog", open: openNamed("QA catalog"), answer: /\/qa\/catalog\?/, content: ".qpv-catalog-table-wrap .qpv-table-row" },
   { name: "QA value", open: openNamed("QA value"), answer: /\/QaValueDashboardView[^/]*$/, content: '[data-testid^="qa-value-section-"]' },
@@ -52,8 +80,9 @@ const DELAYED: { name: string; open: (page: Page) => Promise<void>; answer: RegE
 ];
 
 test.describe("Accessibility: a view is open only when its content has arrived @a11y", () => {
-  for (const { name, open, answer, content, readinessError } of DELAYED) {
+  for (const { name, open, answer, content, readinessError, stub } of DELAYED) {
     test(`A11Y-READY: ${name} waits for a slow answer`, async ({ page }) => {
+      if (stub) await page.route(stub.url, (route) => route.fulfill({ status: 200, json: stub.body }));
       let release = () => {};
       const released = new Promise<void>((resolve) => (release = resolve));
       await page.route(answer, async (route) => {
