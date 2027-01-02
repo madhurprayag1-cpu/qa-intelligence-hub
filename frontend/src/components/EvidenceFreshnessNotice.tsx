@@ -22,13 +22,13 @@ function validSha(sha: string | null | undefined): string | null {
   return sha && SHA_PATTERN.test(sha) ? sha : null;
 }
 
-function ageInDays(
+function ageInMs(
   timestamp: string | null | undefined,
   now: number,
 ): number | null {
   if (!timestamp) return null;
   const time = new Date(timestamp).getTime();
-  return Number.isNaN(time) ? null : Math.floor((now - time) / DAY_MS);
+  return Number.isNaN(time) ? null : now - time;
 }
 
 /**
@@ -69,8 +69,9 @@ export function EvidenceFreshnessNotice({
   }
   const snapshotSha = validSha(freshness.snapshot_commit_sha);
   const servingSha = validSha(freshness.serving_commit_sha);
-  const age = ageInDays(freshness.snapshot_timestamp, now);
-  const old = age !== null && age > STALE_AFTER_DAYS;
+  const ageMs = ageInMs(freshness.snapshot_timestamp, now);
+  const old = ageMs !== null && ageMs > STALE_AFTER_DAYS * DAY_MS;
+  const age = ageMs === null ? null : Math.floor(ageMs / DAY_MS);
   const differs =
     freshness.status === "HISTORICAL_REVISION" ||
     freshness.status === "RECENT_REVISION";
@@ -90,10 +91,9 @@ export function EvidenceFreshnessNotice({
     title = "These stored results are old and are from an earlier version";
     body = `They are from ${age} days ago and do not describe the live version.`;
   } else {
-    title =
-      "These stored results are from the build just before the live version";
+    title = "These stored results are from a different version than the live one";
     body =
-      "Test results are saved in the repository before a release is built, so they always belong to the commit before the one that goes live. They are not the live version's own results.";
+      "Test results are saved in the repository after CI runs, so they belong to an earlier commit than the version that is live. They are not the live version's own results.";
   }
 
   return (
