@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 8156,
+    "total_capabilities": 8157,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 85,
-      "platform": 7536
+      "platform": 7537
     },
     "by_layer": {
       "API": 834,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1554,
-      "UNIT": 3191,
+      "UNIT": 3192,
       "UI_E2E": 400
     },
     "by_priority": {
       "HIGH": 7719,
-      "CRITICAL": 437
+      "CRITICAL": 438
     },
     "by_status": {
       "VERIFIED": 5257,
-      "UNVERIFIED": 2899
+      "UNVERIFIED": 2900
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-50598718787-CEE18089",
@@ -7366,6 +7366,7 @@
     {"id":"CAP-PLT-TEST_PRODUCER_PARTIAL_LABEL_","domain":"platform","feature":"Producer Partial Label Does Not Defeat Independent Contract Proof","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Producer Partial Label Does Not Defeat Independent Contract Proof (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Producer Partial Label Does Not Defeat Independent Contract Proof passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_producer_partial_label_does_not_defeat_independent_contract_proof","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_NATIVE_STABLE_IDENTITY_","domain":"platform","feature":"Native Stable Identity Substitution Blocks Even When Case Count Matches","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Native Stable Identity Substitution Blocks Even When Case Count Matches (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Native Stable Identity Substitution Blocks Even When Case Count Matches passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_native_stable_identity_substitution_blocks_even_when_case_count_matches","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_VITEST_EXPLICIT_COMPARI","domain":"platform","feature":"Viexplicit Comparison Multiset And Wrong Attempt","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Viexplicit Comparison Multiset And Wrong Attempt (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Viexplicit Comparison Multiset And Wrong Attempt passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_vitest_explicit_comparison_multiset_and_wrong_attempt","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_SCOPED_GATE_TOLERATES_V","domain":"platform","feature":"Scoped Gate Tolerates Vicases With No Capture Fields But Never Partial Ones","layer":"UNIT","priority":"CRITICAL","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Scoped Gate Tolerates Vicases With No Capture Fields But Never Partial Ones (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Scoped Gate Tolerates Vicases With No Capture Fields But Never Partial Ones passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_scoped_gate_tolerates_vitest_cases_with_no_capture_fields_but_never_partial_ones","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_PLAYWRIGHT_INDEPENDENT_","domain":"platform","feature":"Playwright Independent Stable Ids And Matrix Proof","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Playwright Independent Stable Ids And Matrix Proof (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Playwright Independent Stable Ids And Matrix Proof passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_playwright_independent_stable_ids_and_matrix_proof","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_REGISTRY_MUST_EXIST_IN_","domain":"platform","feature":"Registry Must Exist In Prior Main Archive And Match Raw Digest","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Registry Must Exist In Prior Main Archive And Match Raw Digest (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Registry Must Exist In Prior Main Archive And Match Raw Digest passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_registry_must_exist_in_prior_main_archive_and_match_raw_digest","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_SNAPSHOT_COMPARISON_REQ","domain":"platform","feature":"Snapshot Comparison Requires Exact Operator And Outcome","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Snapshot Comparison Requires Exact Operator And Outcome (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Snapshot Comparison Requires Exact Operator And Outcome passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_semantic_release.py::test_snapshot_comparison_requires_exact_operator_and_outcome[comparison-None]","current_status":"UNVERIFIED"},

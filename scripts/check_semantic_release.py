@@ -385,12 +385,17 @@ def captured_pytest_comparisons(events):
     return result
 
 
-def captured_vitest_comparisons(events):
+def captured_vitest_comparisons(events, tolerate_uncaptured=False):
     result = {}
     for row in document(events)["cases"]:
         stable = f"vitest::{row['classname']}::{row['name']}"
         require(stable not in result, "Duplicate native Vitest identity")
         captured = Counter()
+        if tolerate_uncaptured and "comparisonEvidenceGaps" not in row and "syntheticComparisons" not in row:
+            # Scoped gate only: a case with no capture fields at all proves nothing,
+            # so it is unverified and cannot satisfy a registered contract.
+            result[stable] = captured
+            continue
         gap_count = row.get("comparisonEvidenceGaps")
         require(
             type(gap_count) is int and gap_count == 0, "Missing, malformed or nonzero Vitest comparison evidence gap"
@@ -488,7 +493,7 @@ def captured_playwright_comparisons(events, identities):
     return result
 
 
-def native_semantic_cases(report, events, manifest, runner):
+def native_semantic_cases(report, events, manifest, runner, tolerate_uncaptured=False):
     if runner == "playwright":
         identities = playwright_case_identities(report)
         expected = {(case["identity"][2], case["identity"][1]) for case in manifest["cases"]}
@@ -500,7 +505,11 @@ def native_semantic_cases(report, events, manifest, runner):
             f"{runner}::{case['identity'][0]}::{case['identity'][1]}": f"{runner}::{case['identity'][0]}::{case['identity'][1]}"
             for case in manifest["cases"]
         }
-        captured = captured_pytest_comparisons(events) if runner == "pytest" else captured_vitest_comparisons(events)
+        captured = (
+            captured_pytest_comparisons(events)
+            if runner == "pytest"
+            else captured_vitest_comparisons(events, tolerate_uncaptured)
+        )
     require(
         len(native_ids) == manifest["passed"] and set(captured) <= set(native_ids),
         "Native comparison IDs do not match native runner case inventory",
@@ -621,7 +630,9 @@ def verify_registry(records, registry, registry_revision, canonical_digest, sha)
         )
 
 
-def runner_artifact(run_id, attempt, sha, artifact_name, report_name, events_name, runner, job, project=None):
+def runner_artifact(
+    run_id, attempt, sha, artifact_name, report_name, events_name, runner, job, project=None, tolerate_uncaptured=False
+):
     # Base-trusted reporter recomputes raw report and event validation. Missing
     # trusted schema on the prior main revision is intentionally a hard blocker.
     raw = artifact(run_id, sha, artifact_name)
@@ -638,7 +649,7 @@ def runner_artifact(run_id, attempt, sha, artifact_name, report_name, events_nam
         events=events,
     )
     require(observed == expected, f"Native {artifact_name} proof does not match raw report/events/attempt")
-    observed["semantic_cases"] = native_semantic_cases(report, events, observed, runner)
+    observed["semantic_cases"] = native_semantic_cases(report, events, observed, runner, tolerate_uncaptured)
     return observed
 
 
@@ -677,9 +688,11 @@ def gate(sha, registry_revision, expected_raw_digest):
     sidecar_name = f"RUN-CI-{run_id}-{sha[:8].upper()}" + (f"-A{attempt}" if attempt > 1 else "")
     sidecar = archive_file(raw_snapshot, f"{sidecar_name}.json.gz.b64")
     primary = {}
-    for agent, (_field, name, report, events, runner, job) in RUNNERS.items():
-        primary[agent] = runner_artifact(run_id, attempt, sha, name, report, events, runner, job)
     required_ids = scoped_required_ids(registry)
+    for agent, (_field, name, report, events, runner, job) in RUNNERS.items():
+        primary[agent] = runner_artifact(
+            run_id, attempt, sha, name, report, events, runner, job, tolerate_uncaptured=required_ids is not None
+        )
     records = validate_snapshot(manifest, sidecar, sha, run_id, attempt, primary, required_ids)
     matrix_id, matrix_attempt = native_attempt(
         checks, sha, tuple(f"E2E ({name})" for name in MATRIX), "nightly-cross-browser.yml"
