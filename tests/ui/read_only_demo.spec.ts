@@ -43,7 +43,8 @@ async function openAsPublicDemo(page: Page, outage = { active: false }): Promise
 /** One first view: where it is, what proves it finished loading, and its notice (if it hides records). */
 const FIRST_VIEWS = [
   { name: "Flight search", url: "/?domain=airline&tab=flights", loaded: '[data-testid="origin-select"] option' },
-  { name: "Booking tracker", url: "/?domain=airline&tab=manage", loaded: '[data-testid="lookup-hidden"]', notice: "lookup-hidden" },
+  // The tracker finds the demo bookings made in this browser tab, so it hides nothing.
+  { name: "Booking tracker", url: "/?domain=airline&tab=manage", loaded: '[data-testid="tracker-demo-note"]' },
   { name: "Healthcare", url: "/?domain=healthcare&tab=flights", loaded: '[data-testid="select-practitioner"] option', notice: "healthcare-records-hidden" },
   { name: "FinTech", url: "/?domain=fintech&tab=flights", loaded: '[data-testid="fintech-accounts-hidden"]', notice: "fintech-accounts-hidden" },
   { name: "E-Commerce", url: "/?domain=ecommerce&tab=flights", loaded: '[data-testid^="product-card-"]', notice: "ecommerce-orders-hidden" },
@@ -68,14 +69,16 @@ test.describe("Read-only public demo", () => {
     });
   }
 
-  test("RO-02: the booking lookup says it is hidden instead of 'Not found'", async ({ page }) => {
-    await openAsPublicDemo(page);
+  test("RO-02: the booking lookup works on demo bookings of this tab and asks the server for nothing", async ({ page }) => {
+    const hiddenRequests = await openAsPublicDemo(page);
     await page.goto("/?domain=airline&tab=manage");
 
-    await expect(page.getByTestId("lookup-hidden")).toContainText("Hidden in the public demo");
-    await expect(page.getByTestId("lookup-input")).toBeDisabled();
-    await expect(page.getByTestId("lookup-btn")).toBeDisabled();
-    await expect(page.getByText(/not found/i)).toHaveCount(0);
+    await expect(page.getByTestId("tracker-demo-note")).toContainText("demo bookings you made in this browser tab");
+    await expect(page.getByTestId("lookup-input")).toBeEnabled();
+    await page.getByTestId("lookup-input").fill("QAH-00000000");
+    await page.getByTestId("lookup-btn").click();
+    await expect(page.getByRole("alert")).toContainText("No demo booking with that reference");
+    expect(hiddenRequests).toEqual([]);
   });
 
   for (const [domain, count] of [["healthcare", 3], ["fintech", 2], ["ecommerce", 3], ["telecom", 4]] as const) {
@@ -105,7 +108,7 @@ test.describe("Read-only public demo", () => {
 
   // The buttons a visitor can use in each view, so the test cannot pass by pressing nothing.
   const USABLE_BUTTONS: Record<string, string[]> = {
-    "Booking tracker": [],
+    "Booking tracker": ["clear-demo-bookings-btn"],
     Healthcare: ["healthcare-reset-btn", "submit-dosage-btn"],
     FinTech: ["submit-kyc-btn", "submit-fraud-btn"],
     "E-Commerce": ["ecommerce-refresh-btn", "validate-cart-btn"],
