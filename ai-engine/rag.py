@@ -147,8 +147,13 @@ class VectorIndex:
             if not chunk.embedding:
                 continue
             if domain is not None:
+                # Isolation: a domain query sees its own chunks, or chunks explicitly marked
+                # shared (metadata shared=True). An untagged chunk is never shared by default.
                 chunk_domain = chunk.metadata.get("domain")
-                if chunk_domain and chunk_domain.lower() != domain.lower():
+                if chunk_domain:
+                    if str(chunk_domain).lower() != domain.lower():
+                        continue
+                elif chunk.metadata.get("shared") is not True:
                     continue
             sim = self._cosine_similarity(query_vector, chunk.embedding)
             if sim >= min_score:
