@@ -71,6 +71,24 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(main(["analyse", *self.common(criteria="- It should be fast and nice")]), BLOCKED)
         self.assertEqual(main(["analyse", *self.common(problem="Show the refund status.")]), NEEDS_OWNER)
 
+    def test_backend_paths_need_a_routing_receipt(self):
+        from dataclasses import asdict
+
+        from delivery.domain_router import lock_routing, suggest_domains
+
+        problem = "Telecom voicemail policy needs a synthetic knowledge document."
+        route = asdict(lock_routing(problem, suggest_domains(problem).digest, primary_domain="telecom", override=True))
+        receipt = self.dir / "route.json"
+        receipt.write_text(json.dumps(route))
+        paths = ["domains/telecom/knowledge.py", "tests/domains/telecom/test_telecom_voicemail.py"]
+        args = [
+            "--issue-json", issue_file(self.dir, GOOD, problem), "--repository", REPO, "--owner", "owner",
+            "--base-sha", self.base, "--paths", *paths, "--out", str(self.out),
+        ]  # fmt: skip
+        self.assertEqual(main(["analyse", *args]), BAD_INPUT)  # no receipt: legacy scope refuses backend paths
+        self.assertEqual(main(["analyse", *args, "--routing-receipt", str(receipt)]), OK)
+        self.assertEqual(json.loads((self.out / "analysis.json").read_text())["tier"], 1)
+
     def test_bad_input_is_exit_2(self):
         args = self.common()
         args[args.index("--owner") + 1] = "someone-else"
@@ -86,7 +104,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(main(["check-diff", *self.common(), "--repo", str(self.repo)]), OK)
         head = git(self.repo, "rev-parse", "HEAD")
         files = {
-            "results": {"t1": "passed", "t2": "passed"},
+            "results": {"tested_sha": head, "results": {"t1": "passed", "t2": "passed"}},
             "map": {"AC1": ["t1"], "AC2": ["t2"]},
             "roles": {"analyst": "a", "test_author": "t", "developer": "d"},
             "review": {"reviewer_id": "r", "verdict": "approve", "head_sha": head},
@@ -105,6 +123,44 @@ class PipelineTests(unittest.TestCase):
         # A weakened frozen test after review is caught by the gate too.
         self.commit({TEST: "test('a', () => { /* weakened */ })\n"})
         self.assertEqual(main(gate_args), BLOCKED)
+
+    def test_gate_rejects_stale_results_and_unapproved_files_before_the_freeze(self):
+        self.assertEqual(main(["analyse", *self.common()]), OK)
+        self.commit({TEST: "test('a', () => {})\n", "frontend/src/components/Unapproved.tsx": "x\n"})
+        self.assertEqual(main(["freeze", *self.common(), "--repo", str(self.repo), "--test-files", TEST]), OK)
+        self.commit({SRC: "new\n"})
+        head = git(self.repo, "rev-parse", "HEAD")
+        maps = {"AC1": ["t1"], "AC2": ["t2"]}
+        ok = {"t1": "passed", "t2": "passed"}
+        self.write("map", maps)
+        self.write("roles", {"analyst": "a", "test_author": "t", "developer": "d"})
+        self.write("review", {"reviewer_id": "r", "verdict": "approve", "head_sha": head})
+        gate_args = [
+            "gate", *self.common(), "--repo", str(self.repo), "--criterion-tests", str(self.dir / "map.json"),
+            "--roles", str(self.dir / "roles.json"), "--review", str(self.dir / "review.json"),
+            "--results", str(self.dir / "results.json"),
+        ]  # fmt: skip
+        self.write("results", {"tested_sha": head, "results": ok})
+        self.assertEqual(main(gate_args), BLOCKED)  # Unapproved.tsx came in before the freeze
+        blockers = json.loads((self.out / "gate.json").read_text())["blockers"]
+        self.assertTrue(any("Unapproved.tsx" in b for b in blockers))
+        self.write("results", {"tested_sha": "e" * 40, "results": ok})
+        main(gate_args)
+        blockers = json.loads((self.out / "gate.json").read_text())["blockers"]
+        self.assertTrue(any("different revision" in b for b in blockers))
+        self.write("results", ok)  # old format without a tested revision
+        self.assertEqual(main(gate_args), BAD_INPUT)
+
+    def test_regenerated_catalog_is_allowed_after_the_developer_commit(self):
+        (self.repo / "tests/catalog").mkdir(parents=True)
+        self.assertEqual(main(["analyse", *self.common()]), OK)
+        self.commit({TEST: "test('a', () => {})\n"})
+        self.assertEqual(main(["freeze", *self.common(), "--repo", str(self.repo), "--test-files", TEST]), OK)
+        self.commit({SRC: "new\n", "tests/catalog/master_catalog.json": "{}\n"})
+        self.assertEqual(main(["check-diff", *self.common(), "--repo", str(self.repo)]), OK)
+
+    def write(self, name, data):
+        (self.dir / f"{name}.json").write_text(json.dumps(data))
 
     def test_check_diff_rejects_edit_of_frozen_test(self):
         self.commit({TEST: "test('a', () => {})\n"})
