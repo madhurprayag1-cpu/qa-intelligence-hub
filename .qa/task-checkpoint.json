@@ -144,7 +144,7 @@
       "name": "Database Invariants & Migrations",
       "triggers": [
         "backend/app/models/**",
-        "backend/alembic/**",
+        "backend/migrations/**",
         "tests/database/**"
       ],
       "description": "Database transactions, foreign keys, and atomic inventory lock invariants verified",
