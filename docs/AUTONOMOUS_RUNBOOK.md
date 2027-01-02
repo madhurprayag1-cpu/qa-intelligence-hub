@@ -104,6 +104,7 @@ What was manual or failed, and the fix:
   `npm ci`, then `python qa-engine/catalog_manager.py`. The pipeline allows
   generated paths (`GENERATED_PATHS`) without listing them in scope.
 - A new doc also needs a line in `docs/README.md`, or `test_docs_links` fails.
+- Test ids in the criterion map must start with the frozen test file path (`path::name`), and the freeze command needs the test files committed first; the gate blocks a frozen file with no mapped result.
 - The results file format is `{"tested_sha": <head>, "results": {...}}`.
 - Local ruff is 0.16.9; CI pins 0.17.7. CI is the real formatting check.
 

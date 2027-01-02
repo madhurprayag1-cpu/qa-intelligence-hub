@@ -11,7 +11,9 @@ import secrets
 import pytest
 from fastapi.testclient import TestClient
 
+from app.db.database import SessionLocal
 from app.main import app
+from app.models.telecom import TelecomSubscriberModel
 from tests.conftest import auth_headers
 from app.routers.telecom import reset_telecom_store
 from domain_registry import DomainCapability, domain_registry
@@ -369,3 +371,39 @@ def test_telecom_domain_pack_metadata_and_catalog():
     assert len(pack.defect_catalog) == 6
     assert "DEF-TC-001" in pack.defect_catalog
     assert "DEF-TC-006" in pack.defect_catalog
+
+
+@pytest.mark.requirement("REQ-TC-CDR-001")
+def test_duplicate_cdr_error_does_not_expose_imsi(client):
+    """The 409 for a duplicate CDR must not echo the IMSI (or any dedup key)."""
+    sub = SubscriberFactory.build(RUN + 60, balance=100.0)
+    client.post("/telecom/subscribers", json=sub.model_dump(mode="json"))
+    cdr = CDRFactory.build_voice_cdr(RUN + 311, msisdn=sub.msisdn, duration_seconds=60)
+
+    assert client.post("/telecom/cdr/rate", json={"cdr": cdr.model_dump(mode="json")}).status_code == 200
+    # Same usage under a new CDR id hits the deduplication-window branch.
+    again = cdr.model_copy(update={"cdr_id": f"CDR-V-{RUN + 312:07d}"})
+    res = client.post("/telecom/cdr/rate", json={"cdr": again.model_dump(mode="json")})
+    assert res.status_code == 409
+    assert "DUPLICATE_USAGE" in res.json()["detail"]
+    assert sub.sim.imsi not in res.text
+
+
+@pytest.mark.requirement("REQ-TC-ROAM-001")
+def test_roaming_usage_updates_usage_counters(client):
+    """Roaming voice and roaming data count toward minutes_used and data_used_mb."""
+    sub = SubscriberFactory.build(RUN + 70, roaming_allowed=True, balance=1000.0)
+    client.post("/telecom/subscribers", json=sub.model_dump(mode="json"))
+
+    voice = CDRFactory.build_voice_cdr(
+        RUN + 321, msisdn=sub.msisdn, zone=RatingZone.ROAMING_ZONE_1, duration_seconds=180
+    )
+    data = CDRFactory.build_data_cdr(RUN + 322, msisdn=sub.msisdn, mb_transferred=10.0, zone=RatingZone.ROAMING_ZONE_1)
+    for cdr in (voice, data):
+        assert client.post("/telecom/cdr/rate", json={"cdr": cdr.model_dump(mode="json")}).status_code == 200
+
+    # The database row is the source of truth for the counters.
+    with SessionLocal() as db:
+        row = db.query(TelecomSubscriberModel).filter_by(msisdn=sub.msisdn).one()
+        assert row.minutes_used == 3
+        assert float(row.data_used_mb) == pytest.approx(10.0)

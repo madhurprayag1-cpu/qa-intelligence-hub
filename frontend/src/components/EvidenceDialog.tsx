@@ -312,6 +312,52 @@ function AttemptList({ attempts }: { attempts: QAEvidenceAttempt[] }) {
   );
 }
 
+type HistoryItem = QAHistory["items"][number];
+type HistoryResult = NonNullable<HistoryItem["recorded_result"]>;
+type HistoryExplanation = NonNullable<HistoryItem["explanation"]>;
+
+function RecordedResult({ result }: { result: HistoryResult | null | undefined }) {
+  if (!result) return <p className="ed-note">Expected / actual: {NOT_RECORDED}</p>;
+  return (
+    <div data-testid="evidence-history-result">
+      <div><strong>Expected:</strong> {result.expected ?? NOT_RECORDED}</div>
+      <div><strong>Actual:</strong> {result.actual ?? NOT_RECORDED}</div>
+      {result.assertion && (
+        <div>
+          <strong>Assertion</strong>{result.assertion.path ? ` (${result.assertion.path}${result.assertion.line ? `:${result.assertion.line}` : ""})` : ""}: expected {result.assertion.expected}, actual {result.assertion.actual}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TransitionExplanation({ explanation }: { explanation: HistoryExplanation }) {
+  return (
+    <div className="ed-note" data-testid="evidence-history-explanation">
+      <strong>Why did it change from FAIL to PASS?</strong>
+      <div>{explanation.likely_cause}</div>
+      <div>
+        Failed run: {explanation.failed_run.failure_reason ?? NOT_RECORDED}. Test file changed:{" "}
+        {explanation.test_file_changed === null ? NOT_RECORDED : explanation.test_file_changed ? "yes" : "no"}.
+      </div>
+      {explanation.commit_count !== null && (
+        <details>
+          <summary>{explanation.commit_count} commit(s) between the two runs{explanation.commits.length < explanation.commit_count ? ` (first ${explanation.commits.length} shown)` : ""}</summary>
+          <ul>
+            {explanation.commits.map((commit) => (
+              <li key={commit.sha}>
+                <a href={`https://github.com/madhurprayag1-cpu/qa-intelligence-hub/commit/${commit.sha}`} target="_blank" rel="noopener noreferrer">{commit.sha.slice(0, 7)}</a>{" "}
+                {commit.subject}
+                {commit.pr !== null && <> · <a href={`https://github.com/madhurprayag1-cpu/qa-intelligence-hub/pull/${commit.pr}`} target="_blank" rel="noopener noreferrer">PR {commit.pr}</a></>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
 function EvidenceHistory({ testId, onSelect }: { testId: string; onSelect: (testId: string, runId: string) => void }) {
   const [limit, setLimit] = useState<10 | 20 | 30 | 50>(20);
   const resource = useApiResource<QAHistory>(JSON.stringify([testId, limit]), (signal) =>
@@ -336,6 +382,11 @@ function EvidenceHistory({ testId, onSelect }: { testId: string; onSelect: (test
               {!history.history_complete && " Published snapshots are not a complete execution history."}
               {!history.selection_complete && " Requested selection could not be fully inspected."}
             </p>
+            {history.items.length > 0 && (
+              <p data-testid="evidence-history-summary">
+                Last {history.scanned_runs} retained runs: {history.summary.passed} passed, {history.summary.failed} failed, {history.summary.flaky} flaky, {history.summary.retried} with retries, {history.summary.fail_to_pass} fail-to-pass change(s), {history.summary.not_recorded} not recorded, {history.summary.evidence_gap} evidence gap(s).
+              </p>
+            )}
             {history.items.length === 0 && <p className="ed-note">No retained runs found.</p>}
             <ul className="ed-checks" data-testid="evidence-history-list">
               {history.items.map((item) => {
@@ -355,7 +406,14 @@ function EvidenceHistory({ testId, onSelect }: { testId: string; onSelect: (test
                     </div>
                     <div>{item.timestamp ? formatDateTime(item.timestamp) : NOT_RECORDED} · Commit: {shortSha(item.commit_sha)}{runAttempt != null && <> · Workflow attempt {runAttempt}</>}</div>
                     {item.failure_reason && <div><strong>Failure reason:</strong> {item.failure_reason}</div>}
+                    <RecordedResult result={item.recorded_result} />
                     <AttemptList attempts={item.attempts ?? []} />
+                    {item.trace && (
+                      <p className="ed-note" data-testid="evidence-history-trace">
+                        Reports and traces: artifact <code>{item.trace.artifact_name}</code> on the CI run below, while GitHub still retains it. No per-test trace link is stored.
+                      </p>
+                    )}
+                    {item.explanation && <TransitionExplanation explanation={item.explanation} />}
                     <div className="ed-tabs">
                       {item.test_id && ("detail_available" in item && item.detail_available === true) && <button type="button" className="btn btn-secondary" onClick={() => onSelect(item.test_id!, item.run_id)}>View proof</button>}
                       {runUrl && <a href={runUrl} target="_blank" rel="noopener noreferrer">CI run</a>}

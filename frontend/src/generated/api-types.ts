@@ -4875,6 +4875,38 @@ export interface components {
              */
             status: string;
         };
+        /** QaHistoryCommit */
+        QaHistoryCommit: {
+            /** Pr */
+            pr: number | null;
+            /** Sha */
+            sha: string;
+            /** Subject */
+            subject: string;
+        };
+        /** QaHistoryRunSide */
+        QaHistoryRunSide: {
+            /** Failure Reason */
+            failure_reason: string | null;
+            result: components["schemas"]["QaRecordedResult"] | null;
+            /** Run Id */
+            run_id: string;
+        };
+        /** QaHistoryTrace */
+        QaHistoryTrace: {
+            /**
+             * Artifact Name
+             * @description CI artifact that holds this layer's reports and traces, while GitHub retains it.
+             */
+            artifact_name: string;
+            /**
+             * Per Test Link
+             * @description Always false: no per-test trace link is stored.
+             */
+            per_test_link: boolean;
+            /** Run Url */
+            run_url: string;
+        };
         /**
          * QaIncident
          * @description GET /qa/production/incidents/{incident_id}.
@@ -5153,6 +5185,28 @@ export interface components {
             gemini: components["schemas"]["QaProviderConfig"];
             mock: components["schemas"]["QaProviderConfig"];
             openai: components["schemas"]["QaProviderConfig"];
+        };
+        /** QaRecordedAssertion */
+        QaRecordedAssertion: {
+            /** Actual */
+            actual: string;
+            /** Expected */
+            expected: string;
+            /** Line */
+            line: number | null;
+            /** Path */
+            path: string | null;
+        };
+        /**
+         * QaRecordedResult
+         * @description Expected and actual exactly as stored for one run. Null means not recorded.
+         */
+        QaRecordedResult: {
+            /** Actual */
+            actual: string | null;
+            assertion: components["schemas"]["QaRecordedAssertion"] | null;
+            /** Expected */
+            expected: string | null;
         };
         /** QaRecordedSource */
         QaRecordedSource: {
@@ -5584,6 +5638,11 @@ export interface components {
              * @enum {string}
              */
             semantic_status: "verified" | "partial" | "unavailable";
+            /**
+             * Verification
+             * @enum {string}
+             */
+            verification: "VERIFIED_PASS" | "PASS_UNVERIFIED" | "FAIL" | "FLAKY" | "NOT_RECORDED";
         };
         /**
          * QaStoredProofCoverage
@@ -5592,6 +5651,8 @@ export interface components {
         QaStoredProofCoverage: {
             /** Explicit Evidence Gaps */
             explicit_evidence_gaps: number;
+            /** Pass Unverified */
+            pass_unverified: number;
             /** Runner Event Backed */
             runner_event_backed: number;
             /** Runner Evidence Unavailable */
@@ -5610,6 +5671,8 @@ export interface components {
             stored_pass: number;
             /** Total Records */
             total_records: number;
+            /** Verified Pass */
+            verified_pass: number;
         };
         /**
          * QaTestEvidence
@@ -5729,6 +5792,8 @@ export interface components {
             test_name: string | null;
             /** Timestamp */
             timestamp: string | null;
+            /** Verification */
+            verification?: string | null;
         };
         /** QaTestHistory */
         QaTestHistory: {
@@ -5749,6 +5814,7 @@ export interface components {
             scanned_runs: number;
             /** Selection Complete */
             selection_complete: boolean;
+            summary: components["schemas"]["QaTestHistorySummary"];
             /** Test Id */
             test_id: string;
             /** Unreadable Files */
@@ -5766,10 +5832,12 @@ export interface components {
             detail_available: boolean;
             /** Evidence Gap */
             evidence_gap: boolean;
+            explanation?: components["schemas"]["QaTransitionExplanation"] | null;
             /** Failure Reason */
             failure_reason: string | null;
             /** Flaky */
             flaky: boolean;
+            recorded_result?: components["schemas"]["QaRecordedResult"] | null;
             /** Run Attempt */
             run_attempt: number | null;
             /** Run Id */
@@ -5782,8 +5850,40 @@ export interface components {
             test_id: string | null;
             /** Timestamp */
             timestamp: string;
+            trace?: components["schemas"]["QaHistoryTrace"] | null;
             /** Transition From Run Id */
             transition_from_run_id?: string | null;
+        };
+        /**
+         * QaTestHistorySummary
+         * @description Counts over the scanned window only. Runs where the test was not recorded are never counted as passes.
+         */
+        QaTestHistorySummary: {
+            /** Evidence Gap */
+            evidence_gap: number;
+            /**
+             * Fail To Pass
+             * @description Adjacent run pairs where an older FAIL is followed by a newer PASS.
+             */
+            fail_to_pass: number;
+            /** Failed */
+            failed: number;
+            /**
+             * Flaky
+             * @description Runs stored as FLAKY or flagged flaky, without an evidence gap.
+             */
+            flaky: number;
+            /** Not Recorded */
+            not_recorded: number;
+            /** Other */
+            other: number;
+            /** Passed */
+            passed: number;
+            /**
+             * Retried
+             * @description Runs whose stored attempts show a retry (more than one attempt).
+             */
+            retried: number;
         };
         /** QaTestLayer */
         QaTestLayer: {
@@ -5893,6 +5993,27 @@ export interface components {
             requirement_id: string;
             /** Test Scenario Count */
             test_scenario_count: number;
+        };
+        /**
+         * QaTransitionExplanation
+         * @description Why a test may have gone from FAIL to PASS, from recorded data only. The cause is never stated as proven.
+         */
+        QaTransitionExplanation: {
+            /** Commit Count */
+            commit_count: number | null;
+            /** Commits */
+            commits: components["schemas"]["QaHistoryCommit"][];
+            failed_run: components["schemas"]["QaHistoryRunSide"];
+            /** Likely Cause */
+            likely_cause: string;
+            passed_run: components["schemas"]["QaHistoryRunSide"];
+            /** Same Revision */
+            same_revision: boolean;
+            /**
+             * Test File Changed
+             * @description Null when not recorded or the file list was truncated.
+             */
+            test_file_changed: boolean | null;
         };
         /** QualityGateOverrideResponse */
         QualityGateOverrideResponse: {

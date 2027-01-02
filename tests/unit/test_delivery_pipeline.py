@@ -104,8 +104,8 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(main(["check-diff", *self.common(), "--repo", str(self.repo)]), OK)
         head = git(self.repo, "rev-parse", "HEAD")
         files = {
-            "results": {"tested_sha": head, "results": {"t1": "passed", "t2": "passed"}},
-            "map": {"AC1": ["t1"], "AC2": ["t2"]},
+            "results": {"tested_sha": head, "results": {f"{TEST}::t1": "passed", f"{TEST}::t2": "passed"}},
+            "map": {"AC1": [f"{TEST}::t1"], "AC2": [f"{TEST}::t2"]},
             "roles": {"analyst": "a", "test_author": "t", "developer": "d"},
             "review": {"reviewer_id": "r", "verdict": "approve", "head_sha": head},
         }
@@ -124,14 +124,39 @@ class PipelineTests(unittest.TestCase):
         self.commit({TEST: "test('a', () => { /* weakened */ })\n"})
         self.assertEqual(main(gate_args), BLOCKED)
 
-    def test_gate_rejects_stale_results_and_unapproved_files_before_the_freeze(self):
+    def test_freeze_refuses_an_uncommitted_test_file(self):
+        self.assertEqual(main(["analyse", *self.common()]), OK)
+        (self.repo / TEST).parent.mkdir(parents=True, exist_ok=True)
+        (self.repo / TEST).write_text("test('a', () => {})\n")  # written but not committed
+        self.assertEqual(main(["freeze", *self.common(), "--repo", str(self.repo), "--test-files", TEST]), BAD_INPUT)
+
+    def test_gate_rejects_results_that_do_not_cover_the_frozen_test_file(self):
+        self.assertEqual(main(["analyse", *self.common()]), OK)
+        self.commit({TEST: "test('a', () => {})\n"})
+        self.assertEqual(main(["freeze", *self.common(), "--repo", str(self.repo), "--test-files", TEST]), OK)
+        self.commit({SRC: "new\n"})
+        head = git(self.repo, "rev-parse", "HEAD")
+        self.write("map", {"AC1": ["unrelated::ok"], "AC2": ["unrelated::ok"]})
+        self.write("roles", {"analyst": "a", "test_author": "t", "developer": "d"})
+        self.write("review", {"reviewer_id": "r", "verdict": "approve", "head_sha": head})
+        self.write("results", {"tested_sha": head, "results": {"unrelated::ok": "passed"}})
+        gate_args = [
+            "gate", *self.common(), "--repo", str(self.repo), "--criterion-tests", str(self.dir / "map.json"),
+            "--roles", str(self.dir / "roles.json"), "--review", str(self.dir / "review.json"),
+            "--results", str(self.dir / "results.json"),
+        ]  # fmt: skip
+        self.assertEqual(main(gate_args), BLOCKED)
+        blockers = json.loads((self.out / "gate.json").read_text())["blockers"]
+        self.assertTrue(any("no mapped test result" in b for b in blockers))
+
+    def test_gate_rejects_results_and_unapproved_files_before_the_freeze(self):
         self.assertEqual(main(["analyse", *self.common()]), OK)
         self.commit({TEST: "test('a', () => {})\n", "frontend/src/components/Unapproved.tsx": "x\n"})
         self.assertEqual(main(["freeze", *self.common(), "--repo", str(self.repo), "--test-files", TEST]), OK)
         self.commit({SRC: "new\n"})
         head = git(self.repo, "rev-parse", "HEAD")
-        maps = {"AC1": ["t1"], "AC2": ["t2"]}
-        ok = {"t1": "passed", "t2": "passed"}
+        maps = {"AC1": [f"{TEST}::t1"], "AC2": [f"{TEST}::t2"]}
+        ok = {f"{TEST}::t1": "passed", f"{TEST}::t2": "passed"}
         self.write("map", maps)
         self.write("roles", {"analyst": "a", "test_author": "t", "developer": "d"})
         self.write("review", {"reviewer_id": "r", "verdict": "approve", "head_sha": head})

@@ -37,12 +37,35 @@ logger = logging.getLogger(__name__)
 _HOME_PREFIX = re.compile(r"""(?i:\b[a-z]:[\\/]+users[\\/]+[^\\/"'\r\n]+)|(?<![\w.:/])/(?:home|Users)/[^/\s"']+""")
 
 
-def _path_inside_repo(relative: str) -> Path:
-    """Resolve a tool's path argument (links included) and refuse one outside the repository."""
+_SENSITIVE_NAME = re.compile(
+    r"(?i)^(\.env(\..*)?|\.netrc|\.npmrc|\.pypirc|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|credentials(\..*)?"
+    r"|secrets?(\..*)?|.*\.(pem|key|p12|pfx|jks|keystore))$"
+)
+# .env.example style templates hold no secrets and stay readable.
+_SENSITIVE_ALLOWED = {".env.example", ".env.sample", ".env.template"}
+# Paths an agent may read but never write: version control, CI, policy and committed QA evidence.
+_WRITE_PROTECTED = (".git", ".github", ".qa", ".claude", ".agents", "AGENTS.md", "CLAUDE.md", "QUALITY_GATE.md")
+
+
+def _path_inside_repo(relative: str, *, write: bool = False) -> Path:
+    """Resolve a tool's path argument (links included) and refuse unsafe targets.
+
+    Refused: a path outside the repository (including through a symlink), anything
+    under `.git`, sensitive files (env files, keys, credentials) and, for writes,
+    CI, policy and evidence locations. The check runs on the resolved path, so a
+    link inside the repository cannot reach a blocked target.
+    """
     root = _REPO_ROOT.resolve()
     path = (root / relative).resolve()
     if not path.is_relative_to(root):
         raise ValueError("Path is outside the repository")
+    parts = path.relative_to(root).parts
+    if ".git" in parts:
+        raise ValueError("Path is not allowed: version control data")
+    if parts and _SENSITIVE_NAME.match(parts[-1]) and parts[-1].lower() not in _SENSITIVE_ALLOWED:
+        raise ValueError("Path is not allowed: sensitive file")
+    if write and parts and parts[0] in _WRITE_PROTECTED:
+        raise ValueError("Path is not allowed: protected location")
     return path
 
 
@@ -457,6 +480,7 @@ class ToolRegistry:
             for f in files:
                 full = Path(root) / f
                 try:
+                    _path_inside_repo(str(full.relative_to(_REPO_ROOT)))  # skip secrets and links out
                     if query in full.read_text(encoding="utf-8", errors="ignore"):
                         matches.append(str(full.relative_to(_REPO_ROOT)).replace("\\", "/"))
                 except (OSError, ValueError):  # unreadable file, or a path outside the repo
@@ -781,7 +805,7 @@ class ToolRegistry:
         }
 
     def _tool_file_editor(self, file_path: str, content: str) -> Dict[str, Any]:
-        target = _path_inside_repo(file_path)
+        target = _path_inside_repo(file_path, write=True)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
         return {

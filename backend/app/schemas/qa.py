@@ -595,6 +595,7 @@ class QaStoredCaseProof(BaseModel):
     runner_event_backed: bool
     evidence_gap: bool
     semantic_status: Literal["verified", "partial", "unavailable"]
+    verification: Literal["VERIFIED_PASS", "PASS_UNVERIFIED", "FAIL", "FLAKY", "NOT_RECORDED"]
 
 
 class QaStoredProofCoverage(BaseModel):
@@ -610,6 +611,8 @@ class QaStoredProofCoverage(BaseModel):
     semantic_verified: int
     semantic_partial: int
     semantic_unavailable: int
+    verified_pass: int
+    pass_unverified: int
 
 
 class QaTestSummary(BaseModel):
@@ -669,9 +672,9 @@ class QaRecordedSource(BaseModel):
 class QaProofItem(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     kind: str
+    description: str
     path: Optional[str] = None
     line: Optional[int] = None
-    description: str
     expected: Optional[str] = None
     actual: Optional[str] = None
     comparison: Optional[Literal["typed_equality", "native_http_status_equality"]] = None
@@ -683,6 +686,59 @@ class QaEvidenceAttempt(BaseModel):
     retry: int
     status: str
     duration_ms: Optional[float] = None
+
+
+class QaRecordedAssertion(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    path: Optional[str]
+    line: Optional[int]
+    expected: str
+    actual: str
+
+
+class QaRecordedResult(BaseModel):
+    """Expected and actual exactly as stored for one run. Null means not recorded."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected: Optional[str]
+    actual: Optional[str]
+    assertion: Optional[QaRecordedAssertion]
+
+
+class QaHistoryRunSide(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    run_id: str
+    failure_reason: Optional[str]
+    result: Optional[QaRecordedResult]
+
+
+class QaHistoryCommit(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    sha: str
+    subject: str
+    pr: Optional[int]
+
+
+class QaTransitionExplanation(BaseModel):
+    """Why a test may have gone from FAIL to PASS, from recorded data only. The cause is never stated as proven."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    likely_cause: str
+    same_revision: bool
+    test_file_changed: Optional[bool] = Field(description="Null when not recorded or the file list was truncated.")
+    commit_count: Optional[int]
+    commits: List[QaHistoryCommit]
+    failed_run: QaHistoryRunSide
+    passed_run: QaHistoryRunSide
+
+
+class QaHistoryTrace(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    run_url: str
+    artifact_name: str = Field(
+        description="CI artifact that holds this layer's reports and traces, while GitHub retains it."
+    )
+    per_test_link: bool = Field(description="Always false: no per-test trace link is stored.")
 
 
 class QaTestHistoryItem(BaseModel):
@@ -701,6 +757,23 @@ class QaTestHistoryItem(BaseModel):
     failure_reason: Optional[str]
     transition_from_run_id: Optional[str] = None
     compare_url: Optional[str] = None
+    explanation: Optional[QaTransitionExplanation] = None
+    trace: Optional[QaHistoryTrace] = None
+    recorded_result: Optional[QaRecordedResult] = None
+
+
+class QaTestHistorySummary(BaseModel):
+    """Counts over the scanned window only. Runs where the test was not recorded are never counted as passes."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    passed: int
+    failed: int
+    flaky: int = Field(description="Runs stored as FLAKY or flagged flaky, without an evidence gap.")
+    retried: int = Field(description="Runs whose stored attempts show a retry (more than one attempt).")
+    evidence_gap: int
+    not_recorded: int
+    other: int
+    fail_to_pass: int = Field(description="Adjacent run pairs where an older FAIL is followed by a newer PASS.")
 
 
 class QaTestHistory(BaseModel):
@@ -713,6 +786,7 @@ class QaTestHistory(BaseModel):
     unreadable_files: int
     selection_complete: bool
     history_complete: bool
+    summary: QaTestHistorySummary
     items: List[QaTestHistoryItem]
 
 
@@ -762,6 +836,7 @@ class QaTestEvidence(BaseModel):
         description="Deprecated: true only when a masking check was recorded for this test. "
         "False means not recorded; it does not mean that data was exposed.",
     )
+    verification: Optional[str] = None
 
     stable_test_id: Optional[str] = None
     recorded_source: Optional[QaRecordedSource] = None
