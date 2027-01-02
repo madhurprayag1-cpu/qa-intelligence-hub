@@ -397,6 +397,11 @@ def captured_vitest_comparisons(events, tolerate_uncaptured=False):
             result[stable] = captured
             continue
         gap_count = row.get("comparisonEvidenceGaps")
+        if tolerate_uncaptured and type(gap_count) is int and gap_count > 0:
+            # Scoped gate only: capture lost comparisons for this case, so it proves
+            # nothing (empty set). A registered contract can then never verify it.
+            result[stable] = captured
+            continue
         require(
             type(gap_count) is int and gap_count == 0, "Missing, malformed or nonzero Vitest comparison evidence gap"
         )
