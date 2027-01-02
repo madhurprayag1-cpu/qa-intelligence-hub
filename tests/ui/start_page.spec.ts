@@ -24,7 +24,7 @@ async function openHome(page: Page) {
   await expect(startPanel(page)).toBeVisible();
 }
 
-test.describe("Welcome panel", () => {
+test.describe("Start here panel", () => {
   test("START-01: a first visit explains what the site is and who built it", async ({ page }) => {
     await openHome(page);
     const panel = startPanel(page);
