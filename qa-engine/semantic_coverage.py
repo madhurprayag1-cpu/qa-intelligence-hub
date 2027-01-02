@@ -28,7 +28,10 @@ _COMPARISONS = ("typed_equality", "native_http_status_equality")
 # lowering it is a reviewed change to this file. 1,128 = 1,071 authorization
 # cases + 57 PostgreSQL check-constraint cases named in the owner-approved scope
 # (derived from the handoff of 2027-01-02; confirm when the registry is built).
-MIN_REQUIRED_CASES = 1128
+# Per-scope minimums: a contract must carry one of these scope tags, and only
+# unique, fully verified contracts count toward its scope. Total 1,128.
+SCOPE_MINIMUMS = {"authorization": 1071, "postgres": 57}
+MIN_REQUIRED_CASES = sum(SCOPE_MINIMUMS.values())
 
 
 @dataclass(frozen=True)
@@ -106,6 +109,7 @@ def audit_required_coverage(
         or verified_native_revision == trusted_registry_revision
         or not isinstance(trusted_registry_sha256, str)
         or not _DIGEST.fullmatch(trusted_registry_sha256)
+        or type(registry.get("schema_version")) is not int
         or registry.get("schema_version") not in (1, 2)
         or registry_digest != trusted_registry_sha256
     ):
@@ -114,11 +118,12 @@ def audit_required_coverage(
     if not isinstance(contracts, list) or not cases:
         return CoverageResult(len(cases), 0, ("Missing required contract inventory",))
     scoped = registry.get("schema_version") == 2
-    if scoped and len(contracts) < MIN_REQUIRED_CASES:
+    floor = sum(SCOPE_MINIMUMS.values())
+    if scoped and len(contracts) < floor:
         return CoverageResult(
             len(contracts),
             0,
-            (f"Scoped registry has {len(contracts)} required cases; the trusted floor is {MIN_REQUIRED_CASES}",),
+            (f"Scoped registry has {len(contracts)} required cases; the trusted floor is {floor}",),
         )
     by_id: dict[str, dict] = {}
     for contract in contracts:
@@ -126,6 +131,9 @@ def audit_required_coverage(
             blockers.append("Invalid contract identity")
             continue
         key = contract["stable_test_id"]
+        if registry.get("schema_version") == 2 and contract.get("scope") not in SCOPE_MINIMUMS:
+            blockers.append("Invalid contract scope")
+            continue
         if key in by_id:
             blockers.append("Duplicate contract identity")
         by_id[key] = contract
@@ -135,6 +143,7 @@ def audit_required_coverage(
     )
     verified = 0
     unregistered = 0
+    verified_by_scope: Counter = Counter()
     for row in cases:
         if not isinstance(row, dict) or not _identity(row.get("stable_test_id")):
             blockers.append("Missing native case identity")
@@ -143,7 +152,11 @@ def audit_required_coverage(
         if scoped and key not in by_id:
             # Outside the reviewed scope: still must have passed natively. Never
             # counted as verified; reported as unregistered (unverified).
-            if row.get("status") != "PASS" or row.get("evidence_gap") is True:
+            if (
+                row.get("status") != "PASS"
+                or row.get("evidence_gap") not in (None, False)
+                or row.get("commit_sha") != verified_native_revision
+            ):
                 blockers.append(f"Unregistered case did not pass cleanly: {key}")
             else:
                 unregistered += 1
@@ -226,9 +239,15 @@ def audit_required_coverage(
             blockers.append(f"Required comparison missing, extra, duplicate or mismatched: {key}")
             continue
         verified += 1
+        verified_by_scope[by_id[key].get("scope")] += 1
 
     for key in sorted(set(by_id) - set(observed_counts)):
         blockers.append(f"Required independently reviewed case not executed: {key}")
     if scoped:
+        for scope, minimum in SCOPE_MINIMUMS.items():
+            if verified_by_scope[scope] < minimum:
+                blockers.append(
+                    f"Scope {scope}: {verified_by_scope[scope]} verified required cases; the trusted minimum is {minimum}"
+                )
         return CoverageResult(len(by_id), verified, tuple(blockers), unregistered)
     return CoverageResult(len(cases), verified, tuple(blockers))

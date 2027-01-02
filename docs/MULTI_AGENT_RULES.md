@@ -237,7 +237,9 @@ production release remain off.
 Scoped registry (schema 2, owner-approved 2027-01-02): the registry may name a
 reviewed subset of required cases instead of every case. Every required case must
 still be fully proven. Other passed cases are reported as unregistered and
-unverified and do not block, but a failing or gapped case always blocks. A
-trusted floor (`MIN_REQUIRED_CASES` in `qa-engine/semantic_coverage.py`, read from
-the parent commit) rejects an empty or trimmed registry. Changing the list or the
+unverified and do not block, but a failing or gapped case always blocks. Each
+contract carries a `scope` tag, and trusted per-scope minimums (`SCOPE_MINIMUMS`
+in `qa-engine/semantic_coverage.py`, read from the parent commit: 1,071
+authorization, 57 postgres) count only unique, fully verified contracts. An empty,
+trimmed or wrongly tagged registry blocks. Changing the list or the
 floor needs the owner's review of the exact list.
