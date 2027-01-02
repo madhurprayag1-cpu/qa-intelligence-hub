@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 8218,
+    "total_capabilities": 8222,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 87,
-      "platform": 7596
+      "platform": 7600
     },
     "by_layer": {
       "API": 834,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1554,
-      "UNIT": 3242,
+      "UNIT": 3246,
       "UI_E2E": 400
     },
     "by_priority": {
-      "HIGH": 7780,
+      "HIGH": 7784,
       "CRITICAL": 438
     },
     "by_status": {
       "VERIFIED": 7653,
-      "UNVERIFIED": 565
+      "UNVERIFIED": 569
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-53307820069-21BD9AA8",
@@ -7626,6 +7626,10 @@
     {"id":"CAP-PLT-TEST_RECORDED_RESULT_IS_SANI","domain":"platform","feature":"Recorded Result Is Sanitized And Missing Stays Null","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Recorded Result Is Sanitized And Missing Stays Null (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Recorded Result Is Sanitized And Missing Stays Null passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_recorded_result_is_sanitized_and_missing_stays_null","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_TRACE_HINT_LINKS_RUN_PA","domain":"platform","feature":"Trace Hint Links Run Page And Artifact Never A Per Link","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Trace Hint Links Run Page And Artifact Never A Per Link (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Trace Hint Links Run Page And Artifact Never A Per Link passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_trace_hint_links_run_page_and_artifact_never_a_per_test_link","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_CLASS_BASED_PYTEST_ID_R","domain":"platform","feature":"Class Based Pyid Resolves To Its Module File","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Class Based Pyid Resolves To Its Module File (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Class Based Pyid Resolves To Its Module File passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_class_based_pytest_id_resolves_to_its_module_file","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_REDACTED_IDENTITY_IS_NE","domain":"platform","feature":"Redacted Identity Is Never Read As A File So Change Is Unknown","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Redacted Identity Is Never Read As A File So Change Is Unknown (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Redacted Identity Is Never Read As A File So Change Is Unknown passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_redacted_identity_is_never_read_as_a_file_so_change_is_unknown[playwright]","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_REDACTED_IDENTITY_IS_NE_1","domain":"platform","feature":"Redacted Identity Is Never Read As A File So Change Is Unknown","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Redacted Identity Is Never Read As A File So Change Is Unknown (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Redacted Identity Is Never Read As A File So Change Is Unknown passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_redacted_identity_is_never_read_as_a_file_so_change_is_unknown[pytest]","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_REDACTED_IDENTITY_IS_NE_2","domain":"platform","feature":"Redacted Identity Is Never Read As A File So Change Is Unknown","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Redacted Identity Is Never Read As A File So Change Is Unknown (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Redacted Identity Is Never Read As A File So Change Is Unknown passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_redacted_identity_is_never_read_as_a_file_so_change_is_unknown[vitest]","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_PLAYWRIGHT_SPEC_NAME_ST","domain":"platform","feature":"Playwright Spec Name Still Matches A Changed Spec","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Playwright Spec Name Still Matches A Changed Spec (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Playwright Spec Name Still Matches A Changed Spec passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_playwright_spec_name_still_matches_a_changed_spec","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_UTC_NOW_IS_AWARE_UTC_AN","domain":"platform","feature":"Utc Now Is Aware Utc And Current","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Utc Now Is Aware Utc And Current (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Utc Now Is Aware Utc And Current passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_timeutil.py::test_utc_now_is_aware_utc_and_current","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_EVERY_FORM_OF_ONE_INSTA","domain":"platform","feature":"Every Form Of One Instant Normalises To The Same Values","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Every Form Of One Instant Normalises To The Same Values (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Every Form Of One Instant Normalises To The Same Values passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_timeutil.py::test_every_form_of_one_instant_normalises_to_the_same_values[value0]","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_EVERY_FORM_OF_ONE_INSTA_1","domain":"platform","feature":"Every Form Of One Instant Normalises To The Same Values","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Every Form Of One Instant Normalises To The Same Values (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Every Form Of One Instant Normalises To The Same Values passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_timeutil.py::test_every_form_of_one_instant_normalises_to_the_same_values[value1]","current_status":"VERIFIED"},
