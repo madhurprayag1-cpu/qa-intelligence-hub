@@ -63,7 +63,7 @@ test.describe("Start here panel", () => {
     const panel = startPanel(page);
 
     await panel.getByRole("button", { name: "Open booking tracker" }).click();
-    await expect(page.getByTestId("tab-manage")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("tab-manage")).toHaveAttribute("aria-current", "true");
     await expect(page.getByTestId("lookup-input")).toBeVisible();
 
     await panel.getByRole("button", { name: "Open Healthcare demo" }).click();
@@ -71,7 +71,7 @@ test.describe("Start here panel", () => {
     await expect(page.getByTestId("healthcare-view")).toBeVisible();
 
     await panel.getByRole("button", { name: "Open QA overview" }).click();
-    await expect(page.getByTestId("tab-qa-platform")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("tab-qa-platform")).toHaveAttribute("aria-current", "page");
     await expect(page.getByTestId("qa-subtab-overview")).toHaveClass(/active/);
 
     await panel.getByRole("button", { name: "Open Test Explorer" }).click();
@@ -80,7 +80,7 @@ test.describe("Start here panel", () => {
 
     await panel.getByRole("button", { name: "Open flight search" }).click();
     await expect(page.getByTestId("domain-select-airline")).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByTestId("tab-flights")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("tab-flights")).toHaveAttribute("aria-current", "true");
     await expect(page.getByTestId("search-flights-btn")).toBeVisible();
   });
 
@@ -178,7 +178,7 @@ test.describe("Start here panel", () => {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId("intro-tour-go-manage")).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.getByTestId("tab-manage")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("tab-manage")).toHaveAttribute("aria-current", "true");
     // The tour moves the focus to the opened view's heading as soon as the view's code has loaded.
     await expect(page.locator("#main-tabpanel").locator("h2:focus, h3:focus")).toHaveCount(1);
 

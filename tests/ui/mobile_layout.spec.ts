@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { waitForAnimationsToEnd } from "./fixtures/layout";
 import { holdRequests } from "./fixtures/networkFaults";
 import { FlightBookingPage } from "./pages/FlightBookingPage";
+import { openQaSubTab, QA_MENU_OF } from "./helpers/qaNav";
 
 /**
  * Phone layout (M17): the main views fit a 375px-wide screen with no sideways
@@ -41,7 +42,7 @@ test.describe("Phone layout at 375px", () => {
     const booking = new FlightBookingPage(page);
     await booking.goto();
     await page.getByTestId("tab-qa-platform").click();
-    await expect(page.getByTestId("qa-subtab-overview")).toBeVisible();
+    await expect(page.getByTestId("qa-menu-start")).toBeVisible();
     await expectNoHorizontalPageScroll(page);
   });
 
@@ -63,7 +64,7 @@ test.describe("Phone layout at 375px", () => {
     const booking = new FlightBookingPage(page);
     await booking.goto();
     await page.getByTestId("tab-qa-platform").click();
-    await page.getByTestId("qa-subtab-runs").click();
+    await openQaSubTab(page, "runs");
     await expect(page.getByTestId("runs-list-panel")).toBeVisible();
     const airlineCard = page.getByTestId("domain-card-airline");
     await expect(airlineCard).toBeVisible();
@@ -80,7 +81,7 @@ test.describe("Phone layout at 375px", () => {
     const booking = new FlightBookingPage(page);
     await booking.goto();
     await page.getByTestId("tab-qa-platform").click();
-    await page.getByTestId("qa-subtab-tests").click();
+    await openQaSubTab(page, "tests");
     await expect(page.locator('[data-testid^="test-row-"]').first()).toBeVisible();
     await expectNoHorizontalPageScroll(page);
   });
@@ -97,7 +98,7 @@ const VIEWS: { name: string; url: string; ready: string }[] = [
   ...["overview", "tests", "runs", "defects", "ai", "gate", "runner", "self-heal", "catalog", "value"].map((subTab) => ({
     name: `QA ${subTab}`,
     url: `/?tab=qa-platform&subtab=${subTab}`,
-    ready: `qa-subtab-${subTab}`,
+    ready: `qa-menu-${QA_MENU_OF[subTab]}`,
   })),
 ];
 
@@ -156,7 +157,7 @@ for (const width of [360, 768, 1280]) {
       await waitForAnimationsToEnd(page.getByRole("main"));
       // Distance from the top of the page content: scrolling does not change it.
       const subTabsTop = () =>
-        page.getByTestId("qa-subtab-overview").evaluate((tab) => {
+        page.getByTestId("qa-menu-start").evaluate((tab) => {
           const content = tab.closest("main") as HTMLElement;
           return Math.round(tab.getBoundingClientRect().top - content.getBoundingClientRect().top);
         });

@@ -1429,37 +1429,14 @@
   overflow-wrap: anywhere;
 }
 
-/* Sub-tabs in four labelled groups: two short rows instead of three wrapped ones. */
-.qa-platform-view .qpv-subnav-groups {
+/* Sub-tabs as four dropdown menus on one row (the menus themselves are styled in index.css). */
+.qa-platform-view .qpv-subnav-menus {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 28px;
+  gap: 8px;
   margin-bottom: 20px;
   border-bottom: 1px solid var(--border-subtle);
   padding-bottom: 12px;
-}
-
-.qa-platform-view .qpv-subnav-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.qa-platform-view .qpv-subnav-group-label {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-  padding-left: 4px;
-}
-
-.qa-platform-view .qpv-subnav-row {
-  margin-bottom: 0;
-  border-bottom: 0;
-  padding-bottom: 0;
-  gap: 4px;
 }
 
 .qa-platform-view .qpv-ai-note {

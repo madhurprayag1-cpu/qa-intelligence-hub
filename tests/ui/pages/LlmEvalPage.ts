@@ -1,5 +1,6 @@
 import { Locator, Page } from "@playwright/test";
 import { BasePage } from "../core/BasePage";
+import { openQaSubTab } from "../helpers/qaNav";
 
 const LATEST_ROUTE = "**/qa/llm-eval/latest";
 
@@ -53,7 +54,7 @@ export class LlmEvalPage extends BasePage {
   async goto(): Promise<void> {
     await this.navigate("/");
     await this.qaPlatformTab.click();
-    await this.aiSubTab.click();
+    await openQaSubTab(this.page, "ai");
     await this.waitForVisible(this.panel);
   }
 

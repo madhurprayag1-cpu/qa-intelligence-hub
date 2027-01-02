@@ -1,3 +1,4 @@
+import { NavMenu } from "../../components/NavMenu";
 import { displayCount } from "../../displayCount";
 import type { QaPlatformState } from "../useQaPlatform";
 import type { QaSubTab as QaSubTabId } from "../../navigation";
@@ -14,9 +15,10 @@ export function QaSubNav({ qa }: { qa: QaPlatformState }) {
     defectsState,
     defectsList,
   } = qa;
-  const groups: { name: string; items: Item[] }[] = [
+  const groups: { name: string; key: string; items: Item[] }[] = [
     {
       name: "Start",
+      key: "start",
       items: [
         { tab: "overview", testId: "qa-subtab-overview", label: "🏛️ Architecture Overview" },
         { tab: "flow", testId: "qa-subtab-flow", label: "🧭 See the full flow" },
@@ -24,6 +26,7 @@ export function QaSubNav({ qa }: { qa: QaPlatformState }) {
     },
     {
       name: "Results",
+      key: "results",
       items: [
         { tab: "tests", testId: "qa-subtab-tests", label: "📋 Test Explorer & History" },
         { tab: "runs", testId: "qa-subtab-runs", label: "🚀 Run Explorer" },
@@ -41,6 +44,7 @@ export function QaSubNav({ qa }: { qa: QaPlatformState }) {
     },
     {
       name: "Quality",
+      key: "quality",
       items: [
         { tab: "gate", testId: "qa-subtab-gate", label: "🛡️ Quality Gate Simulation" },
         { tab: "value", testId: "qa-subtab-value", label: "📈 QA Value" },
@@ -49,6 +53,7 @@ export function QaSubNav({ qa }: { qa: QaPlatformState }) {
     },
     {
       name: "AI & tools",
+      key: "ai",
       items: [
         { tab: "ai", testId: "qa-subtab-ai", label: "🤖 AI & Rule-based Assistants" },
         { tab: "runner", testId: "qa-subtab-runner", label: "⚡ Test Runner & Impact Simulator" },
@@ -57,26 +62,21 @@ export function QaSubNav({ qa }: { qa: QaPlatformState }) {
     },
   ];
   return (
-    <div className="qpv-subnav-groups">
+    <nav className="qpv-subnav-menus" aria-label="QA sections">
       {groups.map((group) => (
-        <div className="qpv-subnav-group" role="group" aria-label={group.name} key={group.name}>
-          <span className="qpv-subnav-group-label" aria-hidden="true">{group.name}</span>
-          <div className="subnav-tabs qpv-subnav qpv-subnav-row">
-            {group.items.map((item) => (
-              <button
-                key={item.tab}
-                type="button"
-                className={`subnav-btn ${qaSubTab === item.tab ? "active" : ""}`}
-                aria-current={qaSubTab === item.tab ? "true" : undefined}
-                onClick={() => setQaSubTab(item.tab as QaSubTabId)}
-                data-testid={item.testId}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <NavMenu
+          key={group.name}
+          label={group.name}
+          testId={`qa-menu-${group.key}`}
+          currentId={group.items.some((item) => item.tab === qaSubTab) ? qaSubTab : null}
+          items={group.items.map((item) => ({
+            id: item.tab,
+            label: item.label,
+            testId: item.testId,
+            onSelect: () => setQaSubTab(item.tab as QaSubTabId),
+          }))}
+        />
       ))}
-    </div>
+    </nav>
   );
 }

@@ -11,6 +11,7 @@ import { useManageBooking } from "./airline/useManageBooking";
 import { useQaPlatform } from "./qa/useQaPlatform";
 import { NotFoundView } from "./components/NotFoundView";
 import { isAppPath, useUrlNavigation } from "./navigation";
+import { NavMenu } from "./components/NavMenu";
 import type { MainTab, SUTDomain } from "./navigation";
 
 export type { SUTDomain } from "./navigation";
@@ -230,9 +231,6 @@ function AppShell() {
     setActiveTab("manage");
   };
 
-  // Which main tab is selected; non-airline domains show one workflow tab.
-  const activeMainTab: "flights" | "manage" | "domain-workflow" | "qa-platform" =
-    activeTab === "qa-platform" ? "qa-platform" : activeDomain === "airline" ? activeTab : "domain-workflow";
 
   const domainIcon = DOMAIN_TABS.find((domain) => domain.id === activeDomain)?.icon ?? "📡";
 
@@ -334,6 +332,18 @@ function AppShell() {
               );
             })}
           </div>
+          {activeDomain === "airline" && (
+            <NavMenu
+              label="View"
+              triggerId="airline-view-menu"
+              testId="airline-view-menu"
+              currentId={activeTab === "flights" || activeTab === "manage" ? activeTab : null}
+              items={[
+                { id: "flights", label: "✈️ Flight Booking & 3DS", testId: "tab-flights", onSelect: () => setActiveTab("flights") },
+                { id: "manage", label: "🔍 Track Booking", testId: "tab-manage", onSelect: () => setActiveTab("manage") },
+              ]}
+            />
+          )}
         </div>
         {/* One shared entry for every domain: the QA view does not depend on the domain. */}
         <button
@@ -359,43 +369,7 @@ function AppShell() {
           focusRequest={startHereFocus}
         />
 
-        {/* Navigation Tabs (WAI-ARIA tabs: roving tabindex, arrow keys move focus) */}
-        {activeDomain === "airline" && (
-        <div className="nav-tabs" role="tablist" aria-label="Main Navigation">
-            <>
-              <button
-                type="button"
-                role="tab"
-                onKeyDown={handleTabKeyDown}
-                id="main-tab-flights"
-                aria-selected={activeMainTab === "flights"}
-                aria-controls="main-tabpanel"
-                tabIndex={activeMainTab === "flights" || activeMainTab === "qa-platform" ? 0 : -1}
-                className={`tab-btn ${activeTab === "flights" ? "active" : ""}`}
-                onClick={() => setActiveTab("flights")}
-                data-testid="tab-flights"
-              >
-                <span aria-hidden="true">✈️</span> Flight Booking & 3DS
-              </button>
-              <button
-                type="button"
-                role="tab"
-                onKeyDown={handleTabKeyDown}
-                id="main-tab-manage"
-                aria-selected={activeMainTab === "manage"}
-                aria-controls="main-tabpanel"
-                tabIndex={activeMainTab === "manage" ? 0 : -1}
-                className={`tab-btn ${activeTab === "manage" ? "active" : ""}`}
-                onClick={() => setActiveTab("manage")}
-                data-testid="tab-manage"
-              >
-                <span aria-hidden="true">🔍</span> Track Booking
-              </button>
-            </>
-        </div>
-        )}
-
-        <div role="tabpanel" id="main-tabpanel" ref={mainPanelRef} aria-labelledby={activeMainTab === "domain-workflow" ? `domain-tab-${activeDomain}` : `main-tab-${activeMainTab}`}>
+        <div role="region" id="main-tabpanel" ref={mainPanelRef} aria-labelledby={activeTab === "qa-platform" ? "main-tab-qa-platform" : activeDomain === "airline" ? "airline-view-menu" : `domain-tab-${activeDomain}`}>
 
         {/* Until /health answers (or when it fails) saving is off: say why. */}
         {healthUnknown && activeTab !== "qa-platform" && (
