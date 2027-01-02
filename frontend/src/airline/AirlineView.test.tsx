@@ -263,3 +263,42 @@ it("a search of the user replaces the message of the failed first search", async
   expect(await screen.findByTestId("flight-card-FRA-LHR")).toBeInTheDocument();
   expect(screen.queryByTestId("error-banner")).not.toBeInTheDocument();
 });
+
+it("in demo mode a visitor books, pays and tracks a booking without any save request reaching the server", async () => {
+  window.sessionStorage.clear();
+  const fetchMock = stubFetch((url) => jsonResponse(url.endsWith("/airports") ? AIRPORTS : flightsFor(url)));
+  const user = userEvent.setup();
+  function DemoFlow() {
+    return <AirlineView booking={useAirlineBooking(true)} readOnlyDemo onViewInTracker={() => {}} />;
+  }
+
+  render(<DemoFlow />);
+  await user.click(await screen.findByTestId("select-flight-ATH-SKG"));
+  const confirm = await screen.findByTestId("create-booking-btn");
+  expect(confirm).toBeEnabled();
+  await user.click(confirm);
+
+  expect(await screen.findByTestId("payment-demo-label")).toHaveTextContent("Demo booking");
+  const pay = screen.getByTestId("pay-btn");
+  expect(pay).toBeEnabled();
+  await user.click(pay);
+
+  const receipt = await screen.findByTestId("receipt-card");
+  expect(receipt).toHaveTextContent("TRANSACTION SUCCESSFUL");
+  expect(screen.getByTestId("receipt-demo-label")).toBeInTheDocument();
+  const writes = fetchMock.mock.calls.filter(([, init]) => init?.method && init.method !== "GET");
+  expect(writes).toEqual([]);
+  const sent = JSON.stringify(fetchMock.mock.calls.map(([input]) => requestUrl(input)));
+  expect(sent).not.toMatch(/bookings|payments/);
+});
+
+it("without demo mode the read-only public site still keeps Confirm Booking off", async () => {
+  stubFetch((url) => jsonResponse(url.endsWith("/airports") ? AIRPORTS : flightsFor(url)));
+  const user = userEvent.setup();
+  function ReadOnlyFlow() {
+    return <AirlineView booking={useAirlineBooking()} readOnlyDemo onViewInTracker={() => {}} />;
+  }
+  render(<ReadOnlyFlow />);
+  await user.click(await screen.findByTestId("select-flight-ATH-SKG"));
+  expect(await screen.findByTestId("create-booking-btn")).toBeDisabled();
+});

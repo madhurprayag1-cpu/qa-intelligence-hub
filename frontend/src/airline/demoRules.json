@@ -1,0 +1,30 @@
+{
+  "_comment": "Business rules the browser-only demo booking mirrors from the backend (app/core/ancillaries.py and routers/payments.py). tests/api/test_demo_booking_rules_parity.py fails when they drift apart.",
+  "ancillaries": {
+    "baggage": [
+      { "id": 0, "name": "Carry-on Only (Up to 8kg)", "price": 0.0 },
+      { "id": 1, "name": "1 Standard Checked Bag (23kg)", "price": 35.0 },
+      { "id": 2, "name": "2 Checked Bags (46kg total)", "price": 70.0 }
+    ],
+    "seats": [
+      { "id": "STANDARD", "name": "Standard Allocated Seat", "price": 0.0 },
+      { "id": "WINDOW_AISLE", "name": "Preferred Window / Aisle", "price": 15.0 },
+      { "id": "EXTRA_LEGROOM", "name": "Extra Legroom (Exit Row)", "price": 45.0 }
+    ],
+    "meals": [
+      { "id": "STANDARD", "name": "Complimentary Snack & Drinks", "price": 0.0 },
+      { "id": "GOURMET", "name": "Chef Gourmet Meal & Beverage", "price": 20.0 },
+      { "id": "VEGAN", "name": "Vegan / Plant-Based Meal", "price": 0.0 },
+      { "id": "GLUTEN_FREE", "name": "Gluten-Free Certified Meal", "price": 0.0 },
+      { "id": "HALAL", "name": "Certified Halal Meal", "price": 0.0 },
+      { "id": "KOSHER", "name": "Certified Kosher Meal", "price": 0.0 }
+    ]
+  },
+  "threeDsOutcomes": {
+    "SUCCESS": { "status": "PAID", "authorization_status": "AUTHORIZED", "failure_code": null, "failure_reason": null, "booking_status": "PAID" },
+    "FAILED": { "status": "FAILED", "authorization_status": "DECLINED", "failure_code": "3DS_AUTH_FAILED", "failure_reason": "3DS authentication failed", "booking_status": "CONFIRMED" },
+    "TIMEOUT": { "status": "TIMEOUT", "authorization_status": "PENDING", "failure_code": "3DS_TIMEOUT", "failure_reason": "3DS authentication timed out", "booking_status": "CONFIRMED" },
+    "CANCELLED": { "status": "CANCELLED", "authorization_status": "CANCELLED", "failure_code": "3DS_CANCELLED", "failure_reason": "Customer cancelled 3DS authentication", "booking_status": "CONFIRMED" }
+  },
+  "directPayment": { "status": "PAID", "authorization_status": "AUTHORIZED", "booking_status": "PAID" }
+}

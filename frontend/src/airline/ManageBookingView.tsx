@@ -5,6 +5,7 @@ import { SectionBanners } from "../components/SectionBanners";
 import { formatMoney } from "../format";
 import { HEALTH_CHECK_FAILED, useDemoReads } from "../hooks/useDemoReads";
 import { AIRLINE_CURRENCY } from "./dates";
+import { DemoBookingLabel } from "./DemoBookingLabel";
 import type { ManageBookingState } from "./useManageBooking";
 
 interface ManageBookingViewProps {
@@ -18,9 +19,13 @@ export function ManageBookingView({ manage, readOnlyDemo: readOnlyDemoProp }: Ma
   const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
   // The public demo hides booking records: say so instead of a lookup that always fails.
   const { demoReads, recheck } = useDemoReads(readOnlyDemo);
-  const lookupHidden = demoReads === "hidden";
-  const lookupOff = demoReads !== "allowed";
-  const lookupTitle = lookupHidden
+  // On the public site the tracker looks up the demo bookings made in this browser tab.
+  const demoMode = manage.demoMode;
+  const lookupHidden = !demoMode && demoReads === "hidden";
+  const lookupOff = !demoMode && demoReads !== "allowed";
+  const lookupTitle = demoMode
+    ? undefined
+    : lookupHidden
     ? "Booking records are hidden in the public demo"
     : demoReads === "checking"
     ? "Checking whether booking records are available"
@@ -54,13 +59,22 @@ export function ManageBookingView({ manage, readOnlyDemo: readOnlyDemoProp }: Ma
             </HiddenInDemoNotice>
           )}
 
-          {demoReads === "unknown" && (
+          {!demoMode && demoReads === "unknown" && (
             <LoadError
               title="Booking lookup unavailable"
               message={HEALTH_CHECK_FAILED}
               onRetry={recheck}
               testId="lookup-check-error"
             />
+          )}
+
+          {demoMode && (
+            <p data-testid="tracker-demo-note" style={{ fontSize: "13px" }}>
+              Demo mode: this tracker finds the demo bookings you made in this browser tab.{" "}
+              <button type="button" className="btn btn-secondary" onClick={manage.handleClearDemoBookings} data-testid="clear-demo-bookings-btn">
+                Clear demo bookings
+              </button>
+            </p>
           )}
 
           <form onSubmit={(e) => void handleLookup(e)} className="lookup-form">
@@ -90,6 +104,7 @@ export function ManageBookingView({ manage, readOnlyDemo: readOnlyDemoProp }: Ma
           {lookupBooking && (
             <div className="fade-in lookup-result-stack">
               <div className="lookup-result" data-testid="lookup-result">
+                {demoMode && <DemoBookingLabel testId="lookup-demo-label" />}
                 <div
                   style={{
                     display: "flex",
@@ -214,7 +229,7 @@ export function ManageBookingView({ manage, readOnlyDemo: readOnlyDemoProp }: Ma
                       type="button"
                       className="btn btn-danger"
                       onClick={() => void handleCancelBooking()}
-                      {...writeActionProps(readOnlyDemo, loading)}
+                      {...writeActionProps(readOnlyDemo && !demoMode, loading)}
                       data-testid="cancel-booking-btn"
                     >
                       {loading ? <span className="spinner" /> : "❌ Cancel Booking & Request Refund"}
