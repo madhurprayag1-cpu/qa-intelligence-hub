@@ -242,6 +242,23 @@ def test_gate_threshold_observation_events_are_accepted_but_never_count_as_proof
             gate.captured_pytest_comparisons("\n".join(json.dumps(row) for row in (stage, broken)).encode())
 
 
+def test_public_identity_matches_the_snapshot_redaction_exactly():
+    import hashlib
+
+    safe = "pytest::tests.security.test_authz_matrix::test_authz_matrix[edge|GET /x/{id}|anonymous]"
+    assert gate.public_identity(safe) == safe
+    unsafe = "pytest::tests.Example::test_a[https://example.test/a]"
+    expected = "pytest::redacted-id-" + hashlib.sha256(unsafe.encode()).hexdigest()[:32]
+    assert gate.public_identity(unsafe) == expected
+    secret_like = "vitest::src/x.test.ts::token=abc"
+    assert (
+        gate.public_identity(secret_like)
+        == "vitest::redacted-id-" + hashlib.sha256(secret_like.encode()).hexdigest()[:32]
+    )
+    long_run = "pytest::tests.Example::test_" + "A" * 60
+    assert gate.public_identity(long_run).startswith("pytest::redacted-id-")
+
+
 def test_native_artifact_digest_is_mandatory(monkeypatch):
     raw = b"some immutable ZIP bytes"
     entry = {
