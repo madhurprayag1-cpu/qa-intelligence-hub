@@ -100,6 +100,9 @@ jobs:
             --manifest "$ev/e2e/case-evidence-manifest.json" \
             --report "$ev/e2e/playwright-report.json" --events "$ev/e2e/playwright-step-evidence.json" \
             --output-json "$out/playwright.json" --output-markdown "$out/playwright.md"
+          for r in pytest vitest playwright; do
+            echo "== $r =="; cat "$out/$r.md"
+          done
           {
             echo "## Evidence audit for \`$SHA\` (CI run $TARGET_RUN)"
             for r in pytest vitest playwright; do echo; echo "### $r"; cat "$out/$r.md"; done
