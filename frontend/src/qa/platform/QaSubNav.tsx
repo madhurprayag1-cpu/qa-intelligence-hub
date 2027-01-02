@@ -1,8 +1,11 @@
+import { NavMenu } from "../../components/NavMenu";
 import { displayCount } from "../../displayCount";
 import type { QaPlatformState } from "../useQaPlatform";
-import { storedRun } from "./qaPlatformFormat";
+import type { QaSubTab as QaSubTabId } from "../../navigation";
 
-/** Sub-tab buttons of the QA section. */
+type Item = { tab: string; testId: string; label: string };
+
+/** Sub-tabs in four labelled groups, so they fit on fewer lines. */
 export function QaSubNav({ qa }: { qa: QaPlatformState }) {
   const {
     qaSubTab,
@@ -11,119 +14,69 @@ export function QaSubNav({ qa }: { qa: QaPlatformState }) {
     catalogSummaryState,
     defectsState,
     defectsList,
-    latestEvidence,
-    latestEvidenceState,
   } = qa;
+  const groups: { name: string; key: string; items: Item[] }[] = [
+    {
+      name: "Start",
+      key: "start",
+      items: [
+        { tab: "overview", testId: "qa-subtab-overview", label: "🏛️ Architecture Overview" },
+        { tab: "flow", testId: "qa-subtab-flow", label: "🧭 See the full flow" },
+      ],
+    },
+    {
+      name: "Results",
+      key: "results",
+      items: [
+        { tab: "tests", testId: "qa-subtab-tests", label: "📋 Test Explorer & History" },
+        { tab: "runs", testId: "qa-subtab-runs", label: "🚀 Run Explorer" },
+        {
+          tab: "catalog",
+          testId: "qa-subtab-catalog",
+          label: `📚 Test Catalog (${displayCount(catalogSummary?.total_capabilities, catalogSummaryState)})`,
+        },
+        {
+          tab: "defects",
+          testId: "qa-subtab-defects",
+          label: `🐛 Defect Engineering (${displayCount(defectsState === "ok" ? defectsList.length : null, defectsState)})`,
+        },
+      ],
+    },
+    {
+      name: "Quality",
+      key: "quality",
+      items: [
+        { tab: "gate", testId: "qa-subtab-gate", label: "🛡️ Quality Gate Simulation" },
+        { tab: "value", testId: "qa-subtab-value", label: "📈 QA Value" },
+        { tab: "engineering", testId: "qa-subtab-engineering", label: "Engineering & Release" },
+      ],
+    },
+    {
+      name: "AI & tools",
+      key: "ai",
+      items: [
+        { tab: "ai", testId: "qa-subtab-ai", label: "🤖 AI & Rule-based Assistants" },
+        { tab: "runner", testId: "qa-subtab-runner", label: "⚡ Test Runner & Impact Simulator" },
+        { tab: "self-heal", testId: "qa-subtab-self-heal", label: "🩺 Locator Suggestion & Benchmark" },
+      ],
+    },
+  ];
   return (
-    <div className="subnav-tabs qpv-subnav">
-      <button
-        type="button"
-        className={`subnav-btn ${qaSubTab === "tests" ? "active" : ""}`}
-        aria-current={qaSubTab === "tests" ? "true" : undefined}
-        onClick={() => setQaSubTab("tests")}
-        data-testid="qa-subtab-tests"
-      >
-        📋 Test Explorer <span className="qpv-evidence-tab-count">({displayCount(storedRun(latestEvidence)?.total_tests, latestEvidenceState)})</span> · Evidence &amp; History
-      </button>
-      <button
-        type="button"
-        className={`subnav-btn ${qaSubTab === "runs" ? "active" : ""}`}
-        aria-current={qaSubTab === "runs" ? "true" : undefined}
-        onClick={() => setQaSubTab("runs")}
-        data-testid="qa-subtab-runs"
-      >
-        🚀 Run Explorer
-      </button>
-      <button
-        type="button"
-        className={`subnav-btn ${qaSubTab === "overview" ? "active" : ""}`}
-        aria-current={qaSubTab === "overview" ? "true" : undefined}
-        onClick={() => setQaSubTab("overview")}
-        data-testid="qa-subtab-overview"
-      >
-        🏛️ Architecture Overview
-      </button>
-      <button
-        type="button"
-        className={`subnav-btn ${qaSubTab === "defects" ? "active" : ""}`}
-        aria-current={qaSubTab === "defects" ? "true" : undefined}
-        onClick={() => setQaSubTab("defects")}
-        data-testid="qa-subtab-defects"
-      >
-        🐛 Defect Engineering ({displayCount(defectsState === "ok" ? defectsList.length : null, defectsState)})
-      </button>
-      <button
-        type="button"
-        className={`subnav-btn ${qaSubTab === "ai" ? "active" : ""}`}
-        aria-current={qaSubTab === "ai" ? "true" : undefined}
-        onClick={() => setQaSubTab("ai")}
-        data-testid="qa-subtab-ai"
-      >
-        🤖 AI & Rule-based Assistants
-      </button>
-      <button
-        type="button"
-        className={`subnav-btn ${qaSubTab === "gate" ? "active" : ""}`}
-        aria-current={qaSubTab === "gate" ? "true" : undefined}
-        onClick={() => setQaSubTab("gate")}
-        data-testid="qa-subtab-gate"
-      >
-        🛡️ Quality Gate Simulation
-      </button>
-      <button
-        type="button"
-        className={`subnav-btn ${qaSubTab === "runner" ? "active" : ""}`}
-        aria-current={qaSubTab === "runner" ? "true" : undefined}
-        onClick={() => setQaSubTab("runner")}
-        data-testid="qa-subtab-runner"
-      >
-        ⚡ Test Runner & Impact Simulator
-      </button>
-      <button
-        type="button"
-        className={`subnav-btn ${qaSubTab === "self-heal" ? "active" : ""}`}
-        aria-current={qaSubTab === "self-heal" ? "true" : undefined}
-        onClick={() => setQaSubTab("self-heal")}
-        data-testid="qa-subtab-self-heal"
-      >
-        🩺 Locator Suggestion & Benchmark
-      </button>
-      <button
-        type="button"
-        className={`subnav-btn ${qaSubTab === "catalog" ? "active" : ""}`}
-        aria-current={qaSubTab === "catalog" ? "true" : undefined}
-        onClick={() => setQaSubTab("catalog")}
-        data-testid="qa-subtab-catalog"
-      >
-        📚 Test Catalog ({displayCount(catalogSummary?.total_capabilities, catalogSummaryState)})
-      </button>
-      <button
-        type="button"
-        className={`subnav-btn ${qaSubTab === "value" ? "active" : ""}`}
-        aria-current={qaSubTab === "value" ? "true" : undefined}
-        onClick={() => setQaSubTab("value")}
-        data-testid="qa-subtab-value"
-      >
-        📈 QA Value
-      </button>
-      <button
-        type="button"
-        className={`subnav-btn ${qaSubTab === "engineering" ? "active" : ""}`}
-        aria-current={qaSubTab === "engineering" ? "true" : undefined}
-        onClick={() => setQaSubTab("engineering")}
-        data-testid="qa-subtab-engineering"
-      >
-        Engineering &amp; Release
-      </button>
-      <button
-        type="button"
-        className={`subnav-btn ${qaSubTab === "flow" ? "active" : ""}`}
-        aria-current={qaSubTab === "flow" ? "true" : undefined}
-        onClick={() => setQaSubTab("flow")}
-        data-testid="qa-subtab-flow"
-      >
-        🧭 See the full flow
-      </button>
-    </div>
+    <nav className="qpv-subnav-menus" aria-label="QA sections">
+      {groups.map((group) => (
+        <NavMenu
+          key={group.name}
+          label={group.name}
+          testId={`qa-menu-${group.key}`}
+          currentId={group.items.some((item) => item.tab === qaSubTab) ? qaSubTab : null}
+          items={group.items.map((item) => ({
+            id: item.tab,
+            label: item.label,
+            testId: item.testId,
+            onSelect: () => setQaSubTab(item.tab as QaSubTabId),
+          }))}
+        />
+      ))}
+    </nav>
   );
 }

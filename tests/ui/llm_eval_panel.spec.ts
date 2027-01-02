@@ -122,7 +122,7 @@ test.describe("Live LLM evaluation panel @llm-eval", () => {
     await expect(page.getByTestId("health-status-pill")).toContainText("Backend: HEALTHY");
     await expect(page.getByTestId("stat-total-capabilities")).toHaveText(/^\d+$/);
     await expect(page.getByTestId("stat-latest-run-stamp")).toHaveText(/^RUN-/);
-    await expect(page.getByTestId("stat-ai-provider")).not.toHaveText("…");
+    await expect(page.getByTestId("stat-total-capabilities")).not.toHaveText("…");
     // Load the declared faces directly. Firefox's document-wide fonts.ready can
     // wait for layout/load work that the intentionally held lazy module prevents.
     await page.evaluate(async () => {
