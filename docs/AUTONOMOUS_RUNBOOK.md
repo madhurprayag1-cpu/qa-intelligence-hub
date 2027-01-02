@@ -76,6 +76,33 @@ unpaused for the rehearsal, and the `production-release` and `staging-release`
 environments without a required reviewer if no tap is wanted (not verified from
 here). One merge per IST day is the repo's cadence rule (DEPLOYMENT.md).
 
-## 6. Dry run record
+## 6. Dry run record (2027-01-02, synthetic requirements, draft PRs, never merged)
 
-See the PR named in the thread summary; timings and failures are listed there.
+| Run | Requirement | Tier | Time (local, analysis to push) | CI |
+|---|---|---|---|---|
+| 1, PR 453 | 404 page truncates long paths (frontend) | 1 | about 2 minutes | see PR; webkit E2E is a known runner flake |
+| 2, PR 459 | Telecom voicemail knowledge document (domain pack, routing receipt) | 1 | about 5 minutes | see PR |
+
+Three separate agents each time: test author, developer, independent reviewer.
+The gate reported 0 blockers on both.
+
+What was manual or failed, and the fix:
+
+- The developer diff was first measured from the wrong base (it included the test
+  author's commit). Fixed: `freeze_sha` is now recorded and used.
+- Vitest files were rejected as test paths. Fixed with `is_test_path`.
+- The legacy intake is UI and unit-test only. Backend and domain-pack work uses
+  `--routing-receipt` (external scope).
+- Adding data broke an existing test that counted it (`len(docs) == 5`). The test
+  author must amend that test; then widen the scope and freeze again. This is a
+  manual step.
+- A new test or doc changes `tests/catalog/master_catalog.json`: run
+  `npm ci`, then `python qa-engine/catalog_manager.py`. The pipeline allows
+  generated paths (`GENERATED_PATHS`) without listing them in scope.
+- A new doc also needs a line in `docs/README.md`, or `test_docs_links` fails.
+- The results file format is `{"tested_sha": <head>, "results": {...}}`.
+- Local ruff is 0.16.9; CI pins 0.17.7. CI is the real formatting check.
+
+Approval in comments cannot be trusted: a comment written by an agent through
+`gh` is authored by the owner's own login. Only a person-only control (environment
+reviewer, ruleset) separates them.
