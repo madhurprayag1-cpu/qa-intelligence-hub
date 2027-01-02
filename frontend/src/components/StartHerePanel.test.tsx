@@ -38,7 +38,7 @@ describe("StartHerePanel", () => {
   it("shows on a first visit and explains what the site is and who built it", () => {
     render(<Harness />);
 
-    const panel = screen.getByRole("region", { name: "Start here" });
+    const panel = screen.getByRole("region", { name: "Welcome" });
     expect(panel).toHaveTextContent("QA Intelligence Hub is a QA portfolio");
     expect(panel).toHaveTextContent("portfolio Quality Engineering project");
     expect(panel).toHaveTextContent("five demo domains");
@@ -130,7 +130,7 @@ describe("StartHerePanel", () => {
         frame.mockClear();
         const { unmount } = render(<Harness />);
         expect(scroll).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole("button", { name: "Dismiss the start here panel" }));
+        fireEvent.click(screen.getByRole("button", { name: "Dismiss the welcome panel" }));
 
         expect(screen.queryByTestId("intro-panel")).not.toBeInTheDocument();
         expect(window.localStorage.getItem(INTRO_DISMISSED_KEY)).toBe("1");
@@ -160,7 +160,7 @@ describe("StartHerePanel", () => {
       window.localStorage.removeItem(INTRO_DISMISSED_KEY);
       vi.stubGlobal("scrollY", 0);
       const visit = render(<Harness />);
-      fireEvent.click(screen.getByRole("button", { name: "Dismiss the start here panel" }));
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss the welcome panel" }));
       scroll.mockClear();
       fireEvent.wheel(document.body);
       expect(cancel).toHaveBeenCalledWith(1);
@@ -180,8 +180,8 @@ describe("StartHerePanel", () => {
 
     await user.click(screen.getByTestId("start-here-open"));
 
-    expect(screen.getByRole("region", { name: "Start here" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Start here" })).toHaveFocus();
+    expect(screen.getByRole("region", { name: "Welcome" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome" })).toHaveFocus();
     expect(window.localStorage.getItem(INTRO_DISMISSED_KEY)).toBeNull();
   });
 

@@ -442,7 +442,7 @@ describe("App", () => {
     expect(screen.queryByText("Live In-Process Execution")).not.toBeInTheDocument();
   });
 
-  it("shows the start here panel on the home page", () => {
+  it("shows the welcome panel on the home page", () => {
     stubBackend();
 
     render(<App />);
@@ -457,30 +457,60 @@ describe("App", () => {
     const footer = screen.getByRole("contentinfo");
     expect(await within(footer).findByText("Backend: HEALTHY")).toBeInTheDocument();
     expect(within(footer).getByTestId("ai-provider-pill")).toHaveTextContent(/^AI: /);
-    expect(within(footer).getByRole("button", { name: "Start here" })).toBeInTheDocument();
+    expect(within(footer).getByRole("button", { name: "About" })).toBeInTheDocument();
 
     const header = screen.getByRole("banner");
     expect(within(header).getAllByRole("button")).toEqual([screen.getByTestId("theme-toggle-btn")]);
-    expect(header).not.toHaveTextContent(/Backend|AI:|Start here/);
+    expect(header).not.toHaveTextContent(/Backend|AI:|About/);
   });
 
-  it("reopens the start here panel from the footer after it was dismissed", async () => {
+  it("reopens the welcome panel from the About page after it was dismissed", async () => {
     stubBackend();
     const user = userEvent.setup();
 
     render(<App />);
-    const reopen = screen.getByRole("button", { name: "Start here" });
 
     await user.click(screen.getByTestId("intro-panel-dismiss"));
     expect(screen.queryByTestId("intro-panel")).not.toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveFocus();
 
-    await user.click(reopen);
+    await user.click(screen.getByRole("button", { name: "About" }));
+    expect(screen.getByTestId("about-page")).toBeInTheDocument();
+    await user.click(screen.getByTestId("about-tour"));
+    expect(screen.queryByTestId("about-page")).not.toBeInTheDocument();
     expect(screen.getByTestId("intro-panel")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Start here" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Welcome" })).toHaveFocus();
   });
 
-  it("navigates to each area from the start here tour", async () => {
+  it("opens the About page from the footer, links to the full flow and closes on a tab change", async () => {
+    stubBackend();
+    window.history.replaceState(null, "", "/");
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(within(screen.getByRole("contentinfo")).getByRole("button", { name: "About" }));
+
+    const about = screen.getByTestId("about-page");
+    expect(window.location.search).toBe("?page=about");
+    expect(about).toHaveTextContent("demo with sample data");
+    expect(within(about).getByTestId("about-go-flow")).toHaveTextContent("See the full flow");
+    expect(about).not.toHaveTextContent(/HERMETIC|household/i);
+
+    await user.click(screen.getByTestId("tab-manage"));
+    expect(screen.queryByTestId("about-page")).not.toBeInTheDocument();
+    expect(window.location.search).not.toContain("page=about");
+  });
+
+  it("does not show the backend and AI status to visitors", () => {
+    stubBackend();
+
+    render(<App />);
+
+    expect(screen.getByTestId("health-status-pill").closest("p")).toHaveClass("visually-hidden");
+    expect(screen.getByTestId("ai-provider-pill").closest("p")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("navigates to each area from the welcome tour", async () => {
     stubBackend();
     const user = userEvent.setup();
 
@@ -968,7 +998,7 @@ describe("App plain-language help and formatting", () => {
     expect(feedback).toHaveAttribute("target", "_blank");
     expect(feedback).toHaveAttribute("rel", "noopener noreferrer");
     const glossary = screen.getByTestId("footer-glossary");
-    expect(glossary).toHaveTextContent("HERMETIC");
+    expect(glossary).not.toHaveTextContent("HERMETIC");
     expect(glossary).toHaveTextContent("pain.001.001.09");
   });
 
