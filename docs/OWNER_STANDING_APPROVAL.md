@@ -20,7 +20,8 @@ workflow: no automation reads it, and it does not enable any setting.
 2. All required checks passed on that exact head, with no failed, skipped, pending or stale required check. **No check is waived for being minor**: the existing gates stay as they are.
 3. An independent review approved that head, and every review thread is resolved.
 4. One merge at a time, on the repository's daily merge cadence (DEPLOYMENT.md).
-5. The release runs only through the existing protected workflows: green CI and the staging rehearsal for the merge commit, then smoke, with rollback on failure. Agents never change a gate, secret, setting or the production database.
+5. **Daily limit (proposed): at most one covered merge and one production release per Asia/Kolkata calendar day.** Several tier 0/1 changes that are ready the same day are combined into one pull request, as DEPLOYMENT.md already requires. This keeps Vercel free-plan deployment use low; the plan's exact quota is NOT VERIFIED here, so the owner should check it in the Vercel dashboard and can lower the limit (for example to one release every second day) when approving. A second merge in the same day needs the owner's exact approval.
+6. The release runs only through the existing protected workflows: green CI and the staging rehearsal for the merge commit, then smoke, with rollback on failure. Agents never change a gate, secret, setting or the production database.
 
 ## Never covered (the owner is asked every time)
 
