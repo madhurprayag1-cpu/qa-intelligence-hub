@@ -227,6 +227,21 @@ def test_exact_raw_native_comparison_source_and_types():
             gate.captured_pytest_comparisons("\n".join(json.dumps(event) for event in broken).encode())
 
 
+def test_gate_threshold_observation_events_are_accepted_but_never_count_as_proof():
+    stage = {"event": "stage", "junit_identity": ["tests.Example", "test_a"], "nodeid": "node"}
+    observation = {"event": "gate_threshold_observation", "nodeid": "node", "observation": {"calls": []}}
+    raw = "\n".join(json.dumps(row) for row in (stage, observation)).encode()
+    assert gate.captured_pytest_comparisons(raw) == {}
+    for broken in (
+        {"event": "gate_threshold_observation", "nodeid": "node"},
+        {"event": "gate_threshold_observation", "nodeid": 1, "observation": {}},
+        {"event": "gate_threshold_observation", "nodeid": "node", "observation": []},
+        {"event": "unknown_event", "nodeid": "node"},
+    ):
+        with pytest.raises(gate.Blocked, match="Malformed native Pytest event"):
+            gate.captured_pytest_comparisons("\n".join(json.dumps(row) for row in (stage, broken)).encode())
+
+
 def test_native_artifact_digest_is_mandatory(monkeypatch):
     raw = b"some immutable ZIP bytes"
     entry = {
