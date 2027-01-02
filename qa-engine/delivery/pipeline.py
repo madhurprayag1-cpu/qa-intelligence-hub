@@ -134,12 +134,25 @@ def cmd_gate(args: argparse.Namespace) -> int:
         added, removed, _ = row.split("\t", 2)
         lines += (int(added) if added.isdigit() else 10**6) + (int(removed) if removed.isdigit() else 10**6)
     roles, review = _json(Path(args.roles)), _json(Path(args.review))
+    head = _git(repo, "rev-parse", "HEAD").strip()
+    evidence = _json(Path(args.results))
+    extra: list[str] = []
+    if (
+        not isinstance(evidence, dict)
+        or set(evidence) != {"tested_sha", "results"}
+        or not isinstance(evidence["results"], dict)
+    ):
+        raise ValueError('results file must be {"tested_sha": "<sha>", "results": {"test id": "status"}}')
+    if evidence["tested_sha"] != head:
+        extra.append("test results are for a different revision than the candidate head")
+    # Scope is checked over everything changed since the approved base, not only after the freeze.
+    extra += [f"path outside approved scope: {p}" for p in changed if p not in set(args.paths)]
     rec = TraceInput(
         analysis=a,
         frozen=frozen,
         criterion_tests={k: tuple(v) for k, v in _json(Path(args.criterion_tests)).items()},
-        test_results=_json(Path(args.results)),
-        head_sha=_git(repo, "rev-parse", "HEAD").strip(),
+        test_results=evidence["results"] if evidence["tested_sha"] == head else {},
+        head_sha=head,
         final_paths=tuple(changed),
         final_diff_lines=lines,
         analyst_id=roles["analyst"],
@@ -148,7 +161,7 @@ def cmd_gate(args: argparse.Namespace) -> int:
         review=Review(review["reviewer_id"], review["verdict"], review["head_sha"]),
         owner_approved_head_sha=args.owner_approved_head_sha,
     )
-    blockers = [*gate(rec), *_dev_problems(a, out, repo, tuple(args.paths))]
+    blockers = [*gate(rec), *_dev_problems(a, out, repo, tuple(args.paths)), *extra]
     final = classify(changed, "", diff_lines=lines)
     _write(
         out, "gate.json", {"head_sha": rec.head_sha, "tier": max(a.tier.tier, final.tier), "blockers": list(blockers)}
@@ -182,7 +195,11 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "freeze":
             s.add_argument("--test-files", nargs="+", required=True)
         if name == "gate":
-            s.add_argument("--results", required=True, help='JSON {"test id": "passed"|...}')
+            s.add_argument(
+                "--results",
+                required=True,
+                help='JSON {"tested_sha": "<candidate head>", "results": {"test id": "passed"|...}}',
+            )
             s.add_argument("--criterion-tests", required=True, help='JSON {"AC1": ["test id"]}')
             s.add_argument("--roles", required=True, help="JSON analyst/test_author/developer ids")
             s.add_argument("--review", required=True, help="JSON reviewer_id/verdict/head_sha")
