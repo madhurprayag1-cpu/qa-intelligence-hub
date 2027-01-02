@@ -11,6 +11,11 @@ const LlmEvalView = lazy(() => import("../LlmEvalView").then((m) => ({ default: 
 export function QaAiTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyDemo: boolean }) {
   return (
     <div className="fade-in qpv-stack-20">
+      <p className="qpv-ai-note" data-testid="ai-offline-note">
+        {qa.aiInfo && !qa.aiInfo.mock_active
+          ? "Answers here come from a live AI provider."
+          : "Answers here come from an offline demo model, not a live AI service."}
+      </p>
       {/* RAG Knowledge Assistant */}
       <RagAssistantCard qa={qa} />
 

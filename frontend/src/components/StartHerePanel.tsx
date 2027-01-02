@@ -14,7 +14,7 @@ export interface StartHerePanelProps {
 }
 
 /**
- * "Start here" panel for first-time visitors: what the site is, who built it,
+ * welcome panel for first-time visitors: what the site is, who built it,
  * a short tour of the main areas and the source code link. The wording only
  * repeats what the README says about the project; it makes no new claims.
  */
@@ -47,13 +47,13 @@ export function StartHerePanel({
     >
       <div className="intro-panel-header">
         <h2 id="intro-panel-title" className="intro-panel-title" tabIndex={-1} ref={headingRef}>
-          Start here
+          Welcome
         </h2>
         <button
           type="button"
           className="btn btn-secondary btn-sm"
           onClick={onDismiss}
-          aria-label="Dismiss the start here panel"
+          aria-label="Dismiss the welcome panel"
           data-testid="intro-panel-dismiss"
         >
           Dismiss
