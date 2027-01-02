@@ -1,6 +1,6 @@
 name: Publish Test Explorer evidence
 
-# Weekly (and on demand), take the Test Explorer snapshot built by the latest
+# Daily (and on demand), take the Test Explorer snapshot built by the latest
 # green CI run on main and propose it as a PR, with tests/catalog regenerated so
 # catalog statuses follow the new evidence (evidence-check.yml would fail
 # otherwise). It never merges anything: the PR goes through the normal
@@ -13,7 +13,9 @@ name: Publish Test Explorer evidence
 #             names from the artifact, pushes the branch and opens the PR.
 on:
   schedule:
-    - cron: "17 5 * * 1" # Mondays 05:17 UTC
+    # Daily, not weekly: CI artifacts expire after 30 days and the run list is
+    # read 50 at a time, so a weekly pull can let real runs expire unrecorded.
+    - cron: "17 5 * * *" # 05:17 UTC
   workflow_dispatch:
 
 concurrency:
