@@ -1,0 +1,67 @@
+name: Authz HTTP Observer
+
+# Review-only evidence: qa-engine/authz_http_observer.py sends a real HTTP
+# request for every authorization matrix case (edge and app mode, every
+# identity) to a throwaway local API on this runner and checks the answer
+# against the policy of a PRIOR revision, read as text. It also checks the
+# request-id echo and one matching structured log line per case. No secrets,
+# no deployment, no release authority. Not a required check.
+on:
+  pull_request:
+    paths:
+      - "backend/app/**"
+      - "domains/**"
+      - "tests/security/authz_matrix_policy.py"
+      - "docs/SECURITY_ENDPOINT_INVENTORY.md"
+      - "qa-engine/authz_http_observer.py"
+      - ".github/workflows/authz-http-observer.yml"
+  workflow_dispatch:
+    inputs:
+      prior:
+        description: "Prior revision whose policy is the oracle (default: the commit before HEAD)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: authz-http-observer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  observe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: .:backend:qa-engine:ai-engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Observe every authorization case
+        env:
+          PRIOR_INPUT: ${{ inputs.prior }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          PRIOR="${PRIOR_INPUT:-${BASE_SHA:-$(git rev-parse HEAD^)}}"
+          mkdir -p test-results/authz
+          python qa-engine/authz_http_observer.py --prior "$PRIOR" --out test-results/authz/observations.json | tee test-results/authz/observer.log
+          {
+            echo "### Authz HTTP observer"
+            echo "Candidate: \`$(git rev-parse HEAD)\`, oracle policy from \`$PRIOR\`"
+            grep -E '^(TOTAL|BAD)' test-results/authz/observer.log
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: authz-http-observations
+          path: test-results/authz/
+          if-no-files-found: warn

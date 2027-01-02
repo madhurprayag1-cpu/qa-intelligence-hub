@@ -1,0 +1,114 @@
+name: Evidence audit
+
+# Read-only audit of how much of one exact CI run is independently proven.
+# Input: the run id of a completed primary CI run on main. The workflow
+# downloads that run's per-runner native evidence, rebuilds each manifest from
+# the original report and event files (qa-engine/proof_inventory.py), and
+# publishes counts of verified, partial and unverified cases. No operands, raw
+# logs or source text are emitted. It grants no release authority.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run id of a completed CI run on main (empty: latest successful)"
+        required: false
+        type: string
+  pull_request:
+    paths:
+      - ".github/workflows/evidence-audit.yml"
+      - "qa-engine/proof_inventory.py"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: evidence-audit-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET_RUN: ${{ inputs.run_id }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Resolve and validate the target run
+        id: target
+        run: |
+          set -euo pipefail
+          if [ -z "$TARGET_RUN" ]; then
+            TARGET_RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].id')"
+          fi
+          echo "run=$TARGET_RUN" >> "$GITHUB_OUTPUT"
+          [[ "$TARGET_RUN" =~ ^[0-9]{1,20}$ ]] || { echo "Invalid run id"; exit 1; }
+          info="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TARGET_RUN" \
+            --jq '[.head_sha,.head_branch,.event,.conclusion,.path,.run_attempt]|@tsv')"
+          IFS=$'\t' read -r sha branch event conclusion path attempt <<<"$info"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Bad SHA"; exit 1; }
+          test "$branch" = "main" || { echo "Run is not on main"; exit 1; }
+          test "$conclusion" = "success" || { echo "Run did not succeed: $conclusion"; exit 1; }
+          case "$path" in .github/workflows/ci.yml*) ;; *) echo "Not the primary CI workflow: $path"; exit 1;; esac
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "attempt=$attempt" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-evidence-backend
+          path: ${{ runner.temp }}/ev/backend
+          run-id: ${{ steps.target.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-evidence-vitest
+          path: ${{ runner.temp }}/ev/vitest
+          run-id: ${{ steps.target.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-evidence-e2e
+          path: ${{ runner.temp }}/ev/e2e
+          run-id: ${{ steps.target.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Install dependencies
+        run: pip install -r backend/requirements-dev.txt
+      - name: Audit each runner
+        env:
+          SHA: ${{ steps.target.outputs.sha }}
+          TARGET_RUN: ${{ steps.target.outputs.run }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/audit"; mkdir -p "$out"
+          ev="$RUNNER_TEMP/ev"
+          python qa-engine/proof_inventory.py --revision "$SHA" --review-source-root . \
+            --manifest "$ev/backend/case-evidence-manifest.json" \
+            --report "$ev/backend/pytest-report.xml" --events "$ev/backend/pytest-case-evidence.jsonl" \
+            --output-json "$out/pytest.json" --output-markdown "$out/pytest.md"
+          python qa-engine/proof_inventory.py --revision "$SHA" --review-source-root . \
+            --manifest "$ev/vitest/case-evidence-manifest.json" \
+            --report "$ev/vitest/vitest-report.xml" --events "$ev/vitest/vitest-case-evidence.json" \
+            --output-json "$out/vitest.json" --output-markdown "$out/vitest.md"
+          python qa-engine/proof_inventory.py --revision "$SHA" --review-source-root . \
+            --manifest "$ev/e2e/case-evidence-manifest.json" \
+            --report "$ev/e2e/playwright-report.json" --events "$ev/e2e/playwright-step-evidence.json" \
+            --output-json "$out/playwright.json" --output-markdown "$out/playwright.md"
+          for r in pytest vitest playwright; do
+            echo "== $r =="; cat "$out/$r.md"
+          done
+          {
+            echo "## Evidence audit for \`$SHA\` (CI run $TARGET_RUN)"
+            for r in pytest vitest playwright; do echo; echo "### $r"; cat "$out/$r.md"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-audit
+          path: ${{ runner.temp }}/audit/
+          retention-days: 30
