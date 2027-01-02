@@ -342,8 +342,16 @@ def captured_pytest_comparisons(events):
                 "assertion_pass",
                 "synthetic_comparison",
                 "http_status_comparison",
+                "gate_threshold_observation",
                 "session_finish",
             ),
+            "Malformed native Pytest event",
+        )
+        # The quality-gate threshold observation is recorded evidence of a gate
+        # unit test. It is never a comparison and never counts as proof here.
+        require(
+            row.get("event") != "gate_threshold_observation"
+            or (isinstance(row.get("nodeid"), str) and isinstance(row.get("observation"), dict)),
             "Malformed native Pytest event",
         )
         identity = row.get("junit_identity")
@@ -377,13 +385,23 @@ def captured_pytest_comparisons(events):
     return result
 
 
-def captured_vitest_comparisons(events):
+def captured_vitest_comparisons(events, tolerate_uncaptured=False):
     result = {}
     for row in document(events)["cases"]:
         stable = f"vitest::{row['classname']}::{row['name']}"
         require(stable not in result, "Duplicate native Vitest identity")
         captured = Counter()
+        if tolerate_uncaptured and "comparisonEvidenceGaps" not in row and "syntheticComparisons" not in row:
+            # Scoped gate only: a case with no capture fields at all proves nothing,
+            # so it is unverified and cannot satisfy a registered contract.
+            result[stable] = captured
+            continue
         gap_count = row.get("comparisonEvidenceGaps")
+        if tolerate_uncaptured and type(gap_count) is int and gap_count > 0:
+            # Scoped gate only: capture lost comparisons for this case, so it proves
+            # nothing (empty set). A registered contract can then never verify it.
+            result[stable] = captured
+            continue
         require(
             type(gap_count) is int and gap_count == 0, "Missing, malformed or nonzero Vitest comparison evidence gap"
         )
@@ -441,7 +459,7 @@ def playwright_case_identities(report):
     return result
 
 
-def captured_playwright_comparisons(events, identities):
+def captured_playwright_comparisons(events, identities, tolerate_uncaptured=False):
     result = {}
     for row in document(events)["cases"]:
         key = (row.get("test_id"), row.get("project"))
@@ -454,8 +472,13 @@ def captured_playwright_comparisons(events, identities):
         )
         steps = row.get("steps")
         require(isinstance(steps, list), "Missing or malformed Playwright step evidence")
+        gapped = False
         for step in steps:
             require(isinstance(step, dict), "Malformed Playwright step evidence")
+            if tolerate_uncaptured and step.get("synthetic_equality_gap") is True:
+                # Scoped gate only: a lost comparison leaves the case unverified (empty set).
+                gapped = True
+                continue
             require(
                 step.get("synthetic_equality_gap", False) is False,
                 "Malformed or nonzero Playwright comparison evidence gap",
@@ -476,31 +499,61 @@ def captured_playwright_comparisons(events, identities):
             token = comparison_token("typed_equality", item.get("expected"), item.get("actual"), item.get("source"))
             require(token is not None, "Invalid typed Playwright operand/source")
             captured[token] += 1
-        result[stable] = captured
+        result[stable] = Counter() if gapped else captured
     return result
 
 
-def native_semantic_cases(report, events, manifest, runner):
+# The public snapshot withholds unsafe test identifiers and replaces them with a
+# digest (qa-engine/export_test_history.py safe_id and qa-engine/ci_evidence_snapshot.py
+# sanitize_public_record). The gate recomputes the same public form from the raw
+# native identity, so a withheld identifier still matches exactly and only exactly.
+_PUBLIC_IDENTITY = re.compile(r"(?:pytest|vitest|playwright)::[A-Za-z0-9_./:\[\]{}() ,|+=?>#%&!~-]{1,768}")
+
+
+def public_identity(raw):
+    safe = (
+        isinstance(raw, str)
+        and _PUBLIC_IDENTITY.fullmatch(raw) is not None
+        and not re.search(r"(?:[A-Za-z0-9]{48,}|eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)", raw)
+        and not any(
+            marker in raw.lower()
+            for marker in ("https:", "http:", "bearer ", "password=", "token=", "secret=", "api_key=")
+        )
+    )
+    if safe:
+        return raw
+    runner = raw.split("::", 1)[0]
+    runner = runner if runner in {"pytest", "vitest", "playwright"} else "pytest"
+    return f"{runner}::redacted-id-{hashlib.sha256(raw.encode()).hexdigest()[:32]}"
+
+
+def native_semantic_cases(report, events, manifest, runner, tolerate_uncaptured=False):
     if runner == "playwright":
         identities = playwright_case_identities(report)
         expected = {(case["identity"][2], case["identity"][1]) for case in manifest["cases"]}
         require(set(identities) == expected, "Independent native Playwright IDs disagree")
         native_ids = dict(identities.values())
-        captured = captured_playwright_comparisons(events, identities)
+        captured = captured_playwright_comparisons(events, identities, tolerate_uncaptured)
     else:
         native_ids = {
             f"{runner}::{case['identity'][0]}::{case['identity'][1]}": f"{runner}::{case['identity'][0]}::{case['identity'][1]}"
             for case in manifest["cases"]
         }
-        captured = captured_pytest_comparisons(events) if runner == "pytest" else captured_vitest_comparisons(events)
+        captured = (
+            captured_pytest_comparisons(events)
+            if runner == "pytest"
+            else captured_vitest_comparisons(events, tolerate_uncaptured)
+        )
     require(
         len(native_ids) == manifest["passed"] and set(captured) <= set(native_ids),
         "Native comparison IDs do not match native runner case inventory",
     )
-    return {
-        stable: {"test_id": test_id, "comparisons": captured.get(stable, Counter())}
+    result = {
+        public_identity(stable): {"test_id": public_identity(test_id), "comparisons": captured.get(stable, Counter())}
         for stable, test_id in native_ids.items()
     }
+    require(len(result) == len(native_ids), "Public native identities collide")
+    return result
 
 
 def comparison_verified(record, proof):
@@ -613,7 +666,9 @@ def verify_registry(records, registry, registry_revision, canonical_digest, sha)
         )
 
 
-def runner_artifact(run_id, attempt, sha, artifact_name, report_name, events_name, runner, job, project=None):
+def runner_artifact(
+    run_id, attempt, sha, artifact_name, report_name, events_name, runner, job, project=None, tolerate_uncaptured=False
+):
     # Base-trusted reporter recomputes raw report and event validation. Missing
     # trusted schema on the prior main revision is intentionally a hard blocker.
     raw = artifact(run_id, sha, artifact_name)
@@ -630,7 +685,7 @@ def runner_artifact(run_id, attempt, sha, artifact_name, report_name, events_nam
         events=events,
     )
     require(observed == expected, f"Native {artifact_name} proof does not match raw report/events/attempt")
-    observed["semantic_cases"] = native_semantic_cases(report, events, observed, runner)
+    observed["semantic_cases"] = native_semantic_cases(report, events, observed, runner, tolerate_uncaptured)
     return observed
 
 
@@ -669,9 +724,11 @@ def gate(sha, registry_revision, expected_raw_digest):
     sidecar_name = f"RUN-CI-{run_id}-{sha[:8].upper()}" + (f"-A{attempt}" if attempt > 1 else "")
     sidecar = archive_file(raw_snapshot, f"{sidecar_name}.json.gz.b64")
     primary = {}
-    for agent, (_field, name, report, events, runner, job) in RUNNERS.items():
-        primary[agent] = runner_artifact(run_id, attempt, sha, name, report, events, runner, job)
     required_ids = scoped_required_ids(registry)
+    for agent, (_field, name, report, events, runner, job) in RUNNERS.items():
+        primary[agent] = runner_artifact(
+            run_id, attempt, sha, name, report, events, runner, job, tolerate_uncaptured=required_ids is not None
+        )
     records = validate_snapshot(manifest, sidecar, sha, run_id, attempt, primary, required_ids)
     matrix_id, matrix_attempt = native_attempt(
         checks, sha, tuple(f"E2E ({name})" for name in MATRIX), "nightly-cross-browser.yml"
@@ -687,6 +744,7 @@ def gate(sha, registry_revision, expected_raw_digest):
             "playwright",
             "e2e",
             project,
+            tolerate_uncaptured=required_ids is not None,
         )
         records.extend(matrix_semantic_records(evidence, sha, project, required_ids))
     verify_registry(records, registry, registry_revision, canonical_digest, sha)

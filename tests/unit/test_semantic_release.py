@@ -227,6 +227,47 @@ def test_exact_raw_native_comparison_source_and_types():
             gate.captured_pytest_comparisons("\n".join(json.dumps(event) for event in broken).encode())
 
 
+def test_gate_threshold_observation_events_are_accepted_but_never_count_as_proof():
+    stage = {"event": "stage", "junit_identity": ["tests.Example", "test_a"], "nodeid": "node"}
+    observation = {"event": "gate_threshold_observation", "nodeid": "node", "observation": {"calls": []}}
+    raw = "\n".join(json.dumps(row) for row in (stage, observation)).encode()
+    assert gate.captured_pytest_comparisons(raw) == {}
+    for broken in (
+        {"event": "gate_threshold_observation", "nodeid": "node"},
+        {"event": "gate_threshold_observation", "nodeid": 1, "observation": {}},
+        {"event": "gate_threshold_observation", "nodeid": "node", "observation": []},
+        {"event": "unknown_event", "nodeid": "node"},
+    ):
+        with pytest.raises(gate.Blocked, match="Malformed native Pytest event"):
+            gate.captured_pytest_comparisons("\n".join(json.dumps(row) for row in (stage, broken)).encode())
+
+
+def test_public_identity_matches_the_snapshot_redaction_exactly():
+    import hashlib
+
+    safe = "pytest::tests.security.test_authz_matrix::test_authz_matrix[edge|GET /x/{id}|anonymous]"
+    assert gate.public_identity(safe) == safe
+    unsafe = "pytest::tests.Example::test_a[https://example.test/a]"
+    expected = "pytest::redacted-id-" + hashlib.sha256(unsafe.encode()).hexdigest()[:32]
+    assert gate.public_identity(unsafe) == expected
+    secret_like = "vitest::src/x.test.ts::token=abc"
+    assert (
+        gate.public_identity(secret_like)
+        == "vitest::redacted-id-" + hashlib.sha256(secret_like.encode()).hexdigest()[:32]
+    )
+    long_run = "pytest::tests.Example::test_" + "A" * 60
+    assert gate.public_identity(long_run).startswith("pytest::redacted-id-")
+
+    # The gate's copy must never drift from the producer's rule (export_test_history.safe_id).
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "qa-engine"))
+    import export_test_history
+
+    for raw in (safe, unsafe, secret_like, long_run, "pytest::a::b c", "pytest::a::b\n", "pytest::a::caf\u00e9"):
+        assert (gate.public_identity(raw) == raw) == export_test_history.safe_id(raw)
+
+
 def test_native_artifact_digest_is_mandatory(monkeypatch):
     raw = b"some immutable ZIP bytes"
     entry = {
@@ -340,6 +381,25 @@ def test_vitest_explicit_comparison_multiset_and_wrong_attempt():
         gate.captured_vitest_comparisons(json.dumps({"cases": [row]}).encode())
 
 
+def test_scoped_gate_tolerates_vitest_cases_with_no_capture_fields_but_never_partial_ones():
+    bare = {"classname": "src/example.test.ts", "name": "plain", "file": "frontend/src/example.test.ts"}
+    raw = json.dumps({"cases": [bare]}).encode()
+    with pytest.raises(gate.Blocked, match="comparison evidence gap"):
+        gate.captured_vitest_comparisons(raw)
+    assert gate.captured_vitest_comparisons(raw, tolerate_uncaptured=True) == {
+        "vitest::src/example.test.ts::plain": Counter()
+    }
+    gapped = {**bare, "comparisonEvidenceGaps": 4, "syntheticComparisons": []}
+    with pytest.raises(gate.Blocked, match="comparison evidence gap"):
+        gate.captured_vitest_comparisons(json.dumps({"cases": [gapped]}).encode())
+    assert gate.captured_vitest_comparisons(json.dumps({"cases": [gapped]}).encode(), True) == {
+        "vitest::src/example.test.ts::plain": Counter()
+    }
+    for partial in ({"comparisonEvidenceGaps": -1}, {"comparisonEvidenceGaps": None}, {"syntheticComparisons": []}):
+        with pytest.raises(gate.Blocked):
+            gate.captured_vitest_comparisons(json.dumps({"cases": [{**bare, **partial}]}).encode(), True)
+
+
 def test_playwright_independent_stable_ids_and_matrix_proof():
     report = {
         "suites": [
@@ -377,6 +437,14 @@ def test_playwright_independent_stable_ids_and_matrix_proof():
         "events_sha256": "2" * 64,
         "semantic_cases": {stable: {"test_id": identities[("spec", "firefox")][1], "comparisons": captured[stable]}},
     }
+    gapped_event = {**event, "steps": [{**step, "synthetic_equality_gap": True}]}
+    raw_gapped = json.dumps({"cases": [gapped_event]}).encode()
+    with pytest.raises(gate.Blocked, match="comparison evidence gap"):
+        gate.captured_playwright_comparisons(raw_gapped, identities)
+    assert gate.captured_playwright_comparisons(raw_gapped, identities, True) == {stable: Counter()}
+    malformed = json.dumps({"cases": [{**event, "steps": [{**step, "synthetic_equality_gap": "yes"}]}]}).encode()
+    with pytest.raises(gate.Blocked, match="comparison evidence gap"):
+        gate.captured_playwright_comparisons(malformed, identities, True)
     records = gate.matrix_semantic_records(evidence, SHA, "firefox")
     registry = {
         "schema_version": 1,
