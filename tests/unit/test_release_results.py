@@ -43,7 +43,7 @@ def _doc(sha=SHA, run=RUN, **over):
 
 def _encode(doc, raw=None):
     body = raw if raw is not None else json.dumps(doc).encode()
-    return base64.b64encode(gzip.compress(body))
+    return base64.b64encode(gzip.compress(body, mtime=0))
 
 
 @pytest.mark.requirement("REQ-RESULTS-001")
@@ -79,6 +79,7 @@ def test_a_file_for_another_commit_or_with_bad_content_is_rejected(mutate):
 @pytest.mark.parametrize(
     "encoded",
     [b"!!not base64!!", base64.b64encode(b"not gzip"), _encode(None, raw=b"[1]"), _encode(None, raw=b"{")],
+    ids=["not-base64", "not-gzip", "json-array", "broken-json"],
 )
 def test_garbage_is_rejected(encoded):
     with pytest.raises(release_results.InvalidResults):
