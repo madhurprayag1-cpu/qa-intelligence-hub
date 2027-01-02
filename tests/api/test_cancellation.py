@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -148,3 +150,37 @@ def test_cancel_nonexistent_booking_fails(client: TestClient):
     with authenticated(client):
         res = client.post("/bookings/99999999/cancel")
     assert res.status_code == 404
+
+
+@pytest.mark.requirement("REQ-CANCEL-001")
+def test_cancel_refunds_the_amount_actually_paid(client: TestClient, db_session: Session):
+    """The refund is the payment amount, not the booking fare, when the two differ."""
+    flight = (
+        db_session.query(Flight).filter(Flight.active.is_(True), Flight.available_seats > 5, not_departed()).first()
+    )
+    assert flight is not None
+    with authenticated(client):
+        b_res = client.post(
+            "/bookings",
+            json={
+                "flight_id": flight.id,
+                "passenger_name": "Paid Amount Tester",
+                "passenger_email": "paidamount@qahub.io",
+                "seats": 1,
+            },
+        )
+        assert b_res.status_code == 201
+        booking_id = b_res.json()["id"]
+        pay_res = client.post("/payments", json={"booking_id": booking_id, "method": "CREDIT_CARD"})
+    assert pay_res.status_code == 201
+
+    payment = db_session.query(Payment).filter(Payment.booking_id == booking_id).one()
+    fare = float(b_res.json()["total_amount"])
+    payment.amount = Decimal(str(fare)) + Decimal("12.34")
+    db_session.commit()
+
+    with authenticated(client):
+        cancel_res = client.post(f"/bookings/{booking_id}/cancel")
+    assert cancel_res.status_code == 200
+    assert cancel_res.json()["refund_status"] == "REFUNDED"
+    assert cancel_res.json()["refund_amount"] == pytest.approx(fare + 12.34)

@@ -15,6 +15,7 @@ permissions:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -43,6 +44,7 @@ jobs:
   alert:
     name: Alert on failure or recovery
     needs: analyze
+    timeout-minutes: 10
     # Scheduled and main-branch runs only; pull requests are validation runs.
     if: >-
       always() && needs.analyze.result != 'skipped' &&

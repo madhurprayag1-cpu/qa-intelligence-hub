@@ -53,7 +53,7 @@ def rag_report_root(monkeypatch, tmp_path):
         ("DEF-002", "STALE_SEAT_INVENTORY", "backend/app/routers/bookings.py"),
         ("DEF-003", "PAYMENT_GATEWAY_TIMEOUT", "backend/app/routers/payments.py"),
         ("DEF-004", "RAG_UNGROUNDED_HALLUCINATION", "ai-engine/rag.py"),
-        ("DEF-005", "SQL_INJECTION_VULNERABILITY", "backend/app/routers/bookings.py"),
+        ("DEF-005", "SCHEMA_CONTRACT_VIOLATION", "backend/app/routers/bookings.py"),
     ],
 )
 def test_synthesize_code_patch_all_five_defects(defect_id, expected_name, expected_file):
@@ -77,6 +77,8 @@ def test_defect_alias_normalization():
     assert normalize_defect_id("RAG_UNGROUNDED_HALLUCINATION") == "DEF-004"
     assert normalize_defect_id("SCHEMA_CONTRACT_VIOLATION") == "DEF-005"
     assert normalize_defect_id("def-001") == "DEF-001"
+    # DEF-005 is the schema contract defect; SQL injection is not a defect in this pack.
+    assert normalize_defect_id("SQL_INJECTION_VULNERABILITY") == "SQL_INJECTION_VULNERABILITY"
 
 
 # --- 2. Defect Resolution Verification ---
