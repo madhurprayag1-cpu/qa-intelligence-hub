@@ -411,6 +411,14 @@ def test_playwright_independent_stable_ids_and_matrix_proof():
         "events_sha256": "2" * 64,
         "semantic_cases": {stable: {"test_id": identities[("spec", "firefox")][1], "comparisons": captured[stable]}},
     }
+    gapped_event = {**event, "steps": [{**step, "synthetic_equality_gap": True}]}
+    raw_gapped = json.dumps({"cases": [gapped_event]}).encode()
+    with pytest.raises(gate.Blocked, match="comparison evidence gap"):
+        gate.captured_playwright_comparisons(raw_gapped, identities)
+    assert gate.captured_playwright_comparisons(raw_gapped, identities, True) == {stable: Counter()}
+    malformed = json.dumps({"cases": [{**event, "steps": [{**step, "synthetic_equality_gap": "yes"}]}]}).encode()
+    with pytest.raises(gate.Blocked, match="comparison evidence gap"):
+        gate.captured_playwright_comparisons(malformed, identities, True)
     records = gate.matrix_semantic_records(evidence, SHA, "firefox")
     registry = {
         "schema_version": 1,
