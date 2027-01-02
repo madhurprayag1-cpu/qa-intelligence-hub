@@ -138,7 +138,9 @@ def _test_file_candidates(test_id: str | None) -> list[tuple[str, bool]]:
         return [("/".join(parts[:n]) + ".py", True) for n in range(len(parts), 0, -1)]
     if layer in {"playwright", "vitest"} and target:
         name = re.sub(r":[0-9]+$", "", target).rsplit("/", 1)[-1]
-        return [(name, False)] if name else []
+        # A redacted identity ("redacted-id-<hash>") names no file: it must not be read as one.
+        if re.fullmatch(r"[A-Za-z0-9_.-]+\.(?:spec|test)\.[cm]?[jt]sx?", name):
+            return [(name, False)]
     return []
 
 
@@ -146,14 +148,15 @@ def _test_file_changed(changes: dict, test_ids: list[str | None]) -> bool | None
     files = changes.get("changed_files")
     if not isinstance(files, list):
         return None
-    candidates = [c for test_id in test_ids for c in _test_file_candidates(test_id)]
+    resolved = [_test_file_candidates(test_id) for test_id in test_ids]
+    candidates = [c for group in resolved for c in group]
     if not candidates:
         return None
     for name, exact in candidates:
         if any(isinstance(f, str) and (f == name if exact else f == name or f.endswith("/" + name)) for f in files):
             return True
-    # A truncated list cannot prove the file is unchanged.
-    return None if changes.get("files_truncated") else False
+    # A truncated list, or an id that names no file, cannot prove the file is unchanged.
+    return None if changes.get("files_truncated") or not all(resolved) else False
 
 
 def _explain(older: dict, newer: dict, older_result: dict | None, newer_result: dict | None) -> dict:
