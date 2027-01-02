@@ -20,13 +20,13 @@ function validSha(sha: string | null | undefined): string | null {
   return sha && SHA_PATTERN.test(sha) ? sha : null;
 }
 
-function ageInDays(
+function ageInMs(
   timestamp: string | null | undefined,
   now: number,
 ): number | null {
   if (!timestamp) return null;
   const time = new Date(timestamp).getTime();
-  return Number.isNaN(time) ? null : Math.floor((now - time) / DAY_MS);
+  return Number.isNaN(time) ? null : now - time;
 }
 
 /**
@@ -47,8 +47,9 @@ export function EvidenceFreshnessNotice({
   if (freshness.status === "CURRENT_REVISION") return null;
   const snapshotSha = validSha(freshness.snapshot_commit_sha);
   const servingSha = validSha(freshness.serving_commit_sha);
-  const age = ageInDays(freshness.snapshot_timestamp, now);
-  const old = age !== null && age > STALE_AFTER_DAYS;
+  const ageMs = ageInMs(freshness.snapshot_timestamp, now);
+  const old = ageMs !== null && ageMs > STALE_AFTER_DAYS * DAY_MS;
+  const age = ageMs === null ? null : Math.floor(ageMs / DAY_MS);
   const unknown =
     freshness.status !== "HISTORICAL_REVISION" || !servingSha || !snapshotSha;
   const strong = unknown || old;

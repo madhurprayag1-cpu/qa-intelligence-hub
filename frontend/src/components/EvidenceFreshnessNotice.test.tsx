@@ -70,6 +70,16 @@ describe("EvidenceFreshnessNotice", () => {
     expect(box).toHaveTextContent("13 days ago");
   });
 
+  it("warns strongly just beyond 7 days, and stays calm at exactly 7 days", () => {
+    const base = { status: "HISTORICAL_REVISION", snapshot_commit_sha: SNAP, serving_commit_sha: LIVE };
+    const { unmount } = show({ ...base, snapshot_timestamp: "2026-12-26T11:00:00Z" });
+    expect(screen.getByTestId("evidence-freshness-warning")).toHaveAttribute("data-tone", "warning");
+    expect(screen.getByTestId("evidence-freshness-warning")).toHaveTextContent("7 days ago");
+    unmount();
+    show({ ...base, snapshot_timestamp: "2026-12-26T12:00:00Z" });
+    expect(screen.getByTestId("evidence-freshness-warning")).toHaveAttribute("data-tone", "info");
+  });
+
   it("warns strongly, with no checks link, when the live revision is unknown", () => {
     show({
       status: "UNKNOWN",
