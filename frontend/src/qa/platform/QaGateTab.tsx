@@ -127,7 +127,7 @@ export function QaGateTab({ qa, readOnlyDemo }: { qa: QaPlatformState; readOnlyD
           {...writeActionProps(readOnlyDemo, gateLoading)}
           data-testid="evaluate-gate-btn"
         >
-          {gateLoading ? <span className="spinner" /> : "Evaluate Example Inputs ➔"}
+          {gateLoading ? <span className="spinner" role="img" aria-label="Loading" /> : "Evaluate Example Inputs ➔"}
         </button>
       </div>
 

@@ -61,7 +61,7 @@ export function RcaAgentCard({ qa }: { qa: QaPlatformState }) {
             disabled={rcaLoading}
             data-testid="run-rca-btn"
           >
-            {rcaLoading ? <span className="spinner" /> : "Run RCA Assistant ➔"}
+            {rcaLoading ? <span className="spinner" role="img" aria-label="Loading" /> : "Run RCA Assistant ➔"}
           </button>
         </div>
       </form>
