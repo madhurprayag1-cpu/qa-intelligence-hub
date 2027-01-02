@@ -130,6 +130,35 @@ jobs:
                       print("FIRST UNVERIFIED in scope", scope[sid], sid)
               return True  # diagnostic only: count every required case instead of stopping at the first
           gate.comparison_verified = cv
+          orig_verify = gate.verify_registry
+          def vr(records, registry, rev, canon, sha_):
+              import collections
+              gaps = collections.Counter()
+              sample = {}
+              for r in records:
+                  if r.get("stable_test_id") in scope:
+                      continue
+                  reasons = []
+                  if r.get("evidence_gap") not in (None, False):
+                      reasons.append("evidence_gap=" + repr(r.get("evidence_gap")))
+                  if r.get("commit_sha") != sha_:
+                      reasons.append("commit_sha")
+                  if r.get("status") != "PASS":
+                      reasons.append("status=" + str(r.get("status")))
+                  items = r.get("proof_items")
+                  if not isinstance(items, list):
+                      reasons.append("proof_items not list")
+                  elif any(not isinstance(i, dict) for i in items):
+                      reasons.append("proof item not dict")
+                  elif any(i.get("kind") == "coverage_notice" for i in items):
+                      reasons.append("coverage_notice")
+                  for why in reasons:
+                      gaps[why] += 1
+                      sample.setdefault(why, r.get("stable_test_id"))
+              print("UNREGISTERED NOT CLEAN reasons:", dict(gaps))
+              print("UNREGISTERED samples:", json.dumps(sample)[:800])
+              return orig_verify(records, registry, rev, canon, sha_)
+          gate.verify_registry = vr
           orig_require = gate.require
           def req(cond, msg):
               if not cond and msg.startswith("Required comparison"):
