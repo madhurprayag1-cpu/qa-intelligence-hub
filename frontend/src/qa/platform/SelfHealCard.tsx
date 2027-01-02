@@ -131,7 +131,7 @@ export function SelfHealCard({ qa }: { qa: QaPlatformState }) {
           disabled={healLoading}
           data-testid="heal-selector-btn"
         >
-          {healLoading ? <span className="spinner" /> : "🩺 Suggest a Locator"}
+          {healLoading ? <span className="spinner" role="img" aria-label="Loading" /> : "🩺 Suggest a Locator"}
         </button>
       </form>
 

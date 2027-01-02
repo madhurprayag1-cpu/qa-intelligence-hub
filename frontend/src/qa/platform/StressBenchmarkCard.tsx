@@ -104,7 +104,7 @@ export function StressBenchmarkCard({ qa, readOnlyDemo }: { qa: QaPlatformState;
           {...writeActionProps(readOnlyDemo, stressLoading)}
           data-testid="run-stress-btn"
         >
-          {stressLoading ? <span className="spinner" /> : "⚡ Run In-process Benchmark"}
+          {stressLoading ? <span className="spinner" role="img" aria-label="Loading" /> : "⚡ Run In-process Benchmark"}
         </button>
       </form>
 

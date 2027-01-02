@@ -136,7 +136,7 @@ export function SecurityAuditCard({ qa, readOnlyDemo }: { qa: QaPlatformState; r
             {...writeActionProps(readOnlyDemo, securityLoading)}
             data-testid="run-security-audit-btn"
           >
-            {securityLoading ? <span className="spinner" /> : "Check Payload ➔"}
+            {securityLoading ? <span className="spinner" role="img" aria-label="Loading" /> : "Check Payload ➔"}
           </button>
         </div>
       </form>
