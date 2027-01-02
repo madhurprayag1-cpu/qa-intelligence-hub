@@ -76,7 +76,10 @@ def test_list_tests_endpoint_with_status_filtering(client: TestClient):
 def test_get_individual_test_details_are_the_stored_record(client: TestClient):
     """Every value of a detail answer is stored in the snapshot, or is a plan text of the catalog."""
     run_id, records = evidence_explorer.get_run_records()
-    for rec in (records[0], records[-1]):
+    # Vitest records of a real CI run are not in the pytest/Playwright catalog, so the
+    # catalog-based comparison below uses the first and last record that has an entry.
+    cataloged = [r for r in records if evidence_explorer.get_capability_for_test(r["test_id"])]
+    for rec in (cataloged[0], cataloged[-1]):
         resp = client.get(f"/qa/tests/{quote(rec['test_id'], safe='')}")
         assert resp.status_code == 200
         detail = resp.json()
@@ -109,6 +112,22 @@ def test_get_individual_test_details_are_the_stored_record(client: TestClient):
         assert detail["execution_id"] == ""
         for field in ("http_method", "endpoint", "response_status", "response_validation"):
             assert detail[field] is None, field
+
+
+def test_a_stored_record_without_a_catalog_entry_still_answers_with_its_stored_values(client: TestClient):
+    """A Vitest case of a real CI run has no plan text: the answer keeps the stored facts and leaves plan fields empty."""
+    run_id, records = evidence_explorer.get_run_records()
+    uncataloged = [r for r in records if evidence_explorer.get_capability_for_test(r["test_id"]) is None]
+    assert uncataloged, "the stored run is expected to hold records the catalog does not list"
+    for rec in (uncataloged[0], uncataloged[-1]):
+        resp = client.get(f"/qa/tests/{quote(rec['test_id'], safe='')}")
+        assert resp.status_code == 200
+        detail = resp.json()
+        assert detail["run_id"] == run_id
+        assert detail["test_id"] == rec["test_id"]
+        assert detail["status"] == rec["status"]
+        assert detail["priority"] is None
+        assert detail["preconditions"] is None
 
 
 def test_test_without_a_record_in_the_chosen_run_is_not_found(client: TestClient):

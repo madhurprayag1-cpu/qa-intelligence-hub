@@ -556,7 +556,7 @@ def rate_cdr(
     if dedup_key in _PROCESSED_CDR_KEYS and not double_billing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"DUPLICATE_USAGE: CDR with key {dedup_key} already rated within deduplication window",
+            detail="DUPLICATE_USAGE: an identical CDR was already rated within the deduplication window",
         )
 
     if defect is TelecomDefectType.CDR_OVERAGE_MISCALCULATION and cdr.call_type == CallType.DATA:
@@ -577,9 +577,9 @@ def rate_cdr(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"DUPLICATE_USAGE: CDR {cdr.cdr_id} has already been rated",
             )
-        if cdr.call_type == CallType.VOICE:
+        if cdr.call_type in (CallType.VOICE, CallType.ROAMING_VOICE):
             db_sub.minutes_used += int(cdr.duration_seconds / 60)
-        elif cdr.call_type == CallType.DATA:
+        elif cdr.call_type in (CallType.DATA, CallType.ROAMING_DATA):
             db_sub.data_used_mb += Decimal(str(round(cdr.bytes_transferred / (1024 * 1024), 2)))
         elif cdr.call_type == CallType.SMS:
             db_sub.sms_used += 1

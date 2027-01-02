@@ -112,14 +112,20 @@ MCP_TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "query_rag_knowledge",
-        "description": "Answer a question from one short built-in airline handbook text (baggage, seats, refunds), with citations. It refuses when the text has no match.",
+        "description": "Answer a question from the registered knowledge of one domain (default airline), with citations. It sees only that domain's knowledge and refuses when nothing matches.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "query": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Question about baggage, seats or refunds",
+                    "description": "Question about the selected domain's knowledge",
+                },
+                "domain": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50,
+                    "description": "Registered domain id (default airline)",
                 },
             },
             "required": ["query"],
@@ -387,12 +393,12 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         }
 
     elif name == "query_rag_knowledge":
+        domain_id = str(arguments.get("domain", "airline")).strip().lower()
         pipeline = RAGPipeline()
-        pipeline.ingest_document(
-            document_id="airline_handbook",
-            text="Baggage allowance permits 1 carry-on up to 8kg free. Standard checked bags are 23kg at 35 EUR. Extra legroom exit row seats cost 45 EUR. Refunds are issued on cancelled tickets within 48 hours.",
-        )
-        rag_res = _run(pipeline.query(arguments["query"]))
+        pipeline.bootstrap_registered_domains()
+        if not any(c.metadata.get("domain") == domain_id for c in pipeline.index._chunks.values()):
+            raise ValueError(f"Unknown domain '{domain_id}'")
+        rag_res = _run(pipeline.query(arguments["query"], domain=domain_id))
         return {
             "tool": name,
             "status": "success",

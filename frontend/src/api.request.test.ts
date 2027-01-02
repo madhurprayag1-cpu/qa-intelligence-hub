@@ -1,10 +1,27 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { API_BASE, ApiError, PUBLIC_DEMO_BLOCKED_DETAIL, PUBLIC_DEMO_FRIENDLY_MESSAGE, isAbortError, logout, request } from "./api";
+import {
+  API_BASE,
+  ApiError,
+  PUBLIC_DEMO_BLOCKED_DETAIL,
+  PUBLIC_DEMO_FRIENDLY_MESSAGE,
+  STAFF_SESSION_EXPIRED_MESSAGE,
+  fetchWithAuthRetry,
+  isAbortError,
+  login,
+  logout,
+  request,
+} from "./api";
 import { jsonResponse, requestHeader, requestUrl, stubFetch, textResponse } from "./test/fetchMock";
 import { at } from "./test/at";
 import { recordNativeSyntheticEqual } from "./test/syntheticComparison";
 
 const TOKEN_KEY = "qa_auth_token";
+
+/** An unsigned, synthetic JWT-shaped token that carries only a role claim. */
+function roleToken(role: string): string {
+  return `h.${btoa(JSON.stringify({ role }))}.s`;
+}
+const EXPIRED_DEMO_TOKEN = roleToken("passenger");
 
 beforeEach(() => {
   logout();
@@ -90,7 +107,7 @@ describe("request<T>()", () => {
   });
 
   it("acquires a session first, then refreshes once and retries after a 401", async () => {
-    window.localStorage.setItem(TOKEN_KEY, "expired-token");
+    window.localStorage.setItem(TOKEN_KEY, EXPIRED_DEMO_TOKEN);
     let domainCalls = 0;
     const fetchMock = stubFetch((url) => {
       if (url.endsWith("/auth/demo-session")) return jsonResponse({ access_token: "fresh-token", user: {} });
@@ -102,9 +119,106 @@ describe("request<T>()", () => {
 
     const domainRequests = fetchMock.mock.calls.filter(([u]) => requestUrl(u).endsWith("/fintech/accounts"));
     expect(domainRequests).toHaveLength(2);
-    expect(requestHeader(at(domainRequests, 0)[1], "Authorization")).toBe("Bearer expired-token");
+    expect(requestHeader(at(domainRequests, 0)[1], "Authorization")).toBe(`Bearer ${EXPIRED_DEMO_TOKEN}`);
     expect(requestHeader(at(domainRequests, 1)[1], "Authorization")).toBe("Bearer fresh-token");
     expect(window.localStorage.getItem(TOKEN_KEY)).toBe("fresh-token");
+  });
+
+  it("does not swap an expired staff session for a demo session: it asks to sign in again", async (ctx) => {
+    const fetchMock = stubFetch((url) => {
+      if (url.endsWith("/auth/login")) return jsonResponse({ access_token: "staff-token", user: { role: "qa_engineer" } });
+      if (url.endsWith("/auth/demo-session")) return jsonResponse({ access_token: "demo-token", user: {} });
+      return jsonResponse({ detail: "expired" }, 401);
+    });
+    await login("qa@qahub.io", "synthetic-password");
+
+    const err = await rejection(request("/qa/gate", { auth: "required" }));
+
+    recordNativeSyntheticEqual(ctx, err.status, 401);
+    expect(err.message).toBe(STAFF_SESSION_EXPIRED_MESSAGE);
+    expect(fetchMock.mock.calls.filter(([u]) => requestUrl(u).endsWith("/auth/demo-session"))).toHaveLength(0);
+    expect(window.localStorage.getItem(TOKEN_KEY)).toBeNull();
+    expect(window.localStorage.getItem("qa_auth_kind")).toBeNull();
+  });
+
+  it("does not swap an expired staff session on the fetchWithAuthRetry path either", async () => {
+    const fetchMock = stubFetch((url) => {
+      if (url.endsWith("/auth/login")) return jsonResponse({ access_token: "staff-token", user: { role: "qa_engineer" } });
+      return jsonResponse({ detail: "expired" }, 401);
+    });
+    await login("qa@qahub.io", "synthetic-password");
+
+    const err = await rejection(fetchWithAuthRetry(`${API_BASE}/bookings`));
+
+    expect(err.message).toBe(STAFF_SESSION_EXPIRED_MESSAGE);
+    expect(fetchMock.mock.calls.filter(([u]) => requestUrl(u).endsWith("/auth/demo-session"))).toHaveLength(0);
+    expect(window.localStorage.getItem(TOKEN_KEY)).toBeNull();
+  });
+
+  it("still refreshes a demo session that the app started by itself", async () => {
+    let calls = 0;
+    stubFetch((url) => {
+      if (url.endsWith("/auth/demo-session")) return jsonResponse({ access_token: `demo-${++calls}`, user: {} });
+      return calls < 2 ? jsonResponse({ detail: "expired" }, 401) : jsonResponse(["ok"]);
+    });
+
+    await expect(request<string[]>("/fintech/accounts", { auth: "required" })).resolves.toEqual(["ok"]);
+    expect(window.localStorage.getItem("qa_auth_kind")).toBe("demo");
+  });
+
+  it("ends every parallel request of an expired staff session, none becomes a demo session", async () => {
+    const fetchMock = stubFetch((url) => {
+      if (url.endsWith("/auth/login")) return jsonResponse({ access_token: "staff-token", user: { role: "qa_engineer" } });
+      if (url.endsWith("/auth/demo-session")) return jsonResponse({ access_token: "demo-token", user: {} });
+      return jsonResponse({ detail: "expired" }, 401);
+    });
+    await login("qa@qahub.io", "synthetic-password");
+
+    const errors = await Promise.all([
+      rejection(request("/a", { auth: "required" })),
+      rejection(request("/b", { auth: "required" })),
+      rejection(request("/c", { auth: "required" })),
+    ]);
+
+    for (const err of errors) expect(err.message).toBe(STAFF_SESSION_EXPIRED_MESSAGE);
+    expect(fetchMock.mock.calls.filter(([u]) => requestUrl(u).endsWith("/auth/demo-session"))).toHaveLength(0);
+    expect(window.localStorage.getItem(TOKEN_KEY)).toBeNull();
+  });
+
+  it("keeps a newer sign-in when an older staff request returns 401 later", async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let logins = 0;
+    stubFetch(async (url) => {
+      if (url.endsWith("/auth/login")) return jsonResponse({ access_token: `staff-${++logins}`, user: { role: "qa_engineer" } });
+      await gate;
+      return jsonResponse({ detail: "expired" }, 401);
+    });
+    await login("qa@qahub.io", "synthetic-password");
+    const older = rejection(request("/slow", { auth: "required" }));
+
+    await login("qa@qahub.io", "synthetic-password");
+    release?.();
+    const err = await older;
+
+    expect(err.message).toBe(STAFF_SESSION_EXPIRED_MESSAGE);
+    expect(window.localStorage.getItem(TOKEN_KEY)).toBe("staff-2");
+    expect(window.localStorage.getItem("qa_auth_kind")).toBe("staff");
+  });
+
+  it("treats a saved token with no marker as staff unless its own role is passenger", async () => {
+    for (const token of [roleToken("qa_engineer"), "opaque-token"]) {
+      window.localStorage.setItem(TOKEN_KEY, token);
+      const fetchMock = stubFetch(() => jsonResponse({ detail: "expired" }, 401));
+
+      const err = await rejection(request("/qa/gate", { auth: "required" }));
+
+      expect(err.message).toBe(STAFF_SESSION_EXPIRED_MESSAGE);
+      expect(fetchMock.mock.calls.filter(([u]) => requestUrl(u).endsWith("/auth/demo-session"))).toHaveLength(0);
+      logout();
+    }
   });
 
   it("shares one session refresh between parallel requests", async () => {
@@ -122,7 +236,7 @@ describe("request<T>()", () => {
   });
 
   it("fails with a 401 ApiError when the retry is still unauthorised", async (ctx) => {
-    window.localStorage.setItem(TOKEN_KEY, "expired-token");
+    window.localStorage.setItem(TOKEN_KEY, EXPIRED_DEMO_TOKEN);
     stubFetch((url) =>
       url.endsWith("/auth/demo-session")
         ? jsonResponse({ access_token: "fresh-token", user: {} })

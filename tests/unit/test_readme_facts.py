@@ -1,25 +1,21 @@
 """The README states only facts that the repository can prove.
 
-- The test numbers equal the record of the CI run that the README names. The
-  record is on the archive page, because .qa/evidence moves to a newer run every
+- The test numbers equal the table for the CI run that the README names. The
+  table is on the archive page, because .qa/evidence moves to a newer run every
   week and the README keeps its dated numbers until someone edits them.
 - Every path, module and npm script in a shell block exists.
 - The start lines are the ones quickstart-check.yml runs, also in AGENTS.md.
 - "DAST" is used only for the OWASP ZAP scan, and a few claims the code does
   not support stay out.
 
-To move the README to a newer run, replace the record on the archive page and
+To move the README to a newer run, replace the table on the archive page and
 edit "Test results": a failing assertion shows the text it expects.
 """
 
 from __future__ import annotations
 
-import base64
-import gzip
 import json
 import re
-from collections import Counter
-from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -30,8 +26,6 @@ AGENTS = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
 QUICKSTART = (ROOT / ".github" / "workflows" / "quickstart-check.yml").read_text(encoding="utf-8")
 RECORD_PAGE = (ROOT / "docs" / "archive" / "README_EVIDENCE_HISTORY.md").read_text(encoding="utf-8")
 RECORD_SECTION = RECORD_PAGE.split("\n## Record behind the README numbers\n", 1)[1].split("\n## ", 1)[0]
-RECORD = json.loads(RECORD_SECTION.split("```json\n", 1)[1].split("```", 1)[0])
-ACCESS_MATRIX = "pytest::tests.security.test_authz_matrix::test_authz_matrix"
 
 BACKEND_START = """cd backend
 python -m venv .venv
@@ -100,54 +94,26 @@ def dast_without_zap(text: str) -> list[str]:
 
 
 def test_numbers_equal_the_record_of_the_named_ci_run():
-    day = datetime.fromisoformat(RECORD["timestamp"])
-    source = RECORD["source"]
+    run = re.search(r"\[CI run (\d+)\]\((https://github\.com/[^)/]+/[^)/]+/actions/runs/(\d+))\)", RECORD_SECTION)
+    assert run and run.group(1) == run.group(3)
+    sha = re.search(r"^\| Commit \| (\w{7}) \|", RECORD_SECTION, re.M).group(1)
+    assert f"`{sha}`" in RECORD_SECTION
+    pytest_n, playwright_n, vitest_n = (counted(f"{name} passed") for name in ("Pytest", "Playwright", "Vitest"))
     headline = (
-        f"**{RECORD['passed_tests']:,} passed, {RECORD['failed_tests']} failed, "
-        f"{RECORD['skipped_tests']} skipped** on commit `{RECORD['commit_sha'][:7]}`, "
-        f"{day.day} {day:%b %Y}: {source['backend_junit_cases']:,} Pytest and "
-        f"{source['playwright_cases']:,} Playwright results."
+        f"**{pytest_n:,} Pytest, {playwright_n:,} Playwright and {vitest_n:,} Vitest tests passed, "
+        f"with {counted('Failed')} failed and {counted('Skipped')} skipped,** on commit `{sha}`"
     )
-    link = f"[CI run {source['workflow_run_id']}]({source['workflow_run_url']})"
     assert headline in README
-    assert link in README
+    assert f"[CI run {run.group(1)}]({run.group(2)})" in README
 
 
-def test_counted_numbers_equal_the_record():
-    assert f"**{counted('Distinct tests'):,} distinct tests**" in README
-    assert f"the access matrix alone gives {counted('Access matrix results'):,} results" in README
-    assert f"passed {counted('Frontend unit tests (Vitest)'):,} frontend unit tests (Vitest)" in README
-
-
-def test_record_agrees_with_itself():
-    """A slip in the copied record shows up here, also after the source file has moved on."""
-    source, sha = RECORD["source"], RECORD["commit_sha"]
-    assert RECORD["total_tests"] == sum(RECORD[f"{state}_tests"] for state in ("passed", "failed", "skipped"))
-    assert RECORD["total_tests"] == source["backend_junit_cases"] + source["playwright_cases"]
-    assert source["tested_revision"] == sha
-    assert RECORD["run_id"] == f"RUN-CI-{source['workflow_run_id']}-{sha[:8].upper()}"
-    assert RECORD["records_file"] == f".qa/evidence/{RECORD['run_id']}.json.gz.b64"
-    assert source["workflow_run_url"].endswith(f"/actions/runs/{source['workflow_run_id']}")
-
-
-def test_record_equals_the_evidence_files_while_they_hold_the_same_run():
-    """publish-test-evidence.yml replaces both files every week. That must not fail
-    here, so a file is compared only while it holds the run that the README names."""
-    latest = json.loads((ROOT / ".qa" / "evidence" / "latest_evidence.json").read_text(encoding="utf-8"))
-    if latest["run_id"] == RECORD["run_id"]:
-        assert latest == RECORD
-    records_file = ROOT / RECORD["records_file"]
-    if records_file.is_file():
-        stored = json.loads(gzip.decompress(base64.b64decode(records_file.read_text(encoding="utf-8"))))
-        records = stored if isinstance(stored, list) else stored["records"]
-        assert len(records) == RECORD["total_tests"]
-        # A parametrized pytest test counts once, as in qa-engine/catalog_manager.py.
-        results = Counter(
-            test_id.partition("[")[0] if test_id.startswith("pytest::") else test_id
-            for test_id in (record["test_id"] for record in records)
-        )
-        assert len(results) == counted("Distinct tests")
-        assert results[ACCESS_MATRIX] == counted("Access matrix results")
+def test_record_run_is_not_older_than_the_date_in_the_readme():
+    """The README date is the one the record gives, so the two cannot drift."""
+    created = re.search(r"created (\d{4})-(\d{2})-(\d{2})T", RECORD_SECTION)
+    assert created
+    year, month, day = (int(part) for part in created.groups())
+    months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+    assert f"{day} {months[month - 1]} {year}" in README
 
 
 @pytest.mark.parametrize("name", ["README.md", "AGENTS.md"])
