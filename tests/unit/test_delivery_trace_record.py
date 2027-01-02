@@ -15,8 +15,8 @@ def good(**over):
     base = TraceInput(
         analysis=analysis,
         frozen=frozen,
-        criterion_tests={"AC1": ("t1",), "AC2": ("t2",)},
-        test_results={"t1": "passed", "t2": "passed"},
+        criterion_tests={"AC1": ("tests/unit/test_a.py::t1",), "AC2": ("tests/unit/test_a.py::t2",)},
+        test_results={"tests/unit/test_a.py::t1": "passed", "tests/unit/test_a.py::t2": "passed"},
         head_sha=HEAD,
         final_paths=("frontend/src/demo.tsx", "tests/ui/demo.spec.ts"),
         final_diff_lines=50,
@@ -33,17 +33,27 @@ class GateTests(unittest.TestCase):
         self.assertEqual(gate(good()), ())
 
     def test_criterion_without_test_blocks(self):
-        rec = good(criterion_tests={"AC1": ("t1",)})
+        rec = good(criterion_tests={"AC1": ("tests/unit/test_a.py::t1",)})
         self.assertTrue(any("AC2 has no test" in b for b in gate(rec)))
 
     def test_failed_skipped_and_unrun_tests_block(self):
         for status in ("failed", "skipped", "xfailed", None):
             with self.subTest(status=status):
-                results = {"t1": "passed"} if status is None else {"t1": "passed", "t2": status}
+                results = (
+                    {"tests/unit/test_a.py::t1": "passed"}
+                    if status is None
+                    else {"tests/unit/test_a.py::t1": "passed", "tests/unit/test_a.py::t2": status}
+                )
                 self.assertTrue(gate(good(test_results=results)))
 
     def test_unknown_criterion_mapping_blocks(self):
-        rec = good(criterion_tests={"AC1": ("t1",), "AC2": ("t2",), "AC9": ("t3",)})
+        rec = good(
+            criterion_tests={
+                "AC1": ("tests/unit/test_a.py::t1",),
+                "AC2": ("tests/unit/test_a.py::t2",),
+                "AC9": ("tests/unit/test_a.py::t3",),
+            }
+        )
         self.assertTrue(any("AC9" in b for b in gate(rec)))
 
     def test_frozen_tests_from_other_analysis_block(self):
@@ -91,7 +101,13 @@ class GateTests(unittest.TestCase):
     def test_unmapped_unsuccessful_result_blocks(self):
         for status in ("failed", "skipped", "xfailed"):
             with self.subTest(status=status):
-                rec = good(test_results={"t1": "passed", "t2": "passed", "extra": status})
+                rec = good(
+                    test_results={
+                        "tests/unit/test_a.py::t1": "passed",
+                        "tests/unit/test_a.py::t2": "passed",
+                        "extra": status,
+                    }
+                )
                 self.assertTrue(any("extra" in b for b in gate(rec)))
 
     def test_cosmetic_tier0_path_completes_only_with_final_verification(self):

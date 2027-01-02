@@ -85,10 +85,21 @@ def cmd_analyse(args: argparse.Namespace) -> int:
     return NEEDS_OWNER if a.tier.tier >= 2 else OK
 
 
+def _blob(repo: Path, ref: str, path: str) -> bytes | None:
+    """File bytes as committed at ref, or None when the commit has no such file."""
+    done = subprocess.run(["git", "-C", str(repo), "show", f"{ref}:{path}"], capture_output=True, check=False)
+    return done.stdout if done.returncode == 0 else None
+
+
 def cmd_freeze(args: argparse.Namespace) -> int:
     a = _analysis(args)
     repo = Path(args.repo)
-    files = {p: (repo / p).read_bytes() for p in args.test_files}
+    files: dict[str, bytes] = {}
+    for p in args.test_files:
+        committed = _blob(repo, "HEAD", p)
+        if committed is None or committed != (repo / p).read_bytes():
+            raise ValueError(f"test file {p} must be committed and unchanged before freezing")
+        files[p] = committed
     f = freeze(a.digest, files)
     _write(
         Path(args.out),
@@ -120,7 +131,7 @@ def _dev_problems(a: Analysis, out: Path, repo: Path, approved: tuple[str, ...])
         for p in _git(repo, "diff", "--name-only", f"{freeze_sha}..HEAD").splitlines()
         if p and p not in GENERATED_PATHS
     ]
-    current = {p: (repo / p).read_bytes() for p, _ in frozen.files if (repo / p).is_file()}
+    current = {p: b for p, _ in frozen.files if (b := _blob(repo, "HEAD", p)) is not None}
     return list(verify_frozen(frozen, current)) + list(check_dev_diff(frozen, changed, approved))
 
 

@@ -60,6 +60,13 @@ def gate(rec: TraceInput) -> tuple[str, ...]:
             status = rec.test_results.get(tid)
             if status != PASSED:
                 blockers.append(f"{cid}: test {tid} is {status or 'not run'}, not passed")
+    # Chain: requirement -> mapped tests -> frozen test sources. Every frozen file must be
+    # covered by at least one mapped test id that starts with its path (pytest node id
+    # "path::name", or "path" followed by a space or ">" for a Vitest title).
+    mapped = {tid for tests in rec.criterion_tests.values() for tid in tests}
+    for path, _digest in rec.frozen.files:
+        if not any(tid == path or tid.startswith((f"{path}::", f"{path} ", f"{path}>")) for tid in mapped):
+            blockers.append(f"frozen test file {path} has no mapped test result")
     for tid, status in rec.test_results.items():
         if status != PASSED:
             blockers.append(f"result for {tid} is {status}, not passed")
