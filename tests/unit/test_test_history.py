@@ -360,3 +360,24 @@ def test_test_page_items_carry_trend_without_internal_key(evidence_dir):
     item = page["items"][0]
     assert item["trend"]["direction"] == "RIGHT"
     assert "_history_id" not in item and page["tests"] == page["items"]
+
+
+def test_trend_window_is_the_tests_own_recorded_runs_not_the_newest_global_runs(evidence_dir, monkeypatch):
+    from app.core import test_history
+    from app.core.test_history import get_trends
+
+    monkeypatch.setattr(test_history, "_TREND_RUNS", 2)  # a global slice of 2 runs would see only the newest PASS
+
+    _run(evidence_dir, 12, "c" * 40, [_record("PASS")])
+    for n in range(2, 10):
+        _run(evidence_dir, n, str(n % 10) * 40, [_record("PASS", test_id="pytest::other::t")])
+    _run(evidence_dir, 1, "a" * 40, [_record("FAIL")])
+    trend = get_trends([ID])[ID]
+    assert trend["direction"] == "RIGHT" and trend["runs_recorded"] == 2  # not 1/1 from the newest run alone
+
+
+def test_trend_flaky_pass_is_not_a_clean_pass(evidence_dir):
+    from app.core.test_history import get_trends
+
+    _run(evidence_dir, 1, "d" * 40, [_record("PASS", flaky=True)])
+    assert get_trends([ID])[ID] is None  # no clean pass or fail on record: no arrow

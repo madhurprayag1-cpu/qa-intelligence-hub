@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 8222,
+    "total_capabilities": 8224,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 87,
-      "platform": 7600
+      "platform": 7602
     },
     "by_layer": {
       "API": 834,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1554,
-      "UNIT": 3246,
+      "UNIT": 3248,
       "UI_E2E": 400
     },
     "by_priority": {
-      "HIGH": 7784,
+      "HIGH": 7786,
       "CRITICAL": 438
     },
     "by_status": {
       "VERIFIED": 7653,
-      "UNVERIFIED": 569
+      "UNVERIFIED": 571
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-53307820069-21BD9AA8",
@@ -7630,6 +7630,8 @@
     {"id":"CAP-PLT-TEST_TREND_SKIPPED_FLAKY_AND","domain":"platform","feature":"Trend Skipped Flaky And Unrecorded Runs Are Not Passes","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Trend Skipped Flaky And Unrecorded Runs Are Not Passes (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Trend Skipped Flaky And Unrecorded Runs Are Not Passes passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_trend_skipped_flaky_and_unrecorded_runs_are_not_passes","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_TREND_NONE_WITHOUT_PASS","domain":"platform","feature":"Trend None Without Pass Or Fail And Window Is Newest Ten","layer":"UNIT","priority":"HIGH","test_type":"NEGATIVE","description":"Auto-generated from the test name: Trend None Without Pass Or Fail And Window Is Newest Ten (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Trend None Without Pass Or Fail And Window Is Newest Ten passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_trend_none_without_pass_or_fail_and_window_is_newest_ten","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_TEST_PAGE_ITEMS_CARRY_T","domain":"platform","feature":"Page Items Carry Trend Without Internal Key","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Page Items Carry Trend Without Internal Key (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Page Items Carry Trend Without Internal Key passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_test_page_items_carry_trend_without_internal_key","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_TREND_WINDOW_IS_THE_TES","domain":"platform","feature":"Trend Window Is The Tests Own Recorded Runs Not The Newest Global Runs","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Trend Window Is The Tests Own Recorded Runs Not The Newest Global Runs (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Trend Window Is The Tests Own Recorded Runs Not The Newest Global Runs passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_trend_window_is_the_tests_own_recorded_runs_not_the_newest_global_runs","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_TREND_FLAKY_PASS_IS_NOT","domain":"platform","feature":"Trend Flaky Pass Is Not A Clean Pass","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Trend Flaky Pass Is Not A Clean Pass (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Trend Flaky Pass Is Not A Clean Pass passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_trend_flaky_pass_is_not_a_clean_pass","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_UTC_NOW_IS_AWARE_UTC_AN","domain":"platform","feature":"Utc Now Is Aware Utc And Current","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Utc Now Is Aware Utc And Current (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Utc Now Is Aware Utc And Current passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_timeutil.py::test_utc_now_is_aware_utc_and_current","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_EVERY_FORM_OF_ONE_INSTA","domain":"platform","feature":"Every Form Of One Instant Normalises To The Same Values","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Every Form Of One Instant Normalises To The Same Values (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Every Form Of One Instant Normalises To The Same Values passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_timeutil.py::test_every_form_of_one_instant_normalises_to_the_same_values[value0]","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_EVERY_FORM_OF_ONE_INSTA_1","domain":"platform","feature":"Every Form Of One Instant Normalises To The Same Values","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Every Form Of One Instant Normalises To The Same Values (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Every Form Of One Instant Normalises To The Same Values passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_timeutil.py::test_every_form_of_one_instant_normalises_to_the_same_values[value1]","current_status":"VERIFIED"},
