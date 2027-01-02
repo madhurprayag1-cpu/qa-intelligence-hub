@@ -688,6 +688,59 @@ class QaEvidenceAttempt(BaseModel):
     duration_ms: Optional[float] = None
 
 
+class QaRecordedAssertion(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    path: Optional[str]
+    line: Optional[int]
+    expected: str
+    actual: str
+
+
+class QaRecordedResult(BaseModel):
+    """Expected and actual exactly as stored for one run. Null means not recorded."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected: Optional[str]
+    actual: Optional[str]
+    assertion: Optional[QaRecordedAssertion]
+
+
+class QaHistoryRunSide(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    run_id: str
+    failure_reason: Optional[str]
+    result: Optional[QaRecordedResult]
+
+
+class QaHistoryCommit(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    sha: str
+    subject: str
+    pr: Optional[int]
+
+
+class QaTransitionExplanation(BaseModel):
+    """Why a test may have gone from FAIL to PASS, from recorded data only. The cause is never stated as proven."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    likely_cause: str
+    same_revision: bool
+    test_file_changed: Optional[bool] = Field(description="Null when not recorded or the file list was truncated.")
+    commit_count: Optional[int]
+    commits: List[QaHistoryCommit]
+    failed_run: QaHistoryRunSide
+    passed_run: QaHistoryRunSide
+
+
+class QaHistoryTrace(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    run_url: str
+    artifact_name: str = Field(
+        description="CI artifact that holds this layer's reports and traces, while GitHub retains it."
+    )
+    per_test_link: bool = Field(description="Always false: no per-test trace link is stored.")
+
+
 class QaTestHistoryItem(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     run_id: str
@@ -704,6 +757,9 @@ class QaTestHistoryItem(BaseModel):
     failure_reason: Optional[str]
     transition_from_run_id: Optional[str] = None
     compare_url: Optional[str] = None
+    explanation: Optional[QaTransitionExplanation] = None
+    trace: Optional[QaHistoryTrace] = None
+    recorded_result: Optional[QaRecordedResult] = None
 
 
 class QaTestHistorySummary(BaseModel):

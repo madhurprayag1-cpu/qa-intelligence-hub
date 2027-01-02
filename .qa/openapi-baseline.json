@@ -6705,6 +6705,100 @@
         "title": "QaEvidenceFreshness",
         "type": "object"
       },
+      "QaHistoryCommit": {
+        "additionalProperties": false,
+        "properties": {
+          "pr": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr"
+          },
+          "sha": {
+            "title": "Sha",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha",
+          "subject",
+          "pr"
+        ],
+        "title": "QaHistoryCommit",
+        "type": "object"
+      },
+      "QaHistoryRunSide": {
+        "additionalProperties": false,
+        "properties": {
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QaRecordedResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "failure_reason",
+          "result"
+        ],
+        "title": "QaHistoryRunSide",
+        "type": "object"
+      },
+      "QaHistoryTrace": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_name": {
+            "description": "CI artifact that holds this layer's reports and traces, while GitHub retains it.",
+            "title": "Artifact Name",
+            "type": "string"
+          },
+          "per_test_link": {
+            "description": "Always false: no per-test trace link is stored.",
+            "title": "Per Test Link",
+            "type": "boolean"
+          },
+          "run_url": {
+            "title": "Run Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_url",
+          "artifact_name",
+          "per_test_link"
+        ],
+        "title": "QaHistoryTrace",
+        "type": "object"
+      },
       "QaIncident": {
         "description": "GET /qa/production/incidents/{incident_id}.",
         "properties": {
@@ -7566,6 +7660,94 @@
           "mock"
         ],
         "title": "QaProviderConfigs",
+        "type": "object"
+      },
+      "QaRecordedAssertion": {
+        "additionalProperties": false,
+        "properties": {
+          "actual": {
+            "title": "Actual",
+            "type": "string"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          }
+        },
+        "required": [
+          "path",
+          "line",
+          "expected",
+          "actual"
+        ],
+        "title": "QaRecordedAssertion",
+        "type": "object"
+      },
+      "QaRecordedResult": {
+        "additionalProperties": false,
+        "description": "Expected and actual exactly as stored for one run. Null means not recorded.",
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "assertion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QaRecordedAssertion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          }
+        },
+        "required": [
+          "expected",
+          "actual",
+          "assertion"
+        ],
+        "title": "QaRecordedResult",
         "type": "object"
       },
       "QaRecordedSource": {
@@ -9204,6 +9386,16 @@
             "title": "Evidence Gap",
             "type": "boolean"
           },
+          "explanation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QaTransitionExplanation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "failure_reason": {
             "anyOf": [
               {
@@ -9218,6 +9410,16 @@
           "flaky": {
             "title": "Flaky",
             "type": "boolean"
+          },
+          "recorded_result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QaRecordedResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "run_attempt": {
             "anyOf": [
@@ -9263,6 +9465,16 @@
           "timestamp": {
             "title": "Timestamp",
             "type": "string"
+          },
+          "trace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QaHistoryTrace"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "transition_from_run_id": {
             "anyOf": [
@@ -9695,6 +9907,67 @@
           "implementation_sha"
         ],
         "title": "QaTraceabilityChain",
+        "type": "object"
+      },
+      "QaTransitionExplanation": {
+        "additionalProperties": false,
+        "description": "Why a test may have gone from FAIL to PASS, from recorded data only. The cause is never stated as proven.",
+        "properties": {
+          "commit_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit Count"
+          },
+          "commits": {
+            "items": {
+              "$ref": "#/components/schemas/QaHistoryCommit"
+            },
+            "title": "Commits",
+            "type": "array"
+          },
+          "failed_run": {
+            "$ref": "#/components/schemas/QaHistoryRunSide"
+          },
+          "likely_cause": {
+            "title": "Likely Cause",
+            "type": "string"
+          },
+          "passed_run": {
+            "$ref": "#/components/schemas/QaHistoryRunSide"
+          },
+          "same_revision": {
+            "title": "Same Revision",
+            "type": "boolean"
+          },
+          "test_file_changed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when not recorded or the file list was truncated.",
+            "title": "Test File Changed"
+          }
+        },
+        "required": [
+          "likely_cause",
+          "same_revision",
+          "test_file_changed",
+          "commit_count",
+          "commits",
+          "failed_run",
+          "passed_run"
+        ],
+        "title": "QaTransitionExplanation",
         "type": "object"
       },
       "QualityGateOverrideResponse": {

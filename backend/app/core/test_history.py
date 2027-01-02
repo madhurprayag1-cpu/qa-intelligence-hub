@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections import defaultdict
@@ -17,6 +18,10 @@ _RUN_URL = re.compile(re.escape(_REPO) + r"/actions/runs/[0-9]+(?:/attempts/[0-9
 _MAX_FILES = 52
 _MAX_LEGACY_FILES = 10
 _WINDOWS = (10, 20, 30, 50)
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+_MAX_TEXT = 200
+# Where a layer's CI job uploads its reports and traces (see .github/workflows/ci.yml).
+_ARTIFACTS = {"pytest": "ci-evidence-backend", "vitest": "ci-evidence-vitest", "playwright": "ci-evidence-e2e"}
 
 
 def _signature() -> tuple:
@@ -65,6 +70,120 @@ def _attempts(rec: dict) -> list[dict] | None:
             return None
         rows.append({"retry": retry, "status": status, "duration_ms": duration})
     return rows
+
+
+def _text(value: object) -> str | None:
+    """A short recorded string. Control characters are removed; nothing is invented."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return _CONTROL.sub(" ", value).strip()[:_MAX_TEXT]
+
+
+def _recorded_result(rec: dict) -> dict | None:
+    """Expected and actual as stored for this run, plus the first paired assertion when one exists."""
+    result: dict = {"expected": _text(rec.get("expected")), "actual": _text(rec.get("actual"))}
+    for item in rec.get("proof_items") or []:
+        if (
+            isinstance(item, dict)
+            and item.get("kind") == "assertion"
+            and _text(item.get("expected"))
+            and _text(item.get("actual"))
+        ):
+            line = item.get("line")
+            result["assertion"] = {
+                "path": _text(item.get("path")),
+                "line": line if type(line) is int and line > 0 else None,
+                "expected": _text(item["expected"]),
+                "actual": _text(item["actual"]),
+            }
+            break
+    result.setdefault("assertion", None)
+    return result if any(result.values()) else None
+
+
+@lru_cache(maxsize=2)
+def _changes_cached(path: str, mtime_ns: int, size: int) -> dict:
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    pairs = data.get("pairs") if isinstance(data, dict) and data.get("schema") == 1 else None
+    return pairs if isinstance(pairs, dict) else {}
+
+
+def _changes(older: str | None, newer: str | None) -> dict | None:
+    """Commits and files between two exact revisions, from .qa/run-changes.json; None when not recorded."""
+    if not (isinstance(older, str) and isinstance(newer, str) and _SHA.fullmatch(older) and _SHA.fullmatch(newer)):
+        return None
+    path = ee._REPO_ROOT / ".qa" / "run-changes.json"
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    entry = _changes_cached(str(path), stat.st_mtime_ns, stat.st_size).get(f"{older}..{newer}")
+    return entry if isinstance(entry, dict) else None
+
+
+def _test_file_candidates(test_id: str | None) -> list[tuple[str, bool]]:
+    """(path or file name, exact) candidates for the test's own source file, read from its stable ID.
+
+    A pytest class-based ID carries "module.Class", so every dotted prefix is a candidate module.
+    """
+    if not test_id:
+        return []
+    layer, _, rest = test_id.partition("::")
+    target = rest.split("::", 1)[0]
+    if layer == "pytest" and re.fullmatch(r"[A-Za-z0-9_.]+", target):
+        parts = target.split(".")
+        return [("/".join(parts[:n]) + ".py", True) for n in range(len(parts), 0, -1)]
+    if layer in {"playwright", "vitest"} and target:
+        name = re.sub(r":[0-9]+$", "", target).rsplit("/", 1)[-1]
+        return [(name, False)] if name else []
+    return []
+
+
+def _test_file_changed(changes: dict, test_ids: list[str | None]) -> bool | None:
+    files = changes.get("changed_files")
+    if not isinstance(files, list):
+        return None
+    candidates = [c for test_id in test_ids for c in _test_file_candidates(test_id)]
+    if not candidates:
+        return None
+    for name, exact in candidates:
+        if any(isinstance(f, str) and (f == name if exact else f == name or f.endswith("/" + name)) for f in files):
+            return True
+    # A truncated list cannot prove the file is unchanged.
+    return None if changes.get("files_truncated") else False
+
+
+def _explain(older: dict, newer: dict, older_result: dict | None, newer_result: dict | None) -> dict:
+    src, dst = older["commit_sha"], newer["commit_sha"]
+    same_revision = isinstance(src, str) and src == dst
+    changes = None if same_revision else _changes(src, dst)
+    test_file = _test_file_changed(changes, [older["test_id"], newer["test_id"]]) if changes else None
+    if same_revision:
+        cause = "Same revision in both runs. Likely a flaky test or the environment; not proven."
+    elif changes and test_file is True:
+        cause = "Likely cause: the test's own file changed between these revisions. Not proven."
+    elif changes and test_file is False:
+        cause = "Likely cause: other code changed between these revisions; the test file did not. Not proven."
+    elif changes:
+        cause = "Code changed between these revisions; whether the test file changed is not recorded."
+    else:
+        cause = "Cause not recorded: the changes between these revisions are not stored."
+    return {
+        "likely_cause": cause,
+        "same_revision": same_revision,
+        "test_file_changed": test_file,
+        "commit_count": changes.get("commit_count") if changes else None,
+        "commits": [
+            {"sha": c["sha"], "subject": c["subject"], "pr": c.get("pr")}
+            for c in (changes or {}).get("commits", [])
+            if isinstance(c, dict) and isinstance(c.get("sha"), str) and isinstance(c.get("subject"), str)
+        ],
+        "failed_run": {"run_id": older["run_id"], "failure_reason": older["failure_reason"], "result": older_result},
+        "passed_run": {"run_id": newer["run_id"], "failure_reason": None, "result": newer_result},
+    }
 
 
 def _trusted_compact_identity(data: dict, filename: str) -> bool:
@@ -143,10 +262,20 @@ def _index(signature: tuple) -> tuple:
                 failure_reason,
                 rec.get("flaky") is True and not evidence_gap,
                 evidence_gap,
+                _recorded_result(rec),
             )
         runs[run_id] = (data.get("timestamp") or "", revision, run_url, attempt, full, rows)
     ordered = sorted(runs.items(), key=lambda item: (item[1][0], item[0]), reverse=True)
     return ordered, selection_complete, unreadable
+
+
+def _trace(run_url: str | None, test_id: str | None) -> dict | None:
+    """Where this test's reports and traces live. GitHub keeps artifacts for a limited time, and no per-test link is stored."""
+    layer = (test_id or "").partition("::")[0]
+    artifact = _ARTIFACTS.get(layer)
+    if not run_url or not artifact:
+        return None
+    return {"run_url": run_url, "artifact_name": artifact, "per_test_link": False}
 
 
 def _summary(items: list[dict]) -> dict[str, int]:
@@ -191,10 +320,10 @@ def get_test_history(test_id: str, limit: int = 10) -> dict[str, Any]:
     for run_id, (timestamp, sha, run_url, run_attempt, full, rows) in runs[:limit]:
         row = rows.get(test_id)
         if row is None:
-            row = (None, "NOT_RECORDED", None, None, False, False)
+            row = (None, "NOT_RECORDED", None, None, False, False, None)
         else:
             matched += 1
-        original_id, status, attempts, failure_reason, flaky, evidence_gap = row
+        original_id, status, attempts, failure_reason, flaky, evidence_gap, result = row
         items.append(
             {
                 "run_id": run_id,
@@ -211,6 +340,9 @@ def get_test_history(test_id: str, limit: int = 10) -> dict[str, Any]:
                 "failure_reason": failure_reason,
                 "transition_from_run_id": None,
                 "compare_url": None,
+                "explanation": None,
+                "trace": _trace(run_url, original_id),
+                "recorded_result": result,
             }
         )
     for newer, older in zip(items, items[1:]):
@@ -222,6 +354,7 @@ def get_test_history(test_id: str, limit: int = 10) -> dict[str, Any]:
             and not newer["evidence_gap"]
         ):
             newer["transition_from_run_id"] = older["run_id"]
+            newer["explanation"] = _explain(older, newer, older["recorded_result"], newer["recorded_result"])
             # Exact code comparison is not a claim of causal repair.
             if (
                 src != dst
