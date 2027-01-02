@@ -1,20 +1,19 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  fetchEcommerceOrders,
-  fetchEcommerceProducts,
   isAbortError,
-  processEcommerceCheckout,
   processEcommerceRefund,
   updateEcommerceOrderStatus,
   validateEcommerceCart,
   type CartLine,
   type EcommerceOrder,
 } from "../api";
+import { DemoNote } from "../demo/DemoNote";
+import { DEMO_ECOMMERCE_API, REAL_ECOMMERCE_API } from "../demo/ecommerceApi";
 import { HEALTH_CHECK_FAILED, useDemoReads } from "../hooks/useDemoReads";
 import { useLatestRequest } from "../hooks/useLatestRequest";
 import { EmptyState, LoadError, LoadingSkeleton } from "./DataState";
 import { DefectSwitchOffNote, HiddenInDemoNotice } from "./HiddenInDemo";
-import { useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
+import { useDemoWrites, useReadOnlyDemo, writeActionProps } from "./ReadOnlyDemoContext";
 import { StatusBanner } from "./SectionBanners";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { EcommerceCatalogView } from "./EcommerceCatalogView";
@@ -25,9 +24,14 @@ import type {
 } from "../types";
 
 function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?: boolean } = {}) {
-  const readOnlyDemo = useReadOnlyDemo(readOnlyDemoProp);
+  const readOnlyDemoShell = useReadOnlyDemo(readOnlyDemoProp);
+  // On the confirmed read-only public site the checkout journey runs as a browser-only demo.
+  const demoWrites = useDemoWrites() && readOnlyDemoProp === undefined;
+  const readOnlyDemo = readOnlyDemoShell && !demoWrites;
   const { demoReads, recheck } = useDemoReads(readOnlyDemo);
-  const defectsOff = demoReads === "hidden";
+  const defectsOff = demoWrites || demoReads === "hidden";
+  // Real API, or the tab-only demo copy of it.
+  const api = demoWrites ? DEMO_ECOMMERCE_API : REAL_ECOMMERCE_API;
   // State: Catalog
   const [products, setProducts] = useState<EcommerceProduct[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("");
@@ -89,7 +93,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
     setProductsError(null);
     try {
       const items = await latestProducts((signal) =>
-        fetchEcommerceProducts(category || undefined, stockOnly, { signal })
+        api.fetchEcommerceProducts(category || undefined, stockOnly, { signal })
       );
       setProducts(items);
       // Preload 1 sample item into cart if empty
@@ -116,7 +120,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
     setOrdersLoading(true);
     setOrdersError(null);
     try {
-      const list = await latestOrders((signal) => fetchEcommerceOrders({ signal }));
+      const list = await latestOrders((signal) => api.fetchEcommerceOrders({ signal }));
       setOrders(list);
       const [latest] = list;
       if (latest) {
@@ -141,6 +145,17 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The catalog may have loaded from the server before /health confirmed the public demo;
+  // load it again through the demo copy so this tab's earlier purchases come off the stock.
+  useEffect(() => {
+    if (!demoWrites) return;
+    const timer = setTimeout(() => {
+      void loadProducts();
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demoWrites]);
 
   useEffect(() => {
     if (demoReads === "checking" || demoReads === "unknown") return;
@@ -234,7 +249,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
         promo_code: promoCode.trim() || undefined,
       };
 
-      const res = await processEcommerceCheckout(
+      const res = await api.processEcommerceCheckout(
         payload,
         checkoutDefect ? checkoutDefect : undefined
       );
@@ -626,7 +641,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
                   value={checkoutDefect}
                   onChange={(e) => setCheckoutDefect(e.target.value)}
                   data-testid="select-checkout-defect"
-                  {...writeActionProps(readOnlyDemo)}
+                  {...writeActionProps(readOnlyDemoShell)}
                   aria-describedby={defectsOff ? "ec-checkout-defect-off" : undefined}
                 >
                   <option value="">None (Standard Authoritative Reconciliation)</option>
@@ -699,6 +714,9 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
               </div>
             </div>
 
+            {demoWrites && (
+              <DemoNote what="Adding to the cart, checking out and seeing your orders work here; order status changes and refunds stay off." />
+            )}
             {demoReads === "hidden" && (
               <HiddenInDemoNotice testId="ecommerce-orders-hidden">
                 This public site does not send order records to visitors. The product catalog and the cart check still work.
@@ -759,7 +777,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
                   value={orderDefect}
                   onChange={(e) => setOrderDefect(e.target.value)}
                   data-testid="select-lifecycle-defect"
-                  {...writeActionProps(readOnlyDemo)}
+                  {...writeActionProps(readOnlyDemoShell)}
                   aria-describedby={defectsOff ? "ec-lifecycle-defect-off" : undefined}
                 >
                   <option value="">None (Enforce FSM State Machine)</option>
@@ -776,7 +794,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
               <button
                 type="submit"
                 className="btn btn-secondary btn-block mt-2"
-                {...writeActionProps(readOnlyDemo, loading || !selectedOrderId)}
+                {...writeActionProps(readOnlyDemoShell, loading || !selectedOrderId)}
                 data-testid="submit-status-update-btn"
               >
                 {loading ? "Updating..." : "🔄 Transition Order Status"}
@@ -870,7 +888,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
                   value={refundDefect}
                   onChange={(e) => setRefundDefect(e.target.value)}
                   data-testid="select-refund-defect"
-                  {...writeActionProps(readOnlyDemo)}
+                  {...writeActionProps(readOnlyDemoShell)}
                   aria-describedby={defectsOff ? "ec-refund-defect-off" : undefined}
                 >
                   <option value="">None (Enforce Idempotent Disbursement)</option>
@@ -887,7 +905,7 @@ function EcommerceViewInner({ readOnlyDemo: readOnlyDemoProp }: { readOnlyDemo?:
               <button
                 type="submit"
                 className="btn btn-secondary btn-block mt-2"
-                {...writeActionProps(readOnlyDemo, loading)}
+                {...writeActionProps(readOnlyDemoShell, loading)}
                 data-testid="submit-refund-btn"
               >
                 {loading ? "Processing..." : "💸 Disburse RMA Refund"}

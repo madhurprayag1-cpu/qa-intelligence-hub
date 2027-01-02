@@ -1111,10 +1111,12 @@ export function evaluateFintechFraud(
 export function fetchEcommerceProducts(
   category?: string,
   inStockOnly = false,
-  options: ReadOptions = {}
+  options: ReadOptions & { limit?: number; offset?: number } = {}
 ): Promise<ApiResponse<"/ecommerce/products", "get">> {
   let path = `/ecommerce/products?in_stock_only=${inStockOnly}`;
   if (category) path += `&category=${encodeURIComponent(category)}`;
+  if (options.limit !== undefined) path += `&limit=${options.limit}`;
+  if (options.offset !== undefined) path += `&offset=${options.offset}`;
   return request<ApiResponse<"/ecommerce/products", "get">>(path, {
     signal: options.signal,
     errorMessage: "Failed to fetch products",
