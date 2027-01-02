@@ -101,9 +101,32 @@ function storeSession(token: string, kind: "staff" | "demo"): void {
   }
 }
 
-/** True when the stored session came from a staff sign-in (tokens stored before this marker count as demo). */
+/** Role claim of a JWT, read only to label a saved token; the server still checks every request. */
+function tokenRole(token: string): string | null {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+    const role: unknown = (JSON.parse(json) as { role?: unknown }).role;
+    return typeof role === "string" ? role : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True unless the stored session is clearly the public demo session. The marker
+ * decides; a token saved before the marker existed counts as demo only when its
+ * own role claim is "passenger". Anything unreadable counts as staff, so it asks
+ * for a sign-in instead of being swapped.
+ */
 function isStaffSession(): boolean {
-  return typeof window !== "undefined" && window.localStorage.getItem(SESSION_KIND_KEY) === "staff";
+  if (typeof window === "undefined") return false;
+  const kind = window.localStorage.getItem(SESSION_KIND_KEY);
+  if (kind === "staff") return true;
+  if (kind === "demo") return false;
+  const token = accessToken || window.localStorage.getItem("qa_auth_token");
+  return token !== null && tokenRole(token) !== "passenger";
 }
 
 /**

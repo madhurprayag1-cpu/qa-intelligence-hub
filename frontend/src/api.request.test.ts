@@ -17,6 +17,12 @@ import { recordNativeSyntheticEqual } from "./test/syntheticComparison";
 
 const TOKEN_KEY = "qa_auth_token";
 
+/** An unsigned, synthetic JWT-shaped token that carries only a role claim. */
+function roleToken(role: string): string {
+  return `h.${btoa(JSON.stringify({ role }))}.s`;
+}
+const EXPIRED_DEMO_TOKEN = roleToken("passenger");
+
 beforeEach(() => {
   logout();
 });
@@ -101,7 +107,7 @@ describe("request<T>()", () => {
   });
 
   it("acquires a session first, then refreshes once and retries after a 401", async () => {
-    window.localStorage.setItem(TOKEN_KEY, "expired-token");
+    window.localStorage.setItem(TOKEN_KEY, EXPIRED_DEMO_TOKEN);
     let domainCalls = 0;
     const fetchMock = stubFetch((url) => {
       if (url.endsWith("/auth/demo-session")) return jsonResponse({ access_token: "fresh-token", user: {} });
@@ -113,7 +119,7 @@ describe("request<T>()", () => {
 
     const domainRequests = fetchMock.mock.calls.filter(([u]) => requestUrl(u).endsWith("/fintech/accounts"));
     expect(domainRequests).toHaveLength(2);
-    expect(requestHeader(at(domainRequests, 0)[1], "Authorization")).toBe("Bearer expired-token");
+    expect(requestHeader(at(domainRequests, 0)[1], "Authorization")).toBe(`Bearer ${EXPIRED_DEMO_TOKEN}`);
     expect(requestHeader(at(domainRequests, 1)[1], "Authorization")).toBe("Bearer fresh-token");
     expect(window.localStorage.getItem(TOKEN_KEY)).toBe("fresh-token");
   });
@@ -160,6 +166,19 @@ describe("request<T>()", () => {
     expect(window.localStorage.getItem("qa_auth_kind")).toBe("demo");
   });
 
+  it("treats a saved token with no marker as staff unless its own role is passenger", async () => {
+    for (const token of [roleToken("qa_engineer"), "opaque-token"]) {
+      window.localStorage.setItem(TOKEN_KEY, token);
+      const fetchMock = stubFetch(() => jsonResponse({ detail: "expired" }, 401));
+
+      const err = await rejection(request("/qa/gate", { auth: "required" }));
+
+      expect(err.message).toBe(STAFF_SESSION_EXPIRED_MESSAGE);
+      expect(fetchMock.mock.calls.filter(([u]) => requestUrl(u).endsWith("/auth/demo-session"))).toHaveLength(0);
+      logout();
+    }
+  });
+
   it("shares one session refresh between parallel requests", async () => {
     const fetchMock = stubFetch((url) =>
       url.endsWith("/auth/demo-session") ? jsonResponse({ access_token: "shared", user: {} }) : jsonResponse([]),
@@ -175,7 +194,7 @@ describe("request<T>()", () => {
   });
 
   it("fails with a 401 ApiError when the retry is still unauthorised", async (ctx) => {
-    window.localStorage.setItem(TOKEN_KEY, "expired-token");
+    window.localStorage.setItem(TOKEN_KEY, EXPIRED_DEMO_TOKEN);
     stubFetch((url) =>
       url.endsWith("/auth/demo-session")
         ? jsonResponse({ access_token: "fresh-token", user: {} })
