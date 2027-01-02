@@ -348,13 +348,14 @@ def test_defect_def_tc_006_cdr_pii_unmasked_log_detected(client):
 def test_telecom_knowledge_documents():
     """Verify Telecom RAG knowledge documents."""
     docs = get_telecom_rag_docs()
-    assert len(docs) == 5
+    assert len(docs) == 6
     doc_ids = [d["document_id"] for d in docs]
     assert "TELECOM-FUP-01" in doc_ids
     assert "TELECOM-ROAMING-01" in doc_ids
     assert "TELECOM-BILLING-01" in doc_ids
     assert "TELECOM-PORTABILITY-01" in doc_ids
     assert "TELECOM-CDR-SLA-01" in doc_ids
+    assert "TELECOM-VOICEMAIL-01" in doc_ids
 
 
 @pytest.mark.requirement("REQ-TC-PACK-001", "REQ-TC-DEFECT-001")
