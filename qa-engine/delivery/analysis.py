@@ -120,7 +120,7 @@ _TIER_TERMS = re.compile(
     r"\b(pay\w*|refund\w*|price\w*|charg\w*|invoice\w*|billing|money|card|"
     r"log[- ]?in|password\w*|auth\w*|permission\w*|roles?|admin\w*|token\w*|secret\w*|credential\w*|"
     r"personal data|pii|gdpr|dpdp|passport|email address\w*|phone number\w*|"
-    r"delet\w+|drop|migrat\w*|schema|security|csp|encrypt\w*|cost\w*|spend\w*|paid|"
+    r"delet\w+|drop|migrat\w*|schema|database\w*|db|sql\w*|table\w*|column\w*|security|csp|encrypt\w*|cost\w*|spend\w*|paid|"
     r"deploy\w*|workflow\w*|production|prod)\b",
     re.IGNORECASE,
 )

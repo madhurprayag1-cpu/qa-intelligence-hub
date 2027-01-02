@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 8283,
+    "total_capabilities": 8284,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 87,
-      "platform": 7661
+      "platform": 7662
     },
     "by_layer": {
       "API": 835,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1554,
-      "UNIT": 3306,
+      "UNIT": 3307,
       "UI_E2E": 400
     },
     "by_priority": {
-      "HIGH": 7843,
+      "HIGH": 7844,
       "CRITICAL": 440
     },
     "by_status": {
       "VERIFIED": 7653,
-      "UNVERIFIED": 630
+      "UNVERIFIED": 631
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-53307820069-21BD9AA8",
@@ -5466,6 +5466,7 @@
     {"id":"CAP-PLT-BACKENDTIERTESTS__TEST_BUSIN","domain":"platform","feature":"Backendtiertests::Business Backend Code And Tests Are Tier1","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Backendtiertests::Business Backend Code And Tests Are Tier1 (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Backendtiertests::Business Backend Code And Tests Are Tier1 passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_analysis.py::BackendTierTests::test_business_backend_code_and_tests_are_tier1","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-BACKENDTIERTESTS__TEST_MIXED","domain":"platform","feature":"Backendtiertests::Mixed Change Takes The Highest Tier","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Backendtiertests::Mixed Change Takes The Highest Tier (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Backendtiertests::Mixed Change Takes The Highest Tier passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_analysis.py::BackendTierTests::test_mixed_change_takes_the_highest_tier","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-BACKENDTIERTESTS__TEST_SENSI","domain":"platform","feature":"Backendtiertests::Sensitive And Infrastructure Backend Code Is Tier2 Or More","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Backendtiertests::Sensitive And Infrastructure Backend Code Is Tier2 Or More (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Backendtiertests::Sensitive And Infrastructure Backend Code Is Tier2 Or More passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_analysis.py::BackendTierTests::test_sensitive_and_infrastructure_backend_code_is_tier2_or_more","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEXTANDSIZETESTS__TEST_DECLA","domain":"platform","feature":"Textandsizetests::Declared Database Change In Risks Stops Analysis","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Textandsizetests::Declared Database Change In Risks Stops Analysis (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Textandsizetests::Declared Database Change In Risks Stops Analysis passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_analysis.py::TextAndSizeTests::test_declared_database_change_in_risks_stops_analysis","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEXTANDSIZETESTS__TEST_DIFF_","domain":"platform","feature":"Textandsizetests::Diff Size Boundary","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Textandsizetests::Diff Size Boundary (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Textandsizetests::Diff Size Boundary passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_analysis.py::TextAndSizeTests::test_diff_size_boundary","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEXTANDSIZETESTS__TEST_PLAIN","domain":"platform","feature":"Textandsizetests::Plain Text Stays Tier1","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Textandsizetests::Plain Text Stays Tier1 (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Textandsizetests::Plain Text Stays Tier1 passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_analysis.py::TextAndSizeTests::test_plain_text_stays_tier1","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEXTANDSIZETESTS__TEST_SENSI","domain":"platform","feature":"Textandsizetests::Sensitive Wording Raises Tier","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Textandsizetests::Sensitive Wording Raises Tier (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Textandsizetests::Sensitive Wording Raises Tier passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_delivery_analysis.py::TextAndSizeTests::test_sensitive_wording_raises_tier","current_status":"UNVERIFIED"},
