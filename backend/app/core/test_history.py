@@ -124,25 +124,29 @@ def _changes(older: str | None, newer: str | None) -> dict | None:
     return entry if isinstance(entry, dict) else None
 
 
-def _test_file_candidates(test_id: str | None) -> tuple[str, bool] | None:
-    """(path or file name, exact) of the test's own source file, read from its stable ID."""
+def _test_file_candidates(test_id: str | None) -> list[tuple[str, bool]]:
+    """(path or file name, exact) candidates for the test's own source file, read from its stable ID.
+
+    A pytest class-based ID carries "module.Class", so every dotted prefix is a candidate module.
+    """
     if not test_id:
-        return None
+        return []
     layer, _, rest = test_id.partition("::")
     target = rest.split("::", 1)[0]
     if layer == "pytest" and re.fullmatch(r"[A-Za-z0-9_.]+", target):
-        return target.replace(".", "/") + ".py", True
+        parts = target.split(".")
+        return [("/".join(parts[:n]) + ".py", True) for n in range(len(parts), 0, -1)]
     if layer in {"playwright", "vitest"} and target:
         name = re.sub(r":[0-9]+$", "", target).rsplit("/", 1)[-1]
-        return (name, False) if name else None
-    return None
+        return [(name, False)] if name else []
+    return []
 
 
 def _test_file_changed(changes: dict, test_ids: list[str | None]) -> bool | None:
     files = changes.get("changed_files")
     if not isinstance(files, list):
         return None
-    candidates = [c for c in map(_test_file_candidates, test_ids) if c]
+    candidates = [c for test_id in test_ids for c in _test_file_candidates(test_id)]
     if not candidates:
         return None
     for name, exact in candidates:

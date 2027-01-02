@@ -308,3 +308,12 @@ def test_trace_hint_links_run_page_and_artifact_never_a_per_test_link(evidence_d
     }
     missing = get_test_history("pytest::nope::t", limit=10)["items"][0]
     assert missing["trace"] is None and missing["recorded_result"] is None
+
+
+def test_class_based_pytest_id_resolves_to_its_module_file(evidence_dir):
+    class_id = "pytest::tests.unit.test_router.TestRouter::test_pick"
+    _changes_file(evidence_dir, "a" * 40, "b" * 40, ["tests/unit/test_router.py"])
+    _run(evidence_dir, 1, "a" * 40, [_record("FAIL", test_id=class_id)])
+    _run(evidence_dir, 2, "b" * 40, [_record("PASS", test_id=class_id)])
+    explanation = get_test_history(class_id, limit=10)["items"][0]["explanation"]
+    assert explanation["test_file_changed"] is True
