@@ -15,14 +15,14 @@ The README names one dated CI run. This page keeps its record, because
 keeps its dated numbers until someone edits them.
 `tests/unit/test_readme_facts.py` compares the README with the table below.
 
-Read on 2 Jan 2027 from the job logs of [CI run 53307820069](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53307820069) (commit `21bd9aa`, branch `main`, created 2027-01-02T14:04:08Z, conclusion success; jobs backend, frontend, security, regression-fast-lane, e2e and checkpoint succeeded):
+Read on 2 Jan 2027 from the job logs of [CI run 53324930933](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53324930933) (commit `1aae796`, branch `main`, created 2027-01-02T16:29:57Z, conclusion success; jobs backend, frontend, security, regression-fast-lane, e2e and checkpoint succeeded):
 
 | Fact | Value | Source |
 |---|---|---|
-| Commit | 21bd9aa | Run head SHA |
-| Pytest passed | 7798 | Backend job log, last line: `7798 passed, 20 warnings, 330 subtests passed in 403.46s`; no failed or skipped count in it |
-| Playwright passed | 400 | E2E job log, last line: `400 passed (3.3m)`; the job runs with `--fail-on-flaky-tests` |
-| Vitest passed | 612 | Frontend job log: `Tests 612 passed (612)` |
+| Commit | 1aae796 | Run head SHA |
+| Pytest passed | 7803 | Backend job log, last line: `7803 passed, 20 warnings, 330 subtests passed in 675.31s`; no failed or skipped count in it |
+| Playwright passed | 400 | E2E job log, last line: `400 passed (3.2m)`; the job runs with `--fail-on-flaky-tests` |
+| Vitest passed | 616 | Frontend job log: `Tests 616 passed (616)` |
 | Failed | 0 | Same lines: none reported |
 | Skipped | 0 | Same lines: none reported |
 
