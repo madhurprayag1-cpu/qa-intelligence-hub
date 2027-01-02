@@ -110,7 +110,15 @@ function instant(value: unknown): number | null {
   const text = value.trim();
   const withZone = /(Z|[+-]\d{2}:?\d{2})$/i.test(text) ? text : `${text}Z`;
   const t = Date.parse(withZone);
-  return Number.isNaN(t) ? null : t;
+  if (Number.isNaN(t)) return null;
+  // Date.parse rolls an impossible day (2030-02-30) over to the next month; the server refuses it.
+  const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  if (day) {
+    const [, y, m, d] = day;
+    const check = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+    if (check.getUTCMonth() !== Number(m) - 1 || check.getUTCDate() !== Number(d)) return null;
+  }
+  return t;
 }
 
 export function demoScheduleAppointment(body: Raw): HealthcareAppointment {
