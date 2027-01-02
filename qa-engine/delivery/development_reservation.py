@@ -7,9 +7,9 @@ task all fail closed at the same atomic step. Nothing here dispatches a
 worker, publishes, or releases; it only records one-use claims.
 
 Known limits (not hidden):
-- The lease expiry travels in the returned reservation, it is not stored
-  durably. Claim refuses an expired or mismatched reservation, but a lost
-  reservation object cannot be recovered from the store.
+- The reserved ref carries a durable payload (binding digest of the whole
+  request, plus lease expiry). Claim re-reads it, so an altered reservation
+  object (paths, base, digests, expiry) is refused.
 - Exclusivity is per owner issue (one active task per issue, any packet).
   Cross-issue path overlap is NOT enforced here.
 - ``reconcile`` fails closed: no authenticated terminal observer is wired.
@@ -19,7 +19,9 @@ Known limits (not hidden):
 from __future__ import annotations
 
 import hashlib
+import json
 import subprocess
+from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Protocol
 
@@ -39,10 +41,12 @@ class ReservationError(RuntimeError):
 
 
 class RefBackend(Protocol):
-    def create(self, ref: str) -> bool:
-        """Atomically create ``ref``; False if it already exists."""
+    def create(self, ref: str, payload: str = "") -> bool:
+        """Atomically create ``ref`` holding ``payload``; False if it exists."""
 
     def exists(self, ref: str) -> bool: ...
+
+    def read(self, ref: str) -> str | None: ...
 
 
 def key_for(request: DevelopmentClaimRequest) -> str:
@@ -53,9 +57,14 @@ def key_for(request: DevelopmentClaimRequest) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
-def _token(request: DevelopmentClaimRequest, expires_at: datetime) -> str:
-    raw = f"{key_for(request)}:{request.packet_digest}:{request.requirement_digest}:{expires_at.isoformat()}"
+def binding(request: DevelopmentClaimRequest) -> str:
+    """Digest over every execution-relevant field of the request."""
+    raw = json.dumps(asdict(request), sort_keys=True, default=str)
     return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _token(request: DevelopmentClaimRequest, expires_at: datetime) -> str:
+    return hashlib.sha256(f"{binding(request)}:{expires_at.isoformat()}".encode()).hexdigest()
 
 
 class RefReservationStore:
@@ -72,28 +81,46 @@ class RefReservationStore:
         key = key_for(request)
         if self._taken(key):
             raise ReservationError("Issue already reserved; replay or duplicate refused")
-        if not self._b.create(self._ref("reserved", key)):
-            raise ReservationError("Reservation lost the race; no dispatch")
         expires = now + LEASE
+        payload = json.dumps({"binding": binding(request), "expires_at": expires.isoformat()})
+        if not self._b.create(self._ref("reserved", key), payload):
+            raise ReservationError("Reservation lost the race; no dispatch")
         return DevelopmentReservation(request, _token(request, expires), expires)
 
     def revoke(self, request: DevelopmentClaimRequest, now: datetime) -> None:
         # Persisted even if the reservation is unknown, so a later reserve fails.
         self._b.create(self._ref("revoked", key_for(request)))
 
+    def _blocked(self, key: str) -> None:
+        if self._b.exists(self._ref("revoked", key)):
+            raise ReservationError("Reservation revoked")
+        if self._b.exists(self._ref("ambiguous", key)):
+            raise ReservationError("Ambiguous state; reconciliation required")
+
     def claim(self, reservation: DevelopmentReservation, now: datetime) -> None:
         request = reservation.request
         key = key_for(request)
         if reservation.lease_token != _token(request, reservation.expires_at):
             raise ReservationError("Lease token mismatch")
-        if now >= reservation.expires_at:
-            raise ReservationError("Lease expired; no dispatch")
-        if not self._b.exists(self._ref("reserved", key)):
+        raw = self._b.read(self._ref("reserved", key))
+        if raw is None:
             raise ReservationError("No reservation")
-        if self._b.exists(self._ref("revoked", key)):
-            raise ReservationError("Reservation revoked")
+        try:
+            stored = json.loads(raw)
+            stored_expiry = datetime.fromisoformat(stored["expires_at"])
+            stored_binding = stored["binding"]
+        except (ValueError, KeyError, TypeError):
+            raise ReservationError("Unreadable reservation record") from None
+        if stored_binding != binding(request) or stored_expiry != reservation.expires_at:
+            raise ReservationError("Reservation does not match the stored request")
+        if now >= stored_expiry:
+            raise ReservationError("Lease expired; no dispatch")
+        self._blocked(key)
         if not self._b.create(self._ref("claimed", key)):
             raise ReservationError("Already claimed; replay refused")
+        # Re-check after the claim ref exists: a revoke or ambiguity persisted
+        # in between must not leave a usable claim. The claim ref stays burnt.
+        self._blocked(key)
 
     def mark_ambiguous(self, reservation: DevelopmentReservation, now: datetime) -> None:
         self._b.create(self._ref("ambiguous", key_for(reservation.request)))
@@ -111,10 +138,33 @@ class LocalGitRefBackend:
     def _git(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(["git", "-C", self._dir, *args], capture_output=True, text=True, check=False)
 
-    def create(self, ref: str) -> bool:
-        head = self._git("rev-parse", "HEAD").stdout.strip()
-        zero = "0" * 40
-        return self._git("update-ref", ref, head, zero).returncode == 0
+    def create(self, ref: str, payload: str = "") -> bool:
+        tree = self._git("rev-parse", "HEAD^{tree}").stdout.strip()
+        made = subprocess.run(
+            [
+                "git",
+                "-C",
+                self._dir,
+                "-c",
+                "user.name=r",
+                "-c",
+                "user.email=r@example.invalid",
+                "commit-tree",
+                tree,
+                "-m",
+                payload or "claim",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if made.returncode != 0:
+            return False
+        return self._git("update-ref", ref, made.stdout.strip(), "0" * 40).returncode == 0
+
+    def read(self, ref: str) -> str | None:
+        out = self._git("log", "-1", "--format=%B", ref)
+        return out.stdout.strip() if out.returncode == 0 else None
 
     def exists(self, ref: str) -> bool:
         return self._git("show-ref", "--verify", "--quiet", ref).returncode == 0

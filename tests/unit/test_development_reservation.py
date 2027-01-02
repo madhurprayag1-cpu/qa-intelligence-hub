@@ -8,6 +8,7 @@ from datetime import timedelta
 import pytest
 
 from delivery.development_reservation import (
+    _token,
     LEASE,
     LocalGitRefBackend,
     RefReservationStore,
@@ -122,3 +123,46 @@ def test_concurrent_reservations_have_exactly_one_winner(store, request_):
 def test_different_issues_do_not_block_each_other(store, request_):
     store.reserve(request_, NOW)
     store.reserve(replace(request_, issue_id=request_.issue_id + 1), NOW)
+
+
+def test_altered_scope_cannot_claim(store, request_):
+    res = store.reserve(request_, NOW)
+    forged_request = replace(request_, base_sha="c" * 40, approved_paths=("frontend/src/x.tsx",))
+    forged = replace(
+        res,
+        request=forged_request,
+        lease_token=__import__("delivery.development_reservation", fromlist=["x"])._token(
+            forged_request, res.expires_at
+        ),
+    )
+    with pytest.raises(ReservationError, match="does not match"):
+        store.claim(forged, NOW)
+
+
+def test_altered_expiry_cannot_claim(store, request_):
+    res = store.reserve(request_, NOW)
+    later = res.expires_at + timedelta(days=1)
+    forged = replace(res, expires_at=later, lease_token=_token(request_, later))
+    with pytest.raises(ReservationError, match="does not match"):
+        store.claim(forged, NOW)
+
+
+def test_ambiguous_before_claim_blocks_claim(store, request_):
+    res = store.reserve(request_, NOW)
+    store.mark_ambiguous(res, NOW)
+    with pytest.raises(ReservationError, match="Ambiguous"):
+        store.claim(res, NOW)
+
+
+def test_revoke_between_check_and_claim_leaves_no_usable_claim(store, request_):
+    res = store.reserve(request_, NOW)
+    real_create = store._b.create
+
+    def revoke_then_create(ref, payload=""):
+        if "/claimed/" in ref:
+            store.revoke(request_, NOW)
+        return real_create(ref, payload)
+
+    store._b.create = revoke_then_create
+    with pytest.raises(ReservationError, match="revoked"):
+        store.claim(res, NOW)
