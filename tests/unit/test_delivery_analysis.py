@@ -68,6 +68,53 @@ class PathTierTests(unittest.TestCase):
                 self.assertEqual(classify_paths([path]).tier, 3)
 
 
+class BackendTierTests(unittest.TestCase):
+    def test_business_backend_code_and_tests_are_tier1(self):
+        for path in (
+            "backend/app/routers/flights.py",
+            "backend/app/routers/telecom.py",
+            "backend/app/schemas/flight.py",
+            "backend/app/domains/airline/seats.py",
+            "domains/ecommerce/factories.py",
+            "tests/api/test_flights_feature.py",
+            "tests/domains/test_telecom_plans.py",
+            "COVERAGE_MATRIX.md",
+            "tests/catalog/master_catalog.json",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(classify_paths([path]).tier, 1)
+
+    def test_sensitive_and_infrastructure_backend_code_is_tier2_or_more(self):
+        for path in (
+            "backend/app/routers/auth.py",
+            "backend/app/routers/payments.py",
+            "backend/app/routers/health.py",
+            "backend/app/routers/ai.py",
+            "backend/app/routers/quality_gate.py",
+            "backend/app/routers/qa/runs.py",
+            "backend/app/routers/healthcare.py",
+            "backend/app/routers/fintech.py",
+            "backend/app/schemas/auth.py",
+            "backend/app/schemas/booking_payment.py",
+            "backend/app/schemas/user_profile.py",
+            "backend/app/models/flight.py",
+            "backend/app/core/config.py",
+            "backend/app/db/seed.py",
+            "backend/migrations/versions/abc.py",
+            "backend/app/main.py",
+            "domains/healthcare/patients.py",
+            "domains/fintech/ledger.py",
+            ".qa/openapi-baseline.json",
+            "frontend/src/generated/api-types.ts",
+            "tests/unit/conftest.py",
+        ):
+            with self.subTest(path=path):
+                self.assertGreaterEqual(classify_paths([path]).tier, 2)
+
+    def test_mixed_change_takes_the_highest_tier(self):
+        self.assertEqual(classify_paths(["backend/app/routers/flights.py", "backend/app/routers/auth.py"]).tier, 2)
+
+
 class TextAndSizeTests(unittest.TestCase):
     def test_sensitive_wording_raises_tier(self):
         for text in (

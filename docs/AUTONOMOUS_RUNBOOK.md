@@ -10,7 +10,7 @@ merge or release authority; section 4 says what does.
 | # | Step | Who | Record |
 |---|---|---|---|
 | 1 | Write the requirement (template: [REQUIREMENT_TEMPLATE.md](REQUIREMENT_TEMPLATE.md)) and open it as a feature-request issue | OWNER | The issue |
-| 2 | Intake: issue must come from the owner login, open, in the form's 4 sections, 1 to 20 criteria | SCRIPT (`parse_issue`) | stops on bad input |
+| 2 | Intake: issue must come from the owner login, open, in the form's 4 sections, 1 to 20 criteria. UI and unit-test paths only; a backend or domain-pack requirement uses the external-plan and external-task route with a routing receipt (`external_scope.py`), which keeps its own path rules | SCRIPT (`parse_issue`) | stops on bad input |
 | 3 | Analysis: criteria IDs AC1.., scenarios, tier, questions. Tier 2 or higher, or a vague criterion, stops here | SCRIPT `pipeline.py analyse` | `<out>/analysis.json` |
 | 4 | Test cases: write tests per criterion, in new test files only; run them and show the new behaviour tests fail first | AGENT (test author) | commit on the branch |
 | 5 | Freeze: digest of the test files, bound to the analysis, plus the commit they were frozen at | SCRIPT `pipeline.py freeze` | `<out>/frozen.json` |
@@ -40,6 +40,8 @@ python qa-engine/delivery/pipeline.py gate       $P --repo . --results r.json --
 
 Exit codes: 0 ok, 1 blocked, 2 bad input, 3 needs the owner. `issue.json` must be
 fetched from GitHub by a trusted job, never typed or taken from the issue text.
+
+Tier 1 includes ordinary backend code (business routers, schemas, domain packs) and all tests. Infrastructure routers, models, migrations, core, auth, payments, healthcare and fintech paths, user/patient/passenger/customer/profile names, generated API files and anything unknown are tier 2 or higher. An API contract change regenerates `.qa/openapi-baseline.json` and the frontend types, which are tier 2 paths, so it always asks.
 
 ## 3. Stops (always ask the owner, never continue alone)
 
