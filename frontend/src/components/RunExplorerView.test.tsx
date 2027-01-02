@@ -123,7 +123,7 @@ describe("RunExplorerView shows the contract's own fields", () => {
         proof_coverage: {
           total_records: 1, stored_pass: 1, stored_fail: 0, stored_other: 0,
           runner_event_backed: 0, runner_evidence_unavailable: 1, explicit_evidence_gaps: 0,
-          semantic_verified: 0, semantic_partial: 0, semantic_unavailable: 1,
+          semantic_verified: 0, semantic_partial: 0, semantic_unavailable: 1, verified_pass: 0, pass_unverified: 1,
         },
       },
       testRow: {

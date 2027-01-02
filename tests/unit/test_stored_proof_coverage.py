@@ -49,6 +49,8 @@ def test_coverage_counts_entire_exact_run_not_filtered_page(monkeypatch):
         "semantic_verified": 0,
         "semantic_partial": 1,
         "semantic_unavailable": 3,
+        "verified_pass": 0,
+        "pass_unverified": 2,
     }
     assert answer["items"][0]["proof"]["semantic_status"] == "unavailable"
     second = evidence_explorer.get_paginated_tests("RUN-TEST", status="PASS", page=2, limit=1)
@@ -56,6 +58,7 @@ def test_coverage_counts_entire_exact_run_not_filtered_page(monkeypatch):
         "runner_event_backed": True,
         "evidence_gap": False,
         "semantic_status": "partial",
+        "verification": "PASS_UNVERIFIED",
     }
 
 
@@ -65,6 +68,7 @@ def test_wrong_revision_and_bare_digest_do_not_establish_proof():
         "runner_event_backed": False,
         "evidence_gap": False,
         "semantic_status": "unavailable",
+        "verification": "PASS_UNVERIFIED",
     }
     row.pop("proof_items")
     assert evidence_explorer._case_proof(row, SHA)["runner_event_backed"] is False
@@ -89,3 +93,41 @@ def test_run_summary_uses_actual_records_not_stale_manifest_count(monkeypatch):
     assert summary["total_tests"] == 999  # preserve the legacy summary contract
     assert summary["proof_coverage"]["total_records"] == 1
     assert summary["proof_coverage"]["semantic_unavailable"] == 1
+
+
+def _patch(monkeypatch, rows):
+    monkeypatch.setattr(
+        evidence_explorer, "_load_run", lambda run_id: ("RUN-TEST", {"commit_sha": SHA, "records": rows})
+    )
+    monkeypatch.setattr(evidence_explorer, "get_capability_for_test", lambda _: None)
+
+
+def test_pass_without_paired_operands_is_pass_unverified(monkeypatch):
+    rows = [record("legacy", "PASS"), event_record("paired", "PASS", semantic_proof_status="verified")]
+    _patch(monkeypatch, rows)
+    answer = evidence_explorer.get_paginated_tests("RUN-TEST", page=1, limit=10)
+    by_id = {t["test_id"]: t["proof"]["verification"] for t in answer["items"]}
+    assert by_id["legacy"] == "PASS_UNVERIFIED"
+
+
+def test_pass_with_partial_semantic_is_never_verified(monkeypatch):
+    _patch(monkeypatch, [event_record("paired", "PASS", semantic_proof_status="verified")])
+    answer = evidence_explorer.get_paginated_tests("RUN-TEST", page=1, limit=10)
+    assert answer["items"][0]["proof"]["semantic_status"] == "partial"
+    assert answer["items"][0]["proof"]["verification"] == "PASS_UNVERIFIED"
+
+
+def test_fail_flaky_and_other_keep_their_own_verdict(monkeypatch):
+    rows = [record("f", "FAIL"), record("k", "FLAKY"), record("s", "SKIPPED")]
+    _patch(monkeypatch, rows)
+    answer = evidence_explorer.get_paginated_tests("RUN-TEST", page=1, limit=10)
+    by_id = {t["test_id"]: t["proof"]["verification"] for t in answer["items"]}
+    assert by_id == {"f": "FAIL", "k": "FLAKY", "s": "NOT_RECORDED"}
+
+
+def test_proof_coverage_counts_unverified_passes_separately(monkeypatch):
+    rows = [record("a", "PASS"), event_record("b", "PASS"), record("c", "FAIL")]
+    _patch(monkeypatch, rows)
+    coverage = evidence_explorer.get_paginated_tests("RUN-TEST", page=1, limit=10)["proof_coverage"]
+    assert coverage["pass_unverified"] == 2
+    assert coverage["verified_pass"] == 0

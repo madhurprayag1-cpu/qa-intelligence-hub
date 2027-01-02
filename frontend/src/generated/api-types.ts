@@ -5584,6 +5584,11 @@ export interface components {
              * @enum {string}
              */
             semantic_status: "verified" | "partial" | "unavailable";
+            /**
+             * Verification
+             * @enum {string}
+             */
+            verification: "VERIFIED_PASS" | "PASS_UNVERIFIED" | "FAIL" | "FLAKY" | "NOT_RECORDED";
         };
         /**
          * QaStoredProofCoverage
@@ -5592,6 +5597,8 @@ export interface components {
         QaStoredProofCoverage: {
             /** Explicit Evidence Gaps */
             explicit_evidence_gaps: number;
+            /** Pass Unverified */
+            pass_unverified: number;
             /** Runner Event Backed */
             runner_event_backed: number;
             /** Runner Evidence Unavailable */
@@ -5610,6 +5617,8 @@ export interface components {
             stored_pass: number;
             /** Total Records */
             total_records: number;
+            /** Verified Pass */
+            verified_pass: number;
         };
         /**
          * QaTestEvidence
@@ -5729,6 +5738,8 @@ export interface components {
             test_name: string | null;
             /** Timestamp */
             timestamp: string | null;
+            /** Verification */
+            verification?: string | null;
         };
         /** QaTestHistory */
         QaTestHistory: {
