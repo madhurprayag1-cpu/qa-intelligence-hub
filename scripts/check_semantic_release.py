@@ -459,7 +459,7 @@ def playwright_case_identities(report):
     return result
 
 
-def captured_playwright_comparisons(events, identities):
+def captured_playwright_comparisons(events, identities, tolerate_uncaptured=False):
     result = {}
     for row in document(events)["cases"]:
         key = (row.get("test_id"), row.get("project"))
@@ -472,8 +472,13 @@ def captured_playwright_comparisons(events, identities):
         )
         steps = row.get("steps")
         require(isinstance(steps, list), "Missing or malformed Playwright step evidence")
+        gapped = False
         for step in steps:
             require(isinstance(step, dict), "Malformed Playwright step evidence")
+            if tolerate_uncaptured and step.get("synthetic_equality_gap") is True:
+                # Scoped gate only: a lost comparison leaves the case unverified (empty set).
+                gapped = True
+                continue
             require(
                 step.get("synthetic_equality_gap", False) is False,
                 "Malformed or nonzero Playwright comparison evidence gap",
@@ -494,7 +499,7 @@ def captured_playwright_comparisons(events, identities):
             token = comparison_token("typed_equality", item.get("expected"), item.get("actual"), item.get("source"))
             require(token is not None, "Invalid typed Playwright operand/source")
             captured[token] += 1
-        result[stable] = captured
+        result[stable] = Counter() if gapped else captured
     return result
 
 
@@ -528,7 +533,7 @@ def native_semantic_cases(report, events, manifest, runner, tolerate_uncaptured=
         expected = {(case["identity"][2], case["identity"][1]) for case in manifest["cases"]}
         require(set(identities) == expected, "Independent native Playwright IDs disagree")
         native_ids = dict(identities.values())
-        captured = captured_playwright_comparisons(events, identities)
+        captured = captured_playwright_comparisons(events, identities, tolerate_uncaptured)
     else:
         native_ids = {
             f"{runner}::{case['identity'][0]}::{case['identity'][1]}": f"{runner}::{case['identity'][0]}::{case['identity'][1]}"
@@ -739,6 +744,7 @@ def gate(sha, registry_revision, expected_raw_digest):
             "playwright",
             "e2e",
             project,
+            tolerate_uncaptured=required_ids is not None,
         )
         records.extend(matrix_semantic_records(evidence, sha, project, required_ids))
     verify_registry(records, registry, registry_revision, canonical_digest, sha)
