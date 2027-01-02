@@ -45,7 +45,8 @@ const FIRST_VIEWS = [
   { name: "Flight search", url: "/?domain=airline&tab=flights", loaded: '[data-testid="origin-select"] option' },
   // The tracker finds the demo bookings made in this browser tab, so it hides nothing.
   { name: "Booking tracker", url: "/?domain=airline&tab=manage", loaded: '[data-testid="tracker-demo-note"]' },
-  { name: "Healthcare", url: "/?domain=healthcare&tab=flights", loaded: '[data-testid="select-practitioner"] option', notice: "healthcare-records-hidden" },
+  // Healthcare saves and lists records in the browser tab, so it hides nothing.
+  { name: "Healthcare", url: "/?domain=healthcare&tab=flights", loaded: '[data-testid="select-practitioner"] option' },
   { name: "FinTech", url: "/?domain=fintech&tab=flights", loaded: '[data-testid="fintech-accounts-hidden"]', notice: "fintech-accounts-hidden" },
   { name: "E-Commerce", url: "/?domain=ecommerce&tab=flights", loaded: '[data-testid^="product-card-"]', notice: "ecommerce-orders-hidden" },
   { name: "Telecom", url: "/?domain=telecom&tab=flights", loaded: '[data-testid^="plan-card-"]' },
@@ -100,7 +101,7 @@ test.describe("Read-only public demo", () => {
     await openAsPublicDemo(page);
     await page.goto("/?domain=healthcare&tab=flights");
 
-    await expect(page.getByTestId("healthcare-records-hidden")).toBeVisible();
+    await expect(page.getByTestId("domain-demo-note")).toBeVisible();
     await page.getByTestId("submit-dosage-btn").click();
     await expect(page.getByTestId("dosage-single-dose")).toHaveText("314 mg");
     await expect(page.getByRole("alert")).toHaveCount(0);
@@ -109,7 +110,7 @@ test.describe("Read-only public demo", () => {
   // The buttons a visitor can use in each view, so the test cannot pass by pressing nothing.
   const USABLE_BUTTONS: Record<string, string[]> = {
     "Booking tracker": ["clear-demo-bookings-btn"],
-    Healthcare: ["healthcare-reset-btn", "submit-dosage-btn"],
+    Healthcare: ["submit-patient-btn", "submit-observation-btn", "submit-appointment-btn", "healthcare-reset-btn", "submit-dosage-btn"],
     FinTech: ["submit-kyc-btn", "submit-fraud-btn"],
     "E-Commerce": ["ecommerce-refresh-btn", "validate-cart-btn"],
     Telecom: ["telecom-refresh-btn"],
