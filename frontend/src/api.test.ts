@@ -33,6 +33,7 @@ import { at } from "./test/at";
 import { recordNativeSyntheticEqual } from "./test/syntheticComparison";
 
 const TOKEN_KEY = "qa_auth_token";
+const EXPIRED_DEMO_TOKEN = `h.${btoa(JSON.stringify({ role: "passenger" }))}.s`;
 
 beforeEach(() => {
   // api.ts keeps the access token in module state; start every test signed out.
@@ -223,7 +224,7 @@ describe("fetchWithAuthRetry", () => {
   });
 
   it("refreshes the demo session and retries once after a 401", async (ctx) => {
-    window.localStorage.setItem(TOKEN_KEY, "expired-token");
+    window.localStorage.setItem(TOKEN_KEY, EXPIRED_DEMO_TOKEN);
     let bookingCalls = 0;
     const fetchMock = stubFetch((requestUrl) => {
       if (requestUrl.endsWith("/auth/demo-session")) {
@@ -238,7 +239,7 @@ describe("fetchWithAuthRetry", () => {
     recordNativeSyntheticEqual(ctx, res.status, 200);
     const bookingRequests = fetchMock.mock.calls.filter(([u]) => u === url);
     expect(bookingRequests).toHaveLength(2);
-    expect(requestHeader(at(bookingRequests, 0)[1], "Authorization")).toBe("Bearer expired-token");
+    expect(requestHeader(at(bookingRequests, 0)[1], "Authorization")).toBe(`Bearer ${EXPIRED_DEMO_TOKEN}`);
     expect(requestHeader(at(bookingRequests, 1)[1], "Authorization")).toBe("Bearer fresh-token");
     expect(requestHeader(at(bookingRequests, 1)[1], "Accept")).toBe("application/json");
     expect(window.localStorage.getItem(TOKEN_KEY)).toBe("fresh-token");
