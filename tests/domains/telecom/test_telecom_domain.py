@@ -407,3 +407,21 @@ def test_roaming_usage_updates_usage_counters(client):
         row = db.query(TelecomSubscriberModel).filter_by(msisdn=sub.msisdn).one()
         assert row.minutes_used == 3
         assert float(row.data_used_mb) == pytest.approx(10.0)
+
+
+@pytest.mark.requirement("REQ-TC-CDR-001")
+def test_rating_uses_usage_from_earlier_cdrs_on_same_instance(client):
+    """Quota used by a rated CDR counts for the next one (the cached counters must follow the row)."""
+    sub = SubscriberFactory.build(RUN + 80, plan_id="PLAN-PREPAID-STARTER", balance=100.0)
+    sub = sub.model_copy(update={"minutes_used": sub.plan.voice_minutes_included - 1})
+    client.post("/telecom/subscribers", json=sub.model_dump(mode="json"))
+
+    first = CDRFactory.build_voice_cdr(RUN + 331, msisdn=sub.msisdn, duration_seconds=60)
+    second = CDRFactory.build_voice_cdr(RUN + 332, msisdn=sub.msisdn, duration_seconds=120)
+    r1 = client.post("/telecom/cdr/rate", json={"cdr": first.model_dump(mode="json")})
+    r2 = client.post("/telecom/cdr/rate", json={"cdr": second.model_dump(mode="json")})
+    assert r1.status_code == r2.status_code == 200
+    assert r1.json()["rated_amount"] == 0.0  # the last included minute
+    # The quota is now used up, so both minutes of the second CDR are overage.
+    assert r2.json()["rated_amount"] == pytest.approx(2 * sub.plan.overage_voice_per_min)
+    assert sub.plan.overage_voice_per_min > 0
