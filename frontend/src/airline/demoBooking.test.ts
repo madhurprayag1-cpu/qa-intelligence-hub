@@ -77,8 +77,8 @@ it("finds a booking by reference or id, and a cancelled paid booking is refunded
 it("refunds the amount that was charged on the payment", () => {
   const b = createDemoBooking(input);
   payDemoBooking(b.id, "CASH", "NOT_REQUIRED");
-  const stored = JSON.parse(window.sessionStorage.getItem("qahub.demo-bookings.v1") ?? "[]");
-  stored[0].payments[0].amount = 450.5;
+  const stored = JSON.parse(window.sessionStorage.getItem("qahub.demo-bookings.v1") ?? "[]") as { payments: { amount: number }[] }[];
+  stored[0]!.payments[0]!.amount = 450.5;
   window.sessionStorage.setItem("qahub.demo-bookings.v1", JSON.stringify(stored));
   expect(cancelDemoBooking(b.id).refund_amount).toBe(450.5);
 });
