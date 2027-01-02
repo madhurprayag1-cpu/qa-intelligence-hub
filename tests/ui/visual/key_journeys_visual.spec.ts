@@ -65,6 +65,9 @@ test.describe("Visual regression: key user journeys @visual", () => {
 
   test("VIS-J6: QA Value dashboard", async ({ page }) => {
     // Stubbed with the synthetic fixture, so the snapshot never follows live CI data.
+    // The clock is pinned one day after the fixture's generated_at (2026-01-15), so the
+    // "Snapshot is N days old" warning never appears and the image does not change daily.
+    await page.clock.setFixedTime(new Date("2026-01-16T09:30:00Z"));
     const qaValue = new QaValueDashboardPage(page);
     await qaValue.stubMetrics();
     await qaValue.goto();

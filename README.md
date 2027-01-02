@@ -7,7 +7,7 @@
 
 **[Live demo (read-only)](https://qa-intelligence-hub-flax.vercel.app)** · **[Test Evidence & History tab](https://qa-intelligence-hub-flax.vercel.app/?tab=qa-platform&subtab=tests)** · **[Engineering & Release Overview tab](https://qa-intelligence-hub-flax.vercel.app/?tab=qa-platform&subtab=engineering)** · [Serving revision](https://qa-intelligence-hub-flax.vercel.app/qa/release/serving-revision) · [GitHub Actions](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions)
 
-Production is promoted on its own schedule and may lag `main`. The serving revision link shows which commit is live; a tab added recently may not be on the live site yet.
+Production serves commit `1aae796` (released 2 Jan 2027 by [Release Production run 53324931120](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53324931120), after [staging rehearsal run 53326560432](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53326560432)). Later merges reach the live site only when promoted, so check the serving revision for what is live now.
 
 ## What was built
 
@@ -46,7 +46,7 @@ I built this project with AI coding agents, mainly Claude, which wrote much of t
 
 ## Test results
 
-**7,798 Pytest, 400 Playwright and 612 Vitest tests passed, with 0 failed and 0 skipped,** on commit `21bd9aa`, 2 Jan 2027. Source: [CI run 53307820069](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53307820069) on `main` (jobs backend, frontend, security, regression-fast-lane, e2e and checkpoint all succeeded). The numbers are copied from that run's job logs and kept in a [stored record](docs/archive/README_EVIDENCE_HISTORY.md#record-behind-the-readme-numbers).
+**7,803 Pytest, 400 Playwright and 616 Vitest tests passed, with 0 failed and 0 skipped,** on commit `1aae796`, 2 Jan 2027. Source: [CI run 53324930933](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/runs/53324930933) on `main` (jobs backend, frontend, security, regression-fast-lane, e2e and checkpoint all succeeded). The numbers are copied from that run's job logs and kept in a [stored record](docs/archive/README_EVIDENCE_HISTORY.md#record-behind-the-readme-numbers).
 
 - A result is proof only for its own commit. For any other commit, open the [CI runs](https://github.com/madhurprayag1-cpu/qa-intelligence-hub/actions/workflows/ci.yml). For the live site, open its [serving revision](https://qa-intelligence-hub-flax.vercel.app/qa/release/serving-revision).
 - Pytest counts a parametrized test once per input, so these are results, not separate tests.
