@@ -229,7 +229,8 @@ the app. Work so the task finishes without them.
   rebase PRs that conflict.
 - Obtain the repository owner's explicit approval for the exact base and head
   before every merge, except a routine change eligible under the active
-  owner-scoped policy in section 42. If scope, base or head changes, reverify
+  owner-scoped policy in section 42 or a tier 0/1 change covered by the unexpired
+  [standing approval](docs/OWNER_STANDING_APPROVAL.md) once the owner has approved it. If scope, base or head changes, reverify
   all evidence; obtain fresh approval unless still eligible under the same
   active recorded scope. Risky changes require exact owner approval and the
   Definition of done in docs/GOVERNANCE.md. If required approval is unavailable,
