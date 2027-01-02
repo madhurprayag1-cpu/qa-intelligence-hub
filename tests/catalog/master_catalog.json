@@ -1,13 +1,13 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 8223,
+    "total_capabilities": 8224,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
-      "telecom": 87,
+      "telecom": 88,
       "platform": 7601
     },
     "by_layer": {
@@ -16,7 +16,7 @@
       "AI_RAG": 659,
       "CONTRACT": 182,
       "DATABASE": 329,
-      "DOMAIN_PACK": 305,
+      "DOMAIN_PACK": 306,
       "PERFORMANCE": 48,
       "REGRESSION": 16,
       "CORE": 112,
@@ -25,12 +25,12 @@
       "UI_E2E": 400
     },
     "by_priority": {
-      "HIGH": 7785,
+      "HIGH": 7786,
       "CRITICAL": 438
     },
     "by_status": {
       "VERIFIED": 7653,
-      "UNVERIFIED": 570
+      "UNVERIFIED": 571
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-53307820069-21BD9AA8",
@@ -2814,6 +2814,7 @@
     {"id":"CAP-TC-TEST_TELECOM_DOMAIN_PACK_MET","domain":"telecom","feature":"Telecom Domain Pack Metadata And Catalog","layer":"DOMAIN_PACK","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Telecom Domain Pack Metadata And Catalog (TELECOM domain, DOMAIN_PACK layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Telecom Domain Pack Metadata And Catalog passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/domains/telecom/test_telecom_domain.py::test_telecom_domain_pack_metadata_and_catalog","current_status":"VERIFIED"},
     {"id":"CAP-TC-TEST_DUPLICATE_CDR_ERROR_DOE","domain":"telecom","feature":"Duplicate Cdr Error Does Not Expose Imsi","layer":"DOMAIN_PACK","priority":"HIGH","test_type":"NEGATIVE","description":"Auto-generated from the test name: Duplicate Cdr Error Does Not Expose Imsi (TELECOM domain, DOMAIN_PACK layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Duplicate Cdr Error Does Not Expose Imsi passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/domains/telecom/test_telecom_domain.py::test_duplicate_cdr_error_does_not_expose_imsi","current_status":"UNVERIFIED"},
     {"id":"CAP-TC-TEST_ROAMING_USAGE_UPDATES_U","domain":"telecom","feature":"Roaming Usage Updates Usage Counters","layer":"DOMAIN_PACK","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Roaming Usage Updates Usage Counters (TELECOM domain, DOMAIN_PACK layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Roaming Usage Updates Usage Counters passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/domains/telecom/test_telecom_domain.py::test_roaming_usage_updates_usage_counters","current_status":"UNVERIFIED"},
+    {"id":"CAP-TC-TEST_RATING_USES_USAGE_FROM_","domain":"telecom","feature":"Rating Uses Usage From Earlier Cdrs On Same Instance","layer":"DOMAIN_PACK","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Rating Uses Usage From Earlier Cdrs On Same Instance (TELECOM domain, DOMAIN_PACK layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Rating Uses Usage From Earlier Cdrs On Same Instance passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/domains/telecom/test_telecom_domain.py::test_rating_uses_usage_from_earlier_cdrs_on_same_instance","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_EVERY_REGISTRY_SWITCH_I","domain":"platform","feature":"Every Registry Switch Is Either Active Or Planned","layer":"DOMAIN_PACK","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Every Registry Switch Is Either Active Or Planned (PLATFORM domain, DOMAIN_PACK layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Every Registry Switch Is Either Active Or Planned passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/domains/test_defect_switches_active.py::test_every_registry_switch_is_either_active_or_planned","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_ACTIVE_SWITCH_CHANGES_T","domain":"platform","feature":"Active Switch Changes The Answer","layer":"DOMAIN_PACK","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Active Switch Changes The Answer (PLATFORM domain, DOMAIN_PACK layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Active Switch Changes The Answer passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/domains/test_defect_switches_active.py::test_active_switch_changes_the_answer[OVERBOOKING_RACE]","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_ACTIVE_SWITCH_CHANGES_T_1","domain":"platform","feature":"Active Switch Changes The Answer","layer":"DOMAIN_PACK","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Active Switch Changes The Answer (PLATFORM domain, DOMAIN_PACK layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Active Switch Changes The Answer passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/domains/test_defect_switches_active.py::test_active_switch_changes_the_answer[CALCULATION_DRIFT]","current_status":"VERIFIED"},
