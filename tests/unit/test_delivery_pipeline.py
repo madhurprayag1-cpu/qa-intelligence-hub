@@ -1,0 +1,118 @@
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from delivery.pipeline import BAD_INPUT, BLOCKED, NEEDS_OWNER, OK, main
+
+REPO = "owner/repo"
+GOOD = (
+    "- Given a long path, When the view renders, Then the path shown is at most 80 characters\n"
+    "- Given an empty path, When the view renders, Then the path shown is /"
+)
+SRC, TEST = "frontend/src/components/A.tsx", "frontend/src/components/A.more.test.tsx"
+
+
+def issue_file(directory: Path, criteria=GOOD, problem="Show long paths safely.") -> str:
+    body = (
+        f"### Problem statement\n{problem}\n### Proposed behavior\nCut long paths.\n"
+        f"### Testable acceptance criteria\n{criteria}\n### Risks and dependencies\nNone."
+    )
+    event = {
+        "repository": {"full_name": REPO},
+        "sender": {"login": "owner"},
+        "issue": {"number": 9, "state": "open", "user": {"login": "owner"}, "body": body},
+    }
+    path = directory / "issue.json"
+    path.write_text(json.dumps(event))
+    return str(path)
+
+
+def git(repo: Path, *argv: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *argv], capture_output=True, text=True, check=True).stdout.strip()
+
+
+class PipelineTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.dir = Path(self._tmp.name)
+        self.out = self.dir / "out"
+        self.repo = self.dir / "repo"
+        (self.repo / "frontend/src/components").mkdir(parents=True)
+        git(self.repo, "init", "-q")
+        git(self.repo, "config", "user.email", "a@example.com")
+        git(self.repo, "config", "user.name", "a")
+        (self.repo / SRC).write_text("old\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "base")
+        self.base = git(self.repo, "rev-parse", "HEAD")
+
+    def common(self, criteria=GOOD, problem="Show long paths safely."):
+        return [
+            "--issue-json", issue_file(self.dir, criteria, problem), "--repository", REPO, "--owner", "owner",
+            "--base-sha", self.base, "--paths", SRC, TEST, "--out", str(self.out),
+        ]  # fmt: skip
+
+    def commit(self, files: dict[str, str]):
+        for path, text in files.items():
+            (self.repo / path).write_text(text)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "work")
+
+    def test_analyse_ok_and_record(self):
+        self.assertEqual(main(["analyse", *self.common()]), OK)
+        record = json.loads((self.out / "analysis.json").read_text())
+        self.assertEqual(record["tier"], 1)
+        self.assertEqual([c[0] for c in record["criteria"]], ["AC1", "AC2"])
+
+    def test_analyse_blocks_vague_and_sends_sensitive_to_owner(self):
+        self.assertEqual(main(["analyse", *self.common(criteria="- It should be fast and nice")]), BLOCKED)
+        self.assertEqual(main(["analyse", *self.common(problem="Show the refund status.")]), NEEDS_OWNER)
+
+    def test_bad_input_is_exit_2(self):
+        args = self.common()
+        args[args.index("--owner") + 1] = "someone-else"
+        self.assertEqual(main(["analyse", *args]), BAD_INPUT)
+
+    def test_full_chain_and_frozen_test_edit_is_caught(self):
+        self.assertEqual(main(["analyse", *self.common()]), OK)
+        self.commit({TEST: "test('a', () => {})\n"})
+        frozen_at = git(self.repo, "rev-parse", "HEAD")
+        self.assertEqual(main(["freeze", *self.common(), "--repo", str(self.repo), "--test-files", TEST]), OK)
+        # developer commit changes only the source file
+        self.commit({SRC: "new\n"})
+        self.assertEqual(main(["check-diff", *self.common(), "--repo", str(self.repo)]), OK)
+        head = git(self.repo, "rev-parse", "HEAD")
+        files = {
+            "results": {"t1": "passed", "t2": "passed"},
+            "map": {"AC1": ["t1"], "AC2": ["t2"]},
+            "roles": {"analyst": "a", "test_author": "t", "developer": "d"},
+            "review": {"reviewer_id": "r", "verdict": "approve", "head_sha": head},
+        }
+        for name, data in files.items():
+            (self.dir / f"{name}.json").write_text(json.dumps(data))
+        gate_args = [
+            "gate", *self.common(), "--repo", str(self.repo),
+            "--results", str(self.dir / "results.json"), "--criterion-tests", str(self.dir / "map.json"),
+            "--roles", str(self.dir / "roles.json"), "--review", str(self.dir / "review.json"),
+        ]  # fmt: skip
+        self.assertEqual(main(gate_args), OK)
+        record = json.loads((self.out / "gate.json").read_text())
+        self.assertEqual((record["head_sha"], record["blockers"]), (head, []))
+        self.assertNotEqual(frozen_at, head)
+        # A weakened frozen test after review is caught by the gate too.
+        self.commit({TEST: "test('a', () => { /* weakened */ })\n"})
+        self.assertEqual(main(gate_args), BLOCKED)
+
+    def test_check_diff_rejects_edit_of_frozen_test(self):
+        self.commit({TEST: "test('a', () => {})\n"})
+        self.assertEqual(main(["analyse", *self.common()]), OK)
+        self.assertEqual(main(["freeze", *self.common(), "--repo", str(self.repo), "--test-files", TEST]), OK)
+        self.commit({TEST: "test('a', () => { /* weakened */ })\n"})
+        self.assertEqual(main(["check-diff", *self.common(), "--repo", str(self.repo)]), BLOCKED)
+
+
+if __name__ == "__main__":
+    unittest.main()

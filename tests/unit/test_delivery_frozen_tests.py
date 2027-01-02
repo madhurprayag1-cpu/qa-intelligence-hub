@@ -15,6 +15,14 @@ class FreezeTests(unittest.TestCase):
         self.assertNotEqual(base, freeze("d2", FILES).digest)
         self.assertNotEqual(base, freeze("d1", {**FILES, "tests/unit/test_a.py": b"changed"}).digest)
 
+    def test_frontend_unit_tests_can_be_frozen_but_source_cannot(self):
+        ok = "frontend/src/components/A.test.tsx"
+        self.assertTrue(freeze("d1", {ok: b"x"}).files)
+        for bad in ("frontend/src/components/A.tsx", "frontend/src/../x.test.ts", "frontend/other/A.test.ts"):
+            with self.subTest(path=bad):
+                with self.assertRaises(ValueError):
+                    freeze("d1", {bad: b"x"})
+
     def test_rejects_bad_inputs(self):
         for files in ({}, {"src/a.py": b"x"}, {"tests/../x.py": b"x"}, {"tests/a.py": b""}, {"tests/a.py": "text"}):
             with self.subTest(files=files):

@@ -8,10 +8,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from typing import Mapping
 
 from delivery.analysis import classify_paths
+
+
+# Test files: anything under tests/, or a frontend unit test next to its source.
+_FRONTEND_TEST = re.compile(r"frontend/src/[A-Za-z0-9_./-]+\.(test|spec)\.(ts|tsx)")
+
+
+def is_test_path(path: str) -> bool:
+    if not isinstance(path, str) or ".." in path.split("/"):
+        return False
+    return path.startswith("tests/") or _FRONTEND_TEST.fullmatch(path) is not None
 
 
 @dataclass(frozen=True)
@@ -26,13 +37,13 @@ def _file_digest(data: bytes) -> str:
 
 
 def freeze(analysis_digest: str, files: Mapping[str, bytes]) -> FrozenTests:
-    """Bind test file bytes to one analysis. Only files under tests/ may be frozen."""
+    """Bind test file bytes to one analysis. Only test files (see is_test_path) may be frozen."""
     if not analysis_digest or not files:
         raise ValueError("Need an analysis digest and at least one test file")
     entries = []
     for path, data in sorted(files.items()):
-        if not path.startswith("tests/") or ".." in path.split("/") or not isinstance(data, bytes) or not data:
-            raise ValueError(f"Not a non-empty test file under tests/: {path!r}")
+        if not is_test_path(path) or not isinstance(data, bytes) or not data:
+            raise ValueError(f"Not a non-empty test file (tests/ or frontend *.test.ts[x]): {path!r}")
         entries.append((path, _file_digest(data)))
     raw = json.dumps({"analysis": analysis_digest, "files": entries}, sort_keys=True, separators=(",", ":"))
     return FrozenTests(analysis_digest, tuple(entries), hashlib.sha256(raw.encode()).hexdigest())
