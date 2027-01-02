@@ -342,8 +342,16 @@ def captured_pytest_comparisons(events):
                 "assertion_pass",
                 "synthetic_comparison",
                 "http_status_comparison",
+                "gate_threshold_observation",
                 "session_finish",
             ),
+            "Malformed native Pytest event",
+        )
+        # The quality-gate threshold observation is recorded evidence of a gate
+        # unit test. It is never a comparison and never counts as proof here.
+        require(
+            row.get("event") != "gate_threshold_observation"
+            or (isinstance(row.get("nodeid"), str) and isinstance(row.get("observation"), dict)),
             "Malformed native Pytest event",
         )
         identity = row.get("junit_identity")
