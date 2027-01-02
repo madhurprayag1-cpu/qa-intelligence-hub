@@ -1,0 +1,28 @@
+# Keep secrets, local state and build output out of every Docker build context.
+# Contexts are the repository root (docker/compose*.yaml, context: ..).
+.git
+.github
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.db
+*.sqlite
+*.sqlite3
+**/.venv
+**/venv
+**/__pycache__
+**/*.pyc
+**/node_modules
+**/dist
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+.vercel
+test-results
+playwright-report
+reports
