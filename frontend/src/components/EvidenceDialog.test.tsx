@@ -101,6 +101,7 @@ describe("EvidenceDialog", () => {
     const response = {
       test_id: "stable-id", requested_runs: 20, retained_runs: 4, matched_runs: 3, scanned_runs: 4,
       unreadable_files: 0, history_complete: false, selection_complete: true,
+      summary: { passed: 1, failed: 2, flaky: 1, retried: 0, evidence_gap: 0, not_recorded: 1, other: 0, fail_to_pass: 1 },
       items: [
         { ...item, run_id: newerRun, test_id: "newer-id", detail_available: true, commit_sha: after, status: "PASS", transition_from_run_id: olderRun },
         { ...item, run_id: olderRun, test_id: "older-id", detail_available: true, commit_sha: before, status: "FAIL", transition_from_run_id: null },
@@ -115,6 +116,7 @@ describe("EvidenceDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "History" }));
     const list = await screen.findByTestId("evidence-history-list");
     expect(screen.getByTestId("evidence-history-coverage")).toHaveTextContent("not a complete execution history");
+    expect(screen.getByTestId("evidence-history-summary")).toHaveTextContent("1 passed, 2 failed, 1 flaky, 0 with retries, 1 fail-to-pass change(s), 1 not recorded");
     expect(within(list).getAllByRole("button", { name: "View proof" })).toHaveLength(2);
     expect(within(list).getByText("Summary only; full proof not retained.")).toBeInTheDocument();
     expect(within(list).getByText("FLAKY")).toBeInTheDocument();

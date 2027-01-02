@@ -336,6 +336,11 @@ function EvidenceHistory({ testId, onSelect }: { testId: string; onSelect: (test
               {!history.history_complete && " Published snapshots are not a complete execution history."}
               {!history.selection_complete && " Requested selection could not be fully inspected."}
             </p>
+            {history.items.length > 0 && (
+              <p data-testid="evidence-history-summary">
+                Last {history.scanned_runs} retained runs: {history.summary.passed} passed, {history.summary.failed} failed, {history.summary.flaky} flaky, {history.summary.retried} with retries, {history.summary.fail_to_pass} fail-to-pass change(s), {history.summary.not_recorded} not recorded, {history.summary.evidence_gap} evidence gap(s).
+              </p>
+            )}
             {history.items.length === 0 && <p className="ed-note">No retained runs found.</p>}
             <ul className="ed-checks" data-testid="evidence-history-list">
               {history.items.map((item) => {

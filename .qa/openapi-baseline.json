@@ -9097,6 +9097,9 @@
             "title": "Selection Complete",
             "type": "boolean"
           },
+          "summary": {
+            "$ref": "#/components/schemas/QaTestHistorySummary"
+          },
           "test_id": {
             "title": "Test Id",
             "type": "string"
@@ -9115,6 +9118,7 @@
           "unreadable_files",
           "selection_complete",
           "history_complete",
+          "summary",
           "items"
         ],
         "title": "QaTestHistory",
@@ -9254,6 +9258,59 @@
           "failure_reason"
         ],
         "title": "QaTestHistoryItem",
+        "type": "object"
+      },
+      "QaTestHistorySummary": {
+        "additionalProperties": false,
+        "description": "Counts over the scanned window only. Runs where the test was not recorded are never counted as passes.",
+        "properties": {
+          "evidence_gap": {
+            "title": "Evidence Gap",
+            "type": "integer"
+          },
+          "fail_to_pass": {
+            "description": "Adjacent run pairs where an older FAIL is followed by a newer PASS.",
+            "title": "Fail To Pass",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "flaky": {
+            "description": "Runs stored as FLAKY or flagged flaky, without an evidence gap.",
+            "title": "Flaky",
+            "type": "integer"
+          },
+          "not_recorded": {
+            "title": "Not Recorded",
+            "type": "integer"
+          },
+          "other": {
+            "title": "Other",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "retried": {
+            "description": "Runs whose stored attempts show a retry (more than one attempt).",
+            "title": "Retried",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "passed",
+          "failed",
+          "flaky",
+          "retried",
+          "evidence_gap",
+          "not_recorded",
+          "other",
+          "fail_to_pass"
+        ],
+        "title": "QaTestHistorySummary",
         "type": "object"
       },
       "QaTestLayer": {

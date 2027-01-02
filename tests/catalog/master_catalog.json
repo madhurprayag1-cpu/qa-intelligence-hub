@@ -1,14 +1,14 @@
 {
   "version": "1.0.0",
   "summary": {
-    "total_capabilities": 8155,
+    "total_capabilities": 8157,
     "by_domain": {
       "airline": 70,
       "healthcare": 168,
       "fintech": 116,
       "ecommerce": 181,
       "telecom": 85,
-      "platform": 7535
+      "platform": 7537
     },
     "by_layer": {
       "API": 834,
@@ -21,16 +21,16 @@
       "REGRESSION": 16,
       "CORE": 112,
       "SECURITY": 1554,
-      "UNIT": 3190,
+      "UNIT": 3192,
       "UI_E2E": 400
     },
     "by_priority": {
-      "HIGH": 7719,
+      "HIGH": 7721,
       "CRITICAL": 436
     },
     "by_status": {
       "VERIFIED": 5257,
-      "UNVERIFIED": 2898
+      "UNVERIFIED": 2900
     },
     "status_source": {
       "evidence_run_id": "RUN-CI-50598718787-CEE18089",
@@ -7563,6 +7563,8 @@
     {"id":"CAP-PLT-TEST_COMPACT_IDENTITY_MISMAT","domain":"platform","feature":"Compact Identity Mismatch Is Not Published","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Compact Identity Mismatch Is Not Published (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Compact Identity Mismatch Is Not Published passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_compact_identity_mismatch_is_not_published","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_SAME_RUN_PREFERS_FULL_C","domain":"platform","feature":"Same Run Prefers Full Canonical Details","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Same Run Prefers Full Canonical Details (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Same Run Prefers Full Canonical Details passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_same_run_prefers_full_canonical_details","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_EVIDENCE_GAP_IS_NOT_PRO","domain":"platform","feature":"Evidence Gap Is Not Product Failure Or Flake","layer":"UNIT","priority":"HIGH","test_type":"NEGATIVE","description":"Auto-generated from the test name: Evidence Gap Is Not Product Failure Or Flake (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Evidence Gap Is Not Product Failure Or Flake passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_evidence_gap_is_not_product_failure_or_flake","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_SUMMARY_COUNTS_ONLY_REC","domain":"platform","feature":"Summary Counts Only Recorded Runs And Marks Fail To Pass","layer":"UNIT","priority":"HIGH","test_type":"NEGATIVE","description":"Auto-generated from the test name: Summary Counts Only Recorded Runs And Marks Fail To Pass (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Summary Counts Only Recorded Runs And Marks Fail To Pass passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_summary_counts_only_recorded_runs_and_marks_fail_to_pass","current_status":"UNVERIFIED"},
+    {"id":"CAP-PLT-TEST_SUMMARY_IS_EMPTY_WITHOU","domain":"platform","feature":"Summary Is Empty Without Retained Runs","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Summary Is Empty Without Retained Runs (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Summary Is Empty Without Retained Runs passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_test_history.py::test_summary_is_empty_without_retained_runs","current_status":"UNVERIFIED"},
     {"id":"CAP-PLT-TEST_UTC_NOW_IS_AWARE_UTC_AN","domain":"platform","feature":"Utc Now Is Aware Utc And Current","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Utc Now Is Aware Utc And Current (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Utc Now Is Aware Utc And Current passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_timeutil.py::test_utc_now_is_aware_utc_and_current","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_EVERY_FORM_OF_ONE_INSTA","domain":"platform","feature":"Every Form Of One Instant Normalises To The Same Values","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Every Form Of One Instant Normalises To The Same Values (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Every Form Of One Instant Normalises To The Same Values passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_timeutil.py::test_every_form_of_one_instant_normalises_to_the_same_values[value0]","current_status":"VERIFIED"},
     {"id":"CAP-PLT-TEST_EVERY_FORM_OF_ONE_INSTA_1","domain":"platform","feature":"Every Form Of One Instant Normalises To The Same Values","layer":"UNIT","priority":"HIGH","test_type":"FUNCTIONAL","description":"Auto-generated from the test name: Every Form Of One Instant Normalises To The Same Values (PLATFORM domain, UNIT layer).","preconditions":"Hermetic test environment active, dependencies loaded, test fixtures initialized.","expected_result":"Auto-generated from the test name: the test for Every Form Of One Instant Normalises To The Same Values passes.","automation_status":"AUTOMATED","production_safe":true,"evidence_requirement":"Pytest execution report, test duration, assertion traces, status code.","source_test":"tests/unit/test_timeutil.py::test_every_form_of_one_instant_normalises_to_the_same_values[value1]","current_status":"VERIFIED"},
