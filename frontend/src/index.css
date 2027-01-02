@@ -2116,9 +2116,13 @@ body {
 
 /* Below 768px the two bars are too tall to stay on screen while scrolling. */
 @media (max-width: 767px) {
-  .app-header,
-  .domain-selector-bar {
+  .app-header {
     position: static;
+  }
+
+  /* Relative, not static: the phone menus are positioned against this bar. */
+  .domain-selector-bar {
+    position: relative;
   }
 
   #main-tabpanel :is(h2, h3) {
@@ -2602,4 +2606,157 @@ body {
 
 .mb-3 {
   margin-bottom: 12px;
+}
+
+/* One shared QA entry at the right end of the domain bar (same for every domain). */
+.qa-entry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.16), rgba(139, 92, 246, 0.16));
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: box-shadow 0.15s ease-in-out, border-color 0.15s ease-in-out;
+}
+
+.qa-entry-btn:hover {
+  border-color: var(--primary);
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.25);
+}
+
+.qa-entry-btn.active {
+  border-color: var(--primary);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.3), rgba(139, 92, 246, 0.3));
+  color: var(--primary-hover);
+}
+
+.qa-entry-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .qa-entry-btn {
+    width: 100%;
+    justify-content: center;
+    margin-left: 0;
+  }
+}
+
+
+/* Dropdown navigation menus (domain bar and QA sections). */
+.nav-menu {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.nav-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+}
+
+.nav-menu-trigger:hover,
+.nav-menu.open .nav-menu-trigger {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.nav-menu-trigger.active {
+  background: rgba(14, 165, 233, 0.15);
+  border-color: var(--primary);
+  color: var(--primary-hover);
+}
+
+.nav-menu-trigger:focus-visible,
+.nav-menu-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.nav-menu-current {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.nav-menu-current::before {
+  content: "·";
+  margin-right: 8px;
+}
+
+.nav-menu-caret {
+  font-size: 11px;
+  transition: transform 0.15s ease-in-out;
+}
+
+.nav-menu.open .nav-menu-caret {
+  transform: rotate(180deg);
+}
+
+.nav-menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 260px;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+}
+
+.nav-menu-list[hidden] {
+  display: none;
+}
+
+.nav-menu-item {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+}
+
+/* Phones: the list spans its whole bar, so it never runs past the screen edge. */
+@media (max-width: 640px) {
+  .nav-menu {
+    position: static;
+  }
+
+  .nav-menu-list {
+    left: 0;
+    right: 0;
+    min-width: 0;
+    max-width: none;
+    margin-top: 6px;
+    top: auto;
+  }
+}
+
+.nav-menu-name {
+  white-space: nowrap;
 }

@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, resolve, sep } from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { QA_MENU_OF } from "./helpers/qaNav";
 
 /**
  * The production bundle under the headers of vercel.json, in a real browser.
@@ -115,7 +116,7 @@ const VIEWS = [
   ...["overview", "tests", "runs", "defects", "ai", "gate", "runner", "self-heal", "catalog", "value"].map((tab) => ({
     name: `QA platform: ${tab}`,
     url: `/?tab=qa-platform&subtab=${tab}`,
-    loaded: `[data-testid="qa-subtab-${tab}"]`,
+    loaded: `[data-testid="qa-menu-${QA_MENU_OF[tab]}"]`,
   })),
 ];
 
